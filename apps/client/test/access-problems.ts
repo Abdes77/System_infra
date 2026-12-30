@@ -1,5 +1,5 @@
 // What a screen reader needs and no rule without a browser checks for the states the browser does
-// not scan (autobuild/specs/TUI08, section 8): names of controls and dialogs, ids used once,
+// not scan (autobuild/archive/TUI08, section 8): names of controls and dialogs, ids used once,
 // references that point somewhere, refusals tied to their field, column headers.
 
 const textOf = (el: Element | null | undefined): string => (el?.textContent ?? '').trim();

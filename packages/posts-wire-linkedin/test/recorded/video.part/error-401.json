@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows the status, not this body for this request.",
+  "answer": {
+    "status": 401,
+    "headers": {},
+    "body": {
+      "message": "The upload URL is expired",
+      "status": 401
+    }
+  },
+  "error": {
+    "class": "not_found",
+    "code": "upload_gone",
+    "retryAfterMs": null
+  }
+}

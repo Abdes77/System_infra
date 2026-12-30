@@ -1,5 +1,5 @@
 // The staff pages for billing policies, the limits report and a customer's plan and billing, as one
-// journey of the owner (autobuild/specs/TUI08, section 8): one sign-in and one load, then from page
+// journey of the owner (autobuild/archive/TUI08, section 8): one sign-in and one load, then from page
 // to page by the menu and by links, with one real action per page. The plans, trial offers and
 // setting presets are `plans-offers.spec.ts`: two files, because the time limit counts a whole file;
 // neither needs what the other made. Every page is scanned at both widths and in both languages with

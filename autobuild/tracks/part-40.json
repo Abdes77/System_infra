@@ -96,6 +96,32 @@
    "priority": 2
   },
   {
+   "id": "TIMPSB",
+   "part": 40,
+   "name": "Intake core 3, part B: the import page's steps preview, confirm, progress and report",
+   "needs": [
+    "TIMPS",
+    "TIMPSC"
+   ],
+   "steps_estimate": 3,
+   "branch": "claude/final-build-timpsb",
+   "priority": 2
+  },
+  {
+   "id": "TIMPSC",
+   "part": 40,
+   "name": "Intake core 3, part C: start, files, mapping, undo",
+   "needs": [
+    "TIMPS1",
+    "TIMPA",
+    "TIMPP",
+    "TIMPS2"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-timpsc",
+   "priority": 2
+  },
+  {
    "id": "TIMPCB",
    "part": 40,
    "name": "From a wished set-up to draft operations",
@@ -269,9 +295,10 @@
     "TIMPV1",
     "TIMPS1",
     "TIMPP",
-    "TIMPS"
+    "TIMPS",
+    "TIMPSC"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 15,
    "branch": "claude/final-build-timpvw",
    "priority": 2
   },

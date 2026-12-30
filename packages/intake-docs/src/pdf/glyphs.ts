@@ -25,6 +25,7 @@
 // DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 // OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 import type { Box } from '../types.ts';
+import { type InkOf, joined, type Outline } from './ink.ts';
 
 type Pdfjs = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
 type Ops = Pdfjs['OPS'];
@@ -62,7 +63,7 @@ const at = (m: Matrix, x: number, y: number): [number, number] => [
 ];
 
 /** The box around a box of four numbers, drawn through `m`. */
-function boxThrough(m: Matrix, box: unknown): Box | null {
+export function boxThrough(m: Matrix, box: unknown): Box | null {
   const from = box as ArrayLike<number> | null | undefined;
   if (from?.length !== 4) return null;
   const [a, b, c, d] = [0, 1, 2, 3].map((i) => Number(from[i])) as [number, number, number, number];
@@ -78,10 +79,13 @@ function boxThrough(m: Matrix, box: unknown): Box | null {
   return Object.values(out).every(Number.isFinite) ? out : null;
 }
 
+/** Whether an upright box is one still when it is drawn through `m`. */
+const isUpright = (m: Matrix): boolean => (m[1] === 0 && m[2] === 0) || (m[0] === 0 && m[3] === 0);
+
 /** Whether a path of pdf.js (0: to a point, 1: a line to one, 4: closed) is one upright box of the
  * page. */
 function isBox(m: Matrix, path: unknown): boolean {
-  if (!((m[1] === 0 && m[2] === 0) || (m[0] === 0 && m[3] === 0))) return false;
+  if (!isUpright(m)) return false;
   const from = path as ArrayLike<number> | null | undefined;
   const corners: [number, number][] = [];
   for (let i = 0; i < (from?.length ?? 0); ) {
@@ -98,7 +102,26 @@ function isBox(m: Matrix, path: unknown): boolean {
   return (across && d[0] === a[0] && d[1] === c[1]) || (down && d[1] === a[1] && d[0] === c[0]);
 }
 
-const meet = (a: Box, b: Box | null): Box =>
+/** Whether a path has only level and upright lines on the page: then its outline has no corner that
+ * reaches out further than half its width. */
+function isSquare(m: Matrix, path: unknown): boolean {
+  if (!isUpright(m)) return false;
+  const from = Array.from((path ?? []) as ArrayLike<number>);
+  let [x, y] = [0, 0];
+  let first = [0, 0];
+  for (let i = 0; i < from.length; ) {
+    const step = from[i];
+    if (step !== 0 && step !== 1 && step !== 4) return false;
+    const [toX, toY] = (step === 4 ? first : from.slice(i + 1, i + 3)) as [number, number];
+    if (step === 0) first = [toX, toY];
+    else if (toX !== x && toY !== y) return false;
+    [x, y] = [toX, toY];
+    i += step === 4 ? 1 : 3;
+  }
+  return true;
+}
+
+export const meet = (a: Box, b: Box | null): Box =>
   b
     ? {
         x0: Math.max(a.x0, b.x0),
@@ -149,6 +172,23 @@ export interface Glyph {
   /** Its operator, and the number of that operator among those that show text. */
   order: number;
   show: number;
+  /** Its place in what that operator shows. */
+  at: number;
+  /** The box around all it paints, which is null for nothing and undefined when it is not known. */
+  ink: Box | null | undefined;
+  /** How far, in points, some of its ink can reach out of there. */
+  loose: number;
+  /** How thick its lines are, taken over all of it, in points. */
+  thick: number;
+  /** Of a Type 3 font, and its own operators do more than fill paths: only a drawing says what of its
+   * box has ink. */
+  rough: boolean;
+  /** In a font that is not in the file, so that its letters look different from place to place. */
+  missing: boolean;
+  /** Letters or a shape that is no upright box cut it. */
+  inCut: boolean;
+  /** The number of its text, of those that end, when that cuts what is painted after it; else null. */
+  cuts: number | null;
 }
 
 /** What is painted and is neither text nor a picture with colours of its own. */
@@ -179,6 +219,11 @@ export interface Picture {
 
 /** What is used of pdf.js's fonts. */
 export interface PageFont {
+  loadedName?: string;
+  /** It is not in the file, and none is there in its place. */
+  missingFile?: boolean;
+  /** The outline of a character. Drawing uses the same, kept by the font. */
+  getPathGenerator?: (objects: unknown, character: string) => unknown;
   fontMatrix?: ArrayLike<number>;
   vertical?: boolean;
   isType3Font?: boolean;
@@ -186,8 +231,14 @@ export interface PageFont {
   charProcOperatorList?: Map<string, OperatorList>;
 }
 
-interface FontGlyph {
+export interface FontGlyph {
   unicode?: string;
+  fontChar?: string;
+  accent?: { fontChar?: string; offset?: { x: number; y: number } } | null;
+  /** Nothing is painted for one that is not. */
+  isInFont?: boolean;
+  /** Turned on its side in a line from top to bottom. */
+  isRotated?: boolean;
   width?: number;
   vmetric?: ArrayLike<number> | null;
   isSpace?: boolean;
@@ -214,6 +265,12 @@ interface State {
   cut: boolean;
   /** Of a line, in the units of its path. */
   lineWidth: number;
+  /** Which setting of a width that is, by its number; null when none is made. */
+  widthAt: number | null;
+  dashed: boolean;
+  /** How far, in halves of its width, a corner of a line may reach out. */
+  corner: number;
+  join: number;
   mode: number;
   charSpacing: number;
   wordSpacing: number;
@@ -225,6 +282,28 @@ interface State {
 }
 
 const BLACK: Color = [0, 0, 0];
+/** How far the corner of a letter's outline can reach out, in halves of its width. */
+const SPIKE = 4;
+
+/** What a glyph paints on the page: its outline drawn through `m`, filled or with a line around it. */
+function inkThrough(
+  m: Matrix,
+  shown: Outline | null | undefined,
+  { outline, isFilled, page }: { outline: number; isFilled: boolean; page: Box },
+): Pick<Glyph, 'ink' | 'loose' | 'thick'> {
+  if (!shown?.box) return { ink: shown && null, loose: 0, thick: 0 };
+  const { x0, y0, x1, y1 } = shown.box;
+  // Of a box without an end nothing is known but that it can be anywhere.
+  const box = boxThrough(m, [x0, y0, x1, y1]) ?? page;
+  const longest = Math.max((x1 - x0) * Math.hypot(m[0], m[1]), (y1 - y0) * Math.hypot(m[2], m[3]));
+  const filled = (shown.area * Math.abs(m[0] * m[3] - m[1] * m[2])) / longest || 0;
+  const by = outline / 2;
+  return {
+    ink: { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by },
+    loose: by * (SPIKE - 1),
+    thick: Math.max(outline, isFilled ? filled : 0),
+  };
+}
 const number = (value: unknown, otherwise = 0): number => {
   const out = Number(value);
   return Number.isFinite(out) ? out : otherwise;
@@ -234,6 +313,8 @@ const moved = (m: Matrix, x: number, y: number): Matrix => [m[0], m[1], m[2], m[
 export interface Drawn {
   glyphs: Glyph[];
   pictures: Picture[];
+  /** Where every picture with pixels of its own is drawn, also one that only masks something. */
+  places: Matrix[];
   /** Filled areas and lines, thin ones too: many beside each other cover a text. */
   shapes: Shape[];
   /** The box around everything painted that is no text; null when there is nothing. */
@@ -242,6 +323,22 @@ export interface Drawn {
   colored: boolean;
   /** Text is shown in a font that pdf.js could not load: it gives no glyph of it. */
   lost: boolean;
+  /** How many operators show text. */
+  shows: number;
+  /** How many end a text. */
+  ends: number;
+  /** The numbers of those that end a text, among their kind, whose letters cut what follows. */
+  cutAt: Set<number>;
+  /** How many times a width of lines is set, and which of those are for outlines of letters thinner
+   * than any screen shows: a viewer draws them a pixel wide. */
+  widths: number;
+  thin: Set<number>;
+  /** What letters cut away here cannot be known. */
+  unclear: boolean;
+  /** Something is painted with a pattern that has a picture in it. */
+  tiled: boolean;
+  /** There is a letter whose place is no number, so that it is in none of the above. */
+  unplaced: boolean;
 }
 
 /**
@@ -256,6 +353,7 @@ export function walk(
     page,
     fontOf,
     layerOn,
+    inkOf,
   }: {
     OPS: Ops;
     base: Matrix;
@@ -263,15 +361,48 @@ export function walk(
     /** `failed`: pdf.js could not load it. */
     fontOf: (id: string) => PageFont | 'failed' | undefined;
     layerOn: (layer: unknown) => boolean;
+    inkOf?: InkOf;
   },
 ): Drawn {
   const out: Drawn = {
     glyphs: [],
     pictures: [],
+    places: [],
     shapes: [],
     ink: null,
     colored: false,
     lost: false,
+    shows: 0,
+    ends: 0,
+    cutAt: new Set(),
+    widths: 0,
+    thin: new Set(),
+    unclear: false,
+    tiled: false,
+    unplaced: false,
+  };
+  const pictures = new Set<unknown>([
+    ...[OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageXObjectRepeat],
+    ...[OPS.paintInlineImageXObjectGroup],
+  ]);
+  const patterns = new Set<unknown>([OPS.setFillColorN, OPS.setStrokeColorN]);
+  /** The operators of patterns that were looked through: many can name the same. */
+  const known = new Set<OperatorList>();
+  /** Whether a picture is in a pattern, or in one that is used there, and it was not known. */
+  const isTiled = (pattern: ArrayLike<unknown>): boolean => {
+    const all = [pattern];
+    for (const { 0: kind, 2: operators } of all) {
+      // One that repeats gives its own operators third.
+      const own = operators as OperatorList;
+      if (kind !== 'TilingPattern' || known.has(own)) continue;
+      known.add(own);
+      const { fnArray: fns, argsArray: args } = own;
+      for (let i = 0; i < fns.length; i++) {
+        if (pictures.has(fns[i])) return true;
+        if (patterns.has(fns[i])) all.push((args[i] ?? []) as ArrayLike<unknown>);
+      }
+    }
+    return false;
   };
   /** The operators that paint a path. */
   const fills = new Set<unknown>([OPS.fill, OPS.eoFill]);
@@ -296,6 +427,10 @@ export function walk(
     clip: page,
     cut: false,
     lineWidth: 1,
+    widthAt: null,
+    dashed: false,
+    corner: 10,
+    join: 0,
     mode: 0,
     charSpacing: 0,
     wordSpacing: 0,
@@ -314,11 +449,18 @@ export function walk(
   const restore = () => {
     s = saved.pop() ?? s;
   };
+  /** Cuts what follows to a box drawn through `m`; of one that is turned only the box around it is known. */
+  const clipTo = (m: Matrix, box: unknown) => {
+    s.clip = meet(s.clip, boxThrough(m, box));
+    s.cut ||= box != null && !isUpright(m);
+  };
   const layers: boolean[] = [];
+  /** pdf.js neither begins nor ends a form or a group while its layer is off. */
+  const isOn = () => !layers.includes(false);
   let clips = false;
-  /** Around the glyphs that cut what is painted after their text ends (rendering modes 4 to 7). */
+  /** Around the glyphs that cut what is painted after their text ends (rendering modes 4 to 7). pdf.js
+   * keeps them until a text ends, also when another begins before. */
   let cutting: Box | null = null;
-  let shows = 0;
 
   const line = (matrix: Matrix) => {
     s.line = matrix;
@@ -338,39 +480,52 @@ export function walk(
         }
       : box;
   };
+  /** What is painted looks as its colour says. */
+  const isAsSet = () => !s.blended && !s.filtered && !s.masked && !s.groupUnsure;
   const shape = (around: Box | null, color: Color, alpha: number, order: number) => {
     if (!around || s.inMask) return;
     const box = meet(around, s.clip);
-    const isPlain = alpha * s.groupAlpha >= SOLID && !s.blended && !s.masked && !s.groupUnsure;
+    const isPlain = alpha * s.groupAlpha >= SOLID && isAsSet();
     if (box.x1 >= box.x0 && box.y1 >= box.y0) {
       out.shapes.push({ box, color: isPlain ? color : null, order });
     }
   };
   /** A path, `box` around it, painted by the operator `how`. */
-  const painted = (box: Box | null, how: unknown, order: number) => {
+  const painted = (box: Box | null, how: unknown, path: unknown, order: number) => {
     if (fills.has(how)) return shape(box, s.fill, s.fillAlpha, order);
     if (!box || !(strokes.has(how) || both.has(how))) return;
     const { ctm, lineWidth } = s;
-    const by = (lineWidth / 2) * Math.max(Math.hypot(ctm[0], ctm[1]), Math.hypot(ctm[2], ctm[3]));
+    const thick = lineWidth * Math.max(Math.hypot(ctm[0], ctm[1]), Math.hypot(ctm[2], ctm[3]));
+    // The end of a slanted line is a corner too. A line without a width is one pixel wide.
+    const corner = isSquare(ctm, path) ? 1 : Math.max(Math.SQRT2, s.join === 0 ? s.corner : 0);
+    const by = Math.max(thick, 1) * (corner / 2);
     const wide = { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by };
     shape(wide, strokes.has(how) ? s.stroke : null, s.strokeAlpha, order);
   };
   const picture = (kind: Picture['kind'], data: unknown, order: number) => {
     const box = boxThrough(s.ctm, [0, 0, 1, 1]);
     inked(box);
+    if (kind === 'image') out.places.push(s.ctm);
     if (s.inMask) return;
     if (kind !== 'image') shape(box, s.fill, s.fillAlpha, order);
     out.pictures.push({
       matrix: s.ctm,
       clip: s.clip,
       cut: s.cut,
-      layer: !layers.includes(false),
+      layer: isOn(),
       alpha: s.fillAlpha * s.groupAlpha,
-      plain: !s.blended && !s.masked && !s.groupUnsure,
+      plain: isAsSet(),
       kind,
       data,
       order,
     });
+  };
+  const setWidth = (width: unknown) => {
+    s.lineWidth = number(width, 1);
+    s.widthAt = out.widths++;
+  };
+  const setDash = (dashes: unknown) => {
+    s.dashed = Array.isArray(dashes) && dashes.length > 0;
   };
   const setFont = (id: unknown, size: unknown) => {
     s.font = typeof id === 'string' ? fontOf(id) : undefined;
@@ -379,6 +534,8 @@ export function walk(
 
   const show = (items: unknown, order: number) => {
     const { font, scale, size } = s;
+    // Counted first: drawing counts every operator that shows text.
+    const counted = out.shows++;
     if (font === 'failed') {
       // Not when it is neither filled nor outlined, as what a scanner read is.
       out.lost ||= s.mode % 4 !== 3;
@@ -386,7 +543,7 @@ export function walk(
     }
     const vertical = font?.vertical === true;
     const type3 = font?.isType3Font ? type3Of(font, OPS) : null;
-    const unit = Math.abs(number(font?.fontMatrix?.[0], 0.001)) || 0.001;
+    const unit = number(font?.fontMatrix?.[0], 0.001);
     const m = multiply(s.ctm, s.text);
     const area = Math.abs(m[0] * m[3] - m[1] * m[2]);
     const [level, upright] = [Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])];
@@ -408,12 +565,23 @@ export function walk(
       : Math.atan2(m[1] * mirrored, m[0] * mirrored);
     const fills = type3 !== null || s.mode % 4 === 0 || s.mode % 4 === 2;
     const strokes = type3 === null && (s.mode % 4 === 1 || s.mode % 4 === 2);
+    // How wide the outline is: pdf.js takes the width in the units of the line of text. One without
+    // a width is a pixel wide.
+    const line = s.lineWidth / (Math.hypot(s.text[0], s.text[1]) || 1);
+    let outline = strokes ? line * Math.max(level * Math.max(1, Math.abs(scale)), upright) || 1 : 0;
+    const isThin = strokes && outline < THIN;
+    if (isThin) {
+      if (s.widthAt !== null) out.thin.add(s.widthAt);
+      outline = 1;
+    }
     const paints = [
       ...(fills ? [{ color: s.fill, alpha: s.fillAlpha * s.groupAlpha }] : []),
       ...(strokes ? [{ color: s.stroke, alpha: s.strokeAlpha * s.groupAlpha }] : []),
     ];
-    const layer = !layers.includes(false);
-    for (const item of Array.isArray(items) ? items : []) {
+    const layer = isOn();
+    // The mode says nothing of a glyph that has operators of its own, but pdf.js leaves it out in 3.
+    const mode = type3 && s.mode !== 3 ? 0 : s.mode;
+    for (const [place, item] of (Array.isArray(items) ? items : []).entries()) {
       if (typeof item === 'number') {
         const by = (-number(item) * size) / 1000;
         s.text = vertical ? moved(s.text, 0, by) : moved(s.text, by * scale, 0);
@@ -434,7 +602,7 @@ export function walk(
         vertical,
         size: em * across,
         width: em * along,
-        mode: s.mode,
+        mode,
         paints,
         clip: s.clip,
         layer,
@@ -449,9 +617,16 @@ export function walk(
           // Of one that lets something through, what is under it says how it looks.
           paints.some(({ color, alpha }) => color === null || alpha < SOLID) ||
           tiny ||
+          isThin ||
+          // Of one drawn as dashes it is not known how much of it there is.
+          (strokes && s.dashed) ||
           (type3 !== null && (!proc?.painted || proc.colored)),
         order,
-        show: shows,
+        show: counted,
+        at: place,
+        missing: font?.missingFile === true,
+        inCut: s.cut,
+        cuts: mode >= 4 ? out.ends : null,
       };
       let from: Matrix;
       let to: Matrix;
@@ -470,19 +645,20 @@ export function walk(
       const [x0, y0] = at(s.ctm, from[4], from[5]);
       const [x1, y1] = at(s.ctm, to[4], to[5]);
       if ([x0, y0, x1, y1, own.size].every(Number.isFinite)) {
-        out.glyphs.push({ ...own, x0, y0, x1, y1 });
-        // Blanks alone cut nothing (PDF 32000-1, 9.3.6).
-        if (s.mode >= 4 && text.trim()) {
-          cutting = {
-            x0: Math.min(cutting?.x0 ?? x0, x0 - own.size, x1 - own.size),
-            y0: Math.min(cutting?.y0 ?? y0, y0 - own.size, y1 - own.size),
-            x1: Math.max(cutting?.x1 ?? x1, x0 + own.size, x1 + own.size),
-            y1: Math.max(cutting?.y1 ?? y1, y0 + own.size, y1 + own.size),
-          };
+        const box = type3 ? (proc?.box ?? null) : undefined;
+        const known = font && inkOf?.(font, glyph, box);
+        const shown = known ?? (box && { box, area: 0 });
+        const way = multiply(multiply(s.ctm, from), [size * scale, 0, 0, size, 0, 0]);
+        const painted = inkThrough(way, shown, { outline, isFilled: !strokes || fills, page });
+        out.glyphs.push({ ...own, x0, y0, x1, y1, rough: box !== undefined && !known, ...painted });
+        // Letters without an outline cut nothing, whatever text they say (PDF 32000-1, 9.3.6).
+        if (own.cuts !== null) {
+          if (!painted.ink) out.unclear ||= painted.ink === undefined && text.trim() !== '';
+          else if (own.missing) out.unclear = true;
+          else cutting = joined(cutting, painted.ink);
         }
-      }
+      } else out.unplaced = true;
     }
-    shows++;
   };
 
   for (let i = 0; i < fnArray.length; i++) {
@@ -492,24 +668,28 @@ export function walk(
         save();
         break;
       case OPS.restore:
+        restore();
+        break;
       case OPS.paintFormXObjectEnd:
       case OPS.endGroup:
-        restore();
+        if (isOn()) restore();
         break;
       case OPS.transform:
         s.ctm = multiply(s.ctm, matrixOf(a) ?? IDENTITY);
         break;
       case OPS.paintFormXObjectBegin:
+        if (!isOn()) break;
         save();
         s.ctm = multiply(s.ctm, matrixOf(a[0]) ?? IDENTITY);
-        s.clip = meet(s.clip, boxThrough(s.ctm, a[1]));
+        clipTo(s.ctm, a[1]);
         break;
       case OPS.beginGroup: {
+        if (!isOn()) break;
         save();
         // Its form begins next and sets the same matrix.
         const group = a[0] as { matrix?: unknown; bbox?: unknown; smask?: unknown } | undefined;
         const matrix = multiply(s.ctm, matrixOf(group?.matrix) ?? IDENTITY);
-        s.clip = meet(s.clip, boxThrough(matrix, group?.bbox));
+        clipTo(matrix, group?.bbox);
         s.groupAlpha *= s.fillAlpha;
         s.groupUnsure ||= s.blended || s.filtered || s.masked;
         s.blended = false;
@@ -545,6 +725,7 @@ export function walk(
       case OPS.setFillTransparent:
         s.fill = null;
         out.colored = true;
+        out.tiled ||= isTiled(a);
         break;
       case OPS.setStrokeRGBColor:
         s.stroke = colorOf(a[0]);
@@ -554,6 +735,7 @@ export function walk(
       case OPS.setStrokeTransparent:
         s.stroke = null;
         out.colored = true;
+        out.tiled ||= isTiled(a);
         break;
       case OPS.setGState:
         for (const [key, value] of (a[0] ?? []) as [string, unknown][]) {
@@ -562,12 +744,24 @@ export function walk(
           else if (key === 'BM') s.blended = value !== 'source-over';
           else if (key === 'SMask') s.masked = value !== false;
           else if (key === 'TR') s.filtered = value !== null;
-          else if (key === 'LW') s.lineWidth = number(value, 1);
+          else if (key === 'LW') setWidth(value);
+          else if (key === 'D') setDash((value as unknown[] | null)?.[0]);
+          else if (key === 'LJ') s.join = number(value);
+          else if (key === 'ML') s.corner = number(value, 10);
           else if (key === 'Font') setFont(...(value as [unknown, unknown]));
         }
         break;
+      case OPS.setLineJoin:
+        s.join = number(a[0]);
+        break;
+      case OPS.setMiterLimit:
+        s.corner = number(a[0], 10);
+        break;
       case OPS.setLineWidth:
-        s.lineWidth = number(a[0], 1);
+        setWidth(a[0]);
+        break;
+      case OPS.setDash:
+        setDash(a[0]);
         break;
       case OPS.setFont:
         setFont(a[0], a[1]);
@@ -592,14 +786,15 @@ export function walk(
         break;
       case OPS.beginText:
         line(IDENTITY);
-        cutting = null;
         break;
       case OPS.endText:
         if (cutting) {
           s.clip = meet(s.clip, cutting);
           s.cut = true;
+          out.cutAt.add(out.ends);
         }
         cutting = null;
+        out.ends++;
         break;
       case OPS.setTextMatrix:
         line(matrixOf(a[0]) ?? matrixOf(a) ?? s.line);
@@ -629,7 +824,7 @@ export function walk(
         // How it is painted, the path, and the box around it.
         const box = boxThrough(s.ctm, a[2]);
         if (a[0] !== OPS.endPath) inked(box);
-        painted(box, a[0], i);
+        painted(box, a[0], (a[1] as unknown[] | undefined)?.[0], i);
         if (clips) {
           s.clip = meet(s.clip, box);
           s.cut ||= !isBox(s.ctm, (a[1] as unknown[] | undefined)?.[0]);
@@ -657,13 +852,15 @@ export function walk(
 
 /** Text drawn smaller than this, in points, is not read (D8). */
 export const SMALL = 2;
+/** Thinner than this, in points, a letter may show nothing. */
+export const THIN = 0.15;
 /** What is painted lets nothing through from this opacity on. */
 export const SOLID = 0.95;
 
 interface Type3 {
   /** The height of the tallest glyph, for a font size of 1. */
   tall: number;
-  glyphs: Map<string, { painted: boolean; colored: boolean }>;
+  glyphs: Map<string, { painted: boolean; colored: boolean; box: Box | null }>;
 }
 
 const measured = new WeakMap<PageFont, Type3>();
@@ -678,9 +875,11 @@ function type3Of(font: PageFont, OPS: Ops): Type3 {
     // A font for the text of a glyph is not looked for: it counts as nothing drawn.
     const how = { OPS, base, page, fontOf: () => undefined, layerOn: () => true };
     for (const [id, list] of font.charProcOperatorList ?? []) {
-      const { ink, colored } = walk(list, how);
+      const { ink, colored, shapes, shows } = walk(list, how);
       if (ink) type3.tall = Math.max(type3.tall, ink.y1 - ink.y0);
-      type3.glyphs.set(id, { painted: ink !== null, colored });
+      // What text in it paints is not looked for: it can be anywhere.
+      const box = shows > 0 ? page : shapes.reduce((all, shape) => joined(all, shape.box), ink);
+      type3.glyphs.set(id, { painted: ink !== null, colored, box });
     }
     measured.set(font, type3);
   }

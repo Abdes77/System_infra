@@ -18,6 +18,7 @@ export {
   decimalSign,
   formatDate,
   formatMoney,
+  hasTwoReadings,
   majorToMinor,
   minorToMajor,
   moneyWithTwoReadings,

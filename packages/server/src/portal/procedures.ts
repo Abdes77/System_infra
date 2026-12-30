@@ -1,5 +1,6 @@
 // The handlers of the portal contract (docs/design/part-20.md 4.3), the portal router:
-// `portal.me` (who is signed in on this portal host, and what the portal offers them),
+// `portal.me` (who is signed in on this portal host, or which public link the request came with, and
+// what the portal offers them), `portal.linkOpen` (what the link of the request opens),
 // `portal.profileSet` (the portal user's own name, one `commitChange`), and the
 // configuration, the records and their files (`data.ts`). They live here, not under
 // `packages/server/src/procedures/`, which the portal never loads (design 4.2).
@@ -7,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { portalFeaturesOf } from '@erp/config/server';
 import { commitChange } from '@erp/db';
 import { permissionsVersion } from '../context.ts';
-import type { PortalUserInfo } from './context.ts';
+import type { PortalLinkInfo, PortalUserInfo } from './context.ts';
 import { portalData, recordLabel } from './data.ts';
 import { portalImpl } from './rpc.ts';
 
@@ -32,6 +33,17 @@ export function portalPermissionsVersion(user: PortalUserInfo, configVersion: nu
   return permissionsVersion(user.roleIds, configVersion, rowHash);
 }
 
+/** The permissions version of a public link: its role, the published version, itself and its record. */
+export function linkPermissionsVersion(link: PortalLinkInfo, configVersion: number): number {
+  const linkHash = createHash('sha256')
+    .update(JSON.stringify([link.id, link.recordId]))
+    .digest('hex');
+  return permissionsVersion([link.roleId], configVersion, linkHash);
+}
+
+/** The usage metric of opened links. */
+const LINK_OPENS_METRIC = 'portal_link_opens';
+
 /** The profile write found no active portal user with that session (gone since the session read). */
 class ProfileGone extends Error {
   constructor() {
@@ -42,19 +54,33 @@ class ProfileGone extends Error {
 
 export const portalProcedures = {
   me: portalImpl.portal.me.handler(async ({ context }) => {
-    const user = context.portalUser;
-    const link = context.link;
-    const record =
-      user?.recordTypeId && user.recordId ? { typeId: user.recordTypeId, id: user.recordId } : null;
+    const { portalUser: user, link, configVersion } = context;
+    let record: { typeId: string; id: string } | null = null;
+    if (link) record = { typeId: link.typeId, id: link.recordId };
+    else if (user?.recordTypeId && user.recordId)
+      record = { typeId: user.recordTypeId, id: user.recordId };
+    let version = 0;
+    if (link) version = linkPermissionsVersion(link, configVersion);
+    else if (user) version = portalPermissionsVersion(user, configVersion);
     return {
       portalUser: user ? { id: user.id, name: user.name, email: user.email } : null,
       link: link ? { id: link.id, expiresAt: link.expiresAt.toISOString() } : null,
       tenant: { id: context.tenant.id, name: context.tenant.name },
       record: record && { ...record, label: await recordLabel(context.store, record) },
       features: portalFeaturesOf(context.features),
-      permissionsVersion: user ? portalPermissionsVersion(user, context.configVersion) : 0,
-      configVersion: context.configVersion,
+      permissionsVersion: version,
+      configVersion,
       locked: context.runtime.billing.stage === 'shut',
+    };
+  }),
+  linkOpen: portalImpl.portal.linkOpen.handler(async ({ context, errors }) => {
+    // The request path has judged the link; a signed-in portal user has none.
+    const { link, usage } = context;
+    if (link === null) throw errors.NOT_FOUND();
+    usage?.add(LINK_OPENS_METRIC);
+    const { id, expiresAt, typeId, recordId, pageId, paramName } = link;
+    return {
+      link: { id, expiresAt: expiresAt.toISOString(), typeId, recordId, pageId, paramName },
     };
   }),
   profileSet: portalImpl.portal.profileSet.handler(async ({ context, input, errors }) => {

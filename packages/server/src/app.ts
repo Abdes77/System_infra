@@ -18,6 +18,7 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
+import { startFundsPort } from './advertising/funds/index.ts';
 import { plainAnswerStage, publicApiStage } from './api-keys/stage.ts';
 import { bindAnswer } from './auth/after-answer.ts';
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
@@ -59,6 +60,7 @@ import {
   OPEN_ROUTE_LIMITS,
   type OpenRouteLimit,
   routeLimiter,
+  signedRouteLimiter,
 } from './middleware/route-limiter.ts';
 import { type AuthorizeDeps, RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type FreshRuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
@@ -239,6 +241,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // Only the exact calls of these two sets are exempt; where each is named, it is said what they check
   // themselves instead.
   app.use('/api/*', originStage(new Set([...ORIGIN_CHECKED_ROUTES, ...ORIGIN_EXEMPT_ROUTES])));
+  // Meta's webhook counts only refused signatures: before any body is read (route-limiter.ts).
+  app.use('/api/*', signedRouteLimiter());
   app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
   // A connection failure of the database before a procedure ran (host stage, session, tenant
   // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
@@ -335,6 +339,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The public API. `GET /api/v1/openapi.json` is an open route, answered above.
   app.all('/api/v1/*', publicApiStage({ router, runtime, report }));
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
+  startFundsPort();
   return app;
 }
 

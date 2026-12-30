@@ -4,6 +4,16 @@ import { adminContract } from '@erp/api-contract-admin';
 import { isContractProcedure } from '@orpc/contract';
 import type { Router } from '@orpc/server';
 import {
+  feesList,
+  feesSetPlan,
+  feesSetTenant,
+  fundsAdjust,
+  fundsCompare,
+  fundsGet,
+  fundsList,
+  fundsRefund,
+} from './advertising/funds.ts';
+import {
   advertisingManagersCheck,
   advertisingManagersList,
   advertisingManagersSetCredential,
@@ -107,6 +117,7 @@ import {
   overridesSetStage,
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
+import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -333,7 +344,18 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge, resolve: alertsResolve },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  advertisingFunds: {
+    fees: { list: feesList, setPlan: feesSetPlan, setTenant: feesSetTenant },
+    funds: {
+      get: fundsGet,
+      list: fundsList,
+      adjust: fundsAdjust,
+      refund: fundsRefund,
+      compare: fundsCompare,
+    },
+  },
   assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
+  personalSwitch: { get: personalSwitchGet, set: personalSwitchSet },
   lifecycle: {
     retention: lifecycleRetention,
     setRetention: lifecycleSetRetention,

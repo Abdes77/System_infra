@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/accounts",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the field list with the expansion, limit, after, username or the joined Instagram account; data[] with name, id and tasks is shown.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "3001",
+          "name": "Example Plumbing",
+          "username": "exampleplumbing",
+          "tasks": ["CREATE_CONTENT", "MODERATE"],
+          "instagram_business_account": {
+            "id": "17841400000000001",
+            "username": "example.plumbing",
+            "name": "Example Plumbing"
+          }
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "3001",
+        "parentExternalId": null,
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "facebook",
+        "name": "Example Plumbing",
+        "detail": "@exampleplumbing",
+        "blocked": null
+      },
+      {
+        "externalId": "17841400000000001",
+        "parentExternalId": "3001",
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "instagram",
+        "name": "Example Plumbing",
+        "detail": "@example.plumbing",
+        "blocked": null
+      }
+    ],
+    "next": null
+  }
+}

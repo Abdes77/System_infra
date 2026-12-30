@@ -1,0 +1,891 @@
+// Reviewer's own probes of callConnector (TIMPVGS10a), through the real path: a seeded tenant, the
+// real gate (`createTestEgress`), a local HTTPS vendor that echoes secrets. Observations go to a
+// JSON file (REV_OUT) so the same file can be run against the base's call.ts and compared.
+// Copied into packages/server/test/connectors/ of the review worktree to run; never committed.
+import { writeFileSync } from 'node:fs';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
+import type { Json, JsonObject } from '@erp/config';
+import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import {
+  createTestEgress,
+  type RecordedRequest,
+  startTestServer,
+  type TestReply,
+  type TestServer,
+} from '@erp/egress/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
+import {
+  boxOwner,
+  type ConnectorCallInput,
+  type ConnectorOperation,
+  callConnector,
+  createConnection,
+  defineConnector,
+  getConnector,
+  hostOf,
+  sealSecrets,
+  storeTokens,
+} from '../../src/connectors/index.ts';
+import { seedTenant } from '../../src/testing.ts';
+
+const PART = process.env.REV_PART ?? 'forms';
+const OUT = process.env.REV_OUT ?? '/tmp/claude-0/s/270679771557/scratchpad/rev-s10a/obs.json';
+const HOST = 'rev.s10a.example.com';
+const VENDOR = 'id.rev.s10a.example.com';
+const FEATURES = ['connectors.core', 'connectors.http', 'connectors.oauth'];
+const tag = () => newId().replaceAll('-', '').slice(-10);
+
+/** What the operations saw of the answer (after `cleanResponse`). */
+let seen: { headers: Record<string, string>; body: string; path: string } | null = null;
+/** What the `preset` operation reads. */
+let preset: Json = {};
+
+const parseAll = (res: {
+  body: Uint8Array;
+  headers: Record<string, string>;
+  call: { path: string };
+}) => {
+  seen = {
+    headers: res.headers,
+    body: Buffer.from(res.body).toString('utf8'),
+    path: res.call.path,
+  };
+  return JSON.parse(Buffer.from(res.body).toString('utf8')) as Record<string, Json>;
+};
+
+function opsFor(host: string, placeholder: string): ConnectorOperation[] {
+  const headers = { authorization: `Bearer {{secret:${placeholder}}}` };
+  const op = (key: string, more: Partial<ConnectorOperation>): ConnectorOperation =>
+    ({
+      key,
+      labelKey: `connectors:rev.${key}`,
+      input: [],
+      output: [],
+      build: (_c: unknown, input: JsonObject) => ({
+        method: 'GET',
+        url: `https://${host}/v1/${key}/${String(input.seg ?? 'x')}`,
+        headers,
+        policy: { maxResponseBytes: 5 * 1024 * 1024 },
+      }),
+      read: parseAll,
+      ...more,
+    }) as ConnectorOperation;
+  return [
+    op('get', { readError: parseAll as never }),
+    op('raw', { raw: true, read: () => ({}) }),
+    op('preset', {
+      read: () => preset as Record<string, Json>,
+      readError: () => preset as JsonObject,
+    }),
+  ];
+}
+
+defineConnector({
+  key: 'rev_echo',
+  feature: 'connectors.http',
+  nameKey: 'connectors:rev.name',
+  hosts: { fixed: [HOST] },
+  settings: [],
+  secrets: [
+    { name: 'token', labelKey: 'connectors:rev.token' },
+    { name: 'named', labelKey: 'connectors:rev.named' },
+  ],
+  operations: opsFor(HOST, 'token'),
+  cleanSecrets: (values) => (values.named ? [values.named] : []),
+});
+defineConnector({
+  key: 'rev_oauth',
+  feature: 'connectors.oauth',
+  nameKey: 'connectors:rev.name',
+  hosts: { fixed: [VENDOR] },
+  settings: [],
+  secrets: [],
+  operations: opsFor(VENDOR, 'oauthAccessToken'),
+  oauth: {
+    flow: 'code',
+    authorizeUrl: `https://${VENDOR}/authorize`,
+    tokenUrl: `https://${VENDOR}/token`,
+    scopes: ['me.read'],
+    clientIdEnv: 'OAUTH_FAKE_REV_CLIENT_ID',
+    clientSecretEnv: 'OAUTH_FAKE_REV_CLIENT_SECRET',
+  },
+});
+
+// A secret carried in the URL (as Slack's webhook tail is), not in a header.
+defineConnector({
+  key: 'rev_url',
+  feature: 'connectors.http',
+  nameKey: 'connectors:rev.name',
+  hosts: { fixed: [HOST] },
+  settings: [],
+  secrets: [{ name: 'tail', labelKey: 'connectors:rev.tail' }],
+  operations: [
+    {
+      key: 'get',
+      labelKey: 'connectors:rev.get',
+      input: [],
+      output: [],
+      build: (_c: unknown, input: JsonObject) => ({
+        method: 'GET',
+        url: `https://${HOST}/v1/u/{{secret:tail}}/${String(input.seg ?? 'x')}`,
+      }),
+      read: parseAll,
+      readError: parseAll as never,
+    } as ConnectorOperation,
+  ],
+});
+
+interface Tenant {
+  tenantId: string;
+  db: TenantDb;
+  actor: Actor;
+}
+let server: TestServer;
+let reply: (req: RecordedRequest) => TestReply | Promise<TestReply> = () => ({
+  status: 200,
+  body: '{}',
+});
+let A: Tenant;
+let B: Tenant;
+
+async function tenantOf(): Promise<Tenant> {
+  const owner = `owner${tag()}@example.test`;
+  const t = await seedTenant({ subdomain: `rev${tag()}`, plan: `plan${tag()}`, users: [owner] });
+  return {
+    tenantId: t.tenantId,
+    db: getTenantDb(t.tenantId),
+    actor: { userId: t.users[owner] ?? null, staffId: null, requestId: `req-${tag()}` },
+  };
+}
+
+beforeAll(async () => {
+  server = await startTestServer((req) => reply(req));
+  const target = { address: '127.0.0.1', port: server.port };
+  setEgressForTests(
+    createTestEgress({
+      resolve: { [HOST]: ['127.0.0.1'], [VENDOR]: ['127.0.0.1'] },
+      allowAddresses: ['127.0.0.1'],
+      connect: { [HOST]: target, [VENDOR]: target },
+    }),
+  );
+  A = await tenantOf();
+  B = await tenantOf();
+}, 120_000);
+
+afterAll(async () => {
+  setEgressForTests(null);
+  await server.close();
+});
+
+/** A `rev_echo` connection, inserted as call.test.ts does (commitChange, a box of `sealSecrets`). */
+function echoConnection(
+  t: Tenant,
+  secrets: Record<string, string>,
+  connector = 'rev_echo',
+): Promise<string> {
+  const id = newId();
+  const def = getConnector(connector);
+  if (!def) throw new Error('no connector');
+  const owner = boxOwner({ id, connector, host: hostOf(def, {}), settings: {} });
+  const box = sealSecrets(t.tenantId, owner, secrets);
+  return commitChange(t.db, {
+    actor: t.actor,
+    action: 'connection.create',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await tx.query(
+        `insert into tenant.integration_connections
+           (tenant_id, id, key, name, connector, host, settings, secret_box, secret_names, status)
+         values ($1::uuid, $2::uuid, $3, $4, $8, $5, '{}'::jsonb, $6::jsonb, $7::text[], 'active')`,
+        [
+          tx.tenantId,
+          id,
+          `c_${tag()}`,
+          'Rev',
+          HOST,
+          JSON.stringify(box),
+          Object.keys(secrets),
+          connector,
+        ],
+      );
+      return id;
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'connection.create', payload: { connectionId: id } }],
+  });
+}
+
+async function oauthConnection(
+  t: Tenant,
+  accessToken: string,
+  refreshToken: string,
+): Promise<string> {
+  const id = newId();
+  await createConnection(
+    t.db,
+    t.actor,
+    { id, key: `c_${tag()}`, name: 'Rev', connector: 'rev_oauth', settings: {}, secrets: {} },
+    { features: FEATURES },
+  );
+  await storeTokens(t.db, t.actor, {
+    connectionId: id,
+    flow: 'code',
+    kind: 'connect',
+    tokens: { accessToken, refreshToken, expiresAt: new Date(Date.now() + 3_600_000), scopes: [] },
+  });
+  return id;
+}
+
+const call = (t: Tenant, connectionId: string, extra: Partial<ConnectorCallInput> = {}) =>
+  callConnector(t.db, t.actor, {
+    connectionId,
+    operation: 'get',
+    input: {},
+    source: 'test',
+    features: FEATURES,
+    ...extra,
+  });
+
+// ---------- forms ----------
+
+const esc = (c: string, upper = false) => {
+  const hex = c.charCodeAt(0).toString(16).padStart(4, '0');
+  return `\\u${upper ? hex.toUpperCase() : hex}`;
+};
+const lit = (text: string) => JSON.stringify(text);
+const safe =
+  <T>(f: (s: string) => T) =>
+  (s: string): T | string => {
+    try {
+      return f(s);
+    } catch {
+      return s;
+    }
+  };
+const unescapeU = (s: string) =>
+  s.replace(/\\u([0-9a-fA-F]{4})/g, (_m, h: string) => String.fromCharCode(Number.parseInt(h, 16)));
+const unJson = (s: string) => unescapeU(s).replace(/\\(["\\/])/g, '$1');
+const pctDecode = (s: string) =>
+  s.replace(/(%[0-9a-fA-F]{2})+/g, (m) => safe(decodeURIComponent)(m) as string);
+const pctAll = (t: string) =>
+  [...Buffer.from(t)].map((b) => `%${b.toString(16).toUpperCase().padStart(2, '0')}`).join('');
+const pctLower = (t: string) =>
+  encodeURIComponent(t).replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase());
+const turned = (t: string) => [...t].reverse().join('');
+const escAll = (t: string) => [...t].map((c) => esc(c)).join('');
+
+interface Form {
+  /** The JSON source of a string that holds the secret in this form. */
+  lit: (t: string) => string;
+  /** The same as a text a header can hold, or absent. */
+  plain?: (t: string) => string;
+  /** What a reader of the page would do to get the secret back. */
+  recover: (s: string) => string;
+}
+const same = (s: string) => s;
+const FORMS: Record<string, Form> = {
+  raw: { lit, plain: same, recover: same },
+  'pct (encodeURIComponent)': {
+    lit: (t) => lit(encodeURIComponent(t)),
+    plain: encodeURIComponent,
+    recover: pctDecode,
+  },
+  'pct (encodeURI)': { lit: (t) => lit(encodeURI(t)), plain: encodeURI, recover: pctDecode },
+  '\\u lower, every char': { lit: (t) => `"${escAll(t)}"`, recover: same },
+  '\\u UPPER, every char': {
+    lit: (t) => `"${[...t].map((c) => esc(c, true)).join('')}"`,
+    recover: same,
+  },
+  '\\u first char only': {
+    lit: (t) => `"${esc(t[0] as string)}${lit(t.slice(1)).slice(1)}`,
+    recover: same,
+  },
+  '\\/ for slashes': { lit: (t) => lit(t).replace(/\//g, '\\/'), recover: same },
+  'JSON text inside a text': {
+    lit: (t) => lit(lit(t).slice(1, -1)),
+    plain: (t) => lit(t).slice(1, -1),
+    recover: unJson,
+  },
+  'JSON text with \\/ inside a text': {
+    lit: (t) => lit(lit(t).slice(1, -1).replace(/\//g, '\\/')),
+    plain: (t) => lit(t).slice(1, -1).replace(/\//g, '\\/'),
+    recover: unJson,
+  },
+  'UTF-8 bytes read as Latin-1': {
+    lit: (t) => lit(Buffer.from(t, 'utf8').toString('latin1')),
+    recover: (s) => `${s}\n${Buffer.from(s, 'latin1').toString('utf8')}`,
+  },
+  'U+0000 inside': {
+    lit: (t) => lit(`${t.slice(0, 5)}\u0000${t.slice(5)}`),
+    recover: (s) => s.replaceAll('\u0000', ''),
+  },
+  base64: {
+    lit: (t) => lit(Buffer.from(t).toString('base64')),
+    plain: (t) => Buffer.from(t).toString('base64'),
+    recover: (s) =>
+      s.replace(/[A-Za-z0-9+/=]{12,}/g, (m) => Buffer.from(m, 'base64').toString('utf8')),
+  },
+  'pct, lower-case hex': { lit: (t) => lit(pctLower(t)), plain: pctLower, recover: pctDecode },
+  'pct, plain letters encoded too': {
+    lit: (t) => lit(pctAll(t)),
+    plain: pctAll,
+    recover: pctDecode,
+  },
+  reversed: { lit: (t) => lit(turned(t)), plain: turned, recover: turned },
+  // Not named by the threat model:
+  '\\u escapes inside a text (JSON in JSON)': {
+    lit: (t) => lit(escAll(t)),
+    plain: escAll,
+    recover: unescapeU,
+  },
+  'HTML entities': {
+    lit: (t) => lit([...t].map((c) => `&#${c.codePointAt(0)};`).join('')),
+    plain: (t) => [...t].map((c) => `&#${c.codePointAt(0)};`).join(''),
+    recover: (s) => s.replace(/&#(\d+);/g, (_m, d: string) => String.fromCodePoint(Number(d))),
+  },
+  hex: {
+    lit: (t) => lit(Buffer.from(t).toString('hex')),
+    plain: (t) => Buffer.from(t).toString('hex'),
+    recover: (s) =>
+      s.replace(/(?:[0-9a-f]{2}){8,}/g, (m) => Buffer.from(m, 'hex').toString('utf8')),
+  },
+  'pct twice': {
+    lit: (t) => lit(encodeURIComponent(encodeURIComponent(t))),
+    plain: (t) => encodeURIComponent(encodeURIComponent(t)),
+    recover: (s) => pctDecode(pctDecode(s)),
+  },
+  'zero-width space inside': {
+    lit: (t) => lit(`${t.slice(0, 5)}\u200b${t.slice(5)}`),
+    recover: (s) => s.replaceAll('\u200b', ''),
+  },
+  'upper case': { lit: (t) => lit(t.toUpperCase()), plain: (t) => t.toUpperCase(), recover: same },
+};
+
+function texts(v: unknown, vals: string[], keys: string[]): void {
+  if (typeof v === 'string') vals.push(v);
+  else if (Array.isArray(v)) for (const x of v) texts(x, vals, keys);
+  else if (v !== null && typeof v === 'object')
+    for (const [k, x] of Object.entries(v)) {
+      keys.push(k);
+      texts(x, vals, keys);
+    }
+}
+type Verdict = 'cleaned' | 'EXACT' | 'absent';
+function judge(
+  text: string | undefined,
+  secret: string,
+  recover: (s: string) => string,
+  form: string,
+): Verdict {
+  if (text === undefined) return 'absent';
+  const hit =
+    form === 'upper case' ? text.includes(secret.toUpperCase()) : recover(text).includes(secret);
+  if (hit) return 'EXACT';
+  return text.includes('[secret]') ? 'cleaned' : 'absent';
+}
+
+const obs: Record<string, unknown> = {};
+const save = () => writeFileSync(OUT, JSON.stringify(obs, null, 1));
+const readJson = (bytes: Uint8Array): Json =>
+  JSON.parse(Buffer.from(bytes).toString('utf8')) as Json;
+
+describe.runIf(PART === 'forms')('forms through callConnector', () => {
+  const SENT = 'tok/pl"a=n+t\\ed-A1x9';
+  const NAMED = 'nm/pä"s=s+w\\d-ñ1q7';
+  const CALLER = 'cl/r"v=a+l\\u-é1z3';
+  const ACCESS = 'at/pl"a=n+t\\ed-O1k5';
+  const REFRESH = 'rt/pl"a=n+t\\ed-K1m2';
+
+  it('every class of secret, every form, every place', async () => {
+    const echo = await echoConnection(A, { token: SENT, named: NAMED });
+    const oauth = await oauthConnection(A, ACCESS, REFRESH);
+    const classes: Record<string, { conn: string; secret: string }> = {
+      'sent (header placeholder)': { conn: echo, secret: SENT },
+      'named (cleanSecrets)': { conn: echo, secret: NAMED },
+      'caller (input.clean)': { conn: echo, secret: CALLER },
+      'sent (OAuth access token)': { conn: oauth, secret: ACCESS },
+      'kept (OAuth refresh token)': { conn: oauth, secret: REFRESH },
+    };
+    const table: Record<string, Record<string, Record<string, Verdict>>> = {};
+    for (const [cls, { conn, secret }] of Object.entries(classes)) {
+      const ofClass: Record<string, Record<string, Verdict>> = {};
+      table[cls] = ofClass;
+      for (const [name, form] of Object.entries(FORMS)) {
+        const l = form.lit(secret);
+        const inner = l.slice(1, -1);
+        const body = `{"v":${l},"mid":"pre ${inner} post",${l}:"as key","deep":{"l":[[${l}]],"k ${inner} k":1}}`;
+        const plain = form.plain?.(secret);
+        const headerSafe = plain !== undefined && /^[\x20-\x7e]*$/.test(plain);
+        const headers: Record<string, string> = {
+          'content-type': headerSafe ? `application/json; e=${plain}` : 'application/json',
+          ...(headerSafe ? { 'x-echo': `a ${plain} b` } : {}),
+        };
+        let status = 200;
+        reply = (req) => {
+          // The vendor echoes only when it was really sent the token of this connection.
+          expect(req.headers.authorization).toBe(`Bearer ${conn === echo ? SENT : ACCESS}`);
+          return { status, headers, body };
+        };
+        const extra = { clean: [CALLER] };
+        const row: Record<string, Verdict> = {};
+        const j = (t: string | undefined) => judge(t, secret, form.recover, name);
+        const both = (prefix: string, v: unknown) => {
+          const vals: string[] = [];
+          const keys: string[] = [];
+          texts(v, vals, keys);
+          row[`${prefix} values`] = j(vals.join('\n'));
+          row[`${prefix} keys`] = j(keys.join('\n'));
+        };
+        // 1. what the operation read
+        seen = null;
+        const out = await call(A, conn, extra);
+        if (!out.ok) throw new Error(`output ${cls} ${name}: ${out.code}`);
+        both('output', out.output);
+        const s = seen as unknown as { headers: Record<string, string>; body: string };
+        const parsed = safe(JSON.parse)(s.body);
+        const sv: string[] = [];
+        texts(parsed, sv, sv);
+        row['answer body the op saw'] = j(`${s.body}\n${sv.join('\n')}`);
+        if (headerSafe) row['answer header the op saw'] = j(s.headers['x-echo']);
+        // 2. the detail of an error
+        status = 400;
+        const failed = await call(A, conn, extra);
+        if (failed.ok) throw new Error('not failed');
+        both('error detail', failed.detail);
+        status = 200;
+        // 3. body.read
+        const data = await call(A, conn, {
+          ...extra,
+          body: { maxBytes: 1_000_000, read: readJson },
+        });
+        if (!data.ok) throw new Error(`data ${data.code}`);
+        both('body.read data', data.data);
+        both('output beside body.read', data.output);
+        if (headerSafe) row['contentType (body)'] = j(data.contentType);
+        // 4. the bytes without a reader, and of a raw operation
+        const bytes = await call(A, conn, { ...extra, body: { maxBytes: 1_000_000 } });
+        if (!bytes.ok) throw new Error('bytes');
+        row['body bytes, as bytes'] = j(Buffer.from(bytes.body ?? []).toString('utf8'));
+        const raw = await call(A, conn, { ...extra, operation: 'raw' });
+        if (!raw.ok) throw new Error('raw');
+        row['raw bytes, as bytes'] = j(Buffer.from(raw.body ?? []).toString('utf8'));
+        if (headerSafe) row['contentType (raw)'] = j(raw.contentType);
+        ofClass[name] = row;
+      }
+    }
+    obs.forms = table;
+
+    // Split over two texts, and over a name and its value; a token of digits as a number.
+    const split: Record<string, unknown> = {};
+    for (const [cls, { conn, secret }] of Object.entries(classes)) {
+      const [a, b] = [secret.slice(0, 7), secret.slice(7)];
+      reply = () => ({ status: 200, body: JSON.stringify({ list: [a, b], [a]: b }) });
+      const out = await call(A, conn, { clean: [CALLER] });
+      split[cls] = out.ok ? out.output : out;
+    }
+    obs.split = split;
+    const DIGITS = '907351846205';
+    const digits = await echoConnection(A, { token: DIGITS });
+    let status = 200;
+    const EXP = '9.07351846205e11';
+    reply = () => ({
+      status,
+      body: `{"n":${EXP},"list":[${EXP},12],"s":"${DIGITS}","e":"${escAll(DIGITS)}","f":${EXP.replace('e11', '5e11')}}`,
+    });
+    const asOutput = await call(A, digits);
+    const asData = await call(A, digits, { body: { maxBytes: 10_000, read: readJson } });
+    status = 400;
+    const asDetail = await call(A, digits);
+    // The digits written plainly as a JSON number: the gate cleans the bytes first.
+    status = 200;
+    reply = () => ({ status, body: `{"n":${DIGITS}}` });
+    const plainNumber = await call(A, digits).then(
+      (r) => (r.ok ? r.output : r),
+      (e: Error) => `threw ${e.name}: ${e.message}`,
+    );
+    obs.digits = {
+      output: asOutput.ok ? asOutput.output : asOutput,
+      data: asData.ok ? asData.data : asData,
+      detail: asDetail.ok ? null : asDetail.detail,
+      plainNumber,
+    };
+
+    // The call record, the audit row and the event: a named, caller's and kept value in the path.
+    const records: Record<string, unknown> = {};
+    for (const [cls, { conn, secret }] of Object.entries(classes)) {
+      reply = () => ({ status: 200, body: '{}' });
+      seen = null;
+      const res = await call(A, conn, {
+        clean: [CALLER],
+        input: { seg: encodeURIComponent(secret) },
+      });
+      const rows = await A.db.read((tx) =>
+        tx.query(
+          'select host, path, error_code from tenant.connector_calls where connection_id = $1::uuid order by at desc limit 1',
+          [conn],
+        ),
+      );
+      const trail = await withConn('admin', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [A.tenantId]);
+        const audit = await c.query(
+          `select detail from tenant.audit_log where object_id = $1 and action = 'connector.call'`,
+          [conn],
+        );
+        const outbox = await c.query(
+          `select payload from tenant.outbox where topic = 'connector.called' and payload->>'connectionId' = $1`,
+          [conn],
+        );
+        await c.query('commit');
+        return { text: JSON.stringify({ audit, outbox }), rows: audit.length + outbox.length };
+      });
+      const all = [SENT, NAMED, CALLER, ACCESS, REFRESH];
+      records[cls] = {
+        ok: res.ok,
+        row: rows[0],
+        pathOpSaw: (seen as { path: string } | null)?.path,
+        secretInTrail: all.some(
+          (x) => trail.text.includes(x) || trail.text.includes(encodeURIComponent(x)),
+        ),
+        trailRows: trail.rows,
+      };
+    }
+    obs.records = records;
+    save();
+  }, 600_000);
+});
+
+// ---------- a secret carried in the URL ----------
+
+describe.runIf(PART === 'url')('a secret the URL carried', () => {
+  it('is cleaned from what was read, the detail and the data when echoed in escapes', async () => {
+    const TAIL = `T0REV-B0REV-hook5ecret${tag()}`;
+    const conn = await echoConnection(A, { tail: TAIL }, 'rev_url');
+    let status = 200;
+    const body = `{"v":"${escAll(TAIL)}","${escAll(TAIL)}":"k","plain":${lit(TAIL)}}`;
+    let sentPath = '';
+    reply = (req) => {
+      sentPath = req.path;
+      return { status, body };
+    };
+    const out = await call(A, conn);
+    expect(sentPath).toContain(TAIL);
+    status = 400;
+    const failed = await call(A, conn);
+    status = 200;
+    const data = await call(A, conn, { body: { maxBytes: 10_000, read: readJson } });
+    const seenAll = JSON.stringify([
+      out.ok ? out.output : out,
+      failed.ok ? null : failed.detail,
+      data.ok ? data.data : data,
+    ]);
+    obs.url = { seen: seenAll.replaceAll(TAIL, '<<THE TAIL, EXACT>>') };
+    save();
+    expect(seenAll).not.toContain(TAIL);
+    expect(seenAll).toContain('[secret]');
+  }, 120_000);
+});
+
+// ---------- a secret that is part of the placeholder itself ----------
+
+describe.runIf(PART === 'amplify')('a secret of one character of [secret]', () => {
+  it('what a call costs and gives when the answer is full of it', async () => {
+    const rows: Record<string, unknown> = {};
+    for (const [name, token, bytes] of [
+      ['token e, 1 MiB of e', 'e', 1_000_000],
+      ['token e, 5 MiB of e', 'e', 5_000_000],
+      ['token k, 5 MiB of k', 'k', 5_000_000],
+      ['token secret, 5 MiB of text with the word', 'secret', 5_000_000],
+    ] as const) {
+      const conn = await echoConnection(A, { token });
+      const fill = token.length === 1 ? token.repeat(bytes) : 'a secret b '.repeat(bytes / 11);
+      const body = `{"t":"${fill}"}`;
+      reply = () => ({ status: 200, body });
+      const one = async (extra: Partial<ConnectorCallInput>) => {
+        const from = process.cpuUsage();
+        const res = await call(A, conn, extra);
+        const { user, system } = process.cpuUsage(from);
+        if (!res.ok) return { code: res.code };
+        const text = ((extra.body?.read ? res.data : res.output) as JsonObject).t as string;
+        return {
+          cpu: Number(((user + system) / 1e6).toFixed(2)),
+          outChars: text.length,
+          start: text.slice(0, 44),
+          rssMiB: Math.round(process.memoryUsage().rss / 1048576),
+        };
+      };
+      rows[name] = {
+        output: await one(bytes > 1_000_000 ? { body: { maxBytes: 5_242_880 } } : {}),
+        data: await one({ body: { maxBytes: 5_242_880, read: readJson } }),
+      };
+    }
+    obs.amplify = rows;
+    save();
+  }, 900_000);
+});
+
+// ---------- the real http connector, a token a tenant chose ----------
+
+describe.runIf(PART === 'http')('the http connector with a token of one letter', () => {
+  it('what a step of a workflow would get and pay', async () => {
+    const rows: Record<string, unknown> = {};
+    for (const token of ['e', 'k', 'secret']) {
+      const id = newId();
+      await createConnection(
+        A.db,
+        A.actor,
+        {
+          id,
+          key: `c_${tag()}`,
+          name: 'Outside',
+          connector: 'http',
+          settings: { baseUrl: `https://${HOST}`, auth: 'bearer' },
+          secrets: { token },
+        },
+        { features: FEATURES },
+      );
+      const fill = token.length === 1 ? token.repeat(1_000_000) : 'a secret b '.repeat(90_000);
+      const body = `{"t":"${fill}"}`;
+      reply = () => ({ status: 200, headers: { 'content-type': 'application/json' }, body });
+      const from = process.cpuUsage();
+      const res = await call(A, id, {
+        operation: 'request',
+        input: { method: 'GET', path: '/x' },
+        declared: [{ name: 't', pointer: '/t', type: 'text' }],
+      });
+      const { user, system } = process.cpuUsage(from);
+      const t = res.ok ? String(res.output.t) : res.code;
+      rows[`token ${token}`] = {
+        cpu: Number(((user + system) / 1e6).toFixed(2)),
+        answerBytes: body.length,
+        outChars: t.length,
+        start: t.slice(0, 46),
+      };
+    }
+    obs.http = rows;
+    save();
+  }, 600_000);
+});
+
+// ---------- two tenants, interleaved ----------
+
+describe.runIf(PART === 'interleave')('two tenants interleaved', () => {
+  it('each loses its own secrets only, at every await point', async () => {
+    const mk = (n: string) => ({
+      token: `tok-${n}-${tag()}`,
+      named: `nam-${n}-${tag()}`,
+      caller: `cal-${n}-${tag()}`,
+    });
+    const sa = mk('A');
+    const sb = mk('B');
+    const ca = await echoConnection(A, { token: sa.token, named: sa.named });
+    const cb = await echoConnection(B, { token: sb.token, named: sb.named });
+    const all = [sa.token, sa.named, sa.caller, sb.token, sb.named, sb.caller];
+    // The vendor knows every secret of both and writes each plainly and in escapes, as value and name.
+    const pieces = all.flatMap((x, i) => [
+      `"p${i}":${lit(`a ${x} b`)}`,
+      `"e${i}":"${escAll(x)}"`,
+      `"${escAll(x)}":${i}`,
+    ]);
+    const body = `{${pieces.join(',')},"list":[${all.map(lit).join(',')}]}`;
+    const decoded = JSON.parse(body) as JsonObject;
+    // The reviewer's own cleaning, written anew: names that become the same name are one (the last).
+    const expected = (own: typeof sa): string => {
+      const text = (t: string) =>
+        [own.token, own.named, own.caller].reduce((acc, x) => acc.replaceAll(x, '[secret]'), t);
+      const walk = (v: Json): Json => {
+        if (typeof v === 'string') return text(v);
+        if (Array.isArray(v)) return v.map(walk);
+        if (v !== null && typeof v === 'object')
+          return Object.fromEntries(Object.entries(v).map(([k, x]) => [text(k), walk(x as Json)]));
+        return v;
+      };
+      return JSON.stringify(walk(decoded));
+    };
+    let n = 0;
+    reply = async (req) => {
+      // Answers come back in another order than they were asked.
+      await new Promise((r) => setTimeout(r, ((n++ * 7) % 5) * 9));
+      const status = req.path.endsWith('/fail') ? 400 : 200;
+      return { status, headers: { 'content-type': 'application/json' }, body };
+    };
+    const kinds = ['output', 'detail', 'data'] as const;
+    type Kind = (typeof kinds)[number];
+    const one = async (t: Tenant, conn: string, own: typeof sa, kind: Kind) => {
+      const extra: Partial<ConnectorCallInput> = { clean: [own.caller] };
+      if (kind === 'detail') extra.input = { seg: 'fail' };
+      if (kind === 'data') extra.body = { maxBytes: 1_000_000, read: readJson };
+      const res = await call(t, conn, extra);
+      let got: unknown = null;
+      if (kind === 'output' && res.ok) got = res.output;
+      if (kind === 'detail' && !res.ok) got = res.detail;
+      if (kind === 'data' && res.ok) got = res.data;
+      return { kind, text: JSON.stringify(got), want: expected(own) };
+    };
+    const nth = (i: number) =>
+      i % 2 === 0 ? one(A, ca, sa, kinds[i % 3] as Kind) : one(B, cb, sb, kinds[i % 3] as Kind);
+    // (1) natural interleaving: 120 calls of both tenants at once, the answers delayed unevenly.
+    const results = await Promise.all(Array.from({ length: 120 }, (_, i) => nth(i)));
+    const wrong = results.filter((r) => r.text !== r.want);
+    // (2) every answer held back until every call has built its search and asked.
+    const gate = egress();
+    let asked = 0;
+    let open: () => void = () => {};
+    const allAsked = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const total = 30;
+    setEgressForTests({
+      check: (url, policy) => gate.check(url, policy),
+      request: async (req, policy) => {
+        const res = await gate.request(req, policy);
+        if (++asked === total) open();
+        await allAsked;
+        return res;
+      },
+    });
+    let held: Awaited<ReturnType<typeof one>>[];
+    try {
+      held = await Promise.all(Array.from({ length: total }, (_, i) => nth(i)));
+    } finally {
+      setEgressForTests(gate);
+    }
+    const wrongHeld = held.filter((r) => r.text !== r.want);
+    obs.interleave = {
+      calls: results.length,
+      wrong: wrong.length,
+      held: held.length,
+      wrongHeld: wrongHeld.length,
+      sample: [...wrong, ...wrongHeld].slice(0, 2),
+      // Positive controls: the other tenant's secrets are in the text, exact; the own ones are not.
+      ownGone: [...results, ...held].every((r, i) => {
+        const own = (i < 120 ? i : i - 120) % 2 === 0 ? sa : sb;
+        return ![own.token, own.named, own.caller].some((x) => r.text.includes(x));
+      }),
+      otherExact: [...results, ...held].every((r, i) => {
+        const other = (i < 120 ? i : i - 120) % 2 === 0 ? sb : sa;
+        return [other.token, other.named, other.caller].every((x) => r.text.includes(x));
+      }),
+    };
+    save();
+    expect(wrong).toEqual([]);
+    expect(wrongHeld).toEqual([]);
+  }, 600_000);
+});
+
+// ---------- cost ----------
+
+describe.runIf(PART === 'cost')('cost through callConnector', () => {
+  interface Measured<T> {
+    cpu: number;
+    wall: number;
+    blocked: number;
+    res: T;
+  }
+  async function measured<T>(run: () => Promise<T>): Promise<Measured<T>> {
+    const h = monitorEventLoopDelay({ resolution: 5 });
+    h.enable();
+    const from = process.cpuUsage();
+    const t0 = performance.now();
+    const res = await run();
+    const wall = (performance.now() - t0) / 1000;
+    const { user, system } = process.cpuUsage(from);
+    h.disable();
+    return { cpu: (user + system) / 1e6, wall, blocked: h.max / 1e9, res };
+  }
+  const best = async <T>(run: () => Promise<T>): Promise<Measured<T>> => {
+    const all = [await measured(run), await measured(run), await measured(run)];
+    return all.reduce((a, b) => (b.cpu < a.cpu ? b : a));
+  };
+  const pickOf = (m: Measured<unknown>) => ({
+    cpu: Number(m.cpu.toFixed(3)),
+    wall: Number(m.wall.toFixed(3)),
+    longestBlock: Number(m.blocked.toFixed(3)),
+  });
+
+  it('1.7 million empty texts and 4 MiB of near-matches, 1 and 3 secrets', async () => {
+    const cost: Record<string, unknown> = {};
+    const long = `${'a'.repeat(4000)}b`; // 4,001 characters (the store allows 4,096)
+    const three = [`${'a'.repeat(3999)}c`, `${'a'.repeat(2000)}d${'a'.repeat(1500)}`];
+    const kinds: Record<string, { token: string; clean: string[] }> = {
+      '1 secret (1 char)': { token: 'k', clean: [] },
+      '3 secrets (~200 chars)': { token: 'k', clean: ['Ab9-'.repeat(25), 'zY_7x'.repeat(20)] },
+      '1 secret (4,001 chars)': { token: long, clean: [] },
+      '3 secrets (4,001 + 4,000 + 3,501 chars)': { token: long, clean: three },
+      '30 secrets (non-ASCII, about 10 forms each)': {
+        token: 'k',
+        clean: Array.from({ length: 29 }, (_, i) => `é"/ü-${i}-${'ß'.repeat(60)}`),
+      },
+    };
+    for (const [name, { token, clean }] of Object.entries(kinds)) {
+      const conn = await echoConnection(A, { token });
+      const isLong = token.length > 10;
+      // (a) 1.7 million empty texts as what the operation read, with a positive control.
+      preset = { note: `a ${token} b`, list: Array.from({ length: 1_700_000 }, () => '') };
+      reply = () => ({ status: 200, body: '{}' });
+      const a = await best(() => call(A, conn, { operation: 'preset', clean }));
+      if (!a.res.ok) throw new Error(a.res.code);
+      expect(a.res.output.note).toBe('a [secret] b');
+      expect(a.res.output.list).toHaveLength(1_700_000);
+      // (b) the same as output and as the data of body.read at once.
+      const d = await best(() =>
+        call(A, conn, {
+          operation: 'preset',
+          clean,
+          body: { maxBytes: 1000, read: () => preset },
+        }),
+      );
+      if (!d.res.ok) throw new Error(d.res.code);
+      preset = {};
+      // (c) 4 MiB of near-matches through the gate: the body, what the operation read, body.read.
+      const near = 'a'.repeat(4 * 1024 * 1024);
+      const nearBody = `{"t":"${near}","tail":"x${token}"}`;
+      reply = () => ({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: nearBody,
+      });
+      const c = await best(() =>
+        call(A, conn, { clean, body: { maxBytes: 5_242_880, read: readJson } }),
+      );
+      if (!c.res.ok) throw new Error(c.res.code);
+      expect((c.res.data as JsonObject).tail).toBe('x[secret]');
+      expect(((c.res.data as JsonObject).t as string).length).toBe(near.length);
+      // (d) 4 MiB of broken near-matches: the secret but for its last character, again and again.
+      const piece = isLong ? `${token.slice(0, -1)}z` : 'Ab9-Ab9-Ab9_zY_7xzY_7';
+      const broken = piece.repeat(Math.floor((4 * 1024 * 1024) / piece.length));
+      const brokenBody = `{"t":"${broken}","tail":"x${token}"}`;
+      reply = () => ({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: brokenBody,
+      });
+      const e = await best(() =>
+        call(A, conn, { clean, body: { maxBytes: 5_242_880, read: readJson } }),
+      );
+      if (!e.res.ok) throw new Error(e.res.code);
+      expect((e.res.data as JsonObject).tail).toBe('x[secret]');
+      // (e) 200,000 texts of 20 characters that each start like a secret.
+      const start = isLong ? token.slice(0, 12) : 'Ab9-Ab9-Ab9-';
+      preset = { list: Array.from({ length: 200_000 }, (_, i) => `${start}${i}`.padEnd(20, 'a')) };
+      reply = () => ({ status: 200, body: '{}' });
+      const f = await best(() => call(A, conn, { operation: 'preset', clean }));
+      if (!f.res.ok) throw new Error(f.res.code);
+      preset = {};
+      cost[name] = {
+        '1.7M empty texts (output)': pickOf(a),
+        '1.7M empty texts (output + body.read data)': pickOf(d),
+        '4 MiB of a (body + output + data)': pickOf(c),
+        '4 MiB of broken near-matches': pickOf(e),
+        '200k texts of 20 chars': pickOf(f),
+      };
+      obs.cost = cost;
+      save();
+    }
+  }, 1_800_000);
+});

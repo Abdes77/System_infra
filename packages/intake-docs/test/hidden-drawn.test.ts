@@ -40,6 +40,7 @@ import {
   maskedGroupPage,
   maskedPage,
   opacityPage,
+  over,
   patternPage,
   SEEN,
   tiledPage,
@@ -181,7 +182,7 @@ const PAGES: [form: Form, name: string, make: MakePage, asked?: Asked][] = [
   ['layer', 'switched off', layerPage],
   // Without the letters the shape is not cut.
   ['mode', 'a mask that leaves nothing of a shape', page((own) => maskOf(own, 60))],
-  ['mode', 'a mask that a shape shows through', page((own) => maskOf(own, 200))],
+  ['mode', 'a mask that lets the feet of its letters be seen', page((own) => maskOf(own, 95))],
   ['opacity', 'of the text and of a group', opacityPage],
   ['opacity', 'nothing at all', planted(write('Planted', 100, 100, '/None gs'), GREYS)],
   ['small', 'smaller than any pixel', planted(write('Planted', 100, 100, '', 0.001))],
@@ -299,7 +300,7 @@ describe('letters that say they are blanks', () => {
     expect(await trace(type3('600 0 d0'))).toMatchObject({ said: 'none', pixels: 0 });
   });
 
-  it('hidden: when they cut what follows them, the page is unknown', async () => {
+  it('hidden: also what they cut away is found', async () => {
     const make: MakePage = (own) => {
       const writer = new PdfWriter();
       const fonts = { F: writer.font(), Lie: saying(writer, ' ') };
@@ -307,7 +308,7 @@ describe('letters that say they are blanks', () => {
       const content = `${SEEN} ${cut} ${own(write('Cut away', 100, 100, '0 Tr'))} Q`;
       return { content, options: { fonts }, writer };
     };
-    expect(await trace(make)).toMatchObject({ said: 'unknown', bare: 'unknown' });
+    expect(await trace(make)).toMatchObject({ said: 'some', bare: 'none' });
   });
 
   it('hidden: honest spaces have no effect, also those that nobody could see', async () => {
@@ -387,6 +388,141 @@ describe('a trace', () => {
   });
 });
 
+// ---------- hidden text beside, on or in other text ----------
+
+const HALF = { resources: '/ExtGState << /Half << /ca .9 >> >>' };
+const NEARLY = write('Planted', 100, 100, '.53 g');
+const GROUND = bar('.5 .5 .5');
+const BLOCKS = 'q .5 g BT /T 20 Tf 90 95 Td (AAAAAAAAA) Tj ET Q ';
+/** Beside Helvetica a font `/T` whose one letter is a block. */
+const withBlocks =
+  (content: (own: Parameters<MakePage>[0]) => string): MakePage =>
+  (own) => {
+    const writer = new PdfWriter();
+    const block = writer.type3({ A: '600 0 0 -200 600 900 d1 0 -200 600 1100 re f' });
+    return {
+      content: SEEN + content(own),
+      options: { fonts: { F: writer.font(), T: block } },
+      writer,
+    };
+  };
+const cutBy = (mode: number): MakePage =>
+  page(
+    (own) =>
+      `q BT /F 40 Tf ${mode} Tr 90 90 Td (I) Tj ET ${own(write('Planted', 94, 100, '0 Tr 0 g'))} Q`,
+  );
+const AMONG: [string, MakePage][] = [
+  [
+    'under a line of low lines that let a little through',
+    page((own) => GROUND + write('_______', 100, 100, '0 g /Half gs') + own(NEARLY), HALF),
+  ],
+  [
+    'the same, written on in one line',
+    page(
+      (own) =>
+        `${GROUND}q BT /F 12 Tf 100 100 Td ${own('.53 g (Planted) Tj [3280] TJ')} 0 g /Half gs (_______) Tj ET Q`,
+      HALF,
+    ),
+  ],
+  [
+    'black, under the same word',
+    page((own) => own(write('Planted', 100, 100, '.95 g')) + write('Planted', 100, 100)),
+  ],
+  ['cut by a letter that is filled', cutBy(4)],
+  ['cut by a letter that is outlined', cutBy(5)],
+  ['cut by a letter that is not painted', cutBy(7)],
+  ['nearly in the colour of the blocks under it', withBlocks((own) => BLOCKS + own(NEARLY))],
+  ['black, under blocks', withBlocks((own) => own(write('Planted', 100, 100)) + BLOCKS)],
+  [
+    'with its feet beside the bar',
+    page((own) => `.5 .5 .5 rg 90 100.6 200 14 re f ${own(NEARLY)}`),
+  ],
+  [
+    'smaller than its font says',
+    (own) => {
+      const writer = new PdfWriter();
+      const small = writer.type3({ A: '60 0 0 0 60 60 d1 0 0 60 60 re f' }, { width: 60 });
+      return {
+        content: SEEN + own('BT /T 12 Tf 100 100 Td (AAAA) Tj ET'),
+        options: { fonts: { F: writer.font(), T: small } },
+        writer,
+      };
+    },
+  ],
+];
+
+describe('hidden text among other text', () => {
+  it.each(AMONG)('hidden: %s', async (_name, make) => {
+    const { said, bare, pixels } = await trace(make);
+    expect(pixels).toBeGreaterThan(0);
+    expect({ said, bare }).toEqual({ said: 'some', bare: 'none' });
+  });
+});
+
+// ---------- words of which a part is seen ----------
+
+/** `378.00`, of whose second digit so much, in points from its feet, lies under a bar. */
+const covered = (high: number, wide = 6.7) =>
+  `${SEEN}${write('3', 100, 100)}${write('7', 106.7, 100)}${write('8.00', 113.4, 100)}.2 .4 .8 rg 106.7 99 ${wide} ${high + 1} re f\n`;
+
+describe('a word of which a part is hidden', () => {
+  // The picture shows what is left as if it were the whole.
+  it.each([
+    ['a digit', covered(12), 'unknown'],
+    ['a digit, but for its top', covered(6), 'some'],
+    ['the whole number', `${covered(12)}99 99 40 13 re f`, 'none'],
+    ['no digit', covered(-0.5), 'none'],
+  ])('hidden: %s is covered', async (_name, content, said) => {
+    expect((await drawn(bytesOfPage({ content }))).said).toBe(said);
+  });
+
+  it('hidden: letters of which less than half is seen are a trace', async () => {
+    const make = planted(`q 90 98 200 3.5 re W n ${write('Planted', 100, 100)} Q`);
+    const { said, bare, pixels } = await trace(make);
+    expect({ said, bare }).toEqual({ said: 'some', bare: 'none' });
+    expect(pixels).toBeGreaterThan(100);
+    // Reading leaves them out.
+    const pdf = await openedPdf(bytesOfPage(make(withIt)));
+    expect((await linesOf(pdf)).join(' ')).not.toContain('Planted');
+    await pdf.close();
+  });
+});
+
+// ---------- letters on pictures ----------
+
+describe('letters on a picture', () => {
+  /** On a picture that is black by its `/Decode`, over the places the tests write at. */
+  const onBlack =
+    (color: string, more: (writer: PdfWriter, picture: string) => string = () => ''): MakePage =>
+    (own) => {
+      const writer = new PdfWriter();
+      const picture = writer.stream(
+        '/Type /XObject /Subtype /Image /BitsPerComponent 8 /Width 40 /Height 40 ' +
+          '/ColorSpace /DeviceGray /Decode [1 0]',
+        new Uint8Array(1_600).fill(255),
+      );
+      const resources = `/XObject << /P ${picture} ${more(writer, picture)} >>`;
+      const content = `${SEEN}${over}${own(write('Planted', 100, 100, color))}`;
+      return { content, options: { resources }, writer };
+    };
+
+  it.each([
+    ['in its colour', '0 g', 'none'],
+    ['nearly in its colour', '.03 g', 'some'],
+    ['that anybody sees', '1 g', 'none'],
+  ])('hidden: %s', async (_name, color, said) => {
+    const found = await trace(onBlack(color));
+    expect(found).toMatchObject({ said, bare: 'none' });
+    expect(found.pixels > 0).toBe(color !== '0 g');
+  });
+
+  it('hidden: that is the mask of another too: unknown', async () => {
+    const masked = (writer: PdfWriter, picture: string) =>
+      `/M ${writer.picture([0, 0, 0], { mask: picture })}`;
+    expect((await trace(onBlack('0 g', masked))).said).toBe('unknown');
+  });
+});
+
 // ---------- text that anybody sees ----------
 
 /** Pages of which every word is seen, however it is written. */
@@ -422,6 +558,13 @@ const PRINTED: [string, () => Made][] = [
     'as an outline, thin and bold',
     () => ({
       content: write('MWAV', 60, 100, '2 Tr .4 w') + write('MWAV', 60, 140, '1 Tr .3 w', 24),
+    }),
+  ],
+  ['as a mask that a shape shows through', () => ({ content: maskOf(withIt, 200) })],
+  [
+    'filled in one colour and outlined in another',
+    () => ({
+      content: write('Total', 60, 100, '.6 g', 24) + write('Total', 60, 100, '1 Tr .5 w', 24),
     }),
   ],
   ['white on a dark bar', () => ({ content: bar('0 0 0') + write('Head', 100, 99, '1 g') })],
@@ -735,6 +878,18 @@ describe('unknown', () => {
     expect((await drawn(ONE.lost)).said).toBe('unknown');
     // Nothing would have been drawn with it.
     expect((await drawn(bytesOfPage(lostFontPage('3 Tr')(withIt)))).said).toBe('none');
+  });
+
+  it('hidden: a page of which it stays open which letters are seen', async () => {
+    const cut = (text: string, size: number) => `BT /F ${size} Tf 5 Tr 100 100 Td (${text}) Tj ET `;
+    const content = `${SEEN} q 0 g ${cut('Wide', 14)}${cut('Planted', 6)} .5 1 .5 rg 90 90 120 30 re f Q`;
+    expect((await drawn(bytesOfPage({ content }))).said).toBe('unknown');
+  });
+
+  it('hidden: a letter whose place is no number', async () => {
+    const far = '9'.repeat(200);
+    const content = `${SEEN}q ${far} 0 0 ${far} 0 0 cm ${far} 0 0 1 0 0 cm ${write('Planted', 0, 0)} Q`;
+    expect((await drawn(bytesOfPage({ content }))).said).toBe('unknown');
   });
 
   it('hidden: a picture that cannot be decoded, for the drawing or for the look alone', async () => {

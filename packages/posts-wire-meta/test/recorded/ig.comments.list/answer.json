@@ -1,0 +1,47 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows neither fields nor paging on this edge: its sample with node fields put in.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "17870000000000001",
+          "text": "Are you open on Sunday?",
+          "timestamp": "2026-12-24T09:05:00+0000",
+          "username": "example.person",
+          "from": {
+            "id": "6002",
+            "username": "example.person"
+          },
+          "hidden": false
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "17870000000000001",
+        "postExternalId": "17920238422000001",
+        "parentExternalId": null,
+        "authorRef": "6002",
+        "authorName": "example.person",
+        "text": "Are you open on Sunday?",
+        "at": "2026-12-24T09:05:00.000Z",
+        "own": false,
+        "hidden": false
+      }
+    ],
+    "next": null
+  }
+}
