@@ -227,6 +227,12 @@ describe('advertisingFunds.funds', () => {
     expect(await sent('adjust', input, requestId)).toEqual({ leftMinor: 300 });
     expect(await ok('adjust', input)).toEqual({ leftMinor: 600 });
     expect(await rowsOf(tenantId)).toEqual([300, 300]);
+    // Taking all out: the second one is the first again, and not refused for want of money.
+    const out = { tenantId, mediaMinor: -600, reason: 'Typed twice' };
+    const again = newId();
+    expect(await sent('adjust', out, again)).toEqual({ leftMinor: 0 });
+    expect(await sent('adjust', out, again)).toEqual({ leftMinor: 0 });
+    expect(await leftOf(tenantId)).toBe(0);
   });
 
   it('adjust: money put in makes the unpaid renewal anew, and the member is told', async () => {

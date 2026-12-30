@@ -2917,6 +2917,7 @@
         "ledgerOnly": "A correction is booked in our ledger. No card is charged or refunded.",
         "confirm": "Book correction",
         "done": "Correction booked. Left now: {{amount}}.",
+        "lost": "The same correction is booked only once, however often you press the button. To change it, cancel and check the ledger first.",
         "unknown": "No answer came back. The correction may have been booked: check the ledger before you correct again."
       },
       "payBack": {

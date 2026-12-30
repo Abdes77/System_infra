@@ -207,6 +207,11 @@ const toast = () => one('[data-slot="toast"]').textContent;
 const WRITES = [fake.adjust, fake.refund, fake.setTenant];
 const sent = () => WRITES.reduce((sum, call) => sum + call.mock.calls.length, 0);
 
+/** The second argument of a call that books money: the id of its request. */
+const WITH_ID = { context: { requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) } };
+const idOf = (call: typeof fake.adjust, n: number): string =>
+  call.mock.calls[n]?.[1]?.context.requestId;
+
 async function correct(amount: string, reason = 'goodwill'): Promise<void> {
   await click(button('Correct'));
   await type('#money-amount', amount);
@@ -445,7 +450,7 @@ describe('money of a workspace: actions', () => {
     fake.list.mockClear();
     await doubleClick(confirm());
     expect(fake.adjust.mock.calls).toEqual([
-      [{ tenantId: TENANT, mediaMinor: 529, reason: 'goodwill' }],
+      [{ tenantId: TENANT, mediaMinor: 529, reason: 'goodwill' }, WITH_ID],
     ]);
     expect(dialog()).toBeNull();
     expect(fake.get).toHaveBeenCalled();
@@ -458,7 +463,10 @@ describe('money of a workspace: actions', () => {
     await click(confirm());
     expect(fake.adjust.mock.calls[1]).toEqual([
       { tenantId: TENANT, mediaMinor: -1, reason: 'typo' },
+      WITH_ID,
     ]);
+    // Another correction is another request.
+    expect(idOf(fake.adjust, 1)).not.toBe(idOf(fake.adjust, 0));
   });
 
   it('keeps the button off while the call runs and the dialog open', async () => {
@@ -478,7 +486,7 @@ describe('money of a workspace: actions', () => {
 
   it.each([
     ['booked', async () => ({ leftMinor: 1 }), 1],
-    ['without an answer', () => Promise.reject(new TypeError('Failed to fetch')), 1],
+    ['cancelled after a lost answer', () => Promise.reject(new TypeError('Failed to fetch')), 1],
     ['cancelled', null, 0],
   ])('sends nothing from a dialog that fades out: %s', async (_, answer, calls) => {
     // The browser keeps the content for its closing animation; here the animation never ends.
@@ -497,7 +505,10 @@ describe('money of a workspace: actions', () => {
       await render();
       await correct('5');
       const pressed = confirm();
-      await click(answer ? pressed : button('Cancel', dialog() as HTMLElement));
+      if (answer) await click(pressed);
+      if (dialog()?.getAttribute('data-state') !== 'closed') {
+        await click(button('Cancel', dialog() as HTMLElement));
+      }
       expect(dialog()?.getAttribute('data-state')).toBe('closed');
       expect(pressed.isConnected).toBe(true);
       expect(pressed.disabled).toBe(true);
@@ -606,17 +617,78 @@ describe('money of a workspace: actions', () => {
   it.each([
     ['a network error', new TypeError('Failed to fetch')],
     ['an internal error', { code: 'INTERNAL_SERVER_ERROR' }],
-  ])('sends no correction again after %s and says it may be booked', async (_, error) => {
+  ])('sends no correction again by itself after %s and says it may be booked', async (_, error) => {
     fake.adjust.mockRejectedValue(error);
     await render();
     await correct('5');
     fake.list.mockClear();
     await click(confirm());
-    expect(dialog()).toBeNull();
-    expect(one('[data-slot="money-unknown"]').textContent).toContain('may have been booked');
+    expect(dialog()?.textContent).toContain('No clear answer came back');
     expect(fake.list).toHaveBeenCalled();
     await settle();
     expect(fake.adjust).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-slot="money-unknown"]')).toBeNull();
+    await click(button('Cancel', dialog() as HTMLElement));
+    expect(dialog()).toBeNull();
+    expect(one('[data-slot="money-unknown"]').textContent).toContain('may have been booked');
+  });
+
+  it('books once when the answer was lost and the button is pressed again', async () => {
+    // The server as it is: it books, once for each request id, and the first answer is lost.
+    const booked = new Map<string, number>();
+    fake.adjust.mockImplementation(async ({ mediaMinor }, options) => {
+      const id = options?.context?.requestId ?? `made-${fake.adjust.mock.calls.length}`;
+      if (!booked.has(id)) booked.set(id, mediaMinor);
+      if (fake.adjust.mock.calls.length === 1) throw new TypeError('Failed to fetch');
+      return { leftMinor: 70_000 + mediaMinor };
+    });
+    await render();
+    await correct('5');
+    await click(confirm());
+    // What was sent cannot be changed: the same id with another amount would book nothing.
+    for (const field of ['direction', 'amount', 'reason']) {
+      expect(one<HTMLInputElement>(`#money-${field}`).disabled, field).toBe(true);
+    }
+    expect(dialog()?.textContent).toContain('booked only once');
+    await click(confirm());
+    expect(fake.adjust).toHaveBeenCalledTimes(2);
+    expect([...booked.values()]).toEqual([500]);
+    expect(idOf(fake.adjust, 1)).toBe(idOf(fake.adjust, 0));
+    expect(dialog()).toBeNull();
+    expect(host.querySelector('[data-slot="money-unknown"]')).toBeNull();
+    expect(toast()).toBe('Correction booked. Left now: €705.00.');
+
+    // The next correction starts anew, with free fields and an id of its own.
+    await correct('5');
+    expect(one<HTMLInputElement>('#money-amount').disabled).toBe(false);
+    await click(confirm());
+    expect([...booked.values()]).toEqual([500, 500]);
+  });
+
+  it('a refusal after a lost answer keeps the fields and the warning', async () => {
+    fake.adjust
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce({ code: 'CONFLICT', data: { reason: 'below_zero' } });
+    await render();
+    await correct('5');
+    await click(confirm());
+    await click(confirm());
+    expect(dialog()?.textContent).toContain('This would take out more than is left.');
+    expect(one<HTMLInputElement>('#money-amount').disabled).toBe(true);
+    await click(button('Cancel', dialog() as HTMLElement));
+    expect(host.querySelector('[data-slot="money-unknown"]')).not.toBeNull();
+  });
+
+  it('a payment back whose answer was lost is sent again with the same id', async () => {
+    fake.refund.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await render();
+    await click(button('Pay back what is left'));
+    await click(confirm());
+    await click(confirm());
+    expect(fake.refund).toHaveBeenCalledTimes(2);
+    expect(idOf(fake.refund, 0)).toMatch(/^[0-9a-f-]{36}$/);
+    expect(idOf(fake.refund, 1)).toBe(idOf(fake.refund, 0));
+    expect(dialog()).toBeNull();
   });
 
   it('sends at once while the browser says it is offline, and not again later', async () => {
@@ -659,7 +731,7 @@ describe('money of a workspace: actions', () => {
     expect(dialog()?.textContent).toContain('€25.00 (EUR)');
     expect(dialog()?.textContent).toContain('goes from us back to Acme');
     await doubleClick(confirm());
-    expect(fake.refund.mock.calls).toEqual([[{ tenantId: TENANT }]]);
+    expect(fake.refund.mock.calls).toEqual([[{ tenantId: TENANT }, WITH_ID]]);
     expect(toast()).toBe('€24.00 of advertising money is being paid back.');
   });
 

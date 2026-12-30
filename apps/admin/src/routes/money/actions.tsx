@@ -1,6 +1,7 @@
 // The money actions of the staff. Each asks first in a dialog that says what will change; the
 // confirmation is off while its call runs, and no call is sent again by itself.
 import type { AdminContract } from '@erp/api-contract-admin';
+import { newId } from '@erp/db/id';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -48,21 +49,31 @@ type ConfirmProps = {
   confirm: string;
   /** The fields hold something that can be sent. */
   ready: boolean;
-  /** The call with what the dialog shows now; answers the text of the toast. */
-  send: () => Promise<string>;
+  /**
+   * The call with what the dialog shows now; answers the text of the toast. `requestId` is one id
+   * from the opening of the dialog to its end, however often the button is pressed: what the server
+   * books once for each id is booked once.
+   */
+  send: (requestId: string) => Promise<string>;
   /** Called when the dialog opens: fields start from the data as it is then. */
   onOpen?: () => void;
   /** Reads the page's data again, after every call. */
   reread: () => Promise<unknown>;
   notify: Notify;
-  /** Set: an answer that is no refusal closes the dialog, for the call may have done its work. */
+  /** The dialog closed after an answer was lost and none that is clear came: it may be done. */
   onUnknown?: () => void;
-  children: (error: unknown) => ReactNode;
+  /**
+   * `isLost`: an answer was lost, so the fields must stay as they were sent. The same id with other
+   * values would book nothing and look like a success.
+   */
+  children: (error: unknown, isLost: boolean) => ReactNode;
 };
 
 export function ConfirmAction(props: ConfirmProps) {
   const { t } = useTranslation('admin');
   const [shown, setShown] = useState(false);
+  const [requestId, setRequestId] = useState('');
+  const [isLost, setIsLost] = useState(false);
   const running = useRef(false);
   // The content stays on the page while it fades out: from then on its button sends nothing.
   const closed = useRef(true);
@@ -71,7 +82,7 @@ export function ConfirmAction(props: ConfirmProps) {
     setShown(next);
   };
   const call = useMutation({
-    mutationFn: (send: () => Promise<string>) => send(),
+    mutationFn: (send: ConfirmProps['send']) => send(requestId),
     // Never held back while offline and sent later: the person decides again.
     networkMode: 'always',
     retry: false,
@@ -81,10 +92,7 @@ export function ConfirmAction(props: ConfirmProps) {
       props.notify({ kind: 'ok', text });
     },
     onError: async (error) => {
-      if (props.onUnknown && !isRefusal(error)) {
-        show(false);
-        props.onUnknown();
-      }
+      if (!isRefusal(error)) setIsLost(true);
       await props.reread();
     },
     onSettled: () => {
@@ -96,7 +104,11 @@ export function ConfirmAction(props: ConfirmProps) {
     if (running.current || (next && props.off)) return;
     if (next) {
       call.reset();
+      setRequestId(newId());
+      setIsLost(false);
       props.onOpen?.();
+    } else if (shown && isLost) {
+      props.onUnknown?.();
     }
     show(next);
   };
@@ -120,7 +132,7 @@ export function ConfirmAction(props: ConfirmProps) {
           <DialogDescription className="sr-only">{t('moneyPage.askFirst')}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3 text-sm">
-          {props.children(call.error)}
+          {props.children(call.error, isLost)}
           {call.isError ? (
             <p role="alert" className="m-0 text-sm text-destructive">
               {t(isRefusal(call.error) ? refusalKey(call.error) : 'moneyPage.refusal.noAnswer')}
@@ -274,19 +286,22 @@ export function CorrectDialog({
       reread={reread}
       notify={notify}
       onUnknown={onUnknown}
-      send={async () => {
-        const { leftMinor } = await api.advertisingFunds.funds.adjust({
-          tenantId,
-          mediaMinor: direction === 'up' ? (minor as number) : -(minor as number),
-          reason: reason.trim(),
-          ...(funds.currency === null ? { currency } : {}),
-        });
+      send={async (requestId) => {
+        const { leftMinor } = await api.advertisingFunds.funds.adjust(
+          {
+            tenantId,
+            mediaMinor: direction === 'up' ? (minor as number) : -(minor as number),
+            reason: reason.trim(),
+            ...(funds.currency === null ? { currency } : {}),
+          },
+          { context: { requestId } },
+        );
         return t('moneyPage.correct.done', {
           amount: formatMinor(leftMinor, currency, i18n.language),
         });
       }}
     >
-      {(error) => {
+      {(error, isLost) => {
         const wrongCurrency = issuesOf(error).some((issue) => issue.path === 'currency');
         // Someone else gave the workspace its currency meanwhile: the field is gone, the amount stays.
         const hasOther = wrongCurrency && funds.currency !== null;
@@ -297,6 +312,7 @@ export function CorrectDialog({
                 <Label htmlFor="money-currency">{t('moneyPage.correct.currency')}</Label>
                 <select
                   id="money-currency"
+                  disabled={isLost}
                   className={SELECT_CLASS}
                   required
                   aria-invalid={wrongCurrency}
@@ -322,6 +338,7 @@ export function CorrectDialog({
               <Label htmlFor="money-direction">{t('moneyPage.correct.direction')}</Label>
               <select
                 id="money-direction"
+                disabled={isLost}
                 className={SELECT_CLASS}
                 value={direction}
                 onChange={(e) => setDirection(e.target.value === 'down' ? 'down' : 'up')}
@@ -338,6 +355,7 @@ export function CorrectDialog({
               </Label>
               <Input
                 id="money-amount"
+                disabled={isLost}
                 inputMode="decimal"
                 autoComplete="off"
                 aria-invalid={amount !== '' && currency !== '' && !valid}
@@ -355,6 +373,7 @@ export function CorrectDialog({
               <Label htmlFor="money-reason">{t('moneyPage.correct.reason')}</Label>
               <Input
                 id="money-reason"
+                disabled={isLost}
                 autoComplete="off"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -369,7 +388,9 @@ export function CorrectDialog({
                 })}
               </p>
             ) : null}
-            <p className="m-0 text-muted-foreground">{t('moneyPage.correct.ledgerOnly')}</p>
+            <p className="m-0 text-muted-foreground">
+              {t(isLost ? 'moneyPage.correct.lost' : 'moneyPage.correct.ledgerOnly')}
+            </p>
           </>
         );
       }}
@@ -403,8 +424,11 @@ export function PayBackDialog({
       ready
       reread={reread}
       notify={notify}
-      send={async () => {
-        const { refundMinor } = await api.advertisingFunds.funds.refund({ tenantId });
+      send={async (requestId) => {
+        const { refundMinor } = await api.advertisingFunds.funds.refund(
+          { tenantId },
+          { context: { requestId } },
+        );
         return refundMinor === 0
           ? t('moneyPage.payBack.nothingNew')
           : t('moneyPage.payBack.done', { amount: money(refundMinor) });
