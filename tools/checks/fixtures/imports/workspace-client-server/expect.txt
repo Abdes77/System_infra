@@ -1,0 +1,1 @@
+apps/client/vite.config.ts: workspace-client-server

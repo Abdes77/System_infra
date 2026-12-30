@@ -11,7 +11,7 @@ import {
 import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { SettingsForm } from '../../src';
+import { emptySettings, SettingsForm } from '../../src';
 import { widgetOf } from '../../src/forms/schema.ts';
 import {
   button,
@@ -654,5 +654,44 @@ describe('widgets', () => {
     await setValue(byLabel(view.host, 'Name'), 'first');
     expect(seen.at(-1)?.value.items).toEqual([{ name: 'first' }]);
     await act(async () => {});
+  });
+});
+
+describe('a Markdown text in one language (`x-widget: markdown` on a string)', () => {
+  const settings = z.object({
+    markdown: z.string().max(5000).meta({ title: 'Text', 'x-widget': 'markdown' }),
+    tone: z.enum(['info', 'warning']).meta({ title: 'Tone' }),
+  });
+  const def = defineBlock<z.infer<typeof settings>>({
+    type: 'test.markdown',
+    version: 1,
+    feature: 'core',
+    settings,
+    migrate: (value) => settings.parse(value),
+    component: async () => ({ default: () => null }),
+  });
+
+  it('is a field of several lines; a new block starts complete and nothing changes untouched', async () => {
+    const start = emptySettings(settingsJsonSchema(def));
+    expect(start).toEqual({ markdown: '', tone: 'info' });
+    expect(def.settings.parse(start)).toEqual(start);
+    const changes: unknown[] = [];
+    const stored = { markdown: 'one\n\n- two', tone: 'warning' };
+    const ui = mount();
+    await ui.render(
+      <SettingsForm def={def} value={stored} lookups={lookups} onChange={(v) => changes.push(v)} />,
+    );
+    const field = ui.host.querySelector('textarea') as HTMLTextAreaElement;
+    expect(field.value).toBe(stored.markdown);
+    expect(field.maxLength).toBe(5000);
+    const tone = ui.host.querySelector('select') as HTMLSelectElement;
+    expect([...tone.options].map((o) => o.value)).toEqual(['info', 'warning']);
+    expect([...tone.options].map((o) => o.text)).toEqual(['Information', 'Warning']);
+    expect(changes).toEqual([]);
+    await setValue(field, 'one\nthree');
+    expect(changes.at(-1)).toEqual({ markdown: 'one\nthree', tone: 'warning' });
+    await setValue(field, '');
+    expect(changes.at(-1)).toEqual({ markdown: '', tone: 'warning' });
+    ui.unmount();
   });
 });
