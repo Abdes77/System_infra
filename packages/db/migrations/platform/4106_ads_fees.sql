@@ -1,8 +1,9 @@
 -- The advertising fee of a plan (track TADY, autobuild/SPEC.md Q41.502), in basis points of the
--- advertising budget, and the two staff permissions of advertising. A plan without a row has no
--- fee set, which is not the same as a fee of 0. Staff write the table through erp_admin (the
--- default privileges of 0001); erp_client holds no privilege on it and reads one plan's fee
--- through `platform_api.ads_fee_of`. Running the file twice changes nothing.
+-- advertising budget. A plan without a row has no fee set, which is not the same as a fee of 0.
+-- Staff write the table through erp_admin (the default privileges of 0001); erp_client holds no
+-- privilege on it and reads one plan's fee through `platform_api.ads_fee_of`. It writes no staff
+-- permission: 3901 and 4101 wrote `advertising.read`, and `owner` holds `advertising.money` by
+-- definition. Running the file twice changes nothing.
 create table if not exists platform.ads_fees (
   plan_key text not null references platform.plans (key),
   fee_bp int not null,
@@ -27,21 +28,3 @@ $fn$;
 
 revoke all on function platform_api.ads_fee_of(pg_catalog.text) from public;
 grant execute on function platform_api.ads_fee_of(pg_catalog.text) to erp_client, erp_admin;
-
--- `advertising.read` reads the advertising of tenants, `advertising.money` changes fees and money.
--- `owner` gets both, `support` the first only (`STAFF_ROLES`), written like
--- `1205_fleet_staff_permissions.sql`: names are only added, a row that holds them is left alone,
--- a changed row gets a new version.
-update staff.roles
-   set permissions = array(select distinct unnest(permissions || '{advertising.read,advertising.money}')),
-       version = version + 1,
-       updated_at = now()
- where key = 'owner'
-   and not (permissions @> '{advertising.read,advertising.money}');
-
-update staff.roles
-   set permissions = array(select distinct unnest(permissions || '{advertising.read}')),
-       version = version + 1,
-       updated_at = now()
- where key = 'support'
-   and not (permissions @> '{advertising.read}');

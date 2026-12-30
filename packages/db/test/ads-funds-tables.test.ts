@@ -4,6 +4,7 @@
 // `platform_api.ads_fee_of` (4106). Each check refuses a bad value, each unique key holds per
 // tenant, a ledger row is insert only for both app roles, and the client reaches a fee only
 // through the function.
+import { readFileSync } from 'node:fs';
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import type { DbRole, JsonObject } from '../src/contract.ts';
@@ -729,5 +730,28 @@ describe('ads fees', () => {
         public: false,
       },
     ]);
+  });
+
+  it('the migration run again changes nothing, and writes no staff permission', async () => {
+    const file = readFileSync(
+      new URL('../migrations/platform/4106_ads_fees.sql', import.meta.url),
+      'utf8',
+    );
+    const [before, after] = await withConn('migrator', 'platform', async (c) => {
+      const state = async () => [
+        await c.query('select key, permissions, version from staff.roles order by key'),
+        await c.query('select plan_key, fee_bp from platform.ads_fees order by plan_key'),
+      ];
+      // One snapshot, so that what another test writes meanwhile is not seen.
+      await c.query('begin isolation level repeatable read');
+      try {
+        const first = await state();
+        await c.query(file);
+        return [first, await state()];
+      } finally {
+        await c.query('rollback');
+      }
+    });
+    expect(after).toEqual(before);
   });
 });

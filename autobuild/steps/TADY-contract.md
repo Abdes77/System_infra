@@ -22,7 +22,8 @@ Paths without a package are under `packages/server/src/advertising/funds/`.
 4. **`commitChange` needs at least one event per change.** Changes without a public event write
    `advertising.funds.updated` `{ what }`, a code only.
 5. **The staff permissions belong to step S01, not S04**: role rows, `STAFF_ROLES` and the seed are compared by tests. As in
-   migration 1205 the row `owner` gets both names, `support` gets `advertising.read`.
+   migration 1205 the row `owner` gets both names, `support` gets `advertising.read`. **Since the merge review (finding 2) 4106 writes
+   none:** main's 3901 and 4101 wrote `advertising.read`, and `owner` holds `advertising.money` by definition, never in its row.
 6. **Routing of webhooks**: an invoice event is ours when the **signed payload** has `metadata.kind = 'advertising_funds'`; then
    `syncInvoice` reads the invoice again and believes only that. No extra Stripe call for subscription invoices.
 7. **`createPortalLink` makes a link that lives minutes.** It is made when asked for and never stored; `payment_url` holds only the
