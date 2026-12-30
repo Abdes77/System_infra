@@ -37,6 +37,8 @@ const fake = vi.hoisted(() => ({
   held: {} as Record<string, Promise<void>>,
   calls: [] as { name: string; input: unknown }[],
   pushed: [] as string[],
+  /** What the block runtime answers for the names of records, instead of `NAMES`. */
+  labels: null as null | { status: string; labels: Record<string, string> },
 }));
 
 function fakeApi(): unknown {
@@ -154,10 +156,11 @@ const runtime = {
     loadMore() {},
     refetch() {},
   }),
-  useLabels: (_type: string, ids: readonly string[]) => ({
-    status: 'success',
-    labels: Object.fromEntries(ids.filter((i) => NAMES[i]).map((i) => [i, NAMES[i] as string])),
-  }),
+  useLabels: (_type: string, ids: readonly string[]) =>
+    fake.labels ?? {
+      status: 'success',
+      labels: Object.fromEntries(ids.filter((i) => NAMES[i]).map((i) => [i, NAMES[i] as string])),
+    },
 } as unknown as BlockRuntime;
 
 const typeOf = (id: string, name: string, plural: string, named = true, read = true) => ({
@@ -275,6 +278,7 @@ beforeEach(() => {
   fake.held = {};
   fake.calls = [];
   fake.pushed = [];
+  fake.labels = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -660,6 +664,21 @@ describe('the choices of a new link', () => {
       `Anybody with the address sees: Red Rafts (Company), and records of these types: Contacts and ${people.form.hiddenType}.`,
     );
     expect(sees).toContain('Not shown, although the role allows it: Tickets.');
+  });
+
+  it.each([
+    ['has none', { status: 'success', labels: { r2: '' } }, people.recordUnnamed],
+    ['could not be read', { status: 'error', labels: {} }, words.form.chosenRecord],
+    ['is still read', { status: 'pending', labels: {} }, '…'],
+  ])('says of a record whose name %s no more than is known', async (_name, labels, name) => {
+    await mount();
+    await choose();
+    fake.labels = labels;
+    // Another draw of the drawer reads the names again.
+    await type(words.form.note, 'x');
+    expect(slot('link-sees')?.textContent).toContain(
+      `Anybody with the address sees: ${name} (Company),`,
+    );
   });
 
   it('drops a slow answer for the record that was chosen before', async () => {

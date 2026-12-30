@@ -10097,6 +10097,7 @@
         "noteHint": "Seen in the list only. {{count}} of {{max}} characters.",
         "sees": "Anybody with the address sees: {{record}}.",
         "seesMore": "Anybody with the address sees: {{record}}, and records of these types: {{types}}.",
+        "chosenRecord": "the record you chose",
         "leftOut": "Not shown, although the role allows it: {{types}}.",
         "unusable": "Roles that cannot be used:",
         "noneUsable": "This record cannot be shared, because no role can be used for it.",

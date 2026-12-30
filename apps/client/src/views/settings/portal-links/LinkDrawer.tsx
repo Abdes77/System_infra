@@ -468,8 +468,10 @@ function Seen({
     new Intl.ListFormat(lang, { type: 'conjunction' }).format([
       ...new Set(typeIds.map((id) => nameOf(id, (type) => type.pluralName))),
     ]);
-  const name =
-    names.status === 'pending' ? '…' : names.labels[recordId] || t('people.recordUnnamed');
+  const label = names.labels[recordId];
+  // Only an empty label says that the record has no name: one that is missing was not read.
+  const unnamed = label === '' ? t('people.recordUnnamed') : t('links.form.chosenRecord');
+  const name = label || (names.status === 'pending' ? '…' : unnamed);
   const record = `${name} (${nameOf(typeId, (type) => type.name)})`;
   return (
     <Alert role="status" data-slot="link-sees">
