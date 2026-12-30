@@ -111,10 +111,10 @@ index 0000000000..b3cafe21de
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2ddabcb2e6..917ea4d13f 100644
+index c9aae8997f..3e44c05f92 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18457,3 +18457,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18986,3 +18986,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS10: a product that was made a service while it had stock gets its line, because the brief says every product with stock; the posting then refuses the line with `not_stock_item`. A deleted product gets none. A warehouse that is archived or not set up is not judged here but by the posting.
  - T16CS10: the lines stand in the order in which their balances were first made; the brief names no order.
  - T16CS10: the assistant row is `always`, because `write` is a closed list, with `not_shown` explained as in the rows of posting.

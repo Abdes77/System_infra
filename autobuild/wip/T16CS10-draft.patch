@@ -76,6 +76,57 @@ index 0000000000..e88cc6d602
 +
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step (the button and the screen are track TUI13).
+diff --git a/autobuild/reports/T16CS10.review.md b/autobuild/reports/T16CS10.review.md
+new file mode 100644
+index 0000000000..59d6fa4548
+--- /dev/null
++++ b/autobuild/reports/T16CS10.review.md
+@@ -0,0 +1,45 @@
++# T16CS10 · review
++
++Verdict: the step holds. One missing test case was added; product code was not changed. No frozen file was changed, by the step or by this review.
++
++## Found and changed
++
++1. **Minor, fixed.** No case had a count that is posted while the fill waits for it. The code was right. New case in `packages/server/test/inventory/count.test.ts`, "a count that is posted while the fill waits gets no line":
++   `not_draft` at `id`, no line, no audit row, no event. The helper `meanwhile` of that file now takes a function instead of a statement; its other cases ask what they asked.
++
++## Judged, not changed
++
++- **What a person learns.** Balances and products come through the caller's store; a hidden quantity, warehouse or product of the balance ends the reading before any filter names it. Kind, status, warehouse and rights are judged before stock is read.
++  The number told is of lines added. What stays: fewer lines than the products they see in stock says that the move has lines they cannot read. The report says so, and every alternative tells more or writes a product twice.
++- **A balance that changes between filling and posting.** The fill stores no quantity. The posting sets `expected_quantity` under its lock, so the difference is against the stock of that moment, without a conflict. For a person who counted before a sale and
++  posts after it, the correction takes that sale back. That is the design of posting (T16CS07), not of this step; the screen (TUI13) should say that stock must stand still between counting and posting.
++- **`addLines` after `too_many`.** That refusal comes before the first write of its call, and any other refusal ends the whole change. Nothing is left half written.
++- **`askStill`.** It reads the locked move on the connection of the change, with the caller's policy; the rule on a move of another warehouse is asked there again. `CONFLICT` for a changed warehouse is right: the lines would be of other stock.
++- **The unlimited read of balances.** Its bound is the number of balances of the warehouse. Measured with 5 readable products at the end of the list, two calls each, on a busy machine: 5,000 balances 415 and 433 ms; 20,000: 1,604 and 1,747 ms;
++  30,000: 1,937 and 2,037 ms. It grows in a line, holds no lock and no transaction across pages. No limit added: stopping early would leave products out without a word.
++- **Open, small.** A product made a service while it has stock gets a line, and the posting then refuses the count (`not_stock_item`) until that line is removed. The brief says "every product with stock", and it is in `docs/DECISIONS.md`.
++- Archived warehouses are refused by the posting; deleted products get no line; zero balances none, stock below zero one. A second call adds nothing and leaves no audit row.
++- Feature key `inventory.core`, the assistant row, catalog texts, the isolation input with its swap, and the `ARCHITECTURE.md` row are there and agree with the code. No copied file, so no row in `THIRD_PARTY.md`.
++
++## Planted faults
++
++Seven in `count.ts`, one at a time, all caught by `count.test.ts`, all taken out: products not asked of the caller's store; a changed warehouse accepted; listed products not skipped; `too_many` told; stopping after the first part that fits;
++the hidden quantity not asked; a fill of nothing kept as a change.
++
++## What I ran
++
++Every command with a database in the namespace of the orchestrator, vitest with `--maxWorkers=1`.
++
++- `packages/server/test/inventory` and `packages/server/test/procedures/inventory.test.ts`, before my change: exit 0, 9 files, 351 passed.
++- `count.test.ts` with the new case: exit 0, 16 passed; then once for each planted fault: exit 1 each.
++- After the change, in one command: `count.test.ts`, `isolation/procedures.test.ts`, `assistant/{card,rules,run}.test.ts`, `billing-stage/matrix.test.ts` (all of `packages/server/test`), `packages/i18n/test/i18n.test.ts`: exit 0, 7 files, 753 passed.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final content.
++- A measuring file of my own, removed.
++
++Not run: the rest of "Done when" (all of `packages/api-contract`, `test/billing-stage` and `test/assistant`), because my task allowed only the inventory folder as a whole; and the full `pnpm verify`, which is the orchestrator's.
++No test failed on time.
++
++## What I read
++
++The brief, `docs/design/part-16.md` 4.3 and 4.4, the step's report and its whole diff; in `packages/server/src`: `inventory/count.ts`, `inventory/context.ts`, `inventory/post.ts` (`insertDraftLines`, `insertLines`, `newLines`, `refusalFor`, `productsOf`),
++`inventory/preview.ts` (its lists), `procedures/inventory.ts`, `store-errors.ts`; in `packages/records/src/store`: `list.ts`, `guard.ts`, `index-plan.ts`; the balance's indexes in `1602_inventory_ledger.sql`; `packages/server/test/inventory/support.ts`.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 8b74038310..c70c5d2e9a 100644
 --- a/docs/ARCHITECTURE.md
@@ -560,10 +611,10 @@ index 5ed0cf5291..4326eb5657 100644
      const { runtime } = contexts.admin;
 diff --git a/packages/server/test/inventory/count.test.ts b/packages/server/test/inventory/count.test.ts
 new file mode 100644
-index 0000000000..b327632e89
+index 0000000000..72666871f9
 --- /dev/null
 +++ b/packages/server/test/inventory/count.test.ts
-@@ -0,0 +1,499 @@
+@@ -0,0 +1,520 @@
 +// Filling a count from the books (`fillCount` of `src/inventory/count.ts`, step T16CS10): which
 +// products get a line and where it stands; every refusal; that neither the number told nor a refusal
 +// says anything of a balance, a product or a line the caller cannot read, also where the 1,000 lines
@@ -577,7 +628,9 @@ index 0000000000..b327632e89
 +import { type AccessRule, createRecordStore, type FieldValue } from '@erp/records';
 +import type { ExprNode } from '@erp/records/expr';
 +import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-+import { inTenant } from '../../../db/test/contract/support.ts';
++import { inTenant, type SqlRunner } from '../../../db/test/contract/support.ts';
++import { postMoveOutcome } from '../../../db/test/documents/stock-support.ts';
++import { documentWrite } from '../../../db/test/documents/support.ts';
 +import { untilBlockedBy } from '../../../records/test/documents/support.ts';
 +import {
 +  type InventoryCtx,
@@ -967,7 +1020,8 @@ index 0000000000..b327632e89
 +
 +describe('at the same time', () => {
 +  /** Holds the move as another change does, waits until the fill waits for it, and does `change`. */
-+  const meanwhile = async (id: string, change: string, params: unknown[], ctx?: InventoryCtx) => {
++  type Change = (c: SqlRunner) => Promise<unknown>;
++  const meanwhile = async (id: string, change: Change, ctx?: InventoryCtx) => {
 +    let filling: Promise<unknown> = Promise.resolve();
 +    await inTenant(
 +      'admin',
@@ -980,7 +1034,7 @@ index 0000000000..b327632e89
 +          error instanceof ValidationError ? error.issues : error,
 +        );
 +        await untilBlockedBy({ tenant: { target: 'tenant' } } as never, Number(me?.pid));
-+        await c.query(change, params);
++        await change(c);
 +      },
 +      true,
 +    );
@@ -1003,7 +1057,7 @@ index 0000000000..b327632e89
 +      [`update tenant.rt_stock_move set ${column} = $2 where id = $1::uuid`, value] as const;
 +    const after = async (change: readonly [string, string], ctx?: InventoryCtx) => {
 +      const { id } = await count(at, [], { reference: 'open' });
-+      const answer = await meanwhile(id, change[0], [id, change[1]], ctx);
++      const answer = await meanwhile(id, (c) => c.query(change[0], [id, change[1]]), ctx);
 +      expect(await linesOf(id)).toEqual([]);
 +      return answer;
 +    };
@@ -1017,7 +1071,25 @@ index 0000000000..b327632e89
 +    // What does not concern the count is no conflict.
 +    const { id } = await count(at);
 +    const [noted, note] = set('note', 'counted by two');
-+    expect(await meanwhile(id, noted, [id, note])).toEqual({ added: 1 });
++    expect(await meanwhile(id, (c) => c.query(noted, [id, note]))).toEqual({ added: 1 });
++  });
++
++  it('a count that is posted while the fill waits gets no line', async () => {
++    const at = await warehouse();
++    await stock(at, 1);
++    const { id } = await count(at);
++    const before = await footprint();
++    const answer = await meanwhile(id, async (c) => {
++      await documentWrite(c, true);
++      const total = `update tenant.rt_stock_move set total_value = 0, total_value_currency = 'EUR'
++                      where id = $1::uuid`;
++      await c.query(total, [id]);
++      expect(await postMoveOutcome(c, id, w.main.id)).toBe('ok');
++    });
++    expect(answer).toEqual([{ path: 'id', code: 'not_draft' }]);
++    expect(await linesOf(id)).toEqual([]);
++    const after = await footprint();
++    expect([after?.audit, after?.events]).toEqual([before?.audit, before?.events]);
 +  });
 +});
 +
