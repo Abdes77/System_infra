@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T15US07",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "a43e563fea00f91812fc9f275e58c374f87008b5",
     "issued": false,
-    "issued_at": "2026-12-30T07:37:13Z"
+    "issued_at": "2026-12-30T07:37:33Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T15US01": {
@@ -162,7 +164,7 @@
     "T15US15",
     "T15US16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
   "runner_started_at": "2026-12-23T02:45:14Z",
   "taken_over_at": "2026-12-30T07:37:32Z"
 }

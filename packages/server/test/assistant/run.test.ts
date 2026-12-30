@@ -508,6 +508,13 @@ describe('point 4: the approval', () => {
     expect(calls).toEqual([path]);
   });
 
+  // The answer has no error in it, so the row is what keeps a model from saying "posted".
+  it('an invoice that waits for the tax provider is said to be not posted yet', () => {
+    const rule = ruleOf('invoicing.documents.post');
+    const about = rule !== undefined && 'about' in rule ? rule.about : '';
+    expect(about).toMatch(/waiting_tax_provider means it is not posted yet/);
+  });
+
   // Such a call has no card, so nobody can have confirmed the amount, whatever the caller says.
   it('posts no invoice and no credit note without the total, also when it is told confirmed', async () => {
     const own = await invoicingWorkspace();

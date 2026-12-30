@@ -136,8 +136,8 @@ const BESIDE = {
   payment_terms_days: 'number',
 } as const;
 /**
- * What is read of them for the engine `provider` alone. Not in `BESIDE`: `customerFields` answers
- * all of that, and the posting of every other engine compares it.
+ * What is read of them for the engine `provider` alone. Not in `BESIDE`: the posting of every other
+ * engine compares all of that (`customerFields`).
  */
 const BESIDE_PROVIDER = {
   address_line1: 'text',
@@ -154,11 +154,15 @@ export type BesideKey = keyof typeof FIELD_TYPES;
 export const besideField = (type: RecordTypeDef, key: BesideKey) =>
   type.fields.find((f) => f.key === key && f.type === FIELD_TYPES[key]);
 
-/** The fields of the customer's type that a posting reads. */
-export const customerFields = (type: RecordTypeDef): string[] =>
-  (Object.keys(BESIDE) as (keyof typeof BESIDE)[]).flatMap(
-    (key) => besideField(type, key)?.id ?? [],
-  );
+/**
+ * The fields of the customer's type that a posting reads: those of every engine, and those only the
+ * engine `provider` reads beside them.
+ */
+export const customerFields = (type: RecordTypeDef): { every: string[]; provider: string[] } => {
+  const idsOf = (keys: Partial<Record<BesideKey, unknown>>) =>
+    (Object.keys(keys) as BesideKey[]).flatMap((key) => besideField(type, key)?.id ?? []);
+  return { every: idsOf(BESIDE), provider: idsOf(BESIDE_PROVIDER) };
+};
 
 /** A value of a record beside the document: known (null: empty), or not for this reader. */
 interface Seen {
@@ -367,6 +371,39 @@ function lineOf(
             },
           },
   };
+}
+
+/**
+ * Whether the products of `rows` still say what the provider was told of them in `input`: the tax
+ * class, and the supply of a line that takes it from the product's kind. `reader` runs on the
+ * change's transaction as the system: `inputFor` goes by the products as they were loaded.
+ */
+export async function sameProductFacts(
+  reader: InvoiceReader,
+  types: InvoicingTypes,
+  rows: readonly RecordRow[],
+  input: InvoiceInput,
+): Promise<boolean> {
+  const asked = new Map(input.lines.map((line) => [line.id, line]));
+  // One page after the other: they share one connection.
+  for (let i = 0; i < rows.length; i += GET_MANY_IDS_MAX) {
+    const page = rows.slice(i, i + GET_MANY_IDS_MAX);
+    const ids = page.flatMap((row) => cellsOf(types.line, row).text('product_id') ?? []);
+    const product = await readBeside(reader, reader.policy, types.product, ids);
+    const same = page.every((row) => {
+      const now = lineOf(types.line, row, product, true);
+      const was = asked.get(row.id);
+      return (
+        was !== undefined &&
+        now.supply === was.supply &&
+        (now.product?.taxClass ?? null) === (was.product?.taxClass ?? null) &&
+        // Of a product that is gone nothing can be said any more.
+        now.product?.hidden.taxClass !== true
+      );
+    });
+    if (!same) return false;
+  }
+  return true;
 }
 
 // ---------- the input ----------

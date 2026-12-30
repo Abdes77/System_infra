@@ -21,3 +21,14 @@ export class InvoicingConflict extends Error {
     this.name = 'InvoicingConflict';
   }
 }
+
+/**
+ * The total is not the one the poster was shown. To a caller it is the conflict above, word for word;
+ * the retry of a waiting draft tells it apart, because reading again will not change it.
+ */
+export class InvoicingTotalChanged extends InvoicingConflict {
+  constructor() {
+    super('stale_version');
+    this.name = 'InvoicingTotalChanged';
+  }
+}

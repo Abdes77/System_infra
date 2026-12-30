@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { type CountryPack, createRegistry, PACKS } from '@erp/country-packs';
-import type { TenantDb } from '@erp/db';
+import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type { RoleDef } from '@erp/permissions';
 import type { ValuesPatch } from '@erp/records';
 import { expect } from 'vitest';
@@ -23,13 +24,14 @@ import type { InvoiceInput } from '../../../src/invoicing/compute.ts';
 import { type InvoicingContext, requireInvoicingTypes } from '../../../src/invoicing/context.ts';
 import { InvoicingNotFound } from '../../../src/invoicing/errors.ts';
 import { type LoadedInvoice, loadInvoiceContext } from '../../../src/invoicing/load.ts';
+import { type PostDeps, type PostInput, postInvoice } from '../../../src/invoicing/post.ts';
 import { rowsOf } from '../../../src/invoicing/rows.ts';
 import {
   askTaxProvider,
   type ComputedProviderInvoice,
   type ProviderTaxResult,
 } from '../../../src/invoicing/tax-provider-engine.ts';
-import { assertProviderBalance } from '../../../src/invoicing/us-tax/amounts.ts';
+import { assertProviderBalance, type ProviderRow } from '../../../src/invoicing/us-tax/amounts.ts';
 import { applyPack } from '../../../src/packs/index.ts';
 import { usePackRegistryForTests } from '../../../src/packs/registry.ts';
 import { overrideFeatures } from '../../permissions/support.ts';
@@ -40,6 +42,11 @@ import {
   ISSUED,
   invoicingWorkspace,
   memberOf,
+  refusal,
+  type Stored,
+  sql,
+  storedInvoice,
+  storedRows,
   templateRole,
 } from '../support.ts';
 
@@ -105,18 +112,18 @@ export async function usWorkspace(extra: ConfigObject[] = []): Promise<UsWorkspa
   const w = await invoicingWorkspace(extra);
   await overrideFeatures(w.ws.tenantId, { 'finance.tax_provider': true });
   let open = 0;
-  const counted: TenantDb = {
-    tenantId: w.ws.tenantId,
-    read: (fn) =>
-      w.ws.db.read(async (tx) => {
-        open += 1;
-        try {
-          return await fn(tx);
-        } finally {
-          open -= 1;
-        }
-      }),
-  };
+  // The handle itself, not one around it: `commitChange` writes only through one of `getTenantDb`.
+  const counted = getTenantDb(w.ws.tenantId);
+  const read = counted.read.bind(counted);
+  counted.read = (fn) =>
+    read(async (tx) => {
+      open += 1;
+      try {
+        return await fn(tx);
+      } finally {
+        open -= 1;
+      }
+    });
   const member = (role: RoleDef) => memberOf(w, role, counted);
   const admin = await memberOf(w, templateRole('admin'));
   const to = documentMaker(w, admin);
@@ -238,3 +245,88 @@ export function expectProviderBalance(computed: ComputedProviderInvoice): void {
     ),
   ).not.toThrow();
 }
+
+// ---------- posting ----------
+
+/**
+ * Posts an invoice of a US company as `client`, at noon of the day it is issued; `refused` is what
+ * `refusal` says, or the answer of a draft that waits, or null. The figures of a posted one must
+ * balance per line and jurisdiction: `post` of `../support.ts` adds up per category and rate, which
+ * is the form of the other engine.
+ */
+export async function postUs(
+  client: InvoicingContext,
+  input: Pick<PostInput, 'id'> & Partial<PostInput>,
+  deps: PostDeps = {},
+): Promise<{ refused: unknown; header: Stored }> {
+  const { tenantId } = client.db;
+  const { version } = await storedInvoice(tenantId, input.id);
+  const call = { commandId: newId(), expectedVersion: version, ...input };
+  const refused = await postInvoice(client, call, { adapter: null, now: () => NOON, ...deps }).then(
+    (answer) => ('nextAttemptAt' in answer ? answer : null),
+    refusal,
+  );
+  if (refused === null) await expectStoredBalance(tenantId, input.id);
+  return { refused, header: await storedInvoice(tenantId, input.id) };
+}
+
+/** `assertProviderBalance` on what is stored of a posted invoice. */
+export async function expectStoredBalance(tenantId: string, id: string): Promise<void> {
+  const header = await storedInvoice(tenantId, id);
+  const lines = await storedRows(tenantId, 'rt_invoice_line', id);
+  const taxes = await storedRows(tenantId, 'rt_invoice_tax', id);
+  const amount = (row: Stored, column: string): number => {
+    expect(row[column], column).toEqual(expect.any(Number));
+    return row[column] as number;
+  };
+  const rows = taxes.map(
+    (row) =>
+      ({
+        key: row.id,
+        lineId: row.line_id,
+        taxCode: row.tax_code,
+        category: row.category,
+        rate: String(row.rate),
+        taxable: amount(row, 'taxable'),
+        tax: amount(row, 'tax'),
+        taxableBase: amount(row, 'taxable_base'),
+        taxBase: amount(row, 'tax_base'),
+        level: row.jurisdiction_level,
+        region: row.jurisdiction_region,
+        name: row.jurisdiction_name,
+        code: row.jurisdiction_code,
+        reason: row.taxability_reason,
+      }) as ProviderRow,
+  );
+  expect(() =>
+    assertProviderBalance(
+      {
+        lines: lines.map((line) => ({
+          lineId: line.id,
+          net: amount(line, 'net_amount'),
+          tax: rows.filter((r) => r.lineId === line.id).reduce((sum, r) => sum + r.tax, 0),
+          netBase: amount(line, 'net_base'),
+          taxCode: line.posted_tax_code as ProviderRow['taxCode'],
+        })),
+        rows,
+        totals: {
+          net: amount(header, 'net_total'),
+          tax: amount(header, 'tax_total'),
+          total: amount(header, 'total'),
+          netBase: amount(header, 'net_total_base'),
+          taxBase: amount(header, 'tax_total_base'),
+          totalBase: amount(header, 'total_base'),
+        },
+      },
+      'invoice',
+    ),
+  ).not.toThrow();
+}
+
+/** The waits of a document as stored, ended ones too, in the order they were made. */
+export const waitsOf = (tenantId: string, documentId: string): Promise<Stored[]> =>
+  sql<Stored>(
+    tenantId,
+    'select * from tenant.invoicing_tax_waits where document_id = $1::uuid order by id',
+    [documentId],
+  );

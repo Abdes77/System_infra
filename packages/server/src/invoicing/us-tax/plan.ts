@@ -55,6 +55,13 @@ export interface UsTaxPlanInput {
 }
 
 const TWO_LETTERS = /^[A-Z]{2}$/;
+/**
+ * Puerto Rico has a country code of its own, and is a region with sales tax in the pack. Written as
+ * the country it would be an export without tax. It is the only one: the pack has no region for the
+ * other territories (`GU`, `VI`, `AS`, `MP`), which have no sales tax of a state. Never judged by the
+ * list of regions: `CA` and `DE` are states and countries.
+ */
+const PUERTO_RICO = 'PR';
 const POSTAL = /^[A-Za-z0-9 -]*$/;
 const POSTAL_MAX = 10;
 const TEXT_MAX = 200;
@@ -116,6 +123,9 @@ export function planUsTax({ pack, registrations, buyer, lines }: UsTaxPlanInput)
   let routable = true;
   if (!TWO_LETTERS.test(country)) {
     documentIssue('buyer_country', 'invalid_country');
+    routable = false;
+  } else if (country === PUERTO_RICO) {
+    documentIssue('buyer_country', 'puerto_rico_is_state');
     routable = false;
   } else if (country === 'US') {
     region = filled(buyer.region) || null;

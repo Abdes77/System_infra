@@ -4,6 +4,7 @@
 // footer, check digits, pages of the published configuration), so what a person can get wrong is
 // refused by the server with its path and code (`packages/server/src/invoicing/settings.ts`).
 import { z } from 'zod';
+import { recordRowSchema } from './records.ts';
 
 /** An id as sent. Its form is the server's check: a malformed one is `NOT_FOUND`. */
 const idSchema = z.string().max(100);
@@ -125,6 +126,17 @@ export const invoicingPostInputSchema = z.strictObject({
   expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
 });
 
+/** Not posted: a draft that waits until the tax provider of its company answers. */
+export const invoicingWaitingSchema = z.object({
+  status: z.literal('waiting_tax_provider'),
+  /** Of the draft now. */
+  version: z.number().int(),
+  /** ISO, UTC. */
+  nextAttemptAt: z.string(),
+});
+/** The posted record as the caller may read it, or the draft that waits. */
+export const invoicingPostOutputSchema = z.union([invoicingWaitingSchema, recordRowSchema]);
+
 export const invoicingCreditInputSchema = z.strictObject({
   id: idSchema,
   commandId: z.string().uuid(),
@@ -171,6 +183,7 @@ export const invoicingPaymentVoidInputSchema = z.strictObject({
   reason: z.string().max(2000),
 });
 
+export type InvoicingWaitingJson = z.infer<typeof invoicingWaitingSchema>;
 export type InvoicingPaymentJson = z.infer<typeof invoicingPaymentSchema>;
 export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
 export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;

@@ -62,7 +62,35 @@ function storedRate(scaled: bigint): string {
 
 const isAmount = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
 
-type Entry = TaxBreakdownEntry & { scaled: bigint };
+type Entry = Omit<TaxBreakdownEntry, 'name'> & { name: string | null; scaled: bigint };
+
+/** The most a text field holds, and what none does: a line break, a control character. */
+const TEXT_MAX = 500;
+const UNSTORABLE = /\p{Cc}|\p{Cs}/u;
+
+/**
+ * The texts of an entry as a field stores them: without white space at the ends, an empty one as
+ * null. The key of a row is made of them and read back from the stored row, so both must be the same.
+ * Null when one cannot be stored as it is.
+ */
+function textsOf({
+  region,
+  name,
+  code,
+  reason,
+}: TaxBreakdownEntry): Pick<Entry, 'region' | 'name' | 'code' | 'reason'> | null {
+  const stored = (text: string | null) => text?.trim() || null;
+  const texts = {
+    region: stored(region),
+    name: stored(name),
+    code: stored(code),
+    reason: stored(reason),
+  };
+  const fit = Object.values(texts).every(
+    (text) => text === null || (text.length <= TEXT_MAX && !UNSTORABLE.test(text)),
+  );
+  return fit ? texts : null;
+}
 
 /** The entries of a line with their rates read, or null when the line does not add up. */
 function readEntries(line: TaxCalcLine): Entry[] | null {
@@ -72,10 +100,12 @@ function readEntries(line: TaxCalcLine): Entry[] | null {
   for (const entry of line.breakdown) {
     const scaled = millionths(entry.rate);
     if (scaled === null || !isAmount(entry.tax) || !isAmount(entry.taxable)) return null;
+    const texts = textsOf(entry);
+    if (texts === null) return null;
     // Tax without a taxed amount or a rate belongs to no row.
     if (entry.tax > 0 && (entry.taxable === 0 || scaled === 0n)) return null;
     sum += entry.tax;
-    entries.push({ ...entry, scaled });
+    entries.push({ ...entry, ...texts, scaled });
   }
   return sum === line.tax ? entries : null;
 }
@@ -116,7 +146,9 @@ export function applyAnswer(
     at: Entry | undefined,
     row: Pick<UsTaxRow, 'taxCode' | 'category' | 'rate' | 'taxable' | 'tax' | 'reason'>,
   ): void {
-    const stem = at ? `${lineId}:${at.level}:${at.region ?? ''}:${at.code ?? at.name}` : lineId;
+    const stem = at
+      ? `${lineId}:${at.level}:${at.region ?? ''}:${at.code ?? at.name ?? ''}`
+      : lineId;
     let key = stem;
     for (let n = 2; keys.has(key); n++) key = `${stem}:${n}`;
     keys.add(key);

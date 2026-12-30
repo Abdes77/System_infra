@@ -29,6 +29,8 @@ export interface TaxWait {
   /** The command and rate of the request, given again at the retry. */
   commandId: string;
   exchangeRate: string | null;
+  /** The total the poster was shown, in minor units; null when the request named none. */
+  expectedTotal: { amount: number; currency: string } | null;
   /** `contentHash` of the draft when its posting was asked. */
   contentHash: string;
   attempts: number;
@@ -43,6 +45,7 @@ export interface OpenWaitInput {
   principal: PrincipalRef;
   commandId: string;
   exchangeRate: string | null;
+  expectedTotal: TaxWait['expectedTotal'];
   contentHash: string;
   issue: string;
   now: Date;
@@ -65,6 +68,9 @@ interface WaitRow extends Record<string, unknown> {
   principal_user_id: string | null;
   principal_role_id: string | null;
   exchange_rate: string | null;
+  /** A `bigint`, which the driver may answer as text. */
+  expected_total_minor: string | number | null;
+  expected_total_currency: string | null;
   content_hash: string;
   attempts: number;
   requested_at: Date;
@@ -73,8 +79,8 @@ interface WaitRow extends Record<string, unknown> {
 }
 
 const COLUMNS = `id, document_id, legal_entity_id, command_id, principal_kind, principal_user_id,
-  principal_role_id, exchange_rate, content_hash, attempts, requested_at, next_attempt_at,
-  last_issue`;
+  principal_role_id, exchange_rate, expected_total_minor, expected_total_currency, content_hash,
+  attempts, requested_at, next_attempt_at, last_issue`;
 
 const waitOf = (row: WaitRow): TaxWait => ({
   id: row.id,
@@ -87,6 +93,10 @@ const waitOf = (row: WaitRow): TaxWait => ({
   },
   commandId: row.command_id,
   exchangeRate: row.exchange_rate,
+  expectedTotal:
+    row.expected_total_minor === null || row.expected_total_currency === null
+      ? null
+      : { amount: Number(row.expected_total_minor), currency: row.expected_total_currency },
   contentHash: row.content_hash,
   attempts: row.attempts,
   requestedAt: row.requested_at,
@@ -136,10 +146,11 @@ export async function openWait(tx: TenantWriteTx, input: OpenWaitInput): Promise
     `insert into tenant.invoicing_tax_waits
        (tenant_id, id, document_id, legal_entity_id, command_id, principal_kind,
         principal_user_id, principal_role_id, exchange_rate, content_hash, state, attempts,
-        requested_at, next_attempt_at, last_issue, created_at, updated_at)
+        requested_at, next_attempt_at, last_issue, created_at, updated_at,
+        expected_total_minor, expected_total_currency)
      values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6, $7::uuid, $8::uuid, $9, $10,
              'waiting', 0, $11::timestamptz, $12::timestamptz, $13, $11::timestamptz,
-             $11::timestamptz)
+             $11::timestamptz, $14::bigint, $15)
      on conflict (tenant_id, document_id) where state = 'waiting' do update
        set legal_entity_id = excluded.legal_entity_id,
            command_id = excluded.command_id,
@@ -147,6 +158,8 @@ export async function openWait(tx: TenantWriteTx, input: OpenWaitInput): Promise
            principal_user_id = excluded.principal_user_id,
            principal_role_id = excluded.principal_role_id,
            exchange_rate = excluded.exchange_rate,
+           expected_total_minor = excluded.expected_total_minor,
+           expected_total_currency = excluded.expected_total_currency,
            content_hash = excluded.content_hash,
            attempts = 0,
            requested_at = excluded.requested_at,
@@ -168,6 +181,8 @@ export async function openWait(tx: TenantWriteTx, input: OpenWaitInput): Promise
       now.toISOString(),
       nextAttempt(now, 0),
       input.issue,
+      input.expectedTotal?.amount ?? null,
+      input.expectedTotal?.currency ?? null,
     ],
   );
   return waitOf(rows[0] as WaitRow);

@@ -1,6 +1,6 @@
 // The provider engine (T15US06, Q15.132): `askTaxProvider` and `computeProviderInvoice` on real
 // records of a CRM workspace with a US company, the fake provider behind a counter. Then what the
-// preview, the job and a posting make of a US draft while no posting asks the provider yet.
+// preview and the job, which never ask the provider, make of a US draft beside a posting, which does.
 import { type ConfigObject, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
 import type { JsonObject } from '@erp/db';
@@ -31,7 +31,6 @@ import {
   adminWithout,
   checked,
   memberOf,
-  post,
   SEK,
   storedInvoice,
   storedRows,
@@ -47,6 +46,7 @@ import {
   expectProviderBalance,
   loadedFor,
   NOON,
+  postUs,
   USD,
   type UsWorkspace,
   useExemptClass,
@@ -361,6 +361,29 @@ describe('what stands against the question', () => {
     expect(us.provider.calls).toEqual([]);
   });
 
+  it('Puerto Rico as the country: refused with what to enter, never an export without tax', async () => {
+    const legal_entity = await us.american(['PR']);
+    const refused = issue('buyer_country', 'puerto_rico_is_state');
+    const theirs = await us.draft({ ...ADDRESS.CA, country: 'PR', region: 'PR' }, [{}], {
+      legal_entity,
+    });
+    const own = await us.draft(ADDRESS.CA, [{}], { legal_entity, buyer_country: 'PR' });
+    for (const { id } of [theirs, own]) {
+      for (const mode of ['draft', 'quote', 'post'] as const) {
+        expect(await ask(id, mode)).toEqual(refused);
+      }
+    }
+    expect(await calculateInvoice(us.admin, theirs.id, { now: () => NOON })).toMatchObject({
+      taxTotal: null,
+      total: null,
+      issues: refused.issues,
+    });
+    // As it asks for it: a line for the provider.
+    const right = await us.draft({ ...ADDRESS.CA, region: 'PR' }, [{}], { legal_entity });
+    expect(await ask(right.id, 'draft')).toEqual({ ok: true, pending: true });
+    expect(us.provider.calls).toEqual([]);
+  });
+
   it('101 lines for the provider, more than 1,000 of any kind, and a sum no amount holds', async () => {
     const input = await inputOf((await us.draft(ADDRESS.CA)).id);
     const [line] = input.lines as [InvoiceLine];
@@ -630,7 +653,7 @@ describe('the one call', () => {
   });
 });
 
-describe('until a posting asks the provider (T15US07)', () => {
+describe('who asks the provider', () => {
   it('the engine itself only says that it was not asked', async () => {
     const input = await inputOf((await us.draft(ADDRESS.CA)).id);
     expect(input.engine).toBe(taxEngineFor(input.taxContext.pack));
@@ -642,14 +665,13 @@ describe('until a posting asks the provider (T15US07)', () => {
     });
   });
 
-  it('a posting is refused and takes no number', async () => {
+  // Until T15US07 it was refused with `tax_engine_missing`.
+  it('a posting does, once', async () => {
     const { id } = await us.draft(ADDRESS.CA);
-    const before = await storedInvoice(us.w.ws.tenantId, id);
-    const { refused } = await post(us.admin, { id });
-    expect(refused).toEqual([{ path: 'legalEntityId', code: 'tax_engine_missing' }]);
-    expect(await storedInvoice(us.w.ws.tenantId, id)).toEqual(before);
-    expect(before).toMatchObject({ status: 'draft', number: null });
-    expect(us.provider.calls).toEqual([]);
+    const { refused, header } = await postUs(us.admin, { id });
+    expect(refused).toBeNull();
+    expect(header).toMatchObject({ status: 'posted', total: 10_775 });
+    expect(us.provider.calls).toHaveLength(1);
   });
 
   it('the job ends well and stores the line nets, no tax and no total', async () => {

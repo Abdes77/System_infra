@@ -105,6 +105,32 @@ describe('table rows', () => {
     }
   });
 
+  it('buyer_country puerto_rico_is_state: a state with sales tax, never an export without tax', () => {
+    const registrations = [{ country: 'US', region: 'PR', scheme: 'us_sales_tax' as const }];
+    const lines = [line(), software];
+    for (const region of ['PR', null]) {
+      const to = buyer({ country: 'PR', region, vatNumber: 'DE123456789', vatValid: true });
+      for (const given of [registrations, []]) {
+        expect(issuesOf({ registrations: given, buyer: to, lines })).toEqual([
+          issue('buyer_country', 'puerto_rico_is_state'),
+        ]);
+      }
+    }
+    expect(okPlan({ registrations, buyer: buyer({ region: 'PR' }) }).provider).toHaveLength(1);
+  });
+
+  it('a country whose code is also a state, and the territories the pack has no state for, are abroad', () => {
+    const regions = new Set(usPack().tax?.regions?.map(({ code }) => code));
+    expect([regions.has('CA'), regions.has('DE'), regions.has('PR')]).toEqual([true, true, true]);
+    // The day the pack has one of these as a state, the plan must refuse it as a country too.
+    const territories = ['GU', 'VI', 'AS', 'MP', 'UM'];
+    expect(territories.filter((code) => regions.has(code))).toEqual([]);
+    for (const country of ['CA', 'DE', ...territories]) {
+      const to = buyer({ country, region: null, postalCode: null, line1: null, city: null });
+      expect(okPlan({ buyer: to }).none).toEqual([{ lineId: 'line-1', reason: 'us_export' }]);
+    }
+  });
+
   it('buyer_region buyer_region_required, and no ship-to is asked then', () => {
     const to = buyer({ region: '  ', postalCode: null, line1: null, city: null });
     expect(issuesOf({ buyer: to })).toEqual([issue('buyer_region', 'buyer_region_required')]);

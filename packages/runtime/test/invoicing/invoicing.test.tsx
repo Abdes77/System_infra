@@ -10,6 +10,7 @@ import {
   type InvoicingRuntime,
   type InvoicingSettingsInfo,
   type InvoicingTaxCode,
+  type InvoicingWaiting,
   useAction,
   useInvoicing,
   useRecord,
@@ -17,6 +18,7 @@ import {
 } from '@erp/blocks';
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { InvoicingApi } from '../../src/data/invoicing.ts';
 import { calculationKey, paymentsKey, recordKey, taxCodesKey } from '../../src/data/keys.ts';
 import type { RuntimeApi } from '../../src/index.ts';
 import {
@@ -39,7 +41,13 @@ const MATCHES: [
   Same<InvoicingPayment, schemas.InvoicingPaymentJson>,
   Same<InvoicingSettingsInfo, schemas.InvoicingSettingsJson>,
   Same<InvoicingTaxCode, schemas.TaxCodesList['codes'][number]>,
-] = [true, true, true, true];
+  Same<InvoicingWaiting, schemas.InvoicingWaitingJson>,
+  // What a posting answers, both forms: a cast in the runtime would hide a third.
+  Same<
+    Awaited<ReturnType<InvoicingRuntime['post']>>,
+    Awaited<ReturnType<InvoicingApi['documents']['post']>>
+  >,
+] = [true, true, true, true, true, true];
 
 const CALCULATION: InvoicingCalculation = {
   currency: 'SEK',
@@ -176,7 +184,7 @@ async function settle<T>(run: () => Promise<T>): Promise<{ value?: T; error?: un
 
 describe('the member', () => {
   it('has the types of the contract', () => {
-    expect(MATCHES).toEqual([true, true, true, true]);
+    expect(MATCHES).toEqual(Array(6).fill(true));
   });
 
   it('is there with the feature and the client, and asks nothing by itself', async () => {
@@ -395,6 +403,30 @@ describe('the calls', () => {
     expect(calls.record).toHaveBeenCalledTimes(1);
   });
 
+  it('a posting that waits for the tax provider is answered as it is, and is no carried out command', async () => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(api, <Probe />);
+    const waiting: InvoicingWaiting = {
+      status: 'waiting_tax_provider',
+      version: 2,
+      nextAttemptAt: '2026-06-15T12:05:00.000Z',
+    };
+    calls.post.mockResolvedValue(waiting);
+    const draft = { id: 'inv', expectedVersion: 1 };
+    const press = async () => (await settle(() => invoicing().post(draft))).value;
+    expect(await press()).toEqual(waiting);
+    // The server knows the wait by its command: another one would be another request.
+    calls.post.mockResolvedValue(row('inv', {}, 3));
+    expect(await press()).toMatchObject({ id: 'inv', version: 3 });
+    const ids = sent(calls.post).map((input) => (input as { commandId: string }).commandId);
+    expect(new Set(ids).size).toBe(1);
+    // Posted now: the next press is a new one.
+    await press();
+    const all = sent(calls.post).map((input) => (input as { commandId: string }).commandId);
+    expect(all).toHaveLength(3);
+    expect(new Set(all).size).toBe(2);
+  });
+
   it('never repeat a void on their own: its answer would be that of another void', async () => {
     const { api, calls } = withInvoicing();
     mounted = await mountRuntime(api, <Probe />);
@@ -513,7 +545,7 @@ describe('what is read again', () => {
     const records = () => [fake.get.mock.calls.length, fake.list.mock.calls.length];
     expect(counts(calls)).toMatchObject({ calculate: 1, list: 1, settings: 1, codes: 1 });
     expect(records()).toEqual([1, 1]);
-    await settle(run);
+    await settle<unknown>(run);
     expect(counts(calls)).toMatchObject({ calculate: 2, list: 2, settings: 1, codes: 1 });
     expect(records()).toEqual([2, 2]);
   });
@@ -582,6 +614,8 @@ const NO_CODES = new Set([
   'unknown_country',
   // The engine that did not ask the tax provider: a wait, answered as `tax_waiting`.
   'ask_first',
+  // The answer of a posting that waits, which is no refusal.
+  'waiting_tax_provider',
   // What the tax provider's adapter says; the engine answers a code of its own for it.
   'not_registered',
   'tax_date_window',
@@ -705,9 +739,16 @@ describe('the catalog', () => {
     const procedures = source(join(SERVER, 'procedures/invoicing.ts'));
     expect(procedures).not.toMatch(/tax-transaction|us-tax/);
     const used = usedRules(ownFiles().filter((file) => file !== FOR_THE_JOB));
-    expect(used).toEqual(['amounts.ts', 'answer.ts', 'plan.ts', 'request.ts', 'ship-to.ts']);
+    expect(used).toEqual([
+      'amounts.ts',
+      'answer.ts',
+      'keys.ts',
+      'plan.ts',
+      'request.ts',
+      'ship-to.ts',
+    ]);
     const others = readdirSync(join(INVOICING, RULES)).filter((file) => !used.includes(file));
-    expect(others.sort()).toEqual(['credit-note.ts', 'credit.ts', 'keys.ts', 'totals.ts']);
+    expect(others.sort()).toEqual(['credit-note.ts', 'credit.ts', 'totals.ts']);
   });
 
   it('leaves the codes of the record store to the record store', () => {

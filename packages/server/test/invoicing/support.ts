@@ -382,7 +382,7 @@ export function pastMidnight(): () => Date {
 export interface PostOutcome {
   /** The record as the poster may see it; null for a refusal. */
   row: RecordRow | null;
-  /** What `refusal` says of the error; null for a posting. */
+  /** What `refusal` says of the error, or the answer of a draft that waits; null for a posting. */
   refused: unknown;
   /** Milliseconds of the call alone. */
   ms: number;
@@ -410,7 +410,7 @@ export async function post(
     ms: performance.now() - from,
   });
   const outcome = await postInvoice(client, call, deps).then(
-    (row) => timed(row, null),
+    (answer) => ('nextAttemptAt' in answer ? timed(null, answer) : timed(answer, null)),
     (error: unknown) => timed(null, refusal(error)),
   );
   // Outside the call's own answer: what is wrong here must never read as a refusal.

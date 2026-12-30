@@ -181,6 +181,40 @@ describe('rules', () => {
     expect(byHand(entry({ code: 'X1' })).rows[0]?.key).toBe('line-1:state:CA:X1');
   });
 
+  it('takes a text without the white space at its ends, as a field stores it', () => {
+    const spaced = entry({ region: ' CA', name: ' California\n', code: '  ', reason: ' ' });
+    const [state] = byHand(spaced).rows;
+    expect(state).toMatchObject({
+      key: 'line-1:state:CA:California',
+      region: 'CA',
+      name: 'California',
+      code: null,
+      reason: null,
+    });
+    // With and without the space they are one jurisdiction: told apart by number, as when read back.
+    const twins = byHand(entry({ name: 'Transit ' }), entry({ name: 'Transit' })).rows;
+    expect(twins.map(({ key }) => key)).toEqual([
+      'line-1:state:CA:Transit',
+      'line-1:state:CA:Transit:2',
+    ]);
+    expect(byHand(entry({ code: ' X1 ' })).rows[0]).toMatchObject({
+      key: 'line-1:state:CA:X1',
+      code: 'X1',
+    });
+    expect(byHand(entry({ name: 'x'.repeat(500) })).rows).toHaveLength(1);
+  });
+
+  it('refuses a text no field stores as it is', () => {
+    for (const name of ['x'.repeat(501), 'Bay\nside', 'Bay\u0000side', 'Bay\ud800']) {
+      for (const over of [{ name }, { region: name }, { code: name }, { reason: name }]) {
+        expect(applyAnswer(okPlan(), [line()], answerOf(answerLine([entry(over)])))).toEqual({
+          ok: false,
+          issues: [{ lineId: null, field: 'lines', code: 'answer_mismatch' }],
+        });
+      }
+    }
+  });
+
   it('refuses an answer that misses, adds or repeats a line or does not add up', () => {
     const good = answerLine([entry()]);
     const bad = [

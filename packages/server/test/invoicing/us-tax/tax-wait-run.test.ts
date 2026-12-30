@@ -71,6 +71,7 @@ const open = (tx: TenantWriteTx, over: Partial<OpenWaitInput> = {}): Promise<Tax
     principal: { kind: 'user', userId: newId(), roleId: null },
     commandId: newId(),
     exchangeRate: null,
+    expectedTotal: null,
     contentHash: 'a1'.repeat(32),
     issue: 'unavailable',
     now: ASKED,

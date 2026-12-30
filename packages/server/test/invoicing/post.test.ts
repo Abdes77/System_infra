@@ -508,7 +508,7 @@ describe('a refused posting leaves nothing', () => {
       const abroad = await draft({ legal_entity: american }, [
         { unit_price: { amount: 100, currency: 'USD' } },
       ]);
-      expect(await refusedPost(abroad.id)).toEqual(issue('legalEntityId', 'tax_engine_missing'));
+      expect(await refusedPost(abroad.id)).toEqual(issue('legalEntityId', 'tax_provider_off'));
       expect(asked).toBe(0);
     } finally {
       back();

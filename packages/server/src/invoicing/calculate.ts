@@ -15,7 +15,7 @@ import {
 } from './context.ts';
 import { InvoicingNotFound } from './errors.ts';
 import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
-import { computeDocument, creditedInvoice, sightOfCredited } from './post.ts';
+import { computeDocument, computeWithAnswer, creditedInvoice, sightOfCredited } from './post.ts';
 import { rateText, rowsOf } from './rows.ts';
 import type { TaxRow } from './tax-engine.ts';
 import { askTaxProvider, computeProviderInvoice } from './tax-provider-engine.ts';
@@ -145,12 +145,17 @@ const NO_TOTALS = { breakdown: [], netTotal: null, taxTotal: null, total: null }
 /** The figures of a draft whose tax a provider computes: known without asking it, or pending. */
 async function providerFigures(
   ctx: InvoicingContext,
+  types: InvoicingTypes,
   { input, language }: Pick<LoadedInvoice, 'input' | 'language'>,
   deps: VatDeps,
 ): Promise<CalculatedInvoice> {
   const asked = await askTaxProvider(ctx, input, 'draft', deps);
   const answer = asked.ok && !asked.pending ? asked.answer : null;
-  const { currency, taxPoint, ...computed } = computeProviderInvoice(input, answer);
+  // With an answer as the posting computes, so that both say the same of a field that does not fit.
+  const { currency, taxPoint, ...computed } =
+    answer === null
+      ? computeProviderInvoice(input, null)
+      : computeWithAnswer(types, input, answer, language);
   const lines = computed.lines.map(({ tax: _tax, netBase: _base, ...line }) => line);
   if (!asked.ok) {
     // A draft is never told to wait: it asks nobody.
@@ -238,7 +243,7 @@ export async function calculateInvoice(
     issues: unstored,
   });
   if (byProvider) {
-    const figures = await providerFigures(ctx, loaded, deps);
+    const figures = await providerFigures(ctx, types, loaded, deps);
     return unstored.length > 0 ? { ...unknown(figures), taxPending: false } : figures;
   }
   const answer = await computeDocument(types, header, source, loaded, (credited) => ({

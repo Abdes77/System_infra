@@ -148,10 +148,12 @@ async function readBasis(
   const call = { db: ctx.db, actor: as.actor, tenant: { id: ctx.tenantId, name: '' }, limits: {} };
   const reader = { store: createRecordStore({ ...as, db: ctx.db }), policy: as.policy };
   try {
-    const unstored = await unstoredIssues(as.schema, types, document, reader.store);
-    if (unstored.length > 0) return { refusedAt: document.header.version };
     const given = { ...document, schema: as.schema, types, reader, vat: 'draft' as const };
-    return { loaded: await loadInvoiceContext(call, given, deps) };
+    const loaded = await loadInvoiceContext(call, given, deps);
+    // A provider's tax rests on other values than ours: what counts is asked for the engine.
+    const provider = loaded.input.engine.name === 'provider' ? { policy: as.policy } : undefined;
+    const unstored = await unstoredIssues(as.schema, types, document, reader.store, provider);
+    return unstored.length > 0 ? { refusedAt: document.header.version } : { loaded };
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     return { refusedAt: document.header.version };

@@ -28,7 +28,7 @@ defineRules('invoicing', {
   'documents.post': {
     class: 'always',
     about:
-      'Posts a draft invoice for good: it gets its number and never changes again. Needs expectedTotal, the total worked out before.',
+      'Posts a draft invoice for good, with its number. Needs expectedTotal, the total worked out before. waiting_tax_provider means it is not posted yet.',
     words: ['book the invoice', 'finalise', 'issue the invoice', 'bokför'],
     repeat: 'command',
     ids: { id: 'invoice' },

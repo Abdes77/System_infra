@@ -14,11 +14,11 @@ import {
   invoicingPaymentsListOutputSchema,
   invoicingPaymentVoidInputSchema,
   invoicingPostInputSchema,
+  invoicingPostOutputSchema,
   invoicingSettingsGetInputSchema,
   invoicingSettingsSchema,
   invoicingSettingsSetInputSchema,
 } from '../schemas/invoicing.ts';
-import { recordRowSchema } from '../schemas/records.ts';
 
 const core = { feature: 'invoicing.core', scope: 'tenant' } as const;
 
@@ -41,10 +41,17 @@ export const invoicing = {
      * `expectedTotal` is given and is not what the document comes to now: a line changed by
      * somebody else shows only there. The same `commandId` sent again posts nothing and answers the
      * record.
+     *
+     * The answer is the record, posted, or `{ status: 'waiting_tax_provider' }`: the company's tax
+     * comes from a tax provider that does not answer now. Then nothing is posted: the document is a
+     * draft without a number, `version` is its version now, and the posting is tried again from
+     * `nextAttemptAt` on with the caller's rights, as long as nobody changes the draft and at no
+     * other total than `expectedTotal`. The same request may be sent again meanwhile. A caller nobody
+     * can post for later (a staff member, an API key) is refused with `provider_unavailable`.
      */
     post: procedure({ ...core, effect: 'change' })
       .input(invoicingPostInputSchema)
-      .output(recordRowSchema),
+      .output(invoicingPostOutputSchema),
     /**
      * Makes the draft of a credit note of a posted invoice, with all its lines, and answers its id;
      * it is posted with `documents.post`. Needs the actions `post` and `create` of the invoice's

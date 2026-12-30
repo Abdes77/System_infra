@@ -68,6 +68,7 @@ const input = (over: Partial<OpenWaitInput> = {}): OpenWaitInput => ({
   principal: userRef(),
   commandId: newId(),
   exchangeRate: null,
+  expectedTotal: null,
   contentHash: HASH,
   issue: 'unavailable',
   now: NOW,
@@ -147,7 +148,10 @@ async function raced<T>(
 describe('openWait', () => {
   it('stores a new wait for a user, due after the first delay', async () => {
     const f = await fresh();
-    const given = input({ exchangeRate: '1.0825' });
+    const given = input({
+      exchangeRate: '1.0825',
+      expectedTotal: { amount: 10_775, currency: 'USD' },
+    });
     const wait = await change(f.db, (tx) => openWait(tx, given));
     const { now, issue, ...values } = given;
     expect(wait).toEqual({
@@ -172,17 +176,24 @@ describe('openWait', () => {
     const wait = await open(f.db, { principal });
     expect(wait.principal).toEqual(principal);
     expect(wait.exchangeRate).toBeNull();
+    expect(wait.expectedTotal).toBeNull();
     expect(await openWaitOf(f.db, wait.documentId)).toEqual(wait);
   });
 
   it('renews the open wait of the document with every value of the new request', async () => {
     const f = await fresh();
-    const first = await open(f.db, { exchangeRate: '1.5' });
+    const first = await open(f.db, {
+      exchangeRate: '1.5',
+      expectedTotal: { amount: -5, currency: 'USD' },
+    });
+    expect(first.expectedTotal).toEqual({ amount: -5, currency: 'USD' });
     expect(await postpone(f.db, first.id, after(300 * SECOND), 'first_issue')).toBe('later');
     const again = input({
       documentId: first.documentId,
       principal: { kind: 'role', userId: null, roleId: newId() },
       exchangeRate: '2.25',
+      // The most an amount can be: no digit is lost on the way.
+      expectedTotal: { amount: Number.MAX_SAFE_INTEGER, currency: 'EUR' },
       contentHash: 'b2'.repeat(32),
       issue: 'other_issue',
       now: after(DAY),
@@ -197,10 +208,11 @@ describe('openWait', () => {
       nextAttemptAt: after(DAY + 300 * SECOND),
       lastIssue: issue,
     });
-    // Back to a user without a rate: nothing of the role or the rate stays.
+    // Back to a user without a rate or a total: nothing of the role, the rate or the total stays.
     const back = await open(f.db, { documentId: first.documentId, now: after(2 * DAY) });
     expect(back).toMatchObject({ id: first.id, exchangeRate: null, principal: { kind: 'user' } });
     expect(back.principal.roleId).toBeNull();
+    expect(back.expectedTotal).toBeNull();
     expect(await stored(f.t)).toMatchObject([{ created_at: NOW, updated_at: after(2 * DAY) }]);
   });
 

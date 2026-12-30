@@ -780,6 +780,14 @@ interface InvoicingRead {
   error: BlockDataError | null;
   refetch(): void;
 }
+/** A draft that was not posted: the tax provider of its company does not answer now. */
+export interface InvoicingWaiting {
+  status: 'waiting_tax_provider';
+  /** The version of the draft now. */
+  version: number;
+  /** When the posting is tried again by itself, ISO, UTC. */
+  nextAttemptAt: string;
+}
 /**
  * Invoices (docs/design/part-15.md 4.6). A null id reads nothing. The changes reject with a
  * `BlockDataError`, a refusal with its `issues`. `post`, `credit` and `recordPayment` are done once
@@ -813,14 +821,15 @@ export interface InvoicingRuntime {
    * Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's.
    * `expectedTotal` is the total shown, in minor units: always send it, as a line changed by somebody
    * else shows only there. On `stale_version` load the draft again and show it; never repeat the
-   * posting by itself.
+   * posting by itself. The answer is the posted record, or `InvoicingWaiting` (it has `status`): then
+   * nothing is posted, and the screen says that the draft waits, never that it is posted.
    */
   post(input: {
     id: string;
     expectedVersion: number;
     exchangeRate?: string;
     expectedTotal?: { amount: number; currency: string };
-  }): Promise<RecordRow>;
+  }): Promise<RecordRow | InvoicingWaiting>;
   /** Makes the draft of a credit note of a posted invoice and answers its id. */
   credit(input: { id: string }): Promise<{ id: string }>;
   recordPayment(input: {

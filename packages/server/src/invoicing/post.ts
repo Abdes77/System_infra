@@ -16,10 +16,18 @@
 // read under that lock, and its open amount changes in the same change. The reads and the writes of
 // credits that use the system's rights stand here: `creditedInvoice` and `createCreditDraft`.
 //
+// A COMPANY WHOSE TAX A PROVIDER COMPUTES (Q15.133) is posted by the same two functions, or its draft
+// waits: never with a guessed tax. The provider is asked by `preparePosting`, as the last thing before
+// the change, for the rows it read; the change computes with that answer only when the rows it locked
+// have the same hash, and calls nobody. Without an answer `writeWait` opens the draft's wait. What
+// the jobs do with a waiting or a posted document afterwards uses the system's rights too and stands
+// at the end: `retryPosting`, `endTaxWait`, `readTaxDocument` and `setTaxTransactionRef`.
+//
 // LOCK ORDER (`packages/records/src/store/documents.ts`): documents in the order of their ids (a
-// credit note and its invoice), lines, company, number counter.
+// credit note and its invoice), lines, the open wait, company, number counter.
 import { isDeepStrictEqual } from 'node:util';
 import {
+  type Actor,
   type Change,
   COMMAND_ID,
   claimCommand,
@@ -27,12 +35,13 @@ import {
   completeCommand,
   ForbiddenError,
   type OutboxEvent,
+  type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import { CURRENCY_CODES, localDay } from '@erp/money';
-import type { AccessPolicy, FieldValue, RecordRow, RecordTypeDef } from '@erp/records';
+import type { AccessPolicy, FieldValue, RecordRow, RecordTypeDef, SchemaView } from '@erp/records';
 import { getEntity, type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
 import { effectivePolicy } from '@erp/records/model';
 import {
@@ -49,6 +58,7 @@ import {
 } from '@erp/records/system';
 import { type TaxCategory, toDecimalString } from '@erp/tax';
 import { assertPeriodOpen } from '../finance/periods.ts';
+import { registrationsIn } from '../finance/registrations.ts';
 import type { VatDeps } from '../finance/vat.ts';
 import { entityIn } from '../money/entities.ts';
 import { rateSourceFor } from '../money/rates.ts';
@@ -69,11 +79,32 @@ import {
   invoicingTypes,
   requireInvoicingTypes,
 } from './context.ts';
-import { InvoicingConflict, InvoicingNotFound } from './errors.ts';
+import { InvoicingConflict, InvoicingNotFound, InvoicingTotalChanged } from './errors.ts';
 import { recordDetail, rowEvents } from './events.ts';
-import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
+import {
+  cellsOf,
+  hiddenOf,
+  type LoadedInvoice,
+  loadInvoiceContext,
+  ownShipTo,
+  SHIP_TO,
+  sameProductFacts,
+} from './load.ts';
+import {
+  asksAgain,
+  documentHash,
+  type PostDeps,
+  type ProviderPosting,
+  type RetryDeps,
+  SHIP_TO_COLUMNS,
+  taxedByProvider,
+  taxForPosting,
+  type WaitingPosting,
+  waiterOf,
+} from './provider-posting.ts';
 import {
   basesOf,
+  type CustomerReading,
   countLines,
   customerOn,
   EXCHANGE_DIGITS,
@@ -83,6 +114,7 @@ import {
   rateText,
   readDocument,
   rowsOf,
+  storedProviderRowKey,
   storedRate,
   storedTaxRowKey,
   storeOn,
@@ -93,10 +125,30 @@ import {
   valuesByField,
 } from './rows.ts';
 import { type InvoicingSettings, invoicingSettingsOf } from './settings.ts';
+import {
+  type ComputedProviderInvoice,
+  computeProviderInvoice,
+  type ProviderTaxAnswer,
+} from './tax-provider-engine.ts';
+import {
+  endWait,
+  lockWait,
+  openWait,
+  openWaitOf,
+  type TaxWait,
+  type WaitEnd,
+} from './tax-waits.ts';
 import { dueDate, paymentReference, TermsError } from './terms.ts';
 import { unstoredIssues } from './unstored.ts';
+import { twinsInKeyOrder } from './us-tax/keys.ts';
+import { shipToOf } from './us-tax/ship-to.ts';
+
+export type { PostDeps, WaitingPosting } from './provider-posting.ts';
 
 export const POST_ACTION = 'invoicing.document.post';
+const WAIT_ACTION = 'invoicing.document.tax_wait';
+const WAIT_END_ACTION = 'invoicing.document.tax_wait_end';
+const TRANSACTION_ACTION = 'invoicing.document.tax_transaction';
 
 export interface PostInput {
   id: string;
@@ -167,6 +219,16 @@ const FILLED = [
   'buyer_email',
 ] as const;
 
+/** The same for the engine `provider`: the ship-to beside them, and no tax code of a line. */
+const READ_FOR_PROVIDER = {
+  invoice: [...READ.invoice, ...SHIP_TO_COLUMNS],
+  line: READ.line.filter((column) => column !== 'tax_code'),
+} as const;
+const FILLED_FOR_PROVIDER = [...FILLED, ...SHIP_TO_COLUMNS] as const;
+
+/** The most tax rows of one document: what the system reads and replaces at once. */
+const MAX_TAX_ROWS = 1000;
+
 /** Refused when the configuration takes no number at posting: a tenant can take the setting away. */
 const NO_NUMBER = 'no_number_at_posting';
 
@@ -204,20 +266,25 @@ const formulasOf = (type: RecordTypeDef): ReadonlySet<string> =>
 const isCredit = (types: InvoicingTypes, header: RecordRow): boolean =>
   cellsOf(types.invoice, header).text('kind') === 'credit_note';
 
+/** The buyer's name is the one thing of the buyer that no tax asks for. */
+function buyerIssues(types: InvoicingTypes, header: RecordRow, loaded: LoadedInvoice): Issue[] {
+  const name = cellsOf(types.invoice, header).text('buyer_name') ?? loaded.customer.name;
+  // The buyer of a credit note is the one of its invoice, whatever that names.
+  return name === null && !isCredit(types, header)
+    ? [{ path: 'buyer_name', code: 'required' }]
+    : [];
+}
+
 /** Every issue of a computed document, those of its header first. */
 function issuesOf(
   types: InvoicingTypes,
   header: RecordRow,
   loaded: LoadedInvoice,
-  computed: ComputedInvoice,
+  computed: Pick<ComputedInvoice, 'issues'>,
 ): Issue[] {
-  const name = cellsOf(types.invoice, header).text('buyer_name') ?? loaded.customer.name;
   return [
     ...headerIssues(types, header),
-    // The buyer of a credit note is the one of its invoice, whatever that names.
-    ...(name === null && !isCredit(types, header)
-      ? [{ path: 'buyer_name', code: 'required' }]
-      : []),
+    ...buyerIssues(types, header, loaded),
     ...computed.issues,
   ];
 }
@@ -375,14 +442,15 @@ function creditIssues(
 /**
  * The issues of what the computation gives a line and a tax row that the tenant's own fields on
  * those columns do not take, each once, at its column. The chosen code of a line is written only
- * where the line has none, and never over a formula.
+ * where the line has none, never over a formula, and never for a provider's tax.
  */
 function unfitFigures(
   { line, tax }: InvoicingTypes,
   input: InvoiceInput,
-  { lines, breakdown, currency }: ComputedInvoice,
+  { lines, breakdown, currency }: ComputedInvoice | ComputedProviderInvoice,
   language: string,
 ): Issue[] {
+  const provided = input.engine.name === 'provider';
   const chosen = new Map(input.lines.map(({ id, taxCode }) => [id, taxCode]));
   const formula = formulasOf(line).has(columns(line).tax_code ?? '');
   const found = [
@@ -390,7 +458,7 @@ function unfitFigures(
       unfit(line, {
         tax_category: category,
         posted_tax_code: taxCode,
-        ...(formula || chosen.get(id) !== null ? {} : { tax_code: taxCode }),
+        ...(provided || formula || chosen.get(id) !== null ? {} : { tax_code: taxCode }),
       }),
     ),
     ...breakdown.flatMap((row) =>
@@ -421,6 +489,11 @@ export async function computeDocument(
     : [];
   const input = inputOf(issues.length === 0 ? source?.credited : undefined);
   if (input === null) return null;
+  // How a credit note takes back the tax of a provider is not built (T15US09), and our own rules would
+  // take its rows of one rate for one: it has its nets, no tax, and says so.
+  if (input.engine.name === 'provider' && isCredit(types, header)) {
+    return { input, computed: computeProviderInvoice(input, null) };
+  }
   const computed = await computeInvoice(input);
   if (issues.length > 0) {
     const others = computed.issues.filter(({ path }) => path !== 'credits');
@@ -440,6 +513,46 @@ export async function computeDocument(
       total: null,
       issues: [...computed.issues, ...unfitting],
     },
+  };
+}
+
+/**
+ * The figures of an invoice from the answer of its tax provider, for the rows the provider was asked
+ * for; pure, so a posting runs it again under its lock. With a figure that a field of the tenant does
+ * not take, or with more tax rows than a document may have, there is no tax and no total.
+ */
+export function computeWithAnswer(
+  types: InvoicingTypes,
+  input: InvoiceInput,
+  answer: ProviderTaxAnswer,
+  language: string,
+): ComputedProviderInvoice {
+  const computed = computeProviderInvoice(input, answer);
+  if (computed.issues.length > 0) return computed;
+  const issues = [
+    ...(computed.breakdown.length > MAX_TAX_ROWS
+      ? [{ path: 'lines', code: 'too_many_tax_rows' }]
+      : []),
+    ...unfitFigures(types, input, computed, language),
+  ];
+  if (issues.length === 0) return computed;
+  const none = {
+    category: null,
+    rate: null,
+    taxCode: null,
+    reason: null,
+    tax: null,
+    netBase: null,
+  };
+  return {
+    ...computed,
+    lines: computed.lines.map((line) => ({ ...line, ...none })),
+    breakdown: [],
+    netTotal: null,
+    taxTotal: null,
+    total: null,
+    base: null,
+    issues,
   };
 }
 
@@ -487,16 +600,23 @@ export async function sightOfCredited(
 export interface PreparedPosting {
   document: InvoiceDocument;
   /** The customer's record as the system read it with the document: what `customerOn` answers. */
-  customer: unknown;
+  customer: CustomerReading | null;
   /** The invoice a credit note credits. */
   credits: string | null;
   loaded: LoadedInvoice;
   settings: InvoicingSettings;
   exchangeRate: string;
   expectedTotal: PostInput['expectedTotal'];
+  /** Only for a company whose tax a provider computes. */
+  provider?: ProviderPosting;
 }
 
-const readerAs = (ctx: InvoicingContext): ReadAs => ({
+/** What acts with the system's rights: the caller of a posting, or a job. */
+interface SystemReader {
+  schema: SchemaView;
+  actor: Actor;
+}
+const readerAs = (ctx: SystemReader): ReadAs => ({
   schema: ctx.schema,
   policy: systemPolicy(),
   actor: ctx.actor,
@@ -528,10 +648,11 @@ async function rateOf(
 /** Refuses a posting whose total is not the one the poster was shown; it does not say which it is. */
 function assertExpected(
   expected: PostInput['expectedTotal'],
-  { total, currency }: ComputedInvoice,
+  { total, currency }: Pick<ComputedInvoice, 'total' | 'currency'>,
 ): void {
   if (expected === undefined) return;
-  if (expected.amount !== total || expected.currency !== currency) throw stale();
+  if (expected.amount !== total || expected.currency !== currency)
+    throw new InvoicingTotalChanged();
 }
 
 /** The rate the credited invoice was posted with, which its credit notes keep. */
@@ -545,16 +666,73 @@ function creditedRate(types: InvoicingTypes, source: CreditSource, sent: string 
 }
 
 /**
+ * The rest of `preparePosting` for a company whose tax a provider computes: what stands against the
+ * document whatever its tax is, the rate, and last the one question. Nobody can compare the total
+ * with one that is not known yet, so a draft that waits keeps the one the poster was shown.
+ */
+async function prepareWithProvider(
+  ctx: InvoicingContext,
+  types: InvoicingTypes,
+  { document, loaded, hash }: { document: InvoiceDocument; loaded: LoadedInvoice; hash: string },
+  { expectedTotal }: PostInput,
+  sentRate: string | null,
+  deps: RetryDeps,
+): Promise<Pick<PreparedPosting, 'settings' | 'exchangeRate'> & { provider: ProviderPosting }> {
+  const { header } = document;
+  const { entity } = loaded;
+  if (isCredit(types, header)) throw refused('credits', 'credit_not_ready');
+  // Every column is asked for, whatever the poster may see: a hidden discount taken for none would be
+  // posted. `forPoster` names no hidden one. Of the customer and the products `ctx.store` tells only
+  // what the poster may see, and the tax does not go by a hidden value of theirs.
+  const unsound = [
+    ...(await unstoredIssues(ctx.schema, types, document, ctx.store, { policy: systemPolicy() })),
+    ...headerIssues(types, header),
+  ];
+  if (unsound.length > 0) throw new ValidationError(unsound);
+  const cells = cellsOf(types.invoice, header);
+  const currency = cells.text('currency') ?? entity.baseCurrency;
+  const settings = await invoicingSettingsOf(ctx.db, entity.id);
+  const day = cells.text('issue_date') as string;
+  const exchangeRate = await rateOf(ctx, sentRate, { from: currency, entity, day });
+  const input = { ...loaded.input, exchangeRate };
+
+  const answer = await taxForPosting(ctx, input, buyerIssues(types, header, loaded), deps);
+  const principal = waiterOf(ctx.actor, deps.principal);
+  if (answer === null) {
+    if (principal === null) throw refused('legalEntityId', 'provider_unavailable');
+    // No total of this document whatever its tax is, so there is nothing to wait for.
+    if (
+      expectedTotal !== undefined &&
+      (expectedTotal.currency !== currency || !Number.isSafeInteger(expectedTotal.amount))
+    ) {
+      throw new InvoicingTotalChanged();
+    }
+  } else {
+    const computed = computeWithAnswer(types, input, answer, loaded.language);
+    const issues = issuesOf(types, header, loaded, computed);
+    if (issues.length > 0) throw new ValidationError(issues);
+    assertExpected(expectedTotal, computed);
+  }
+  const { retryOf } = deps;
+  return {
+    settings,
+    exchangeRate,
+    provider: { hash, answer, principal, ...(retryOf === undefined ? {} : { retryOf }) },
+  };
+}
+
+/**
  * Reads everything a posting needs that takes a connection of its own, and refuses what can be
  * refused now; it claims and writes nothing. Null for a document that is no draft: the change then
- * answers a repeated command, or `not_draft`.
+ * answers a repeated command, or `not_draft`. An answer whose `provider` has no answer cannot be
+ * posted: its draft waits.
  */
 export async function preparePosting(
   ctx: InvoicingContext,
   types: InvoicingTypes,
   input: PostInput,
   sentRate: string | null,
-  deps: VatDeps = {},
+  deps: RetryDeps = {},
 ): Promise<PreparedPosting | null> {
   const as = readerAs(ctx);
   const read = await readDocument(ctx.db, types, as, input.id, async (tx, header) =>
@@ -571,7 +749,11 @@ export async function preparePosting(
   // Asked after the row was read and held to its version under the lock: the row that is posted is
   // the row the rule was asked about.
   if (!(await ctx.store.allows(types.invoice.id, 'post', header.id))) throw new ForbiddenError();
-  if (header.version !== input.expectedVersion) throw stale();
+  if (header.version !== input.expectedVersion) {
+    const principal = waiterOf(ctx.actor, deps.principal);
+    const asked = { hash: documentHash(types, document), principal };
+    if (!(await asksAgain(ctx.db, { ...input, id: header.id }, asked))) throw stale();
+  }
   // Before anything is computed, so a right and a wrong amount get one answer.
   const { expectedTotal } = input;
   const total = columns(types.invoice).total ?? '';
@@ -589,7 +771,10 @@ export async function preparePosting(
     ...(await unstoredIssues(ctx.schema, types, document, ctx.store)),
     ...headerIssues(types, header),
   ];
-  if (own.length > 0) throw new ValidationError(own);
+  // A provider's tax rests on other values, which are asked for below.
+  if (own.length > 0 && !(await taxedByProvider(ctx.db, cells.text('legal_entity_id') ?? ''))) {
+    throw new ValidationError(own);
+  }
   if (lines.length > MAX_LINES) throw refused('lines', 'too_many_lines');
   // Before the loader, which may ask VIES: a question for a company that posts nothing any more
   // would count for the day's cap. The change asks again under its lock.
@@ -603,13 +788,18 @@ export async function preparePosting(
     deps,
   );
   const { entity } = loaded;
+  if (loaded.input.engine.name === 'provider') {
+    const of = { document, loaded, hash: documentHash(types, document) };
+    const provided = await prepareWithProvider(ctx, types, of, input, sentRate, deps);
+    return { document, customer, credits: null, expectedTotal, loaded, ...provided };
+  }
+  // Only a change of the configuration between the two questions leaves some.
+  if (own.length > 0) throw new ValidationError(own);
   // One the poster may not read is to them one that is not there, as `calculate` says it: the credit
   // note would change its open amount and take its buyer over. A hidden value of it stops nothing.
   const [shown] =
     credited === null ? [] : await ctx.store.getMany(types.invoice.id, [credited.header.id]);
   const source = shown === undefined ? null : credited;
-  // Another engine may call a provider, and the change below computes the document once more.
-  if (loaded.input.engine?.name !== 'pack') throw refused('legalEntityId', 'tax_engine_missing');
   if (loaded.vatIssue !== undefined) throw refused('buyer_vat_number', loaded.vatIssue);
   const judged = await computeDocument(types, header, source, loaded, (tax) => ({
     ...loaded.input,
@@ -769,11 +959,43 @@ function creditedColumns(
   };
 }
 
-/** The column of `FILLED` that a formula empties by the write of the header (one that reads it). */
-function emptied(type: RecordTypeDef, before: RecordRow, after: RecordRow): string | undefined {
+/** The column of `filled` that a formula empties by the write of the header (one that reads it). */
+function emptied(
+  type: RecordTypeDef,
+  filled: readonly string[],
+  before: RecordRow,
+  after: RecordRow,
+): string | undefined {
   const ids = columns(type);
   const has = (row: RecordRow, column: string) => (row.values[ids[column] ?? ''] ?? '') !== '';
-  return FILLED.find((column) => has(before, column) && !has(after, column));
+  return filled.find((column) => has(before, column) && !has(after, column));
+}
+
+/**
+ * The ship-to a posting writes on an invoice that names none: the customer's, all of its parts or
+ * none, as the provider was asked with it. An invoice that says one part keeps what it says.
+ */
+function shipToFilled(
+  type: RecordTypeDef,
+  header: RecordRow,
+  { provider }: InvoiceInput,
+): Record<string, string | null> {
+  if (provider === undefined || shipToOf(ownShipTo(cellsOf(type, header)), null).from !== 'none') {
+    return {};
+  }
+  const { shipTo } = provider;
+  return Object.fromEntries(
+    (Object.keys(SHIP_TO) as (keyof typeof SHIP_TO)[]).map((part) => [
+      SHIP_TO[part][0],
+      shipTo[part],
+    ]),
+  );
+}
+
+/** Ends the open wait of a document that is posted now; its row is locked before the company's. */
+async function endOpenWait(tx: TenantWriteTx, id: string, now: Date): Promise<void> {
+  const wait = await openWaitOf(tx, id);
+  if (wait !== null) await endWait(tx, wait.id, { state: 'done', issue: '', now });
 }
 
 /** Posts the locked draft `before`, on `tx` alone. */
@@ -781,18 +1003,34 @@ async function post(
   tx: TenantWriteTx,
   ctx: InvoicingContext,
   types: InvoicingTypes,
-  { document, customer, credits, loaded, settings, exchangeRate, expectedTotal }: PreparedPosting,
+  prepared: PreparedPosting,
   system: SystemCtx,
   before: RecordRow,
   now: Date,
 ): Promise<Posted> {
+  const { document, customer, credits, loaded, settings, exchangeRate, expectedTotal, provider } =
+    prepared;
   const as = readerAs(ctx);
   const { id } = before;
   const childrenOf = (type: RecordTypeDef) =>
     readChildren(system, type.id, columns(type).invoice_id as string, id);
   if ((await countLines(tx, types, as, id)) !== document.lines.length) throw stale();
   const lines = await childrenOf(types.line);
+  // The rows the provider was asked for, or none of its figures: also a value no tax rests on.
+  if (provider !== undefined && documentHash(types, { header: before, lines }) !== provider.hash) {
+    throw stale();
+  }
+  // `now` is when the change was begun: the answer was read before it, and may have ended since.
+  const expiresAt = provider?.answer?.expiresAt ?? null;
+  if (expiresAt !== null && !(Date.parse(expiresAt) > now.getTime())) throw stale();
   const taxesBefore = await childrenOf(types.tax);
+  // Also of a draft that waited and was given to a company without a provider since.
+  const taxState = cellsOf(types.invoice, before).text('tax_state');
+  const waited = taxState === 'waiting' || taxState === 'failed';
+  if (provider?.retryOf !== undefined && (await lockWait(tx, provider.retryOf)) === null) {
+    throw stale();
+  }
+  if (provider !== undefined || waited) await endOpenWait(tx, id, now);
   const entity = await holdEntity(tx, loaded.entity);
 
   // Held to what was read before: a system read against a system read. What a credit note credits is
@@ -802,12 +1040,15 @@ async function post(
   const same =
     (source?.header.id ?? null) === credits &&
     isDeepStrictEqual(linesRead(types.line, lines), linesRead(types.line, document.lines)) &&
-    (note || isDeepStrictEqual(await customerOn(tx, types, as, before), customer));
-  const judged = same
-    ? await computeDocument(types, before, source, loaded, (credited) =>
-        loaded.inputFor({ header: before, lines, credited }),
-      )
-    : null;
+    (note || sameCustomer(await customerOn(tx, types, as, before), customer, provider)) &&
+    (provider === undefined || (await sameTaxFacts(tx, types, as, loaded, lines)));
+  const judged = !same
+    ? null
+    : provider !== undefined
+      ? withAnswer(types, provider, loaded, exchangeRate, { header: before, lines })
+      : await computeDocument(types, before, source, loaded, (credited) =>
+          loaded.inputFor({ header: before, lines, credited }),
+        );
   if (judged === null) throw stale();
   const { input, computed } = judged;
   const issues = issuesOf(types, before, loaded, computed);
@@ -846,14 +1087,18 @@ async function post(
       tax_category: line.category,
       tax_rate: Number(line.rate),
       posted_tax_code: line.taxCode,
-      // A formula may leave the code empty: `posted_tax_code` still says which it was.
-      ...onlyEmpty(types.line, row, { tax_code: line.taxCode }).values,
+      // A formula may leave the code empty: `posted_tax_code` still says which it was. The code of a
+      // provider's tax is none a person can choose.
+      ...(provider === undefined
+        ? onlyEmpty(types.line, row, { tax_code: line.taxCode }).values
+        : {}),
     };
     return { id: row.id, values: valuesByField(types.line, values) };
   });
   const written = await writeSystemRows(system, types.line.id, lineWrites, { fillEmpty: true });
   const lineAfter = new Map(written.map((row) => [row.id, row]));
-  if (lines.some((row) => moved(types.line, READ.line, row, lineAfter.get(row.id) ?? row))) {
+  const read = provider === undefined ? READ : READ_FOR_PROVIDER;
+  if (lines.some((row) => moved(types.line, read.line, row, lineAfter.get(row.id) ?? row))) {
     throw refused('lines', 'formula_conflict');
   }
 
@@ -862,7 +1107,7 @@ async function post(
     types.tax.id,
     columns(types.tax).invoice_id as string,
     id,
-    computed.breakdown.map((row) => {
+    breakdownOf(computed).map((row) => {
       const { key, values } = taxRow(types.tax, row, currency, (text) =>
         exemptionTextOf(text, loaded.language),
       );
@@ -870,7 +1115,9 @@ async function post(
       const base = { taxable_base: inBase(taxable), tax_base: inBase(tax) };
       return { key, values: { ...values, ...valuesByField(types.tax, base) } };
     }),
-    storedTaxRowKey(types.tax),
+    provider === undefined
+      ? storedTaxRowKey(types.tax)
+      : storedProviderRowKey(types.tax, taxesBefore),
   );
   const taxesAfter = changed ? await childrenOf(types.tax) : taxesBefore;
 
@@ -888,7 +1135,10 @@ async function post(
       ? {
           buyer_name: buyer.name,
           buyer_vat_number: input.buyer.vatNumber,
-          buyer_country: input.buyer.country,
+          // A part of the ship-to for a provider: never put beside an address the invoice says itself.
+          ...(provider === undefined
+            ? { buyer_country: input.buyer.country }
+            : shipToFilled(types.invoice, before, input)),
           buyer_registration_number: buyer.registrationNumber,
           buyer_peppol_id: buyer.peppolId,
           buyer_address: buyer.address,
@@ -932,6 +1182,13 @@ async function post(
     credited_amount: money(0),
     open_amount: money(open),
     payment_state: paymentStateOf(total, open),
+    ...(provider === undefined
+      ? {}
+      : {
+          tax_calculation_ref: provider.answer?.calculationId ?? null,
+          tax_account_ref: provider.answer?.accountRef ?? null,
+        }),
+    ...(provider !== undefined || waited ? { tax_state: 'none' } : {}),
     ...filled.values,
   };
   // A value of the buyer the person can type on the invoice in a form the field takes; then nothing
@@ -946,8 +1203,10 @@ async function post(
     { ...valuesByField(types.invoice, header), [numberField]: number },
     { fillEmpty: true },
   );
+  const kept = provider === undefined ? FILLED : FILLED_FOR_PROVIDER;
   const conflict =
-    moved(types.invoice, READ.invoice, before, after) ?? emptied(types.invoice, before, after);
+    moved(types.invoice, read.invoice, before, after) ??
+    emptied(types.invoice, kept, before, after);
   if (conflict !== undefined) throw refused(conflict, 'formula_conflict');
   const reduced =
     source === null
@@ -979,6 +1238,75 @@ async function post(
       },
     ],
   };
+}
+
+/** Whether the customer still says what the engine that computes the tax reads of one. */
+function sameCustomer(
+  now: CustomerReading | null,
+  was: CustomerReading | null,
+  provider: ProviderPosting | undefined,
+): boolean {
+  if (provider !== undefined) return isDeepStrictEqual(now, was);
+  return isDeepStrictEqual(now?.every ?? null, was?.every ?? null);
+}
+
+/**
+ * Whether what no row of the document holds still stands as it did when the provider was asked: the
+ * products, and the registrations of the company, whose row `tx` holds. Without this a product made
+ * taxable, or a state registered, during the question would be posted without its tax.
+ */
+async function sameTaxFacts(
+  tx: TenantWriteTx,
+  types: InvoicingTypes,
+  as: ReadAs,
+  { input, entity }: LoadedInvoice,
+  lines: readonly RecordRow[],
+): Promise<boolean> {
+  const { day } = input.taxContext;
+  const registrations = await registrationsIn(tx, entity.id, day);
+  const reader = { store: storeOn(tx, as), policy: as.policy };
+  return (
+    isDeepStrictEqual(registrations, input.entity.registrations) &&
+    (await sameProductFacts(reader, types, lines, input))
+  );
+}
+
+/** The figures of the locked rows from the provider's answer; null when they need another input. */
+function withAnswer(
+  types: InvoicingTypes,
+  { answer }: ProviderPosting,
+  loaded: LoadedInvoice,
+  exchangeRate: string,
+  rows: InvoiceDocument,
+): { input: InvoiceInput; computed: ComputedProviderInvoice } | null {
+  if (answer === null) throw new Error('a draft without its tax waits and is never posted');
+  const read = loaded.inputFor(rows);
+  if (read === null) return null;
+  const input = { ...read, exchangeRate };
+  return { input, computed: computeWithAnswer(types, input, answer, loaded.language) };
+}
+
+/** The tax rows in the order they are written: a provider's twins in the order of their keys. */
+const breakdownOf = (computed: ComputedInvoice | ComputedProviderInvoice) =>
+  'taxPending' in computed ? twinsInKeyOrder(computed.breakdown) : computed.breakdown;
+
+/**
+ * Holds the locked draft to the one that was read, whose version was the one the poster saw. The same
+ * request sent twice at once may meet the wait the other one opened, which raised the version; then
+ * the rule on `post` is asked once more, of the row as it is now.
+ */
+async function assertSameDraft(
+  tx: TenantWriteTx,
+  ctx: InvoicingContext,
+  types: InvoicingTypes,
+  input: PostInput,
+  { document, provider }: PreparedPosting,
+  row: RecordRow,
+): Promise<void> {
+  if (row.version === document.header.version) return;
+  const again = provider !== undefined && (await asksAgain(tx, input, provider));
+  const own = storeOn(tx, { schema: ctx.schema, policy: ctx.policy, actor: ctx.actor });
+  if (!again || !(await own.allows(types.invoice.id, 'post', row.id))) throw stale();
 }
 
 /** The one change of a posting. A command carried out before ends it with nothing written. */
@@ -1014,7 +1342,8 @@ export async function writePosting(
       if (before === null) throw new InvoicingNotFound();
       const { status, ...row } = before;
       if (status !== 'draft') throw refused('id', 'not_draft');
-      if (prepared === null || row.version !== input.expectedVersion) throw stale();
+      if (prepared === null) throw stale();
+      await assertSameDraft(tx, ctx, types, input, prepared, row);
       const posted = await post(tx, ctx, types, prepared, system, row, now);
       const { typeId, id, version } = posted.after;
       await completeCommand(tx, commandId, { typeId, id, version });
@@ -1030,6 +1359,95 @@ export async function writePosting(
     await commitChange(ctx.db, change);
   } catch (error) {
     if (!(error instanceof Replay)) throw error;
+  }
+}
+
+// ---------- the wait ----------
+
+/** Ends a change with nothing written: the document is no draft any more, or the wait is not open. */
+class Settled extends Error {}
+
+const recordEvent = (type: RecordTypeDef, id: string, topic: string, more = {}): OutboxEvent => ({
+  topic,
+  payload: { typeId: type.id, id, ...more },
+});
+
+/**
+ * Lets the draft wait for its tax provider: one open wait of the document, opened or renewed with this
+ * request, and `tax_state` in the same change. The command is not claimed: claimed, it would answer
+ * "waiting" for ever, and the posting that comes claims it. Null, with nothing written, when the
+ * document is no draft any more.
+ */
+async function writeWait(
+  ctx: InvoicingContext,
+  types: InvoicingTypes,
+  input: PostInput,
+  prepared: PreparedPosting,
+  sentRate: string | null,
+  now: Date,
+): Promise<WaitingPosting | null> {
+  const { provider, document, loaded } = prepared;
+  if (provider === undefined || provider.principal === null) {
+    throw new Error('only a draft of a tax provider waits, and for somebody');
+  }
+  const { hash, principal } = provider;
+  const { invoice, line } = types;
+  type Waits = { before: RecordRow; after: RecordRow; wait: TaxWait };
+  try {
+    const { after, wait } = await commitChange<Waits>(ctx.db, {
+      actor: ctx.actor,
+      action: WAIT_ACTION,
+      object: { kind: 'record', id: input.id },
+      // The right to post was asked of the row that is held below.
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const schema = await publishedSchemaIn(tx);
+        if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
+        const system: SystemCtx = { tx, schema, actor: ctx.actor };
+        const locked = await lockDocument(system, invoice.id, input.id);
+        if (locked === null) throw new InvoicingNotFound();
+        const { status, ...before } = locked;
+        if (status !== 'draft') throw new Settled();
+        await assertSameDraft(tx, ctx, types, input, prepared, before);
+        const { id } = before;
+        if ((await countLines(tx, types, readerAs(ctx), id)) !== document.lines.length) {
+          throw stale();
+        }
+        const lines = await readChildren(system, line.id, columns(line).invoice_id as string, id);
+        if (documentHash(types, { header: before, lines }) !== hash) throw stale();
+        const wait = await openWait(tx, {
+          documentId: id,
+          legalEntityId: loaded.entity.id,
+          principal,
+          commandId: input.commandId,
+          exchangeRate: sentRate,
+          expectedTotal: input.expectedTotal ?? null,
+          contentHash: hash,
+          issue: 'provider_unavailable',
+          now,
+        });
+        const waiting = valuesByField(invoice, { tax_state: 'waiting' });
+        const after = await writeSystemColumns(system, invoice.id, id, waiting);
+        return { before, after, wait };
+      },
+      audit: ({ before, after }) => recordDetail(before, after),
+      // A renewal changes nothing of the record, and is told all the same.
+      events: ({ before, after }) => [
+        ...rowEvents([before], [after]),
+        recordEvent(invoice, after.id, 'invoicing.tax.waiting', {
+          legalEntityId: loaded.entity.id,
+        }),
+      ],
+    });
+    return {
+      status: 'waiting_tax_provider',
+      version: after.version,
+      nextAttemptAt: wait.nextAttemptAt.toISOString(),
+    };
+  } catch (error) {
+    if (error instanceof Settled) return null;
+    throw error;
   }
 }
 
@@ -1104,15 +1522,35 @@ async function forPoster(
 
 /**
  * Posts the draft `id` for a member, or refuses and changes nothing; answers the record as the
- * poster may see it. `InvoicingNotFound` for a record they may not read, `ForbiddenError` without
- * the right `post` on it, `InvoicingConflict` when it is not the version they saw or something it
- * rests on changed meanwhile, `ValidationError` for everything that stands against the document.
+ * poster may see it, or `WaitingPosting` for a draft whose tax provider does not answer: that one is
+ * not posted, and is tried again. `InvoicingNotFound` for a record they may not read,
+ * `ForbiddenError` without the right `post` on it, `InvoicingConflict` when it is not the version
+ * they saw or something it rests on changed meanwhile, `ValidationError` for everything that stands
+ * against the document.
  */
 export async function postInvoice(
   ctx: InvoicingContext,
   input: PostInput,
-  deps: VatDeps = {},
-): Promise<RecordRow> {
+  deps: PostDeps = {},
+): Promise<RecordRow | WaitingPosting> {
+  return carryOut(ctx, input, deps, (types, call, prepared, sent, now) =>
+    writeWait(ctx, types, call, prepared, sent, now),
+  );
+}
+
+/** `postInvoice`, with what becomes of a draft without an answer; null: it is no draft any more. */
+async function carryOut<W>(
+  ctx: InvoicingContext,
+  input: PostInput,
+  deps: RetryDeps,
+  unanswered: (
+    types: InvoicingTypes,
+    call: PostInput,
+    prepared: PreparedPosting,
+    sentRate: string | null,
+    now: Date,
+  ) => Promise<W | null>,
+): Promise<RecordRow | W> {
   const types = requireInvoicingTypes(ctx.schema);
   const invoice = types.invoice.id;
   const shown = async (): Promise<RecordRow> => {
@@ -1133,6 +1571,12 @@ export async function postInvoice(
     let prepared: PreparedPosting | null = null;
     try {
       prepared = await preparePosting(ctx, types, call, sent, deps);
+      if (prepared?.provider?.answer === null) {
+        const now = deps.now?.() ?? new Date();
+        const waits = await unanswered(types, call, prepared, sent, now);
+        if (waits !== null) return waits;
+        prepared = null;
+      }
     } catch (error) {
       // The same command sent twice at once: the other call may have posted it while this one read,
       // and its answer must not become a refusal. The change then answers it.
@@ -1140,6 +1584,7 @@ export async function postInvoice(
       if (now === null || cellsOf(types.invoice, now.header).text('status') === 'draft') {
         throw error;
       }
+      prepared = null;
     }
     await writePosting(ctx, types, call, prepared, deps.now?.() ?? new Date());
   } catch (error) {
@@ -1285,4 +1730,272 @@ export async function createCreditDraft(
     id: made,
     events: [...created(invoice, [made]), ...created(line, copies)],
   };
+}
+
+// ---------- what the jobs of the tax provider do with a document ----------
+
+/**
+ * Tries the posting a draft waits for once more, as the principal of `wait`: `ctx` is theirs, built
+ * now. It posts only what they asked for: the wait must still be open with their command, and the
+ * draft must have its hash. `provider_unavailable`: the provider does not answer, and nothing was
+ * written; the wait is the job's to postpone. `InvoicingTotalChanged` when the total is not the one
+ * they were shown; every other refusal is that of `postInvoice`.
+ */
+export async function retryPosting(
+  ctx: InvoicingContext,
+  wait: TaxWait,
+  deps: VatDeps = {},
+): Promise<RecordRow | 'provider_unavailable'> {
+  const { documentId, commandId, exchangeRate, expectedTotal, principal } = wait;
+  const input: PostInput = {
+    id: documentId,
+    // No version of a record: only the open wait lets this request in.
+    expectedVersion: 0,
+    commandId,
+    ...(exchangeRate === null ? {} : { exchangeRate }),
+    ...(expectedTotal === null ? {} : { expectedTotal }),
+  };
+  return carryOut(
+    ctx,
+    input,
+    { ...deps, principal, retryOf: wait },
+    async () => 'provider_unavailable' as const,
+  );
+}
+
+/** What a job acts with on a document: no member's rights. */
+export interface TaxJobContext {
+  db: TenantDb;
+  actor: Actor;
+}
+
+/**
+ * Ends the open wait `wait` with the document's `tax_state` in one change, and answers how it ended;
+ * null, with nothing written, when it is not open any more or was renewed since it was read. `failed`
+ * holds only for a draft that is still the one whose posting was asked: another one ends `done`, as
+ * `changed`, `deleted`, or without an issue once it is posted. `invoicing.tax.failed` tells of a
+ * failure, with the code and nothing of the document.
+ */
+export async function endTaxWait(
+  ctx: TaxJobContext,
+  wait: TaxWait,
+  end: WaitEnd,
+  now: Date = new Date(),
+): Promise<WaitEnd | null> {
+  type Ended = {
+    type: RecordTypeDef;
+    before: RecordRow | null;
+    after: RecordRow | null;
+    end: WaitEnd;
+  };
+  const id = wait.documentId;
+  try {
+    const ended = await commitChange<Ended>(ctx.db, {
+      actor: ctx.actor,
+      action: WAIT_END_ACTION,
+      object: { kind: 'record', id },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const schema = await publishedSchemaIn(tx);
+        const types = requireInvoicingTypes(schema);
+        const { invoice, line } = types;
+        const system: SystemCtx = { tx, schema, actor: ctx.actor };
+        const locked = await lockDocument(system, invoice.id, id);
+        let truth: WaitEnd = end;
+        if (locked === null) truth = { state: 'done', issue: 'deleted' };
+        else if (locked.status !== 'draft') truth = { state: 'done', issue: '' };
+        else if (end.state === 'failed') {
+          const as = readerAs({ schema, actor: ctx.actor });
+          const few = (await countLines(tx, types, as, id)) <= MAX_LINES;
+          const lines = few
+            ? await readChildren(system, line.id, columns(line).invoice_id as string, id)
+            : [];
+          const same = few && documentHash(types, { header: locked, lines }) === wait.contentHash;
+          if (!same) truth = { state: 'done', issue: 'changed' };
+        }
+        if ((await lockWait(tx, wait)) === null) throw new Settled();
+        await endWait(tx, wait.id, { ...truth, now });
+        if (locked === null) return { type: invoice, before: null, after: null, end: truth };
+        const { status: _status, ...before } = locked;
+        // A tenant may have taken its field on the column away since: then nothing shows the state.
+        const mapped = columns(invoice).tax_state !== undefined;
+        const state = truth.state === 'failed' ? 'failed' : 'none';
+        const values = mapped ? valuesByField(invoice, { tax_state: state }) : {};
+        const after = await writeSystemColumns(system, invoice.id, id, values);
+        return { type: invoice, before, after, end: truth };
+      },
+      audit: ({ type, before, after }) =>
+        before === null || after === null
+          ? { typeId: type.id, changes: {} }
+          : recordDetail(before, after),
+      events: ({ type, before, after, end: { state, issue } }) => {
+        const of = { legalEntityId: wait.legalEntityId, issue };
+        return [
+          ...(before === null || after === null ? [] : rowEvents([before], [after])),
+          state === 'failed'
+            ? recordEvent(type, id, 'invoicing.tax.failed', of)
+            : recordEvent(type, id, 'invoicing.tax.wait_ended', of),
+        ];
+      },
+    });
+    return ended.end;
+  } catch (error) {
+    if (error instanceof Settled) return null;
+    throw error;
+  }
+}
+
+/** The references of the tax provider a document keeps; an empty one is null. */
+export interface TaxRefs {
+  calculationRef: string | null;
+  accountRef: string | null;
+  transactionRef: string | null;
+}
+export interface TaxDocumentLine {
+  id: string;
+  /** Minor units of the document's currency. */
+  net: number | null;
+  /** The code it was posted with. */
+  taxCode: string | null;
+  /** On a credit note: the line of the invoice it credits. */
+  creditsLineId: string | null;
+}
+/** A document as the jobs of the tax provider need it: no text and no customer. */
+export interface TaxDocument extends TaxRefs {
+  id: string;
+  version: number;
+  kind: string;
+  status: string;
+  legalEntityId: string | null;
+  /** `documentHash`, to be held against the one of a wait. */
+  contentHash: string;
+  lines: TaxDocumentLine[];
+  taxes: {
+    lineId: string | null;
+    taxCode: string | null;
+    category: string | null;
+    rate: string | null;
+    taxable: number | null;
+    tax: number | null;
+  }[];
+  /** What a credit note credits; `credited` is what the other posted credit notes took of a line. */
+  invoice: (TaxRefs & { id: string; lines: (TaxDocumentLine & { credited: number })[] }) | null;
+}
+
+/**
+ * The document `id` read as the system, in one read; null when this tenant has no such live one. For
+ * the jobs that follow a posting: nothing of it is shown to a person.
+ */
+export async function readTaxDocument(
+  ctx: TaxJobContext & { schema: SchemaView },
+  id: string,
+): Promise<TaxDocument | null> {
+  const types = requireInvoicingTypes(ctx.schema);
+  const { invoice, line, tax } = types;
+  const refsOf = (row: RecordRow): TaxRefs => {
+    const cells = cellsOf(invoice, row);
+    return {
+      calculationRef: cells.text('tax_calculation_ref'),
+      accountRef: cells.text('tax_account_ref'),
+      transactionRef: cells.text('tax_transaction_ref'),
+    };
+  };
+  const lineOf = (row: RecordRow): TaxDocumentLine => {
+    const cells = cellsOf(line, row);
+    return {
+      id: row.id,
+      net: cells.money('net_amount')?.amount ?? null,
+      taxCode: cells.text('posted_tax_code'),
+      creditsLineId: cells.text('credits_line_id'),
+    };
+  };
+  const beside = async (tx: TenantReadTx, header: RecordRow) => {
+    const as = readerAs(ctx);
+    const taxes = await rowsOf(storeOn(tx, as), tax, header.id);
+    const source = await creditedInvoice(tx, types, as, header);
+    if (source === null) return { taxes, invoice: null };
+    const taken = new Map<string, number>();
+    for (const note of source.notes) {
+      if (note.id === header.id) continue;
+      for (const row of await rowsOf(storeOn(tx, as), line, note.id)) {
+        const { creditsLineId, net } = lineOf(row);
+        if (creditsLineId === null || net === null) continue;
+        taken.set(creditsLineId, (taken.get(creditsLineId) ?? 0) + net);
+      }
+    }
+    return {
+      taxes,
+      invoice: {
+        id: source.header.id,
+        ...refsOf(source.header),
+        lines: source.lines.map((row) => ({ ...lineOf(row), credited: taken.get(row.id) ?? 0 })),
+      },
+    };
+  };
+  const read = await readDocument(ctx.db, types, readerAs(ctx), id, beside);
+  if (read?.beside === undefined) return null;
+  const { header, lines } = read;
+  const cells = cellsOf(invoice, header);
+  return {
+    id: header.id,
+    version: header.version,
+    kind: cells.text('kind') ?? 'invoice',
+    status: cells.text('status') ?? 'draft',
+    legalEntityId: cells.text('legal_entity_id'),
+    ...refsOf(header),
+    contentHash: documentHash(types, { header, lines }),
+    lines: lines.map(lineOf),
+    taxes: read.beside.taxes.map((row) => {
+      const of = cellsOf(tax, row);
+      return {
+        lineId: of.text('line_id'),
+        taxCode: of.text('tax_code'),
+        category: of.text('category'),
+        rate: rateText(of.number('rate')),
+        taxable: of.money('taxable')?.amount ?? null,
+        tax: of.money('tax')?.amount ?? null,
+      };
+    }),
+    invoice: read.beside.invoice,
+  };
+}
+
+/**
+ * Keeps the reference of the transaction the provider recorded for a posted document, where there is
+ * none; false, with nothing written, where there is one, for a draft and for a document that is gone.
+ */
+export async function setTaxTransactionRef(
+  ctx: TaxJobContext,
+  id: string,
+  transactionRef: string,
+): Promise<boolean> {
+  if (transactionRef.trim() === '') throw new TypeError('a tax transaction without a reference');
+  type Kept = { before: RecordRow; after: RecordRow };
+  try {
+    await commitChange<Kept>(ctx.db, {
+      actor: ctx.actor,
+      action: TRANSACTION_ACTION,
+      object: { kind: 'record', id },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const schema = await publishedSchemaIn(tx);
+        const { invoice } = requireInvoicingTypes(schema);
+        const system: SystemCtx = { tx, schema, actor: ctx.actor };
+        const locked = await lockDocument(system, invoice.id, id);
+        if (locked === null || locked.status === 'draft') throw new Settled();
+        const { status: _status, ...before } = locked;
+        if (cellsOf(invoice, before).text('tax_transaction_ref') !== null) throw new Settled();
+        const values = valuesByField(invoice, { tax_transaction_ref: transactionRef });
+        return { before, after: await writeSystemColumns(system, invoice.id, id, values) };
+      },
+      audit: ({ before, after }) => recordDetail(before, after),
+      events: ({ before, after }) => rowEvents([before], [after]),
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof Settled) return false;
+    throw error;
+  }
 }

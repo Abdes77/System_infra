@@ -5,7 +5,6 @@
 import type { TenantContract } from '@erp/api-contract';
 import type { InvoicingRecordedPayment, InvoicingRuntime } from '@erp/blocks';
 import { newId } from '@erp/db/id';
-import type { RecordRow } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
 import { hashKey, type QueryClient, type QueryKey, useQuery } from '@tanstack/react-query';
 import { markFresh, type OwnCache, POLL_MS, pollEvery } from './cache.ts';
@@ -26,6 +25,7 @@ type Client = ContractRouterClient<TenantContract>;
 export type InvoicingApi = Pick<Client['invoicing'], 'documents' | 'payments'> & {
   settings: Pick<Client['invoicing']['settings'], 'get'>;
 };
+type InvoicingPosting = Awaited<ReturnType<InvoicingRuntime['post']>>;
 export type TaxCodesApi = Pick<Client['finance']['tax']['codes'], 'list'>;
 
 /** How long the tax codes of a company and day are fresh: a pack changes rarely. */
@@ -120,6 +120,8 @@ export function createInvoicingRuntime(options: InvoicingRuntimeOptions): Invoic
     call: (input: I & { commandId: string }) => Promise<T>,
     /** The answer to who asked, by whether an earlier ask was `unsure`. */
     answered: (answer: T, unsure: boolean) => T = (answer) => answer,
+    /** False for an answer that carried nothing out: the same input is the same command again. */
+    carriedOut: (answer: T) => boolean = () => true,
   ): (input: I) => Promise<T> {
     return (input) => {
       const intent = hashKey([name, input]);
@@ -138,7 +140,7 @@ export function createInvoicingRuntime(options: InvoicingRuntimeOptions): Invoic
             throw error;
           }
         });
-        pending.delete(intent);
+        if (carriedOut(answer)) pending.delete(intent);
         return answered(answer, unsure);
       }).finally(() => running.delete(intent));
       running.set(intent, asked);
@@ -187,7 +189,13 @@ export function createInvoicingRuntime(options: InvoicingRuntimeOptions): Invoic
       );
       return { ...state, settings: data ?? null };
     },
-    post: command('post', (input) => invoicing.documents.post(input) as Promise<RecordRow>),
+    post: command(
+      'post',
+      (input): Promise<InvoicingPosting> => invoicing.documents.post(input),
+      undefined,
+      // A draft that waits for the tax provider is not posted, and its command is still free.
+      (answer) => !('nextAttemptAt' in answer),
+    ),
     credit: command('credit', (input) => invoicing.documents.credit(input)),
     recordPayment: command(
       'payment',

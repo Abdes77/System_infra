@@ -22,6 +22,8 @@ import { type BaseAmounts, baseAmounts } from './amounts.ts';
 import { type ComputedInvoice, type ComputedRow, MAX_LINES } from './compute.ts';
 import { columns, type InvoicingTypes } from './context.ts';
 import { cellsOf, customerFields } from './load.ts';
+import type { ComputedProviderInvoice, ComputedProviderRow } from './tax-provider-engine.ts';
+import { jurisdictionKeys } from './us-tax/keys.ts';
 
 // ---------- reading ----------
 
@@ -126,6 +128,12 @@ export async function readDocument<T = undefined>(
   });
 }
 
+/** What a posting reads of a customer: for every engine, and what the engine `provider` adds. */
+export interface CustomerReading {
+  every: (FieldValue | null)[];
+  provider: (FieldValue | null)[];
+}
+
 /**
  * What a posting reads of the invoice's customer, on `tx` and with every value: only to be held
  * against the same reading later, never shown or copied. Null without a customer.
@@ -135,11 +143,14 @@ export async function customerOn(
   types: InvoicingTypes,
   as: ReadAs,
   header: RecordRow,
-): Promise<(FieldValue | null)[] | null> {
+): Promise<CustomerReading | null> {
   const id = cellsOf(types.invoice, header).text('customer_id');
   if (types.customer === null || id === null) return null;
   const [row] = await storeOn(tx, as).getMany(types.customer.id, [id]);
-  return row ? customerFields(types.customer).map((field) => row.values[field] ?? null) : null;
+  if (row === undefined) return null;
+  const { every, provider } = customerFields(types.customer);
+  const read = (fields: string[]) => fields.map((field) => row.values[field] ?? null);
+  return { every: read(every), provider: read(provider) };
 }
 
 /**
@@ -186,9 +197,12 @@ export const holds = (row: RecordRow, values: Record<string, FieldValue | null>)
 export const rateText = (rate: number | null): string | null =>
   rate === null ? null : toDecimalString(rate, 4);
 
-/** What names a tax row of an invoice: one row per category and rate. */
-export const taxRowKey = (row: { category: string; rate: string }): string =>
-  `${row.category}:${row.rate}`;
+/**
+ * What names a tax row of an invoice: one row per category and rate, but one per line and
+ * jurisdiction where a tax provider computed it, whose rows bring their key.
+ */
+export const taxRowKey = (row: { category: string; rate: string; key?: string }): string =>
+  row.key ?? `${row.category}:${row.rate}`;
 
 /** `taxRowKey` of a stored row, for `replaceSystemRows`. */
 export const storedTaxRowKey =
@@ -201,9 +215,57 @@ export const storedTaxRowKey =
     });
   };
 
-/** What a tax row says beside its base amounts, by column; `textOf` gives its one exemption text. */
+/**
+ * The same for the rows of a tax provider, `stored` being all rows the document has. Which of two
+ * districts of one name on one line a row is, only the others tell; so a row that is written later
+ * is read beside those of its line. Written in the order of `twinsInKeyOrder`, each row gives back
+ * the key it came with. A row of another engine has a key no new row has.
+ */
+export function storedProviderRowKey(
+  tax: RecordTypeDef,
+  stored: readonly RecordRow[],
+): (row: RecordRow) => string {
+  const read = (row: RecordRow) => {
+    const cells = cellsOf(tax, row);
+    return {
+      id: row.id,
+      lineId: cells.text('line_id') ?? '',
+      level: cells.text('jurisdiction_level'),
+      region: cells.text('jurisdiction_region'),
+      code: cells.text('jurisdiction_code'),
+      name: cells.text('jurisdiction_name'),
+    };
+  };
+  const byLine = new Map<string, ReturnType<typeof read>[]>();
+  const keys = new Map<string, string>();
+  const add = (row: RecordRow): void => {
+    const one = read(row);
+    const line = byLine.get(one.lineId) ?? [];
+    line.push(one);
+    byLine.set(one.lineId, line);
+  };
+  for (const row of stored) add(row);
+  for (const line of byLine.values()) {
+    for (const [id, key] of jurisdictionKeys(line)) keys.set(id, key);
+  }
+  return (row) => {
+    let key = keys.get(row.id);
+    if (key === undefined) {
+      add(row);
+      key = jurisdictionKeys(byLine.get(read(row).lineId) ?? []).get(row.id) as string;
+      keys.set(row.id, key);
+    }
+    return key;
+  };
+}
+
+/**
+ * What a tax row says beside its base amounts, by column; `textOf` gives its one exemption text. Only
+ * a row of a tax provider names the columns of migration 1540: a tenant on the template before it has
+ * no field on them.
+ */
 export const taxValues = (
-  row: ComputedRow,
+  row: ComputedRow | ComputedProviderRow,
   currency: ComputedInvoice['currency'],
   textOf: (text: ComputedRow['exemptionText']) => string | null,
 ): Record<string, FieldValue | null> => ({
@@ -214,12 +276,22 @@ export const taxValues = (
   tax: { amount: row.tax, currency },
   exemption_code: row.exemptionCode,
   exemption_text: textOf(row.exemptionText),
+  ...('lineId' in row
+    ? {
+        line_id: row.lineId,
+        jurisdiction_level: row.level,
+        jurisdiction_region: row.region,
+        jurisdiction_name: row.name,
+        jurisdiction_code: row.code,
+        taxability_reason: row.reason,
+      }
+    : {}),
 });
 
 /** The tax row of a draft. A posting adds the base amounts. */
 export function taxRow(
   tax: RecordTypeDef,
-  row: ComputedRow,
+  row: ComputedRow | ComputedProviderRow,
   currency: ComputedInvoice['currency'],
   textOf: (text: ComputedRow['exemptionText']) => string | null,
 ): { key: string; values: Record<string, FieldValue | null> } {
@@ -269,14 +341,37 @@ export interface Bases {
   total: number;
 }
 
+/** The base amounts a provider's invoice brings: each row and line was converted by itself. */
+function providedBases({ base, lines, breakdown }: ComputedProviderInvoice): Bases {
+  if (base === null) throw new Error('a provider document without its base amounts');
+  const known = (amount: number | null | undefined): number => {
+    if (amount === null || amount === undefined) throw new Error('a base amount is missing');
+    return amount;
+  };
+  return {
+    lines: new Map(lines.map(({ id, netBase }) => [id, known(netBase)])),
+    rows: new Map(
+      breakdown.map((row) => [
+        taxRowKey(row),
+        { taxable: known(row.taxableBase), tax: known(row.taxBase) },
+      ]),
+    ),
+    netTotal: base.net,
+    taxTotal: base.tax,
+    total: base.total,
+  };
+}
+
 /**
  * The base amounts of a computed document without issues (design part 15, D14); null when one is
- * too large to be stored.
+ * too large to be stored. Those of a provider's invoice are there already.
  */
 export function basesOf(
-  { currency, lines, breakdown }: ComputedInvoice,
+  computed: ComputedInvoice | ComputedProviderInvoice,
   { base, exchangeRate }: { base: string; exchangeRate: string },
 ): Bases | null {
+  if ('taxPending' in computed) return providedBases(computed);
+  const { currency, lines, breakdown } = computed;
   const amountLines = lines.map(({ id, net, category, rate }) => {
     if (net === null || category === null || rate === null) {
       throw new Error('base amounts of a document with an issue');
