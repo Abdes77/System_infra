@@ -1,5 +1,14 @@
 # TVSP2: handover note
 
+## 30 December 2026: the last part, steps 08 and 09
+
+All 15 steps are done. Branch `claude/final-build-tvsp2-b-a`, a small second pull request after 196. Read `reports/TVSP2S08.md` first.
+
+- **Target missed:** a whole local run takes over 90 minutes (5,691 s, 5,912 s) against 850 s and the 1,000 s limit. GitHub's shards carry equal work.
+- **Open at the closing:** GitHub's run of the last commit, all jobs green; its KVSP1 row, a `- TVSP2 close:` line and the verdict in the row QVSP2.5 of `docs/BUILD_REPORT.md`.
+- **Open for the chain:** where `pnpm test:split` and `pnpm test:legacy` run from now on (measured last on 24 December and in TVSP2S07); the number of workers (chain A).
+- **No longer true below:** the advice to resume the run with `ab.mjs`, and `whole-verify.mjs`.
+
 ## 29 December 2026, evening: main 6e466b920 merged, undo blocks, balanced shards, repairs after the review
 
 Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a`, pull request 196.

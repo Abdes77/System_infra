@@ -17,13 +17,21 @@
 //   3. On the last attempt the page is first marked `knowledge_extract_failed`, before the allowance
 //      is asked, so a run that fails there or is cut off during the call still leaves the page
 //      marked; a limit's mark or a success overwrites it.
-//   4. One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
+//   4. The rest runs in `withVersion` (../automations), so a refused allowance is no run of a
+//      version: the version of the automation `knowledge.extract` for this page gives three texts
+//      of the request (`automation.ts`).
+//      One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
 //      runtime's features: `eu` with `ai.route_eu`), bounded by the run's signal and by
 //      `CALL_LIMIT_MS`. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
 //      `finally`, whether the model answered, threw or timed out (then the tokens are not known: one
 //      `ai_turns_unmetered`). A thrown error is thrown again: the queue retries.
-//   5. `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut off):
-//      the facts, the page's hash back and its `error_code` cleared.
+//   5. The proposed facts are checked (`verifyFacts`), then what concerns a person goes
+//      (`withoutPersonal`), whatever the version or its limits say. Every fact that is left is asked
+//      about with the version's `mayAct` (`askLimits`); a refused one is left out.
+//      `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut off): the
+//      facts, the page's hash back, its `error_code` cleared, and the record of what the version did
+//      (`noted`): counts, never a text. For a file and a public page those counts are all that is
+//      ever recorded (`unitOfRun` of automation-run.ts).
 // Every write holds the page row first and is refused (`ExtractionSuperseded`) when a newer crawl
 // changed the page meanwhile; a public run of a file also when anything wrote the row since the run
 // read it (`holdPage`). A write for an internal file first makes every fact of the file internal
@@ -61,8 +69,11 @@ import { askModel, usageBefore } from '../adapters/model.ts';
 import { refuseAiCall, writeAiUsage } from '../ai/allowance.ts';
 import { routeOf } from '../ai/route.ts';
 import { AI_TURNS_UNMETERED, cutOff } from '../ai/usage.ts';
+import { noted, withVersion } from '../automations/index.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../usage.ts';
+import { KNOWLEDGE_EXTRACT } from './automation.ts';
+import { askLimits, placeOfFacts, registerKnowledgeExtract, unitOfRun } from './automation-run.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
 import {
   activeItemCount,
@@ -393,13 +404,15 @@ function overlaps(one: string, other: string): boolean {
  * and an update that makes another one internal write the audit row a tenant restore reads
  * (restore.ts), as narrow.ts does.
  * The event `knowledge.item.changed { id }` names each fact created or updated.
+ * Of the run it takes two texts by name: `seen`, the page row as the run last knew it (`holdPage`),
+ * and `automation`, the label of the version that proposed the facts, for the audit entry.
  */
 export function storeWebsiteFacts(
   ctx: JobContext,
   page: ChangedPage,
   pageUrl: string,
   verified: VerifiedFacts,
-  seen: string,
+  run: { seen: string; automation: string },
 ): Change<{ counts: WebsiteFactCounts; changed: string[] }> {
   const dropped = Object.values(verified.dropped).reduce((sum, n) => sum + (n ?? 0), 0);
   return {
@@ -409,7 +422,7 @@ export function storeWebsiteFacts(
     authorize: async () => {},
     validate: async (tx) => {
       // The page lock first, then the tenant's knowledge lock (the order of every extraction).
-      await holdPage(tx, page, seen);
+      await holdPage(tx, page, run.seen);
       await lockActiveItems(tx);
     },
     apply: async (tx) => {
@@ -570,7 +583,11 @@ export function storeWebsiteFacts(
       );
       return { counts, changed };
     },
-    audit: ({ counts }) => ({ urlHash: page.urlHash, ...counts }),
+    audit: ({ counts }) => ({
+      urlHash: page.urlHash,
+      ...counts,
+      automation: run.automation,
+    }),
     events: ({ changed }) => [
       ...changed.map((id) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } })),
       pageEvent(page),
@@ -675,7 +692,10 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
   const row = await readPage(ctx.db, page);
   if (row === null) return;
   const pageUrl = page.url.length > 0 && page.url.length <= MAX_PAGE_URL ? page.url : row.url;
+  const place = placeOfFacts(ctx.tenantId, page.sourceId, pageUrl);
   const commit = commitOf(ctx);
+  // Again here for a caller that did not register the jobs: without it no page could be read.
+  registerKnowledgeExtract();
 
   try {
     // The gate lets a page through at `public` too; internal text leaves only at `all`.
@@ -711,45 +731,55 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
       return;
     }
 
-    counters.add('ai_requests', 1);
-    let answer: FactsAnswer;
-    try {
-      answer = await bounded(
-        askForFacts(
-          extractionInput({
-            page: { title: page.title, description: page.description, text: page.text },
-            url: pageUrl,
-            known,
-            signal: ctx.signal,
-            // The tenant's route: a tenant with `ai.route_eu` is read only on the eu route.
-            route: routeOf(state.features),
-          }),
-          extractHooks.ask ?? askModel,
-        ),
-        ctx.signal,
-        CALL_LIMIT_MS,
-      );
-      if (answer.tokens > 0) counters.add('ai_tokens', answer.tokens);
-    } catch (error) {
-      // A declined first ask whose fallback failed was still paid.
-      const known = usageBefore(error);
-      if (known) counters.add('ai_tokens', known.input + known.output);
-      if (cutOff(error)) counters.add(AI_TURNS_UNMETERED, 1);
-      throw error;
-    } finally {
-      await writeAiUsage(extractHooks.usage ?? defaultUsageWriter, tenantId, counters, at);
-    }
+    const unit = unitOfRun(page, pageUrl);
+    const run = { tenantId, key: KNOWLEDGE_EXTRACT.key, unit, signal: ctx.signal };
+    await withVersion(run, async (v) => {
+      counters.add('ai_requests', 1);
+      let answer: FactsAnswer;
+      try {
+        answer = await bounded(
+          askForFacts(
+            extractionInput(
+              {
+                page: { title: page.title, description: page.description, text: page.text },
+                url: pageUrl,
+                known,
+                signal: ctx.signal,
+                // The tenant's route: a tenant with `ai.route_eu` is read only on the eu route.
+                route: routeOf(state.features),
+              },
+              v.content,
+            ),
+            extractHooks.ask ?? askModel,
+          ),
+          ctx.signal,
+          CALL_LIMIT_MS,
+        );
+        if (answer.tokens > 0) counters.add('ai_tokens', answer.tokens);
+      } catch (error) {
+        // A declined first ask whose fallback failed was still paid.
+        const known = usageBefore(error);
+        if (known) counters.add('ai_tokens', known.input + known.output);
+        if (cutOff(error)) counters.add(AI_TURNS_UNMETERED, 1);
+        throw error;
+      } finally {
+        await writeAiUsage(extractHooks.usage ?? defaultUsageWriter, tenantId, counters, at);
+      }
 
-    // What concerns a person and not the business goes, whatever the model was told (Q45.1110).
-    const verified = verifyFacts(answer.proposed, page);
-    const { kept, refused } = withoutPersonal(verified, page.origin);
-    if (ctx.signal.aborted) throw new Error('knowledge.extract: run cut off');
-    const change = storeWebsiteFacts(ctx, page, pageUrl, kept, seen);
-    const audit: typeof change.audit = (r) => ({ ...Object(change.audit(r)), people: refused });
-    await ctx.commit({ ...change, audit });
-    if (Object.keys(refused).length > 0) {
-      console.info('knowledge.extract.people', { tenantId: ctx.tenantId, ...refused });
-    }
+      const verified = verifyFacts(answer.proposed, page);
+      // What concerns a person and not the business goes, whatever the model was told (Q45.1110):
+      // before the version's limits, so no version is asked about it and none can keep it.
+      const { kept, refused } = withoutPersonal(verified, page.origin);
+      if (ctx.signal.aborted) throw new Error('knowledge.extract: run cut off');
+      const samePage = placeOfFacts(ctx.db.tenantId, page.sourceId, pageUrl) === place;
+      const { facts, outcome } = await askLimits(v, answer, kept, samePage);
+      const change = storeWebsiteFacts(ctx, page, pageUrl, facts, { seen, automation: v.label });
+      const audit: typeof change.audit = (r) => ({ ...Object(change.audit(r)), people: refused });
+      await ctx.commit(noted({ ...change, audit }, v, outcome));
+      if (Object.keys(refused).length > 0) {
+        console.info('knowledge.extract.people', { tenantId: ctx.tenantId, ...refused });
+      }
+    });
   } catch (error) {
     if (gone(error)) return;
     throw error;

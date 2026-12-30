@@ -207,8 +207,9 @@ describe('a delivery that is cut off', () => {
         made.push('finish');
         return true;
       },
-      billing_set_past_due: async () => {
+      billing_clock_save: async () => {
         made.push('past due');
+        return true;
       },
     };
     return { made, api: api as unknown as PlatformApi };
@@ -224,7 +225,9 @@ describe('a delivery that is cut off', () => {
     cut.arm();
     await cut.platform.billing_event_begin('evt', 'run');
     expect(cut.made()).toBe(false);
-    await expect(cut.platform.billing_set_past_due('t', null)).rejects.toThrow(/cut off/);
+    await expect(cut.platform.billing_clock_save('t', null, null, new Date())).rejects.toThrow(
+      /cut off/,
+    );
     expect(cut.made()).toBe(true);
     cut.arm();
     await cut.platform.billing_event_finish('evt', 'run');

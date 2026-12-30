@@ -27,7 +27,9 @@
 //  12  a sensitive value is in no audit row, outbox payload, log line or error text;
 //  13  in the read-only billing stage set and reset answer 402 TENANT_READ_ONLY, get answers;
 //  14  (TSETS09, F-29) text a jsonb column cannot hold (half a surrogate pair) is a VALIDATION
-//      refusal of the tenant's set and of the staff's preset set, never a 500, nothing written.
+//      refusal of the tenant's set and of the staff's preset set, never a 500, nothing written;
+//  15  (TUI08S01) `list`: two tenants with rows of their own get the same platform answer, with no
+//      row, value or preset of either; refused as `get` is; it answers in the read-only stage.
 import './faults.ts';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1043,5 +1045,71 @@ describe('TSET attack cases (K1, autobuild/SPEC.md Q37.125)', () => {
     const trail = JSON.stringify({ answers, logged });
     expect(trail).not.toContain(`half-${RUN}`);
     expect(trail).not.toContain(`swapped-`);
+  });
+
+  it('TSET attack 15: list gives two tenants the same platform answer and no row of either, is refused as get is, and answers in the read-only billing stage', async () => {
+    type List = { modules: Record<string, unknown>[] } & Refusal;
+    const list = (w: Workspace, as?: TestSession) =>
+      call<List>(w, 'settings.module.list', undefined, as);
+    const marks = { a: `list-a-${RUN}`, b: `list-b-${RUN}`, preset: `list-preset-${RUN}` };
+    const before = (await list(a)).data;
+
+    // Each tenant has a value of its own and the plan's preset has one: none of them shows.
+    await insertRaw(a.tenantId, M, [{ key: `raw.a_${RUN}`, value: marks.a }]);
+    await insertRaw(b.tenantId, M, [{ key: `raw.b_${RUN}`, value: marks.b }]);
+    await putPreset(PLAN_PRESET, M, { 'text.large': marks.preset });
+    const states = [await tenantState(a.tenantId), await tenantState(b.tenantId)];
+    const [ofA, ofB] = [await list(a), await list(b)];
+    expect([ofA.status, ofB.status]).toEqual([200, 200]);
+    expect(ofA.data).toEqual(ofB.data);
+    expect(ofA.data).toEqual(before);
+    for (const entry of ofA.data.modules) {
+      expect(Object.keys(entry).sort()).toEqual(['editable', 'module', 'settings']);
+    }
+    expect(ofA.data.modules.find((m) => m.module === M)).toEqual({
+      module: M,
+      settings: attackModule.settings.length,
+      editable: attackModule.settings.filter((s) => s.tenantEditable).length,
+    });
+    const text = JSON.stringify([ofA.data, ofB.data]);
+    for (const secret of [...Object.values(marks), a.tenantId, b.tenantId, `raw.a_`, `raw.b_`]) {
+      expect(text).not.toContain(secret);
+    }
+
+    // Refused as `get` is: no right, no feature, another tenant's session.
+    for (const member of [a.members.sales, a.members.viewer]) {
+      const res = await list(a, member.session);
+      expect(res.status, member.role).toBe(403);
+      expect(res.data.code).toBe('FORBIDDEN');
+    }
+    const off = await list(plain);
+    expect(off.status).toBe(404);
+    expect(off.data.code).toBe('NOT_FOUND');
+    const foreign = await list(b, a.members.admin.session);
+    const foreignGet = await call<Refusal>(
+      b,
+      'settings.module.get',
+      { module: M },
+      a.members.admin.session,
+    );
+    expect(foreign.status).toBeGreaterThanOrEqual(400);
+    expect([foreign.status, foreign.data.code]).toEqual([foreignGet.status, foreignGet.data.code]);
+    expect(foreign.data.modules).toBeUndefined();
+
+    await overdueFor(a.tenantId, 15);
+    try {
+      // A new app: the billing stage is cached per app.
+      const as = testApp().as(a.members.admin.session, a.host);
+      const refused = await answer<Refusal>(
+        as.call('settings.module.reset', { module: M, key: 'text.zip', expectedVersion: 1 }),
+      );
+      expect(refused.data.code).toBe('TENANT_READ_ONLY');
+      const readOnly = await answer<List>(as.call('settings.module.list'));
+      expect(readOnly.status).toBe(200);
+      expect(readOnly.data).toEqual(ofA.data);
+    } finally {
+      await overdueFor(a.tenantId, null);
+    }
+    expect([await tenantState(a.tenantId), await tenantState(b.tenantId)]).toEqual(states);
   });
 });

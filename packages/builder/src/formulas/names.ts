@@ -8,7 +8,7 @@ import type { FormulaName } from './LazyFormulaEditor.tsx';
 type Field = TypeView['fields'][number];
 
 /** A system name of a formula and the system field it stands for. */
-const SYSTEM_NAMES: readonly (readonly [string, SystemFieldName])[] = [
+export const SYSTEM_NAMES: readonly (readonly [string, SystemFieldName])[] = [
   ['id', 'id'],
   ['owner', 'ownerId'],
   ['created_at', 'createdAt'],
@@ -39,7 +39,8 @@ const usable = ({ body }: Field): boolean =>
 /**
  * The names a formula on record type `typeId` may use: its fields by key, the system names, and with
  * `cross` its relations and the records that point to it. Where two names are the same the field
- * wins over the system name, and both over a reverse name. An unknown type has none.
+ * wins over the system name, and both over a reverse name. An unknown type has none. `types` are
+ * those the person may be offered (`useShownTypes`): the draft itself holds hidden fields too.
  */
 export function formulaNames(
   types: readonly TypeView[],

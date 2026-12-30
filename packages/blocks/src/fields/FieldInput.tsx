@@ -8,11 +8,12 @@ import {
   type ValueIssueCode,
 } from '@erp/records/model';
 import { useId, useState } from 'react';
-import { hasPeople, useLabels, usePageScope, useRecords } from '../hooks.ts';
+import { hasPeople, hasUnits, useLabels, usePageScope, useRecords } from '../hooks.ts';
 import { CONTROL, DraftControl, type Parse } from './DraftControl.tsx';
 import { FieldValue } from './FieldValue.tsx';
 import { instantToLocalInput, localInputToInstant, type WidgetField } from './format.ts';
 import { MoneyControl } from './MoneyControl.tsx';
+import { UnitOff, UnitPicker } from './UnitPicker.tsx';
 import { UserPicker } from './UserPicker.tsx';
 
 export interface FieldInputProps {
@@ -29,6 +30,10 @@ export interface FieldInputProps {
   disabled?: boolean;
   /** Id of the control, for a label's `htmlFor`. */
   id?: string;
+  /** `orgUnit`: the control's name where no `<label>` points at it. */
+  label?: string;
+  /** Ids of messages about the value, for the control's `aria-describedby`. */
+  describedBy?: string;
 }
 
 const asText = (v: StoredValue | null | undefined) => (typeof v === 'string' ? v : '');
@@ -36,8 +41,18 @@ const asNumber = (v: StoredValue | null | undefined) => (typeof v === 'number' ?
 const identity: Parse = (s) => s;
 const toNumber: Parse = (s) => (s.trim() === '' ? null : Number(s));
 
+/** Reports a chosen value: its stored form, or why the model refuses it. */
+function report(props: FieldInputProps, next: unknown): boolean {
+  const r = normalizeValue(props.field, next);
+  if (r.ok) {
+    props.onIssue?.(null);
+    props.onChange(r.value);
+  } else props.onIssue?.(r.code);
+  return r.ok;
+}
+
 function ChoiceControl(props: FieldInputProps) {
-  const { field, value, onChange, onIssue } = props;
+  const { field, value } = props;
   const { t, i18n } = useTranslation('records');
   const auto = useId();
   const id = props.id ?? auto;
@@ -51,16 +66,11 @@ function ChoiceControl(props: FieldInputProps) {
         data-slot="field-input"
         data-type="choice"
         className={CONTROL}
+        aria-describedby={props.describedBy}
         disabled={props.disabled}
         required={field.required}
         value={typeof value === 'string' ? value : ''}
-        onChange={(e) => {
-          const r = normalizeValue(field, e.target.value);
-          if (r.ok) {
-            onIssue?.(null);
-            onChange(r.value);
-          } else onIssue?.(r.code);
-        }}
+        onChange={(e) => report(props, e.target.value)}
       >
         <option value="">{t('field.noChoice')}</option>
         {options.map((o) => (
@@ -78,6 +88,7 @@ function ChoiceControl(props: FieldInputProps) {
       data-slot="field-input"
       data-type="multiChoice"
       className="flex flex-col gap-1"
+      aria-describedby={props.describedBy}
       disabled={props.disabled}
     >
       {options.map((o) => (
@@ -88,11 +99,7 @@ function ChoiceControl(props: FieldInputProps) {
             checked={chosen.includes(o.id)}
             onChange={(e) => {
               const next = e.target.checked ? [...chosen, o.id] : chosen.filter((x) => x !== o.id);
-              const r = normalizeValue(field, next);
-              if (r.ok) {
-                onIssue?.(null);
-                onChange(r.value);
-              } else onIssue?.(r.code);
+              report(props, next);
             }}
           />
           {label(o)}
@@ -105,7 +112,7 @@ function ChoiceControl(props: FieldInputProps) {
 const PICKER_LIMIT = 20;
 
 function ReferenceControl(props: FieldInputProps) {
-  const { field, value, onChange, onIssue } = props;
+  const { field, value } = props;
   const { t } = useTranslation('records');
   const auto = useId();
   const id = props.id ?? auto;
@@ -135,13 +142,10 @@ function ReferenceControl(props: FieldInputProps) {
   const ids = [...(selected ? [selected] : []), ...records.rows.map((r) => r.id)];
   const { labels } = useLabels(typeId, ids);
   const pick = (next: string | null) => {
-    const r = normalizeValue(field, next);
-    if (r.ok) {
-      onIssue?.(null);
-      onChange(r.value);
+    if (report(props, next)) {
       setOpen(false);
       setSearch('');
-    } else onIssue?.(r.code);
+    }
   };
   return (
     <span className="relative flex flex-col gap-1" data-slot="field-input" data-type="reference">
@@ -152,6 +156,7 @@ function ReferenceControl(props: FieldInputProps) {
           role="combobox"
           aria-expanded={open}
           aria-controls={`${id}-list`}
+          aria-describedby={props.describedBy}
           className={CONTROL}
           disabled={props.disabled}
           placeholder={selected ? (labels[selected] ?? selected) : t('field.search')}
@@ -214,6 +219,7 @@ function ReferenceControl(props: FieldInputProps) {
 export function FieldInput(props: FieldInputProps) {
   const { field, value } = props;
   const people = hasPeople();
+  const units = hasUnits();
   if (props.readOnly || field.readonly) return <FieldValue field={field} value={value} />;
   switch (field.type) {
     case 'text':
@@ -260,9 +266,11 @@ export function FieldInput(props: FieldInputProps) {
         <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />
       );
     case 'orgUnit':
+      // Two components, so that the hook of the picker is never behind a branch.
+      return units ? <UnitPicker {...props} /> : <UnitOff {...props} />;
     case 'legalEntity':
-      // The unit picker (part 12) and the company picker (part 14) come later: the id as plain
-      // text, like a user without the people lookup.
+      // The company picker (part 14) comes later: the id as plain text, like a user without the
+      // people lookup.
       return <DraftControl {...props} kind="input" dir="ltr" format={asText} parse={identity} />;
     case 'longText':
       return <DraftControl {...props} kind="textarea" format={asText} parse={identity} />;
@@ -300,6 +308,7 @@ export function FieldInput(props: FieldInputProps) {
           type="checkbox"
           data-slot="field-input"
           data-type="boolean"
+          aria-describedby={props.describedBy}
           disabled={props.disabled}
           checked={value === true}
           onChange={(e) => {

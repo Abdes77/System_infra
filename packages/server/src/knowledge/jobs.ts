@@ -15,6 +15,7 @@
 // deletion of a closed workspace removes every object it has, and one that is opened again is
 // swept the next day. The other two are named in `../jobs/accounts.ts`.
 import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
+import { registerKnowledgeExtract } from './automation-run.ts';
 import { runKnowledgePictures } from './brand-pictures.ts';
 import {
   KNOWLEDGE_PAGE_CHANGED,
@@ -32,8 +33,12 @@ import {
 } from './pictures.ts';
 import { KNOWLEDGE_CRAWL_JOB } from './sources.ts';
 
-/** Defines the knowledge jobs, unless this process knows them already. */
+/**
+ * Defines the knowledge jobs, unless this process knows them already, and the automation that
+ * `knowledge.extract` runs through.
+ */
 export function registerKnowledgeJobs(): void {
+  registerKnowledgeExtract();
   if (!jobByName(KNOWLEDGE_CRAWL_JOB)) {
     defineJob({
       name: KNOWLEDGE_CRAWL_JOB,
