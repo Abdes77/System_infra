@@ -1,6 +1,8 @@
 STATUS: DONE
 
-Verify: started by the orchestrator on the step's commit, result added below
+Verify: exit 0 by GitHub's run 52706154893 in place of the local run (order 1031): every job green at the first try on head 80b4efde5 of draft pull request 303 (static, 8 test parts, second-factor, 3 browser parts, verify, e2e), main b7b7de539b joined.
+
+The commits after the step's own (repairs of the security review on Fable, of the early review, the merge of main b7b7de539b) are in that head: autobuild/reports/TS6B-security-review.fable.repairs.md, TS6BS14d.early-review.md, TS6BmergeMainb7b7d.md.
 
 The credential of `dispatch` is sealed under a ring of its own, `DATABASE_DISPATCH_SECRET_KEYS`. It never opens with `DATABASE_SECRET_KEYS`; only `reseal` still opens such an old row, to move it. No frozen contract file, no migration and no workflow changed.
 
