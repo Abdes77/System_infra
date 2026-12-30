@@ -506,7 +506,9 @@
         "dir": "Direction",
         "pageSize": "Rows per page",
         "userFilter": "Users may filter",
-        "convertMoney": "Convert amounts to the base currency"
+        "convertMoney": "Convert amounts to the base currency",
+        "viewId": "Saved view",
+        "createLabel": "Text of the create button"
       },
       "system": {
         "id": "Id",
@@ -542,7 +544,8 @@
         "hasAny": "has any of",
         "hasAll": "has all of",
         "empty": "is empty",
-        "notEmpty": "is not empty"
+        "notEmpty": "is not empty",
+        "in": "is one of"
       },
       "csv": {
         "export": "Export",
@@ -657,7 +660,8 @@
           "unknown_column_unnamed": "A column of the file is not known, or you may no longer see it.",
           "other": "The import did not finish."
         }
-      }
+      },
+      "filterTooLarge": "This filter is too large together with the filter of the list."
     },
     "board": {
       "unavailable": "This board is not available.",
@@ -679,7 +683,8 @@
         "filter": "Default filter",
         "sumFieldId": "Sum per column (money field)",
         "pageSize": "Cards per page",
-        "convertMoney": "Convert amounts to the base currency"
+        "convertMoney": "Convert amounts to the base currency",
+        "viewId": "Saved view"
       }
     },
     "form": {
@@ -713,8 +718,22 @@
         "defaultFrom": "Value from",
         "defaultValue": "Value",
         "defaultVar": "Page variable",
-        "defaultPayload": "Member of the payload"
-      }
+        "defaultPayload": "Member of the payload",
+        "copyFrom": "Values from other records",
+        "copyTypeId": "Record type to copy from",
+        "copyRecordId": "Record to copy from",
+        "copyFields": "Copied fields",
+        "copyFromField": "Field of that record",
+        "copyToField": "Id of the field to fill"
+      },
+      "fieldsShown": "Shown: {{names}}",
+      "fieldsHidden": "Hidden: {{names}}",
+      "ruleFailed": "A rule of this record type does not hold, so the record was not saved.",
+      "ruleError": "This rule could not be checked, so the record was not saved: {{message}}",
+      "waiting": "Waiting for the currency…",
+      "noCurrency": "The currency of this workspace could not be loaded, so nothing was saved. Your input is kept; try again in a moment.",
+      "enterAgain": "Amounts are entered in {{currency}} here. Check this amount and enter it again.",
+      "requiredNote": "Fields marked * are required."
     },
     "detail": {
       "unavailable": "This view is not available.",
@@ -733,7 +752,23 @@
         "sections": "Sections",
         "sectionTitle": "Section title",
         "fields": "Fields",
-        "field": "Field"
+        "field": "Field",
+        "showDelete": "Show delete button"
+      },
+      "delete": "Delete",
+      "deleteTitle": "Delete {{label}}?",
+      "deleteWarning": "This cannot be undone here.",
+      "deleteCancel": "Cancel",
+      "deleting": "Deleting…",
+      "deleteWaiting": "No connection. The record is deleted as soon as the connection is back.",
+      "deleted": "Deleted.",
+      "deleteRefused": {
+        "referenced": "Other records still point at this one, so it cannot be deleted.",
+        "changed": "The record changed. Look at it again before you delete it.",
+        "forbidden": "You may not delete this record.",
+        "notFound": "This record does not exist any more, or you may not see it.",
+        "offline": "No answer from the server. Check the connection and try again.",
+        "other": "The record could not be deleted. Try again."
       }
     },
     "text": {
@@ -746,7 +781,8 @@
         "tabs": "Tabs",
         "tabId": "Tab id",
         "label": "Label",
-        "variable": "Variable"
+        "variable": "Variable",
+        "feature": "Feature"
       }
     },
     "module_panels": {
@@ -843,7 +879,8 @@
         "measureField": "Field",
         "label": "Label",
         "format": "Number format",
-        "convertMoney": "Convert amounts to the base currency"
+        "convertMoney": "Convert amounts to the base currency",
+        "viewId": "Saved view"
       }
     },
     "chart": {
@@ -861,8 +898,10 @@
         "groupField": "Group by",
         "period": "Period",
         "kind": "Chart kind",
-        "convertMoney": "Convert amounts to the base currency"
-      }
+        "convertMoney": "Convert amounts to the base currency",
+        "viewId": "Saved view"
+      },
+      "unnamed": "Unnamed ({{number}})"
     },
     "calendar": {
       "settings": {
@@ -1174,6 +1213,76 @@
           "key_reused": "This request was already used for something else. Try again."
         }
       }
+    },
+    "computed": {
+      "afterSave": "Calculated after saving",
+      "error": "This value could not be calculated.",
+      "partial": "* Based only on the records you may see.",
+      "partialMark": "Based only on the records you may see",
+      "stale": "… Being calculated again; the last value is shown.",
+      "staleMark": "Being calculated again",
+      "filling": "This field is being calculated. The records appear here as soon as it is ready.",
+      "fillingShort": "Being calculated",
+      "withoutSort": "Show without sorting",
+      "withoutFilter": "Show without the filter"
+    },
+    "view": {
+      "unavailable": "This view is not available to you",
+      "tooComplex": "The filter of this view and the filter of this block are too large together."
+    },
+    "timeline": {
+      "title": "Latest activity",
+      "loading": "Loading…",
+      "empty": "Nothing has happened yet.",
+      "failed": {
+        "comments": "The comments could not be loaded.",
+        "events": "The events could not be loaded.",
+        "changes": "The changes of the record could not be loaded."
+      },
+      "retry": "Try again",
+      "loadMore": "Load more",
+      "edited": "edited",
+      "inReply": "in reply to a comment",
+      "deleted": "This comment was deleted",
+      "actor": {
+        "staff": "Support",
+        "system": "The system"
+      },
+      "changed": "{{name}} changed {{fields}}",
+      "record": {
+        "create": "{{name}} created the record",
+        "update": "{{name}} changed the record",
+        "delete": "{{name}} deleted the record"
+      },
+      "before": "before:",
+      "after": "now:",
+      "settings": {
+        "typeId": "Record type",
+        "recordId": "Record id",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "title": "Title",
+        "comments": "Show comments",
+        "changes": "Show field changes",
+        "events": "Show events",
+        "compose": "People can write comments",
+        "pageSize": "Entries shown"
+      }
+    },
+    "unit": {
+      "search": "Search units…",
+      "clear": "Clear unit",
+      "list": "Units",
+      "loading": "Loading units…",
+      "none": "There are no units yet.",
+      "noMatches": "No units match",
+      "more": "Type to find more",
+      "failed": "Units could not be loaded",
+      "retry": "Try again",
+      "unknown": "A unit that no longer exists",
+      "archived": "{{name}} (archived)",
+      "off": "A unit (units are switched off)",
+      "switchedOff": "Units are switched off"
     }
   },
   "builder": {
@@ -1197,7 +1306,14 @@
       "removeLanguage": "Remove {{lang}}",
       "expr": {
         "asJson": "This condition cannot be shown as rules. Edit it as JSON.",
-        "json": "Condition as JSON"
+        "json": "Condition as JSON",
+        "tabs": "Way to write the condition",
+        "rules": "Rules",
+        "formula": "Formula",
+        "formulaLabel": "Condition as a formula",
+        "replaces": "A correct formula replaces the condition that is set now.",
+        "notCondition": "This formula is correct but cannot be used as a condition. Compare fields with fixed values only.",
+        "kept": "This condition stays as it is, but it reads fields that cannot be chosen here: {{fields}}."
       },
       "operand": {
         "kind": "Kind",
@@ -1277,6 +1393,19 @@
         "unused": "{{name}}: no longer used",
         "remove": "Remove {{name}}",
         "allColumns": "When none is chosen, all are shown."
+      },
+      "view": {
+        "none": "There is no saved view of this record type yet.",
+        "fromView": "Comes from the view"
+      },
+      "amountWaits": "This change is not saved yet. Write the currency after each amount, for example 100.00 EUR.",
+      "amountNeedsCurrency": "Write the currency after each amount, for example 100.00 EUR.",
+      "valueKind": {
+        "page": "Page parameter",
+        "user": "The current user",
+        "today": "Today",
+        "now": "Now",
+        "pageNamed": "Page parameter: {{name}}"
       }
     },
     "title": "Builder",
@@ -1305,7 +1434,8 @@
       "roles": "Roles",
       "versions": "Versions",
       "theme": "Theme",
-      "dataSources": "Data sources"
+      "dataSources": "Data sources",
+      "views": "Views"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
@@ -1383,7 +1513,8 @@
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
         "module_panels": "Record panels",
-        "datasource.table": "Table of outside data"
+        "datasource.table": "Table of outside data",
+        "timeline": "Timeline"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -1495,13 +1626,94 @@
         "editShort": "Change",
         "remove": "Remove field {{name}}",
         "confirmRemove": "Remove the field {{name}}? Values already saved are kept but no longer shown.",
-        "add": "Add a field"
+        "add": "Add a field",
+        "gone": "The field {{name}} was removed in the meantime. Your changes to it were not saved."
       },
       "option": {
         "label": "Label of option {{n}}",
         "id": "Id of option {{n}}",
         "remove": "Remove option {{n}}",
         "add": "Add an option"
+      },
+      "formula": {
+        "computed": {
+          "title": "Computed value",
+          "on": "Calculate this field",
+          "label": "Formula",
+          "excludes": "A calculated field cannot be required, unique, numbered or have a default. These settings are removed when you save.",
+          "readOnly": "This field is calculated: {{formula}}"
+        },
+        "mode": {
+          "save": "Calculated when a record is saved.",
+          "read": "Calculated each time it is shown. Lists cannot sort, filter or total by it.",
+          "job": "Stored and calculated again when the related records change."
+        },
+        "stored": {
+          "label": "Store the result",
+          "hint": "Needed to sort, filter and total by this field.",
+          "confirmTitle": "Store the result of this formula?",
+          "confirm": "The result is calculated from all records. Everyone who can see this field sees the result, even when some of those records are hidden from them.",
+          "accept": "Store the result",
+          "cancel": "Cancel",
+          "refused": "This formula cannot be stored: it uses the current time or user, or a field that is only calculated when shown.",
+          "ownRecord": "Or it uses only its own record: then turn this off, the result is saved with the record anyway."
+        },
+        "default": {
+          "title": "Default value",
+          "on": "Fill in new records",
+          "label": "Formula",
+          "optionHint": "Give the id of an option in quotes."
+        },
+        "showWhen": {
+          "title": "Show when",
+          "on": "Show this field only when a formula is true",
+          "label": "Formula",
+          "requiredShown": "A required field stays visible until it has a value."
+        },
+        "pattern": {
+          "title": "Number pattern",
+          "on": "Number new records",
+          "label": "Pattern",
+          "hint": "Use {YYYY}, {YY}, {MM} and one {seq} or {seq:5}. Example: INV-{YYYY}-{seq:5}",
+          "invalid": "Use letters, digits, spaces and / _ . -, and exactly one {seq}. At most 60 characters.",
+          "example": "Example: {{number}}",
+          "dateField": "Date used",
+          "created": "The day the record is created",
+          "perField": "Count separately for each",
+          "oneCounter": "One counter for all",
+          "unique": "The values of this field must be unique, so new records cannot be numbered.",
+          "entity": "{ENTITY}, {FY} and {FYY} are the code and the fiscal year of a company. They need a required legal entity field under \"Count separately for each\", and {FY} and {FYY} cannot stand beside {YYYY}, {YY} or {MM}."
+        },
+        "indexed": "Index this field (needed by stored calculations over it)"
+      },
+      "rules": {
+        "title": "Rules",
+        "hint": "A record can only be saved when every rule is true.",
+        "none": "No rules yet.",
+        "add": "Add a rule",
+        "full": "A record type has at most 50 rules.",
+        "formula": "Formula that must be true",
+        "message": "Message when it is not",
+        "field": "Show the message at",
+        "wholeRecord": "The whole record",
+        "save": "Save rule",
+        "edit": "Change rule {{n}}",
+        "remove": "Remove rule {{n}}",
+        "confirmRemove": "Remove this rule? Records are then saved without this check."
+      },
+      "status": {
+        "filling": "Being calculated: {{done}} of {{total}}",
+        "fillingOpen": "Being calculated",
+        "failed": "The calculation failed ({{code}}).",
+        "retry": "Calculate {{name}} again"
+      },
+      "formulaIssue": {
+        "invalid_formula": "A formula of this item is not correct.",
+        "formula_type": "A formula gives another type than it must.",
+        "formula_cycle": "This field is calculated from itself, directly or through other fields.",
+        "too_many_formulas": "There are too many formulas: at most 100 in a record type and 1,000 in all.",
+        "needs_index": "A reference field this stored calculation follows must be indexed. Change that field and turn on \"Index this field\".",
+        "invalid_setting": "Two settings of this item do not go together."
       }
     },
     "roles": {
@@ -1660,6 +1872,229 @@
       "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
+    },
+    "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
+    "assist": {
+      "open": "Describe it",
+      "title": "Describe what you want",
+      "badge": "AI",
+      "loading": "Loading…",
+      "help": "The AI proposes changes to your draft. Nothing changes until you apply them.",
+      "reads": "It reads the parts of the draft you may change. It never reads your records.",
+      "description": "What should be made or changed?",
+      "descriptionHint": "For example: a page that lists open deals with their amount · or: a field \"Priority\" on companies with three choices",
+      "counter": "{{count}} of {{max}} characters",
+      "focus": {
+        "label": "What is it about?",
+        "page": "Pages and menu",
+        "data": "Record types and fields",
+        "workflow": "A workflow",
+        "any": "Anything"
+      },
+      "onlyPage": "Only the open page: {{title}}",
+      "invalidFirst": "Some settings in the builder are not valid yet. Correct them first.",
+      "propose": "Propose",
+      "cancel": "Cancel",
+      "working": "The AI is working on it. This can take a minute.",
+      "stop": "Stop waiting",
+      "nothing": "Nothing was proposed.",
+      "says": "The AI says:",
+      "proposal": {
+        "title": "Proposed changes",
+        "changes": "What changes",
+        "problems": "Problems",
+        "discard": "Discard",
+        "edit": "Change the request",
+        "apply": "Apply to the draft",
+        "askAgain": "Ask again",
+        "askWithProblems": "Ask again with these problems",
+        "detail": "Technical detail"
+      },
+      "op": {
+        "add": "Added: {{kind}} \"{{name}}\"",
+        "update": "Changed: {{kind}} \"{{name}}\"",
+        "remove": "Removed: {{kind}} \"{{name}}\"",
+        "restore": "Brought back: {{kind}} \"{{name}}\"",
+        "oldName": "Its name now: \"{{name}}\""
+      },
+      "kind": {
+        "page": "page",
+        "nav_item": "menu item",
+        "theme": "theme",
+        "record_type": "record type",
+        "field": "field",
+        "workflow": "workflow",
+        "view": "saved view",
+        "data_source": "data source",
+        "other": "item"
+      },
+      "group": {
+        "stops": "These stop the proposal from being applied",
+        "confirm": "Read this before you apply",
+        "left": "Left out of the proposal",
+        "draft": "These stay as problems in the draft and stop publishing"
+      },
+      "issue": {
+        "block_settings": "{{name}}: the settings of the block \"{{block}}\" are not valid",
+        "feature_off": "{{name}}: this needs a function that is switched off",
+        "tags_removed": "{{name}}: the field loses its tags. Roles that hide or lock it by a tag no longer do.",
+        "kind_not_allowed": "A change you may not make was left out",
+        "invalid_id": "A change with an unknown target was left out",
+        "too_many_ops": "The proposal was too long. Ask for less at once.",
+        "other": "{{name}}: a rule of the configuration is not met ({{code}})",
+        "roles_removed": "{{name}}: this is no longer kept to certain roles. Everyone will see it.",
+        "roles_widened": "{{name}}: more roles will see this: {{roles}}",
+        "stored_result": "{{name}}: the result is calculated from all records and stored. Everyone who can see this field sees it, even when some of those records are hidden from them.",
+        "condition_removed": "{{name}}: a condition or a filter that limits what shows here is taken away or replaced. More may show, or to more people.",
+        "field_remade": "{{name}}: this takes the place of a field that some roles may not see or change. Those roles may see and change the new one.",
+        "role_changed": "{{name}}: this changes what a role may see or do."
+      },
+      "confirmTags": "I have read this and want it anyway",
+      "blocked": "Cannot be applied: see the problems.",
+      "preview": {
+        "banner": "This is a proposal by the AI. It is not in your draft yet.",
+        "page": "Page",
+        "none": "This proposal changes no page, so there is nothing to show here.",
+        "hidden": "Your roles do not see this page, so it cannot be shown here.",
+        "unlinked": "No menu item or button opens this page yet.",
+        "unpublished": "New or changed fields and saved views of this proposal are not shown here. Only someone who may publish sees them before they are published.",
+        "unread": "Your roles may not read {{name}} yet, so nothing of it is shown here. After you apply the proposal, give a role the right to read it.",
+        "less": "This can show less than the preview of your draft will show after you apply."
+      },
+      "stale": "The draft was changed after this proposal was made, so it cannot be applied.",
+      "refused": "The proposal was not applied. {{reason}}",
+      "unsure": "It is not certain whether the proposal was applied. Your draft may already hold it.",
+      "applied": "Applied to your draft. Nobody else sees it before you publish.",
+      "problemsText": "Problems with the last proposal:",
+      "unknownType": "unknown type",
+      "error": {
+        "off": "AI help is not switched on here any more.",
+        "forbidden": "You may not change this kind of thing. Choose something else.",
+        "pageGone": "The open page is no longer in the draft. Choose another page and ask again.",
+        "dailyLimit": "The AI requests of this workspace are used up for today. Try again tomorrow.",
+        "quota": "This workspace has used its AI allowance for this month.",
+        "notSetUp": "No AI is set up for this. Nothing was changed.",
+        "unavailable": "The AI cannot be reached right now. Try again in a few minutes.",
+        "declined": "The AI declined this request. Describe it in another way.",
+        "busy": "Too much is going on right now. Try again in a minute.",
+        "readOnly": "This workspace cannot be changed until the payment is made.",
+        "changed": "The draft keeps changing. Wait until the other person is done, then ask again.",
+        "tooLong": "No answer came in time. Ask for something smaller.",
+        "failed": "The question could not be answered. Try again."
+      },
+      "parts": {
+        "added": "Added: {{names}}",
+        "changed": "Changed: {{names}}",
+        "removed": "Removed: {{names}}"
+      },
+      "part": {
+        "name": "name",
+        "roles": "roles",
+        "filter": "filter",
+        "columns": "columns",
+        "sort": "sort",
+        "groupBy": "grouping",
+        "measures": "measures",
+        "computed": "calculation",
+        "defaultValue": "default value",
+        "showWhen": "show when",
+        "rules": "rules",
+        "tags": "tags",
+        "options": "options",
+        "required": "required",
+        "order": "order",
+        "other": "other settings",
+        "block": "block \"{{type}}\""
+      }
+    },
+    "condition": {
+      "op": {
+        "in": "is one of"
+      },
+      "var": {
+        "me": "me",
+        "now": "now",
+        "orgUnits": "my units",
+        "orgUnitsBelow": "my units and the units below",
+        "primaryOrgUnit": "my main unit",
+        "colleagues": "my colleagues",
+        "portalRecord": "the portal user's own record"
+      },
+      "sentence": {
+        "line": "{{field}} {{op}} {{value}}",
+        "unary": "{{field}} {{op}}",
+        "list": "{{left}}, {{right}}",
+        "and": "{{left}} and {{right}}",
+        "or": "{{left}} or {{right}}",
+        "group": "({{what}})",
+        "not": "not ({{what}})",
+        "always": "always",
+        "never": "never",
+        "unknown": "a condition this page does not know"
+      },
+      "value": {
+        "yes": "yes",
+        "no": "no",
+        "text": "“{{text}}”",
+        "date": "{{at, datetime(dateStyle: medium; timeZone: UTC)}}",
+        "dateTime": "{{at, datetime(dateStyle: medium; timeStyle: short)}}",
+        "dateTimeSeconds": "{{at, datetime(dateStyle: medium; timeStyle: medium)}}"
+      },
+      "hidden": {
+        "field": "a field you cannot see",
+        "record": "a record you cannot see",
+        "value": "a value you cannot see"
+      },
+      "gone": {
+        "field": "a field that is not here any more",
+        "unit": "a unit that is not here any more",
+        "person": "a person who is not here any more",
+        "record": "a record that cannot be named",
+        "file": "a file that cannot be named",
+        "legalEntity": "a legal entity that cannot be named",
+        "option": "an option that is not here any more",
+        "variable": "a value this page does not know",
+        "value": "a value that cannot be shown"
+      },
+      "kept": "This condition was made elsewhere and cannot be shown as lines. It stays as it is until you replace it.",
+      "editText": "Edit as text",
+      "replace": "Replace",
+      "text": "Condition as text",
+      "reachAll": "Somebody without a unit reaches every record with this.",
+      "reachAllPortal": "A portal user without a record of their own, and everybody who is not a portal user, reaches every record with this.",
+      "open_one": "{{count}} line is not finished.",
+      "open_other": "{{count}} lines are not finished.",
+      "none": "No condition.",
+      "refused": "This is not accepted: {{reason}}",
+      "remove": "Remove: {{what}}",
+      "removeOpen": "Remove the unfinished condition about {{field}}",
+      "compareWith": "Compare with",
+      "fixed": "A fixed value",
+      "choose": "Choose",
+      "chooseUnit": "Choose a unit",
+      "addUnit": "Add a unit",
+      "noUnits": "There are no units yet.",
+      "archived": "{{name}} (archived)",
+      "person": "Person",
+      "searchFailed": "The search failed.",
+      "tryAgain": "Try again",
+      "namesFailed": "a name that could not be loaded",
+      "unitId": "Unit id",
+      "personId": "Person id",
+      "recordId": "Record id",
+      "fileId": "File id",
+      "legalEntityId": "Legal entity id",
+      "severalHint": "Separate several with commas.",
+      "moneyExample": "100.00 EUR",
+      "addValue": "Add value",
+      "valueAt": "Value {{position}}",
+      "removeValue": "Remove value {{position}}",
+      "removeChosen": "Remove {{name}}",
+      "words": {
+        "all": "All of these:",
+        "any": "Any of these:",
+        "not": "Not:"
+      }
     }
   },
   "billing": {
@@ -2051,7 +2486,12 @@
         "recordsRefused": "A template has no records.",
         "builder": "Template builder",
         "themeUploadRefused": "A template's theme is edited without files. Set the name and the colours here; the tenant adds its own logo and icon."
-      }
+      },
+      "assist": {
+        "reads": "It reads this template only, never the data of a customer.",
+        "dailyLimit": "You have used your 200 AI requests for today. Try again tomorrow."
+      },
+      "viewsNote": "A workspace needs the function \"Saved views\". Without it, a block with a view says that the view is not available."
     },
     "upgradesPage": {
       "notAllowed": "Your role may not run upgrades.",
@@ -3630,7 +4070,10 @@
         "record": "Record",
         "choice": "Option",
         "list": "List"
-      }
+      },
+      "loadFailed": "The formula editor could not be loaded.",
+      "loadFailedAgain": "The formula editor still could not be loaded. Copy what you typed in this form, then load the page again.",
+      "loadAgain": "Try again"
     }
   },
   "email": {
@@ -4369,6 +4812,80 @@
       "refused": "These amounts could not be converted.",
       "notDrawn": "Not converted and not in the chart:",
       "group": "{{group}}: {{amounts}}"
+    }
+  },
+  "views": {
+    "title": "Views",
+    "intro": "A view is a saved filter, sort and set of columns. Blocks on your pages can use it.",
+    "none": "There are no views yet.",
+    "choose": "Choose a view, or create a new one.",
+    "new": "New view",
+    "create": "Create view",
+    "save": "Save",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "name": "Name",
+    "key": "Short key",
+    "keyHint": "It is chosen once and cannot be changed later.",
+    "type": "Record type",
+    "typeFixed": "The record type of a view cannot be changed.",
+    "columns": "Columns",
+    "columnsHint": "Without columns, each block shows its own.",
+    "filter": "Filter",
+    "sort": "Sort",
+    "sortField": "Field",
+    "sortDir": "Direction",
+    "notIndexed": "With many records, filtering, sorting and grouping work only on fields marked as indexed. Not marked: {{fields}}.",
+    "unsaved": "Not saved yet",
+    "saved": "Saved",
+    "confirmLeave": "The changes to this view are not saved. Leave them?",
+    "confirmRemove": "Remove the view {{name}}?",
+    "confirmRemoveUsed_one": "{{name}} is used on {{count}} page: {{pages}}. Its blocks will say that the view is not available. Remove it?",
+    "confirmRemoveUsed_other": "{{name}} is used on {{count}} pages: {{pages}}. Their blocks will say that the view is not available. Remove it?",
+    "issue": {
+      "name": "Give the view a name.",
+      "key": "The short key needs a letter first, then letters, digits or underscores.",
+      "keyTaken": "This short key is already used.",
+      "type": "Choose a record type.",
+      "field": "Choose a field.",
+      "missing_ref": "A field of this view no longer exists.",
+      "missing_role": "A role of this view no longer exists.",
+      "invalid_condition": "The filter does not fit the fields.",
+      "field_of_other_type": "A field belongs to another record type.",
+      "measure_needs_number": "Sum and average need a number or money field.",
+      "not_groupable": "Records cannot be grouped by this field in this way.",
+      "not_sortable": "Records cannot be sorted by this field.",
+      "group_without_measure": "A grouping needs at least one measure.",
+      "other": "This part of the view is not valid."
+    },
+    "groupBy": "Group by",
+    "thenBy": "Then by",
+    "period": "Period",
+    "measures": "Measures",
+    "measureFn": "Measure",
+    "measureField": "Field",
+    "count": "Number of records",
+    "roles": "Only for these roles",
+    "rolesHint": "No role chosen: everyone who may see its fields gets the view.",
+    "preview": {
+      "title": "Preview",
+      "loading": "Loading the preview…",
+      "waiting": "The preview follows when the view is valid.",
+      "none": "There is no preview here.",
+      "type": "The record type is not published yet, or you may not read it.",
+      "field": "The view names a field that is not published yet or that you may not see.",
+      "pageParam": "A page parameter is empty in this preview.",
+      "totals": "Totals",
+      "moreGroups": "Only the first {{count}} groups are shown.",
+      "failed": "The preview could not be loaded.",
+      "refused": {
+        "fieldNotReady": "A calculated field is still being calculated. Try again shortly.",
+        "unknownField": "The view uses a field that cannot be filtered, sorted or grouped, such as one calculated when it is read.",
+        "filter": "The filter is too large or does not fit the fields.",
+        "queryLimit": "There are too many records for this view. Mark a field of the filter as indexed.",
+        "forbidden": "You may not read these records.",
+        "other": "The records could not be loaded."
+      }
     }
   },
   "assistant": {
