@@ -9,16 +9,18 @@
 // run on. Steps T17OS04 to T17OS17 are groups; autobuild/PLAN_REVIEW.md, "Folded on 30 December
 // 2026", says which former step went where.
 //   ready <id>              what the step needs of other tracks is in this branch (NEEDS and WAITS below), its
-//                           brief was refreshed against a commit that is merged here (T17OS04 to T17OS17: also
-//                           T15I's before it is in main; T17OS20 to T17OS22: a main that holds T15I archived),
-//                           and its protected paths exist
+//                           brief was refreshed against the merged code (a main of origin/main that is merged here;
+//                           T17OS04 to T17OS17 also T15I's commit before it is in main, from T17OS07a on exactly the
+//                           newest one merged; T17OS20 to T17OS22: a main that holds T15I archived), and its
+//                           protected paths exist. Fetch origin/main first
 //   verify <id> [review]    starts a full `pnpm verify` detached; the log is .tmp/<id>[-review]-verify.log.
 //                           Starts nothing when a run of this very content (any step's) ended: with exit 0
 //                           it takes that log over, with another exit it exits 1 (repair first). A last word
 //                           `again` runs a red one again: only when every failed test passes alone
 //   wait <id> [review]      waits up to 8.5 minutes for that run and prints its last line
 //   github <id> [review]    GitHub's run on the pushed head as the full verify (orders 1031 and 1038 of the board): every job
-//                           green on exactly this code; writes the same log as `verify`
+//                           of ci.yml green on exactly this code; writes the same log as `verify`. Refuses when any run
+//                           of this commit or a local one of this content was not green; the last word `again` as in `verify`
 //   verified <id>           one full verify ran to its end with exit 0 on the code as it is now, and is in
 //                           the report (<id>.md, or <id>.review.md for the run after a review). Steps that
 //                           stand on each other may share one run (order 1214 of the board): see `stacked`
@@ -79,7 +81,7 @@ const logOf = (id, review) => `.tmp/${id}${review ? '-review' : ''}-verify.log`;
 
 function stepArgs() {
   const [id, ...words] = args;
-  const known = { verify: ['review', 'again'], wait: ['review'], github: ['review'], verified: [] }[cmd] ?? [];
+  const known = { verify: ['review', 'again'], wait: ['review'], github: ['review', 'again'], verified: [] }[cmd] ?? [];
   if (!STEP_ID.test(id ?? '') || words.some((w, i) => !known.includes(w) || words.indexOf(w) !== i)) {
     stop(`usage: ${cmd} <step id>${known.map((w) => ` [${w}]`).join('')}`);
   }
@@ -239,11 +241,37 @@ const VERIFY_LINE = /^\s*(?:[-*]\s+)?[*_`]*Verify:[*_`]*\s*[*_`]*exit 0 in (\d+)
 
 /** Jobs of ci.yml that only run on main; every other job has to be green. */
 const MAIN_ONLY = ['migrate', 'deploy'];
-const GATE_JOBS = ['static', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`), 'verify', ...[1, 2, 3].map((n) => `browser (${n})`), 'e2e'];
+/** Without one of these the list was not read as it stands in ci.yml. */
+const KNOWN_JOBS = ['static', 'tests', 'verify', 'browser', 'second-factor', 'e2e'];
+
+/** The names GitHub gives the jobs of ci.yml, one for each part of a matrix, without those that only run on main. */
+function gateJobs() {
+  const file = '.github/workflows/ci.yml';
+  const jobs = text(file).split(/^jobs:[ \t]*$/m)[1] ?? stop(`${file} has no jobs`);
+  const found = jobs.split(/^(?= {2}[\w-]+:[ \t]*$)/m).flatMap((job) => {
+    const id = /^ {2}([\w-]+):/.exec(job)?.[1];
+    if (id === undefined || MAIN_ONLY.includes(id)) return [];
+    // Another name, a second list or lists of another form would make names this cannot tell.
+    const matrix = /^ {6}matrix:[ \t]*\n((?: {8}.*\n)*)/m.exec(job)?.[1];
+    const list = /^ {8}[\w-]+: \[([^\]\n]*)\][ \t]*\n$/.exec(matrix ?? '')?.[1];
+    if (/^ {4}name:/m.test(job) || (/^ +matrix:/m.test(job) && !list)) stop(`${file}: the names of the job ${id} cannot be told here; teach gateJobs() its form`);
+    return list ? list.split(',').map((part) => ({ id, name: `${id} (${part.trim()})` })) : [{ id, name: id }];
+  });
+  const lost = KNOWN_JOBS.filter((id) => !found.some((job) => job.id === id));
+  if (lost.length) stop(`${file} has no job ${lost.join(', ')}`);
+  return found.map((job) => job.name);
+}
+
+/** The logs in .tmp of a whole run that began on the tree id `code` and ended with another exit than 0. */
+const redLogs = (code) =>
+  readdirSync(join(root, '.tmp'))
+    .filter((name) => name.endsWith('.log'))
+    .map((name) => `.tmp/${name}`)
+    .filter((file) => read(file).startsWith(`tree ${code}\n`) && (ENDED.exec(lastLine(read(file)))?.[1] ?? '0') !== '0');
 
 /** The whole run of GitHub on the pushed head of the draft pull request, in place of a local one. */
 function github() {
-  const { log } = stepArgs();
+  const { log, again } = stepArgs();
   const out = (tool, ...a) => {
     const r = spawnSync(tool, a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
     if (r.status !== 0) stop(`${tool} ${a.slice(0, 2).join(' ')} failed: ${r.stderr.slice(0, 300)}`);
@@ -253,14 +281,22 @@ function github() {
   if (out('git', 'status', '--porcelain', '--', '.', ':(exclude)autobuild', ':(exclude)docs').trim()) stop('the working tree differs from HEAD: GitHub tested the commit, not this');
   const repo = 'repos/Abdes77/System_infra';
   const runs = JSON.parse(out('gh', 'api', `${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`)).workflow_runs;
-  const run = runs.sort((a, b) => b.run_number - a.run_number)[0] ?? stop(`GitHub has no run of ${sha}`);
+  const [run, ...older] = runs.sort((a, b) => b.run_number - a.run_number);
+  if (!run) stop(`GitHub has no run of ${sha}`);
   if (run.status !== 'completed' || run.conclusion !== 'success') stop(`run ${run.id} of ${sha}: ${run.status} ${run.conclusion ?? ''}`);
   if (run.run_attempt !== 1) stop(`run ${run.id} is attempt ${run.run_attempt}: a red run made green by running it again is no proof`);
+  // The same content is not run twice, as in `verify`: an older run that was not green, here or there, still counts.
+  const code = codeTree();
+  const notGreen = [
+    ...older.filter((o) => o.conclusion !== 'success').map((o) => `run ${o.id} of ${sha} (${o.conclusion ?? o.status})`),
+    ...redLogs(code).map((file) => `the local run in ${file}`),
+  ];
+  if (notGreen.length && !again) stop(`not green before on this very content: ${notGreen.join(', ')}. Repair it first, or say \`again\` when every failed test passes alone, with a report line that names them and the cause`);
   const { jobs, total_count: total } = JSON.parse(out('gh', 'api', `${repo}/actions/runs/${run.id}/jobs?per_page=100`));
   if (jobs.length !== total) stop(`only ${jobs.length} of ${total} jobs were read`);
   const red = jobs.filter((j) => j.conclusion !== 'success' && !(j.conclusion === 'skipped' && MAIN_ONLY.includes(j.name)));
   if (red.length) stop(`not green: ${red.map((j) => `${j.name} (${j.conclusion})`).join(', ')}`);
-  const absent = GATE_JOBS.filter((name) => !jobs.some((j) => j.name === name));
+  const absent = gateJobs().filter((name) => !jobs.some((j) => j.name === name));
   if (absent.length) stop(`the run has no job ${absent.join(', ')}`);
   // GitHub tests the merge of the head into main: the same code only while the head holds that main.
   const body = out('gh', 'api', `${repo}/actions/jobs/${jobs.find((j) => j.name === 'static').id}/logs`);
@@ -268,8 +304,9 @@ function github() {
   if (tested !== sha) stop(`the run tested ${tested}, HEAD is ${sha}`);
   if (spawnSync('git', ['merge-base', '--is-ancestor', base, sha], { cwd: root }).status !== 0) stop(`the run tested HEAD merged into main ${base}, which is not in this branch: merge main, push, run again`);
   const seconds = Math.round((Date.parse(run.updated_at) - Date.parse(run.run_started_at)) / 1000);
-  mkdirSync(join(root, '.tmp'), { recursive: true });
-  writeFileSync(join(root, log), `tree ${codeTree()}\nGitHub run ${run.id} of ${sha}, main ${base}: ${jobs.length} jobs, all green but the skipped ${MAIN_ONLY.join(' and ')}\nexit 0 in ${seconds} s\n`);
+  // GitHub hands over no test reports: counts of an earlier step must not pass for this one's (T17OS21 has its own way then).
+  rmSync(join(root, COUNTS), { recursive: true, force: true });
+  writeFileSync(join(root, log), `tree ${code}\nGitHub run ${run.id} of ${sha}, main ${base}: ${jobs.length} jobs, all green but the skipped ${MAIN_ONLY.join(' and ')}\nexit 0 in ${seconds} s\n`);
   ok(`run ${run.id} of ${sha} is green; write into the report: Verify: exit 0 in ${seconds} s (and that it is GitHub run ${run.id})`);
 }
 
@@ -436,8 +473,8 @@ const INVOICING = 'packages/server/src/invoicing';
  * Each need: where it comes from, and facts `[path, pattern]`. A path that is a folder is searched
  * with every file below it; without a pattern the path must exist. T12D, T14F, T14N and T15D are in
  * `main` since 4117a99956 (autobuild/archive), so theirs name the track and hold there. T15I is not
- * in `main` yet: its needs name the step of its plan that brings them, and its commit 37ba2e2da2 is
- * merged here before it (PLAN_REVIEW.md, "How the run waits"). When a merged name differs, the orchestrator corrects the pattern here while refreshing the
+ * in `main` yet: its needs name the step of its plan that brings them, and its branch is merged here
+ * before it, as the commit `newestT15I` finds (PLAN_REVIEW.md, "How the run waits"). When a merged name differs, the orchestrator corrects the pattern here while refreshing the
  * brief (autobuild/PLAN_REVIEW.md, "How the run waits"); a fact is never deleted because it is
  * missing.
  */
@@ -551,25 +588,60 @@ const WAITS = {
 
 /** The steps built on T15I's branch before it is in `main`, by decision of the chain session (30 December 2026). */
 const EARLY = /^T17OS(04|07|08|10|11|14|17)[a-z]?$/;
+/** Those of them whose brief has to name the newest T15I merged here; T17OS04 was built before the last merge of it. */
+const NEWEST = /^T17OS(07|08|10|11|14|17)[a-z]?$/;
 /** Where a closed track lies in `main`. */
 const T15I_ARCHIVE = 'autobuild/archive/T15I';
 
 const gitSays = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' }).status === 0;
 const isMerged = (sha) => gitSays('merge-base', '--is-ancestor', sha, 'HEAD');
+const fullId = (name) => spawnSync('git', ['rev-parse', '-q', '--verify', `${name}^{commit}`], { cwd: root, encoding: 'utf8' }).stdout.trim() || null;
 
-/** What the brief's line `Refreshed against:` lacks: the commit it names must be merged into this branch. */
+/** Why `sha` is no commit of `main` this branch stands on, or null. */
+function notOfMain(sha, id) {
+  if (!isMerged(sha)) return `main ${sha}, which the brief of ${id} was refreshed against, is not merged into HEAD`;
+  if (fullId('origin/main') === null) return 'origin/main is not here: fetch it';
+  if (!gitSays('merge-base', '--is-ancestor', sha, 'origin/main')) return `${sha}, which the brief of ${id} calls main, is not on origin/main`;
+  return null;
+}
+
+/**
+ * The newest commit of T15I merged into this branch before it was in `main`: the other parent of the
+ * last merge on the branch's own line that is named `... merge of T15I at <that commit>...`, or null.
+ * T15I's branch has changed its name meanwhile, so no ref of it is asked.
+ */
+function newestT15I() {
+  const log = spawnSync('git', ['log', '--first-parent', '--merges', '--format=%P %s', 'HEAD'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (log.status !== 0) stop(`git log failed: ${log.stderr}`);
+  for (const line of log.stdout.split('\n')) {
+    const [, other, named] = /^[0-9a-f]{40} ([0-9a-f]{40}) .*\bmerge of T15I at ([0-9a-f]{7,40})\b/.exec(line) ?? [];
+    if (other === undefined) continue;
+    return other.startsWith(named) ? other : stop(`the merge named "merge of T15I at ${named}" has the parent ${other}`);
+  }
+  return null;
+}
+
+/** What the brief's line `Refreshed against:` lacks: it must name the code of other tracks this branch holds. */
 function refreshed(id) {
   const line = /^Refreshed against: (.*)$/m.exec(text(`autobuild/steps/${id}.md`))?.[1] ?? '';
   const early = /^T15I ([0-9a-f]{7,40}) \(main ([0-9a-f]{7,40})\)$/.exec(line);
   const main = /^main ([0-9a-f]{7,40})\b/.exec(line);
+  const newest = NEWEST.test(id) ? (newestT15I() ?? stop('this branch has no merge named "merge of T15I at <commit>"')) : null;
   if (early && EARLY.test(id)) {
-    return early.slice(1).filter((sha) => !isMerged(sha)).map((sha) => `${sha}, which the brief of ${id} was refreshed against, is not merged into HEAD`);
+    const [, invoices, base] = early;
+    const why = [notOfMain(base, id)];
+    if (!isMerged(invoices)) why.push(`${invoices}, which the brief of ${id} was refreshed against, is not merged into HEAD`);
+    else if (newest !== null && fullId(invoices) !== newest) why.push(`the brief of ${id} was refreshed against T15I ${invoices}, the newest merged here is ${newest}: compare it with that one`);
+    else if (newest !== null && gitSays('cat-file', '-e', `HEAD:${T15I_ARCHIVE}`)) why.push(`T15I is closed in the main merged here: the brief of ${id} has to be refreshed against that main`);
+    return why.filter((one) => one !== null);
   }
   if (!main) {
     const form = EARLY.test(id) ? '"Refreshed against: T15I <commit> (main <commit>)" or "Refreshed against: main <commit>"' : '"Refreshed against: main <commit>"';
     return [`autobuild/steps/${id}.md is not refreshed against the merged code (its line ${form})`];
   }
-  if (!isMerged(main[1])) return [`main ${main[1]}, which the brief of ${id} was refreshed against, is not merged into HEAD`];
+  const no = notOfMain(main[1], id);
+  if (no !== null) return [no];
+  if (newest !== null && !gitSays('merge-base', '--is-ancestor', newest, main[1])) return [`main ${main[1]}, which the brief of ${id} was refreshed against, does not hold T15I ${newest}, the newest merged here`];
   if (/^T17OS2\d/.test(id) && !gitSays('cat-file', '-e', `${main[1]}:${T15I_ARCHIVE}`)) return [`main ${main[1]} has no ${T15I_ARCHIVE}: track T15I is not closed in main`];
   return [];
 }
