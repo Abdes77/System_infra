@@ -3279,3 +3279,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TUI05S28 | K6 | navigation p95 124.7 ms; shell 347.75 kB gzip | target met; visited p95 108.7 ms, hovered p95 124.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | TUI05S28 | K6 (main alone) | navigation p95 139.8 ms; shell 344.25 kB gzip | for comparison, not a reading of the track: main 6e466b920f alone, same machine; visited p95 94.5 ms, hovered p95 139.8 ms |
 | 2026-12-29 | TUI05S28 | K6 (main alone) | navigation p95 129.7 ms; shell 344.25 kB gzip | for comparison, not a reading of the track: main 6e466b920f alone, same machine; visited p95 105.2 ms, hovered p95 129.7 ms |
+| 2026-12-30 | TUI05S28 | K6 | navigation p95 94 ms; shell 348.26 kB gzip | target met; visited p95 91.1 ms, hovered p95 94 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | TUI05S28 | K1 | 1 of 4643 cases failed, in a run that crossed midnight UTC (23:58 to 00:04) | not met in that run: a flaw of the test, no leak (finding TUI05-F12); the next row is the same tree on one day |
+| 2026-12-30 | TUI05S28 | K1 | 0 leaks (4643 cases, 0 failed; tenant tables covered 157 of 157; tenant procedures covered 354 of 354; tenant jobs covered 79 of 79) | target met; pnpm kpi:k1 --gate, on main 13d894911d joined |
+| 2026-12-30 | TUI05S28 | K2 | 100% | target met; pnpm kpi:k2 --gate, on main 13d894911d joined |
+| 2026-12-30 | TUI05S28 | KU5b | test:a11y 541.4 s, 59 passed, 0 failed | target met (at most 580 s); its own limit is 566 s |
