@@ -114,7 +114,7 @@ vi.mock('@erp/db/testing', async (importOriginal) => {
     ...real,
     createTestTenant: (opts?: Parameters<typeof real.createTestTenant>[0]) =>
       // The databases of two regions have no generated table for the sample type of `pnpm test:moved`.
-      real.createTestTenant({ database: place.database, placement: 'shared', ...opts }),
+      real.createTestTenant({ database: place.database, ...opts, placement: 'shared' }),
   };
 });
 
