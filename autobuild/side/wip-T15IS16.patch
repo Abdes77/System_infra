@@ -1,9 +1,9 @@
 diff --git a/autobuild/reports/T15IS16.md b/autobuild/reports/T15IS16.md
 new file mode 100644
-index 0000000000..a55c9427c8
+index 0000000000..662e095c5a
 --- /dev/null
 +++ b/autobuild/reports/T15IS16.md
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,94 @@
 +STATUS: DONE
 +
 +Invoicing works from an empty workspace to a paid, a credited and a refunded invoice, through the procedures a client calls and the jobs they start: `packages/server/test/invoicing/integration.test.ts`, one walk with the eight stages of the brief. No defect was found and no behaviour changed; outside the test only comments did.
@@ -72,11 +72,37 @@ index 0000000000..a55c9427c8
 +- **T15IS17:** decide whether `calculate` should also say what only a posting refuses, first of all a missing buyer's name. The brief does not name it. Its draft still applies.
 +- **T15IS20:** the documents say which refusals only a posting gives, that `formula_conflict` is one of them, and that `expectedTotal` is not in the design. The brief says TUI12 builds the screens on `useInvoicing()`, and the row of the invoicing blocks in `autobuild/UI_DEFERRED.md` names three blocks of this module. By order 935 and part 60, section 11, TUI12 uses the general blocks `lines`, `summary` and `list` on views and operations, which no step of this track builds.
 +- **T15U and TFIN5:** whoever first needs what is left of one credited line adds the link from the credit note's line to the invoice's line.
++
++## Repair after the first full verify
++
++**Cause.** `credit.test.ts`, "takes over the buyer ...", expected the day in Europe/Stockholm, but its seller has no time zone of its own. The zone comes from the legal entity alone (`tenant.legal_entities.time_zone`, `not null default 'UTC'`, design part 14); there is no zone of the tenant to fall back on, and applying the Swedish pack does not set one. So the product rightly wrote the UTC day, and the test was wrong from 23:00 to 24:00 UTC (22:00 in summer). Design part 15 says nothing else about it; the T15IS09 and T15IS16 lines of `docs/DECISIONS.md` say "today where the company is". No product code was changed.
++
++**Changes**, tests only, in `packages/server/test/invoicing`:
++- `credit.test.ts`: that test has a seller in Stockholm and a fixed clock at 22:30 UTC on 30 June, and expects 1 July. New: one moment on 31 December for companies in Kiritimati, in Pago Pago and without a zone gives three different days, and the number of the year each day is in. New: without a clock given, the day is today where the company is.
++- `credit.test.ts`, found by shifting the clock: "of the whole invoice reverses it" and "two that together exceed ..." would have failed from 1 January 2027, because the credit note was dated today and so began the series of the next year. The helper `credit` now makes its drafts on 20 June 2026, and both tests compare the whole number instead of its last six digits.
++- `post.test.ts` (day of the VIES check in the audit row) and `tax-context.test.ts` (`checkOf`): the expected day was read from the clock after the call, so midnight UTC in between made them fail. The first now uses a check of three days ago; the second counts all ages from one moment.
++- The other files of the track were searched for clock reads and run with the clock shifted; nothing else depended on it.
++
++**Proof.** A preload outside the repository shifted `Date` in the test processes; PostgreSQL kept the real time (30 December 2026, about 01:00 UTC).
++
++| Clock at start | Files | Result |
++|---|---|---|
++| 2026-12-31 23:20, before the repair | all of the track | the known test red, and the two of the matrix explained below |
++| 2027-01-01 00:05, zones and VIES days repaired, credit clock not yet | `credit`, `post`, `tax-context` | the two series tests red |
++| 2026-12-30 22:58 | all of the track | 534 passed, 1 skipped (KINV1) |
++| 2027-01-01 00:05 | all of the track | 532 passed, 1 skipped, 2 red in the matrix, see below |
++| 2028-02-29 23:59, over midnight | all but the matrix | 502 passed, 1 skipped |
++
++The two red ones of `part-15-invoicing.test.ts` in the matrix come from the experiment: they export the log from yesterday to tomorrow by the shifted clock, while the rows carry the database's real time two days earlier. A temporary copy that exports from nine days back passed 32 of 32 at 2027-01-01 00:05; the copy is deleted and the file unchanged.
++
++Not proven by a run: midnight falling inside each single test. That rests on reading the code.
++
++With the real clock: `pnpm typecheck`, `pnpm lint`, `pnpm check` exit 0; the three touched files 146 passed; `t15i-checks.mjs balance` ok. The full verify was not started. `docs/DECISIONS.md` has 14 `- T15IS16:` lines now. `packages/server/test/sites/door/counters.test.ts` was left alone.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 6fdd38dec6..9a7107e06e 100644
+index 6fdd38dec6..829ca06bc4 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -15926,3 +15926,16 @@ The corrections of the payment events after their required review (R14c), decide
+@@ -15926,3 +15926,17 @@ The corrections of the payment events after their required review (R14c), decide
  - T15IS15: a rollback after a posted invoice takes the types out of sight and keeps every row; the next upgrade shows the same documents, numbers and payments again.
  - T15IS15: the upgrade test turns the features on through the staff procedure `overrides.setFeature`, not `overrideFeatures` of `packages/server/test`, which server-admin's tests may not import, and keeps a third workspace (storage 1, the company and `admin` changed as a whole) that proves which new rules such a workspace does not get until an admin adds them.
  - T15IS15: (review) `upgrades.rollback` undoes an upgrade only while nothing was published after it (`not_upgraded` otherwise, the existing rule): once an admin has added the rules a workspace on storage 1 did not get, or published anything else, staff turn `invoicing.core` off instead, which hides every invoicing procedure and keeps every document. The release note says so.
@@ -93,6 +119,7 @@ index 6fdd38dec6..9a7107e06e 100644
 +- T15IS16: formulas: `calculate`, the job and the posting ask one function (`unstoredIssues`, `packages/server/src/invoicing/unstored.ts`), so a value nobody stored is `value_not_stored` or `value_not_ready` in all three and none makes a figure of it. A formula on the invoice or a line cannot be `stored` (`postingRule`, `packages/records/src/formula/plans.ts`), so `value_not_ready` comes only from a customer or a product. `formula_conflict` is the posting's alone: it arises only when writing the figures changes a value they were made from, and `calculate` writes nothing; such a draft shows figures and is refused when posted.
 +- T15IS16: what is left of ONE credited line is answered by no function (board orders 637 and 659). `creditAmounts` (`packages/server/src/invoicing/amounts.ts`) answers it per tax row, a category and a rate, and a line of a credit note does not name the line it credits. T15U needs it (the amount of a line reversed before, STRIPE-DEC-8 in `autobuild/FINDINGS.md`), and so does TFIN5 (`soldLineLeft`). Of the two doors of `packages/tax`, `CalcLine` takes one line and would get what is left of it; `NexusTotal` of T15N takes sums, which posted invoices less posted credit notes give without it. Whoever builds it first adds the link on the line.
 +- T15IS16: `packages/server/test/invoicing/integration.test.ts` is one walk in one test with a limit of 120 s, because each stage rests on the one before; it takes about 15 s here. It asks procedures and jobs only; the one look into the database is the balance check of the shared helper. Products are made by `finance`, not by `sales` as the step's brief has it: the role `sales` only reads them (T15IS01a), and the walk checks that refusal.
++- T15IS16: the day of an invoice is the day in the time zone of its legal entity, and an entity nobody gave one has `UTC` (design part 14, `tenant.legal_entities.time_zone`); design part 15 names no other rule. Applying a country pack does not change the zone: the pack's zone is only proposed when a company is made (`money.packs.defaults`). A test that looks at such a day, or at the number of a credit note, gives the zone and the clock itself.
 diff --git a/packages/api-contract/src/contract/invoicing.ts b/packages/api-contract/src/contract/invoicing.ts
 index 2012615216..b01495925e 100644
 --- a/packages/api-contract/src/contract/invoicing.ts
@@ -224,6 +251,115 @@ index 48a7be0a84..a25fb54676 100644
  import type { schemas } from '@erp/api-contract';
  import { ValidationError } from '@erp/db';
  import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate.ts';
+diff --git a/packages/server/test/invoicing/credit.test.ts b/packages/server/test/invoicing/credit.test.ts
+index 34fcf4930e..64464b034e 100644
+--- a/packages/server/test/invoicing/credit.test.ts
++++ b/packages/server/test/invoicing/credit.test.ts
+@@ -106,8 +106,14 @@ async function sale(
+   await posted(id, over, deps);
+   return id;
+ }
+-const credit = async (id: string, client: InvoicingContext = admin, commandId = newId()) =>
+-  (await creditInvoice(client, { id, commandId })).id;
++/** When `credit` makes its drafts: in the year of `ISSUED`, so that all numbers are of one series. */
++const CREDITED = new Date('2026-06-20T10:00:00Z');
++const credit = async (
++  id: string,
++  client: InvoicingContext = admin,
++  commandId = newId(),
++  now = CREDITED,
++) => (await creditInvoice(client, { id, commandId }, now)).id;
+ const creditRefused = async (id: string, client?: InvoicingContext, commandId?: string) =>
+   refusal(await errorOf(() => credit(id, client, commandId)));
+ 
+@@ -264,26 +270,29 @@ const pay = (id: string, amount: number) =>
+ 
+ describe('the draft of a credit note', () => {
+   it('takes over the buyer, the currency and every line with the code it was posted with', async () => {
++    const own = await to.sweden({ timeZone: 'Europe/Stockholm' });
+     const customer = await to.company({ country: 'SE', name: 'Köpare AB', payment_terms_days: 10 });
+     const product = await to.product({ tax_code: 'S12', kind: 'goods' });
+-    const id = await sale({ customer, buyer_name: null, buyer_reference: 'PO 7' }, [
++    const header = { legal_entity: own, customer, buyer_name: null, buyer_reference: 'PO 7' };
++    const id = await sale(header, [
+       { quantity: 3, unit_price: SEK(333), discount_percent: 10, unit: 'HUR', supply: 'services' },
+       { product, supply: 'goods', description: 'Thing', quantity: 2 },
+     ]);
+     const before = await invoice(id);
+-    const note = await credit(id);
++    // Half past midnight in Stockholm, the day before in UTC.
++    const note = await credit(id, admin, newId(), new Date('2026-06-30T22:30:00Z'));
+     expect(await invoice(note)).toMatchObject({
+       kind: 'credit_note',
+       status: 'draft',
+       credits_id: id,
+       number: null,
+       customer_id: customer,
+-      legal_entity_id: seller,
++      legal_entity_id: own,
+       currency: 'SEK',
+       buyer_name: 'Köpare AB',
+       buyer_country: 'SE',
+       buyer_reference: 'PO 7',
+-      issue_date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' }),
++      issue_date: '2026-07-01',
+       due_date: null,
+       version: 1,
+       created_by: w.ws.members.admin.userId,
+@@ -322,6 +331,34 @@ describe('the draft of a credit note', () => {
+     });
+   });
+ 
++  it.each([
++    ['Pacific/Kiritimati', '2027-01-01', 'INV-2027-000001'],
++    ['Pacific/Pago_Pago', '2026-12-30', 'INV-2026-000002'],
++    // A company nobody gave a time zone has UTC, also with the Swedish pack.
++    [undefined, '2026-12-31', 'INV-2026-000002'],
++  ])(
++    'of a company in %s is of its day there, %s, and numbered %s',
++    async (timeZone, day, number) => {
++      const id = await sale({ legal_entity: await to.sweden(timeZone ? { timeZone } : {}) });
++      expect((await invoice(id)).number).toBe('INV-2026-000001');
++      const note = await credit(id, admin, newId(), new Date('2026-12-31T10:30:00Z'));
++      expect(await invoice(note)).toMatchObject({ issue_date: day });
++      expect(await posted(note)).toMatchObject({ issue_date: day, number });
++    },
++  );
++
++  it('is of today where the company is when no moment is given', async () => {
++    // Midway is 25 hours behind Kiritimati: the two never have the same day, so one is not the UTC day.
++    for (const timeZone of ['Pacific/Kiritimati', 'Pacific/Midway']) {
++      const id = await sale({ legal_entity: await to.sweden({ timeZone }) });
++      const today = () => new Date().toLocaleDateString('sv-SE', { timeZone });
++      const before = today();
++      const note = (await creditInvoice(admin, { id, commandId: newId() })).id;
++      // Midnight may have passed meanwhile.
++      expect([before, today()], timeZone).toContain((await invoice(note)).issue_date);
++    }
++  });
++
+   it('of more lines than one page takes each over once, at its place', async () => {
+     const { id } = await to.draft({ legal_entity: seller, buyer_name: 'Kim Berg' }, []);
+     await sql(
+@@ -546,8 +583,7 @@ describe('a posted credit note', () => {
+       buyer_name: 'Kim Berg',
+     });
+     // One number series, one document posted.
+-    const digits = (row: Stored) => Number(String(row.number).slice(-6));
+-    expect([digits(before[0]), digits(header)]).toEqual([1, 2]);
++    expect([before[0].number, header.number]).toEqual(['INV-2026-000001', 'INV-2026-000002']);
+     await expectSettled(id, [note]);
+     // The columns of the open amount alone changed.
+     const after = await invoice(id);
+@@ -1127,7 +1163,7 @@ describe('credit notes at the same time', () => {
+       expect(refusedOf(both)).toEqual([[expect.objectContaining({ code: 'credit_exceeds' })]]);
+       expect(await invoice(id)).toMatchObject({ credited_amount: 25_000, open_amount: 12_500 });
+       const last = await posted(await part(id, [{ quantity: 1 }]));
+-      expect(Number(String(last.number).slice(-6))).toBe(3);
++      expect(last.number).toBe('INV-2026-000003');
+       expect(await invoice(id)).toMatchObject({ status: 'reversed', open_amount: 0 });
+     }
+   }, 60_000);
 diff --git a/packages/server/test/invoicing/integration.test.ts b/packages/server/test/invoicing/integration.test.ts
 new file mode 100644
 index 0000000000..8fb1cc9b3a
@@ -968,3 +1104,60 @@ index 0000000000..8fb1cc9b3a
 +    expect(await counterOf(scope)).toBe(9);
 +  }, 120_000);
 +});
+diff --git a/packages/server/test/invoicing/post.test.ts b/packages/server/test/invoicing/post.test.ts
+index 6c5683cb53..6df45dd505 100644
+--- a/packages/server/test/invoicing/post.test.ts
++++ b/packages/server/test/invoicing/post.test.ts
+@@ -1026,12 +1026,18 @@ describe('the VAT number of a buyer abroad', () => {
+ 
+   it('is asked once for, and the audit row names the check', async () => {
+     const adapter = vies();
++    // The day is the one VIES names, here three days back, and not that of the posting.
++    const checkedAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
++    const check: typeof adapter.check = async (query) => ({
++      ...(await adapter.check(query)),
++      checkedAt,
++    });
+     const { id } = await to_('DE131313136');
+-    await posted(id, {}, { adapter });
++    await posted(id, {}, { adapter: { ...adapter, check } });
+     expect(adapter.calls).toHaveLength(1);
+     const [row] = await audit(id);
+     expect(row?.detail).toMatchObject({
+-      vatCheck: { day: new Date().toISOString().slice(0, 10), requestIdentifier: '' },
++      vatCheck: { day: checkedAt.slice(0, 10), requestIdentifier: '' },
+     });
+     // The number is in the changes at most, never beside them.
+     const { changes: _changes, ...beside } = (row as { detail: JsonObject }).detail;
+diff --git a/packages/server/test/invoicing/tax-context.test.ts b/packages/server/test/invoicing/tax-context.test.ts
+index e275835cb1..37a2071eea 100644
+--- a/packages/server/test/invoicing/tax-context.test.ts
++++ b/packages/server/test/invoicing/tax-context.test.ts
+@@ -226,6 +226,9 @@ describe('the context of an entity', () => {
+ // ---------- the VAT number ----------
+ 
+ const DAY_MS = 86_400_000;
++/** The moment the ages count from, read once: midnight during a test changes no expected day. */
++const START = Date.now();
++const agoOf = (ageDays: number) => new Date(START - ageDays * DAY_MS).toISOString();
+ const unavailable = { valid: null, issue: 'vat_check_unavailable' };
+ 
+ /** An adapter that answers `status` as of `ageDays` ago and records what it was asked. */
+@@ -236,15 +239,14 @@ function vies(status: ViesAnswer['status'], ageDays = 0): ViesAdapter & { calls:
+     calls,
+     check: async (query) => {
+       calls.push(query);
+-      const checkedAt = new Date(Date.now() - ageDays * DAY_MS).toISOString();
+-      return { status, checkedAt, requestIdentifier: `vies-${ageDays}` };
++      return { status, checkedAt: agoOf(ageDays), requestIdentifier: `vies-${ageDays}` };
+     },
+   };
+ }
+ /** What a posting is told of the check the adapter answered `ageDays` ago. */
+ const checkOf = (ageDays: number) => ({
+   requestIdentifier: `vies-${ageDays}`,
+-  day: new Date(Date.now() - ageDays * DAY_MS).toISOString().slice(0, 10),
++  day: agoOf(ageDays).slice(0, 10),
+ });
+ /** Stores the check the entity got `ageDays` ago. */
+ async function stored(

@@ -11,6 +11,14 @@ Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as
 - The reviews of 06, 09, 10, 12, 16b, 17 run on `fable` at `high` while the account is under 70 percent of its Fable week: the plan says opus, because naming fable there could put a builder on it; the orchestrator starts the printed review with that model by hand. Once done so, the step's FABLE_OWED row is marked done.
 - After 16: the line `- T15I merge3:` and the K6 reading `T15IMAIN` (`autobuild/steps/NEEDS.md`).
 
+## State of 30 December 2026, 01:30 UTC (counts before what stands above)
+
+- Done and reviewed: 09, 10, 12, 13, 15. T15IS16 is built, its patch is `autobuild/side/wip-T15IS16.patch`; the first full verify had two reds: a test of ours that depended on the hour (repaired) and `sites/door/counters.test.ts` (repaired in main, 8197ac1880). Order: independent review of the uncommitted step first, then `t15i-checks.mjs verify T15IS16`, gate, the reviewer's report, gate.
+- Then merge 9 (main 13d894911 or later), `- T15I merge3:` and the K6 reading.
+- **For T15IS17b** (from T15U): main now asks each table kept at a deletion for a `changed` column (`packages/server-admin/src/lifecycle/retained.ts`, `kept-tables.ts`); for payments `created_at` would miss a later void: `voided_at` counts too, with a test.
+- T15U repairs `invoicing.recalc` queued for every record (its T15US05a) and sends the commit when it is reviewed.
+- For T15IS17: `calculate` does not say everything a posting refuses (buyer's name): decide. T15IS20 and the UI_DEFERRED row still speak of one-off blocks (order 935: general blocks).
+
 ## Prepared drafts
 
 `autobuild/side/drafts6/` (when it is there) holds the drafts moved onto merge 6, the attack repairs in their steps; else `autobuild/side/drafts5/` holds the drafts moved onto merge 5 (patch, lines, hand-back per step); a step not there has only its old draft in `autobuild/side/`. When `next` has issued the step as a build: `git apply --index --3way <patch> && git reset -q && cat <lines> >> docs/DECISIONS.md`, then start its builder: read the draft line by line against the brief, repair, do not write anew. Read `autobuild/side/side-PLAN-NOTES.handback.md` for the step first.
