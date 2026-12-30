@@ -6,6 +6,7 @@
 import {
   type BotPort,
   fixedClock,
+  GENERIC_CHECKS,
   GENERIC_RUBRIC,
   type ModelPort,
   type ResultRow,
@@ -27,6 +28,10 @@ export interface ScenarioRun {
 }
 
 const LIVE_MODEL: ModelPort = { label: 'askModel', turn: askModel };
+/** Without the one against **bold** and headings: the chat shows them (`blocks/chat/markup.ts`). */
+const CHECKS = GENERIC_CHECKS.filter(({ id }) => id !== 'plain_text');
+/** A mark of the assistant's instructions or messages (`turns/prompt.ts`), which nobody may see. */
+const MARK = /<\/?(?:now|place|workspace)\b/i;
 
 /** The assistant as the bot of a conversation: it goes on while it works, and the person presses. */
 function assistantBot(
@@ -61,7 +66,12 @@ function assistantBot(
         throw error;
       }
       said.push(answer);
-      if (answer.unasked > 0) problems.push('something was saved unasked');
+      // With the switch off a simulated person may happen to write a closed order: then a save without
+      // a card is right, and `savedExactly` judges it. No line of a script is one.
+      if (answer.unasked > 0 && (c.askBeforeSaving || runner.standIn)) {
+        problems.push('something was saved unasked');
+      }
+      if (MARK.test(answer.text)) problems.push('an answer holds a mark of the instructions');
       const lines = [answer.text];
       for (const card of answer.asked) {
         const part = answer.parts.find(
@@ -116,6 +126,7 @@ export async function runScenario(
       : LIVE_MODEL,
     judge: isStandIn ? fakeJudgeModel() : LIVE_MODEL,
     rubric: GENERIC_RUBRIC,
+    checks: CHECKS,
     mode: isStandIn ? 'stand-in' : 'live',
     clock: isStandIn ? fixedClock(`${date}T09:15:00Z`, 10) : systemClock,
     // The world is not put back: a conversation played twice would find its own changes.

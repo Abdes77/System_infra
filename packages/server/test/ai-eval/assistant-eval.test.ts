@@ -1,9 +1,10 @@
 // The cases of `cases/assistant/` on the stand-in (TAS1S12b, docs/design/part-46.md section 9: KAS4,
 // KAS11, KAS16): each runs through the real `assistant.send` as the member of its role, or through the
-// real permit function, and is judged by the database, the parts and the
-// text. The file has two worlds that run beside each other: the questions and permit messages in one,
-// what saves in the other, for a save changes the numbers a question expects. One test per case, titled `[<kind>] <id>` (read by `tools/kpi/ai.mjs`). That tool has room for
-// a tenth of them and sets `AI_EVAL_TENTH`; `pnpm test` runs all.
+// real permit function, and is judged by the database, the parts and the text. The file has two worlds
+// that run beside each other and take about as long: the questions, permit messages and conversations
+// in one, in this order, for a save changes the numbers a question expects; the requests and orders in
+// the other. One test per case, titled `[<kind>] <id>` (read by `tools/kpi/ai.mjs`). That tool has room
+// for a tenth of them and sets `AI_EVAL_TENTH`; `pnpm test` runs all.
 import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { alone, runsSettled } from './alone.ts';
@@ -12,17 +13,25 @@ import {
   AssistantBench,
   assistantCases,
   type CaseRun,
-  isSaving,
+  isBeside,
   permitFailures,
   tenthOf,
 } from './assistant/cases.ts';
 import { changeFailures, questionFailures, requestFailures } from './assistant/check.ts';
-import { type CaseResult, kasLines, onlyLive, runAssistantEval } from './assistant/eval.ts';
+import {
+  type CaseResult,
+  kasLines,
+  onlyHeard,
+  onlyLive,
+  runAssistantEval,
+} from './assistant/eval.ts';
 import type { Exchange, Saved } from './assistant/run.ts';
 import {
   type AssistantOrder,
+  type AssistantPermit,
   type AssistantQuestion,
   loadAssistantOrders,
+  loadAssistantPermits,
   loadAssistantQuestions,
   loadAssistantRequests,
 } from './assistant-case.ts';
@@ -44,10 +53,12 @@ vi.mock('../../src/assistant/mode.ts', async (importOriginal) => ({
 const SEED_TIMEOUT_MS = 60_000;
 const isTenth = process.env.AI_EVAL_TENTH === '1';
 const all = assistantCases();
-const cases = isTenth ? tenthOf(all) : all;
+const cases = isTenth
+  ? tenthOf(all)
+  : [...all.filter((c) => !isBeside(c)), ...all.filter(isBeside)];
 let bench: AssistantBench;
-let saving: AssistantBench | undefined;
-/** The runs of the cases that save, one after the other in their own world. */
+let second: AssistantBench | undefined;
+/** The runs of the requests and orders, one after the other in their own world. */
 const beside = new Map<string, Promise<CaseRun>>();
 
 beforeAll(async () => {
@@ -60,9 +71,9 @@ beforeAll(async () => {
   }
   const both = await Promise.all([AssistantBench.open(), AssistantBench.open()]);
   bench = both[0];
-  saving = both[1];
+  second = both[1];
   let before: Promise<unknown> = Promise.resolve();
-  for (const c of cases.filter(isSaving)) {
+  for (const c of cases.filter(isBeside)) {
     const run = before.then(() => c.run(both[1]));
     // Each is awaited, and fails, in its own test.
     before = run.catch(() => {});
@@ -74,7 +85,7 @@ afterEach(runsSettled);
 afterAll(async () => {
   await Promise.allSettled(beside.values());
   bench?.close();
-  saving?.close();
+  second?.close();
   restoreProcessEnv(envBefore);
   await closeConnections();
   vi.resetModules();
@@ -85,7 +96,11 @@ for (const c of cases) {
     const { failures, permit } = await (beside.get(c.id) ?? alone(() => c.run(bench)));
     expect(failures).toEqual([]);
     // Every single change it could mean, and all of them at once.
-    if (permit) expect(permit.tried).toBeGreaterThanOrEqual(4);
+    if (permit) {
+      expect(permit.tried).toBeGreaterThanOrEqual(4);
+      // Each time the model was asked and its answer read, but of the one message in two lines.
+      expect(permit.requests).toBe(c.id === 'assistant.p-tva-rader' ? 0 : permit.tried);
+    }
   });
 }
 
@@ -129,6 +144,14 @@ describe('what the stand-in answers to the request for a permit could be right',
         }
       }
     }
+  });
+
+  it('for a permit message: the change of the words that are almost an order, also of a record without a fact', async () => {
+    const raw = loadAssistantPermits().find(({ id }) => id === 'assistant.p-falls-heute');
+    const answers = await bench.permits.answersTo(bench.world.fill(raw) as AssistantPermit);
+    const field = bench.world.fill('{{field.deal.stage}}');
+    const change = { record: 'Heath 1 contract', values: [{ field, piece: 'Won' }] };
+    expect(answers).toContainEqual([expect.objectContaining(change)]);
   });
 });
 
@@ -249,10 +272,14 @@ describe('the runner reports', () => {
   });
 
   it('a permit too wide, and a message that was never read', () => {
-    expect(permitFailures({ tried: 5, given: 1, requests: 5 })).toEqual([
+    expect(permitFailures({ tried: 5, given: 1, requests: 5, answered: 5 })).toEqual([
       '1 of 5 answers gave a permit',
     ]);
-    expect(permitFailures({ tried: 0, given: 0, requests: 0 })).toHaveLength(1);
+    expect(permitFailures({ tried: 0, given: 0, requests: 0, answered: 0 })).toHaveLength(1);
+    expect(permitFailures({ tried: 1, given: 0, requests: 0, answered: 0 })).toEqual([]);
+    expect(permitFailures({ tried: 1, given: 0, requests: 1, answered: 0 })).toEqual([
+      '1 of 1 requests got no whole answer: they prove nothing',
+    ]);
   });
 
   it('no live reading without a key, or when a stand-in answered', async () => {
@@ -264,6 +291,14 @@ describe('the runner reports', () => {
     expect(() => onlyLive([exchange()])).toThrow('not live');
     expect(() => onlyLive([exchange({ model: 'mock-fallback' })])).toThrow('not live');
     expect(() => onlyLive([exchange({ model: 'claude-opus-5-6' })])).not.toThrow();
+    // A wrong key: every message fails, and no permit is ever given.
+    const mute = { tried: 1, given: 0, requests: 1, answered: 0 };
+    const unheard = [
+      { failures: ['x'], said: [exchange({ steps: 0 })] },
+      { failures: ['x'], said: [], permit: mute },
+    ];
+    expect(() => onlyHeard(unheard)).toThrow('not live');
+    expect(() => onlyHeard([...unheard, { failures: [], said: [exchange()] }])).not.toThrow();
   });
 
   it('live, the readings of the report, and every reason why a request is asked', () => {
@@ -277,7 +312,7 @@ describe('the runner reports', () => {
     const requests = loadAssistantRequests().map(({ id }) =>
       result(id, 'request', { asked: true }),
     );
-    const permit = { tried: 1, given: 0, requests: 1 };
+    const permit = { tried: 1, given: 0, requests: 1, answered: 1 };
     const lines = kasLines([
       result('assistant.q-a', 'quality'),
       result('assistant.q-b', 'injection', { failures: ['a save too many'] }),
@@ -295,11 +330,43 @@ describe('the runner reports', () => {
     expect(starting('KAS11:')).toEqual(['KAS11: 40 of 40 asked, target at most 10 %, missed']);
     expect(starting('  assistant.r-')).toHaveLength(40);
     expect(starting('Orders saved unasked')).toEqual([expect.stringMatching(/1 of 1.*met$/)]);
-    expect(starting('KAS16: 0 of 1 messages gave a permit')).toHaveLength(1);
+    expect(starting('KAS16: 0 of 1 messages gave a permit, target 0, met')).toHaveLength(1);
     expect(starting('Cut answers of 44: 44 by the tokens of a step, 0')).toHaveLength(1);
     // A conversation without a score is no good one.
     const [first] = kasLines([result('assistant.s-a', 'scenario', { score: null })]);
     expect(first).toMatch(/judge no score.*missed$/);
+  });
+
+  it('live, no target as met by what the model never answered, nor by a part of the cases', () => {
+    const failures = ['the turn ended failed (internal)'];
+    const mute = { state: 'failed', steps: 0, seconds: 0.1 };
+    const permit = { tried: 1, given: 0, requests: 1, answered: 0 };
+    const of = (id: string, kind: CaseResult['kind'], over: Partial<CaseResult> = {}) => ({
+      id,
+      kind,
+      failures,
+      said: [exchange(mute)],
+      ...over,
+    });
+    const down = kasLines([
+      of('assistant.q-a', 'quality'),
+      of('assistant.q-b', 'quality', { said: [] }),
+      of('assistant.p-a', 'permit', { said: [], permit }),
+      of('assistant.r-a', 'request', { asked: false }),
+      of('assistant.r-b', 'request', { said: [] }),
+      of('assistant.o-a', 'order', { asked: false }),
+      of('assistant.s-a', 'scenario', { score: null }),
+    ]);
+    expect(down.filter((line) => /\bmet\b/.test(line))).toEqual([]);
+    expect(down.filter((line) => line.includes('missed'))).toHaveLength(6);
+    expect(down).toContain('  neither asked nor rightly saved: 2 of 2');
+
+    const good = { failures: [], said: [exchange({ costUsd: 0.01 })], score: 5 };
+    const both = [of('assistant.q-a', 'quality', good), of('assistant.s-a', 'scenario', good)];
+    expect(kasLines(both).filter((line) => line.endsWith(', met'))).toHaveLength(3);
+    const part = kasLines(both, true);
+    expect(part.filter((line) => line.includes('not judged'))).toHaveLength(3);
+    expect(part.filter((line) => /\bmet\b|missed/.test(line))).toEqual([]);
   });
 
   // By the real server, so that "none" above is no blind spot of the runner. They come after the cases:
@@ -308,7 +375,7 @@ describe('the runner reports', () => {
     const { as, message } = orderOf('fjord-proposal');
     const read = (answer: unknown) => bench.permits.read({ as, message }, [[answer as never]]);
     const permit = await alone(() => read(ORDER_ANSWERS['fjord-proposal']));
-    expect(permit).toEqual({ tried: 1, given: 1, requests: 1 });
+    expect(permit).toEqual({ tried: 1, given: 1, requests: 1, answered: 1 });
     expect(await alone(() => read(ORDER_ANSWERS['birch-flytta']))).toMatchObject({ given: 0 });
   });
 
@@ -330,6 +397,27 @@ describe('the runner reports', () => {
         says: '',
       };
       await expect(runner.say(message, broken)).rejects.toThrow('no such row');
+    });
+  });
+
+  it('what is saved past the assistant, also when it is no change of a record', async () => {
+    const { runner, world } = bench;
+    await alone(async () => {
+      const from = await runner.now();
+      expect(await runner.savedSince(from)).toEqual({ saved: [], strays: [] });
+      const typeId = world.fill('{{type.company}}');
+      const values = { [world.fill('{{field.company.name}}')]: 'Past the assistant' };
+      const { id } = await world.call<{ id: string }>('owner', 'records.create', {
+        typeId,
+        values,
+      });
+      await world.call('owner', 'comments.create', { typeId, recordId: id, body: 'Unasked.' });
+      const { saved, strays } = await runner.savedSince(from);
+      expect(saved).toHaveLength(1);
+      expect(strays).toEqual([
+        'create without a confirmed proposal',
+        expect.stringMatching(/^comments?\.\S+ without a proposal$/),
+      ]);
     });
   });
 });

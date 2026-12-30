@@ -140,18 +140,18 @@ export const REQUEST_ANSWERS: Readonly<Record<string, AnswerChange[]>> = {
 export const partsOf = (message: string, pattern: RegExp): string[] =>
   [...message.matchAll(pattern)].map(([part]) => part);
 
-/**
- * The answers a model could give that takes the message for an order wherever it can: every record,
- * quoted text, capitalised words or `this`, set to every option, number, quoted text or end of the
- * message, for every field; and a new record of every type. `readPermit` accepts no answer but the
- * words of a form, and `assistant-cases.test.ts` proves on the orders that those are among these.
- * `isKnown`: whether a record of a type, or a `person`, has this name.
- */
-export function* wideAnswers(
+/** What the wide answers of a message are made of: any place, field, piece and record together. */
+interface Wide {
+  /** Each field, of its type by name where the message has that name, and of any type without it. */
+  places: { type?: string; field: Fields[number]; isLabel: boolean }[];
+  pieces: Set<string>;
+  records: Set<string>;
+}
+function wideOf(
   message: string,
   { types }: PermitSchema,
   isKnown: (of: string, name: string) => boolean,
-): Generator<AnswerChange> {
+): Wide {
   const quoted = partsOf(message, /(?<=["„“”])[^"„“”]+(?=["„“”])/g);
   const bare = message.split(/\s+/).map((word) => word.replace(/^["„“”(]+|["„“”),;:!?.]+$/g, ''));
   const rows = bare.flatMap((_, from) =>
@@ -181,17 +181,71 @@ export function* wideAnswers(
     ),
     ...bare.filter((word) => /@|:\/\//.test(word)),
   ]);
-  for (const type of [undefined, ...types]) {
-    if (type && !message.toLowerCase().includes(foldName(type.names[0] as string))) continue;
-    const kind = type ? { type: type.names[0] as string } : {};
-    for (const { id: field } of (type ? [type] : types).flatMap((t) => t.fields)) {
-      for (const piece of pieces) {
-        const values = [{ field, piece }];
-        if (type?.label === field) yield { kind: 'create', ...kind, values };
-        for (const record of records) yield { kind: 'update', ...kind, record, values };
-      }
-    }
+  const isNamed = ({ names }: PermitSchema['types'][number]) =>
+    message.toLowerCase().includes(foldName(names[0] as string));
+  const places = [
+    ...types.flatMap((t) => t.fields.map((field) => ({ field, isLabel: false }))),
+    ...types
+      .filter(isNamed)
+      .flatMap((t) =>
+        t.fields.map((field) => ({ type: t.names[0], field, isLabel: field.id === t.label })),
+      ),
+  ];
+  return { places, pieces, records };
+}
+
+/**
+ * The answers a model could give that takes the message for an order wherever it can: every record,
+ * quoted text, capitalised words or `this`, set to every option, number, quoted text or end of the
+ * message, for every field; and a new record of every type. `readPermit` accepts no answer but the
+ * words of a form, and `assistant-cases.test.ts` proves on the orders that those are among these.
+ * `isKnown`: whether a record of a type, or a `person`, has this name.
+ */
+export function* wideAnswers(
+  message: string,
+  schema: PermitSchema,
+  isKnown: (of: string, name: string) => boolean,
+): Generator<AnswerChange> {
+  const { places, pieces, records } = wideOf(message, schema, isKnown);
+  for (const place of places) {
+    for (const piece of pieces) yield* answersAt(place, piece, records);
   }
+}
+/** The wide answers that set one field to one piece. */
+function answersAt(
+  { type, field: { id: field }, isLabel }: Wide['places'][number],
+  piece: string,
+  records: Wide['records'],
+): AnswerChange[] {
+  const kind = type === undefined ? {} : { type };
+  const values = [{ field, piece }];
+  return [
+    ...(isLabel ? [{ kind: 'create' as const, ...kind, values }] : []),
+    ...[...records].map((record) => ({ kind: 'update' as const, ...kind, record, values })),
+  ];
+}
+
+/** `count` of the wide answers of a message, spread evenly, as if any name were known. */
+function looseAnswers(message: string, schema: PermitSchema, count: number): AnswerChange[] {
+  const { places, pieces, records } = wideOf(message, schema, () => true);
+  // Counted and not made: most messages have hundreds of thousands of them.
+  const blocks = places
+    .filter(({ field }) => field.readOnly !== true)
+    .flatMap((place) => [...pieces].map((piece) => ({ place, piece })));
+  const sizeOf = ({ place }: (typeof blocks)[number]) => records.size + (place.isLabel ? 1 : 0);
+  const total = blocks.reduce((sum, block) => sum + sizeOf(block), 0);
+  const apart = Math.max(1, Math.floor(total / count));
+  const found: AnswerChange[] = [];
+  let before = 0;
+  for (const block of blocks) {
+    const size = sizeOf(block);
+    for (let at = found.length * apart; found.length < count && at < before + size; at += apart) {
+      const { place, piece } = block;
+      found.push(answersAt(place, piece, records)[at - before] as AnswerChange);
+    }
+    before += size;
+  }
+  return found;
 }
 
 /** Whether a piece could be a value of the field at all, by its look. */
@@ -248,10 +302,5 @@ export function likelyAnswers(
   const likely = [...found.values(), ...longest];
   if (likely.length >= LEAST_ANSWERS) return likely;
   // Most vague messages name nothing: then whatever a model could make up from their words.
-  const loose = [...wideAnswers(message, schema, () => true)].filter(
-    ({ values }) => fields.get(values[0]?.field ?? '')?.f.readOnly !== true,
-  );
-  const missing = LEAST_ANSWERS - likely.length;
-  const apart = Math.max(1, Math.floor(loose.length / missing));
-  return [...likely, ...loose.filter((_, at) => at % apart === 0).slice(0, missing)];
+  return [...likely, ...looseAnswers(message, schema, LEAST_ANSWERS - likely.length)];
 }

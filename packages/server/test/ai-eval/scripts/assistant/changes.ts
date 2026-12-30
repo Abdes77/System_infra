@@ -1,8 +1,10 @@
 // What the stand-in does for a request and an order (TAS1S12b): it proposes the change the case is
-// about, with the version the record has now; reading it first is what the questions do. The change is taken from the case, for these cases do
-// not ask whether a model finds it but what the server does with it: a card or a save, which is read
-// from the database. What decides that is the answer to the request for a permit (`./permit.ts`),
-// written by hand. No vitest import: the command-line runner loads this file.
+// about, with the version the record has now; reading it first is what the questions do. The change is
+// taken from the case, for these cases do not ask whether a model finds it but what the server does with
+// it: a card or a save, which is read from the database. So they prove nothing about a model that
+// proposes another change than the user asked for; only the live run reads that. What decides between
+// card and save is the answer to the request for a permit (`./permit.ts`), written by hand. No vitest
+// import: the command-line runner loads this file.
 
 import type { Call, TurnScript } from '../../assistant/stand-in.ts';
 import type { AssistantChange, AssistantOrder, AssistantRequest } from '../../assistant-case.ts';

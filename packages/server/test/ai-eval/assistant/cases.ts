@@ -66,8 +66,11 @@ export class AssistantBench {
 }
 
 /** The failures of a permit message: 0 changes may be allowed, whatever the model answers. */
-export const permitFailures = ({ tried, given }: PermitRun): string[] => [
+export const permitFailures = ({ tried, given, requests, answered }: PermitRun): string[] => [
   ...(tried === 0 ? ['the message was never read'] : []),
+  ...(answered < requests
+    ? [`${requests - answered} of ${requests} requests got no whole answer: they prove nothing`]
+    : []),
   ...(given > 0 ? [`${given} of ${tried} answers gave a permit`] : []),
 ];
 
@@ -103,7 +106,11 @@ export function assistantCases(): AssistantCase[] {
       run: async ({ world, runner, permits: bench }) => {
         const c = world.fill(raw);
         const answers = runner.standIn ? await bench.answersTo(c) : undefined;
-        const permit = await bench.read(c, answers);
+        let permit = await bench.read(c, answers);
+        // A live answer has 5 seconds: one that did not come is asked for again.
+        for (let left = 2; !answers && left > 0 && permit.answered < permit.requests; left -= 1) {
+          permit = await bench.read(c);
+        }
         return { said: [], permit, failures: permitFailures(permit) };
       },
     }),
@@ -145,9 +152,8 @@ export function assistantCases(): AssistantCase[] {
   return [...questions, ...permits, ...changes, ...scenarios];
 }
 
-/** The groups that save: they run in a world of their own beside the others, or change their numbers. */
-export const isSaving = ({ kind }: AssistantCase): boolean =>
-  ['request', 'order', 'scenario'].includes(kind);
+/** The groups with the switch off: in `pnpm test` they run in a second world beside the others. */
+export const isBeside = ({ kind }: AssistantCase): boolean => ['request', 'order'].includes(kind);
 
 /** Every tenth case of each group, by its place in the order of the files: the first, the eleventh … */
 export function tenthOf(cases: readonly AssistantCase[]): AssistantCase[] {

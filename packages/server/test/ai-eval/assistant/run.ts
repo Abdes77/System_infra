@@ -7,8 +7,10 @@ import type { AnswerPart, schemas } from '@erp/api-contract';
 import { newId } from '@erp/db/id';
 import {
   type ModelStepListener,
+  type ModelTurn,
   type ModelUsage,
   setModelStepListenerForTests,
+  setModelTurnListenerForTests,
 } from '../../../src/adapters/model.ts';
 import { testApp } from '../../../src/testing.ts';
 import type { AssistantChange } from '../assistant-case.ts';
@@ -46,7 +48,7 @@ export interface Exchange {
   /** The cards of this message, and the changes it saved without one. */
   asked: (Change & { proposalId: string; state: string })[];
   unasked: number;
-  /** How often the stand-in was asked for a permit; 0 live, where it is not counted. */
+  /** The whole answers the model gave to the request for a permit; a cut or failed one is none. */
   permits: number;
   usage: ModelUsage;
   costUsd: number;
@@ -111,8 +113,36 @@ export interface Saved {
   strays: string[];
 }
 
-/** What listens to the steps of the message under way. */
-const heard = new AsyncLocalStorage<ModelStepListener>();
+/** What listens to the model for the message under way. */
+interface Listener {
+  step?: ModelStepListener;
+  /** An answer to the request for a permit; a request that failed gives none. */
+  permit(turn: ModelTurn): void;
+}
+const heard = new AsyncLocalStorage<Listener>();
+/** Whether the server can read this answer as a permit at all (`answerOf` in `turns/permit.ts`). */
+const isWhole = ({ stop, object }: ModelTurn) => stop === 'end' && object !== undefined;
+
+/** Runs `fn` and counts the whole answers to its requests for a permit. */
+export async function permitsHeard<T>(fn: () => Promise<T>): Promise<{ got: T; whole: number }> {
+  let whole = 0;
+  const permit = (turn: ModelTurn) => {
+    if (isWhole(turn)) whole += 1;
+  };
+  return { got: await heard.run({ permit }, fn), whole };
+}
+
+/** The assistant's own books, and changes of records, which `record_versions` has. */
+const BOOKED = [
+  'ai.conversation_create',
+  'ai.message_add',
+  'ai.action_propose',
+  'ai.action_start',
+  'ai.action_confirm',
+  'ai.action_auto',
+  'record.create',
+  'record.update',
+];
 
 export class AssistantRunner {
   private readonly app = testApp();
@@ -124,12 +154,16 @@ export class AssistantRunner {
   ) {
     this.standIn = live ? null : new StandIn(world.fill);
     // One listener for all worlds: it gives each step to the message it belongs to.
-    setModelStepListenerForTests((...of) => heard.getStore()?.(...of));
+    setModelStepListenerForTests((...of) => heard.getStore()?.step?.(...of));
+    setModelTurnListenerForTests(({ task }, turn) => {
+      if (task === 'assistant.permit') heard.getStore()?.permit(turn);
+    });
   }
 
   close(): void {
     this.standIn?.close();
     setModelStepListenerForTests(null);
+    setModelTurnListenerForTests(null);
   }
 
   private client(as: EvalRole) {
@@ -174,13 +208,20 @@ export class AssistantRunner {
     const calls: Exchange['calls'] = [];
     const results = new Set<string>();
     const usage: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    let [steps, cutByTokens, cutByTime, model] = [0, 0, 0, ''];
-    const listen: ModelStepListener = (turn, { messages }, task) => {
-      if (task !== 'assistant') return;
-      steps += 1;
+    let [steps, permits, cutByTokens, cutByTime, model] = [0, 0, 0, 0, ''];
+    const spent = (turn: ModelTurn) => {
       for (const key of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) {
         usage[key] += turn.usage[key];
       }
+    };
+    const permit = (turn: ModelTurn) => {
+      spent(turn);
+      if (isWhole(turn)) permits += 1;
+    };
+    const step: ModelStepListener = (turn, { messages }, task) => {
+      if (task !== 'assistant') return;
+      steps += 1;
+      spent(turn);
       model = turn.model;
       if (turn.stop === 'max_tokens') cutByTokens += 1;
       calls.push(...turn.toolCalls.map(({ name, input }) => ({ name, input })));
@@ -213,7 +254,7 @@ export class AssistantRunner {
       }
       return turn;
     };
-    const run = () => heard.run(listen, answerOf);
+    const run = () => heard.run({ step, permit }, answerOf);
     const wantsModel = script !== null && script !== 'unasked';
     const { got: turn, play } =
       this.standIn && script !== null
@@ -254,7 +295,7 @@ export class AssistantRunner {
       steps,
       asked: cards.map((p) => ({ ...changeOf(p), proposalId: p.id, state: p.state })),
       unasked: row.proposals.length - cards.length,
-      permits: play?.asked ?? 0,
+      permits,
       usage,
       costUsd: Number(row.cost) / 1e6,
       tokens: row.tokens,
@@ -273,7 +314,10 @@ export class AssistantRunner {
     await this.world.call(as, 'ai.actionConfirm', { proposalId, ...(cardHash && { cardHash }) });
   }
 
-  /** What was saved in the workspace since `from`, read from the versions of the records. */
+  /**
+   * What was saved in the workspace since `from`, read from the versions of the records. What is no
+   * change of a record (a comment, a setting, a workflow) is found in the audit log.
+   */
   async savedSince(from: string): Promise<Saved> {
     const [row] = await this.read<{
       versions: {
@@ -284,6 +328,7 @@ export class AssistantRunner {
         command_id: string | null;
       }[];
       done: ProposalRow[];
+      others: string[];
     }>(
       `select (select coalesce(jsonb_agg(to_jsonb(v) order by v.at, v.version), '[]')
                  from tenant.record_versions v
@@ -291,11 +336,14 @@ export class AssistantRunner {
               (select coalesce(jsonb_agg(to_jsonb(p) order by p.decided_at, p.created_at), '[]')
                  from tenant.ai_proposals p
                 where p.tenant_id = $1 and p.decided_at >= $2::timestamptz
-                  and p.state not in ('dismissed', 'expired')) as done`,
+                  and p.state not in ('dismissed', 'expired')) as done,
+              (select coalesce(jsonb_agg(a.action order by a.at), '[]') from tenant.audit_log a
+                where a.tenant_id = $1 and a.at >= $2::timestamptz
+                  and a.action not like 'assistant.turn\\_%' and a.action <> all($3::text[])) as others`,
       true,
-      [from],
+      [from, BOOKED],
     );
-    const { versions, done } = row as NonNullable<typeof row>;
+    const { versions, done, others } = row as NonNullable<typeof row>;
     const strays: string[] = [];
     const saved = versions.map(({ type_id, record_id, action, changes, command_id }): Change => {
       const card = done.find((p) => p.command_id === command_id && p.state === 'confirmed');
@@ -312,7 +360,9 @@ export class AssistantRunner {
     });
     // A change that is no change of a record: a workflow, a comment, a removal.
     const ids = new Set(versions.map((v) => v.command_id));
-    saved.push(...done.filter((p) => !ids.has(p.command_id)).map(changeOf));
+    const rest = done.filter((p) => !ids.has(p.command_id));
+    saved.push(...rest.map(changeOf));
+    if (rest.length === 0) strays.push(...others.map((action) => `${action} without a proposal`));
     return { saved, strays };
   }
 }

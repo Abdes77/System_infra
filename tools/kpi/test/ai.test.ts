@@ -8,7 +8,9 @@ import {
   aiReadings,
   caseOf,
   countCases,
+  KAS4_TARGET,
   KAS16_MIN_CASES,
+  KAS16_TARGET,
   KX1_MIN_CASES,
   KX2_MIN_CASES,
   KX7_MIN_CASES,
@@ -167,12 +169,12 @@ describe('KX1, KX2 and KX7', () => {
   });
 
   it('counts the cases of the assistant in KAS4 and KAS16 only', () => {
-    const own = (failed = 0): Test[] => [
+    const own = (failed = 0, orders = 0): Test[] => [
       ...tests('quality', 7, failed, 'assistant'),
       ...tests('permission', 1, 0, 'assistant'),
       ...tests('scenario' as Kind, 2, 0, 'assistant'),
       ...tests('permit' as Kind, KAS16_MIN_CASES, failed, 'assistant'),
-      ...tests('order' as Kind, 3, 3, 'assistant'),
+      ...tests('order' as Kind, 3, orders, 'assistant'),
     ];
     const both = (list: Test[], status = 'passed') => {
       const all = report([...enough(), ...list]);
@@ -188,6 +190,15 @@ describe('KX1, KX2 and KX7', () => {
     expect(wrong.KAS4).toMatchObject({ value: 90, pass: false });
     expect(wrong.KAS16).toMatchObject({ value: 83.33, pass: false });
     expect(wrong).toMatchObject({ KX1: { pass: true }, KX2: { pass: true }, KX7: { pass: true } });
+    // An order that is asked is in no reading, but it does not pass unseen.
+    const asked = aiReadings(both(own(0, 1)));
+    expect(asked.KAS4).toMatchObject({ value: 90.91, pass: false });
+    expect(asked.KAS4.detail).toContain('1 of its other tests failed');
+    expect(asked).toMatchObject({ KAS16: { pass: false }, KX1: { pass: true } });
+    // They are never to be read as the live readings of the same names.
+    expect(right.KAS4.detail).toContain('stand-in');
+    expect(KAS4_TARGET).toContain('no live reading');
+    expect(KAS16_TARGET).toContain('no live reading');
     // Too few, none at all, and a file that did not load.
     expect(aiReadings(both(own().slice(1))).KAS4).toMatchObject({ value: 100, pass: false });
     expect(aiReadings(report(enough())).KAS4).toMatchObject({ value: 0, pass: false });

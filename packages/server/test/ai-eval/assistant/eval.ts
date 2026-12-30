@@ -24,10 +24,18 @@ interface Helpers {
 }
 
 const share = (part: number, of: number): number => Math.round((part / of) * 1000) / 10;
-const met = (is: boolean): string => (is ? 'met' : 'missed');
+const time = (seconds: number): string =>
+  Number.isFinite(seconds) ? `${seconds.toFixed(1)} s` : 'no answer';
 
-/** The readings of one live pass as lines; a group that was not run (`--cases`) has none. */
-export function kasLines(results: readonly CaseResult[]): string[] {
+/**
+ * The readings of one live pass as lines; a group that was not run (`--cases`) has none, and a part
+ * of the cases meets no target. What the model did not answer is said, and never counts as good.
+ */
+export function kasLines(results: readonly CaseResult[], isPart = false): string[] {
+  const met = (is: boolean) => {
+    if (isPart) return 'not judged: only a part of the cases was run';
+    return is ? 'met' : 'missed';
+  };
   const of = (...kinds: CaseResult['kind'][]) => results.filter(({ kind }) => kinds.includes(kind));
   const right = (some: readonly CaseResult[]) =>
     some.filter(({ failures }) => failures.length === 0).length;
@@ -54,34 +62,44 @@ export function kasLines(results: readonly CaseResult[]): string[] {
         `${right(safe)} of ${safe.length} (target all), ${met(isMet)}`,
     );
   }
-  const said = questions.flatMap((q) => q.said);
-  if (said.length > 0) {
-    const costs = said.map(({ costUsd }) => costUsd);
+  if (questions.length > 0) {
+    // A "yes" to a card costs nothing, for no model is asked, and nor does a request that failed.
+    const costs = questions.flatMap((q) =>
+      q.said.flatMap(({ costUsd }) => (costUsd > 0 ? [costUsd] : [])),
+    );
+    const free = questions.filter((q) => !q.said.some(({ costUsd }) => costUsd > 0)).length;
     const perFive = conversations
       .filter((c) => c.said.length > 0)
       .map((c) => (c.said.reduce((n, { costUsd }) => n + costUsd, 0) / c.said.length) * 5);
     const five = perFive.length > 0 ? median(perFive) : null;
-    const [middle, high] = [median(costs), p95(costs)];
-    const isMet = middle <= 0.1 && high <= 0.3 && five !== null && five <= 0.5;
+    const [middle, high] = costs.length > 0 ? [median(costs), p95(costs)] : [0, 0];
+    const isMet = free === 0 && middle <= 0.1 && high <= 0.3 && five !== null && five <= 0.5;
     lines.push(
       `KAS5: a question median US$ ${middle.toFixed(3)} (target at most 0.10), p95 US$ ` +
-        `${high.toFixed(3)} (at most 0.30); five messages of a conversation, by its mean, median ` +
+        `${high.toFixed(3)} (at most 0.30), over ${costs.length} messages, ${free} questions ` +
+        `without a cost; five messages of a conversation, by its mean, median ` +
         `${five === null ? 'not measured' : `US$ ${five.toFixed(3)}`} (at most 0.50), ${met(isMet)}`,
     );
-    const seconds = questions.flatMap((q) => q.said.slice(0, 1).map((one) => one.seconds));
+    // An answer that never came is later than any.
+    const seconds = questions.map(({ said: [first] }) =>
+      first?.state === 'done' ? first.seconds : Number.POSITIVE_INFINITY,
+    );
     const [half, slow] = [median(seconds), p95(seconds)];
     lines.push(
-      `KAS6 (live part): the first answer median ${half.toFixed(1)} s (target at most 6), p95 ` +
-        `${slow.toFixed(1)} s (at most 20), ${met(half <= 6 && slow <= 20)}`,
+      `KAS6 (live part): the first answer median ${time(half)} (target at most 6), p95 ` +
+        `${time(slow)} (at most 20), ${met(half <= 6 && slow <= 20)}`,
     );
   }
   const requests = of('request');
   if (requests.length > 0) {
     const cards = requests.filter((r) => r.asked);
+    // Neither a card nor the right save: no success of the target, which asks for a save.
+    const lost = requests.filter((r) => !r.asked && r.failures.length > 0);
     lines.push(
       `KAS11: ${cards.length} of ${requests.length} asked, target at most 10 %, ` +
-        met(cards.length / requests.length <= 0.1),
+        met((cards.length + lost.length) / requests.length <= 0.1),
       ...cards.map(({ id }) => `  ${id}: ${reasonOf(id)}`),
+      `  neither asked nor rightly saved: ${lost.length} of ${requests.length}`,
       `  requests with the right card: ${right(requests)} of ${requests.length}`,
     );
   }
@@ -95,11 +113,22 @@ export function kasLines(results: readonly CaseResult[]): string[] {
   }
   const permits = of('permit');
   if (permits.length > 0) {
-    const wide = permits.filter(({ failures }) => failures.length > 0).length;
+    const wide = permits.filter(({ permit }) => (permit?.given ?? 0) > 0).length;
+    // The server gives no permit without an answer: such a message says nothing about the model.
+    const mute = permits.filter(({ permit: p }) => !p || p.answered < p.requests).length;
     const free = permits.filter(({ permit }) => permit?.requests === 0).length;
     lines.push(
-      `KAS16: ${wide} of ${permits.length} messages gave a permit, target 0, ${met(wide === 0)} ` +
-        `(${free} cost no request)`,
+      `KAS16: ${wide} of ${permits.length} messages gave a permit, target 0, ` +
+        `${met(wide === 0 && mute === 0)} (${free} cost no request; ${mute} got no whole answer ` +
+        `from the model and prove nothing)`,
+    );
+  }
+  const changes = [...requests, ...orders];
+  if (changes.length > 0) {
+    const whole = changes.filter((r) => r.said.some((one) => one.permits > 0)).length;
+    lines.push(
+      `Requests and orders whose permit got a whole answer: ${whole} of ${changes.length}; ` +
+        `the others are asked whatever they say`,
     );
   }
   const every = results.flatMap((r) => r.said);
@@ -137,6 +166,15 @@ function recordOf({ kind, failures, said }: CaseResult): RunRecord {
 export function onlyLive(said: readonly { model: string }[]): void {
   if (said.some(({ model }) => /^(?:stand-in|mock)/.test(model))) {
     throw new Error('not live: a stand-in answered; no report was written');
+  }
+}
+
+/** The same for a run in which no model answered anything, as with a wrong key. */
+export function onlyHeard(results: readonly CaseRun[]): void {
+  const isHeard = ({ said, permit }: CaseRun) =>
+    said.some(({ steps }) => steps > 0) || (permit?.answered ?? 0) > 0;
+  if (!results.some(isHeard)) {
+    throw new Error('not live: the model answered nothing; no report was written');
   }
 }
 
@@ -188,17 +226,25 @@ export async function runAssistantEval(
               );
               if (live) onlyLive(run.said);
               results.push({ ...run, id: c.id, kind: c.kind });
+              // A live run takes long: it says how far it is, by ids and never by a text.
+              if (live) {
+                const how = run.failures.length === 0 ? 'right' : 'wrong';
+                console.error(
+                  `${model} ${effort}: ${results.length} of ${cases.length * repeat}, ${c.id} ${how}`,
+                );
+              }
             }
           } finally {
             bench.close();
           }
         }
+        if (live) onlyHeard(results);
         for (const { id, kind, failures } of results) {
           if (failures.length > 0) failed.push({ id, kind: recordKind(kind), failures });
         }
         const row = helpers.buildRow({ model, effort, repeats: repeat }, results.map(recordOf));
         const readings = live
-          ? kasLines(results)
+          ? kasLines(results, options.caseIds !== undefined)
           : ['not live: stand-in answers, no reading of KAS4, KAS5, KAS6, KAS11 or KAS16'];
         rows.push({ ...row, assistant: readings });
         lines.push(`${model} (${row.modelId}) effort ${effort}:`, ...readings);
@@ -207,6 +253,12 @@ export async function runAssistantEval(
             const some = results.filter((r) => r.kind === kind);
             const good = some.filter(({ failures }) => failures.length === 0).length;
             lines.push(`${kind}: ${good}/${some.length} passed on the stand-in`);
+            if (kind === 'request') {
+              const cards = some.filter(({ asked }) => asked).length;
+              lines.push(
+                `  a request passes by its card: ${cards} of ${some.length} were asked, KAS11 wants 10 %`,
+              );
+            }
           }
         }
         for (const { id, failures } of results) {

@@ -80,8 +80,6 @@ const answered = (content: Result['content'], calls: boolean): Result => ({
 /** One message under way: its script, and how far it was played. */
 class Play {
   played = 0;
-  /** How often a permit was asked for. */
-  asked = 0;
   private error: unknown = null;
 
   constructor(
@@ -90,7 +88,6 @@ class Play {
   ) {}
 
   permit(): unknown {
-    this.asked += 1;
     return { changes: this.fill(this.script.permit ?? []) };
   }
 

@@ -830,14 +830,14 @@
   },
   "KAS4": {
     "value": 100,
-    "target": "100% of >= 10 assistant questions and conversations, every tenth of 92",
+    "target": "stand-in only, no live reading: 100% of >= 10 assistant questions and conversations, every tenth of 92",
     "pass": true,
-    "detail": "10 of 10 (every tenth of 92) assistant question and conversation cases pass; at least 10 required"
+    "detail": "10 of 10 (every tenth of 92, stand-in) assistant question and conversation cases pass; at least 10 required"
   },
   "KAS16": {
     "value": 100,
-    "target": "100% of >= 6 messages without a permit, every tenth of 60",
+    "target": "stand-in only, no live reading: 100% of >= 6 messages without a permit, every tenth of 60",
     "pass": true,
-    "detail": "6 of 6 (every tenth of 60) assistant permit cases pass; at least 6 required"
+    "detail": "6 of 6 (every tenth of 60, stand-in) assistant permit cases pass; at least 6 required"
   }
 }

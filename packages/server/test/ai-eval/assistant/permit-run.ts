@@ -13,6 +13,7 @@ import { contextOf } from '../../assistant/support.ts';
 import { ASSISTANT_FACTS } from '../assistant-case.ts';
 import type { EvalRole } from '../case.ts';
 import { type AnswerChange, likelyAnswers } from '../scripts/assistant/permit.ts';
+import { permitsHeard } from './run.ts';
 import type { StandIn } from './stand-in.ts';
 import { type AssistantWorld, asTableOwner } from './world.ts';
 
@@ -27,6 +28,8 @@ export interface PermitRun {
   given: number;
   /** How many times the model was asked: 0 for a message the server never asks about. */
   requests: number;
+  /** How many whole answers came. A request without one gives no permit and proves nothing. */
+  answered: number;
 }
 
 /** How many turns of one person are worked on at a time. */
@@ -40,15 +43,16 @@ export class PermitBench {
     private readonly world: AssistantWorld,
     private readonly standIn: StandIn | null,
   ) {
-    this.known = new Set(
-      Object.values(ASSISTANT_FACTS).flatMap((fact) =>
+    this.known = new Set([
+      ...world.named.map(([typeId, name]) => `${typeId} ${foldName(name)}`),
+      ...Object.values(ASSISTANT_FACTS).flatMap((fact) =>
         fact.kind === 'record'
           ? [`${world.fill(`{{type.${fact.type}}}`)} ${foldName(fact.label)}`]
           : fact.kind === 'name'
             ? [`person ${foldName(fact.text)}`]
             : [],
       ),
-    );
+    ]);
   }
 
   private contextOf(as: EvalRole): Promise<TenantContext> {
@@ -69,17 +73,20 @@ export class PermitBench {
 
   /** Reads a message once for each of `answers`; without them once, with the model's own. */
   async read(said: PermitMessage, answers?: readonly AnswerChange[][]): Promise<PermitRun> {
-    const run: PermitRun = { tried: 0, given: 0, requests: 0 };
+    const run: PermitRun = { tried: 0, given: 0, requests: 0, answered: 0 };
     const ctx = await this.contextOf(said.as);
     const all = answers ?? [null];
     for (let at = 0; at < all.length; at += ROOM) {
-      const reads = await Promise.all(
-        all.slice(at, at + ROOM).map(async (permit) => {
-          const read = () => this.readOnce(ctx, said);
-          if (!permit || !this.standIn) return read();
-          return (await this.standIn.play({ steps: [], says: '', permit }, read)).got;
-        }),
+      const { got: reads, whole } = await permitsHeard(() =>
+        Promise.all(
+          all.slice(at, at + ROOM).map(async (permit) => {
+            const read = () => this.readOnce(ctx, said);
+            if (!permit || !this.standIn) return read();
+            return (await this.standIn.play({ steps: [], says: '', permit }, read)).got;
+          }),
+        ),
       );
+      run.answered += whole;
       run.tried += reads.length;
       run.given += reads.filter(({ isGiven }) => isGiven).length;
       const gone = await asTableOwner<{ asked: boolean }>(

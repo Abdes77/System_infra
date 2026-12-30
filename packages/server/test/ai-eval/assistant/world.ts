@@ -18,6 +18,8 @@ export interface AssistantWorld {
   tenantId: string;
   db: TenantDb;
   members: Record<EvalRole, EvalMember>;
+  /** Every deal and company there is, not only those with a fact: the type and the name. */
+  named: readonly (readonly [typeId: string, name: string])[];
   /** A copy of `value` with every `{{name}}` filled in, `{{new.<n>}}` left; an unknown name throws. */
   fill<T>(value: T): T;
   /** Calls a procedure as this member; anything but 200 throws. */
@@ -108,6 +110,12 @@ export async function seedAssistantWorld(now = new Date()): Promise<AssistantWor
   };
   const nameOfDeal = base.fill('{{field.deal.name}}');
   const nameOfCompany = base.fill('{{field.company.name}}');
+  const named = [
+    ...deals.map(({ values }) => [base.fill('{{type.deal}}'), String(values[nameOfDeal])] as const),
+    ...companies.map(
+      ({ values }) => [base.fill('{{type.company}}'), String(values[nameOfCompany])] as const,
+    ),
+  ];
   const userIds = {
     owner: members.owner.userId,
     manager: members.manager.userId,
@@ -155,6 +163,7 @@ export async function seedAssistantWorld(now = new Date()): Promise<AssistantWor
     tenantId,
     db,
     members,
+    named,
     fill,
     call,
     async setUp(as, ask, language) {
