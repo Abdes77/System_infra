@@ -289,6 +289,10 @@ Accepted limit: an end made by hand at Stripe carries no mark that it was asked 
 Two cases of S02d's review, by the same rules: (1) whoever pays after Stripe gave up has the whole period he paid for, in whatever order the payment and the end are told. (2) `cancelled` says only that somebody asked for the end of the subscription that was over last;
 a debt paid after Stripe's own end does not make it true, though `ended_at` is then not null (this replaces "true when `ended_at` is not null" in D13).
 
+**D16. Which invoice was paid** (ruled on 30 December, 18:26 UTC). The server tells the database the subscription and the period of the invoice that was paid, from Stripe's own event or, where the event does not carry them, from the invoice read at Stripe by its id; never guessed.
+Only that subscription's paid period counts. An invoice of zero, a proration and a one-off invoice without a subscription give no period; an old invoice pays only its own period; with two subscriptions only the one that was paid counts. When the facts are missing nobody is shut out by it,
+but no new period is given either, and it is logged so that staff see it.
+
 ## What the spec had wrong
 
 1. "The last rule of `billing_state` (migrations 0641, 0645)": the body is 0641 alone; 0645 only marks it STABLE (`0645_billing_races.sql:27`).
@@ -343,10 +347,10 @@ a debt paid after Stripe's own end does not make it true, though `ended_at` is t
 
 ## Size
 
-Fifteen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d and S02e (the rulings on them), S04c (D14, advertising money). S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
+Sixteen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d and S02e (the rulings on them), S02f (D16), S04c (D14, advertising money). S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
 the customer is told, S03 what the customer presses. S04a the ninety days and staff's procedures, S05 the customer's pages, S06 staff's page,
 S04b the deletion's line (after the pages, so that nothing waits for it), S07 the two walks with the repairs they ask for, S08 KPIs, documents
-and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S02e, S03 | S04a, S05, S06, S04c, S04b |
+and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S02e, S03, S02f | S04a, S05, S06, S04c, S04b |
 S07, S08, the last one after the closing merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
 
 ## For the owner

@@ -1,17 +1,18 @@
-# TUI26: where it stands (30 December 2026, 18:30 UTC)
+# TUI26: where it stands (30 December 2026, 20:05 UTC)
 
-Resting for the usage of the account until Tuesday 5 January 2027, 21:03 UTC, or until the chain session wakes the track. Nothing is half done.
+Building until the chain session says that 95 percent of the week's usage is reached; then close or save the open step, push, rest until Tuesday 5 January, 21:03 UTC.
 
-- Closed, 7 of 15 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, each with its own review. No agent runs, no step is open, the loop is paused.
-- The newest main is merged. A whole run on GitHub was started on that head at draft pull request 311: READ ITS RESULT FIRST. Red by our work: a repair before S03. It is not the run of group 2 yet: the line `TUI26S03` needs one after the review of S03.
-- To go on: merge main if it moved (between two steps only, see below), `node autobuild/ab.mjs resume`, `next`: S03.
-- Pause BEFORE the last gate of S03 (end of group 2) and of S04b (end of group 3).
+- Closed, 8 of 16 steps: S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, each with its own review. Next: S02f (D16, the paid invoice), then ONE whole run of group 2 at draft pull request 311, then group 3 with S04c before S04b.
+- Pause BEFORE the last gate of S02f (the whole run) and of S04b (end of group 3).
+- The last whole run, 52812814087 at `9bb8bb0e55`, was red by two tests: `trials/lock-order.test.ts` (ours since S02d, repaired after S03) and a time limit of `packages/market/test/hostile.test.ts` (not ours; the keeper repairs it on main; the chain session tells when, before our group run).
+- While a step is open its work is saved as `wip.patch` beside this file every half hour (`[skip ci]`); it goes away before the step's gate.
 - Each push without `[skip ci]` starts a run at 311, those of the gates too: cancel our own that nobody needs.
 - Order 1199: until ab.mjs is repaired a merge inside an open step makes the gate delete `autobuild/plan.json`. If it happened: `git checkout HEAD -- autobuild/plan.json`, no second gate, tell the chain session.
+- Local: `erp_test` fills up (4,900 workspaces made `advance-notices.test.ts` slower than its 5 s). Make it anew between two steps.
 
-## Open for S03 or a repair step
+## Not proven at the real Stripe
 
-- `paid_at` can count a period nobody paid for: a smaller or older invoice is paid while a yearly subscription is `unpaid`, or two subscriptions are left behind and one is paid. The database is not told which invoice or subscription was paid; the repair is in `packages/server/src/billing/events.ts` (review of S02e). It gives days away and shuts nobody. The chain session was told on 30 December.
+- Whether an `unpaid` subscription takes a `cancel_at` (review of S03). If Stripe refuses, the main cancellation is done, the press answers with an error and the older one stays. For the release list of S08.
 
 ## To remember
 
