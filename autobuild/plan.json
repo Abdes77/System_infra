@@ -1138,6 +1138,87 @@
       ]
     },
     {
+      "id": "TPO1S07f",
+      "title": "The wire of Facebook and Instagram, entered",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "It decides whose account a request at Meta names when the address names none, and which answer of Meta turns a sign-in or a Page.",
+      "depends_on": [
+        "TPO1S07c"
+      ],
+      "covers": [
+        "Q58.106"
+      ],
+      "checks": [
+        {
+          "cmd": "test -f packages/server/test/posts/meta.test.ts && grep -q posts-wire-meta packages/server/src/posts/wires.ts && grep -q posts-wire-meta packages/server/package.json",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "grep -q '^- TPO1S07f:' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/posts-wire-meta",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -Eq '^Verify: exit 0, in parts' autobuild/reports/TPO1S07f.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S07f.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=autobuild/reports/TPO1S07f.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/posts",
+        "packages/posts-wire-google",
+        "packages/posts-wire-meta/src/account-of.ts",
+        "packages/posts-wire-meta/src/constants.ts",
+        "packages/posts-wire-meta/src/errors.ts",
+        "packages/posts-wire-meta/src/index.ts",
+        "packages/posts-wire-meta/src/json.ts",
+        "packages/posts-wire-meta/src/notice.ts",
+        "packages/posts-wire-meta/src/read.ts",
+        "packages/posts-wire-meta/src/request.ts",
+        "packages/posts-wire-meta/src/time.ts",
+        "packages/posts-wire-meta/src/facebook",
+        "packages/posts-wire-meta/src/instagram",
+        "packages/posts-wire-meta/test/recorded",
+        "packages/db",
+        "packages/egress",
+        "packages/server/src/connectors/oauth",
+        "packages/server/src/advertising",
+        "packages/server/test/advertising",
+        "packages/server/test/isolation/advertising-transport.test.ts",
+        "packages/server/test/connectors/send/moved-golden.json"
+      ]
+    },
+    {
       "id": "TPO1S06",
       "title": "Channel store: what the network answers: found, add, test, limits",
       "milestone": "M3",
@@ -1146,7 +1227,7 @@
       "effort": "high",
       "why": "It decides which account a company may post for, and it is the one place where an answer of a network meets what happened since it was asked.",
       "depends_on": [
-        "TPO1S07c"
+        "TPO1S07f"
       ],
       "covers": [
         "Q58.104"

@@ -10,10 +10,11 @@ import { argumentsOf, runParts, shardsOf } from './tpo1-parts.mjs';
 // (a11y/client, a11y/shell), and eleven with its repairs 23 (a11y/calendar 1, a11y/data-in 1, a11y/scan 6,
 // data-from-outside 3), confirmed by Playwright. For `main` 4117a9995 (29 December 2026): 235 by the same list (a11y/shared-screens came), which
 // held no file of this track and does not show e2e/second-factor. For `main` 287ac68c80 (30 December 2026): 250 by the same
-// list in the merged tree, again without a file of this track. After every merge of `main`, read it
+// list in the merged tree, again without a file of this track. For `main` 5656e4d24a (30 December 2026): 262, the 250 and
+// twelve new, by the same list, again without a file of this track. After every merge of `main`, read it
 // again before this gate runs: `E2E_RESET_DONE=1 npx playwright test --list`, its total less this track's own files
 // (OWN, and what the track added to a11y/admin.spec.ts). Too low a number hides tests that vanished.
-const BEFORE = 250;
+const BEFORE = 262;
 const OWN = ['posts-channels.spec.ts', 'admin/posts.spec.ts', 'a11y/posts.spec.ts'];
 /** `timeout-minutes: 30` of the job `browser` in .github/workflows/ci.yml, which has to prepare itself in it too. */
 const PART_LIMIT_S = 1_800;

@@ -21,7 +21,7 @@ No token, no address that lets somebody act, and no word of a network is found w
 ## What to build
 
 - **Doors**: `sendForChannel`, uploads, the Page's token, `found`, `add`, `test`, `usable`, the check, connect and finish for the three connectors, remove with revoke.
-- **Needles**, in all encodings the harness knows: access, refresh and Page token, app secret, what a form and a `basic` header make of it (`clientSecretValues` of connectors/oauth/flow.ts), its proof, the authorization code, verifier, state, an upload address and its path, the signed address of a picture.
+- **Needles**, in all encodings the harness knows: access, refresh and Page token, app secret, what a form and a `basic` header make of it (`clientSecretValues` of connectors/oauth/flow.ts), its proof, the authorization code, verifier, state, an upload address and its path, the signed address of a picture, and that of a video, which stands in the header `file_url` of a Reel (TPO1S07f).
 - **Sinks**: the event `posts.channel.lost` (ids and our code only), answers with all headers, errors with `cause` and `showHidden`, logs, reports, notices, the queue, the outbox, the change feed, and every table of both schemas, with
   `post_channels`, `integration_oauth`, `platform.post_*` proven live by a canary.
 - **Failures**: refused, 401, 429, 500, a timeout at each point, every `EgressErrorCode` with a marked `call.path`, a throw inside each function of a wire, a database that refuses the write after the answer.
