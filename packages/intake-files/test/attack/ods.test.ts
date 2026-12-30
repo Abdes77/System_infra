@@ -24,7 +24,7 @@ import {
   texts,
 } from '../make/ods.ts';
 
-/** Alone the slowest takes under 1 s; a full verify runs other tests beside it. */
+/** Alone the slowest takes about 0.7 s; a full verify runs other tests beside it. */
 const MOST_MS = 2_000;
 const MOST_MB = 128;
 const SPAWN_TIMEOUT = 60_000;
@@ -215,10 +215,39 @@ const HOSTILE: [string, () => Uint8Array, keep: boolean, end: RegExp][] = [
     /too_many|more=0/,
   ],
   [
+    'empty cells over others',
+    () =>
+      flood(
+        `${HEAD}<table:table-row>`,
+        '<table:table-cell table:number-columns-spanned="2"/>'.repeat(1_000),
+        1_500,
+        '</table:table-row>',
+      ),
+    true,
+    /too_many_cells \(steps\)/,
+  ],
+  [
+    'spans of a cell over 16,000 columns, each with a style',
+    () =>
+      flood(
+        Array.from({ length: 16_000 }, (_, i) =>
+          column({ 'table:default-cell-style-name': `c${i}` }),
+        ).join(''),
+        row(
+          `<table:table-cell table:number-columns-repeated="16000"><text:p>${'<text:span text:style-name="s">x</text:span>'.repeat(1_000)}</text:p></table:table-cell>`,
+        ),
+        10,
+        '',
+        { common: Array.from({ length: 16_000 }, (_, i) => cellStyle(`c${i}`, {})).join('') },
+      ),
+    true,
+    /too_many_cells \(steps\)/,
+  ],
+  [
     'a chain of 100,000 parents',
     () =>
       odsBook({
-        styles: Array.from({ length: 99_990 }, (_, i) =>
+        common: Array.from({ length: 99_990 }, (_, i) =>
           cellStyle(`c${i}`, { parent: `c${i + 1}`, text: 'fo:color="#000000"' }),
         ).join(''),
         body: table(
@@ -236,7 +265,7 @@ const HOSTILE: [string, () => Uint8Array, keep: boolean, end: RegExp][] = [
     '100,000 styles',
     () =>
       odsBook({
-        styles: Array.from({ length: 99_990 }, (_, i) =>
+        common: Array.from({ length: 99_990 }, (_, i) =>
           cellStyle(`c${i}`, { parent: `c${i % 90}`, text: 'fo:color="#000000"' }),
         ).join(''),
         body: table(
@@ -264,7 +293,7 @@ const HOSTILE: [string, () => Uint8Array, keep: boolean, end: RegExp][] = [
     'a style that is its own parent',
     () =>
       odsBook({
-        styles:
+        common:
           cellStyle('a', { parent: 'a' }) +
           cellStyle('b', { parent: 'c' }) +
           cellStyle('c', { parent: 'b' }),
@@ -311,6 +340,55 @@ const HOSTILE: [string, () => Uint8Array, keep: boolean, end: RegExp][] = [
       ),
     true,
     /\+ /,
+  ],
+  // Styles, then kept cells, then the count and the bytes behind it: each its own budget once.
+  ...(
+    [
+      [30_000, 80],
+      [5_000, 190],
+    ] as const
+  ).map(([styles, width]): (typeof HOSTILE)[number] => [
+    `${styles} styles, ${width * 500} kept cells and a count that ends`,
+    () =>
+      flood(
+        HEAD +
+          Array.from({ length: 500 }, (_, r) =>
+            row(
+              Array.from({ length: width }, (_, c) =>
+                cell('v', { 'table:style-name': `c${(r * width + c) % styles}` }),
+              ).join(''),
+            ),
+          ).join(''),
+        texts('1').repeat(1_000),
+        500,
+        '',
+        {
+          common: Array.from({ length: styles }, (_, i) =>
+            cellStyle(`c${i}`, { text: 'fo:color="#000000"' }),
+          ).join(''),
+        },
+      ),
+    true,
+    /500\/\d+\+ /,
+  ]),
+  [
+    '60,000 rows of 10 columns as LibreOffice writes them',
+    () =>
+      flood(
+        HEAD,
+        `<table:table-row table:style-name="ro1">${cell('some text', { 'zz:value-type': 'string' }).repeat(10)}</table:table-row>`,
+        60_000,
+        '',
+        { styles: hiding('ro1', 'table-row', 'style:row-height="0.2in"') },
+      ),
+    true,
+    /500\/60000 /,
+  ],
+  [
+    'what looks like a sheet, behind a count that ends',
+    () => flood(HEAD + texts('1').repeat(250_000), '<a:table '.repeat(1_000), 4_000),
+    true,
+    /\+ more=0 unread=10000/,
   ],
 ];
 

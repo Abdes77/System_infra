@@ -8,13 +8,31 @@ import { ownText } from './cells.ts';
 import type { Budget } from './limits.ts';
 import { giveWay } from './stretch.ts';
 
+/** Judges names by their name space and not by the prefix a file gives it. */
+export interface Namespaces {
+  /** The prefix the events get for each name space; a name of any other keeps one of its own. */
+  prefixes: Readonly<Record<string, string>>;
+  /** Other name spaces a program may take for one of those: a part that declares one is refused. */
+  alike: RegExp;
+}
+
 /** Names come without their prefix (`x:row` is `row`); `parent` is empty for the root. */
 export interface XmlEvents {
+  /** With them names come with their prefix, and `attribute` takes whole names only. */
+  readonly namespaces?: Namespaces;
   /** `attribute` gives the decoded value of one of the tag; `:id` is an `id` of any prefix. */
   open?(name: string, parent: string, attribute: (name: string) => string | undefined): void;
   /** The decoded text of an element, in as many pieces as comments and CDATA cut it into. */
   text?(text: string, name: string, parent: string): void;
   close?(name: string, parent: string): void;
+  /** Leaves out of a piece of XML, which is cut between two tags, what no event needs. */
+  thin?(xml: string): string;
+  /**
+   * Whether the part is read on after this error, as text: `behind` then gets the piece in which it
+   * was thrown and all that follows, and the error is thrown at the end of the part.
+   */
+  isReadOn?(error: unknown): boolean;
+  behind?(text: string): void;
 }
 
 /** The parser gets at least so many characters at a time. */
@@ -31,6 +49,8 @@ const MOST_KEPT = 8 * LONGEST_TOKEN;
  */
 const LONG_TEXT = 1_048_576;
 const DOCTYPE = '<!DOCTYPE';
+/** So many outer levels are always looked at for name spaces, which are declared there. */
+const DECLARING = 3;
 /** What takes longer than an element, in steps of the budget. */
 const STEPS = {
   /** A comment, a processing instruction or a CDATA section, with the text it cuts off. */
@@ -118,7 +138,10 @@ function doctypeFinder(): (piece: string) => boolean {
   return (piece) => {
     const text = end + piece;
     end = text.slice(1 - DOCTYPE.length);
-    return text.includes(DOCTYPE);
+    // Looked for from the `!` on, which is rare: a `<` at every tag made it take ten times as long.
+    for (let at = text.indexOf('!DOCTYPE'); at >= 0; at = text.indexOf('!DOCTYPE', at + 1))
+      if (text.charAt(at - 1) === DOCTYPE.charAt(0)) return true;
+    return false;
   };
 }
 
@@ -169,6 +192,16 @@ function parserOf(
     steps = 0;
   };
   const localName = (name: string) => name.slice(name.indexOf(':') + 1);
+  const { namespaces } = on;
+  if (namespaces) parser.ns(namespaces.prefixes);
+  /** Refuses a tag that declares a name space which only looks like a known one. */
+  const checkDeclared = (keys: string[], all: Record<string, string>, known: Namespaces) => {
+    for (const key of keys) {
+      if (!key.startsWith('xmlns')) continue;
+      const uri = decoded(all[key] ?? '', addSteps);
+      if (!Object.hasOwn(known.prefixes, uri) && known.alike.test(uri)) throw corrupt();
+    }
+  };
 
   parser.on('openTag', (tag, getAttributes) => {
     if (pending > LONGEST_TAG || path.length >= DEEPEST) throw corrupt();
@@ -177,19 +210,30 @@ function parserOf(
     lengths.push(length);
     hear();
     elements++;
-    const name = localName(tag);
+    const name = namespaces ? tag : localName(tag);
     let all: Record<string, string> | undefined;
     /** Listed once: a tag may be asked for a dozen names. */
     let keys: string[] = [];
-    on.open?.(name, path.at(-1) ?? '', (wanted) => {
-      if (!all) {
-        all = getAttributes();
-        keys = Object.keys(all);
-        const count = keys.length;
-        steps += STEPS.attribute * (count + Math.max(count - USUAL_ATTRIBUTES, 0));
+    let hasBare = false;
+    const list = (): Record<string, string> => {
+      const listed = getAttributes();
+      keys = Object.keys(listed);
+      const count = keys.length;
+      steps += STEPS.attribute * (count + Math.max(count - USUAL_ATTRIBUTES, 0));
+      if (namespaces && count) {
+        checkDeclared(keys, listed, namespaces);
+        hasBare = keys.some((key) => !key.includes(':'));
       }
+      return listed;
+    };
+    if (namespaces && path.length < DECLARING) all = list();
+    on.open?.(name, path.at(-1) ?? '', (wanted) => {
+      all ??= list();
       const key = wanted.startsWith(':') ? keys.find((k) => k.endsWith(wanted)) : wanted;
       const value = key === undefined ? undefined : all[key];
+      // Of the default name space, or of none: the parser does not tell which.
+      if (hasBare && namespaces && value === undefined && all[localName(wanted)] !== undefined)
+        throw corrupt();
       return value === undefined ? undefined : decoded(value, addSteps);
     });
     path.push(name);
@@ -261,13 +305,27 @@ export async function readXml(
   /** The part of `held` from its last `<` on. */
   let token = 0;
   let isChecked = false;
+  let stop: { error: unknown } | undefined;
   const write = async () => {
-    parser.write(held.join(''));
+    const xml = held.join('');
     held = [];
     length = 0;
+    try {
+      parser.write(on.thin?.(xml) ?? xml);
+    } catch (error) {
+      if (!on.isReadOn?.(error)) throw error;
+      stop = { error };
+      on.behind?.(xml);
+      return;
+    }
     await rest?.();
   };
   for await (const text of textOf(pieces)) {
+    if (stop) {
+      on.behind?.(held.join('') + text);
+      held = [];
+      continue;
+    }
     if (isDoctype(text)) throw corrupt();
     const tag = text.lastIndexOf('<');
     if (tag >= 0) {
@@ -287,6 +345,8 @@ export async function readXml(
       if (isOpenTag(held[0]?.slice(-token) ?? '')) throw corrupt();
     }
   }
-  await write();
+  if (stop) on.behind?.(held.join(''));
+  else await write();
+  if (stop) throw stop.error;
   parser.end();
 }

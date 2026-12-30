@@ -13,9 +13,9 @@ import {
   type ReadLimits,
   type ReadNotice,
 } from './result.ts';
-import { cover, rangeOf, searchMerges } from './shown-merges.ts';
+import { cover } from './shown-merges.ts';
 import { readSpreadsheet } from './shown-ods.ts';
-import { CountStop, type SharedRef, ShownScan } from './shown-sheet.ts';
+import { CountStop, type ScanBudget, type SharedRef, ShownScan } from './shown-sheet.ts';
 import { type Font, ShownStyles, setFont } from './shown-styles.ts';
 import { answer } from './shown-tables.ts';
 import type { SourceTable } from './table.ts';
@@ -60,44 +60,106 @@ const SHOWN_LIMITS: Readonly<ReadLimits> = Object.freeze({
   /** More of a cell is not of use to a reader of a table. */
   maxCellChars: 2_000,
 });
-/** Elements of the parts but those of the count, some 150 ns each, and steps, some 90 ns. */
-const FIXED = { elements: 1_200_000, steps: 3_000_000 };
 /**
  * The longest text of XML: a cell of Excel has 32,767 characters, each at most 8 when escaped. One
  * of 16 million escaped characters took 1.6 s and 600 MB,
  * and one of 260,000 held the process for 80 ms.
  */
 const LONGEST_TOKEN = 524_288;
+/** Elements of all parts together. */
+const MOST_ELEMENTS = 1_600_000;
 /**
- * The share of the rows that are only counted, and of the sheets only looked at, so that they
- * cannot use up what the shared texts of the kept rows need. 60,000 rows of 10 columns have 1.26
- * million elements.
+ * What one read may cost, in units of some 0.1 us, whatever it is spent on: styles, kept cells, the
+ * count or the bytes themselves. Shares of their own were spent one after the other, and a file that
+ * used each took 1.5 s.
  */
-const COUNT = { elements: 1_300_000, steps: 2_700_000 };
+const WORK = 5_700_000;
+/**
+ * The units of each, measured. The names of ODS are five times as long and are looked up by their
+ * name space. `byte` is for unpacking, checking and decoding, `countedByte` for those of counted
+ * rows, whose text is searched too (`thin`), and `cell` for a kept one, until it stands in the
+ * answer. `rest` and `restElements` are what the sheets leave to what is read behind them: to the
+ * shared texts of a workbook, and to a look at the styles of the sheets behind a limit. 60,000 rows of
+ * 10 columns of a workbook are 1.26 million elements.
+ */
+const UNITS = {
+  xlsx: {
+    element: 2.5,
+    step: 1,
+    byte: 1 / 64,
+    countedByte: 1 / 64,
+    cell: 10,
+    rest: 1_000_000,
+    restElements: 300_000,
+  },
+  ods: {
+    element: 5.6,
+    step: 1,
+    byte: 1 / 45,
+    countedByte: 1 / 22,
+    cell: 14,
+    rest: 50_000,
+    restElements: 0,
+  },
+};
 
-class ShownBudget extends Budget {
+class ShownBudget extends Budget implements ScanBudget {
   override readonly longestToken = LONGEST_TOKEN;
+  /** Larger pieces are unpacked in half the time. */
+  override readonly pieceBytes = 33_792;
   isCounting = false;
-  #elements = COUNT.elements;
-  #steps = COUNT.steps;
+  #units: (typeof UNITS)['xlsx'] = UNITS.xlsx;
+  #elements = MOST_ELEMENTS;
+  #left = WORK;
+  /** Of what is left, what the rest of the open part costs: it is read to its end. */
+  #ahead = 0;
+  #isLast = false;
+
+  setKind(kind: keyof typeof UNITS): void {
+    this.#units = UNITS[kind];
+  }
+
+  startLast(): void {
+    this.isCounting = false;
+    this.#isLast = true;
+  }
+
+  #stop(detail: string): ReadStop {
+    return new (this.isCounting ? CountStop : ReadStop)('too_many_cells', detail);
+  }
+
+  #spend(units: number): void {
+    const rest = this.#isLast ? 0 : this.#units.rest;
+    if (!(units <= this.#left - this.#ahead - rest)) throw this.#stop('steps');
+    this.#left -= units;
+  }
+
+  override startPart(declared: number): void {
+    // The shared texts are read as far as they are wanted.
+    this.#ahead = this.#isLast ? 0 : declared * this.#units.byte;
+  }
+
+  override takeBytes(n: number): void {
+    super.takeBytes(n);
+    const { byte, countedByte } = this.#units;
+    this.#ahead = Math.max(this.#ahead - n * byte, 0);
+    this.#left -= n * (this.isCounting ? countedByte : byte);
+  }
 
   override takeElements(n: number): void {
-    if (!this.isCounting) {
-      super.takeElements(n);
-      return;
-    }
-    if (n > this.#elements) throw new CountStop('too_many_cells', 'elements');
+    const rest = this.#isLast ? 0 : this.#units.restElements;
+    if (n > this.#elements - rest) throw this.#stop('elements');
+    this.#spend(n * this.#units.element);
     this.#elements -= n;
-    this.takeSteps(n);
   }
 
   override takeSteps(n: number): void {
-    if (!this.isCounting) {
-      super.takeSteps(n);
-      return;
-    }
-    if (n > this.#steps) throw new CountStop('too_many_cells', 'steps');
-    this.#steps -= n;
+    this.#spend(n * this.#units.step);
+  }
+
+  override takeCells(n: number): void {
+    super.takeCells(n);
+    this.#spend(n * this.#units.cell);
   }
 }
 
@@ -148,6 +210,56 @@ class Done {
 /** Of a text so much is kept, which is more than a cell gives out, also when each character is `_x0041_`. */
 const longestEscaped = (budget: Budget): number => 7 * (budget.limits.maxCellChars + 1);
 
+/** A shared text without runs, as Excel and LibreOffice write it. */
+const PLAIN_TEXT = /<si><t(?: xml:space="preserve")?>[^<]*<\/t><\/si>/y;
+/** Stands for the texts that were left out. */
+const SKIPPED = 'erp-skipped';
+
+/**
+ * Leaves the plain texts out that nobody wants: a sorted sheet names the last of 600,000 in its first
+ * rows. The numbers of the others must not change, so none is left out behind a comment or a CDATA
+ * section, in which a text would be none.
+ */
+class Skipper {
+  /** For each `SKIPPED` how many texts it stands for. */
+  readonly counts: number[] = [];
+  readonly #wanted: ReadonlySet<number>;
+  #isOff = false;
+
+  constructor(wanted: ReadonlySet<number>) {
+    this.#wanted = wanted;
+  }
+
+  /** `next` is the number of the next text. */
+  thin(xml: string, next: number): string {
+    this.#isOff ||= /<!|<\?(?!xml )/.test(xml) || xml.includes(SKIPPED);
+    if (this.#isOff) return xml;
+    let out = '';
+    let from = 0;
+    let index = next;
+    for (let at = xml.indexOf('<si'); at >= 0; ) {
+      let end = at;
+      let count = 0;
+      PLAIN_TEXT.lastIndex = at;
+      while (!this.#wanted.has(index + count) && PLAIN_TEXT.test(xml)) {
+        end = PLAIN_TEXT.lastIndex;
+        count++;
+      }
+      if (count) {
+        out += `${xml.slice(from, at)}<${SKIPPED}/>`;
+        this.counts.push(count);
+        index += count;
+        from = end;
+      }
+      // One that is wanted or has runs, or another element of such a name, is left to the parser.
+      const isText = /^<si[\s/>]/.test(xml.slice(end, end + 4));
+      if (isText) index++;
+      at = xml.indexOf('<si', isText ? end + 3 : Math.max(end, at + 1));
+    }
+    return from ? out + xml.slice(from) : xml;
+  }
+}
+
 /** The shared texts with these numbers; reading ends with the last of them. */
 async function readShared(
   parts: Parts,
@@ -161,10 +273,16 @@ async function readShared(
   for (const index of wanted) last = Math.max(last, index);
   let index = -1;
   let runs: Runs | undefined;
+  const skipper = new Skipper(wanted);
   try {
     await parts.read(part, {
+      thin: (xml) => skipper.thin(xml, index + 1),
       open(name, parent, attribute) {
-        if (name === 'si') {
+        if (name === SKIPPED) {
+          const count = skipper.counts.shift() ?? 0;
+          budget.takeSteps(count);
+          index += count;
+        } else if (name === 'si') {
           index++;
           runs = wanted.has(index) ? [] : undefined;
         } else if (!runs) return;
@@ -200,7 +318,7 @@ async function readShared(
 }
 
 /** So many characters of a shared text are a step for each style it is shown in. */
-const CHARACTERS_A_STEP = 100;
+const CHARACTERS_A_STEP = 50;
 
 /** What a cell shows of its shared text; `null` for no value and `false` when all of it is hidden. */
 function resolver(texts: Map<number, Runs>, styles: ShownStyles, budget: Budget) {
@@ -239,11 +357,12 @@ async function read(input: {
   keep?: { rows: number; tables: number };
 }): Promise<ShownSheets> {
   const { bytes, keep } = input;
-  const budget = new ShownBudget(effectiveLimits(input.limits, SHOWN_LIMITS), FIXED);
+  const budget = new ShownBudget(effectiveLimits(input.limits, SHOWN_LIMITS));
   budget.checkFile(bytes.length);
   const file = await workbookOf(bytes, budget);
   if (typeof file === 'string') return { ok: false, code: file };
   const { archive } = file;
+  budget.setKind(file.kind);
   if (file.kind === 'ods') return readSpreadsheet(archive, budget, keep);
 
   const parts = new Parts(archive, budget);
@@ -296,7 +415,7 @@ async function read(input: {
       }
       if (!(error instanceof CountStop)) {
         // The cells are used up: the sheets before this one are given, and it is none of them.
-        const isFull = error instanceof ReadStop && error.detail === 'maxCells';
+        const isFull = error instanceof ReadStop && error.code === 'too_many_cells';
         if (!keep || !isFull || !scanned.some(({ scan: { rows } }) => rows.length)) throw error;
         unread += sheets.slice(i).filter((s) => !s.isHidden).length;
         break;
@@ -311,14 +430,8 @@ async function read(input: {
       break;
     }
     if (isLook) continue;
-    // `<mergeCells>` was not reached, so it is looked for in the whole part.
-    if (stop)
-      await searchMerges(parts.pieces(relation.part), (ref) => {
-        budget.takeSteps(1);
-        const range = rangeOf(ref);
-        if (range) scan.hiddenCells += cover(scan.rows, range, budget);
-      });
-    else for (const range of scan.merges) scan.hiddenCells += cover(scan.rows, range, budget);
+    if (stop) scan.endSearch();
+    for (const range of scan.merges) scan.hiddenCells += cover(scan.rows, range, budget);
     scan.merges.length = 0;
     scanned.push({ sheet, scan, isCounted: !stop });
     if (scan.isFirm) kept++;
@@ -328,6 +441,7 @@ async function read(input: {
     }
   }
 
+  budget.startLast();
   const wanted = new Set<number>();
   for (const { scan } of scanned)
     for (const { values } of scan.rows)

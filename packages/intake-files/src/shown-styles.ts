@@ -18,13 +18,15 @@ const SAME_COLOR = 15;
  * with more is refused: a style that was not kept would show what it hides.
  */
 export const MOST_LISTED = 100_000;
+/** What one of them costs besides its elements, in steps. */
+const STYLE_STEPS = 15;
 /**
  * The format codes that are judged: Excel allows some 250. `numfmt` takes some 30 us for one it has
  * not seen, and 30,000 of them took 1.2 s and 190 MB.
  */
 const MOST_JUDGED = 300;
 /** `numfmt` takes up to 20 us for a value in a long code: so many characters of it are a step. */
-const CHARACTERS_A_STEP = 8;
+const CHARACTERS_A_STEP = 5;
 /** A code that may colour its text; a condition, a currency or a duration does not. */
 const COLORED = /\[\s*(?:black|blue|cyan|green|magenta|red|white|yellow|colou?r\s*\d)/i;
 
@@ -167,6 +169,7 @@ export class ShownStyles implements XmlEvents {
 
   #list<T>(list: T[], item: T): T {
     if (list.length >= MOST_LISTED) throw new ReadStop('too_many_cells', 'styles');
+    this.#budget.takeSteps(STYLE_STEPS);
     list.push(item);
     return item;
   }

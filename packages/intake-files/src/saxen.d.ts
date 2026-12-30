@@ -6,6 +6,11 @@ declare module 'saxen' {
 
   export class Parser {
     /**
+     * Names of elements and attributes come with the prefix given here for their name space, whatever
+     * the document calls it. An attribute in the default name space of its element comes without one.
+     */
+    ns(prefixes: Readonly<Record<string, string>>): this;
+    /**
      * `getAttrs` parses the attributes only when it is called. Names keep their prefix (`x:row`)
      * and values their entities: `r="&#51;0"` is given as `&#51;0`, which `read-excel-file` reads
      * as 30, so pass every value through `decodeEntities` before judging it.

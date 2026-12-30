@@ -137,10 +137,13 @@ function refuseOverlap(spans: [start: number, end: number][]): void {
 }
 
 /** What the bytes of an entry unpack to. Ending the loop over it early destroys the stream. */
-function contentOf(entry: Listed): Iterable<Uint8Array> | AsyncIterable<Uint8Array> {
+function contentOf(
+  entry: Listed,
+  pieceBytes: number,
+): Iterable<Uint8Array> | AsyncIterable<Uint8Array> {
   if (entry.packed && entry.method === 0) return [entry.packed];
   if (!entry.packed || entry.method !== 8) throw new EntryFault('corrupt');
-  const inflate = createInflateRaw();
+  const inflate = createInflateRaw({ chunkSize: pieceBytes });
   inflate.end(entry.packed);
   return inflate;
 }
@@ -151,7 +154,7 @@ async function* piecesOf(entry: Listed, budget: Budget, upTo: number): AsyncGene
   let size = 0;
   let crc = 0;
   try {
-    for await (const piece of contentOf(entry)) {
+    for await (const piece of contentOf(entry, budget.pieceBytes)) {
       size += piece.length;
       // A stored entry comes as one piece, a view: a look at it uses no more than it asked for.
       const used = entry.method === 0 && upTo < size ? upTo : size;

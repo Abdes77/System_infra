@@ -44,13 +44,6 @@ export class Parts {
     }
   }
 
-  /** A part once more, for a search of its text. */
-  pieces(part: string): AsyncIterable<Uint8Array> {
-    const entry = this.#byName.get(part.toLowerCase());
-    if (!entry) throw corrupt();
-    return this.#archive.pieces(entry);
-  }
-
   has(part: string): boolean {
     return this.#byName.has(part.toLowerCase());
   }
@@ -60,6 +53,7 @@ export class Parts {
     const entry = this.#byName.get(part.toLowerCase());
     if (!entry || this.#used.has(entry)) throw corrupt();
     this.#used.add(entry);
+    this.#budget.startPart(entry.declared);
     return readXml(this.#archive.pieces(entry), on, this.#budget, rest);
   }
 

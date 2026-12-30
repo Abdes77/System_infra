@@ -174,6 +174,57 @@ const HOSTILE: [string, () => Uint8Array, keep: boolean][] = [
       }),
     false,
   ],
+  // Styles, then kept cells, then the count: each its own budget once.
+  ...(
+    [
+      [60_000, 120],
+      [5_000, 190],
+    ] as const
+  ).map(([styles, width]): (typeof HOSTILE)[number] => [
+    `${styles} styles, ${width * 500} kept cells and a count that ends`,
+    () =>
+      flood(
+        HEAD +
+          Array.from(
+            { length: 500 },
+            (_, r) =>
+              `<row>${Array.from({ length: width }, (_, c) => `<c s="${((r * width + c) % styles) + 1}"><v>1</v></c>`).join('')}</row>`,
+          ).join(''),
+        '<row><c><v>1</v></c></row>'.repeat(1_000),
+        700,
+        '',
+        {
+          ...one(),
+          fills: [solid('theme="4" tint="0.5"')],
+          styles: Array.from({ length: styles }, () => ({ fill: 1, format: '0;;' })),
+        },
+      ),
+    true,
+  ]),
+  [
+    '95,000 kept cells of shared texts and a count that ends',
+    () =>
+      shownBook({
+        shared: Array.from({ length: 95_000 }, (_, i) => `<r><t>text number ${i}</t></r>`),
+        sheets: [
+          {
+            name: 'S',
+            rows: `${Array.from(
+              { length: 500 },
+              (_, r) =>
+                `<row>${Array.from({ length: 190 }, (_, c) => `<c t="s"><v>${r * 190 + c}</v></c>`).join('')}</row>`,
+            ).join('')}${'<row><c><v>1</v></c></row>'.repeat(500_000)}`,
+          },
+        ],
+      }),
+    true,
+  ],
+  [
+    'the word of a merged range behind a count that ends',
+    () =>
+      flood(HEAD + '<row><c><v>1</v></c></row>'.repeat(600_000), 'mergeCell '.repeat(40), 100_000),
+    true,
+  ],
 ];
 
 describe('every hostile workbook ends under 2 s', () => {

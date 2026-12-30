@@ -4,7 +4,7 @@
 import { EntryFault } from './archive.ts';
 import { cutText, ownText } from './cells.ts';
 import { type Budget, ReadStop } from './limits.ts';
-import { type Range, rangeOf } from './shown-merges.ts';
+import { cover, MergeSearch, type Range, rangeOf } from './shown-merges.ts';
 import { type Font, type ShownStyles, setFont } from './shown-styles.ts';
 import { isoText, serialText } from './xlsx-formats.ts';
 import { isNumber, reference, rowNumber } from './xlsx-sheet.ts';
@@ -14,6 +14,9 @@ type Attribute = (name: string) => string | undefined;
 
 /** The most columns a sheet of Excel has. */
 const MOST_COLUMNS = 16_384;
+
+/** What a cell with a shared text costs besides, taken before the count can use it up. */
+const SHARED_STEPS = 17;
 
 const corrupt = () => new EntryFault('corrupt');
 /** A boolean of XML may have white space around it. */
@@ -39,6 +42,8 @@ export class CountStop extends ReadStop {}
 /** The budget of a read of what is shown; the count has a share of its own (`shown.ts`). */
 export interface ScanBudget extends Budget {
   isCounting: boolean;
+  /** No further sheet is read: what was kept for the parts behind them may be used. */
+  startLast(): void;
 }
 
 export interface SheetContext {
@@ -102,6 +107,7 @@ export class ShownScan implements XmlEvents {
   #column = 0;
   #cell: OpenCell | undefined;
   #run: { text: string; font: Font | undefined } | undefined;
+  #search: MergeSearch | undefined;
 
   constructor(book: SheetContext, keep: number | null, isHiddenSheet: boolean) {
     this.#book = book;
@@ -124,6 +130,31 @@ export class ShownScan implements XmlEvents {
    */
   ordinalOf(column: number): number {
     return this.#ordinals && column <= MOST_COLUMNS ? (this.#ordinals[column] as number) : column;
+  }
+
+  /**
+   * When the count ends early `<mergeCells>` was not reached: the rest of the part is searched for it
+   * as text, and what it covers is left out.
+   */
+  isReadOn(error: unknown): boolean {
+    return error instanceof CountStop && !this.isLooking && this.rows.length > 0;
+  }
+
+  behind(text: string): void {
+    const { budget } = this.#book;
+    if (!this.#search) {
+      budget.startLast();
+      this.#search = new MergeSearch(budget, (ref) => {
+        budget.takeSteps(1);
+        const range = rangeOf(ref);
+        if (range) this.hiddenCells += cover(this.rows, range, budget);
+      });
+    }
+    this.#search.add(text);
+  }
+
+  endSearch(): void {
+    this.#search?.end();
   }
 
   open(name: string, parent: string, attribute: Attribute): void {
@@ -330,6 +361,7 @@ export class ShownScan implements XmlEvents {
     const { maxColumns } = budget.limits;
     if (cell.ordinal > maxColumns) throw new ReadStop('too_many_columns', 'maxColumns');
     if (typeof value === 'string') budget.takeCharacters(value.length);
+    else budget.takeSteps(SHARED_STEPS);
     if (
       typeof value === 'string' ||
       styles.isSeen(styles.fontOf(value.style), styles.background(value.style))

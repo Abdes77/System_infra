@@ -4,7 +4,7 @@ import { EntryFault } from './archive.ts';
 import type { Budget } from './limits.ts';
 import type { KeptRow } from './shown-sheet.ts';
 import { reference } from './xlsx-sheet.ts';
-import { decoded, textOf } from './xml.ts';
+import { decoded } from './xml.ts';
 
 export interface Range {
   top: number;
@@ -71,24 +71,40 @@ const SPACE = /[\s/]/;
 const noSteps = () => {};
 
 /**
- * Gives `found` the `ref` of every `mergeCell` tag of a part, wherever it stands, also in a comment:
- * too much left out is right, too little is not.
+ * Gives `found` the `ref` of every `mergeCell` tag of a text that comes in pieces, wherever it
+ * stands, also in a comment: too much left out is right, too little is not.
  */
-export async function searchMerges(
-  pieces: AsyncIterable<Uint8Array>,
-  found: (ref: string) => void,
-): Promise<void> {
-  let held = '';
-  const scan = (isLast: boolean) => {
+export class MergeSearch {
+  readonly #budget: Budget;
+  readonly #found: (ref: string) => void;
+  #held = '';
+
+  constructor(budget: Budget, found: (ref: string) => void) {
+    this.#budget = budget;
+    this.#found = found;
+  }
+
+  add(text: string): void {
+    this.#held += text;
+    this.#scan(false);
+  }
+
+  end(): void {
+    this.#scan(true);
+  }
+
+  #scan(isLast: boolean): void {
+    const held = this.#held;
     let from = 0;
     for (;;) {
       const at = held.indexOf(WORD, from);
       if (at < 0) {
         // The end may be the beginning of the word.
-        held = held.slice(Math.max(from, held.length - WORD.length + 1));
+        this.#held = held.slice(Math.max(from, held.length - WORD.length + 1));
         return;
       }
       from = at + WORD.length;
+      this.#budget.takeSteps(1);
       let end = from;
       if (end < held.length && !SPACE.test(held.charAt(end))) continue;
       let ref: string | undefined;
@@ -104,17 +120,12 @@ export async function searchMerges(
         const isShort = held.length - at <= LONGEST_TAG;
         // Cut in two by the pieces, unless it is longer than any tag.
         if (isShort && !held.includes('<', from)) {
-          held = held.slice(at);
+          this.#held = held.slice(at);
           return;
         }
         if (!isShort) throw new EntryFault('corrupt');
       }
-      if (ref !== undefined) found(decoded(ref, noSteps));
+      if (ref !== undefined) this.#found(decoded(ref, noSteps));
     }
-  };
-  for await (const text of textOf(pieces)) {
-    held += text;
-    scan(false);
   }
-  scan(true);
 }

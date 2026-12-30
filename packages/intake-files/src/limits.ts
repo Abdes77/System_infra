@@ -108,6 +108,8 @@ export class Budget {
   readonly limits: Readonly<ReadLimits>;
   /** A longer text or comment of XML is refused, when this is less than what `xml.ts` allows. */
   readonly longestToken: number = Number.POSITIVE_INFINITY;
+  /** The unpacked bytes that come at a time. */
+  readonly pieceBytes: number = 16_384;
   readonly #left: Record<Counted, number>;
   /** Bytes that went into guesses of an encoding. */
   #guessed = 0;
@@ -153,6 +155,9 @@ export class Budget {
   checkBytes(declared: number): void {
     this.#check('bytes', declared);
   }
+
+  /** The next part of a workbook, of so many bytes, is read; nothing is refused for it here. */
+  startPart(_declared: number): void {}
 
   /** Unpacked bytes. */
   takeBytes(n: number): void {

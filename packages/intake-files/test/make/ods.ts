@@ -4,9 +4,18 @@ import { utf8 } from './bytes.ts';
 
 export const SPREADSHEET = 'application/vnd.oasis.opendocument.spreadsheet';
 
-/** The prefixes every document of this kind uses; a test may replace them. */
-const NAMESPACES = ['office', 'table', 'text', 'style', 'fo', 'number', 'draw']
-  .map((p) => `xmlns:${p}="urn:oasis:names:tc:opendocument:xmlns:${p}:1.0"`)
+/** The prefixes every document of this kind uses, and one of a stranger; a test may replace them. */
+const NAMESPACES = Object.entries({
+  office: 'office',
+  table: 'table',
+  text: 'text',
+  style: 'style',
+  fo: 'xsl-fo-compatible',
+  number: 'datastyle',
+  draw: 'drawing',
+})
+  .map(([p, name]) => `xmlns:${p}="urn:oasis:names:tc:opendocument:xmlns:${name}:1.0"`)
+  .concat('xmlns:zz="urn:zz"')
   .join(' ');
 
 export interface OdsBook {

@@ -160,7 +160,7 @@ describe('readShownSheets of an OpenDocument spreadsheet', () => {
     }).map(([name, content]): [string, string] => [
       name,
       name.endsWith('.xml')
-        ? String(content).replace(/\b(office|table|text|style|fo)([:=])/g, 'z$1$2')
+        ? String(content).replace(/\b(office|table|text|style|fo)(?=[:=])(?!:1\.0)/g, 'z$1')
         : String(content),
     ]);
     const read = await shown(zipped(book));
@@ -393,6 +393,232 @@ describe('readShownSheets of an OpenDocument spreadsheet', () => {
     expect(read.hidden.cells).toBe(4);
   });
 
+  it('names count by their name space, not by their prefix or by their last word', async () => {
+    const styles =
+      cellStyle('stranger', { parent: 'white', text: 'zz:color="#000000"' }) +
+      '<style:style style:name="element" style:family="table-cell" style:parent-style-name="white"><zz:text-properties fo:color="#000000"/></style:style>';
+    const common = cellStyle('white', { text: 'fo:color="#ffffff"' });
+    for (const style of ['stranger', 'element'])
+      expect(await look(cell('secret', { 'table:style-name': style }), { styles, common })).toBe(
+        null,
+      );
+    const table10 = 'urn:oasis:names:tc:opendocument:xmlns:table:1.0';
+    const read = await shown(
+      one(
+        texts('a', 'b') +
+          row(cell('secret'), { 'zz:visibility': 'visible', 'table:visibility': 'collapse' }) +
+          // A name space may be declared anywhere, also in place of another.
+          row(cell('secret'), { 'xmlns:t2': table10, 't2:visibility': 'collapse' }) +
+          `<q:table-row xmlns:table="urn:zz" xmlns:q="${table10}" table:visibility="collapse"><q:table-cell><text:p>seen</text:p></q:table-cell></q:table-row>` +
+          '<zz:table-row><table:table-cell><text:p>secret</text:p></table:table-cell></zz:table-row>' +
+          row(
+            `<zz:table-cell><text:p>secret</text:p></zz:table-cell>${cell('1')}<table:table-cell><zz:p>secret</zz:p></table:table-cell>`,
+          ),
+      ),
+    );
+    expect(tables(read)).toEqual([
+      [
+        ['a', 'b'],
+        ['seen', null],
+        ['1', null],
+      ],
+    ]);
+    expect(read.hidden.rows).toBe(2);
+    // LibreOffice takes another version of a name space for the same; a default one is not told apart.
+    const refused: Record<string, string>[] = [
+      { 'xmlns:t2': table10.replace('1.0', '1.7'), 't2:visibility': 'collapse' },
+      { xmlns: table10, visibility: 'visible', 'table:visibility': 'collapse' },
+    ];
+    for (const more of refused)
+      expect(await readShownSheets({ bytes: one(texts('a') + row(cell('x'), more)) })).toEqual({
+        ok: false,
+        code: 'corrupt',
+      });
+  });
+
+  it('a table in a drawing of the sheet, or in another table, is no row of it', async () => {
+    const inner = table('in', texts('secret'));
+    const read = await shown(
+      one(
+        `<table:shapes><draw:frame><draw:text-box>${inner}</draw:text-box></draw:frame></table:shapes>` +
+          texts('a') +
+          texts('1') +
+          inner +
+          `<table:named-expressions>${texts('secret')}</table:named-expressions>`,
+      ),
+    );
+    expect(tables(read)).toEqual([[['a'], ['1']]]);
+  });
+
+  it('a style that programs take in different ways never shows what one of them hides', async () => {
+    const white = 'fo:color="#ffffff"';
+    const black = 'fo:color="#000000"';
+    const seen = async (book: Partial<OdsBook>, value = 'x') =>
+      (await look(cell(value, { 'table:style-name': 'c' }), book)) !== null;
+    // What names no parent, or one that does not exist, builds on `Default`, and so does no style.
+    const common = cellStyle('Default', { text: white, back: '#101010' });
+    for (const styles of [
+      cellStyle('c', { back: '#ffffff' }),
+      cellStyle('c', { back: '#ffffff', parent: 'none' }),
+      cellStyle('c', { back: '#ffffff', parent: 'e' }) + cellStyle('e', { text: black }),
+    ])
+      expect(await seen({ styles, common })).toBe(false);
+    expect(await seen({ common: cellStyle('Default', { text: white }) })).toBe(false);
+    // The background of a text is not shown, nor the default style of cells applied.
+    expect(
+      await seen({
+        styles: cellStyle('c', { text: `${white} fo:background-color="#000000"` }),
+      }),
+    ).toBe(false);
+    expect(
+      await seen({
+        styles: cellStyle('c', { text: white }),
+        common:
+          '<style:default-style style:family="table-cell"><style:table-cell-properties fo:background-color="#000000"/></style:default-style>',
+      }),
+    ).toBe(false);
+    const inner = textStyle('s', `${white} fo:background-color="#000000"`);
+    expect(await seen({ styles: inner }, '<text:span text:style-name="s">x</text:span>')).toBe(
+      false,
+    );
+    // The style of a paragraph is not applied either.
+    expect(
+      await seen(
+        { styles: cellStyle('c', { text: white }) + textStyle('p', black, 'paragraph') },
+        '</text:p><text:p text:style-name="p">x',
+      ),
+    ).toBe(false);
+    // A colour that is none does not take the place of the parent's.
+    expect(
+      await seen({
+        styles: cellStyle('c', { text: 'fo:color="#ff000000"', parent: 'p' }),
+        common: cellStyle('p', { text: white }),
+      }),
+    ).toBe(false);
+    // Common styles are those of `styles.xml` only.
+    expect(
+      await seen({
+        styles: `</office:automatic-styles><office:styles>${cellStyle('c', { text: black })}</office:styles><office:automatic-styles>`,
+        common: cellStyle('c', { text: white }),
+      }),
+    ).toBe(false);
+    // Two styles of one name.
+    const twice = cellStyle('c', { text: white }) + cellStyle('c', { text: black });
+    for (const book of [{ styles: twice }, { common: twice }])
+      expect(await readShownSheets({ bytes: one(texts('x'), book) })).toEqual({
+        ok: false,
+        code: 'corrupt',
+      });
+    for (const size of ['1', '1.pt', '1PT', '0.01inch', '-5pt', '0'])
+      expect(await seen({ styles: cellStyle('c', { text: `fo:font-size="${size}"` }) })).toBe(
+        false,
+      );
+    expect(await seen({ styles: cellStyle('c', { text: 'fo:font-size="1cm"' }) })).toBe(true);
+    // A share does not make a tiny text large.
+    expect(
+      await seen({
+        styles: cellStyle('c', { text: 'fo:font-size="900%"', parent: 'p' }),
+        common: cellStyle('p', { text: 'fo:font-size="1pt"' }),
+      }),
+    ).toBe(false);
+  });
+
+  it('the number style of a common style is a common one, and the first of its name', async () => {
+    const nothing = '<number:number-style style:name="N"><number:text/></number:number-style>';
+    const number = '<number:number-style style:name="N"><number:number/></number:number-style>';
+    const five = (more: Partial<OdsBook>) =>
+      look(typed('float', { 'office:value': 5 }, '5', { 'table:style-name': 'c' }), more);
+    const style = cellStyle('c', { data: 'N' });
+    expect(await five({ common: nothing + style, styles: number })).toBeNull();
+    expect(await five({ common: number + style, styles: nothing })).toBe('5');
+    expect(await five({ common: nothing, styles: number + style })).toBe('5');
+    expect(await five({ styles: nothing + number + style })).toBeNull();
+    // One that does not exist leaves that of the parent.
+    expect(
+      await five({
+        common: nothing + cellStyle('p', { data: 'N' }),
+        styles: cellStyle('c', { data: 'none', parent: 'p' }),
+      }),
+    ).toBeNull();
+  });
+
+  it('a repeated cell over columns of which one hides it, and the default style of a row', async () => {
+    const styles =
+      cellStyle('w', { text: 'fo:color="#ffffff"' }) +
+      cellStyle('k', { text: 'fo:color="#000000"' });
+    const white = column({ 'table:default-cell-style-name': 'w' });
+    const twice = { 'table:number-columns-repeated': 2 };
+    const read = await shown(
+      one(
+        column() +
+          white +
+          column({ 'table:default-cell-style-name': 'k' }) +
+          row(['a', 'b', 'c'].map((v) => cell(v, { 'table:style-name': 'k' })).join('')) +
+          row(cell('secret', twice) + cell('1')) +
+          row(cell('seen', { ...twice, 'table:style-name': 'k' }) + cell('2')) +
+          // LibreOffice does not apply the default of a row.
+          row(cell('3') + cell('secret'), { 'table:default-cell-style-name': 'k' }) +
+          row(cell('secret'), { 'table:default-cell-style-name': 'w' }),
+        { styles },
+      ),
+    );
+    expect(tables(read)).toEqual([
+      [
+        ['a', 'b', 'c'],
+        [null, null, '1'],
+        ['seen', 'seen', '2'],
+        ['3', null, null],
+      ],
+    ]);
+    expect(read.hidden.cells).toBe(4);
+  });
+
+  it('the value of a text is shown, not paragraphs that say something else', async () => {
+    const say = (written: string, more: Record<string, string>) => look(cell(written, more), {});
+    expect(await say('secret', { 'office:string-value': 'shown' })).toBe('shown');
+    expect(await say('a</text:p><text:p>b', { 'office:string-value': 'a&#10;b' })).toBe('a\nb');
+    expect(await say('shown', { 'office:string-value': '' })).toBe('shown');
+    // As LibreOffice writes a formula with an error, of which XLSX gives nothing either.
+    const formula = { 'table:formula': 'of:=1/0', 'office:string-value': '' };
+    expect(await say('#DIV/0!', formula)).toBeNull();
+    expect(
+      await look(
+        '<table:table-cell office:value-type="x"><text:p>secret</text:p></table:table-cell>',
+        {},
+      ),
+    ).toBeNull();
+    // A field shows what the program works out.
+    expect(await say('a<text:title>secret</text:title><text:date>secret</text:date>', {})).toBe(
+      'a',
+    );
+    const read = await shown(
+      one(
+        texts('h') +
+          row('<table:table-cell table:formula="of:=&quot;&quot;"><text:p/></table:table-cell>'),
+      ),
+    );
+    expect(read.notices).toEqual([]);
+  });
+
+  it('cells whose content a protected sheet hides', async () => {
+    const styles =
+      '<style:style style:name="s" style:family="table-cell"><style:table-cell-properties style:cell-protect="hidden-and-protected"/></style:style>';
+    const rows = texts('a', 'b') + row(cell('secret', { 'table:style-name': 's' }) + cell('1'));
+    const book = (more: string) =>
+      odsBook({ styles, body: `<table:table table:name="S"${more}>${rows}</table:table>` });
+    const read = await shown(book(' table:protected="true"'));
+    expect([tables(read), read.hidden.cells]).toEqual([
+      [
+        [
+          ['a', 'b'],
+          [null, '1'],
+        ],
+      ],
+      1,
+    ]);
+    expect(tables(await shown(book('')))[0]?.[1]).toEqual(['secret', '1']);
+  });
+
   it('500 rows kept, and the count of all', async () => {
     const styles = cellStyle('w', { text: 'fo:color="#ffffff"' });
     // The first value stands without a paragraph, so that counted rows are asked for theirs.
@@ -430,6 +656,48 @@ describe('readShownSheets of an OpenDocument spreadsheet', () => {
     ]);
     expect([read.more, read.unread, read.hidden.sheets]).toEqual([1, 0, 1]);
     expect(read.tables[1]?.rows[499]).toEqual(['h']);
+  });
+
+  it('counted rows are counted as they are kept, and the sheet behind them is whole', async () => {
+    const styles = cellStyle('w', { text: 'fo:color="#ffffff"' });
+    const bare = '<table:table-cell office:value-type="float" office:value="1"/>';
+    const rows = [
+      row(cell('a') + cell('b') + cell('a table:table >')),
+      row(`<table:table-cell table:number-columns-repeated="3"/>${cell('x')}<table:table-cell/>`),
+      row('<table:table-cell table:style-name="w"/><table:covered-table-cell/>'),
+      row(bare + bare + cell('c')),
+      row(bare),
+      row(cell('&lt;') + cell('p</text:p><text:p>q') + cell('r')),
+      row(cell(''), {}),
+      row(cell('x') + cell('y'), { 'table:visibility': 'collapse' }),
+      `<table:table-row-group table:display="false">${texts('z', 'z')}</table:table-row-group>`,
+      '<!-- <table:table-cell><text:p>x</text:p></table:table-cell> -->',
+      row(cell('n') + cell('m'), { 'table:number-rows-repeated': 2 }),
+    ].join('');
+    const body = table('A', texts('h', 'i', 'j') + rows.repeat(700)) + table('B', rows);
+    const all = await shown(odsBook({ styles, body }));
+    const read = await shown(odsBook({ styles, body }), { rows: 20, tables: 2 });
+    expect(all.tables.map(({ count }) => count)).toEqual([4_900, 6]);
+    expect(read.tables.map(({ count, isCounted }) => [count, isCounted])).toEqual([
+      [4_900, true],
+      [6, true],
+    ]);
+    expect(read.tables[0]?.rows).toEqual(all.tables[0]?.rows.slice(0, 20));
+    expect(read.tables[1]).toEqual(all.tables[1]);
+  });
+
+  it('a sheet that uses up what is left is unread, and the ones before it are given', async () => {
+    const body =
+      table('A', texts('h') + texts('1')) +
+      table('B', '<table:table-row/>'.repeat(1_200_000)) +
+      table('C', texts('h')) +
+      table('D', texts('h'), 'no');
+    const common = hiding('no', 'table', 'table:display="false"');
+    const read = await shown(odsBook({ common, body }), { rows: 5, tables: 5 });
+    expect([read.tables.map(({ name }) => name), read.unread]).toEqual([['A'], 2]);
+    expect(await readShownSheets({ bytes: odsBook({ common, body }) })).toMatchObject({
+      code: 'too_many_cells',
+    });
   });
 
   it('a limit that ends the count says at least, and what is behind is unread', async () => {

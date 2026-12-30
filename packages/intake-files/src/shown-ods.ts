@@ -6,12 +6,12 @@ import { cutText, numberText, ownText } from './cells.ts';
 import { ReadStop } from './limits.ts';
 import type { ShownSheets } from './shown.ts';
 import { cover, type Range } from './shown-merges.ts';
-import { type Attribute, type Look, OdsStyles } from './shown-ods-styles.ts';
+import { type Attribute, type Looks, NAMESPACES, OdsStyles } from './shown-ods-styles.ts';
 import { CountStop, type KeptRow, type ScanBudget } from './shown-sheet.ts';
 import { answer, type ScannedTable } from './shown-tables.ts';
 import { Parts } from './xlsx.ts';
 import { isoText, serialText } from './xlsx-formats.ts';
-import { joinedText, textOf, type XmlEvents } from './xml.ts';
+import { joinedText, type XmlEvents } from './xml.ts';
 
 type Keep = { rows: number; tables: number } | undefined;
 
@@ -24,24 +24,51 @@ const MOST_REPEATED = 2 ** 31;
 const MOST_EMPTY = 100;
 /** A space of `text:s` written many times costs a step for each so many. */
 const CHARACTERS_A_STEP = 100;
-/** A tag of a sheet that is longer is not looked for by `tablesOf`. */
+/** What a row costs besides its elements while it is only counted, in steps. */
+const ROW_STEPS = 6;
+/** What a cell that spans others costs besides. */
+const SPAN_STEPS = 3;
+/** A tag of a sheet that is longer is not looked for by `TableSearch`. */
 const LONGEST_TAG = 1_048_576;
+/** `TableSearch` looks for the prefix of a tag and its style no further than this. */
+const LONGEST_PREFIX = 64;
+const LONGEST_HEAD = 1_000;
+/** No program writes more sheets, and what looks like one so many times is none. */
+const MOST_FOUND = 10_000;
 
-const ROWS = new Set(['table', 'table-row-group', 'table-header-rows', 'table-rows']);
-const COLUMNS = new Set(['table', 'table-column-group', 'table-header-columns', 'table-columns']);
-/** Elements of a paragraph whose text a person sees; of any other nothing is read. */
-const INLINE = new Set(
+/** What rows and columns stand in; within any other element of a sheet, such as a drawing, none is read. */
+const PARTS = new Set(
   (
-    'span a ruby ruby-base date time sheet-name title file-name page-number page-count meta ' +
-    'meta-field bookmark-ref placeholder author-name author-initials subject description ' +
-    'user-defined variable-get'
-  ).split(' '),
+    'table-row-group table-header-rows table-rows table-column-group table-header-columns ' +
+    'table-columns'
+  )
+    .split(' ')
+    .map((name) => `table:${name}`),
 );
+const GROUPS = new Set(['table:table-row-group', 'table:table-column-group']);
+/**
+ * Elements of a paragraph whose text a person sees; of any other nothing is read. A field, such as
+ * the title of the document, shows what the program works out and not the text in the file.
+ */
+const INLINE = new Set(['text:span', 'text:a', 'text:ruby', 'text:ruby-base']);
 /** Values that stand in an attribute, so that their cell counts without a paragraph. */
 const TYPED = new Set(['float', 'percentage', 'currency', 'date', 'time', 'boolean']);
 const DURATION = /^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/;
 /** A paragraph of a row that is only looked at: its text is not judged. */
-const UNJUDGED: Look = { color: [0, 0, 0], back: [0, 0, 0], size: 0, none: true, data: undefined };
+const UNJUDGED: Looks = [];
+
+/**
+ * Cells of a counted row that change nothing: without a value, and behind another of a plain text.
+ * LibreOffice writes 80 MB for 60,000 rows of 10 columns; without them it is counted in half the time.
+ */
+const WITHOUT_VALUE = /(?:<table:(?:covered-)?table-cell(?: table:[\w-]+="[^"<]*")*\/>)+/g;
+const WITH_TEXT = '<table:table-cell(?: [^<>]*[^<>/])?><text:p>[^<]+</text:p></table:table-cell>';
+const WITH_TEXTS = new RegExp(`(${WITH_TEXT})(?:${WITH_TEXT})+`, 'g');
+const WITH_NUMBER =
+  '<table:table-cell(?: table:[\\w-]+="[^"<]*")* office:value-type="(?:float|percentage|currency|date|time|boolean)"[^<>]*/>';
+const WITH_NUMBERS = new RegExp(`(${WITH_NUMBER})(?:${WITH_NUMBER})+`, 'g');
+/** Where a sheet ends or begins, with any prefix. */
+const TABLE_TAG = /table(?<=[<:/]table)[\s/>]/;
 
 const NO_COLUMNS: number[] = [];
 const NO_VALUES: string[] = [];
@@ -72,7 +99,9 @@ interface Cell {
   /** The column of its first place, and how many it stands for. */
   column: number;
   repeat: number;
-  look: Look;
+  /** Its own style; `looks` is worked out when there is something to see. */
+  style: string | undefined;
+  looks: Looks | undefined;
   type: string | undefined;
   value: string | undefined;
   stringValue: string | undefined;
@@ -141,13 +170,22 @@ class Sheet {
   readonly name: string;
   readonly isNameCut: boolean;
   readonly isHidden: boolean;
+  /** Cells whose style hides their content on a protected sheet are hidden. */
+  readonly isProtected: boolean;
   /** Only whether it holds a value is looked at. */
   readonly isLook: boolean;
 
-  constructor(name: string, isNameCut: boolean, isHidden: boolean, isLook: boolean) {
+  constructor(
+    name: string,
+    isNameCut: boolean,
+    isHidden: boolean,
+    isProtected: boolean,
+    isLook: boolean,
+  ) {
     this.name = name;
     this.isNameCut = isNameCut;
     this.isHidden = isHidden;
+    this.isProtected = isProtected;
     this.isLook = isLook;
     this.isPast = isLook;
   }
@@ -156,23 +194,35 @@ class Sheet {
   ordinalOf(column: number): number {
     // Past the last column of a sheet it is the column itself, which is over `maxColumns`.
     if (!this.hiddenWidth || column > MOST_COLUMNS) return column;
-    const run = this.#runOf(column);
+    const run = this.runs[this.#runOf(column)];
     if (!run) return column - this.hiddenWidth;
     return run.isHidden ? 0 : column - run.hiddenBefore;
   }
 
-  defaultStyleOf(column: number): string | undefined {
-    return this.#runOf(column)?.style;
+  /** The default styles of the shown columns from one to another, each a step. */
+  defaultStylesOf(from: number, to: number, budget: ScanBudget): Set<string | undefined> {
+    const styles = new Set<string | undefined>();
+    const first = this.#runOf(from);
+    let i = first;
+    for (; i < this.runs.length && (this.runs[i] as Run).from <= to; i++) {
+      const { isHidden, style } = this.runs[i] as Run;
+      if (!isHidden) styles.add(style);
+    }
+    budget.takeSteps(i - first);
+    // Behind the last column that is written.
+    if ((this.runs.at(-1)?.to ?? 0) < to) styles.add(undefined);
+    return styles;
   }
 
-  #runOf(column: number): Run | undefined {
+  /** The place in `runs` of a column, or behind the last one. */
+  #runOf(column: number): number {
     let low = 0;
     for (let high = this.runs.length; low < high; ) {
       const middle = (low + high) >> 1;
       if ((this.runs[middle] as Run).to < column) low = middle + 1;
       else high = middle;
     }
-    return this.runs[low];
+    return low;
   }
 }
 
@@ -185,6 +235,7 @@ interface Found {
 
 /** The events of `content.xml`. */
 class Content implements XmlEvents {
+  readonly namespaces = NAMESPACES;
   readonly scanned: ScannedTable[] = [];
   readonly hidden: Found = { sheets: 0, rows: 0, columns: 0, cells: 0 };
   more = 0;
@@ -203,6 +254,8 @@ class Content implements XmlEvents {
   /** The elements that are open within the body. */
   #depth = 0;
   #sheetDepth = 0;
+  /** The open element of a sheet of which nothing is read. */
+  #skipDepth = 0;
   /** Whether each open group of rows or columns is hidden, and how many of them are. */
   readonly #groups: boolean[] = [];
   #hiddenGroups = 0;
@@ -211,7 +264,10 @@ class Content implements XmlEvents {
   #cellDepth = 0;
   #column = 0;
   /** The look within each open element of the cell, `null` where no text is read. */
-  readonly #frames: (Look | null)[] = [];
+  readonly #frames: (Looks | null)[] = [];
+  /** `shown` before the piece that is read. */
+  #shownBefore = 0;
+  #search: TableSearch | undefined;
 
   constructor(budget: ScanBudget, styles: OdsStyles, keep: Keep) {
     this.#budget = budget;
@@ -220,56 +276,95 @@ class Content implements XmlEvents {
     this.#keep = keep;
   }
 
+  thin(xml: string): string {
+    this.#shownBefore = this.shown;
+    if (!this.sheet?.isPast) return xml;
+    const end = xml.search(TABLE_TAG);
+    const rows = end < 0 ? xml : xml.slice(0, end);
+    let thinned = rows.replace(WITHOUT_VALUE, '').replace(WITH_TEXTS, '$1');
+    // Only then a value without a paragraph is looked for.
+    if (this.sheet.isBare || this.sheet.isLook) thinned = thinned.replace(WITH_NUMBERS, '$1');
+    return end < 0 ? thinned : thinned + xml.slice(end);
+  }
+
+  /** Whether what was read before a limit is given, and the sheets behind it are only counted. */
+  isReadOn(error: unknown): boolean {
+    if (error instanceof CountStop) return this.hasRows || this.isGiven(error);
+    // The budget is used up: the sheets before this one are given, as for a workbook.
+    const isFull = error instanceof ReadStop && error.code === 'too_many_cells';
+    return isFull && this.#keep !== undefined && this.hasRows;
+  }
+
+  /** Whether the open sheet is given with what was counted of it. */
+  isGiven(error: unknown): boolean {
+    return error instanceof CountStop && !!this.sheet?.rows.length && !this.sheet.isLook;
+  }
+
+  behind(text: string): void {
+    this.#search ??= new TableSearch(this.#styles);
+    this.#search.add(text);
+  }
+
+  /** The sheets that are not hidden and stand behind the last one that was opened. */
+  get tablesBehind(): number {
+    return Math.max((this.#search?.count ?? 0) - (this.shown - this.#shownBefore), 0);
+  }
+
   open(name: string, parent: string, attribute: Attribute): void {
     if (!this.#isInBody) {
-      if (name === 'body') this.#isInBody = true;
+      if (name === 'office:body') this.#isInBody = true;
       else this.#before.open?.(name, parent, attribute);
       return;
     }
     this.#depth++;
+    if (this.#skipDepth) return;
     if (this.#cellDepth) this.#openInCell(name, attribute);
     else if (this.#row) {
-      if (parent === 'table-row' && (name === 'table-cell' || name === 'covered-table-cell'))
-        this.#openCell(name === 'covered-table-cell', attribute);
-    } else if (this.sheet) this.#openInSheet(this.sheet, name, parent, attribute);
-    else if (name === 'table' && parent === 'spreadsheet') this.#openSheet(attribute);
+      if (name === 'table:table-cell' || name === 'table:covered-table-cell')
+        this.#openCell(name === 'table:covered-table-cell', attribute);
+      else this.#skipDepth = this.#depth;
+    } else if (this.sheet) this.#openInSheet(this.sheet, name, attribute);
+    else if (name === 'table:table' && parent === 'office:spreadsheet' && this.#depth === 2)
+      this.#openSheet(attribute);
     // Styles behind the body would come too late to hide anything.
-    else if (name === 'automatic-styles' || name === 'styles') throw corrupt();
+    else if (name === 'office:automatic-styles' || name === 'office:styles') throw corrupt();
   }
 
   #openSheet(attribute: Attribute): void {
-    const given = attribute(':name') ?? '';
+    const given = attribute('table:name') ?? '';
     const { maxCellChars } = this.#budget.limits;
     const name = ownText(cutText(given, maxCellChars));
-    const isHidden = this.#styles.isHiddenSheet(attribute(':style-name'));
+    const isHidden = this.#styles.isHiddenSheet(attribute('table:style-name'));
     if (!isHidden) this.shown++;
     const isLook = isHidden || (this.#keep !== undefined && this.#kept >= this.#keep.tables);
-    this.sheet = new Sheet(name, name.length < given.length, isHidden, isLook);
+    const isProtected = attribute('table:protected') === 'true';
+    this.sheet = new Sheet(name, name.length < given.length, isHidden, isProtected, isLook);
     this.#sheetDepth = this.#depth;
     this.#budget.isCounting = isLook;
   }
 
-  #openInSheet(sheet: Sheet, name: string, parent: string, attribute: Attribute): void {
-    if (name === 'table-row-group' || name === 'table-column-group') {
-      const isHidden = attribute(':display') === 'false';
+  #openInSheet(sheet: Sheet, name: string, attribute: Attribute): void {
+    if (GROUPS.has(name)) {
+      const isHidden = attribute('table:display') === 'false';
       this.#groups.push(isHidden);
       if (isHidden) this.#hiddenGroups++;
-    } else if (name === 'table-row' && ROWS.has(parent)) this.#openRow(sheet, attribute);
-    else if (name === 'table-column' && COLUMNS.has(parent) && !sheet.isLook)
-      this.#openColumn(sheet, attribute);
+    } else if (name === 'table:table-row') this.#openRow(sheet, attribute);
+    else if (name === 'table:table-column') {
+      if (!sheet.isLook) this.#openColumn(sheet, attribute);
+    } else if (!PARTS.has(name)) this.#skipDepth = this.#depth;
   }
 
   #openColumn(sheet: Sheet, attribute: Attribute): void {
     if (sheet.hasRows) throw corrupt();
-    const repeat = repeats(attribute(':number-columns-repeated'));
+    const repeat = repeats(attribute('table:number-columns-repeated'));
     const from = (sheet.runs.at(-1)?.to ?? 0) + 1;
     if (from > MOST_COLUMNS) return;
-    const style = attribute(':default-cell-style-name');
+    const style = attribute('table:default-cell-style-name');
     const to = Math.min(from + repeat - 1, MOST_COLUMNS);
     const isHidden =
       this.#hiddenGroups > 0 ||
-      isFolded(attribute(':visibility')) ||
-      this.#styles.isFlat('table-column', attribute(':style-name'));
+      isFolded(attribute('table:visibility')) ||
+      this.#styles.isFlat('table-column', attribute('table:style-name'));
     sheet.runs.push({
       from,
       to,
@@ -282,17 +377,18 @@ class Content implements XmlEvents {
 
   #openRow(sheet: Sheet, attribute: Attribute): void {
     sheet.hasRows = true;
-    const repeat = repeats(attribute(':number-rows-repeated'));
+    if (this.#budget.isCounting) this.#budget.takeSteps(ROW_STEPS);
+    const repeat = repeats(attribute('table:number-rows-repeated'));
     const isHidden =
       this.#hiddenGroups > 0 ||
-      isFolded(attribute(':visibility')) ||
-      this.#styles.isFlat('table-row', attribute(':style-name'));
+      isFolded(attribute('table:visibility')) ||
+      this.#styles.isFlat('table-row', attribute('table:style-name'));
     const isLookedAt = isHidden || sheet.isPast;
     this.#row = {
       repeat,
       isHidden,
       at: sheet.rowNumber + 1,
-      defaultStyle: isLookedAt ? undefined : attribute(':default-cell-style-name'),
+      defaultStyle: isLookedAt ? undefined : attribute('table:default-cell-style-name'),
       isLookedAt,
       // Nothing behind the first value of a sheet that is only looked at matters.
       hasValue: sheet.isFound,
@@ -311,42 +407,45 @@ class Content implements XmlEvents {
 
   #openCell(isCovered: boolean, attribute: Attribute): void {
     const row = this.#row as Row;
-    const sheet = this.sheet as Sheet;
     if (row.isLookedAt) {
+      const sheet = this.sheet as Sheet;
       // What a covered cell holds is no value, and after the first value no other is looked at.
       this.#cellDepth = this.#depth;
       const isDone = isCovered || row.hasValue;
       // A counted row is asked only where a kept one showed that values come without paragraphs.
       const isAsked = !isDone && (sheet.isLook || sheet.isBare);
-      if (isAsked && TYPED.has(attribute(':value-type') ?? '')) row.hasValue = true;
+      if (
+        isAsked &&
+        (TYPED.has(attribute('office:value-type') ?? '') || attribute('office:string-value'))
+      )
+        row.hasValue = true;
       // Nothing within it is read, also not a table in a drawing.
       if (isDone || row.hasValue) this.#frames.push(null);
       return;
     }
-    const repeat = repeats(attribute(':number-columns-repeated'));
+    const repeat = repeats(attribute('table:number-columns-repeated'));
     const column = this.#column + 1;
     this.#column += repeat;
-    const style =
-      attribute(':style-name') ?? row.defaultStyle ?? sheet.defaultStyleOf(column) ?? undefined;
-    const type = attribute(':value-type');
+    const type = attribute('office:value-type');
     this.#cell = {
       isCovered,
       column,
       repeat,
-      look: this.#styles.cell(style),
+      style: attribute('table:style-name'),
+      looks: undefined,
       type,
       value:
         type === 'date'
-          ? attribute(':date-value')
+          ? attribute('office:date-value')
           : type === 'time'
-            ? attribute(':time-value')
+            ? attribute('office:time-value')
             : type === 'boolean'
-              ? attribute(':boolean-value')
-              : attribute(':value'),
-      stringValue: attribute(':string-value'),
-      hasFormula: attribute(':formula') !== undefined,
-      columnsSpanned: repeats(attribute(':number-columns-spanned')),
-      rowsSpanned: repeats(attribute(':number-rows-spanned')),
+              ? attribute('office:boolean-value')
+              : attribute('office:value'),
+      stringValue: attribute('office:string-value'),
+      hasFormula: attribute('table:formula') !== undefined,
+      columnsSpanned: repeats(attribute('table:number-columns-spanned')),
+      rowsSpanned: repeats(attribute('table:number-rows-spanned')),
       text: '',
       paragraphs: 0,
       written: 0,
@@ -356,27 +455,56 @@ class Content implements XmlEvents {
     this.#cellDepth = this.#depth;
   }
 
+  /**
+   * The looks of a cell. One without a style has that of its row, which LibreOffice does not apply,
+   * and those of the columns it stands in: a text one of them hides is left out of all.
+   */
+  #looksOf(cell: Cell): Looks {
+    if (!cell.looks) {
+      const styles = this.#styles;
+      if (cell.style !== undefined) cell.looks = styles.cell(cell.style);
+      else {
+        const { defaultStyle } = this.#row as Row;
+        const last = cell.column + cell.repeat - 1;
+        const names = (this.sheet as Sheet).defaultStylesOf(cell.column, last, this.#budget);
+        if (defaultStyle !== undefined) names.add(defaultStyle);
+        cell.looks =
+          names.size > 1
+            ? [...names].flatMap((name) => styles.cell(name))
+            : styles.cell([...names][0]);
+      }
+    }
+    return cell.looks;
+  }
+
   #openInCell(name: string, attribute: Attribute): void {
     const cell = this.#cell;
     const around = this.#frames.at(-1);
-    let look: Look | null = null;
+    let look: Looks | null = null;
     if (this.#frames.length === 0) {
-      if (name === 'p') {
+      if (name === 'text:p') {
         if (cell) {
           cell.paragraphs++;
-          look = this.#styles.within(cell.look, 'paragraph', attribute(':style-name'));
+          look = this.#styles.within(
+            this.#looksOf(cell),
+            'paragraph',
+            attribute('text:style-name'),
+          );
         } else look = UNJUDGED;
       }
     } else if (around) {
       if (INLINE.has(name))
-        look = cell ? this.#styles.within(around, 'text', attribute(':style-name')) : around;
+        look = cell ? this.#styles.within(around, 'text', attribute('text:style-name')) : around;
       else if (cell) {
-        if (name === 's') {
-          const count = Math.min(repeats(attribute(':c')), this.#budget.limits.maxCellChars + 1);
+        if (name === 'text:s') {
+          const count = Math.min(
+            repeats(attribute('text:c')),
+            this.#budget.limits.maxCellChars + 1,
+          );
           this.#budget.takeSteps(1 + Math.ceil(count / CHARACTERS_A_STEP));
           this.#add(cell, around, ' '.repeat(count));
-        } else if (name === 'tab') this.#add(cell, around, '\t');
-        else if (name === 'line-break') this.#add(cell, around, '\n');
+        } else if (name === 'text:tab') this.#add(cell, around, '\t');
+        else if (name === 'text:line-break') this.#add(cell, around, '\n');
       }
     }
     this.#frames.push(look);
@@ -393,7 +521,7 @@ class Content implements XmlEvents {
     else (this.#row as Row).hasValue = true;
   }
 
-  #add(cell: Cell, look: Look, text: string): void {
+  #add(cell: Cell, look: Looks, text: string): void {
     cell.hasText = true;
     if (!this.#styles.isSeen(look)) {
       cell.isPartHidden = true;
@@ -413,7 +541,9 @@ class Content implements XmlEvents {
       return;
     }
     const depth = this.#depth--;
-    if (this.#cellDepth) {
+    if (this.#skipDepth) {
+      if (depth === this.#skipDepth) this.#skipDepth = 0;
+    } else if (this.#cellDepth) {
       if (depth > this.#cellDepth) this.#frames.pop();
       else {
         if (this.#cell) this.#closeCell(this.#cell);
@@ -421,19 +551,16 @@ class Content implements XmlEvents {
         this.#cell = undefined;
         this.#cellDepth = 0;
       }
-    } else if (this.#row) {
-      if (name === 'table-row' && ROWS.has(parent)) this.#closeRow(this.sheet as Sheet, this.#row);
-    } else if (this.sheet) {
+    } else if (this.#row) this.#closeRow(this.sheet as Sheet, this.#row);
+    else if (this.sheet) {
       if (depth === this.#sheetDepth) this.#closeSheet(this.sheet);
-      else if (name === 'table-row-group' || name === 'table-column-group') {
-        if (this.#groups.pop()) this.#hiddenGroups--;
-      }
+      else if (GROUPS.has(name) && this.#groups.pop()) this.#hiddenGroups--;
     }
   }
 
   /** What a cell gives: nothing, hidden content or its text. */
   #shown(cell: Cell): { text: string; isCut: boolean } | 'hidden' | null {
-    const { type, value, look } = cell;
+    const { type, value } = cell;
     const styles = this.#styles;
     let text: string | null = null;
     let number: number | null = null;
@@ -451,16 +578,38 @@ class Content implements XmlEvents {
       if (text === null) return null;
       // A span that hides all of what is written hides the value too.
       if (cell.isPartHidden && !cell.text) return 'hidden';
-      if (!styles.isSeen(look) || styles.formatHides(look, number)) return 'hidden';
+      if (!styles.isSeen(this.#looksOf(cell))) return 'hidden';
     } else {
-      // Each run was judged by itself. Without a paragraph the value of a text is what is shown.
-      text = cell.paragraphs ? cell.text : (cell.stringValue ?? '');
+      // Of a type that does not exist nothing is shown.
+      if (type !== undefined && type !== 'string') return null;
+      // Each run was judged by itself.
+      text = cell.text;
+      const { stringValue } = cell;
+      if (stringValue !== undefined && !this.#isWritten(cell, stringValue)) {
+        // The value is what is shown, and not paragraphs that say something else.
+        if (cell.isPartHidden) return 'hidden';
+        text = stringValue;
+        if (text && !styles.isSeen(this.#looksOf(cell))) return 'hidden';
+      }
       if (!text) return cell.isPartHidden ? 'hidden' : null;
-      if (!cell.paragraphs && !styles.isSeen(look)) return 'hidden';
-      if (styles.formatHides(look, null)) return 'hidden';
     }
+    const looks = this.#looksOf(cell);
+    if ((this.sheet as Sheet).isProtected && looks.some(({ isSecret }) => isSecret))
+      return 'hidden';
+    if (styles.formatHides(looks, number)) return 'hidden';
     const short = cutText(text, this.#budget.limits.maxCellChars);
     return short ? { text: ownText(short), isCut: short.length < text.length } : null;
+  }
+
+  /** Whether the paragraphs of a cell say what its `string-value` does, as far as they are kept. */
+  #isWritten(cell: Cell, value: string): boolean {
+    // An empty one stands for a formula without a result, such as one with an error, only.
+    if (!value) return !cell.hasFormula;
+    if (!cell.paragraphs) return false;
+    // A line end of an attribute is read as a space.
+    const start = (text: string) =>
+      text.slice(0, this.#budget.limits.maxCellChars).replace(/\s/g, ' ');
+    return start(cell.text) === start(value);
   }
 
   #closeCell(cell: Cell): void {
@@ -469,14 +618,17 @@ class Content implements XmlEvents {
     const shown = this.#shown(cell);
     if (shown !== null && !cell.paragraphs && TYPED.has(cell.type ?? '')) sheet.isBare = true;
     const { column, repeat } = cell;
-    if (cell.columnsSpanned > 1 || cell.rowsSpanned > 1)
+    if (cell.columnsSpanned > 1 || cell.rowsSpanned > 1) {
+      this.#budget.takeSteps(SPAN_STEPS);
       sheet.merges.push({
         top: row.at,
         left: column,
         bottom: row.at + cell.rowsSpanned - 1,
         right: column + cell.columnsSpanned - 1,
       });
-    const isFormulaAlone = cell.hasFormula && cell.type === undefined && !cell.text;
+    }
+    const isFormulaAlone =
+      cell.hasFormula && cell.type === undefined && !cell.paragraphs && !cell.stringValue;
     if (shown === null && !isFormulaAlone) return;
     const { maxColumns } = this.#budget.limits;
     // Past the last column of a sheet each place has its own number, which is over `maxColumns`.
@@ -583,33 +735,40 @@ class Content implements XmlEvents {
 }
 
 /**
- * The sheets of the part that are not hidden, found as text: for those behind a limit, which no one
- * parses. One named in a comment counts too.
+ * The sheets of a text that are not hidden: for those behind a limit, which no one parses. One named
+ * in a comment counts too.
  */
-async function tablesOf(pieces: AsyncIterable<Uint8Array>, styles: OdsStyles): Promise<number> {
-  // The name is looked for first and what stands before it after: a search for `<` with any prefix
-  // took three times as long over the tags of a large sheet.
-  const name = /table(?=[\s/>])/g;
-  const before = /<(?:[\w.-]+:)?$/;
-  const styleName = /:style-name\s*=\s*["']([^"']*)["']/;
-  let count = 0;
-  let held = '';
-  for await (const text of textOf(pieces)) {
-    held += text;
+class TableSearch {
+  count = 0;
+  #found = 0;
+  readonly #styles: OdsStyles;
+  #held = '';
+
+  constructor(styles: OdsStyles) {
+    this.#styles = styles;
+  }
+
+  add(text: string): void {
+    if (this.#found >= MOST_FOUND) return;
+    // The name is looked for first and what stands before it after: a search for `<` with any prefix
+    // took three times as long over the tags of a large sheet.
+    const name = /table(?<=[<:]table)(?=[\s/>])/g;
+    const before = /<(?:[\w.-]+:)?$/;
+    const styleName = /:style-name\s*=\s*["']([^"']*)["']/;
+    const held = this.#held + text;
     // A tag may be cut in two by the pieces: it is looked at with the next one.
     const open = held.lastIndexOf('<');
     const isOpen = open >= 0 && held.indexOf('>', open) < 0 && held.length - open <= LONGEST_TAG;
     const whole = isOpen ? open : held.length;
-    name.lastIndex = 0;
     for (let found = name.exec(held); found && found.index < whole; found = name.exec(held)) {
-      const at = held.lastIndexOf('<', found.index);
-      if (at < 0 || !before.test(held.slice(at, found.index))) continue;
-      const tag = held.slice(at, held.indexOf('>', found.index) + 1);
-      if (!styles.isHiddenSheet(styleName.exec(tag)?.[1])) count++;
+      if (++this.#found > MOST_FOUND) return;
+      if (!before.test(held.slice(Math.max(found.index - LONGEST_PREFIX, 0), found.index)))
+        continue;
+      const [tag = ''] = held.slice(found.index, found.index + LONGEST_HEAD).split('>', 1);
+      if (!this.#styles.isHiddenSheet(styleName.exec(tag)?.[1])) this.count++;
     }
-    held = held.slice(whole);
+    this.#held = held.slice(whole);
   }
-  return count;
 }
 
 /** The manifest of a file with a password says how its parts were encrypted. */
@@ -634,19 +793,14 @@ export async function readSpreadsheet(
   try {
     await parts.read(CONTENT, content);
   } catch (error) {
-    const isStop = error instanceof CountStop;
-    // The cells are used up: the sheets before this one are given, as for a workbook.
-    const isFull = error instanceof ReadStop && error.detail === 'maxCells';
-    if (!isStop && !(keep && isFull && content.hasRows)) throw error;
-    budget.isCounting = false;
+    if (!content.isReadOn(error)) throw error;
+    budget.startLast();
     const { sheet } = content;
-    const isGiven = isStop && !!sheet?.rows.length && !sheet.isLook;
-    if (isStop && !isGiven && !content.hasRows) throw error;
-    if (isGiven) content.end(sheet, false);
-    const behind = (await tablesOf(parts.pieces(CONTENT), styles)) - content.shown;
+    const isGiven = content.isGiven(error);
+    if (sheet && isGiven) content.end(sheet, false);
     // The open sheet is none of those given, unless it was kept or has shown a value already.
     const isOpen = !!sheet && !isGiven && !sheet.isHidden && !sheet.isFound;
-    unread = Math.max(behind, 0) + (isOpen ? 1 : 0);
+    unread = content.tablesBehind + (isOpen ? 1 : 0);
   }
   const none = () => null;
   const { scanned, hidden, more } = content;

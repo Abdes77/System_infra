@@ -66,6 +66,36 @@ describe('rows kept and all rows counted', () => {
   );
 
   it(
+    'a sorted sheet whose first rows name the last of 600,000 shared texts',
+    async () => {
+      const rows = grid(59_999, (ref, i) => `<c r="${ref}" t="s"><v>${599_999 - i}</v></c>`);
+      const si = Array.from({ length: 600_000 }, (_, i) => t(`text ${i}`));
+      const read = await shown({ ...book(rows), shared: si });
+      const [table] = read.tables;
+      expect(table?.rows).toHaveLength(500);
+      expect([table?.rows[0]?.[0], table?.rows[499]?.[9]]).toEqual(['text 599999', 'text 595000']);
+      expect(table).toMatchObject({ count: 59_999, isCounted: true });
+    },
+    SLOW,
+  );
+
+  it('shared texts nobody wants do not change the numbers of the others', async () => {
+    const rows = `${line(1, 'h')}<row><c t="s"><v>5</v></c><c t="s"><v>9</v></c></row>`;
+    const texts = Array.from({ length: 10 }, (_, i) => t(`${i}`));
+    const read = async (shared: string[]) =>
+      (await shown({ ...book(rows), shared })).tables[0]?.rows;
+    expect(await read(texts)).toEqual([['5', '9']]);
+    // One with runs, an empty one, one in a comment, which is none, and the name used for the others.
+    expect(await read(texts.with(1, '<r><t>x</t></r>').with(2, ''))).toEqual([['5', '9']]);
+    expect(await read(texts.with(1, `${t('1')}<!--</si><si>${t('x')}</si><si>-->`))).toEqual([
+      ['5', '9'],
+    ]);
+    expect(await read(texts.with(3, `${t('3')}</si><erp-skipped/><si>${t('4')}`))).toEqual([
+      ['4', '8'],
+    ]);
+  });
+
+  it(
     'a limit that ends the count says at least',
     async () => {
       const read = await shown({
