@@ -393,7 +393,11 @@ describe('a poisoned storage', () => {
     p.wire.via = lost;
     await rejection(p.client.send('failed words'));
     p.wire.via = passOn;
-    await w.advance(25 * HOUR);
+    // A day passes: an hour with the page awake, and a night with the lid shut. A whole day awake is
+    // thousands of polls, which store nothing else and took two seconds.
+    await w.advance(HOUR);
+    w.sleep(23 * HOUR);
+    await w.advance(HOUR);
     w.server.revoke(p.token());
     await w.advance(MINUTE);
     p.client.stop();
