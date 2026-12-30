@@ -43,6 +43,7 @@ import {
   storedOrder,
   templateRole,
   traces,
+  unitIn,
   valuesOf,
 } from './support.ts';
 
@@ -92,22 +93,6 @@ const plant = (table: 'order' | 'order_line', id: string, set: string, params: u
       c.query(`update tenant.rt_purchase_${table} set ${set} where id = $1::uuid`, [id, ...params]),
     true,
   );
-/** A unit of a workspace; archived on demand. */
-async function unitIn(tenant: string, archived = false): Promise<string> {
-  const id = newId();
-  await asOwner(
-    tenant,
-    (c) =>
-      c.query(
-        `insert into tenant.org_units (tenant_id, id, kind, name, archived_at)
-         values ($1::uuid, $2::uuid, 'warehouse', '{"en":"Store"}',
-                 case when $3::boolean then now() end)`,
-        [tenant, id, archived],
-      ),
-    true,
-  );
-  return id;
-}
 const archive = (id: string) => setEntityArchived(w.admin, { id, archived: true });
 const lock = (legalEntityId: string, area: string) =>
   lockPeriod(w.admin, { legalEntityId, area, through: '2026-06-30' });

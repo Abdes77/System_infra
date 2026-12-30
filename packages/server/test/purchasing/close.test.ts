@@ -7,15 +7,9 @@ import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import type { RoleDef } from '@erp/permissions';
 import type { RecordRow } from '@erp/records';
-import {
-  lockDocument,
-  type SystemCtx,
-  writeSystemColumns,
-  writeSystemRows,
-} from '@erp/records/system';
+import type { SystemCtx } from '@erp/records/system';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { lockPeriod } from '../../src/finance/periods.ts';
-import { valuesByField } from '../../src/invoicing/rows.ts';
 import type { PurchasingContext } from '../../src/purchasing/context.ts';
 import {
   CANCEL_ACTION,
@@ -36,6 +30,7 @@ import {
   expectEventPerVersion,
   fieldId,
   insertPostedReceipt,
+  invoiceBySystem,
   memberOf,
   orderEvents,
   type PurchasingWorkspace,
@@ -110,27 +105,8 @@ async function refused(
 
 const received = (id: string, line: string, quantity: number) =>
   insertPostedReceipt(tenantId, id, [{ orderLineId: line, quantity }], { workspace: w });
-/** What an invoice will write (track T17I): the quantity of the line and the state of the order. */
-async function invoiced(id: string, line: string, quantity: number, state: 'partial' | 'full') {
-  const { order, orderLine } = w.types;
-  const { actor, schema } = w.admin;
-  await commitChange(w.ws.db, {
-    actor,
-    action: 'test.invoice',
-    object: { kind: 'record', id },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const c: SystemCtx = { tx, schema, actor };
-      await lockDocument(c, order.id, id);
-      const values = valuesByField(orderLine, { invoiced_quantity: quantity });
-      await writeSystemRows(c, orderLine.id, [{ id: line, values }]);
-      await writeSystemColumns(c, order.id, id, valuesByField(order, { invoice_state: state }));
-    },
-    audit: () => ({}),
-    events: () => [{ topic: 'test.invoice', payload: {} }],
-  });
-}
+const invoiced = (id: string, line: string, quantity: number, state: 'partial' | 'full') =>
+  invoiceBySystem(w, id, line, quantity, state);
 
 // ---------- closing ----------
 

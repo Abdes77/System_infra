@@ -8,6 +8,7 @@ import {
   type Counters,
   lineQty,
   type OrderLine,
+  openLines,
   orderLineNet,
   orderStates,
   orderTotals,
@@ -152,6 +153,22 @@ describe('lineQty', () => {
   });
 });
 
+describe('openLines', () => {
+  it('names the lines with something open, and how much, from their counters', () => {
+    expect(
+      openLines([
+        line('a', { quantity: 10, received: 2.5, cancelled: 1 }),
+        line('b', { quantity: 4, received: 4 }),
+        line('c', { quantity: 4, cancelled: 4 }),
+        line('d', { quantity: 0.3, received: 0.1 }),
+      ]),
+    ).toEqual([
+      { id: 'a', quantity: 6.5 },
+      { id: 'd', quantity: 0.2 },
+    ]);
+  });
+});
+
 describe('receipts', () => {
   const lines = [line('a'), line('b', { quantity: 5, received: 2 })];
 
@@ -216,6 +233,13 @@ describe('reversals', () => {
       { path: 'lines.r2.order_line', code: 'order_line_mismatch' },
     ]);
     expect(reversalIssues(lines, [receipt('r1', 'a', 4)])).toEqual([]);
+  });
+
+  it('says 0, not less, of a line that was invoiced beyond what was received', () => {
+    const ahead = line('a', { received: 2, invoiced: 5 });
+    expect(reversalIssues([ahead], [receipt('r', 'a', 1)])).toEqual([
+      { path: 'lines.r.quantity', code: 'already_invoiced', available: '0' },
+    ]);
   });
 
   it('opens the quantity again on an open order', () => {

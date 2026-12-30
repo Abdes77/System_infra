@@ -468,6 +468,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             },
             ...Object.fromEntries(Object.values(PURCHASE_TYPE_IDS).map((id) => [id, rule])),
             [PURCHASE_TYPE_IDS.order]: { ...rule, actions: { post: { allow: true } } },
+            [PURCHASE_TYPE_IDS.receipt]: { ...rule, actions: { post: { allow: true } } },
           },
         },
       },
@@ -1529,6 +1530,26 @@ async function buildTenant(
     quantity: 3,
     unit_price: { amount: 4711, currency: entity.baseCurrency },
   });
+  // A draft receipt of that order (T17OS10). With SQL, as the posted invoice: no record event starts
+  // jobs in every test that runs the tenant's jobs to their end.
+  const purchaseReceiptId = newId();
+  await inTenant(
+    'admin',
+    'tenant',
+    seeded.tenantId,
+    (c) =>
+      put(c, 'rt_purchase_receipt', {
+        tenant_id: seeded.tenantId,
+        id: purchaseReceiptId,
+        type_id: PURCHASE_TYPE_IDS.receipt,
+        owner_id: user(ownerEmail),
+        created_by: user(ownerEmail),
+        order_id: purchaseOrderId,
+        receipt_date: '2026-01-15',
+        delivery_note: `${sentinel} delivery`,
+      }),
+    true,
+  );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
@@ -2025,6 +2046,7 @@ async function buildTenant(
     purchaseProductId,
     purchaseOrderId,
     purchaseOrderLineId,
+    purchaseReceiptId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -2139,6 +2161,7 @@ async function buildTenant(
       ids.purchaseProductId,
       ids.purchaseOrderId,
       ids.purchaseOrderLineId,
+      ids.purchaseReceiptId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

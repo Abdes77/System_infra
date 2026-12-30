@@ -172,6 +172,17 @@ export function lineQty(line: OrderLine): LineQty {
   };
 }
 
+/**
+ * The lines on which something may still be received, with that quantity: worked out from the
+ * counters, never read from the stored one. Reads locked rows: `StockMathError` goes through.
+ */
+export function openLines(orderLines: readonly OrderLine[]): { id: string; quantity: number }[] {
+  return orderLines.flatMap((line) => {
+    const open = openQuantity(lineQty(line));
+    return open > 0n ? [{ id: line.id, quantity: qtyToNumber(open) }] : [];
+  });
+}
+
 function byId(orderLines: readonly OrderLine[]): Map<string, OrderLine> {
   return new Map(orderLines.map((line) => [line.id, line]));
 }
@@ -254,7 +265,11 @@ export function afterReceipt(
   return changed;
 }
 
-/** Every refusal of reversing a receipt that needs no database. Never throws. */
+/**
+ * Every refusal of reversing a receipt that needs no database. Never throws. A line invoiced beyond
+ * what was received (one that is no stock line may be) has nothing that may be reversed: `available`
+ * is then 0, never less.
+ */
 export function reversalIssues(
   orderLines: readonly OrderLine[],
   receiptLines: readonly ReceiptLine[],
@@ -277,7 +292,8 @@ export function reversalIssues(
     try {
       const check = checkReceiptReversal(lineQty(orderLine), parseQty(line.quantity as number));
       if (!check.ok) {
-        issues.push({ path, code: check.code, available: formatQty(check.available) });
+        const available = check.available < 0n ? 0n : check.available;
+        issues.push({ path, code: check.code, available: formatQty(available) });
       }
     } catch (error) {
       issues.push({ path, code: quantityCode(error) });

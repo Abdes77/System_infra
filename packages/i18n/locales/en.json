@@ -6470,6 +6470,11 @@
           "place": "Place a purchase order",
           "close": "Close a purchase order",
           "cancel": "Cancel a purchase order"
+        },
+        "receipts": {
+          "fromOrder": "Make a goods receipt from a purchase order",
+          "post": "Post a goods receipt",
+          "reverse": "Reverse a goods receipt"
         }
       },
       "notifications": {
@@ -6867,6 +6872,7 @@
       "payment": "Payment",
       "purchaseOrder": "Purchase order",
       "purchaseOrderLine": "Order lines",
+      "purchaseReceipt": "Goods receipt",
       "paysBack": "This is money paid back to the buyer",
       "paidOn": "Day of the payment",
       "method": "Method",
