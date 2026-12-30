@@ -31,7 +31,8 @@ The person who made an import can take its last load back for 30 days, and sees 
 `COUNTS_OF_ALL` in `procedures/audit.ts`, `assistant/rules/intake.ts`, `notifications/{kinds.ts,locales/en.json}`, `.env.example`, section 10 of docs/ARCHITECTURE.md. **Small and in one place**, because TIMPS works there too:
 `jobs/intake-run.ts` (an option and one call), `isolation/intake.test.ts` (this track's imports, mounts and names in `WAITING`), `audit.test.ts` (added cases).
 
-**`intake.undo.start`** (`member`, `effect: 'change'`) `{ projectId, runId }` → `{ runId }`. One `commitChange` as `startCollect`: `ownProjectForUpdate`, the checks **under that lock** and in this order, `startIntakeRun({ kind: 'undo', undoesRunId, setsOff: the load's })`, `runChanged` and `jobEvent(UNDO_JOB, { runId })`.
+**`intake.undo.start`** (`member`, `effect: 'change'`) `{ projectId, runId }` → `{ runId }`. One `commitChange` as `startCollect`: `ownProjectForUpdate`, the checks **under that lock** and in this order, `startIntakeRun({ kind: 'undo', undoesRunId, setsOff: the load's })`, `preview_run_id = null` on the project, `runChanged` and `jobEvent(UNDO_JOB, { runId })`.
+The preview goes **at the start**, in the commit that makes the run: an undo that stops half-way has already removed records, and an old preview must not start a load on them. S03's clearing at the end stays. (`run_active` holds a load back while the undo runs; `preview_outdated` after it stopped, until a new preview.)
 
 | Condition | Answer |
 | --- | --- |
@@ -60,7 +61,7 @@ and must be able to run twice; `every-procedure.ts` then makes cases 1 and 16.
 **New test files.** One that mocks a module, stubs or writes the environment, resets jobs, registers something or sets the database role starts and ends with fresh modules: the block "This file shares its worker" of
 `packages/server/test/intake/collect-job.test.ts:51` (with `envBefore` for `process.env`, as `packages/server-admin/test/restore/auth.test.ts:40`); `fences` asks vitest.config.ts. A test that builds an index concurrently calls `ownDatabase()` (`packages/db/test/migrate/support.ts`).
 
-**`undo-start.test.ts`**: every row of the table above, and two starts at once: one wins; a sweep between start and job; the start after a failed and a cancelled undo; a project closed; `kept` over several pages with hidden ones, a type gone, two rows of one record; `runs.cancel` of an undo queues `intake.undo`.
+**`undo-start.test.ts`**: every row of the table above, each leaving a set `preview_run_id` as it was; a start clears it, and it is still null after the undo stopped after its first commit (failed, and cancelled); when `intake.load.start` is in the tree, that old preview is refused there as `run_active` while the undo runs and as `preview_outdated` after it stopped, else the report names this case as owed to the merge with TIMPS; two starts at once: one wins; a sweep between start and job; the start after a failed and a cancelled undo; a project closed; `kept` over several pages with hidden ones, a type gone, two rows of one record; `runs.cancel` of an undo queues `intake.undo`.
 
 ## Done when
 

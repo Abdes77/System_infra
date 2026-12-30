@@ -769,7 +769,9 @@ preview or the sweep it is `CONFLICT` `rows_gone`.
 `cancelled`) with a ledger row in state `written`, `open` or `handed` (else `nothing_to_undo`; the
 job settles the last two first); one already undone (`already_undone`); one
 with a newer load of the project that is not undone (`newer_run`); one whose ledger is gone
-(`too_old`). It runs as the project's owner with their rights at that moment.
+(`too_old`). It runs as the project's owner with their rights at that moment. The commit that makes
+the run also clears the project's `preview_run_id`: an undo that stops half-way has already removed
+records, so a load needs a new preview from then on. A refused start leaves it as it was.
 
 `intake.undo` goes through the ledger rows in state `written` by `seq` downwards, 200 at a time.
 An undo run starts with the phase `ids`: of the rows that already have an `undo_command_id` (an
@@ -794,7 +796,7 @@ cancelled can be started again and takes the rows still in state `written`.
 whether a live record other than itself points at it, for any delete rule. It is `blockedBy`
 without its test for `onDelete: 'block'`; it answers yes or no and names nothing.
 
-At the end: the undone run gets `undone_by_run_id`, the project's `preview_run_id` is cleared, the
+At the end: the undone run gets `undone_by_run_id`, the project's `preview_run_id` stays cleared, the
 notice goes out. Undo removes what one run created and restores what it updated; numbers drawn from
 a numbered field are not given back. Its writes are marked, so they are as quiet as the import.
 
