@@ -3,7 +3,11 @@
 import { TenantMovedError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { AdminContext } from '../../src/procedures/base.ts';
 import { registerStaffTaskKind } from '../../src/staff-tasks/kinds.ts';
+import { runStaffTask } from '../../src/staff-tasks/request.ts';
+import { passesEnded } from '../../src/staff-tasks/start.ts';
+import { queueTask } from '../../src/staff-tasks/store.ts';
 import {
   type StaffTenantAccessEntry,
   setStaffTenantAccessForTests,
@@ -303,6 +307,52 @@ describe('the reach', () => {
       staff: null,
       detail: { state: 'expired' },
     });
+  });
+
+  it('a kind that names its databases itself is taken only by a host that reaches them all', async () => {
+    registerStaffTaskKind<{ databases: string[] }, unknown>({
+      name: 'test.named',
+      permission: 'tenants.read',
+      access: null,
+      mode: 'read',
+      tenantOf: () => null,
+      databasesOf: (input) => input.databases,
+      run: async (input) => ({ output: { named: input.databases.length } }),
+    });
+    const context = {
+      requestId: `req-${newId()}`,
+      staff: { staffId: owner },
+      audit: { record: async () => {} },
+    } as unknown as AdminContext;
+    const before = await actions();
+    t.be(false);
+    // No host reaches `b`: the request makes no task for it.
+    await expect(
+      runStaffTask(context, 'test.named', null, { databases: ['main', 'B'] }),
+    ).rejects.toMatchObject({ code: 'CONFLICT', data: { reason: 'background_off' } });
+    expect(await t.taskIds()).toEqual([]);
+    // One that is there all the same waits for a host that reaches both, with the time it had.
+    const id = await queueTask(
+      {
+        kind: 'test.named',
+        tenantId: null,
+        staffId: owner,
+        input: JSON.stringify({ databases: ['main', 'B'] }),
+      },
+      context.requestId,
+    );
+    expect(await t.pass()).toMatchObject({ tasks: {}, unreached: ['b'] });
+    expect(await t.row(id)).toMatchObject({ state: 'queued', started_at: null });
+    t.be(true);
+    expect(await runStaffTask(context, 'test.named', null, { databases: ['main', 'B'] })).toEqual({
+      named: 2,
+    });
+    await passesEnded();
+    expect(await t.taskIds()).toEqual([id]);
+    expect(await t.row(id)).toMatchObject({ state: 'done', input: null });
+    // A kind without a log row of a tenant leaves none.
+    expect(opened).toEqual([]);
+    expect(await since(before)).toEqual([]);
   });
 
   it('a database that stops being reached after the claim: the task waits for another host', async () => {

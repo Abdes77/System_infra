@@ -160,6 +160,31 @@ describe('the hosted function', () => {
     await answered(READ, { host: 'evil.test', 'x-forwarded-host': 'evil.test' });
     expect(calls.map((c) => c.url)).toEqual([CRON]);
   });
+
+  it('in test hosting the call goes to ADMIN_HOST, the configured address there, and nowhere else', async () => {
+    const env = {
+      DEPLOY_MODE: 'test',
+      APP_ENV: 'staging',
+      TENANT_DOMAIN: 'vercel.app',
+      APP_DOMAIN: 'erp-test-app.vercel.app',
+      ADMIN_HOST: 'erp-test-admin.vercel.app',
+    };
+    const was = Object.keys(env).map((name) => [name, process.env[name]] as const);
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    try {
+      answers = async () => new Response(null, { status: 200 });
+      passByCall();
+      await passesEnded();
+    } finally {
+      for (const [name, value] of was) vi.stubEnv(name, value);
+    }
+    expect(calls).toMatchObject([
+      {
+        url: 'https://erp-test-admin.vercel.app/api/internal/cron?only=staff-tasks',
+        init: { method: 'POST', redirect: 'manual', headers: { 'x-cron-secret': SECRET } },
+      },
+    ]);
+  });
 });
 
 describe('the cron route', () => {
