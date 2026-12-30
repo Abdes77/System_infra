@@ -129,6 +129,7 @@
     "regions:set": "tsx tools/regions/set.mjs",
     "test:live": "node tools/test/live.mjs",
     "seed": "tsx tools/seed/index.mjs",
+    "seed:portal": "tsx tools/seed/portal.mjs",
     "billing:revenue": "tsx tools/billing/revenue.mjs",
     "credits:run": "tsx tools/credits/run.mjs",
     "dev:stack": "node tools/dev/stack.mjs",

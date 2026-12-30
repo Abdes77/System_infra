@@ -1,8 +1,32 @@
 // Helpers of the portal's browser tests (`pnpm test:portal`); the rules are in e2e/README.md.
-import { readFileSync } from 'node:fs';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
-import { call } from '../helpers';
+import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
+import { literal, psql } from '../../tools/db/lib.mjs';
+import { PORTAL_FIRST_CUSTOMER, PORTAL_PEOPLE, portalSeed } from '../../tools/seed/portal.mjs';
+import { browserFetch, call, unique } from '../helpers';
+import { messagesTo } from '../ui';
+
+export { PORTAL_PEOPLE, portalSeed };
+export type Company = keyof typeof portalSeed;
+export type Person = keyof typeof PORTAL_PEOPLE;
+
+const root = join(import.meta.dirname, '../..');
+/** What one run of the suite keeps: the codes asked for and the signed-in sessions. */
+export const RUN_FOLDER = join(root, '.tmp/portal-run');
+const db = { db: 'erp_e2e' };
+
+/** The most codes of one run: under the server's limits per network and hour, which stay as they are. */
+const PERSON_CODES = 2;
+const COMPANY_CODES = 25;
 
 /** The host of a company's portal: `<company>.portal.localhost:3002`. */
 export function portalHost(company: string): string {
@@ -17,6 +41,169 @@ export function portalCall(
   input: unknown = {},
 ): ReturnType<typeof call> {
   return call(page, portalHost(company), procedure, input);
+}
+
+// ---------- signing in ----------
+
+/** The codes this run asked for, of one company or of one of its people. */
+export function codesAsked(company: Company, email?: string): number {
+  const folder = join(RUN_FOLDER, 'codes', company, email ? join('people', email) : 'all');
+  return existsSync(folder) ? readdirSync(folder).length : 0;
+}
+
+/** Takes one of the `most` places of `folder`; a file each, so two workers never take the same. */
+function takePlace(folder: string, most: number, sentence: string): void {
+  mkdirSync(folder, { recursive: true });
+  for (let n = 1; n <= most; n++) {
+    try {
+      writeFileSync(join(folder, String(n)), '', { flag: 'wx' });
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error(sentence);
+}
+
+/** The newest code of a portal's email among the messages to `email` after the first `before`. */
+async function portalCode(email: string, before: number): Promise<string> {
+  let code: string | undefined;
+  await expect
+    .poll(
+      () => {
+        code = messagesTo(email)
+          .slice(before)
+          .map((m) => /^(\d{6}) is your sign-in code for /.exec(m.subject)?.[1])
+          .findLast((found) => found);
+        return code;
+      },
+      { message: `no portal sign-in code arrived for ${email}` },
+    )
+    .toBeTruthy();
+  return code as string;
+}
+
+/**
+ * Signs `email` in on the portal the page is on, through its own origin, with the code from the
+ * fake inbox; the session cookie stays in the page's context. Counts the codes of the run and
+ * stops before one too many, so a test that asks too often says so instead of timing out.
+ */
+export async function portalSignIn(page: Page, email: string): Promise<void> {
+  const { host } = new URL(page.url());
+  const company = host.split('.')[0] as Company;
+  if (host !== portalHost(company)) {
+    throw new Error(`portalSignIn: open a page of a portal first, not ${page.url()}`);
+  }
+  const address = email.trim().toLowerCase();
+  takePlace(
+    join(RUN_FOLDER, 'codes', company, 'people', address),
+    PERSON_CODES,
+    `portalSignIn: this would be the third code of ${address} in this run; use portalSession, or a customer of your own (newCustomer)`,
+  );
+  takePlace(
+    join(RUN_FOLDER, 'codes', company, 'all'),
+    COMPANY_CODES,
+    `portalSignIn: this would be the 26th code of ${company} in this run; sign in less often (portalSession)`,
+  );
+  const before = messagesTo(address).length;
+  const start = await browserFetch(page, host, '/api/portal/signin/start', { email: address });
+  expect(start.status, 'signin/start').toBe(200);
+  const { challengeId } = start.body as { challengeId: string };
+  const code = await portalCode(address, before);
+  const verify = await browserFetch(page, host, '/api/portal/signin/verify', { challengeId, code });
+  expect(verify.status, 'signin/verify').toBe(200);
+}
+
+/**
+ * A context signed in as one of the three people of nordic, made once in each worker and kept in
+ * `.tmp/` for the run. The caller closes it. No test signs it out or changes the person.
+ */
+export async function portalSession(browser: Browser, person: Person): Promise<BrowserContext> {
+  const file = join(RUN_FOLDER, `session-${person}-${process.env.TEST_PARALLEL_INDEX ?? 0}.json`);
+  if (existsSync(file)) return browser.newContext({ storageState: file });
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`http://${portalHost('nordic')}/signin`);
+  await portalSignIn(page, PORTAL_PEOPLE[person].email);
+  await page.close();
+  mkdirSync(RUN_FOLDER, { recursive: true });
+  await context.storageState({ path: `${file}.part` });
+  renameSync(`${file}.part`, file);
+  return context;
+}
+
+// ---------- rows a test makes for itself ----------
+
+/** A workspace of the seed by its name, as SQL of its tenant id. */
+const tenantOf = (company: Company) =>
+  `(select tenant_id from platform.tenant_domains where hostname like ${literal(`${company}.%`)} limit 1)`;
+
+export interface Customer {
+  id: string;
+  email: string;
+  company: Company;
+}
+
+export interface NewCustomer {
+  email?: string;
+  /** Keys of the portal roles; default `x_customer`. */
+  roles?: ('x_customer' | 'x_quote_link')[];
+  /** The record they stand for; default the company's first customer company, `null`: none. */
+  record?: { typeId?: string; id: string } | null;
+}
+
+/**
+ * A person of a test's own in the portal of `company`, written into the database: for every test
+ * that signs in on the page, signs out, or changes rights, state or address.
+ */
+export function newCustomer(company: Company, options: NewCustomer = {}): Customer {
+  const ids = portalSeed[company];
+  const id = randomUUID();
+  const email = (options.email ?? `${unique('customer')}@e2e.test`).toLowerCase();
+  const first = PORTAL_FIRST_CUSTOMER[company] as keyof typeof ids;
+  const record = options.record === undefined ? { id: ids[first] } : options.record;
+  const roleIds = (options.roles ?? ['x_customer']).map((key) => literal(ids[key]));
+  psql(
+    `insert into tenant.portal_users
+       (tenant_id, id, email, name, status, record_type_id, record_id, role_ids)
+     values (${tenantOf(company)}, ${literal(id)}, ${literal(email)}, 'Test customer', 'invited',
+             ${record ? literal(record.typeId ?? ids.company) : 'null'},
+             ${record ? literal(record.id) : 'null'},
+             array[${roleIds.join(', ')}]::uuid[])`,
+    db,
+  );
+  return { id, email, company };
+}
+
+/** A public link to a quote whose end lies in the past, made by the company's admin. */
+export function expiredLink(record: { company: Company; id: string }): {
+  id: string;
+  token: string;
+} {
+  const ids = portalSeed[record.company];
+  const id = randomUUID();
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token).digest('hex');
+  psql(
+    `insert into tenant.portal_links
+       (tenant_id, id, token_hash, record_type_id, record_id, role_id, page_id, param_name,
+        expires_at, created_by, created_at)
+     values (${tenantOf(record.company)}, ${literal(id)}, ${literal(hash)}, ${literal(ids.quote)},
+             ${literal(record.id)}, ${literal(ids.x_quote_link)}, ${literal(ids.x_portal_quote)},
+             'id', now() - interval '1 hour',
+             (select id from auth."user" where email = ${literal(`admin@${record.company}.test`)}),
+             now() - interval '2 hours')`,
+    db,
+  );
+  return { id, token };
+}
+
+/**
+ * Lets `ms` pass on the page's clock, so that a poll of 30 s is passed and not waited for. The
+ * test calls `page.clock.install()` before its first `goto`.
+ */
+export async function passTime(page: Page, ms: number): Promise<void> {
+  await page.clock.runFor(ms);
 }
 
 // ---------- catalog keys ----------

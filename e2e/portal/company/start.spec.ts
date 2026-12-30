@@ -1,4 +1,5 @@
-// A company that has no portal, seen from outside: its address says no more than one of nobody.
+// A company whose portal is off, seen from outside: its address says no more than one of nobody,
+// though globex has the feature and the layer of the demonstration portal (tools/seed/portal.mjs).
 import { expect, test } from '@playwright/test';
 import { browserFetch } from '../../helpers';
 import { noRawKeys, portalCall, portalHost } from '../helpers';
@@ -19,4 +20,8 @@ test('the address of a company without a portal says that there is none', async 
   expect(answer).toMatchObject({ status: 404, body: { json: { code: 'NOT_FOUND' } } });
   expect(JSON.stringify(answer.body)).not.toMatch(/globex/i);
   expect((await portalCall(page, 'globex', 'portal.me')).status).toBe(404);
+  const start = await browserFetch(page, GLOBEX, '/api/portal/signin/start', {
+    email: 'anna@alpha.test',
+  });
+  expect(start.status).toBe(404);
 });

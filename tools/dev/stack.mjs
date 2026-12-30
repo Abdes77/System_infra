@@ -122,6 +122,8 @@ if (seed) {
   // A database made before the tenant domain gets its `<name>.ws.localhost` rows (step 0100).
   step(['db:online', '--target', target]);
   step(['seed', '--target', target]);
+  // The demonstration portal, for a developer only: no suite's seed holds it (tools/seed/portal.mjs).
+  if (target === 'dev') step(['seed:portal', '--target', target]);
 }
 
 const group = processGroup({ ended: () => stop(1) });
@@ -218,6 +220,11 @@ try {
   console.log(
     `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}${portals}`,
   );
+  if (seed && target === 'dev') {
+    console.log(
+      `dev:stack: the demonstration portal http://nordic.${env.PORTAL_DOMAIN} (anna@alpha.test, bo@beta.test)`,
+    );
+  }
 } catch (error) {
   console.error(`dev:stack: ${error instanceof Error ? error.message : error}`);
   stop(1);

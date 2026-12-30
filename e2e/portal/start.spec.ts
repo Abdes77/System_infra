@@ -1,9 +1,133 @@
-// The first page of a portal, and that the helpers of the suite see what they are there to see.
-import { expect, test } from '@playwright/test';
+// The first page of a portal, and that the helpers of the suite see what they are there to see and
+// do what they say.
+import { type BrowserContext, expect, test } from '@playwright/test';
+import { NORDIC_COLORS } from '../../tools/seed/portal.mjs';
 import { browserFetch } from '../helpers';
-import { noRawKeys, portalHost, watch } from './helpers';
+import {
+  codesAsked,
+  expiredLink,
+  newCustomer,
+  noRawKeys,
+  PORTAL_PEOPLE,
+  passTime,
+  portalCall,
+  portalHost,
+  portalSeed,
+  portalSession,
+  portalSignIn,
+  watch,
+} from './helpers';
 
 const NOBODY = portalHost('nobody');
+const NORDIC = portalHost('nordic');
+const ANNA = PORTAL_PEOPLE.anna.email;
+
+test('the portal of a company shows its name and its colours', async ({ page }) => {
+  await page.goto(`http://${NORDIC}/`);
+  await expect(page.locator('[data-slot="portal-head"]')).toHaveText('Nordic');
+  await expect(page).toHaveTitle('Nordic');
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.style.getPropertyValue('--primary').trim()),
+    )
+    .toBe(NORDIC_COLORS.primary);
+  await noRawKeys(page);
+  const answer = await browserFetch(page, NORDIC, '/api/portal/bootstrap');
+  expect(answer).toMatchObject({
+    status: 200,
+    body: { name: 'Nordic', colors: NORDIC_COLORS },
+  });
+});
+
+/** Anna's session as the two tests below find it, and the cookie of the first. */
+let annaCookie: string | undefined;
+async function anna(context: BrowserContext) {
+  const page = await context.newPage();
+  const me = await portalCall(page, 'nordic', 'portal.me');
+  expect(me.status).toBe(200);
+  expect(JSON.stringify(me.data)).toContain(ANNA);
+  const [cookie] = (await context.cookies()).filter((c) => c.name === 'erp_portal');
+  return { page, cookie: cookie?.value };
+}
+
+test('a session of Anna answers who she is', async ({ browser }) => {
+  const context = await portalSession(browser, 'anna');
+  annaCookie = (await anna(context)).cookie;
+  expect(annaCookie).toBeTruthy();
+  await context.close();
+});
+
+test('the next test uses the same session, and no second code', async ({ browser }) => {
+  const before = codesAsked('nordic', ANNA);
+  const context = await portalSession(browser, 'anna');
+  const { page, cookie } = await anna(context);
+  // The same cookie: nothing was signed in again (a worker that restarted reads it from `.tmp/`).
+  if (annaCookie !== undefined) expect(cookie).toBe(annaCookie);
+  expect(codesAsked('nordic', ANNA)).toBe(before);
+
+  // The worker of the stack writes the calculated total of the quote, some seconds after its
+  // start; Anna reads it.
+  const { quote, alpha_quote, x_ticket, alpha_ticket, x_internal_note } = portalSeed.nordic;
+  await expect
+    .poll(
+      async () => {
+        const found = await portalCall(page, 'nordic', 'portal.records.get', {
+          typeId: quote,
+          id: alpha_quote,
+        });
+        return JSON.stringify(found.data);
+      },
+      { timeout: 30_000 },
+    )
+    .toContain('990000');
+  const ticket = await portalCall(page, 'nordic', 'portal.records.get', {
+    typeId: x_ticket,
+    id: alpha_ticket,
+  });
+  expect(ticket.status).toBe(200);
+  expect(JSON.stringify(ticket.data)).not.toContain(x_internal_note);
+  await context.close();
+});
+
+test('a customer of a test is signed in twice and not a third time', async ({ page }) => {
+  const customer = newCustomer('nordic');
+  await page.goto(`http://${NORDIC}/signin`);
+  await portalSignIn(page, customer.email);
+  const me = await portalCall(page, 'nordic', 'portal.me');
+  expect(JSON.stringify(me.data)).toContain(customer.email);
+  await portalSignIn(page, customer.email);
+  await expect(portalSignIn(page, customer.email)).rejects.toThrow('third code');
+  expect(codesAsked('nordic', customer.email)).toBe(2);
+});
+
+test('a link that ended does not open', async ({ page }) => {
+  const { token } = expiredLink({ company: 'nordic', id: portalSeed.nordic.alpha_quote });
+  await page.goto(`http://${NORDIC}/api/health`);
+  const status = await page.evaluate(async (token) => {
+    const answer = await fetch('/api/rpc/portal/linkOpen', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-portal-link': token },
+      body: '{}',
+    });
+    return answer.status;
+  }, token);
+  expect(status).toBe(404);
+});
+
+test('time passes on the clock of the page', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`http://${NOBODY}/`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.evaluate(() => {
+    const polled = { count: 0 };
+    Object.assign(window, { polled });
+    setInterval(() => polled.count++, 30_000);
+  });
+  await passTime(page, 61_000);
+  expect(
+    await page.evaluate(() => (window as unknown as { polled: { count: number } }).polled.count),
+  ).toBe(2);
+});
 
 test('the address of no company says that there is no portal', async ({ page }) => {
   const seen = watch(page);
