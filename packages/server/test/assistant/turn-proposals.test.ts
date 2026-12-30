@@ -142,7 +142,7 @@ const OBJECTS: ConfigObject[] = [
   button(W.secret, 'Hide', SECRET),
 ];
 
-const FEATURES = ['ai.chat', 'ai.history', 'ai.actions', 'workflows.core'];
+const FEATURES = ['assistant.core', 'ai.chat', 'ai.history', 'ai.actions', 'workflows.core'];
 let ws: Workspace;
 let user: TurnUser;
 /** The member whose turns these are. */

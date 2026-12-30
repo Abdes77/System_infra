@@ -89,6 +89,8 @@ const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 const TURNS = ['assistant_turns'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
+/** Who has a personal layer (part 47): the archive tells nobody of a colleague's. */
+const MEMBERS_OWN = ['personal_users'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -444,6 +446,7 @@ describe('tenant export and deletion', () => {
       ...TOTALS,
       ...TURNS,
       ...SPEAKERS_OWN,
+      ...MEMBERS_OWN,
       UNUSED[layout],
     ];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);

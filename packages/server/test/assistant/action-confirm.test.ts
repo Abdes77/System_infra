@@ -699,6 +699,64 @@ describe('the mode staff set for everyone', () => {
   });
 });
 
+describe('the workspace loses the assistant', () => {
+  /** A request that began with the features of the cache; they are read anew without the assistant. */
+  const later = () => {
+    const features = me.runtime.features.filter((key) => key !== 'assistant.core');
+    expect(features).toHaveLength(me.runtime.features.length - 1);
+    const runtimeNow = vi.fn(async (o?: { fresh?: boolean }) =>
+      o?.fresh ? { ...me.runtime, features } : me.runtime,
+    );
+    return { runtimeNow, ctx: { ...me, runtimeNow } as TenantContext };
+  };
+
+  it.each(KINDS)(
+    'a press on a proposal of a turn, %s: refused, and it stays open',
+    async (kind) => {
+      const row = await proposed(await changeOf(kind));
+      const { ctx } = later();
+      expect(await press(row, {}, ctx)).toBe('feature_off');
+      expect(await rowOf(row)).toMatchObject(OPEN);
+      expect(await auditOf(row)).toEqual([]);
+      expect(await me.db.read((tx) => evidenceOf(tx, row))).toBeNull();
+      // It can be put away, or confirmed once the workspace has the assistant again.
+      expect(await press(row)).toBe('done');
+      const other = await proposed(await changeOf(kind));
+      await dismissProposal(ctx, other.id);
+      expect(await stateOf(other)).toBe('dismissed');
+    },
+  );
+
+  it.each(KINDS)('a `running` row stays `running`, %s', async (kind) => {
+    const row = await begunAgo(await proposed(await changeOf(kind)), 60);
+    const { ctx } = later();
+    expect([await press(row, {}, ctx), await goOn(row, {}, ctx)]).toEqual([
+      'feature_off',
+      'feature_off',
+    ]);
+    expect(await stateOf(row)).toBe('running');
+    expect(await me.db.read((tx) => evidenceOf(tx, row))).toBeNull();
+  });
+
+  it('what was saved before is told, and a proposal of the old chat asks nothing', async () => {
+    const saved = await proposed(await changeOf('create'));
+    expect(await press(saved)).toBe('done');
+    const { ctx, runtimeNow } = later();
+    expect(await press(saved, {}, ctx)).toBe('done');
+    const row = await ofTheChat(await changeOf('create'));
+    expect(await confirmProposal(ctx, row.id)).toMatchObject({ version: 1 });
+    expect(runtimeNow).not.toHaveBeenCalled();
+  });
+
+  it('nobody can say whether it has it: an error, and nothing is saved', async () => {
+    const row = await proposed(await changeOf('create'));
+    const runtimeNow = () => Promise.reject(new Error('the database is away'));
+    const ctx = { ...me, runtimeNow } as TenantContext;
+    await expect(press(row, {}, ctx)).rejects.toThrow('the database is away');
+    expect(await rowOf(row)).toMatchObject(OPEN);
+  });
+});
+
 describe('`reopenProposal`', () => {
   it('opens no row that was carried out, decided, or never begun', async () => {
     const done = await begunAgo(await proposed(comment()), 60);

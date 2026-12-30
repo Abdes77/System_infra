@@ -161,7 +161,7 @@ const setRoles = async (roleIds: readonly string[]) => {
   await setUserRoles(user.db, user.actor, user.userId, roleIds);
   resetLoaderCaches();
 };
-const setFeature = (on: boolean) => grant(user.tenantId, { 'assistant.autosave': on });
+const setFeature = (on: boolean, key = 'assistant.autosave') => grant(user.tenantId, { [key]: on });
 
 beforeAll(async () => {
   world = await permitWorld([WORKFLOW]);
@@ -984,6 +984,11 @@ describe('killed', () => {
       },
     ],
     ['the feature', () => setFeature(false), () => setFeature(true)],
+    [
+      'the assistant',
+      () => setFeature(false, 'assistant.core'),
+      () => setFeature(true, 'assistant.core'),
+    ],
     ['the rights of the user', () => setRoles([]), () => setRoles(me.config.heldRoleIds)],
     [
       'a new workflow',

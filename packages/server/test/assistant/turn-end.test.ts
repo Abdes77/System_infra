@@ -126,7 +126,7 @@ const OBJECTS: ConfigObject[] = [
   role(BOSS, 'x_boss', { [FIRM]: WRITES, [SEEN]: WRITES, [MANY]: WRITES }),
 ];
 
-const FEATURES = ['ai.chat', 'ai.history', 'ai.actions'];
+const FEATURES = ['assistant.core', 'ai.chat', 'ai.history', 'ai.actions'];
 const seeder = { userId: null, staffId: null, requestId: 'test.turn-end' };
 let ws: Workspace;
 let user: TurnUser;
@@ -402,6 +402,32 @@ const done = (over: Partial<TurnEnd> = {}): TurnEnd => ({
   state: 'done',
   model: 'stand-in',
   ...over,
+});
+
+// ---------- the text of an end without an answer ----------
+
+it('is asked for only when it is written', async () => {
+  const text = vi.fn(async () => STOPPED);
+  const answered = await leasedTurn(user, { accessDigest: digestOf(me) });
+  await endTurn(port({ stoppedText: text }), answered, done());
+  const plain = await leasedTurn(user, { accessDigest: digestOf(me) });
+  await endTurn(port({ stoppedText: text }), plain, done({ state: 'stopped', text: '' }));
+  expect(text).not.toHaveBeenCalled();
+  const owing = await leasedTurn(user, { accessDigest: digestOf(me) });
+  const card = await proposalOf(user, owing.row.id, 'confirmed');
+  await endTurn(port({ stoppedText: text }), owing, done({ state: 'stopped', text: '' }));
+  expect(text).toHaveBeenCalledTimes(1);
+  const { conversationId } = (await readTurn(ws.db, user.userId, owing.row.id)) as TurnRow;
+  const [said] = await asOwner<{ parts: unknown }>(
+    ws.tenantId,
+    `select parts from tenant.ai_messages
+      where tenant_id = $1 and conversation_id = $2 and role = 'assistant'`,
+    [conversationId],
+  );
+  expect(said?.parts).toEqual([
+    { kind: 'text', text: STOPPED },
+    { kind: 'proposal', proposalId: card },
+  ]);
 });
 
 // ---------- one transaction ----------

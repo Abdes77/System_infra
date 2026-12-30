@@ -311,6 +311,10 @@ describe('no record data in a staff answer', () => {
         refreshToken: 'x',
       },
       'advertisingManagers.check': { platform: 'nr-no-such-platform' },
+      // The stop of the personal layer is read; the change is refused (a reason too short) and
+      // names the seeded values, so the one row every test file shares is never written here.
+      'personalSwitch.get': undefined,
+      'personalSwitch.set': { layout: true, fields: true, pages: true, share: true, reason: 'no' },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
@@ -328,6 +332,22 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Fees hold no record data; `setPlan` is refused (an unknown plan), so no shared plan gets a
+      // fee here, and `setTenant` succeeds.
+      'advertisingFunds.fees.list': {},
+      'advertisingFunds.fees.setPlan': { planKey: 'nr-no-such-plan', feeBp: 1 },
+      'advertisingFunds.fees.setTenant': { tenantId, feeBp: null },
+      // The money of a tenant that never set a budget: the reads and the refund (of nothing) succeed,
+      // the correction is refused, since no currency is known.
+      'advertisingFunds.funds.get': { tenantId },
+      'advertisingFunds.funds.list': { tenantId },
+      'advertisingFunds.funds.adjust': { tenantId, mediaMinor: 1, reason: 'sentinel test' },
+      'advertisingFunds.funds.refund': { tenantId },
+      'advertisingFunds.funds.compare': {
+        lines: [
+          { tenantId, accountId: 'act_1', month: '2026-12', invoicedMinor: 0, currency: 'EUR' },
+        ],
+      },
       // Playbooks are platform content; every write is refused before a row is written: no model
       // to research with, a document that breaks a rule (a price outside the norms), no version.
       'staff.playbooks.list': { segment: 'sentinel-test' },
@@ -555,6 +575,8 @@ describe('no record data in a staff answer', () => {
         'finder.removals.list',
       ]),
     );
+    expect(succeeded).toContain('personalSwitch.get');
+    expect(refusal('personalSwitch.set')).toMatchObject({ status: 400 });
 
     // No move was asked for and the settings stay: only the two reads succeeded.
     expect(succeeded).toEqual(

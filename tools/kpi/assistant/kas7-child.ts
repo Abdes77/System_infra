@@ -6,9 +6,7 @@
 // `at`: the point at which it stops: `kill` sends SIGKILL to itself, `stop` SIGSTOP. Both reach the
 // process inside the listener, so it does nothing more at that moment.
 import { writeSync } from 'node:fs';
-import { createInterface } from 'node:readline';
-import { newId } from '../../../packages/db/src/id.ts';
-import { commitChange, getTenantDb } from '../../../packages/db/src/index.ts';
+import { getTenantDb } from '../../../packages/db/src/index.ts';
 import { withConn } from '../../../packages/db/src/testing.ts';
 import { type MockStep, setMockFixtures } from '../../../packages/server/src/adapters/model.ts';
 import {
@@ -16,30 +14,17 @@ import {
   setTurnPointForTests,
   type TurnPoint,
 } from '../../../packages/server/src/assistant/turns/points.ts';
-import {
-  TURNS_EXPIRE_JOB,
-  turnProposals,
-} from '../../../packages/server/src/assistant/turns/proposals.ts';
+import { turnProposals } from '../../../packages/server/src/assistant/turns/proposals.ts';
 import { turnsExpireRun } from '../../../packages/server/src/jobs/assistant-turns-expire.ts';
-import { testApp } from '../../../packages/server/src/testing.ts';
-import { grant } from '../../../packages/server/test/ai/support.ts';
 import {
-  fieldId,
-  permitWorld,
-  typeId,
-} from '../../../packages/server/test/assistant/permit-support.ts';
-import { asOwner } from '../../../packages/server/test/assistant/turns-support.ts';
-
-export type Switch = 'on' | 'off';
-
-/** The workspace, made once and copied for every lane. */
-interface World {
-  tenantId: string;
-  host: string;
-  /** Who has the switch on ("ask before saving") and who has it off. */
-  users: Record<Switch, { userId: string; cookie: string }>;
-  ids: { deal: string; company: string; project: string; stage: string; name: string };
-}
+  type Answer,
+  jobContext,
+  requestIn,
+  type Switch,
+  seed,
+  serve,
+  type World,
+} from './child.ts';
 
 /** What the model says in one call: the tools of each step, then a text. */
 interface Script {
@@ -64,8 +49,6 @@ type Order = { at?: { point: TurnPoint; how: 'kill' | 'stop'; nth?: number } } &
   | { do: 'later'; turnId: string; day?: boolean }
 );
 
-const write = (value: unknown) => writeSync(1, `${JSON.stringify(value)}\n`);
-
 // ---------- the point ----------
 
 function listenFor(at: Order['at']): void {
@@ -81,49 +64,10 @@ function listenFor(at: Order['at']): void {
   });
 }
 
-// ---------- the workspace ----------
-
 let world: World;
-const FEATURES = ['ai.chat', 'ai.history', 'ai.actions', 'assistant.core', 'assistant.autosave'];
-
-async function seed(names: string[]): Promise<unknown> {
-  const made = await permitWorld();
-  const { ctx, user } = made.as.all;
-  const { tenantId } = user;
-  await grant(tenantId, Object.fromEntries(FEATURES.map((key) => [key, true])));
-  const second = made.as.seller;
-  await asOwner(
-    tenantId,
-    `insert into tenant.assistant_settings (tenant_id, user_id, ask_before_saving)
-     values ($1::uuid, $2::uuid, false)`,
-    [second.user.userId],
-  );
-  const deals: Record<string, string> = {};
-  for (const name of names) deals[name] = await made.add('deal', name);
-  const userOf = ({ ctx: of, user: { userId } }: typeof second) => ({
-    userId,
-    cookie: of.headers.get('cookie') ?? '',
-  });
-  const { host } = new URL(ctx.headers.get('origin') ?? '');
-  const users = { on: userOf(made.as.all), off: userOf(second) };
-  const ids = {
-    deal: typeId('deal'),
-    company: typeId('company'),
-    stage: fieldId('deal.Stage'),
-    project: typeId('project'),
-    name: fieldId('project.Name'),
-  };
-  return { world: { tenantId, host, users, ids }, deals };
-}
-
-const app = testApp();
 /** One request of the user, as a browser sends it. */
-async function request(who: Switch, path: string, input: unknown): Promise<Answer> {
-  const { cookie } = world.users[who];
-  const { status, data } = await app.as({ cookie }, world.host).call(path, input);
-  return status === 200 ? { ok: data } : { refused: (data as { code: string }).code, data, status };
-}
-type Answer = { ok: unknown } | { refused: string; data: unknown; status: number };
+const request = (who: Switch, path: string, input: unknown): Promise<Answer> =>
+  requestIn(world, who, path, input);
 
 // ---------- the model ----------
 
@@ -168,31 +112,6 @@ async function play(who: Switch, turnId: string, script: Script): Promise<void> 
 
 // ---------- the orders ----------
 
-const jobContext = (turnId?: string) => {
-  const db = getTenantDb(world.tenantId);
-  return {
-    job: TURNS_EXPIRE_JOB,
-    tenantId: world.tenantId,
-    attempt: 1,
-    lastAttempt: false,
-    signal: new AbortController().signal,
-    db,
-    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
-    idempotencyKey: `${TURNS_EXPIRE_JOB}:kas7`,
-    commit: (change: Parameters<typeof commitChange>[1]) => commitChange(db, change),
-    ...(turnId === undefined
-      ? {}
-      : {
-          event: {
-            id: newId(),
-            topic: `job.${TURNS_EXPIRE_JOB}`,
-            payload: { turnId },
-            createdAt: new Date(),
-          },
-        }),
-  } as unknown as Parameters<typeof turnsExpireRun>[0];
-};
-
 /**
  * Time has gone by for a turn, so that nobody waits: its lease is over and nobody has used it for ten
  * minutes; with `day` it is past its day. A cancelled turn of the user takes no place any more.
@@ -225,7 +144,7 @@ async function obey(order: Order): Promise<unknown> {
       await later(order);
       return {};
     case 'job':
-      await turnsExpireRun(jobContext(order.turnId));
+      await turnsExpireRun(jobContext(world.tenantId, order.turnId));
       return {};
     case 'send': {
       const { who, message, script } = order;
@@ -248,11 +167,7 @@ async function obey(order: Order): Promise<unknown> {
 
 const turnOf = (answer: Answer) => ('ok' in answer ? { turn: answer.ok } : answer);
 
-write({ ready: process.pid });
-for await (const line of createInterface({ input: process.stdin })) {
-  const order = JSON.parse(line) as Order;
+await serve<Order>((order) => {
   listenFor(order.at);
-  // A failure of this process itself ends it, and with it the whole run.
-  write(await obey(order));
-}
-process.exit(0);
+  return obey(order);
+});

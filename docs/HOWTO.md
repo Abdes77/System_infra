@@ -3514,10 +3514,10 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; today the books of prepaid advertising money, `ads_funds`, `ads_charges` and `ads_refunds`), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
-2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists the kinds of `1517` and yours (additive; never edit `1130` or `1517`).
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time. `books: true` for our own bookkeeping: its years then count from the end of the year after, like those of a posted document.
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists every kind of the newest such migration (`4172`) and yours (additive; never edit `1130`, `1517` or `4172`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
 ## Add a profile of a system's export
@@ -3824,7 +3824,7 @@ A failure of the independent proof is played again with
 
 ## Show a module's settings
 
-The pages `/settings/modules` and `/settings/modules/<module>` draw every registered module from its declarations. A new module needs no screen.
+The pages `/settings/modules` and `/settings/modules/<module>` draw every registered module from its declarations. A new module needs no screen. A module whose own page replaces the general form (today `personal`) names that page in `apps/client/src/views/settings/module-settings/own-pages.ts`: the list then leaves the module out, and `/settings/modules/<module>` leads to its page. Having a page is not enough: `assistant` (`/settings/voice`) and `shell` (`/settings/navigation`) have pages and are still listed.
 
 1. Declare the settings ("Declare a module setting", above) and add the module to `MODULE_SETTINGS`. A setting with the scope `tenant` and `tenantEditable: true` can be changed on the page.
 2. Catalog, in `packages/i18n/locales/en.json` (then `pnpm i18n:test-language`):
@@ -3938,6 +3938,7 @@ registerShellEntries({
 - `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`; the user menu draws the label alone, without an icon or a lock.
 - `labelKey` is a key of the catalog with its namespace, from any namespace, also a new one: the client loads it (`useShellTexts`). Add the text to `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
 - `feature` is a feature key, or a list of which one is enough. A new key starts off ("Add a feature key").
+- `needs` (optional) is a feature the workspace must have besides, for an entry that needs one of several parts and also the module they are set in (`personal`); an entry with `needs` cannot be `soldApart`.
 - `right` is one of: nothing (every member); a grant (`'customize'`); a list of grants, of which one is enough; `{ type: '<record type key>', action: 'read' }` (also `create`, `update`, `delete`); `'billingUser'`.
 - `order` sorts within a place, ascending; equal numbers by key.
 - `opens` is `{ route: '/...' }` for an address of the client (part 3), or `{ page: '<page key>' }` for a page of the company's app (place `menu` only). A `page` entry draws nothing itself: the company's own `nav_item` draws it, and the entry adds its number and its lock.
@@ -4506,3 +4507,139 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
   `packages/server/src/middleware/route-limiter.ts` (session calls a minute). The client's copies are in
   `packages/inbox-widget-client/src/wire.ts`; `client-contract.test.ts` compares the two.
 - The size of the script is checked by `pnpm build:widget`; its limit is not raised.
+
+## Add a part of the personal layer
+
+For TUP1 to TUP4. How the layer works: `docs/ARCHITECTURE.md`, "The personal layer (track TUP5)". A member's rows are
+separated from a colleague's by your code alone.
+
+### The table
+
+1. A migration in your number block, `tenant_id` first in the key, `tenant_fn.protect`. The names and owner columns
+   are closed: `personal_layouts`, `personal_fields`, `personal_values`, `personal_pages` (`user_id`) and
+   `personal_page_shares` (`owner_id`), in `OWNER_COLUMN` of `packages/db/src/personal.ts` and `SQL_TABLES` of the
+   check. Another name needs both.
+2. The lists of "Add a tenant table": `TENANT_TABLES`, the row factory, and its replay hook or `keep` (personal data);
+   also its definition in `packages/db/src/schema/tenant.ts` and its line in `packages/db/test/client-role.extras.json`.
+   `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) too once TS6D is in `main`; it is not there yet.
+3. The export is decided: the table goes into `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`), or
+   is named column by column in `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`; then add
+   that file to `NAMING_FILES` of `tools/checks/personal-tables.mjs`). A member's own fields are in the full export
+   by default (`docs/REQUIREMENTS.md` section 21, C47-4), and the screen that makes one says so.
+4. A whole-number column `version` outside the key is taken as a save counter and renumbered by a restore: such a
+   table goes into `VERSIONED` (`packages/server-admin/test/restore/swap-support.ts`), and into `REMOVALS`
+   (`packages/server-admin/src/restore/versions.ts`) when its rows are deleted for good. Call no other column
+   `version`. (`EMPTY_FORMS` and `HARMLESS_KEYS` there are for tables with a fixed key and a version.)
+
+### The code
+
+- Your part's file is `packages/server/src/personal/parts/<layout|fields|pages|share>.ts`, a `PersonalPartEntry`;
+  `PERSONAL_PARTS` (`parts.ts` beside that folder) lists it already. `load` answers its share of `personal` and `own` the
+  ids that are the user's; `load` of `share` is never called.
+- The first line of every procedure of the group `personal`:
+  `const who = await personalCaller(context, 'read' | 'change', '<part>')`. Never take a user id from the input.
+- Every statement on your table takes `ownRows(table, who)` or `ownColumns(table, who)`; their parameters are `$1`
+  and `$2`.
+- Every change that writes a row calls `markPersonal(tx, who, part, on)` as its **first** write, also when the mark
+  stands. Without it an erasure can miss rows; called later it can deadlock. `part` is `layout`, `fields` or `pages`:
+  `share` has no mark, so a change of a share marks `pages`, whose page it shows (`on` is true, the page is there).
+- A change leaves an audit row with the action `personal.changed` (the tenant's readers do not get it,
+  `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out. The batches of the
+  sweep and of an erasure send `personal.swept` (`personalBatch`, `packages/server/src/personal/batch.ts`). No webhook
+  topic `personal.*`. A job your change queues needs its `account`, and its topic added to the cut of a restore's row,
+  in TypeScript (`withoutPersonalCounts`, `procedures/audit.ts`) and in SQL (`restoreCut`, `export-columns.ts`).
+- `forget(tx, who)` deletes one batch of at most 500 rows and answers `{ read, deleted }`: the rows read `for update` and how many of
+  exactly those went; `read: 0` when nothing is left.
+- `sweep(input)` cleans up what the user can no longer reach. It writes only through `input.commit` with
+  `personalBatch`, at most 500 rows each, starts no batch after `input.until`, and answers `{ again: true }` only
+  when it wrote something and has more.
+- A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
+  table at the head of `makers.ts`, and an independent review.
+
+### A screen
+
+A part with a screen registers its entry with its own `personal.*` key, and `needs` for a second feature it cannot do
+without ("Add a screen to the shell", part 1). A test shows that the stop for all leaves no trace of it: no feature in
+`me`, no entry. It draws the part only when `me.features` holds the key. The screen takes `ownWork()`
+(`apps/client/src/own-api.ts`) once, as it opens, and sends and keeps everything through it: it may still be waiting
+when somebody else signs in in the same browser, and must then send nothing in their name (`docs/DECISIONS.md`,
+K10R1).
+
+### Tests and measures
+
+- A row for each procedure in `packages/server/test/personal/rows/<track id>.ts` (`rows`, typed `PersonalRows`); the
+  matrix takes the procedures from the contract, so one without a row fails.
+- A file that calls `usePersonalSwitch` has a top-level `afterEach(() => usePersonalSwitch(null))`.
+- Where a kill or a repeat of `personal.sweep` is tested, never start it with `enqueueJob`: a run started by an event
+  is recorded as done at its first commit. Send it with `ref: null`, as the schedule does
+  (`packages/server/test/personal/sweep-support.ts`).
+- A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.
+
+## Work on advertising funds
+
+Read `docs/ARCHITECTURE.md`, "Advertising funds (track TADY)", first. The code is
+`packages/server/src/advertising/funds/`, the tests `packages/server/test/advertising/funds/`. Every booking runs under
+`lockFunding` inside `changeFunds`, and no call to Stripe is inside a transaction.
+
+**Add a kind of ledger row** (the example is `shared`, migration `4107_ads_funds_shared.sql`):
+
+1. A new tenant migration in your number block that drops the check `ads_funds_kind_check` and adds it again with
+   every kind, `not valid`, then validates it. Never edit `4105` or `4107`: they are applied.
+2. The same list in `packages/db/src/schema/tenant.ts`, the type `LedgerKind` in `types.ts`, and its shape in
+   `isWellFormed` of `ledger.ts`. If it is spending, or money of a charge, add it to `SPENDING` or `OF_CHARGE` there.
+3. Look at every query that names kinds: `book.ts` (the state and view statements), `spend.ts`, `renewal.ts`
+   (booked days), `refund.ts` (what a charge still holds), `dispute.ts`, `sync.ts`, `job.ts` (which invoices are read),
+   `staff.ts` (spending of a month), `coverage.ts` and `key-off.ts` (`adjusted`), `share.ts` (`shared`) and
+   `charges.ts` (`PAID_FOR`). `grep -n "kind" packages/server/src/advertising/funds/*.ts` finds them.
+4. The kind in `ledgerKind` of `packages/api-contract-admin/src/advertising/funds.ts`, and the page's label
+   `admin.moneyPage.kind.<kind>` in `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
+5. Cases in `ledger.cases.ts` and `ledger.properties.ts`, and the comparison of the two kind lists in
+   `shared.test.ts`.
+
+**A row of 0 that only remembers something** is an ordinary row (`adjusted`, or `shared`) with all amounts 0 and a key
+whose first word, before `:`, is in `MARKERS` of `ledger.ts`. A new one goes into that list: it then binds no currency,
+and the page shows it as a note.
+
+**Add a currency.** `FLOOR_UNITS` in `currencies.ts`: the smallest charge in whole units. Only a currency whose minor
+unit at Stripe is that of `currencyDigits` of `@erp/money`; read https://docs.stripe.com/currencies first. The staff
+page has its own copy, `CHARGEABLE_CURRENCIES` in `apps/admin/src/routes/money/queries.ts`; `page.test.tsx` holds the
+two equal.
+
+**Run the measures.** PostgreSQL running (`pg_ctlcluster 16 main start`). `node tools/kpi/ads-funds.mjs --only KAD15`
+(charged twice or credited without payment, with kills and lost events) or `--only KAD16` (the ledger against the
+stand-in); `--gate` exits 1 on a missed target, `--sample` runs small and writes nothing, `--seed`, `--tenants` and
+`--periods` change the size. They use a database of their own (`erp_ads_funds_kpi`) and write `autobuild/kpi.json` and
+`docs/KPI_LOG.md` (`KAD_STEP` names the row). `tools/kpi/test/ads-funds.test.ts` runs in `pnpm test`.
+
+**Drive the stand-in's clock and events.** In a test, `fundsRig()` of
+`packages/server/test/advertising/funds/support.ts` starts `tools/stripe-mock/server.mjs` with one clock for the code
+and the stand-in (`setClock`, `advance`; the route is `POST /mock/clock {now}`). `control(path, body)` calls the
+control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, `reorder`) and `/mock/events/release`;
+`/mock/customers/<id>/next-payment` (refuse a card, or ask for the customer); `/mock/refunds` and `/mock/disputes`
+(made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
+`server.mjs` and in `money-back.mjs`.
+
+## Move the posting wire of LinkedIn to a new API version
+
+The package is `packages/posts-wire-linkedin` (what it does: `docs/ARCHITECTURE.md`, "Posts on channels: the wire for
+LinkedIn"). It is on version `202611`. The advertising wire, `packages/ads-wire-linkedin`, has a constant of its own and
+is moved apart ("Move the LinkedIn wire to a new monthly version"). `packages/posts/src/wire.ts` does not change.
+
+1. **Pages.** Read `https://learn.microsoft.com/en-us/linkedin/marketing/versioning` for the new version and the day the
+   old one ends, then the migration documentation it names, for every version from ours to the new one, and the pages of what
+   we call ("Pages read" of `docs/research/posting-linkedin.md`). Note what touches a request, an answer or an error.
+2. **Research page.** Update `docs/research/posting-linkedin.md` first: each changed fact with page, day and `Confirmed`.
+3. **Constant.** `API_VERSION` in `packages/posts-wire-linkedin/src/constants.ts`.
+4. **Recorded files first.** Change the version in the headers of the `request.json` files of
+   `packages/posts-wire-linkedin/test/recorded/`, and write each changed shape from the new page with the new `page`,
+   `read` day and `confirmed`; see it fail. Tests that name `202611` themselves change with it (among them the small
+   LinkedIn, `test/rest/asked.ts`). No recorded file is deleted.
+5. **Code**, until `pnpm test packages/posts-wire-linkedin` passes and prints `TPO11-K1 recorded answers: 30 of 30`; then
+   `pnpm verify`.
+6. **Live check.** `node tools/posts/live-linkedin.mjs` against a page of our own (`docs/HUMAN_TODO.md`, 12.TPO-8) before
+   the new version serves customers. Add a line to `docs/DECISIONS.md`.
+
+**To correct one fact after the live check** (a question answered other than the page assumed): the research page first
+(the fact, its `Confirmed`, the day, and that the live check showed it), then the recorded file of the request, then the
+code, then the tests. Where the fact is a number or a switch that `@erp/posts` holds (lengths, counts, hours),
+change `packages/posts/src/rules/linkedin.json` too, with its row under `sources`, and raise its `rev`.

@@ -2,8 +2,9 @@
 // ends, and deletes turns after their day. Two forms:
 //
 // - daily per tenant: one batch of turns past `expires_at`. Those left while working, or cancelled and
-//   still owing their end, are ended one by one; then those of the batch that are ended and owe nothing
-//   go, with their proposals that never got a conversation;
+//   still owing their end, are ended: together, a few at a time, when they have proposed nothing, so that
+//   nothing is to be told (`endQuiet`), and any other one by one. Then those of the batch that are ended
+//   and owe nothing go, with their proposals that never got a conversation;
 // - for one turn, `{ turnId }`: queued with the first proposal of a turn (`storeInTurn`), 15 minutes
 //   later, so a save whose tab was closed is told without the user's next message. While the turn is
 //   still worked on the job looks again later, at most until the turn is past its day.
@@ -14,7 +15,8 @@
 // it, and they are told of the save and of nothing else.
 //
 // No transaction is open around `endTurn`, which takes its own locks: a batch that held the turns would
-// make it wait for its own caller. Only the deletion locks, and passes over what is held.
+// make it wait for its own caller. Only the deletion and `endQuiet`, which never calls it, lock several
+// turns, and both pass over what is held.
 //
 // A turn that cannot be ended is logged by its id and stays: a save is never deleted untold. While the
 // workspace's database is busy or away nothing can be, so the run fails and the runner repeats it.
@@ -29,13 +31,16 @@ import { atPoint } from '../assistant/turns/points.ts';
 import { TURNS_EXPIRE_JOB } from '../assistant/turns/proposals.ts';
 import {
   deleteExpired,
+  type ExpiredTurn,
+  endQuiet,
   expiredTurns,
   leftAlone,
+  readTogether,
   readTurn,
   TurnLostError,
 } from '../assistant/turns/store.ts';
 import { reasonOf } from '../assistant/turns/tools.ts';
-import { LEFT_MS, leftEnd } from '../assistant/turns/work.ts';
+import { LEFT, LEFT_MS, leftEnd } from '../assistant/turns/work.ts';
 import { tenantAllowance } from '../middleware/allowance.ts';
 import { readUserSettings } from '../notifications/prefs.ts';
 
@@ -43,6 +48,8 @@ import { readUserSettings } from '../notifications/prefs.ts';
 export const TURNS_EXPIRE_BATCH = 500;
 /** The time one run spends on ending turns: the deletion still fits in the runner's 20 seconds. */
 export const TURNS_EXPIRE_SLICE_MS = 13_000;
+/** The most turns that end in one transaction, which is over in a fraction of its 5 seconds. */
+export const QUIET_AT_ONCE = 50;
 
 export interface TurnsExpireOptions {
   batch?: number;
@@ -61,9 +68,11 @@ async function enderOf(ctx: JobContext): Promise<Ender | null> {
   const keepDays = conversationDaysOf((await tenantAllowance(tenantId, runtime)).limits);
   /** False when somebody else took the turn, ended it or is at work on it. */
   return async ({ turnId, userId, freeForMs }) => {
-    const row = await readTurn(db, userId, turnId);
+    const [row, { locale }] = await readTogether(db, async (one) => [
+      await readTurn(one, userId, turnId),
+      await one.read((tx) => readUserSettings(tx, userId)),
+    ]);
     if (!row) return false;
-    const { locale } = await db.read((tx) => readUserSettings(tx, userId));
     const stoppedText = assistantText('assistant.turn.stopped', locale ?? 'en');
     // The row's own digest, never one worked out here (see the head of this file).
     const digest = row.accessDigest;
@@ -96,21 +105,43 @@ async function expireBatch(ctx: JobContext, options: TurnsExpireOptions): Promis
   if (toEnd.length > 0 && !end) return;
   let more = turns.length === batch;
   const kept = new Set<string>();
-  for (const [i, turn] of toEnd.entries()) {
+  // First those that may have nothing to tell, some at a time. Then one by one: every other turn, and
+  // whatever those left as it was.
+  const quiet = toEnd.filter((turn) => turn.quiet);
+  const work: (ExpiredTurn | ExpiredTurn[])[] = [];
+  for (let at = 0; at < quiet.length; at += QUIET_AT_ONCE) {
+    work.push(quiet.slice(at, at + QUIET_AT_ONCE));
+  }
+  work.push(...toEnd.filter((turn) => !turn.quiet));
+  // Every run tries at least one turn by itself or ends some together: else a slow one gets nowhere.
+  let hasTried = false;
+  for (let next = work.shift(); next; next = work.shift()) {
     ctx.signal.throwIfAborted();
-    if (i > 0 && clock() - started >= sliceMs) {
+    if (hasTried && clock() - started >= sliceMs) {
       more = true;
-      for (const { turnId } of toEnd.slice(i)) kept.add(turnId);
+      for (const { turnId } of [next, ...work].flat()) kept.add(turnId);
       break;
     }
+    hasTried = true;
     try {
-      await end?.(turn);
+      if (Array.isArray(next)) {
+        const ids = next.map(({ turnId }) => turnId);
+        const done = new Set(await endQuiet(ctx.db, ctx.actor, ids, LEFT));
+        work.push(...next.filter(({ turnId }) => !done.has(turnId)));
+      } else await end?.(next);
       await atPoint('cleanup');
     } catch (error) {
       // No fault of this turn: there is no room for the others either, and the runner tries again.
       if (reasonOf(error) === 'busy') throw error;
-      kept.add(turn.turnId);
-      const { turnId } = turn;
+      if (Array.isArray(next)) {
+        // One of them cannot be ended: by itself it gets its line in the log, and stops no other. At
+        // once, because what stopped these may stop the next ones too, until the time is over.
+        work.unshift(...next);
+        hasTried = false;
+        continue;
+      }
+      const { turnId } = next;
+      kept.add(turnId);
       console.error(JSON.stringify({ msg: 'assistant.turn_not_ended', turnId, ...nameOf(error) }));
     }
   }

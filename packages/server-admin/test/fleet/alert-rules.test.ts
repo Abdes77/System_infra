@@ -357,6 +357,25 @@ describe('the rules', () => {
         { test: 'uuid', count: 'count', percent: 'number' },
       ],
       [
+        'ads_funds_alarm',
+        'critical',
+        'tenant',
+        300,
+        {
+          tenantId: 'uuid',
+          code: [
+            'invoice_mismatch',
+            'paid_without_money',
+            'refund_failed',
+            'dispute',
+            'fee_missing',
+            'share_open',
+          ],
+          count: 'count',
+        },
+      ],
+      ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
+      [
         'ads_wrong_account',
         'critical',
         'tenant',
@@ -577,7 +596,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 15 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 17 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

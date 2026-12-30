@@ -708,11 +708,19 @@ async function settleNow(ctx: TenantContext, row: ProposalRow) {
 }
 
 /**
- * The stop of staff for everyone, asked for a proposal of a turn that is to be run now. It stays as it
- * is. A proposal of the chat asks nothing: the chat has a stop of its own, the key `ai.chat`.
+ * The stops of the assistant, asked for a proposal of a turn that is to be run now: the workspace has
+ * lost its feature (read again past the cache, as before a save of the switch: that of the request may
+ * be 30 s old), or staff have stopped it for everyone. The proposal stays as it is. A proposal of the
+ * chat asks nothing: the chat has a stop of its own, the key `ai.chat`.
  */
-async function refuseWhileStopped(row: ProposalRow, deps: RunDeps): Promise<void> {
+async function refuseWhileStopped(
+  ctx: TenantContext,
+  row: ProposalRow,
+  deps: RunDeps,
+): Promise<void> {
   if (row.turnId === null || !(row.state === 'proposed' || row.state === 'running')) return;
+  const now = ctx.runtimeNow ? await ctx.runtimeNow({ fresh: true }) : ctx;
+  if (!now?.features.includes('assistant.core')) throw new ProposalRefusal('feature_off');
   const mode = await (deps.mode ?? assistantMode)();
   if (mode !== 'on' && mode !== 'ask_always') throw new ProposalRefusal('assistant_off');
 }
@@ -811,13 +819,13 @@ async function runProposed(
  * proposal `failed`, but `read_only` leaves a record or a workflow as it is. Any other error marks
  * nothing, and confirming again finishes it.
  *
- * Of a proposal of a turn: `TurnLostError` when it is to be started for a call that has lost its
- * turn; `confirm_first` while one that it depends on is not confirmed, `assistant_off` while staff has
- * stopped the assistant, and `card_changed` when a press did not see the card of now: all three leave
- * it as it is. A repeat that is refused for another reason leaves it `failed` too, but for those given
- * before it is read (`refuseUnlessAllowed`): the history says for certain that nothing was written. Of
- * an action of another kind nothing says so: the repeat leaves it `unknown`, and `running` is the
- * answer while another call may be saving it.
+ * Of a proposal of a turn: `TurnLostError` when it is to be started for a call that has lost its turn;
+ * `confirm_first` while one that it depends on is not confirmed, `assistant_off` while staff has
+ * stopped the assistant, `feature_off` when the workspace has lost it, and `card_changed` when a press
+ * did not see the card of now: all four leave it as it is. A repeat that is refused for another reason
+ * leaves it `failed` too, but for those given before it is read (`refuseUnlessAllowed`): the history
+ * says for certain that nothing was written. Of an action of another kind nothing says so: the repeat
+ * leaves it `unknown`, and `running` is the answer while another call may be saving it.
  *
  * By the switch: only a row that is begun already, by the call that holds its turn. It is saved when
  * `mayStillSave` says so and opened again when not (`assistant_off`); any other refusal before the save
@@ -845,7 +853,7 @@ export async function confirmProposal(
   /** This call began the row when it stored it; only a call with the lease of the turn can say so. */
   const beganNow = by.begun === 'now' && by.lease !== undefined;
   if (isAction && row.state === 'running' && !beganNow) refuseUnlessRepeatable(row, by);
-  await refuseWhileStopped(row, deps);
+  await refuseWhileStopped(ctx, row, deps);
   /** Marks it `failed`; when its action was carried out after all, the answer is what it gave. */
   const fail = async (refused: ProposalRefusal, of = row) => {
     const result = await finishProposal(ctx, of, { refused: refused.stored });

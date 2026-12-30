@@ -76,12 +76,38 @@ export async function makeDatabase(name = DATABASE) {
   await run(`the migration of ${name}`, process.execPath, migrate, databaseEnv(name));
 }
 
-/** `name` as a copy of `from`, to which nobody may be connected; `alter database` rights go with it. */
-export function copyDatabase(from, name) {
+/**
+ * `name` as a copy of `from`, to which nobody may be connected; `alter database` rights go with it. The
+ * files of a `large` one are copied as they are, not written to the log of the server page by page.
+ */
+export function copyDatabase(from, name, { large = false } = {}) {
   dropDatabase(name);
-  psql(`create database ${own(name)} template ${own(from)} owner erp_migrator`);
+  const how = large ? ' strategy file_copy' : '';
+  psql(`create database ${own(name)} template ${own(from)}${how} owner erp_migrator`);
   psql(`update pg_database set datacl = (select datacl from pg_database where datname = '${from}')
          where datname = '${name}'`);
+}
+
+/**
+ * From the next connection on, `name` sends the plan of every statement as a notice, those inside its
+ * functions too (`wire.ts` hears them). No value of a parameter is in one.
+ */
+export function explainDatabase(name) {
+  const settings = {
+    session_preload_libraries: 'auto_explain',
+    'auto_explain.log_min_duration': '0',
+    'auto_explain.log_analyze': 'on',
+    'auto_explain.log_timing': 'off',
+    // The schema of each table: two schemas have a table `tenants`.
+    'auto_explain.log_verbose': 'on',
+    'auto_explain.log_nested_statements': 'on',
+    'auto_explain.log_format': 'json',
+    'auto_explain.log_level': 'notice',
+    'auto_explain.log_parameter_max_length': '0',
+  };
+  for (const [key, value] of Object.entries(settings)) {
+    psql(`alter database ${own(name)} set ${key} = '${value}'`);
+  }
 }
 
 /** Rows of one statement as the superuser, who sees every tenant. */
@@ -110,7 +136,9 @@ export async function bundleChild(entry, outfile, faults = []) {
     target: 'node22',
     // What fails is thrown.
     logLevel: 'silent',
-    sourcemap: 'inline',
+    // Beside it: inside, a process reads 90 MB before it starts, which takes it 2 s more.
+    sourcemap: 'linked',
+    sourcesContent: false,
     tsconfig: join(repoRoot, 'tools/dev/tsconfig.json'),
     external: ['*.node'],
     banner: {
@@ -159,13 +187,15 @@ function isStopped(pid) {
  * A child that answers one line of JSON with one line of JSON, one question at a time. `ask(op)`
  * resolves with its answer, or with `{ at, killed }` when it killed or stopped itself at a point: it
  * writes `AT <point> kill` or `AT <point> stop` right before. A stopped one goes on with `goOn()`, which
- * resolves as `ask` does. A child that dies in any other way rejects.
+ * resolves as `ask` does. A child that dies in any other way rejects. What it says in between, `NOTE` and
+ * a JSON, goes to `noted`.
  */
 export class Child {
   static all = new Set();
   /** What waits for the next line. */
   #next = null;
   #at = null;
+  noted = () => {};
 
   /** `first`: what it is asked before anything else, once it has started. */
   constructor(bundle, env, first) {
@@ -217,6 +247,7 @@ export class Child {
 
   #line(line) {
     if (line.startsWith('{')) this.#take()?.resolve(JSON.parse(line));
+    if (line.startsWith('NOTE ')) this.noted(JSON.parse(line.slice('NOTE '.length)));
     if (!line.startsWith('AT ')) return;
     const [, at, how] = line.split(' ');
     this.#at = at;

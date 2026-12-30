@@ -120,7 +120,7 @@ const OBJECTS: ConfigObject[] = [
 
 /** Only this file asks for the tool `again`. */
 const PROBE = 'test.turn_resume';
-const FEATURES = ['ai.chat', 'ai.history', 'ai.actions', 'workflows.core', PROBE];
+const FEATURES = ['assistant.core', 'ai.chat', 'ai.history', 'ai.actions', 'workflows.core', PROBE];
 const seeder = { userId: null, staffId: null, requestId: 'test.turn-resume' };
 let ws: Workspace;
 let user: TurnUser;
