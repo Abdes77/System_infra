@@ -110,3 +110,9 @@ A repeat of 2^31 on a row with a value and on the header: 500 rows kept, all cou
 In the first round the named tests failed once, on two cases above 2 s, while typecheck, lint and check ran beside them; that led to item 16.
 
 Four lines were added to `docs/DECISIONS.md`. Rule 14: no file was copied and no dependency added; `THIRD_PARTY.md` needs no row.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `autobuild/checks/whole-runs.mjs`

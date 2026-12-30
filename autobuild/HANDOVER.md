@@ -79,3 +79,4 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
 - `verify-TAS12S01b-20261230T082118727` (main 5656e4d24a merged), exit 1 in 4,982 s, 1 failed of 162,324; outside the track:
   1. `packages/server-admin/test/trials/lock-order.test.ts`, "... an extension, a saved subscription ..." (422 for 200): the test accepts one of two right orders. Shown on main's code by forcing the other order: the same failure
      (`autobuild/FINDINGS.md`, last TAS12 line). Main has no newer commit, so the same content runs again with `--again` and this cause.
+- `verify-TAS12S01b-20261230T094618963` (the same content, `--again` with the cause above): exit 0. S01a and S01b close by it.
