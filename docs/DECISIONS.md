@@ -17627,6 +17627,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TUI05S27 (review of the merge of main 5067f0a71): main hides a field whose default reads a hidden field, so a published field with a default in the draft is put to the check as a calculated one is; else a list offers a name the check refuses.
 - TUI05S28: K6 was read several times to tell the machine from the track (navigation p95 of the track 122.8, 101.9, 130.1, 124.7 ms and one further run red with no page links within 5 s; main 6e466b920f alone on the same machine 118.3, 139.8, 129.7 ms); every reading is stated, none was chosen, and the fixed bound of `tui05-checks.mjs shell` (99.5 ms), which the track does not meet, was not touched.
 
+- CONTRACT 2026-12-30 | file: `packages/config/test/contract/helpers.ts` | sha256: 6fbc3ba57c30e305fc1a4133c0db0199a528f6547f3b1245c296eb709339963d | clause: `publishVersion`: the key and the name of a test's template hold its whole id | reason: they held its last four digits, so two templates with random ids that end alike shared the unique key, the second was not stored and its version failed (red by chance: finding TUI09-1, GitHub's run of pull request 304) | review: autobuild/reports/KEEPER18.review.md
+
 ## TIP10S07: the pretended camera and the browser test under the hosted headers (29 December 2026)
 
 - TIP10S07: `e2e/code-reader.spec.ts` builds and serves a page of its own (`e2e/code-reader-page.ts`, `.tmp/code-reader-page/`), because no screen has the reader yet and the stack of `pnpm test:e2e` sends no content policy. When TIP6 has a screen with the reader, this file stays: it is the only browser test under all the headers of the hosted client.
