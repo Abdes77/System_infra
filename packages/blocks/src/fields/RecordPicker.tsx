@@ -33,11 +33,13 @@ export function RecordPicker(props: RecordPickerProps) {
   const { typeId, value: selected, id } = props;
   const { t } = useTranslation('records');
   const [search, setSearch] = useState('');
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  // Switched off while its list is open (a form being sent): nothing more is chosen from it.
+  const open = opened && !props.disabled;
   // The option the arrow keys are at; none until one was pressed or something was typed, so that Enter
   // in a field that was only reached never replaces what stands in it.
   const [active, setActive] = useState(-1);
-  const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLSpanElement>(null);
   const recordType = props.recordTypes.find((rt) => rt.id === typeId);
   const labelFieldId = recordType?.labelFieldId;
   const nameless = recordType !== undefined && !labelFieldId;
@@ -72,7 +74,11 @@ export function RecordPicker(props: RecordPickerProps) {
     if (!open) return;
     const close = (e: globalThis.KeyboardEvent) => {
       // An Escape that an input method still uses is its own.
-      if (e.key !== 'Escape' || e.keyCode === 229 || e.target !== input.current) return;
+      if (e.key !== 'Escape' || e.keyCode === 229) return;
+      // The list is also this Escape's when a press in it moved the focus to an option or, from a line
+      // that takes none, to what stands around the picker (the drawer itself, the page).
+      const at = e.target instanceof Node ? e.target : null;
+      if (!at || !(box.current?.contains(at) || at.contains(box.current))) return;
       e.preventDefault();
       setOpen(false);
       setActive(-1);
@@ -112,7 +118,12 @@ export function RecordPicker(props: RecordPickerProps) {
     .filter(Boolean)
     .join(' ');
   return (
-    <span className="relative flex flex-col gap-1" data-slot="field-input" data-type="reference">
+    <span
+      ref={box}
+      className="relative flex flex-col gap-1"
+      data-slot="field-input"
+      data-type="reference"
+    >
       {nameless && (
         <span id={`${id}-scroll`} className="text-muted-foreground text-sm">
           {t('field.scrollOnly')}
@@ -120,7 +131,6 @@ export function RecordPicker(props: RecordPickerProps) {
       )}
       <span className="flex items-center gap-2">
         <input
-          ref={input}
           id={id}
           type="search"
           role="combobox"
@@ -137,7 +147,8 @@ export function RecordPicker(props: RecordPickerProps) {
           onKeyDown={onKeyDown}
           onChange={(e) => {
             setSearch(e.target.value);
-            setActive(e.target.value.trim() ? 0 : -1);
+            // Without a name field nothing was searched: Enter would take a record nobody asked for.
+            setActive(labelFieldId && e.target.value.trim() ? 0 : -1);
             setOpen(true);
           }}
         />

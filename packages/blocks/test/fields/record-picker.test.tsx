@@ -1,6 +1,7 @@
 // `RecordPicker` with no page open (step TUI23S11): the runtime's `usePageScope` throws, as it does
 // in the settings, and the record types come as an argument.
 import type { ResolvedRecordType } from '@erp/config';
+import { Sheet, SheetContent, SheetTitle } from '@erp/ui';
 import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -191,6 +192,20 @@ describe('RecordPicker with no page open', () => {
     expect(texts(host)).toEqual(['Acme Ltd', 'Bolt Ltd']);
   });
 
+  it('Enter after typing takes no record of a type that cannot be searched', async () => {
+    full();
+    const { host, box, onChange } = await show({ recordTypes: nameless });
+    focus(box);
+    type(box, 'bo');
+    expect(host.querySelector('[data-active]')).toBeNull();
+    // Nor does it send the form around the picker.
+    expect(press(box, 'Enter')).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    press(box, 'ArrowDown');
+    press(box, 'Enter');
+    expect(onChange).toHaveBeenLastCalledWith(ACME);
+  });
+
   it('says nothing about scrolling for a named type', async () => {
     full();
     const { host, box } = await show({ describedBy: 'hint' });
@@ -211,6 +226,32 @@ describe('RecordPicker with no page open', () => {
     const { host, box } = await show({ value: ACME, disabled: true });
     expect(box.disabled).toBe(true);
     expect(host.querySelector('button')?.disabled).toBe(true);
+  });
+
+  it('offers nothing more when it is switched off while its list is open', async () => {
+    full();
+    m = mount();
+    const draw = (disabled: boolean) =>
+      m?.render(
+        <BlockRuntimeContext.Provider value={runtime}>
+          <RecordPicker
+            typeId={TYPE}
+            recordTypes={named}
+            id="who"
+            value={null}
+            onChange={() => {}}
+            disabled={disabled}
+          />
+        </BlockRuntimeContext.Provider>,
+      );
+    asked = [];
+    await draw(false);
+    const box = m.host.querySelector('input') as HTMLInputElement;
+    focus(box);
+    expect(options(m.host)).toHaveLength(2);
+    await draw(true);
+    expect(options(m.host)).toHaveLength(0);
+    expect(box.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('is used by keyboard alone', async () => {
@@ -246,6 +287,59 @@ describe('RecordPicker with no page open', () => {
     expect(seen).toEqual([false, true, false]);
     expect(onChange).not.toHaveBeenCalled();
     expect(host.querySelector('[data-slot=reference-selected]')?.textContent).toBe('Acme Ltd');
+  });
+
+  it('in a drawer, Escape closes the open list first, wherever a press in it left the focus', async () => {
+    full();
+    asked = [];
+    const onOpenChange = vi.fn();
+    m = mount();
+    await m.render(
+      <BlockRuntimeContext.Provider value={runtime}>
+        <Sheet open onOpenChange={onOpenChange}>
+          <SheetContent aria-describedby={undefined} closeLabel="Close">
+            <SheetTitle>Invite</SheetTitle>
+            <RecordPicker
+              typeId={TYPE}
+              recordTypes={named}
+              id="who"
+              value={ACME}
+              onChange={() => {}}
+            />
+            <button type="button" id="other">
+              Other
+            </button>
+          </SheetContent>
+        </Sheet>
+      </BlockRuntimeContext.Provider>,
+    );
+    const drawer = document.querySelector('[role=dialog]') as HTMLElement;
+    const box = drawer.querySelector('#who') as HTMLInputElement;
+    const list = () => drawer.querySelector('[role=listbox]');
+    const escapeAt = (from: Element) => {
+      const init = { key: 'Escape', bubbles: true, cancelable: true };
+      act(() => void from.dispatchEvent(new KeyboardEvent('keydown', init)));
+    };
+    const open = () => {
+      act(() => box.blur());
+      focus(box);
+      expect(list()).not.toBeNull();
+    };
+    for (const from of [() => box, () => options(drawer)[1] as HTMLElement, () => drawer]) {
+      open();
+      escapeAt(from());
+      expect(list()).toBeNull();
+      expect(onOpenChange).not.toHaveBeenCalled();
+    }
+    // The Escape of another control is not the picker's, and with the list closed it is the drawer's.
+    open();
+    escapeAt(drawer.querySelector('#other') as HTMLElement);
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    escapeAt(box);
+    expect(onOpenChange).toHaveBeenCalledTimes(1);
+    escapeAt(box);
+    expect(onOpenChange).toHaveBeenCalledTimes(2);
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
   });
 
   it('says that a refused search did not work, and keeps what was typed', async () => {
