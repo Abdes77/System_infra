@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "01Mqro98wq4veWER5seYkyRG",
   "lean": true,
-  "current": {
-    "id": "TUI26S02a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "1b740ad2b67ef89f33110907f83556266ad6c750",
-    "issued": false,
-    "issued_at": "2026-12-30T07:44:15Z",
-    "top": true,
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -33,10 +23,14 @@
       "review": "applied"
     },
     "TUI26S02a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "done_at": "2026-12-30T09:08:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI26S02b": {
       "status": "todo",
@@ -86,12 +80,5 @@
   ],
   "watchdog": "trig_01TfPSPxBm5wshDPuT3y1XLq",
   "runner_started_at": "2026-12-30T02:27:51Z",
-  "last_failure": {
-    "id": "TUI26S02a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI26S02a.md) says:\nVerify: whole run of the group owed\nDeploy: the servers need migrations 5987 and 5990 to 5992 first (the fallback for a database without them is gone). No migration, variable or online step of this step's own. After the release the billing sweep goes once through Stripe's list by itself, where 5990 made the cursor `billing.ends_pass`.\n\n## What blocks\n\nEverything of the step is built. One \"Done when\" item does not hold: `packages/server/test/billing/clock-model.test.ts` has to pass unchanged, and it fails (2 of 2 tests, `TypeError: api.billing_current_subscriptions is not a function`; the second reports it as \"seed 2: an event is never done\").\n\nThe file is protected and is itself wrong: `World.deps()` hands `changeClock` a hand-made platform, cast by `as unknown as`, that lacks three functions the brief orders `changeClock` to call before a running clock stops (\"Interfaces\", D6). No code can both call them and pass it. An optional call (`api.billing_end_hold?.()`) would pass, but it would silently drop a payer's 14 days only to suit a test, so I did not do it.\n\nThe fix, in that fake platform, before `signup_get`:\n\n```ts\n      billing_current_subscriptions: async () =>\n        [...th",
-    "log": null,
-    "at": "2026-12-30T07:43:52Z"
-  }
+  "reason": "merge of main 5656e4d24a, the lock's repairs, the rule of the website"
 }

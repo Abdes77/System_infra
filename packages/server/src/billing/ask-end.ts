@@ -49,9 +49,11 @@ export const END_MIN_BUDGET_MS = 8_000;
 /**
  * The place of the pass over Stripe's list: `from:<time>` before it begins, then the id of the last
  * subscription dealt with, at the end `done`. Made by migration 5990, which reads it too: until `done` an
- * end that comes by an event gets the hold.
+ * end that comes by an event gets the hold. One that failed once is named after the place it stopped at
+ * (`AGAIN`), so that the next run knows it: being the first of a page says nothing, a run also stops there.
  */
 export const ENDS_PASS_CURSOR = 'billing.ends_pass';
+const AGAIN = ' again:';
 /** The subscriptions of one page of Stripe's list, its most. */
 export const ENDS_PASS_PAGE = 100;
 
@@ -99,10 +101,14 @@ const holdsNoEnd = (row: Fields): boolean =>
 /**
  * The end Stripe names, or null: the later one of the day it ended or is cancelled to and of the end of its
  * period. The hold is measured by it, before the row knows either: with the day alone, a period we had not
- * heard of would put the last paid day past the hold, which then would not count.
+ * heard of would put the last paid day past the hold, which then would not count. One Stripe gave up
+ * charging (`unpaid`, `paused`) is no end by itself, but beside one that ended it leaves the workspace
+ * without any: that is an end nobody told either, and it is now, since its period was not paid.
  */
 function endNamedBy(told: Fields): Date | null {
-  if (!ENDED.has(told.status) && !told.cancelAt && !told.cancelAtPeriodEnd) return null;
+  if (!ENDED.has(told.status) && !told.cancelAt && !told.cancelAtPeriodEnd) {
+    return isCurrent(told) ? null : new Date();
+  }
   const days = [told.endedAt ?? told.cancelAt, told.periodEnd].flatMap((day) =>
     day ? [day.getTime()] : [],
   );
@@ -146,7 +152,14 @@ export async function askAboutSubscription(
     const told = subscriptionFields(sub);
     if (saysTheSame(row, told)) return 'nothing_new';
     const end = holdsNoEnd(row) ? endNamedBy(told) : null;
-    if (end) await api.billing_end_hold(row.tenantId, end);
+    if (end) {
+      const until = await api.billing_end_hold(row.tenantId, end);
+      // One to come can still come some moments later or be moved by a day. The hold counts for ends up to
+      // the one it was asked for, so it is asked for with its own day, as migration 5990 set it.
+      if (until && until > end && isCurrent(told)) {
+        await api.billing_end_hold(row.tenantId, until);
+      }
+    }
     const saved = await keepSubscription(api, deps, row.tenantId, sub, token);
     if (saved === 'changed') return 'changed';
     if (saved !== 'saved') return 'nothing_new';
@@ -267,13 +280,14 @@ export async function askAboutEnds(
   };
 
   const onePage = async (): Promise<void> => {
-    const place = await api.job_cursor_get(ENDS_PASS_CURSOR);
-    if (!place || place === 'done') return;
+    const stored = await api.job_cursor_get(ENDS_PASS_CURSOR);
+    if (!stored || stored === 'done') return;
+    const [place = '', failedBefore] = stored.split(AGAIN);
     const waits = place.startsWith('from:');
     if (waits && Date.parse(place.slice('from:'.length)) > now().getTime()) return;
     /** Another run that went on meanwhile knows better. */
     const goOn = async (to: string): Promise<void> => {
-      if ((await api.job_cursor_get(ENDS_PASS_CURSOR)) === place) {
+      if ((await api.job_cursor_get(ENDS_PASS_CURSOR)) === stored) {
         await api.job_cursor_set(ENDS_PASS_CURSOR, to);
       }
     };
@@ -290,24 +304,26 @@ export async function askAboutEnds(
 
     let dealtWith: string | null = null;
     let whole = true;
-    /** One failed: the next run comes back to it, and it is then the first of its page. */
-    let again = false;
-    for (const [n, sub] of page.data.entries()) {
+    /** The first one that failed for the first time: the next run comes back to it. */
+    let again: string | null = null;
+    for (const sub of page.data) {
       if (budget.remainingMs() < BILLING_ADVANCE_STOP_BUDGET_MS) whole = false;
       const tenantId = whole ? await lacksEnd(sub) : null;
       if (tenantId && !mayAsk()) whole = false;
       if (!whole) break;
-      // The first of a page is not waited for again: staff hear of it, and it holds up no other.
-      if (tenantId && !(await ask(sub.id, tenantId, n === 0))) {
+      // One that fails a second time is not waited for: staff hear of it, and it holds up no other.
+      const second = sub.id === failedBefore;
+      if (tenantId && !(await ask(sub.id, tenantId, second))) {
         if (silent) {
           whole = false;
           break;
         }
-        again ||= n > 0;
+        if (!second) again ??= sub.id;
       }
       if (!again) dealtWith = sub.id;
     }
     if (whole && !again && !page.has_more) await goOn('done');
+    else if (again) await goOn(`${dealtWith ?? place}${AGAIN}${again}`);
     else if (dealtWith) await goOn(dealtWith);
   };
   if (!silent && timeLeft()) await onePage();

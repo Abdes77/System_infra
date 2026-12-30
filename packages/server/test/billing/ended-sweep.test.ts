@@ -273,6 +273,52 @@ describe('an end whose event was lost', () => {
     expect(inFourteenDays(end.openUntil)).toBe(true);
   });
 
+  it('an end to come that nobody told: the 14 days hold also when it comes a little later, or is moved by a day', async () => {
+    for (const moved of [0, 1]) {
+      const t = await workspace();
+      // Its period ends in two days; the day it is cancelled to lies in the next one.
+      await passes(t, 28);
+      const day = Math.floor(Date.now() / 1000) + 3 * 86_400;
+      await lost(() => rig.stripe.subscriptions.update(t.id, { cancel_at: day }));
+      expect(await askAboutSubscription(platformApi(), { stripe: rig.stripe }, t.id)).toBe(
+        'corrected',
+      );
+      const { openUntil } = await endOf(t.tenantId);
+      expect(inFourteenDays(openUntil)).toBe(true);
+      if (moved) await rig.stripe.subscriptions.update(t.id, { cancel_at: day + 86_400 });
+      expect((await endOf(t.tenantId)).openUntil).toEqual(openUntil);
+      await passes(t, 3 + moved);
+      // Stripe ends it some moments after the day it named.
+      await rig.mock.endPeriod(t.id);
+      const over = atStripe(rig, t.id);
+      over.ended_at = (over.ended_at as number) + 30;
+      await rig.post(buildEvent('customer.subscription.updated', over));
+      expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
+      await passes(t, 9);
+      expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+      await passes(t, 2.1);
+      expect(await stateOf(t.tenantId)).toMatchObject({ state: 'shut' });
+    }
+  });
+
+  it('Stripe gave up charging it (`unpaid`) beside one that ended long ago: 14 days, not shut at once', async () => {
+    const t = await workspace();
+    await passes(t, 34);
+    const old = {
+      ...structuredClone(atStripe(rig, t.id)),
+      ...{ id: `sub_${unique('old')}`, status: 'canceled', metadata: {} },
+    };
+    const long = Math.floor(Date.now() / 1000) - 300 * 86_400;
+    Object.assign(old, { canceled_at: long, ended_at: long });
+    Object.assign(old.items.data[0] ?? {}, { current_period_end: long });
+    await saveSubscription(t.tenantId, 'standard', subscriptionFields(old as never));
+    Object.assign(atStripe(rig, t.id), { status: 'unpaid' });
+    expect(await ask([t.tenantId])).toMatchObject({ asked: 1 });
+    expect(await rowOf(t.id)).toMatchObject({ status: 'unpaid' });
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+    expect(inFourteenDays((await endOf(t.tenantId)).openUntil)).toBe(true);
+  });
+
   it('Stripe has the customer and no such subscription: it is ended, open for 14 days when no end was stored', async () => {
     const t = await workspace();
     await passes(t, 34);
@@ -642,13 +688,43 @@ describe('the pass over Stripe’s list', () => {
       pass.place = BEGUN;
       expect(await run()).toMatchObject({ asked: 2 });
       expect(await rowOf(good.id)).toMatchObject({ cancel_at: new Date(day * 1000) });
-      expect(pass.place, 'before the one that failed').toBe(first.id);
+      expect(pass.place, 'before the one that failed, which is named').toBe(
+        `${first.id} again:${bad.id}`,
+      );
       expect(report).not.toHaveBeenCalled();
       expect(await run()).toMatchObject({ asked: 1 });
       expect(pass.place).toBe('done');
       expect(report).toHaveBeenCalledTimes(1);
       expect(String(report.mock.calls[0]?.[0])).toContain(bad.tenantId);
       expect(list).toHaveBeenCalledTimes(4);
+    } finally {
+      await own.close();
+    }
+  });
+
+  it('a row that fails once as the first of its page, where a run stopped, is not passed over', async () => {
+    const own = await billingRig();
+    try {
+      const t = await workspace();
+      const day = seconds(20);
+      own.mock.state.subscriptions.set(t.id, {
+        ...structuredClone(atStripe(rig, t.id)),
+        cancel_at: day,
+      } as never);
+      quiet();
+      const pass = passAt([], BEGUN);
+      const report = vi.fn();
+      const run = (platform: Partial<PlatformApi> = {}) =>
+        ask([], { platform: { ...pass.platform, ...platform }, stripe: own.stripe, report });
+      const billing_subscription_save = async () => {
+        throw new Error('the database was away for a moment');
+      };
+      expect(await run({ billing_subscription_save })).toMatchObject({ asked: 1 });
+      expect(pass.place).toBe(`${BEGUN} again:${t.id}`);
+      expect(report).not.toHaveBeenCalled();
+      expect(await run()).toMatchObject({ asked: 1 });
+      expect(await rowOf(t.id)).toMatchObject({ cancel_at: new Date(day * 1000) });
+      expect(pass.place).toBe('done');
     } finally {
       await own.close();
     }

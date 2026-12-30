@@ -47,8 +47,10 @@
 //          sent. A `cancel_at` before the period's end shortens the period of the items to it, also of
 //          the period a renewal starts ("the subscription's items' current_period_end updates to match
 //          the cancel_at date"); taken back, the period is whole again. Its prorations are not made.
-//          Not on those pages, and chosen here: `cancel_at_period_end=true` also shows the period's end
-//          as `cancel_at`; each parameter takes back only what it set; both in one request are refused.
+//          `cancel_at_period_end=true` also shows the period's end as `cancel_at`, in classic billing mode
+//          (docs.stripe.com/billing/subscriptions/billing-mode/compare, read on 30 December 2026; the
+//          portal of a flexible one sets `cancel_at` alone). Not on those pages, and chosen here: each
+//          parameter takes back only what it set; both in one request are refused.
 //   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
 //          customer.subscription.deleted; a second cancel answers 400 `invalid_request_error`, an
 //          unknown id 404 `resource_missing`.
