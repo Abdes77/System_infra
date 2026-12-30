@@ -5428,19 +5428,17 @@ What happens to a company's websites when it does not pay is a setting of staff,
 
 The days are those of the company's billing policy. Offline is the plain 404 for every address of the site. A company that is closed (by staff, or at the end of a trial nobody paid) or deleted, a paused or stopped site and a switch or feature that is off win over every value. A change shows within 90 seconds.
 
-**Set it.** There is no page yet: call the staff procedures on the admin app's API with a staff session (right `plans.write`). Signed in to the admin app, in the browser's console:
+**Set it.** In the admin app, `/setting-presets` (right `plans.write`), under the module `sites`: "Website of a company that does not pay", "Set".
 
-`await (await fetch('/api/rpc/staff/settingPresets/set', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: { preset: 'plan:<plan key>', module: 'sites', key: 'unpaid.website', value: 'keep' } }) })).json()`
-
-- **For every company of a plan:** `staff.settingPresets.set` with the preset `plan:<plan key>`, as above. For all companies set it for each plan: there is no wider value. `staff.settingPresets.remove` with `preset`, `module` and `key` takes it back.
+- **For every company of a plan:** choose the plan's preset there. For all companies set it for each plan: there is no wider value. "Remove" takes it back.
 - **For one company:** give it a named preset.
-  1. See which preset it has now. A company has one named preset at most: if it has one, set the value there, and mind who else has it.
-  2. Else read the plan's rows, `staff.settingPresets.list` with `{ preset: 'plan:<plan key>' }`, and copy each into the new preset with `staff.settingPresets.set`. **A named preset takes the place of the plan's whole preset**, so what is not copied falls back to the default, and what the plan's preset gets later does not reach this company.
-  3. Set `unpaid.website` in the new preset the same way.
-  4. `staff.settingPresets.assign` with `{ tenantId, preset }`; with `preset: null` the plan's preset applies again.
+  1. See which preset it has now: `/tenants/<id>?tab=plan`, "Preset". A company has one named preset at most: if it has one, set the value there, and mind who else has it.
+  2. Else open the plan's preset on `/setting-presets`, note its values, and set each in the new one too ("New named preset"). **A named preset takes the place of the plan's whole preset**, so what is not copied falls back to the default, and what the plan's preset gets later does not reach this company.
+  3. Set the website's value in the new preset the same way.
+  4. `/tenants/<id>?tab=plan`, "Preset", "Change preset". Choosing the plan's preset there takes it back.
 - **The name of a named preset** (lower-case letters, digits, `_`, `-`, at most 40) stands in the company's own export (`tenant_overrides.setting_preset`). Give it one that says nothing about payment.
 
-Which preset the company has: `select setting_preset from platform.tenant_overrides where tenant_id = '<tenant>';`. The staff audit says who set which setting in which preset, not the value.
+The staff audit says who set which setting in which preset, not the value.
 
 **How long `keep` holds.** A failed payment never closes a company. So a site that is kept stays online until staff close the company, change the setting or stop the site.
 
