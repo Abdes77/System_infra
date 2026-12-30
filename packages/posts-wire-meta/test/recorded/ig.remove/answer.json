@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "success": true,
+      "deleted_id": "17920238422000001"
+    }
+  },
+  "value": null
+}

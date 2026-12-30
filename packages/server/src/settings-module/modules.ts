@@ -5,6 +5,7 @@
 import type { ModuleSettings } from '@erp/settings-registry';
 import { intakeSettings } from '../intake/settings.ts';
 import { knowledgeSettings } from '../knowledge/settings.ts';
+import { personalSettings } from '../personal/settings.ts';
 import { shellSettings } from '../shell/settings.ts';
 import { sitesSettings } from '../sites/settings.ts';
 import { assistantSettings } from '../voice/settings.ts';
@@ -15,5 +16,6 @@ export const MODULE_SETTINGS: readonly ModuleSettings[] = [
   assistantSettings,
   knowledgeSettings,
   intakeSettings,
+  personalSettings,
   sitesSettings,
 ];

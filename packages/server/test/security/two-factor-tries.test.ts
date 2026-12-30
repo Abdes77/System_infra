@@ -69,9 +69,12 @@ describe('wrong passwords inside a session', () => {
     const s = secondFactorSetup();
     const { jar } = await withPassword(s);
     const enable = (password: string) => s.send(jar, '/two-factor/enable', { password });
-    expect(await statuses(9, () => enable('wrong'))).toEqual(Array(9).fill(400));
+    // At once: each password costs a hash, and the count does not ask for an order.
+    const nineWrong = async () =>
+      (await Promise.all(Array.from({ length: 9 }, () => enable('wrong')))).map((r) => r.status);
+    expect(await nineWrong()).toEqual(Array(9).fill(400));
     expect((await enable(PASSWORD)).status).toBe(200);
-    expect(await statuses(9, () => enable('wrong'))).toEqual(Array(9).fill(400));
+    expect(await nineWrong()).toEqual(Array(9).fill(400));
     expect((await enable(PASSWORD)).status).toBe(200);
   });
 
@@ -113,7 +116,15 @@ describe('wrong second-step codes inside a session', () => {
     expect((await s.send(next, '/two-factor/verify-totp', { code })).status).toBe(200);
   });
 
-  it('codes and passwords are two counts, and a session the guards refuse adds to neither', async () => {
+  /** Whether the right code of the enrolment that `enabled` began is taken. */
+  async function takesRightCode(s: Setup, jar: Jar, enabled: Response): Promise<boolean> {
+    const { totpURI } = (await enabled.json()) as { totpURI: string };
+    const secret = base32.decode(new URL(totpURI).searchParams.get('secret') as string);
+    const { right } = await totpCodes(secret as Uint8Array);
+    return (await s.send(jar, '/two-factor/verify-totp', { code: right })).status === 200;
+  }
+
+  it('a session the guards refuse adds to neither count', async () => {
     const s = secondFactorSetup();
     const { email, jar } = await withPassword(s);
     const userId = await userIdOf(email);
@@ -129,14 +140,21 @@ describe('wrong second-step codes inside a session', () => {
     const code = () => s.send(jar, '/two-factor/verify-totp', { code: '000000' });
     expect(await statuses(11, code)).toEqual(Array(11).fill(403));
     await staff(null);
+    // With 11 on either count the right one would be refused too.
     const enabled = await s.send(jar, '/two-factor/enable', { password: PASSWORD });
     expect(enabled.status).toBe(200);
+    expect(await takesRightCode(s, jar, enabled)).toBe(true);
+  });
+
+  it('codes and passwords are two counts', async () => {
+    const s = secondFactorSetup();
+    const { jar } = await withPassword(s);
+    const enabled = await s.send(jar, '/two-factor/enable', { password: PASSWORD });
+    expect(enabled.status).toBe(200);
+    const wrongPassword = () => s.send(jar, '/two-factor/enable', { password: 'wrong' });
     expect(await statuses(11, wrongPassword)).toEqual([...Array(10).fill(400), TOO_MANY]);
     // The passwords are used up; the code of the enrolment under way still counts by itself.
-    const { totpURI } = (await enabled.json()) as { totpURI: string };
-    const secret = base32.decode(new URL(totpURI).searchParams.get('secret') as string);
-    const { right } = await totpCodes(secret as Uint8Array);
-    expect((await s.send(jar, '/two-factor/verify-totp', { code: right })).status).toBe(200);
+    expect(await takesRightCode(s, jar, enabled)).toBe(true);
   });
 
   it('the right code starts the count anew', async () => {

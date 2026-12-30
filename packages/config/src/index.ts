@@ -77,12 +77,18 @@ export {
 } from './merge.ts';
 export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
+export { appIds } from './personal/ids.ts';
+export { PERSONAL_LIMITS } from './personal/limits.ts';
+export type { PersonalOwn } from './personal/own.ts';
 export {
   isMemberRole,
   isPortalRole,
   PORTAL_BLOCK_FEATURES,
+  PORTAL_LINK_MAX_DAYS_DEFAULT,
+  PORTAL_LINK_MAX_DAYS_KEY,
   PORTAL_ROLES_PER_USER_DEFAULT,
   PORTAL_ROLES_PER_USER_KEY,
+  portalLinkMaxDays,
   portalRolesPerUserLimit,
   type RoleAudience,
 } from './portal.ts';

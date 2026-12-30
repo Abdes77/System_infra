@@ -55,12 +55,15 @@ const expected = {
     'ads-wire-linkedin',
     'ads-wire-meta',
     'ads-wire-tiktok',
+    'inbox-widget-chat',
     'inbox-widget-client',
     'posts',
+    'posts-wire-meta',
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',
     'posts-wire-google',
+    'market',
   ],
 };
 

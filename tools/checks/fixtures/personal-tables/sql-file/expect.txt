@@ -1,0 +1,1 @@
+tools/report/all.sql:2: names the personal table personal_pages
