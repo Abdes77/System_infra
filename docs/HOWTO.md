@@ -4493,3 +4493,27 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
   `packages/server/src/middleware/route-limiter.ts` (session calls a minute). The client's copies are in
   `packages/inbox-widget-client/src/wire.ts`; `client-contract.test.ts` compares the two.
 - The size of the script is checked by `pnpm build:widget`; its limit is not raised.
+
+## Bind the assessment map
+
+Makes the inbox write scores, facts and statuses into a tenant's lead records (track TINB4). The tenant needs
+`inbox.core` and, for the assessment, `inbox.ai.leads` (off unless granted); the caller needs the grant
+`customize`.
+
+1. Publish a CRM version of the tenant whose lead type has the qualification fields (the CRM template's
+   `lead` object has them: `address`, `service`, `urgency`, `budget`, `score`, `qualified`, `status`, `reasons`,
+   `missing`, `assessed_at`, `merged_into`).
+2. Call `inbox.settings.bind`, then `inbox.settings.bindLeads` with `{ map }`, the content of
+   `templates/crm/inbox/lead-map.json`. A tenant whose fields have other keys sends a map with its keys; the
+   map is only the input of this call. The answer is `{ leadBinding }`; `VALIDATION` names each key that does
+   not fit. Merges that waited for a binding are queued by the call.
+3. Set what counts with `inbox.leads.settings.set` (`{ expectedVersion, settings }`; read the version with
+   `inbox.leads.settings.get`): required facts, services, service area, budget floor, weights and the qualifying
+   score. A stale version is `CONFLICT`.
+4. The assessment then runs on each inbound message (at most once a minute per lead), and on request with
+   `inbox.leads.assessNow` (10 per lead and UTC day).
+
+**A stale binding.** When a later version of the lead type removes or changes a field the binding names, the
+binding answers `inbox_leads_binding_stale` and nothing is assessed. Publish a fitting version (or send a map
+that fits the new one) and call `inbox.settings.bindLeads` again; when the inbox's own binding is stale too,
+call `inbox.settings.bind` first.

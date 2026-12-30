@@ -16324,3 +16324,129 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 
 **Live check.** `tools/posts/live-meta.mjs` asks the open questions against a Page of our own
 (`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Meta.
+
+## Lead matching and qualification in the inbox (track TINB4)
+
+Track TINB4 scores the leads of the unified inbox from what their conversations say and joins two leads that are
+one person. Spec: `autobuild/SPEC.md` QINB.60 to QINB.71; design `docs/design/part-36.md` D3, D12, D15 and section
+13. It builds on "Unified inbox (track TINB)", "Meta, WhatsApp and website chat channels (track TINB2)" (who a lead
+joins) and "AI replies and takeover in the inbox (track TINB3)" (the model turn, the notices). The code is
+`packages/server/src/inbox/leads/`. The screens are not built (`docs/BUILD_REPORT.md`, "Screens still open").
+Everything about who a sender is, what an unproven email or a typed key may do, and how facts nobody confirmed are
+marked stands in "Who a lead joins, and what reaches across it" and "What an email's sender proves"; this part adds
+the rest.
+
+**Qualification fields and the lead map.** The CRM template's lead type gained `address`, `service`, `urgency`,
+`budget`, `score`, `qualified`, `status`, `reasons`, `missing`, `assessed_at` and `merged_into`. The inbox knows an
+assessment by its own keys (`LEAD_ASSESSMENT_KEYS` of `leads/binding.ts`, each with its field type);
+`templates/crm/inbox/lead-map.json` names the field of each key, the status field and which of its options mean
+qualified, not a fit, merged and closed. `inbox.settings.bindLeads` looks those field keys up once on the lead
+type the inbox is bound to and stores the ids in `tenant.inbox_settings.lead_binding`. `score`, `qualified`,
+`assessedAt` and `mergedInto` are required; a key left out is never written. A binding that no longer fits the
+type answers `inbox_leads_binding_stale`, and nothing is assessed until the map is bound again.
+
+**Settings.** `tenant.inbox_settings.leads` holds one JSON object checked by one zod schema (`leads/settings.ts`:
+required facts, services, service area by postal codes or radius, budget floor, weights, qualifying score), at
+most 16,384 bytes. Its version is the inbox settings row's, shared with the other settings of that row.
+
+**Matching** (`leads/match.ts`). Keys of an identity are channel keys or, when an assessment finds an address or a
+number in what the customer wrote, keys with `source = 'conversation'`. `resolveLead` reads channel keys only, so
+a conversation key never attaches an identity; it only suggests. A pair of leads is suggested once per pair and
+reason (`tenant.inbox_merge_suggestions`): `shared_channel_key`, `unverified_channel_key`, `conversation_key` or
+`member`. A suggestion holds the kind of the key, never its value. A key a visitor only typed, against one a
+channel proved, is treated as "Who a lead joins, and what reaches across it" says.
+
+**The scope of the AI.** A turn reads the conversations of one person (`leadScope` of `inbox/lead-scope.ts`), not of
+every conversation on the lead. A member's merge widens it: whom the member confirmed as one person is written to
+`tenant.inbox_identity_confirmations`; an automatic merge writes none. Whose words an assessment reads follows the
+same rules and the proof of an email's sender (`wordsThatCount` of `leads/job.ts`, `unheardMail`).
+
+**Merging** (`leads/merge.ts`, job `inbox.leads.merge`). `startMerge` sets the suggestion to `merging`, writes whom a
+member confirmed and queues the job; `mergeLeads` runs eight steps of `merge_cursor.step`: checks; identities,
+keys and bookings; conversations; the assessment row; unread state; the two lead records; nothing points at the
+merged lead any more, else again from the second; the suggestion `merged`, the other suggestions re-pointed and
+an assessment of the kept lead asked for. Each step is one transaction, or record writes whose command ids are in
+the cursor first, so a run cut off anywhere is resumed by the job's retry or the sweeper. No record is deleted:
+the merged lead stays with the status "merged" and a reference to the kept one.
+- A merge starts without a member only for `shared_channel_key` (a key a channel verified on both sides), never of
+  a lead that is won or lost and never of a pair a member dismissed.
+- A merge takes the bookings of the merged lead along, under the booking lock, so a kept lead may hold two; it
+  books no third while one of them is ahead, and the AI cancels neither ("Who a lead joins").
+- When a rule of the workspace refuses values the merged lead gives, the kept record stays as it is, the merge
+  ends and the audit row of step 6 names the fields (`notCarried`, ids, no value). When the merged lead's mark
+  itself is refused, the merge waits and the sweep resumes it.
+- A merge that meets an assessment write left open on the merged lead looks again every 30 seconds while that
+  write is younger than five minutes; after that it ends and the sweep resumes it once the write has ended.
+- The sweeper (`inbox/sweep.ts`) queues again a `merging` suggestion that was not updated for 5 minutes, and an
+  `open` one older than 5 minutes that merges without a member; one that cannot be merged now is asked again
+  after twice the time each round (at most a day).
+
+**The assessment.** The rules are pure functions in `leads/assess/*`: the facts and the settings give a score,
+"qualified" and the reasons, with no model, database or clock. The texts of reasons hold no value. The facts are
+read by one model turn (`extractLeadFacts` of `leads/fields.ts` through `inboxModelTurn`, task `inbox.leads`, the
+forced tool `record_lead_facts`) over the person's last 200 messages. The model gets the messages, who wrote each,
+when and on which platform; no field of the lead record, no id and no name the inbox holds. A fact stays only with
+a quote that is in a message the customer wrote, and an address, a number or an amount only as that message has
+it. The reply turn's tool `update_lead_fields` only notes that facts were given; the assessment reads them itself.
+
+**The job `inbox.leads.assess`** (feature `inbox.ai.leads`). It runs on an inbound `inbox.message.stored` and on
+`job.inbox.leads.assess`, which a reply turn, a finished merge, a write that met too many conflicts, `assessNow`
+and the sweeper write. Requests are folded: at most one run a lead per 60 seconds, and one run answers all requests
+made before it began. A record write of an earlier run is finished first. A lead that is won, lost or merged is not
+assessed and no turn is spent. A value a member set or cleared is theirs from then on: the record history is read
+against `inbox_lead_assessments.written_values` (what the inbox wrote itself). One assessment is one record write
+through its stored command id, and it always carries the lead's status, so that a lead made won, lost or merged
+meanwhile is a conflict. A run that asked the model, or that the AI limit stopped, leaves an `inbox_ai_turns` row
+(`assessed`, `limit` or `failed`); no text is stored.
+
+**Tables.** `3630` (lead binding and settings, `inbox_lead_assessments`, `inbox_merge_suggestions`, the outcome
+`assessed`), `3631` (`source` of identity keys), `3632` (identity confirmations), `3633` (time of the last
+assessment), `3634` and `3635` (runs with unproven emails, facts nobody confirmed), `3636` (a message sent again),
+`3637` (another sender in an email thread), `3638` (which meetings a text of the AI names), `3639` (index of
+identity keys by lead), `3734` (limit of what the AI books for website visitors).
+
+**Jobs while the account is not open** (`account` of `defineJob`). `inbox.leads.assess` `drops`: nothing a customer
+wrote is lost, because the next assessment reads the whole history. `inbox.leads.merge` `records`: a merge goes
+on, asks no model and sends nothing.
+
+**Notices to staff.** The caps (website chats 5 an hour, the other channels together 30, marked and stranger
+messages 30 of their own), the marked message, the stranger's emergency and the handover rules are in "AI replies
+and takeover in the inbox". TINB4 adds: when the last reply run of a customer's message died, or could not write
+its failure, the sweeper tells staff once (`deadTurns` of `inbox/ai/reply/claim.ts`, `leftUnanswered` of
+`reply/job.ts`; a lease older than 10 minutes counts as dead). In a conversation longer than the messages a turn
+is given, the AI's next answer is not taken for its first.
+
+**What members with few rights are told.** `unconfirmed` of `assessment.get` is null ("not told") for a caller who
+may read no message or from whom their text is hidden. `lastInboundAt` of `inbox.leads.list` is null for a caller
+from whom `last_message_at` or the message text is hidden, and the cursor of the unread leads names no time to
+them.
+
+**Files from outside and the storage limit** (TINB4S08g, `inbox/storage.ts`). An attachment of a message and a
+website visitor's upload stop at the storage limit (`storageLeft`, the limits with the billing state applied). A
+message is still stored, assessed and answered without its file; no message or lead is refused for a full record
+limit.
+
+**Procedures.** Nine; the rows are in section 10. Grant `customize` marks an administrator's; the member ones take
+no grant, and the caller's own record store decides (a lead it does not return is `NOT_FOUND`).
+
+| Procedure | Feature | Grant | Effect | Input -> output |
+| --- | --- | --- | --- | --- |
+| `inbox.settings.bindLeads` | `inbox.core` | `customize` | change | `{ map }` -> `{ leadBinding }` |
+| `inbox.leads.settings.get` | `inbox.ai.leads` | `customize` | read | none -> `{ settings, version, issues }` |
+| `inbox.leads.settings.set` | `inbox.ai.leads` | `customize` | change | `{ expectedVersion, settings }` -> `{ settings, version }` |
+| `inbox.leads.assessment.get` | `inbox.ai.leads` | none | read | `{ leadId }` -> `{ leadId, values, unconfirmed, assessedAt, state }` |
+| `inbox.leads.assessNow` | `inbox.ai.leads` | none (update right on the lead) | spend | `{ leadId }` -> `{ queued }` |
+| `inbox.leads.suggestions.list` | `inbox.core` | none | read | `{ state?, cursor?, limit? <= 50 }` -> `{ items, nextCursor }` |
+| `inbox.leads.suggestions.accept` | `inbox.core` | none (update right on both) | change | `{ id, keepId, strangersConfirmed?, peopleKey? }` -> `{ id, state }` |
+| `inbox.leads.suggestions.dismiss` | `inbox.core` | none (update right on both) | change | `{ id }` -> `{ id, state }` |
+| `inbox.leads.merge` | `inbox.core` | none (update right on both) | change | `{ keepId, mergeId, strangersConfirmed?, peopleKey? }` -> `{ suggestionId, state }` |
+
+**What main had that was reused instead of ported.** The `docs/DECISIONS.md` lines that start `- TINB4 (`: the
+lead record type and `inbox_ai_turns` of TINB and TINB3, the binding by keys, the TINB3 settings pattern and prompt
+helpers, the US states and ZIP code of the country pack and `@erp/scheduling`, `resolveLead`, the record store and
+its history, the job worker and sweeper, `inboxModelTurn` on the AI SDK, the quote check of `@erp/knowledge`,
+`mayWrite`, `countDailyKey`, `scanReturned`, the proof of an email's sender, the schedule's `moveCallerHolds`, the
+storage limit and `notifyAll`.
+
+**Not verified.** No live model call was made (no Anthropic key in the build); every turn runs on the AI SDK's mock
+model.

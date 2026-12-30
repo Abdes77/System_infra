@@ -9639,3 +9639,86 @@ Not verified:
   `instagram`, and builds the gate that sends.
 
 Deploy: nothing.
+
+## Final build, track TINB4
+
+Built: in the unified inbox, qualification fields on the CRM lead type and the lead map bound by
+`inbox.settings.bindLeads`; the lead qualification settings; matching with merge suggestions and conversation
+keys; merging of two leads by the job `inbox.leads.merge`; the assessment rules and the fact extraction over a
+person's history on the AI SDK; the job `inbox.leads.assess`; nine procedures; tenant migrations `3630` to `3639`
+and `3734`; the feature `inbox.ai.leads`, off unless granted. Also, found on the way: what an email's sender
+proves and facts nobody confirmed, the right to send on every way a message leaves, strangers in an email thread,
+a limit on website visitors' bookings, the storage limit for files from outside, meetings whose message never
+left, and staff notices for runs that died. Described in `docs/ARCHITECTURE.md`, "Lead matching and qualification
+in the inbox"; `docs/HOWTO.md` and `docs/RUNBOOK.md` have the steps. No screen was built (below).
+
+Reused from main instead of ported (`docs/DECISIONS.md`, the lines that start `- TINB4` and say "reuse existing"):
+
+- TINB4S01: the lead record type of TINB; `inbox_ai_turns` of TINB3.
+- TINB4S02: the US state list of `@erp/country-packs`; the binding by keys; the TINB3 settings pattern and zod parts.
+- TINB4S03: `resolveLead` and its key normalization.
+- TINB4S04: `inboxRecords` with command ids, `inbox_lead_state`, `leadLockKeys`, `@erp/jobs`, the inbox sweep.
+- TINB4S05: the prompt's text helpers; `zipCodeOf` of `@erp/scheduling`.
+- TINB4S06: `inboxModelTurn` and `runModelSteps`; `leadTimeline` and the conversation prompt; the `turnTools` hook;
+  the AI SDK mock model and TINB3's test helpers; the quote check and money parser of `@erp/knowledge`.
+- TINB4S07a, S07b: the record history; the inbox sweep; `routeOf` and the active runtime; the job worker, outbox
+  and `inbox.message.stored`.
+- TINB4S08: `mayWrite`; `countDailyKey` and the quota `ai.tokens_month`; the keyset scan of the unread leads.
+- TINB4S08c: the proof of an email's sender. TINB4S08f: `libphonenumber-js`. TINB4S08g: `storageLeft`,
+  `quotaLimit`, `tenantAllowance`. TINB4S08j: `hidesText`. TINB4S09: the isolation suites and permission matrix.
+- The merges with main: `notifyAll`; `moveCallerHolds` of the schedule.
+
+Readings of TINB4S10 (`autobuild/reports/TINB4S10.md`, `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | TINB4S10-READING: verify | exit 0 | TINB4S10-READING: verify verdict |
+| test:e2e | TINB4S10-READING: test:e2e and e2e diff | no new test | TINB4S10-READING: test:e2e verdict |
+| K1 | TINB4S10-READING: K1 | 0 leaks | TINB4S10-READING: K1 verdict |
+| K2 | TINB4S10-READING: K2 | 100 % | TINB4S10-READING: K2 verdict |
+| K3 | TINB4S10-READING: K3 | 300 ms, 1000 ms | TINB4S10-READING: K3 verdict |
+| K4 | TINB4S10-READING: K4 | 0 failed of at least 5000 | TINB4S10-READING: K4 verdict |
+| K5 | TINB4S10-READING: K5 | 60 s, 5 s | TINB4S10-READING: K5 verdict |
+| K6 | TINB4S10-READING: K6 | 150 ms, 350 kB | TINB4S10-READING: K6 verdict |
+| K7 | TINB4S10-READING: K7 | 100 % | TINB4S10-READING: K7 verdict |
+| KINB10 | TINB4S10-READING: KINB10 | at least 95 % agreement | TINB4S10-READING: KINB10 verdict |
+| KINB11 | TINB4S10-READING: KINB11 | 0 member values overwritten, 0 duplicate leads | TINB4S10-READING: KINB11 verdict |
+| KINB14 | TINB4S10-READING: KINB14 | channel-proven pairs one lead, no weak or closed merge | TINB4S10-READING: KINB14 verdict |
+| KINB13 | TINB4S10-READING: KINB13 | every person one lead | TINB4S10-READING: KINB13 verdict |
+| KINB1 | TINB4S10-READING: KINB1 | p95 5 s | TINB4S10-READING: KINB1 verdict |
+| kpi:ai | TINB4S10-READING: kpi:ai | the suite's own | TINB4S10-READING: kpi:ai verdict |
+| check:selftest, frozen, e2e gate | TINB4S10-READING: check:selftest, frozen:reviewed, e2e-gate:reviewed | exit 0 | TINB4S10-READING: checks verdict |
+
+Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock
+model; the quality of the facts a real model records, its latency and its cost per assessment are unmeasured.
+
+Reviews: the reviews of TINB4S08e and TINB4S08f ran on Fable. The other reviews ran on Opus. A Fable second look
+is owed for those `autobuild/FABLE_OWED.TINB4.md` lists: the plan review, TINB4S01, S03, S04, S07a, S07b, S08,
+S08b, S08c, S08d, S08j, S09 and the merges with TINB2, `main` and `main` b7b7de539b (some of them had read the
+builder's report first; the file says which). Open findings of the track stand in `autobuild/FINDINGS.md`.
+
+### Screens still open
+
+The three screens of this track (the assessment panel with 'Assess now', possible duplicates with the merge
+dialog, and the lead qualification settings) are built in a second run of TINB4, on the shared shell (TUI01) and
+the inbox (TUI17), which are in main now, after builder rule 17 ("Blocks first"; the settings in the settings
+registry). No row goes into `autobuild/UI_DEFERRED.md` (builder rule 16). The rows are those of "Screens for
+later" of `autobuild/SPEC.md` and every `UI_DEFERRED:` line of the step reports (the merge reports and TINB4S09
+name none).
+
+| Step | What the screen must do | API procedures |
+| --- | --- | --- |
+| TINB4S08 | Lead settings: bind the assessment map, required facts, services, service area, scoring, the qualifying score | `inbox.settings.bindLeads`, `inbox.leads.settings.get`, `.set` |
+| TINB4S08 | In the lead view: the assessment (score, qualified, reasons, missing facts), "Assess now" | `inbox.leads.assessment.get`, `inbox.leads.assessNow` |
+| TINB4S08 | Possible duplicates: the two leads side by side with the shared key and reason; merge (choose which to keep) or dismiss | `inbox.leads.suggestions.list`, `.accept`, `.dismiss`, `inbox.leads.merge` |
+| TINB4S06c (report) | Lead qualification settings: who can approve the work. Switch it on (required, or a weight), the accepted roles, what happens when the customer cannot approve (accept, contact later, disqualify) | none yet: no procedure saves tenant.inbox_settings.leads |
+| TINB4S08 (report) | Lead settings: bind the assessment map, required facts, services, service area, scoring, the qualifying score | `inbox.settings.bindLeads`, `inbox.leads.settings.get`, `inbox.leads.settings.set` |
+| TINB4S08 (report) | In the lead view: the assessment (score, qualified, reasons, missing facts, when), "Assess now" (then "queued" until `state` was `pending` and is `idle` again) | `inbox.leads.assessment.get`, `inbox.leads.assessNow` |
+| TINB4S08 (report) | Possible duplicates: the two leads side by side with the kind of the shared key and the reason; merge (choose which to keep) or dismiss. For `unverified_channel_key` the screen says that a website visitor only typed the key, so the two may be strangers, and that confirming lets the AI use both sides' messages. For a row with `betweenStrangers` it says that both are known people and that a website visitor, or what one of them wrote, is the only link, and it asks for a confirmation of its own (`strangersConfirmed`) | `inbox.leads.suggestions.list`, `inbox.leads.suggestions.accept`, `inbox.leads.suggestions.dismiss`, `inbox.leads.merge` |
+| TINB4S08b (report) | the merge dialog sends back the `peopleKey` it showed (`inbox.leads.suggestions.list`) with `strangersConfirmed` to `inbox.leads.suggestions.accept` or `inbox.leads.merge`; on `inbox_leads_changed` it loads the two leads again and asks again; on `inbox_leads_strangers` for a pair without a suggestion it takes the key from the refusal. | `inbox.leads.suggestions.list`, `inbox.leads.suggestions.accept`, `inbox.leads.merge` |
+| TINB4S08b (report) | the closing notice of the website chats (`inbox.unanswered`, `subject.cause` `more`) links to the inbox list, filtered to unanswered website chats, once that screen exists (`link` of the kind in `notifications/kinds.ts`; `inbox.conversations.list`). | `inbox.conversations.list` |
+| TINB4S08j (report) | the assessment panel needs a word for `unconfirmed: null` ("not told"), which is not "everything is confirmed". | `inbox.leads.assessment.get` |
+
+Since TINB4S08 `inbox.leads.settings.set` saves the settings the TINB4S06c row says nothing saves. For the screens
+of the lead list: `lastInboundAt` of `inbox.leads.list` can also be null because the caller is not told it
+(TINB4S09).
