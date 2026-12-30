@@ -3539,7 +3539,10 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 - Webhook: `POST /api/auth/stripe/webhook`, the one plugin route on the allow-list, answered by a
   `before` hook of the client instance (`receiveWebhook`): the `stripe-signature` header is
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
-  applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
+  applies the event. The plugin's own handlers never run. It is the one sign-in route without a
+  limit per client address (`customRules` of `auth/instance.ts`): Stripe sends every tenant's events
+  from few addresses. A request without a valid signature is answered 400 before any statement, its
+  body at most 2 MB, with one log line a minute (`sayUnsigned`). Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
   `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
   `invoice.marked_uncollectible` (a debt that went without a payment; the second counts only when

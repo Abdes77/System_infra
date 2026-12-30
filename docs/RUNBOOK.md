@@ -914,7 +914,10 @@ settings (`countedAddress`, `packages/server/src/network.ts`), with one differen
 and requests without a usable address share one count. If nobody can ask for a sign-in code and
 every refusal is a `429`, the settings do not fit the proxies in front of the project: with too few
 hops everybody is one client. Set both settings on the admin project too when a proxy stands in
-front of it.
+front of it. Stripe's webhook (`/api/auth/stripe/webhook`) has no such limit and never answers
+`429`. The log line `billing: webhook_refused: invalid signature` (at most one a minute per process)
+means requests without a valid signature: somebody's flood, or, when Stripe's own page shows the
+deliveries answered 400, a wrong `STRIPE_WEBHOOK_SECRET`.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
