@@ -10,7 +10,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, matchesGlob } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import config, {
   ALONE_FILES,
   browserIsolationReasons,
@@ -88,19 +88,29 @@ describe('vitest projects', () => {
     });
   }
 
-  it('runs one worker per two CPUs, under `pnpm test:split` too', () => {
+  it('runs the workers of `workersFor`, under `pnpm test:split` too', () => {
     // This file runs in `pnpm test` (ERP_TEST_ENV unset) and in `pnpm test:split`
     // (ERP_TEST_ENV=split), so the case pins the worker count of both runs (TVSP close).
     expect(maxWorkers).toBe(workersFor(availableParallelism()));
     expect(project('node-alone')?.maxWorkers).toBe(1);
   });
 
-  it('leaves half of the CPUs to PostgreSQL: one worker on up to three CPUs, two on four', () => {
-    expect(workersFor(1)).toBe(1);
-    expect(workersFor(2)).toBe(1);
-    expect(workersFor(3)).toBe(1);
-    expect(workersFor(4)).toBe(2);
-    expect(workersFor(8)).toBe(4);
+  it('leaves half of the CPUs to PostgreSQL on GitHub: one worker on up to three CPUs, two on four', () => {
+    expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, true))).toEqual([1, 1, 1, 2, 4]);
+  });
+
+  it("leaves one CPU to PostgreSQL on a session's machine: three workers on four CPUs", () => {
+    expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, false))).toEqual([1, 1, 2, 3, 7]);
+    // `CI` alone is not GitHub: the gates of autobuild/ab.mjs set it.
+    try {
+      vi.stubEnv('CI', 'true');
+      vi.stubEnv('GITHUB_ACTIONS', '');
+      expect(workersFor(4)).toBe(3);
+      vi.stubEnv('GITHUB_ACTIONS', 'true');
+      expect(workersFor(4)).toBe(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('runs tools tests in node and app tests in browser', () => {

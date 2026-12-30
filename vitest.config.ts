@@ -1027,14 +1027,20 @@ export class SlowFirstSequencer implements TestSequencer {
 }
 
 /**
- * The test workers for a machine of `cpus` CPUs: half of them; at least one. The other half stays
- * with PostgreSQL (on the same machine in `pnpm verify` and in CI), which works in several
- * processes for one worker, and with Vitest's own process. With one worker per CPU, and later with
- * one CPU left free, cases on GitHub's 4-vCPU runner went over their 5 s limit that stay under it
- * in a run with less beside them (docs/DECISIONS.md, "TVSP close" and "Half of the CPUs").
+ * The test workers for a machine of `cpus` CPUs; at least one. On GitHub half of them:
+ * the other half stays with PostgreSQL (on the same machine in `pnpm verify` and in CI), which works
+ * in several processes for one worker, and with Vitest's own process. With one worker per CPU, and
+ * later with one CPU left free, cases on GitHub's 4-vCPU runner went over their 5 s limit that stay
+ * under it in a run with less beside them. On a session's own machine all but one: one shard of
+ * GitHub's is an eighth of the files, a session runs them all (docs/DECISIONS.md, "TVSP close",
+ * "Half of the CPUs" and "All but one CPU on a session's machine").
  */
-export function workersFor(cpus: number): number {
-  return Math.max(1, Math.floor(cpus / 2));
+export function workersFor(
+  cpus: number,
+  // Not `CI`: the gates of autobuild/ab.mjs set that one on a session's machine too.
+  github = process.env.GITHUB_ACTIONS === 'true',
+): number {
+  return Math.max(1, github ? Math.floor(cpus / 2) : Math.floor(cpus) - 1);
 }
 
 export default defineConfig({
@@ -1042,8 +1048,7 @@ export default defineConfig({
     sequence: process.argv.some((a) => a.startsWith('--sequence.shuffle'))
       ? {}
       : { sequencer: SlowFirstSequencer },
-    // Half of the CPUs are left to PostgreSQL, which runs on the same machine in verify and in CI
-    // (`workersFor`; docs/DECISIONS.md, "Half of the CPUs").
+    // The CPUs left free are PostgreSQL's, which runs on the same machine (`workersFor`).
     maxWorkers: workersFor(availableParallelism()),
     projects: [
       {

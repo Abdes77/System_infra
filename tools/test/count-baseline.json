@@ -589048,7 +589048,7 @@
    }
   },
   "tools/test/vitest-projects.test.ts": {
-   "tests": 85,
+   "tests": 86,
    "skipped": 0,
    "names": {
     "vitest projects > runs packages/ads tests in one project": [
@@ -589267,11 +589267,15 @@
      1,
      0
     ],
-    "vitest projects > runs one worker per two CPUs, under `pnpm test:split` too": [
+    "vitest projects > runs the workers of `workersFor`, under `pnpm test:split` too": [
      1,
      0
     ],
-    "vitest projects > leaves half of the CPUs to PostgreSQL: one worker on up to three CPUs, two on four": [
+    "vitest projects > leaves half of the CPUs to PostgreSQL on GitHub: one worker on up to three CPUs, two on four": [
+     1,
+     0
+    ],
+    "vitest projects > leaves one CPU to PostgreSQL on a session's machine: three workers on four CPUs": [
      1,
      0
     ],
@@ -589416,6 +589420,6 @@
    }
   }
  },
- "tests": 146838,
+ "tests": 146839,
  "skipped": 86
 }
