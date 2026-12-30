@@ -2,8 +2,15 @@
 // billing row another transaction is writing when the sweep starts (seen as `billing-stage/
 // states.test.ts` finding its tenant closed: the row was skipped, so it was not held).
 import { withConn } from '@erp/db/testing';
-import { beforeAll, expect, it } from 'vitest';
-import { adminTenant, daysAgo, narrowedPlatform, setBilling, storedOf } from './advance-support.ts';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import {
+  adminTenant,
+  daysAgo,
+  holdSweep,
+  narrowedPlatform,
+  setBilling,
+  storedOf,
+} from './advance-support.ts';
 
 let own: Awaited<ReturnType<typeof adminTenant>>;
 let other: Awaited<ReturnType<typeof adminTenant>>;
@@ -12,6 +19,12 @@ beforeAll(async () => {
   [own, other] = await Promise.all([adminTenant('basown'), adminTenant('basoth')]);
   await setBilling(other.tenantId, {});
 }, 60_000);
+
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  release = await holdSweep();
+}, 120_000);
+afterAll(() => release?.());
 
 it('holds a tenant of another file whose row is being written when the sweep starts', async () => {
   const moved = await withConn('migrator', 'platform', async (c) => {
