@@ -1,6 +1,7 @@
 # What holds for every step of track TIMPS
 
 Read this file and your brief. Of `autobuild/SPEC.md` read only the lines the brief names. "The design" is `docs/design/part-40-core.md`; where it differs from this file or the brief, these hold.
+With every step report your brief names, read its review beside it (`autobuild/reports/<id>.review.md`): it repaired the code after the report was written, and it wins.
 In paths, `S` is `packages/server/src`, `T` is `packages/server/test`. "The gate" is `node autobuild/steps/timps-gate.mjs`.
 
 ## Facts that differ from the design
