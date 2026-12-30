@@ -10,7 +10,7 @@ import {
   publish,
   resetLoaderCaches,
 } from '@erp/config/server';
-import type { JsonObject } from '@erp/db';
+import { decodeAuditCursor, type JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { RoleDef } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
@@ -47,6 +47,7 @@ import {
   storedRows,
   TYPES,
   templateRole,
+  textWithoutIds,
   untilWaiting,
   whileHeld,
 } from './support.ts';
@@ -615,16 +616,20 @@ describe('who may record and void', () => {
         .as(session, w.ws.host)
         .call('audit.list', { action: 'invoicing.payment.record', limit: 100 });
       expect(res.status, JSON.stringify(res.data)).toBe(200);
-      return JSON.stringify(res.data);
+      const { nextCursor, ...page } = res.data as { nextCursor: string | null };
+      // The place in the log: a time and an id, and nothing else.
+      if (nextCursor !== null) expect(decodeAuditCursor(nextCursor)).not.toBeNull();
+      return { all: JSON.stringify(page), amounts: textWithoutIds(page) };
     };
     const [paid, open] = [fieldId('invoice', 'paid_amount'), fieldId('invoice', 'open_amount')];
     const whole = await read(w.ws.members.admin.session);
-    expect(whole).toContain(paid);
-    expect(whole).toContain('4321');
+    expect(whole.all).toContain(paid);
+    expect(whole.amounts).toContain('4321');
     await setUserRoles(w.ws.db, w.ctx.actor, w.ws.mover.userId, [NO_PAID.id]);
     const cut = await read(w.ws.mover.session);
-    expect(cut).toContain(id);
-    for (const secret of [paid, open, '4321']) expect(cut).not.toContain(secret);
+    expect(cut.all).toContain(id);
+    for (const field of [paid, open]) expect(cut.all).not.toContain(field);
+    expect(cut.amounts).not.toContain('4321');
   });
 });
 

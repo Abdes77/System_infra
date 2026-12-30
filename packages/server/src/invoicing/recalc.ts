@@ -43,6 +43,7 @@ import {
   countLines,
   holds,
   type InvoiceDocument,
+  linesHolding,
   type ReadAs,
   readDocument,
   storedTaxRowKey,
@@ -225,8 +226,13 @@ async function write(
 
   const childrenOf = (type: RecordTypeDef) =>
     readChildren(system, type.id, columns(type).invoice_id as string, id);
-  const tooMany = (await countLines(tx, types, { schema, policy, actor }, id)) > MAX_LINES;
-  const lines = tooMany ? [] : await childrenOf(types.line);
+  const as: ReadAs = { schema, policy, actor };
+  const tooMany = (await countLines(tx, types, as, id)) > MAX_LINES;
+  // Of too many lines nothing is computed, so a figure on one of them would outlive what it was made
+  // of: those that hold one lose it, the others need no write.
+  const lines = tooMany
+    ? await linesHolding(tx, types, as, id, Object.keys(NO_TAX))
+    : await childrenOf(types.line);
   const taxes = await childrenOf(types.tax);
 
   let figures: Figures = {
@@ -250,15 +256,17 @@ async function write(
     }
   }
 
-  // One call for all lines: a row that already holds its figures is not written.
-  const written = await writeSystemRows(
-    system,
-    types.line.id,
-    figures.lines.map(({ row, values }) => ({
-      id: row.id,
-      values: valuesByField(types.line, values),
-    })),
-  );
+  // One call for all lines of a document (more only of one with too many, which come by id, the order
+  // the rows are locked in): a row that already holds its figures is not written.
+  const sent = figures.lines.map(({ row, values }) => ({
+    id: row.id,
+    values: valuesByField(types.line, values),
+  }));
+  const written: RecordRow[] = [];
+  for (let from = 0; from < sent.length; from += MAX_LINES) {
+    const page = sent.slice(from, from + MAX_LINES);
+    written.push(...(await writeSystemRows(system, types.line.id, page)));
+  }
   const { changed } = await replaceSystemRows(
     system,
     types.tax.id,

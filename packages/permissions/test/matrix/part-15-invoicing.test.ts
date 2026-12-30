@@ -37,6 +37,7 @@ import {
   TYPES,
   type TypeName,
   templateRole,
+  textWithoutIds,
 } from '../../../server/test/invoicing/support.ts';
 import { redeemedSupportHandoff } from '../../../server/test/notifications/support.ts';
 import {
@@ -733,9 +734,9 @@ describe('part 15 K2 invoices and payments', () => {
 
     /** No figure and no id of a field that holds one. */
     const expectNoFigure = (answer: unknown, name: string) => {
-      const text = JSON.stringify(answer);
+      const [text, amounts] = [JSON.stringify(answer), textWithoutIds(answer)];
       for (const amount of Object.values(NUMBERS)) {
-        expect(text, `${name}: ${amount}`).not.toContain(String(amount));
+        expect(amounts, `${name}: ${amount}`).not.toContain(String(amount));
       }
       for (const id of FIGURES) expect(text, `${name}: field ${id}`).not.toContain(id);
     };
@@ -817,7 +818,7 @@ describe('part 15 K2 invoices and payments', () => {
           const [whole, seen] = [of(all[way], id), of(cut[way], id)];
           expect(whole.length, way).toBeGreaterThan(0);
           expect(seen.map((item) => item.action)).toEqual(whole.map((item) => item.action));
-          expect(JSON.stringify(whole)).toContain(String(NUMBERS.total));
+          expect(textWithoutIds(whole)).toContain(String(NUMBERS.total));
           if (id === hidden) for (const item of seen) expect(item.detail, item.action).toEqual({});
           else expect(seen.some((item) => JSON.stringify(item.detail) !== '{}')).toBe(true);
         }
@@ -832,7 +833,7 @@ describe('part 15 K2 invoices and payments', () => {
           cut[way].filter((item) => item.objectKind === 'record'),
           way,
         );
-        const others = JSON.stringify(cut[way].filter((item) => item.objectKind !== 'record'));
+        const others = textWithoutIds(cut[way].filter((item) => item.objectKind !== 'record'));
         for (const amount of Object.values(NUMBERS)) expect(others).not.toContain(String(amount));
         expect(JSON.stringify(cut[way])).not.toContain(SECRET);
       }

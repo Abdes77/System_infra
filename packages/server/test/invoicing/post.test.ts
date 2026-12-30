@@ -57,6 +57,7 @@ import {
   storedRows,
   TYPES,
   templateRole,
+  textWithoutIds,
   untilWaiting,
   valuesOf,
   vies,
@@ -1994,7 +1995,7 @@ describe('the procedure that posts', () => {
     const unseen = { ...first, expectedTotal: SEK(1) };
     const said = await call('admin', unseen);
     expect(said).toMatchObject({ status: 409, data: { data: { reason: 'stale_version' } } });
-    expect(JSON.stringify(said.data)).not.toContain('12500');
+    expect(textWithoutIds(said.data)).not.toContain('12500');
     const seen = { ...first, expectedTotal: SEK(12_500) };
     const res = await call('admin', seen);
     expect(res).toMatchObject({ status: 200, data: { id, typeId: TYPES.invoice } });

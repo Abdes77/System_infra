@@ -90,6 +90,22 @@ const ofInvoice = (type: RecordTypeDef, id: string): Expr => ({
   root: { op: 'eq', left: { field: columns(type).invoice_id as string }, right: { value: id } },
 });
 
+/** The lines of the invoice `id` with a value on one of `held` (columns), however many, by id. */
+export const linesHolding = (
+  tx: TenantReadTx,
+  { line }: InvoicingTypes,
+  as: ReadAs,
+  id: string,
+  held: readonly string[],
+): Promise<RecordRow[]> => {
+  const args = held.map((column): Expr['root'] => {
+    const field = columns(line)[column] as string;
+    return { op: 'not', arg: { op: 'empty', arg: { field } } };
+  });
+  const root: Expr['root'] = { op: 'and', args: [ofInvoice(line, id).root, { op: 'or', args }] };
+  return everyRow(storeOn(tx, as), line, { v: 1, root });
+};
+
 export interface ReadAs {
   schema: SchemaView;
   policy: AccessPolicy;

@@ -185,6 +185,22 @@ const updated = async (id: string, db?: TenantDb) => {
   const { version } = await invoice(id);
   return delivery('record.updated', { typeId: TYPES.invoice, id, version }, db);
 };
+/** One run by hand without the events of its lines: the queue would start a run for each of 1,000. */
+async function quietly(id: string): Promise<void> {
+  const ctx = delivery(`job.${INVOICING_RECALC_JOB}`, { typeId: TYPES.invoice, id });
+  const quiet: JobContext = {
+    ...ctx,
+    commit: (change) =>
+      ctx.commit({
+        ...change,
+        events: (result) =>
+          change
+            .events(result)
+            .filter(({ payload }) => (payload as JsonObject).typeId !== TYPES.line),
+      }),
+  };
+  await recalcInvoices(quiet, { adapter });
+}
 const auditOf = (ctx: JobContext) =>
   sql<{ action: string; object_id: string; detail: JsonObject; actor: string | null }>(
     tenantId,
@@ -446,22 +462,7 @@ describe('the figures of a draft', () => {
     const { id } = await draft({}, [{ unit_price: { amount: 4_321, currency: 'SEK' } }]);
     await settle();
     await plant(id, 999);
-    // Run by hand without the events of its lines: the queue would start a run for each of 1,000.
-    const run = async () => {
-      const ctx = delivery(`job.${INVOICING_RECALC_JOB}`, { typeId: TYPES.invoice, id });
-      const quiet: JobContext = {
-        ...ctx,
-        commit: (change) =>
-          ctx.commit({
-            ...change,
-            events: (result) =>
-              change
-                .events(result)
-                .filter(({ payload }) => (payload as JsonObject).typeId !== TYPES.line),
-          }),
-      };
-      await recalcInvoices(quiet, { adapter });
-    };
+    const run = () => quietly(id);
     const back = useTaxEnginesForTests([tooHighAt(4_321)]);
     try {
       await run();
@@ -488,16 +489,164 @@ describe('the figures of a draft', () => {
     expect(await figures(id)).toEqual([200, 50, 250, 'S 25 200 50']);
   });
 
-  it('are empty above 1,000 lines, the lines left as they are, and the job is done', async () => {
-    const { id } = await draft();
+  /** The figures of each line: net, base net, category and rate. */
+  const ofLines = async (id: string) =>
+    (await lines(id)).map((l) => [l.net_amount, l.net_base, l.tax_category, l.tax_rate]);
+  /** Everything a draft says of its amounts; only a posting gives it base amounts. */
+  const said = async (id: string) => {
+    const header = await invoice(id);
+    const bases = [header.net_total_base, header.tax_total_base, header.total_base];
+    for (const row of await taxes(id)) bases.push(row.taxable_base, row.tax_base);
+    expect(bases.filter((base) => base !== null)).toEqual([]);
+    return { lines: await ofLines(id), document: await figures(id) };
+  };
+  const EMPTY = [null, null, null, null];
+  const S25 = (net: number) => [net, null, 'S', 25];
+  const MOST = Number.MAX_SAFE_INTEGER;
+
+  it('are empty above 1,000 lines, on every line too, and come back below', async () => {
+    const { id, lines: made } = await draft({}, [{ quantity: 10, unit_price: SEK(6_000) }]);
+    const line = made[0] as string;
     await settle();
-    const [line] = await lines(id);
+    const good = { lines: [S25(60_000)], document: [60_000, 15_000, 75_000, 'S 25 60000 15000'] };
+    expect(await said(id)).toEqual(good);
     await plant(id, 1000);
+    await to.change('line', line, { unit_price: SEK(100) });
+    await settle();
+    // The net of the old price must not stand beside the new one.
+    expect(await said(id)).toEqual({ lines: Array(1001).fill(EMPTY), document: NONE });
+    // Nothing is left to write, whatever is saved now.
+    const before = await versions(id);
     await to.change('invoice', id, { note: 'long' });
     await settle();
-    expect(await figures(id)).toEqual(NONE);
-    expect((await lines(id))[0]).toEqual(line);
-  });
+    expect(await versions(id)).toEqual([Number(before[0]) + 1, ...before.slice(1)]);
+    await expectEventPerVersion(tenantId, id);
+    // Below the limit again, by one line and then by nearly all of them.
+    const planted = (await lines(id)).filter((row) => row.id !== line).map((row) => row.id);
+    const drop = (ids: string[]) =>
+      sql(
+        tenantId,
+        `update tenant.rt_invoice_line set deleted_at = now(), version = version + 1
+          where id = any($1::uuid[])`,
+        [ids],
+        true,
+      );
+    await drop(planted.slice(0, 1));
+    await quietly(id);
+    const [first, ...others] = (await said(id)).lines;
+    expect([first, others]).toEqual([S25(1_000), Array(999).fill(S25(100))]);
+    expect(await figures(id)).toEqual([100_900, 25_225, 126_125, 'S 25 100900 25225']);
+    await drop(planted.slice(1));
+    await quietly(id);
+    expect(await said(id)).toEqual({
+      lines: [S25(1_000)],
+      document: [1_000, 250, 1_250, 'S 25 1000 250'],
+    });
+  }, 60_000);
+
+  it('are taken from every line of a draft that is too long, also when more than 1,000 hold one', async () => {
+    const { id } = await draft({}, []);
+    await plant(id, 1_203);
+    await asSystem(id, async (c) => {
+      await must(
+        c,
+        `update tenant.rt_invoice_line
+            set net_amount = 100, net_amount_currency = 'SEK', tax_category = 'S', tax_rate = 25
+          where invoice_id = $1::uuid`,
+        [id],
+      );
+      await must(
+        c,
+        `update tenant.rt_invoice set net_total = 120300, net_total_currency = 'SEK'
+          where id = $1::uuid`,
+        [id],
+      );
+    });
+    expect((await said(id)).lines).toEqual(Array(1_203).fill(S25(100)));
+    await quietly(id);
+    expect(await said(id)).toEqual({ lines: Array(1_203).fill(EMPTY), document: NONE });
+    const settled = await versions(id);
+    await quietly(id);
+    expect(await versions(id)).toEqual(settled);
+  }, 60_000);
+
+  it('do not outlive what they were made of: beyond a limit and back, each figure is of now', async () => {
+    const { id, lines: made } = await draft({}, [{}, { quantity: 10, unit_price: SEK(6_000) }]);
+    const line = made[1] as string;
+    const is = async (price: number, quantity = 10) => {
+      await to.change('line', line, { unit_price: SEK(price), quantity });
+      await settle();
+      return said(id);
+    };
+    const small = {
+      lines: [S25(10_000), S25(1_000)],
+      document: [11_000, 2_750, 13_750, 'S 25 11000 2750'],
+    };
+    await settle();
+    expect(await said(id)).toEqual({
+      lines: [S25(10_000), S25(60_000)],
+      document: [70_000, 17_500, 87_500, 'S 25 70000 17500'],
+    });
+    // The line itself beyond what an amount can be, from a good figure and back to another.
+    expect(await is(MOST)).toEqual({ lines: [S25(10_000), EMPTY], document: NONE });
+    expect(await is(100)).toEqual(small);
+    expect(await is(MOST)).toEqual({ lines: [S25(10_000), EMPTY], document: NONE });
+    // Only the document beyond it: the line has the net of now, the document nothing.
+    const { lines: each, document } = await is(MOST, 1);
+    expect([each.map(([net]) => net), document]).toEqual([[10_000, MOST], NONE]);
+    expect(await is(100)).toEqual(small);
+    expect((await is(MOST, 1)).document).toEqual(NONE);
+    expect(await is(100)).toEqual(small);
+  }, 30_000);
+
+  it('do not outlive a tax that is withdrawn, and are those of now when it comes back', async () => {
+    const { id, lines: made } = await draft({}, [{}, { quantity: 10, unit_price: SEK(6_000) }]);
+    const line = made[1] as string;
+    const waits: TaxEngine = {
+      name: 'pack',
+      compute: async () => ({ ok: false, waiting: true, detail: 'no answer yet' }),
+    };
+    const under = async (engine: TaxEngine, price: number) => {
+      const back = useTaxEnginesForTests([engine]);
+      try {
+        await to.change('line', line, { unit_price: SEK(price) });
+        await settle();
+      } finally {
+        back();
+      }
+      return said(id);
+    };
+    const now = async (price: number) => {
+      await to.change('line', line, { unit_price: SEK(price) });
+      await settle();
+      const net = 10_000 + 10 * price;
+      const tax = net / 4;
+      expect(await said(id)).toEqual({
+        lines: [S25(10_000), S25(10 * price)],
+        document: [net, tax, net + tax, `S 25 ${net} ${tax}`],
+      });
+    };
+    await now(6_000);
+    // The net needs no tax, so it is the one of the new price.
+    const untaxed = (net: number) => [net, null, null, null];
+    expect(await under(waits, 100)).toEqual({
+      lines: [untaxed(10_000), untaxed(1_000)],
+      document: NONE,
+    });
+    await now(200);
+    // A rate no column holds takes the whole line.
+    expect(await under(tooHighAt(300), 300)).toEqual({
+      lines: [S25(10_000), EMPTY],
+      document: NONE,
+    });
+    await now(400);
+    // So does a code nobody knows.
+    await to.change('line', line, { tax_code: 'S99' });
+    await settle();
+    expect(await said(id)).toEqual({ lines: [S25(10_000), EMPTY], document: NONE });
+    await to.change('line', line, { tax_code: null });
+    await now(100);
+  }, 30_000);
 });
 
 describe('what the job leaves alone', () => {

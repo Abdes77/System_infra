@@ -231,6 +231,16 @@ export const checked = (
     { adapter: vies(status) },
   );
 
+/**
+ * An answer as text to look for an amount in, with every UUID taken out: the digits of an amount come
+ * up in a random id by chance. Every other value and every name stays, so a leak still shows.
+ */
+export const textWithoutIds = (answer: unknown): string =>
+  JSON.stringify(answer).replace(
+    /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,
+    '<id>',
+  );
+
 /** The stored columns of a row, and of the live lines or tax rows of an invoice, oldest first. */
 export type Stored = Record<string, unknown> & { id: string; version: number };
 export const storedInvoice = async (tenantId: string, id: string): Promise<Stored> => {
