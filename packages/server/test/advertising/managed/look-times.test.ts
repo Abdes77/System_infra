@@ -72,3 +72,32 @@ describe('an instant', () => {
     expect(millisOrNaN(text)).toBeNaN();
   });
 });
+
+describe('a day or an hour that does not exist', () => {
+  it.each([
+    '2027-02-30T00:00:00Z',
+    '2027-02-29T00:00:00Z',
+    '2027-13-01T00:00:00Z',
+    '2027-04-31T12:00:00.000Z',
+    '2100-02-29T00:00:00Z',
+    '2027-02-00T00:00:00Z',
+    '2027-02-01T24:00:00Z',
+    '2027-12-31T24:00:00.000Z',
+  ])('is not read: %j', (text) => {
+    expect(() => millis(text)).toThrow(RangeError);
+    expect(() => instant(text)).toThrow(RangeError);
+    expect(millisOrNaN(text)).toBeNaN();
+  });
+
+  it.each([
+    ['2028-02-29T00:00:00Z', '2028-02-29T00:00:00.000Z'],
+    ['2000-02-29T23:59:59Z', '2000-02-29T23:59:59.000Z'],
+    ['2027-12-31T23:59:59.9Z', '2027-12-31T23:59:59.900Z'],
+    ['2027-12-31T23:59:59.999Z', '2027-12-31T23:59:59.999Z'],
+    ['2027-12-31T23:59:59.999999Z', '2027-12-31T23:59:59.999Z'],
+  ])('a real one is read as before: %j', (text, stored) => {
+    expect(millis(text)).toBe(Date.parse(stored));
+    expect(millisOrNaN(text)).toBe(Date.parse(stored));
+    expect(instant(text)).toBe(stored);
+  });
+});

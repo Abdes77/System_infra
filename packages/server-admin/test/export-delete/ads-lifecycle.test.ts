@@ -73,14 +73,20 @@ interface Customer {
   freed: string;
 }
 
-/** A tenant closed 40 days ago with rows in every table of managed advertising. */
+/**
+ * Puts the closing of a tenant 40 days back. From then on the hourly part, run for every tenant by
+ * whoever runs beside this file, finds it due and opens a deletion of its own; so one that this file
+ * deletes has its deletion first (`automatic`).
+ */
+const closedLongAgo = (tenantId: string) =>
+  sql(`update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`, [
+    tenantId,
+  ]);
+
+/** A closed tenant with rows in every table of managed advertising. */
 async function customer(label: string): Promise<Customer> {
   const { tenantId } = await newTenant(`adl${label}`);
   made.push(tenantId);
-  await sql(
-    `update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`,
-    [tenantId],
-  );
   await inTenant(tenantId, async (q) => {
     for (const [table, n] of Object.entries(ADS_ROWS)) {
       for (let i = 0; i < n; i++) {
@@ -117,7 +123,7 @@ async function customer(label: string): Promise<Customer> {
   return c;
 }
 
-/** An automatic deletion of the tenant whose notice went 8 days ago. */
+/** An automatic deletion of the tenant, closed 40 days ago, whose notice went 8 days ago. */
 async function automatic(tenantId: string) {
   const op = await createOperation(tenantId, 'delete', { reason: AUTOMATIC_REASON });
   await sql(
@@ -125,6 +131,7 @@ async function automatic(tenantId: string) {
       where id = $1::uuid`,
     [op.id],
   );
+  await closedLongAgo(tenantId);
   return op;
 }
 
@@ -151,6 +158,7 @@ const platformRows = async (c: Customer) =>
 
 it('an automatic deletion, stopped after every phase and inside the last transaction, removes the rows of managed advertising and keeps only the ids of the accounts', async () => {
   const [a, b] = [await customer('a'), await customer('b')];
+  await closedLongAgo(b.tenantId);
   const tables = (await tenantTables('tenant')).filter((t) => ADS_TABLES.includes(t.name));
   expect(tables).toHaveLength(ADS_TABLES.length);
   const ofB = async () => [await fingerprint('tenant', b.tenantId, tables), await platformRows(b)];
@@ -240,14 +248,10 @@ const NOTHING = { state: 'failed', failed_how: 'answer', ended_at: T0 };
 const SENT = { failed_how: null, ended_at: null, request_id: '1', sent_at: T0, balance_minor: 0 };
 const TIKTOK = `tenant_id = $1::uuid and account_id = $2::uuid`;
 
-/** A tenant closed 40 days ago with one account at TikTok: a deposit of 500.00 and a balance. */
+/** A closed tenant with one account at TikTok: a deposit of 500.00 and a balance. */
 async function atTiktok(label: string, deposit: object, balance: number | null) {
   const { tenantId } = await newTenant(`adm${label}`);
   made.push(tenantId);
-  await sql(
-    `update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`,
-    [tenantId],
-  );
   const accountId = newId();
   const set = async (over: object, minor: number | null) => {
     await inTenant(tenantId, async (q) => {
@@ -289,6 +293,7 @@ it('an automatic deletion does not pass money: it waits a day at a time with not
     await atTiktok('a', { ...SENT, state: 'unknown' }, 48_000),
     await atTiktok('b', { ...SENT, state: 'unknown' }, 48_000),
   ];
+  await closedLongAgo(b.tenantId);
   const op = await automatic(a.tenantId);
   // More looks than an operation has attempts, each a day later.
   for (let day = 0; day < 6; day++) {
@@ -406,12 +411,12 @@ it('closed since the closing, not since the deletion: the accounts of a deleted 
   const c = await customer('s');
   const day = (at: unknown, plus = 0) =>
     new Date(new Date(String(at)).getTime() + plus * DAY).toISOString().slice(0, 10);
+  const op = await automatic(c.tenantId);
   const [closed] = await sql(
     `select to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
        from platform.tenants where id = $1::uuid`,
     [c.tenantId],
   );
-  const op = await automatic(c.tenantId);
   expect((await runToEnd(op.id, { runner: small() })).state).toBe('done');
 
   const since = await sql(

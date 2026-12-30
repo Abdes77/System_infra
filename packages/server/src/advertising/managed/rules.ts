@@ -1,6 +1,7 @@
 // What differs between the platforms (Q41.1203), and nowhere else: `ManagedPlatform` is derived from
 // the keys. Each value names the page it rests on; all were fetched and read on 24 December 2026.
 // "ours" marks what no page says.
+import type { AdsPlatform } from '@erp/ads';
 
 export interface PlatformRule {
   /** When the tenant's Page or account is needed, seen from the making of our account. */
@@ -160,7 +161,8 @@ export const PLATFORM_RULES = frozen({
     // (no limit at the Standard level); both numbers are ours
     slots: { active: 1000, perWeek: 25 },
   },
-} as const satisfies Record<string, PlatformRule>);
+  // The kernel's platforms, and no other: we open no account at Amazon.
+} as const satisfies Record<Exclude<AdsPlatform, 'amazon'>, PlatformRule>);
 
 export type ManagedPlatform = keyof typeof PLATFORM_RULES;
 /** The five, in the order of the rules. */

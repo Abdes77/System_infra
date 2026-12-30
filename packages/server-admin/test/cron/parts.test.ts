@@ -300,6 +300,8 @@ describe('the hourly look of the cron route', () => {
       reportError: (e) => void reported.push((e as Error).message),
       cronDrainSeams: { databaseIds: [] },
       fleetTick: false,
+      // The real one would claim deletions of other test files and open some for their tenants.
+      lifecycleTick: false,
       rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => [own, sealed],

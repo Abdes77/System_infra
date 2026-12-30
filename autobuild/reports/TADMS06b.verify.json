@@ -1,0 +1,25 @@
+{
+ "step": "TADMS06b",
+ "at": "2026-12-30T01:26:02.153Z",
+ "exit": 0,
+ "seconds": 2678,
+ "files": 2564,
+ "tests": 113193,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "4430deba6ff55b64853528d7ff69bb43e7bf12951c64de12f4566e07437abb3d",
+ "code": {
+  "packages/server-admin/test/cron/parts.test.ts": "dbdd4426390b8992884fbf1ed4ad0b1a48d2b004c20f08f8112238dfbb467218",
+  "packages/server-admin/test/export-delete/ads-lifecycle.test.ts": "bd7f155cacbb3c03aeeabacbc2a3ecd0c6e92926ef898b346455e1cfeba1c523",
+  "packages/server/src/advertising/managed/extras.ts": "90f83d5b29630bafc7ef1dfc48ca76a7d2925146e1d9fcac9368c671f6b27fbf",
+  "packages/server/src/advertising/managed/leave-rules.ts": "6bd047b24260e8929a923b0ae845ef2c60ae91b18fce17b0400829124e6b3fa3",
+  "packages/server/src/advertising/managed/look-times.ts": "c4b91f60159fb4e281bfe5b38e09085c0e56874ba2c1782f1a107a45a40dce4b",
+  "packages/server/src/advertising/managed/rules.ts": "9771c4980f3848a6c537e20a45f0385cbb2c360202104c54f01c08b70be00a38",
+  "packages/server/src/advertising/managed/watch-rules.ts": "4e59509bdf343cd8b01d371b7fe0e4f5205465ac780b990d046a79687d5e97a8",
+  "packages/server/test/advertising/managed/extras.test.ts": "7350212cbfaa5b1796a2109a96eeede22b97f6fae02403d2e03d1667a60d4c62",
+  "packages/server/test/advertising/managed/leave-rules.test.ts": "71a3181c1402ffcb36aa95b05bc2c36998b674192141f5d82d52bc2ea7e59f87",
+  "packages/server/test/advertising/managed/look-times.test.ts": "e8019673da6a3135de37728c08dc8aa51a66a5f6015fe9a26e5229269fd28e38",
+  "packages/server/test/advertising/managed/rules.test.ts": "13ee9df7fc39228bd30d068a79efb7361a5dc2477ff73d6ec746561c661642bc",
+  "packages/server/test/advertising/managed/watch-rules.test.ts": "8edaaac478b10518cd69022b98287212481ae94b79d2df5b9aeabb15d952e870"
+ }
+}

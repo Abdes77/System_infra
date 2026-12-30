@@ -1,5 +1,6 @@
 // The rules per platform (Q41.1203), cell by cell, and the numbers migration 4121 repeats.
 import { readFileSync } from 'node:fs';
+import { CAPABILITIES } from '@erp/ads';
 import { describe, expect, it } from 'vitest';
 import { PLATFORM_RULES } from '../../../src/advertising/managed/rules.ts';
 
@@ -42,6 +43,25 @@ describe('the rules per platform', () => {
     expect(PLATFORM_RULES[platform]).toStrictEqual(
       Object.fromEntries(COLUMNS.map((column, i) => [column, cells[i]])),
     );
+  });
+
+  it('agrees with the kernel on the platforms, the identity and the balance', () => {
+    const kernel = Object.entries(CAPABILITIES).filter(([platform]) => platform !== 'amazon');
+    expect(Object.keys(PLATFORM_RULES).sort()).toEqual(kernel.map(([platform]) => platform).sort());
+    const differences = kernel.flatMap(([platform, { managed }]) => {
+      const rule = PLATFORM_RULES[platform as keyof typeof PLATFORM_RULES];
+      const found: string[] = [];
+      if ((rule.identity !== 'none') !== managed.needsIdentity) {
+        found.push(
+          `${platform}: identity ${rule.identity}, needsIdentity ${managed.needsIdentity}`,
+        );
+      }
+      if ((rule.billingBy === 'deposit') !== (managed.hardLimit === 'balance')) {
+        found.push(`${platform}: billingBy ${rule.billingBy}, hardLimit ${managed.hardLimit}`);
+      }
+      return found;
+    });
+    expect(differences).toEqual([]);
   });
 
   it('has these five platforms, the ones the slots table allows', () => {

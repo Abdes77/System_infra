@@ -10,8 +10,13 @@ const LOOKS_MS = [5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 6 * HOUR_MS, DAY_MS];
 const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 
 /** As `millis`, but NaN for anything else: it compares as false. */
-export const millisOrNaN = (value: string): number =>
-  INSTANT.test(value) ? Date.parse(value) : Number.NaN;
+export function millisOrNaN(value: string): number {
+  const result = INSTANT.test(value) ? Date.parse(value) : Number.NaN;
+  // `Date.parse` reads 30 February as 2 March and 24:00 as the next day: a text must be what it is read as.
+  const same =
+    !Number.isNaN(result) && new Date(result).toISOString().slice(0, 19) === value.slice(0, 19);
+  return same ? result : Number.NaN;
+}
 
 /** An ISO 8601 instant in UTC, in milliseconds; anything else throws. */
 export function millis(value: string): number {
