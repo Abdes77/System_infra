@@ -2135,6 +2135,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
    spends money, has a grant and changes something, or whose last name part starts with `remove`,
    `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+   A procedure that sends any part of its input to a system outside the platform is `always` or
+   `never` too, also when it only reads: a planted text could send values out through it.
 3. Fill in the row:
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.

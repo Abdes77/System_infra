@@ -730,15 +730,17 @@ describe('a record that an earlier proposal will make', () => {
     expect((await rows(run)).map((row) => row.dependsOn)).toEqual([[], [proposalId]]);
   });
 
-  it('keeps a link that is stored already, also one the user cannot see', async () => {
+  // Its card could not say which record that is, so it would be hidden, and the proposal `expired`.
+  it('is not proposed beside a stored link that the user cannot see', async () => {
     const hidden = await add(FIRM, firm('Hidden'));
     const id = await add(DEAL, { [DEAL_NAME]: 'D', [DEAL_FIRMS]: [hidden] });
     const run = await start();
     const call = caller(me, run);
     const seen = await add(FIRM, firm('Seen'));
     expect(await update(call, id, { [DEAL_FIRMS]: [hidden, seen] })).toMatchObject({
-      proposed: true,
+      error: 'not_shown',
     });
+    expect(await rows(run)).toEqual([]);
     expect(await update(call, id, { [DEAL_FIRM]: hidden })).toMatchObject({
       error: 'invalid_values',
     });
@@ -771,13 +773,16 @@ describe('a record that an earlier proposal will make', () => {
       workflows: expect.arrayContaining([{ id: W.deal, name: 'Win', typeId: DEAL }]),
     });
     const acme = await create(call, FIRM, firm());
-    const secret = await create(call, SECRET, { [SECRET_NAME]: 'S' });
+    // The user may create one and not read it: no card can be shown for it, so it is not proposed.
+    expect(await create(call, SECRET, { [SECRET_NAME]: 'S' })).toMatchObject({
+      error: 'not_shown',
+    });
     const greeted = await begin(call, W.firm, acme.recordId);
     expect(greeted).toMatchObject({ proposed: true });
     for (const [workflowId, recordId] of [
       [W.deal, acme.recordId],
       [W.bare, acme.recordId],
-      [W.secret, secret.recordId],
+      [W.secret, newId()],
       [W.firm, newId()],
       [newId(), acme.recordId],
     ] as const) {

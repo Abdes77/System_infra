@@ -90,8 +90,15 @@ const nameOf = (value: unknown, rows?: CardRow[]): Named | null =>
     ? { value: oneLine(value), ...(rows ? { rows } : {}) }
     : null;
 
+/** The names of records that are not saved yet, by record id, with their type. */
+export type UnsavedNames = ReadonlyMap<string, { typeId: string; name: string }>;
+
 /** The reader of one card of `input`. */
-export async function cardReader(ctx: TenantContext, input: unknown): Promise<CardReader> {
+export async function cardReader(
+  ctx: TenantContext,
+  input: unknown,
+  unsaved?: UnsavedNames,
+): Promise<CardReader> {
   const lang = await localeOf(ctx);
   const own = (key: string) => assistantText(`assistant.card.${key}`, lang);
   const text = (map: Record<string, string>) => oneLine(textIn(map, lang));
@@ -149,6 +156,8 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
   /** The label of a record; without one the first text the caller sees of it. */
   async function recordName(typeId: string, id: string, rows?: CardRow[]): Promise<Named | null> {
     const shown = type(typeId);
+    const waiting = unsaved?.get(id);
+    if (waiting?.typeId === shown.id) return nameOf(waiting.name, rows);
     const labels = await ctx.store.labels(shown.id, [id]);
     if (!Object.hasOwn(labels, id)) return null;
     const label = nameOf(labels[id], rows);

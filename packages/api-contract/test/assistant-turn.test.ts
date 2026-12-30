@@ -207,6 +207,6 @@ describe('the parts of an answer', () => {
     }
     expect(answerPartSchema.safeParse({ ...proposal, state: 'begun' }).success).toBe(false);
     // The action of the assistant's own proposals comes with its card (TAS1S05).
-    expect(schemas.PROPOSAL_ACTIONS).toEqual(['create', 'update', 'workflow']);
+    expect(schemas.PROPOSAL_ACTIONS).toEqual(['create', 'update', 'workflow', 'action']);
   });
 });

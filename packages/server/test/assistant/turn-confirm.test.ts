@@ -17,7 +17,8 @@ import {
   ProposalRefusal,
 } from '../../src/ai/actions.ts';
 import { digestOf } from '../../src/ai/conversations.ts';
-import { type ProposalRow, readProposals, showParts } from '../../src/ai/proposals.ts';
+import { type ProposalRow, readProposals } from '../../src/ai/proposals.ts';
+import { showParts } from '../../src/ai/shown.ts';
 import { type Begin, storeInTurn } from '../../src/assistant/turns/proposals.ts';
 import {
   addCalls,

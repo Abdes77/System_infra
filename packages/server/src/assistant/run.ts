@@ -19,19 +19,19 @@ import {
   type Router,
   ValidationError,
 } from '@orpc/server';
+import { cutText, modelText } from '../ai/clip.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../context.ts';
-import { neutral } from '../knowledge/model.ts';
 import type { RequestContext, TenantContext } from '../middleware/context.ts';
 import { serviceUnavailableError } from '../middleware/errors.ts';
 import { type GateDeps, type GateRefusal, gateProcedure } from '../middleware/gate.ts';
 import { hostingRefusal, logDatabaseMismatch } from '../middleware/hosting.ts';
 import { busyRefusal, reportable } from '../middleware/procedure-errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
-// Read inside the functions only: a procedure may call this file, which makes the import a circle.
-import { procedures } from '../procedures/index.ts';
+import { servedProcedures } from '../procedures/served.ts';
 import { type AssistantMode, assistantMode } from './mode.ts';
 import { type ActionClass, type ActionRule, type Grounds, ruleOf } from './rules/index.ts';
-import { visibleText } from './unseen.ts';
+
+export { cutText } from '../ai/clip.ts';
 
 export type ActionResult =
   | { ok: true; output: unknown; grounds: Grounds | 'overflow' }
@@ -126,6 +126,15 @@ function stopOf(mode: AssistantMode, approval: Approval, rowClass: OfferedClass)
 const refusal = (code: string, issues?: unknown): ActionResult =>
   issues === undefined ? { ok: false, code } : { ok: false, code, issues };
 
+/** The issues of a schema as path and code: their messages may quote the input. */
+export const schemaIssues = (issues: ValidationError['issues']): { path: string; code: string }[] =>
+  issues.map((issue) => ({
+    path: (issue.path ?? [])
+      .map((part) => String(typeof part === 'object' ? part.key : part))
+      .join('.'),
+    code: 'code' in issue && typeof issue.code === 'string' ? issue.code : 'invalid',
+  }));
+
 /**
  * What an error of the contract says beside its code; never its message, and never the stored
  * record a refused save answers (`current`): a failure names no `grounds`, so whoever keeps it
@@ -133,14 +142,7 @@ const refusal = (code: string, issues?: unknown): ActionResult =>
  */
 function issuesOf(error: ORPCError<string, unknown>): unknown {
   // The schema refused the input: the cause holds the input itself, the messages may quote it.
-  if (error.cause instanceof ValidationError) {
-    return error.cause.issues.map((issue) => ({
-      path: (issue.path ?? [])
-        .map((part) => String(typeof part === 'object' ? part.key : part))
-        .join('.'),
-      code: 'code' in issue && typeof issue.code === 'string' ? issue.code : 'invalid',
-    }));
-  }
+  if (error.cause instanceof ValidationError) return schemaIssues(error.cause.issues);
   if (error.code === 'VALIDATION') return (error.data as { issues?: unknown } | undefined)?.issues;
   if (error.code !== 'CONFLICT') return error.data;
   const { current: _, ...rest } = (error.data ?? {}) as Record<string, unknown>;
@@ -198,7 +200,7 @@ export async function callAsUser(
   if (refused) throw new GateRefusedError(refused);
 
   const segments = path.split('.');
-  const procedure = getRouter(deps.router ?? procedures, segments);
+  const procedure = getRouter(deps.router ?? servedProcedures(), segments);
   // A procedure of the contract without a handler: the request path does not find it either.
   if (!isProcedure(procedure)) throw new ORPCError('NOT_FOUND');
   return call(procedure as AnyProcedure, input, { context, path: segments });
@@ -254,22 +256,9 @@ function groundsOfRun(
   return rule.grounds === 'overflow' ? 'overflow' : rule.grounds(output, input);
 }
 
-/** The most characters of one text, and of the whole, that a model is given of an output. */
-const MODEL_TEXT_MAX = 500;
+/** The most characters of the whole that a model is given of an output; of one text: `modelText`. */
 const MODEL_OUTPUT_MAX = 8_000;
-const TEXT_MARK = '…';
 const OUTPUT_MARK = '… [cut: the output is longer]';
-
-/** At most `max` characters, `mark` (its end when cut) included; never half a surrogate pair. */
-export function cutText(value: string, max: number, mark = ''): string {
-  if (value.length <= max) return value;
-  const end = max - mark.length;
-  const last = value.charCodeAt(end - 1);
-  return value.slice(0, last >= 0xd800 && last <= 0xdbff ? end - 1 : end) + mark;
-}
-
-const modelText = (value: string): string =>
-  cutText(visibleText(neutral(value)), MODEL_TEXT_MAX, TEXT_MARK);
 
 /** The members of an object with the keys a model is given; two that became equal are both kept. */
 function modelMembers(value: object): Record<string, unknown> {

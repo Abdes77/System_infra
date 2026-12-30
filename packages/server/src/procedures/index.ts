@@ -50,6 +50,7 @@ import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { sharedScreens } from './screens-shared.ts';
 import { searchProcedures } from './search.ts';
+import { serveProcedures } from './served.ts';
 import { settings } from './settings.ts';
 import { shell } from './shell.ts';
 import { signin } from './signin.ts';
@@ -126,3 +127,5 @@ export const procedures = {
   workflowHooks,
   webhooks,
 };
+
+serveProcedures(procedures);

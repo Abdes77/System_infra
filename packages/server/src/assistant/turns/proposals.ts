@@ -1,5 +1,5 @@
 // The proposals of a turn (docs/design/part-46.md section 3, Q46.23, Q46.28; track TAS1). The checks are
-// the chat's (`runProposalTool` of `ai/actions.ts`) and so is the table; what differs is when a proposal
+// the chat's (`draftOf` of `ai/actions.ts`) and so is the table; what differs is when a proposal
 // is stored: at once, in the call that makes it, because a turn can be killed before it has an answer.
 //
 // ONE TRANSACTION holds the proposal, its entry in the turn's `calls` and the calls that waited
@@ -11,7 +11,6 @@
 import { createHash } from 'node:crypto';
 import { commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { enqueueJob } from '@erp/jobs';
-import { canonicalJson } from '@erp/workflow';
 import {
   type InTurn,
   type ProposalAction,
@@ -23,7 +22,9 @@ import { actorOf } from '../../ai/conversations.ts';
 import { needsGrounds } from '../../ai/loop.ts';
 import { failure } from '../../ai/parts.ts';
 import { insertProposals, type ProposalRow, proposalsOfTurn } from '../../ai/proposals.ts';
+import { cardOfAction } from '../../ai/shown.ts';
 import type { TenantContext } from '../../middleware/context.ts';
+import { checkAction } from '../propose.ts';
 import { addCalls, lockTurn, type TurnRow, turnEvent } from './store.ts';
 import { countedCalls, type ToolRun } from './tools.ts';
 
@@ -49,14 +50,9 @@ export function turnProposals(
  * the record id we made), or of procedure and input. The version of an update is not in it: the same
  * change of the record as it is now, perhaps after the turn's own save, is the same change.
  */
-export function turnKeyOf(
-  action: ProposalAction | { kind: 'action'; procedure: string; input: unknown },
-): string {
+export function turnKeyOf(action: ProposalAction): string {
   let text: string;
-  if (action.kind === 'action') {
-    const { kind, procedure, input } = action;
-    text = canonicalJson({ kind, procedure, input });
-  } else if (action.kind === 'update') {
+  if (action.kind === 'update') {
     const { expectedVersion: _version, ...change } = action;
     text = sameAs(change);
   } else {
@@ -75,15 +71,21 @@ const isOpenCreate = (
   row.typeId !== null &&
   row.recordId !== null;
 
-/** What the checks of a proposal need to know of the turn, from its rows alone. */
-export const inTurn = (rows: readonly ProposalRow[]): InTurn => ({
-  unsaved: new Map(
-    rows
-      .filter(isOpenCreate)
-      .map(({ id, typeId, recordId }) => [recordId, { proposalId: id, typeId }]),
-  ),
-  keyOf: turnKeyOf,
-});
+/** What the checks of a proposal need to know of the turn, from its rows. */
+export function inTurn(ctx: TenantContext, rows: readonly ProposalRow[]): InTurn {
+  const turn: InTurn = {
+    unsaved: new Map(
+      rows
+        .filter(isOpenCreate)
+        .map(({ id, typeId, recordId }) => [recordId, { proposalId: id, typeId }]),
+    ),
+    keyOf: turnKeyOf,
+    card: (draft, dependsOn) =>
+      cardOfAction(ctx, draft, dependsOn, new Map(rows.map((row) => [row.id, row]))),
+    action: (request, commandId) => checkAction(ctx, request, turn, commandId),
+  };
+  return turn;
+}
 
 /**
  * The turn as it is under its lock takes no such proposal; nothing was written. `output` is what the
@@ -194,6 +196,8 @@ export async function storeInTurn(
         dependsOn: row.dependsOn,
         ...(row.typeId === null ? {} : { typeId: row.typeId }),
         ...(row.workflowId === null ? {} : { workflowId: row.workflowId }),
+        // A path of the contract, never a word of the model.
+        ...(row.procedure === null ? {} : { procedure: row.procedure }),
         ...(begin ? { decidedBy: begin.decidedBy } : {}),
       }),
       events: ({ row, turn }) => [

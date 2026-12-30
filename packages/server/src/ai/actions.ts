@@ -1,6 +1,7 @@
 // What the assistant may propose (docs/design/part-13.md; track T13B): a create or an update of a
 // record, checked as the record store would check it, or the start of a button workflow, checked as
-// `workflows.start` would check it (T13BS04B); each is kept as a draft. Nothing is written by a
+// `workflows.start` would check it (T13BS04B); each is kept as a draft. A turn of the assistant may
+// also propose any other action of its list (`InTurn.action`, TAS1S05). Nothing is written by a
 // proposal: the draft is stored and shown by the conversation and runs only when the user confirms
 // it. The checks, the tools and `performAction` take only the caller's context and know no
 // conversation, so another loop (part 46) can use them.
@@ -24,9 +25,9 @@ import {
 import { canonicalJson } from '@erp/workflow';
 import { z } from 'zod';
 import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/model.ts';
+import type { ActionCard } from '../assistant/card.ts';
 import { previewAsked } from '../device/mode.ts';
 import { readable } from '../feed/filter.ts';
-import { neutral } from '../knowledge/model.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import {
@@ -36,7 +37,7 @@ import {
   startableButtons,
   startButton,
 } from '../procedures/workflows.ts';
-import { cutAt, MAX_TEXT } from './clip.ts';
+import { givenText, holdsCutOf } from './clip.ts';
 import type { OwnWriter } from './conversations.ts';
 import { failure } from './parts.ts';
 import {
@@ -71,7 +72,9 @@ export type ProposalAction =
       expectedVersion: number;
       values: ValuesPatch;
     }
-  | { kind: 'workflow'; workflowId: string; recordId?: string };
+  | { kind: 'workflow'; workflowId: string; recordId?: string }
+  /** Any other action, by its path; `input` is without what the server makes (`serverMade`). */
+  | { kind: 'action'; procedure: string; input: Record<string, unknown> };
 
 /** What an action gave: the record and the version it wrote, or the run it started. */
 export type ProposalResult = { recordId: string; version: number } | { runId: string };
@@ -85,22 +88,22 @@ export interface ProposalDraft {
 export type ProposalRequest =
   | { kind: 'create'; typeId: string; values: ValuesPatch }
   | { kind: 'update'; typeId: string; id: string; expectedVersion: number; values: ValuesPatch }
-  | { kind: 'workflow'; workflowId: string; recordId?: string | undefined };
+  | { kind: 'workflow'; workflowId: string; recordId?: string | undefined }
+  /** An action by its path, only in a turn; one that has a kind of its own becomes that kind. */
+  | { kind: 'action'; procedure: string; input: Record<string, unknown> };
 
-type RecordRequest = Exclude<ProposalRequest, { kind: 'workflow' }>;
+type RecordRequest = Extract<ProposalRequest, { kind: 'create' | 'update' }>;
 type WorkflowRequest = Extract<ProposalRequest, { kind: 'workflow' }>;
+export type ActionRequest = Extract<ProposalRequest, { kind: 'action' }>;
 
 /** Records read for a check, for the grounds. */
-type Read = { typeId: string; id: string }[];
+export type Read = { typeId: string; id: string }[];
 
 /** The most proposals of one answer of `ai.converse`. */
 export const PROPOSALS_PER_ANSWER = 3;
 
 /** The feature that starting a workflow needs, also on the assistant's proposal. */
 const WORKFLOWS_FEATURE = 'workflows.core';
-
-/** The characters before the cut that, with the "…", mark a text that was cut. */
-const CUT_PLACE = 20;
 
 /**
  * What a turn of the assistant adds to the checks (`../assistant/turns/proposals.ts`, TAS1S03a). The
@@ -114,9 +117,13 @@ export interface InTurn {
   unsaved: ReadonlyMap<string, { proposalId: string; typeId: string }>;
   /** What makes two changes the same one in a turn. */
   keyOf(action: ProposalAction): string;
+  /** The card the user would be asked with; one that is hidden is not proposed. */
+  card(draft: ProposalDraft, dependsOn: readonly string[]): Promise<ActionCard>;
+  /** The checks of an action by its path (`checkAction` of `../assistant/propose.ts`). */
+  action(request: ActionRequest, commandId: string): Promise<Checked>;
 }
 
-type Checked =
+export type Checked =
   | {
       ok: true;
       action: ProposalAction;
@@ -153,19 +160,15 @@ function toldIssues(
 
 /**
  * Whether a proposed text holds the cut place of a stored text the model was given cut. In a turn
- * the model was given every text through `neutral`, so both sides are compared after it, and a text
+ * the model was given every text through `givenText`, so both sides are compared after it, and a text
  * that is the stored one but for those signs is refused too: it is the model's copy of it.
  */
 function sendsCutText(row: RecordRow, values: ValuesPatch, inTurn: boolean): boolean {
-  const given = inTurn ? neutral : (text: string) => text;
   return Object.entries(values).some(([fieldId, value]) => {
     const stored = row.values[fieldId];
     if (typeof stored !== 'string' || typeof value !== 'string') return false;
-    if (inTurn && value !== stored && given(value) === given(stored)) return true;
-    if (stored.length <= MAX_TEXT) return false;
-    // Cut after `given`, not before: the place may begin inside a surrogate pair.
-    const place = given(stored.slice(0, cutAt(stored))).slice(-CUT_PLACE);
-    return given(value).includes(`${place}…`);
+    if (inTurn && value !== stored && givenText(value) === givenText(stored)) return true;
+    return holdsCutOf(stored, value, inTurn);
   });
 }
 
@@ -262,17 +265,29 @@ async function checkLinks(
 
 /**
  * Whether `request` could be done now with the caller's rights. A passed check gives the action
- * with the normalised values (a create gets its record id here) and the records it read.
+ * with the normalised values (a create gets its record id here) and the records it read. `commandId`
+ * is the one the proposal will have: some actions are checked with it.
  */
 export async function proposeChecks(
   ctx: TenantContext,
   request: ProposalRequest,
   turn?: InTurn,
+  commandId = newId(),
 ): Promise<Checked> {
-  return request.kind === 'workflow'
-    ? checkStart(ctx, request, turn)
-    : checkRecord(ctx, request, turn);
+  switch (request.kind) {
+    case 'workflow':
+      return checkStart(ctx, request, turn);
+    case 'action':
+      // The chat proposes none.
+      return turn ? turn.action(request, commandId) : refused(noAction());
+    default:
+      return checkRecord(ctx, request, turn);
+  }
 }
+
+/** The one refusal of an action that is unknown, never offered, or not the user's to use. */
+export const noAction = () =>
+  failure('unknown_action', 'there is no such action, or the user may not use it');
 
 async function checkRecord(
   ctx: TenantContext,
@@ -347,8 +362,8 @@ async function checkRecord(
 
 // ---------- the tools ----------
 
-const createInput = z.object({ typeId: z.string(), values: schemas.valuesPatchSchema });
-const updateInput = z.object({
+export const createInput = z.object({ typeId: z.string(), values: schemas.valuesPatchSchema });
+export const updateInput = z.object({
   typeId: z.string(),
   id: z.uuid(),
   expectedVersion: z.number().int(),
@@ -356,9 +371,9 @@ const updateInput = z.object({
 });
 
 const listWorkflowsInput = z.object({ typeId: z.string().optional() });
-const workflowInput = z.object({ workflowId: z.uuid(), recordId: z.uuid().optional() });
+export const workflowInput = z.object({ workflowId: z.uuid(), recordId: z.uuid().optional() });
 
-const NOTE = 'Nothing changes until the user confirms.';
+export const NOTE = 'Nothing changes until the user confirms.';
 const HOW = `${NOTE} values is keyed by the field ids of describe_schema; money is in minor units with a currency code; choices are given by option id.`;
 
 const RECORD_TOOLS: ModelTools = {
@@ -395,7 +410,7 @@ export function proposalTools({ workflows }: { workflows: boolean }): ModelTools
 export const isProposalTool = (name: string): boolean => Object.hasOwn(ALL_TOOLS, name);
 
 /** The change the checked input of a propose tool asks for. */
-function requestOf(name: string, input: unknown): ProposalRequest {
+export function requestOf(name: string, input: unknown): ProposalRequest {
   if (name === 'propose_create') {
     return { kind: 'create', ...(input as z.infer<typeof createInput>) };
   }
@@ -421,17 +436,52 @@ export function sameAs(action: ProposalAction | Omit<UpdateAction, 'expectedVers
 export const tooManyProposals = (max: number) =>
   failure('too_many_proposals', `at most ${max} proposals per answer`);
 
+/** Never says which it is: what is hidden from the user must not be told by a refusal. */
+const notShown = () =>
+  failure(
+    'not_shown',
+    'the input has a member that the action does not know, or it names something that cannot be shown to the user, or leaves out what says it: use only ids that the tools gave you and only the members of the schema',
+  );
+
 /**
- * Runs one proposal call. A passed call gives a draft; one equal to a draft of `so.made` answers
- * that proposal's id and gives none; a failed one is a tool error. `list_workflows` only answers
- * its list. `so.workflows`: whether the workflow tools were offered. `read`: the records the call
- * read, for the grounds. `so.turn`: the call is of a turn; `dependsOn` is then given with a draft.
+ * Checks one proposal. A passed one gives a draft; one equal to a draft of `so.made` gives that
+ * proposal's id and no draft. `read`: the records the checks read, for the grounds. In a turn
+ * (`so.turn`) a proposal whose card would be hidden is refused, so none is born `expired`.
+ */
+export async function draftOf(
+  ctx: TenantContext,
+  request: ProposalRequest,
+  so: { made: readonly ProposalDraft[]; max: number; turn?: InTurn },
+): Promise<
+  | { refusal: unknown }
+  | { proposalId: string; draft?: ProposalDraft; read: Read; dependsOn: string[] }
+> {
+  const { turn } = so;
+  const commandId = newId();
+  const checked = await proposeChecks(ctx, request, turn, commandId);
+  if (!checked.ok) return { refusal: checked.output };
+  const { action, read, dependsOn = [] } = checked;
+  const keyOf = turn?.keyOf ?? sameAs;
+  const key = keyOf(action);
+  const same = so.made.find((draft) => keyOf(draft.action) === key);
+  if (same) return { proposalId: same.id, read, dependsOn };
+  if (so.made.length >= so.max) return { refusal: tooManyProposals(so.max) };
+  const draft: ProposalDraft = { id: newId(), commandId, action };
+  if (turn && (await turn.card(draft, dependsOn)).kind === 'hidden') return { refusal: notShown() };
+  return { proposalId: draft.id, draft, read, dependsOn };
+}
+
+/**
+ * Runs one proposal call of the chat. A passed call gives a draft; one equal to a draft of `so.made`
+ * answers that proposal's id and gives none; a failed one is a tool error. `list_workflows` only
+ * answers its list. `so.workflows`: whether the workflow tools were offered. `read`: the records the
+ * call read, for the grounds.
  */
 export async function runProposalTool(
   ctx: TenantContext,
   call: ModelToolCall,
-  so: { made: readonly ProposalDraft[]; max: number; workflows: boolean; turn?: InTurn },
-): Promise<{ result: ModelToolResult; draft?: ProposalDraft; read: Read; dependsOn?: string[] }> {
+  so: { made: readonly ProposalDraft[]; max: number; workflows: boolean },
+): Promise<{ result: ModelToolResult; draft?: ProposalDraft; read: Read }> {
   const result = (output: unknown, isError = false): ModelToolResult => ({
     id: call.id,
     name: call.name,
@@ -451,17 +501,15 @@ export async function runProposalTool(
     const { typeId } = parsed.data as z.infer<typeof listWorkflowsInput>;
     return { result: result({ workflows: await startableButtons(ctx, typeId) }), read: [] };
   }
-  const checked = await proposeChecks(ctx, requestOf(call.name, parsed.data), so.turn);
-  if (!checked.ok) return refuse(checked.output);
-  const proposed = (proposalId: string) => result({ proposed: true, proposalId, note: NOTE });
-  const keyOf = so.turn?.keyOf ?? sameAs;
-  const key = keyOf(checked.action);
-  const same = so.made.find((draft) => keyOf(draft.action) === key);
-  if (same) return { result: proposed(same.id), read: checked.read };
-  if (so.made.length >= so.max) return refuse(tooManyProposals(so.max));
-  const draft: ProposalDraft = { id: newId(), commandId: newId(), action: checked.action };
-  const { read, dependsOn } = checked;
-  return { result: proposed(draft.id), draft, read, ...(dependsOn ? { dependsOn } : {}) };
+  const { made, max } = so;
+  const drafted = await draftOf(ctx, requestOf(call.name, parsed.data), { made, max });
+  if ('refusal' in drafted) return refuse(drafted.refusal);
+  const { proposalId, draft, read } = drafted;
+  return {
+    result: result({ proposed: true, proposalId, note: NOTE }),
+    ...(draft ? { draft } : {}),
+    read,
+  };
 }
 
 // ---------- confirm and dismiss ----------
@@ -476,7 +524,7 @@ function toldAtConfirm(
   action: ProposalAction,
   issues: readonly ValidationIssue[],
 ): ValidationIssue[] {
-  if (action.kind === 'workflow') return [...issues];
+  if (action.kind === 'workflow' || action.kind === 'action') return [...issues];
   const fieldsIn = (types: readonly { id: string; fields: readonly { id: string }[] }[]) =>
     new Set(types.find((t) => t.id === action.typeId)?.fields.map((f) => f.id));
   const readable = fieldsIn(ctx.config.recordTypes);

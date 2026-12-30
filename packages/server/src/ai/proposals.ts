@@ -1,12 +1,5 @@
 // The stored proposals of the assistant (docs/design/part-13.md §4.5; track T13B): the reads and
-// writes of `tenant.ai_proposals`, and the parts of an answer as the person is shown them.
-//
-// A message holds only the id of a proposal. Its part is made here from the row each time it is
-// read, so it has the state of now and only values of fields the person may write now. A confirmed
-// create or update is a copy of the record it wrote, and that record is not in the answer's
-// grounds: its values and record id are shown only while the person's own store returns the record.
-// The part of a workflow start names the workflow as it is published now, only while it is a button
-// workflow of the person's roles, and its record only while the person may read the trigger's type.
+// writes of `tenant.ai_proposals`. What the person is shown of them is in `./shown.ts`.
 //
 // Confirm and dismiss (`confirmProposal`, `dismissProposal` of `./actions.ts`, T13BS03A) decide a
 // proposal in short writes here, each one `commitChange`. `beginProposal` marks it as begun before
@@ -22,28 +15,21 @@
 // conversation, turn, proposals by id (`../assistant/turns/store.ts`).
 import {
   commitChange,
-  ForbiddenError,
   type SqlRunner,
   type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
   type ValidationIssue,
 } from '@erp/db';
-import { NotFoundError, type RecordRow, type ValuesPatch, versionOfCommand } from '@erp/records';
+import { type RecordRow, type ValuesPatch, versionOfCommand } from '@erp/records';
 import { type Lease, lockTurn, readTurn } from '../assistant/turns/store.ts';
-import { readable } from '../feed/filter.ts';
 import type { QuotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
-import { localeOf } from '../procedures/approvals.ts';
-import { namedButtons } from '../procedures/workflows.ts';
 import { storableJson } from '../storable-text.ts';
-import { textIn } from '../workflows/render.ts';
 import { triggerKeyOf } from '../workflows/runs.ts';
 import type { ProposalAction, ProposalDraft, ProposalResult } from './actions.ts';
 import {
-  type AskedAnswer,
   actorOf,
-  answerShown,
   closedFor,
   digestOf,
   findConversation,
@@ -51,7 +37,7 @@ import {
   readerOf,
 } from './conversations.ts';
 import { checkGrounds, type Grounds } from './grounds.ts';
-import type { AnswerPart, StoredPart } from './parts.ts';
+import type { AnswerPart } from './parts.ts';
 
 /** How long a proposal can be confirmed. */
 export const PROPOSAL_MINUTES = 60;
@@ -141,11 +127,11 @@ export async function insertProposals(
       `insert into tenant.ai_proposals
          (tenant_id, id, conversation_id, message_seq, user_id, kind, type_id, record_id,
           expected_version, "values", workflow_id, workflow_record_id, command_id, expires_at,
-          turn_id, turn_key, depends_on, decided_by, state, decided_at)
+          turn_id, turn_key, depends_on, decided_by, procedure, input, state, decided_at)
        values ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::uuid, $8::uuid,
                $9, $10::jsonb, $11::uuid, $12::uuid, $13::uuid,
                now() + make_interval(mins => $14::int),
-               $15::uuid, $16, $17::uuid[], $18::text,
+               $15::uuid, $16, $17::uuid[], $18::text, $19::text, $20::jsonb,
                case when $18::text is null then 'proposed' else 'running' end,
                case when $18::text is null then null else now() end)`,
       [
@@ -155,24 +141,37 @@ export async function insertProposals(
         chat?.messageSeq ?? null,
         of.userId,
         action.kind,
-        ...(action.kind === 'workflow'
-          ? [null, null, null, null, action.workflowId, action.recordId ?? null]
-          : [
-              action.typeId,
-              action.recordId,
-              action.kind === 'update' ? action.expectedVersion : null,
-              storableJson(JSON.stringify(action.values)),
-              null,
-              null,
-            ]),
+        ...changeColumns(action),
         commandId,
         PROPOSAL_MINUTES,
         turn?.turnId ?? null,
         turn?.turnKey ?? null,
         turn?.dependsOn ?? [],
         turn?.decidedBy ?? null,
+        ...(action.kind === 'action'
+          ? [action.procedure, storableJson(JSON.stringify(action.input))]
+          : [null, null]),
       ],
     );
+  }
+}
+
+/** The columns `type_id` to `workflow_record_id`; one of the kind `action` has none of them. */
+function changeColumns(action: ProposalAction): unknown[] {
+  switch (action.kind) {
+    case 'action':
+      return [null, null, null, null, null, null];
+    case 'workflow':
+      return [null, null, null, null, action.workflowId, action.recordId ?? null];
+    default:
+      return [
+        action.typeId,
+        action.recordId,
+        action.kind === 'update' ? action.expectedVersion : null,
+        storableJson(JSON.stringify(action.values)),
+        null,
+        null,
+      ];
   }
 }
 
@@ -347,15 +346,15 @@ export class ProposalRefusal extends Error {
 
 /**
  * Whether what the proposal was made from may still be read: its values may be copied from there.
- * When the grounds overflowed they cannot be checked, so only a proposal without values holds (a
- * workflow start: its own checks read its record again).
+ * When the grounds overflowed they cannot be checked, so only the start of a workflow holds, which has
+ * no values: its own checks read its record again.
  */
 async function groundsHold(
   ctx: TenantContext,
   row: ProposalRow,
   of: { grounds: Grounds; overflow: boolean },
 ): Promise<boolean> {
-  return of.overflow ? row.values === null : checkGrounds(readerOf(ctx), of.grounds);
+  return of.overflow ? row.kind === 'workflow' : checkGrounds(readerOf(ctx), of.grounds);
 }
 
 /** The grounds of the answer the proposal stands in; null when the message is gone. */
@@ -436,7 +435,7 @@ async function runsStarted(
 }
 
 /** What the actions of `rows` gave, by proposal id; one that was not carried out is not in it. */
-async function allCarriedOut(
+export async function allCarriedOut(
   runner: TenantRunner,
   rows: readonly ProposalRow[],
 ): Promise<Map<string, ProposalResult>> {
@@ -759,259 +758,23 @@ export async function markDismissed(ctx: TenantContext, row: ProposalRow): Promi
  * The action as stored. The kind is not narrowed: `performAction` refuses one it does not know,
  * and the record store or the start of a workflow checks the rest again.
  */
-export const actionOf = (row: ProposalRow): ProposalAction =>
-  (row.kind === 'workflow'
-    ? {
+export const actionOf = (row: ProposalRow): ProposalAction => {
+  switch (row.kind) {
+    case 'workflow':
+      return {
         kind: row.kind,
         workflowId: row.workflowId,
         ...(row.workflowRecordId === null ? {} : { recordId: row.workflowRecordId }),
-      }
-    : {
+      } as ProposalAction;
+    case 'action':
+      return { kind: row.kind, procedure: row.procedure, input: row.input } as ProposalAction;
+    default:
+      return {
         kind: row.kind,
         typeId: row.typeId,
         recordId: row.recordId,
         ...(row.kind === 'update' ? { expectedVersion: row.expectedVersion } : {}),
         values: row.values,
-      }) as ProposalAction;
-
-// ---------- showing ----------
-
-/** The records the confirmed proposals wrote that the person's own store returns now. */
-async function readableRecords(
-  ctx: TenantContext,
-  rows: Iterable<ProposalRow>,
-): Promise<ReadonlySet<string>> {
-  const byType = new Map<string, Set<string>>();
-  for (const { state, typeId, recordId } of rows) {
-    if (state !== 'confirmed' || typeId === null || recordId === null) continue;
-    byType.set(typeId, (byType.get(typeId) ?? new Set()).add(recordId));
+      } as ProposalAction;
   }
-  const found = new Set<string>();
-  for (const [typeId, ids] of byType) {
-    try {
-      for (const row of await ctx.store.getMany(typeId, [...ids])) found.add(row.id);
-    } catch (error) {
-      if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error;
-    }
-  }
-  return found;
-}
-
-/** What a part says of a workflow; `typeId` only when the person may read the trigger's type. */
-type ShownWorkflow = { name: string; typeId?: string };
-
-/**
- * The workflows of `rows` as they are published now, by id. Only an enabled button workflow whose
- * roles the person holds is in it, as `list_workflows` would name it: not one that is gone or off,
- * nor one that became another role's since it was proposed (T13BS07 review).
- */
-async function shownWorkflows(
-  ctx: TenantContext,
-  rows: Iterable<ProposalRow>,
-): Promise<ReadonlyMap<string, ShownWorkflow>> {
-  const shown = new Map<string, ShownWorkflow>();
-  const ids = new Set([...rows].map((row) => row.workflowId).filter((id) => id !== null));
-  if (ids.size === 0) return shown;
-  const lang = await localeOf(ctx);
-  for (const [id, { name, trigger }] of await namedButtons(ctx, ids)) {
-    const type = ctx.config.recordTypes.find((t) => t.id === trigger.typeId);
-    const typeId = type && (await readable(readerOf(ctx), type.id)) ? type.id : undefined;
-    shown.set(id, { name: textIn(name, lang), ...(typeId === undefined ? {} : { typeId }) });
-  }
-  return shown;
-}
-
-/** What the part of a workflow start says beyond its state. */
-function workflowPartOf(
-  row: ProposalRow,
-  workflow: ShownWorkflow | undefined,
-): Partial<ProposalPart> {
-  const { workflowId, workflowRecordId, state, result } = row;
-  if (workflowId === null) return {};
-  return {
-    workflowId,
-    ...(workflow ? { workflowName: workflow.name } : {}),
-    ...(workflow?.typeId !== undefined && workflowRecordId !== null
-      ? { typeId: workflow.typeId, recordId: workflowRecordId }
-      : {}),
-    ...(state === 'confirmed' && result && 'runId' in result ? { runId: result.runId } : {}),
-  };
-}
-
-/** The proposals `ids` with those to confirm before them, and before these, by id. */
-async function withEarlier(
-  ctx: TenantContext,
-  ids: readonly string[],
-): Promise<Map<string, ProposalRow>> {
-  const rows = new Map<string, ProposalRow>();
-  let next = ids;
-  while (next.length > 0) {
-    const read = await readProposals(ctx.db, ctx.user.id, next);
-    for (const [id, row] of read) rows.set(id, row);
-    next = [...read.values()].flatMap((row) => row.dependsOn).filter((id) => !rows.has(id));
-  }
-  return rows;
-}
-
-/**
- * The state as it is shown. `expired` is worked out here and never written: past its hour, or a
- * proposal to confirm before it can no longer be confirmed. A begun one of a turn has no hour.
- */
-function stateNow(row: ProposalRow, all: ReadonlyMap<string, ProposalRow>): ProposalRow['state'] {
-  if (row.state !== 'proposed' || (row.turnId !== null && isBegun(row))) return row.state;
-  const isOver = (id: string) => {
-    const first = all.get(id);
-    return !first || ['dismissed', 'failed', 'expired'].includes(stateNow(first, all));
-  };
-  return row.pastExpiry || row.dependsOn.some(isOver) ? 'expired' : 'proposed';
-}
-
-/** The part of one proposal as the person may see it now; `state` is that of `stateNow`. */
-function partOf(
-  ctx: TenantContext,
-  row: ProposalRow,
-  state: ProposalRow['state'],
-  readableIds: ReadonlySet<string>,
-  workflows: ReadonlyMap<string, ShownWorkflow>,
-): ProposalPart {
-  const part: ProposalPart = {
-    kind: 'proposal',
-    proposalId: row.id,
-    action: row.kind,
-    state,
-    expiresAt: row.expiresAt,
-    ...(state === 'proposed' && row.decided ? { begun: true } : {}),
-    ...(state === 'failed' && row.result && 'code' in row.result ? { code: row.result.code } : {}),
-  };
-  if (row.kind === 'workflow') {
-    return { ...part, ...workflowPartOf(row, workflows.get(row.workflowId ?? '')) };
-  }
-  const type = ctx.config.recordTypes.find((t) => t.id === row.typeId);
-  if (!type) return part;
-  part.typeId = type.id;
-  // The record of a confirmed one is out of the person's reach, or gone.
-  if (state === 'confirmed' && !(row.recordId !== null && readableIds.has(row.recordId))) {
-    return part;
-  }
-  // The record of a create does not exist before it is confirmed.
-  if (row.recordId !== null && (row.kind !== 'create' || state === 'confirmed')) {
-    part.recordId = row.recordId;
-  }
-  if (row.values) {
-    const writable = new Set(type.fields.filter((f) => !f.readonly).map((f) => f.id));
-    part.values = Object.fromEntries(
-      Object.entries(row.values).filter(([fieldId]) => writable.has(fieldId)),
-    );
-  }
-  return part;
-}
-
-const proposalIdsOf = (parts: readonly (readonly StoredPart[])[]): string[] =>
-  parts.flat().flatMap((p) => (p.kind === 'proposal' ? [p.proposalId] : []));
-
-/** Makes every begun row of `all` whose action was carried out `confirmed`; nothing is written. */
-async function confirmByEvidence(ctx: TenantContext, all: Map<string, ProposalRow>): Promise<void> {
-  const begun = [...all.values()].filter(isBegun);
-  if (begun.length === 0) return;
-  const done = await ctx.db.read((tx) => allCarriedOut(tx, begun));
-  for (const row of begun) {
-    const result = done.get(row.id);
-    if (result) all.set(row.id, { ...row, state: 'confirmed', result });
-  }
-}
-
-/**
- * The stored parts of messages as the person is shown them, one list per message: the part of a
- * proposal is made from its row as it is now, and left out when this user has no such row. A begun
- * one whose action was carried out is shown `confirmed`; the row is left for the next confirm. Give
- * it only parts of messages the person may see (`visibleMessages`, `answerShown`).
- */
-export async function showParts(
-  ctx: TenantContext,
-  parts: readonly (readonly StoredPart[])[],
-): Promise<AnswerPart[][]> {
-  const ids = proposalIdsOf(parts);
-  const all = await withEarlier(ctx, ids);
-  await confirmByEvidence(ctx, all);
-  const rows = [...new Set(ids)].flatMap((id) => all.get(id) ?? []);
-  const readableIds = await readableRecords(ctx, rows);
-  const workflows = await shownWorkflows(ctx, rows);
-  return parts.map((message) =>
-    message.flatMap((p): AnswerPart[] => {
-      if (p.kind !== 'proposal') return [p];
-      const row = all.get(p.proposalId);
-      return row ? [partOf(ctx, row, stateNow(row, all), readableIds, workflows)] : [];
-    }),
-  );
-}
-
-/** Those of `typeIds` that are in the caller's schema and that they may read. */
-export async function readableTypes(
-  ctx: TenantContext,
-  typeIds: Iterable<string>,
-): Promise<ReadonlySet<string>> {
-  const known = new Set(ctx.config.recordTypes.map(({ id }) => id));
-  const found = new Set<string>();
-  for (const id of new Set(typeIds)) {
-    if (known.has(id) && (await readable(readerOf(ctx), id))) found.add(id);
-  }
-  return found;
-}
-
-/**
- * What is told of answers that may not be shown (withheld, or in a conversation that is closed for
- * the person), one list per message: a proposal of a turn of the assistant that is saved, or of which
- * nobody can say yet whether it is, as a bare part. Never a value, a name, a text, a component or an
- * open proposal: they may hold what was read in a record or field that is out of reach now. An answer
- * of the chat has no such proposal, so nothing is told of it.
- */
-export async function savedParts(
-  ctx: TenantContext,
-  parts: readonly (readonly StoredPart[])[],
-): Promise<AnswerPart[][]> {
-  const read = await readProposals(ctx.db, ctx.user.id, proposalIdsOf(parts));
-  const all = new Map([...read].filter(([, { turnId }]) => turnId !== null));
-  if (all.size === 0) return parts.map(() => []);
-  await confirmByEvidence(ctx, all);
-  const rows = [...all.values()];
-  const types = await readableTypes(
-    ctx,
-    rows.flatMap(({ typeId }) => typeId ?? []),
-  );
-  const records = await readableRecords(ctx, rows);
-  const barePart = (row: ProposalRow): ProposalPart[] => {
-    // Begun in the form of the chat, as older rows of a turn are: nobody can say yet.
-    const state = row.state === 'proposed' && isBegun(row) ? 'running' : row.state;
-    if (state !== 'confirmed' && state !== 'running' && state !== 'unknown') return [];
-    const { id: proposalId, kind: action, typeId, recordId, expiresAt } = row;
-    const part: ProposalPart = { kind: 'proposal', proposalId, action, state, expiresAt };
-    if (typeId === null || !types.has(typeId)) return [part];
-    part.typeId = typeId;
-    if (state === 'confirmed' && recordId !== null && records.has(recordId)) {
-      part.recordId = recordId;
-    }
-    return [part];
-  };
-  return parts.map((message) =>
-    message.flatMap((p): AnswerPart[] => {
-      const row = p.kind === 'proposal' ? all.get(p.proposalId) : undefined;
-      return row ? barePart(row) : [];
-    }),
-  );
-}
-
-/**
- * The parts of an answer that was stored before, as the person may see them now: all of them, or only
- * `savedParts` when the answer is withheld or its conversation is closed for them, which this look
- * closes when their access is another one now.
- */
-export async function partsNow(
-  ctx: TenantContext,
-  asked: AskedAnswer,
-): Promise<{ closed: boolean; parts: AnswerPart[] }> {
-  const { conversationId, message } = asked.answer;
-  const closed = await closedFor(ctx, { id: conversationId, ...asked.conversation }, digestOf(ctx));
-  const whole = !closed && (await answerShown(readerOf(ctx), asked));
-  const [parts = []] = await (whole ? showParts : savedParts)(ctx, [message.parts]);
-  return { closed, parts };
-}
+};

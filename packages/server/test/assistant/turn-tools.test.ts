@@ -211,6 +211,8 @@ describe('the list of tools', () => {
       'propose_update',
       'list_workflows',
       'propose_workflow',
+      'find_actions',
+      'use_action',
       'open_page',
     ]);
     for (const ctx of [reader, { ...reader, features: ['workflows.core', 'ai.chat'] }]) {
@@ -237,7 +239,7 @@ describe('the list of tools', () => {
     for (const { schema } of tools) expect(schema).toMatchObject({ type: 'object' });
   });
 
-  it('refuses a name used twice, a fixed or a bad name, a provider tool and a proposal at load', () => {
+  it('refuses a name used twice, a fixed or a bad name and a provider tool at load', () => {
     const name = registerTool();
     expect(() => registerTool({ name })).toThrow(/used twice/);
     for (const fixed of ASSISTANT_TOOLS) {
@@ -247,7 +249,6 @@ describe('the list of tools', () => {
     const web = { type: 'provider', id: 'anthropic.web_search', isProviderExecuted: true };
     expect(() => registerTool({ ...web } as never)).toThrow(/provider/);
     expect(() => registerTool({ execute: undefined } as never)).toThrow(/provider/);
-    expect(() => registerTool({ kind: 'proposal' })).toThrow(/proposals/);
   });
 
   it('has a tool with a feature only while the tenant has it; else it is unknown', async () => {

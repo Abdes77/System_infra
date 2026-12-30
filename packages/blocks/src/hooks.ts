@@ -298,7 +298,7 @@ export type AskPart =
   | {
       kind: 'proposal';
       proposalId: string;
-      action: 'create' | 'update' | 'workflow';
+      action: 'create' | 'update' | 'workflow' | 'action';
       state: 'proposed' | 'confirmed' | 'dismissed' | 'failed' | 'expired' | 'running' | 'unknown';
       /** Until when it can be confirmed. */
       expiresAt: string;
@@ -315,8 +315,37 @@ export type AskPart =
       code?: string;
       /** Confirm was pressed and nothing is decided yet: it can be confirmed again, not dismissed. */
       begun?: true;
+      /** What a proposal of the assistant's own turns asks, drawn by the server. */
+      card?: ActionCard;
+      /** The fingerprint of the card. */
+      cardHash?: string;
     }
   | { kind: 'page'; pageId: string; recordId?: string };
+
+/** A value of a card; whatever has a name (a record, a person, an option) stands by it. */
+export type ActionCardValue =
+  | string
+  | number
+  | boolean
+  | null
+  | { amount: number; currency: string }
+  | string[];
+/** The card of a proposal: what would run, one row for each thing it says. */
+export interface ActionCard {
+  kind: 'card';
+  path: string;
+  /** Catalog keys, as is `labelKey`. */
+  titleKey: string;
+  rows: {
+    label?: Record<string, string>;
+    labelKey?: string;
+    /** The field type of the value. */
+    type?: string;
+    value: ActionCardValue;
+    /** The value as it is now. */
+    old?: ActionCardValue;
+  }[];
+}
 
 /**
  * What a question gets: the answer text, and `step_limit` when the model gave none in six steps or,

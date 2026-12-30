@@ -39,6 +39,7 @@ import type { TenantContext } from '../../middleware/context.ts';
 import { reportError } from '../../middleware/report.ts';
 import { parseStack } from '../../middleware/stack.ts';
 import type { AssistantMode } from '../mode.ts';
+import type { RunDeps } from '../run.ts';
 import {
   callClock,
   type LimitCode,
@@ -71,6 +72,8 @@ export interface TurnDeps {
   text(key: 'stopped'): Promise<string>;
   /** The clock, in milliseconds (tests). */
   now?: () => number;
+  /** What `runAction` asks of its surroundings (tests). */
+  actions?: RunDeps;
 }
 
 export type CallOutcome =

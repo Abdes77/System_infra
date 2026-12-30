@@ -20,7 +20,7 @@ import {
   findAsked,
 } from '../../ai/conversations.ts';
 import { conversationDaysOf } from '../../ai/history.ts';
-import { partsNow, readableTypes, showParts } from '../../ai/proposals.ts';
+import { partsNow, readableTypes, showParts } from '../../ai/shown.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { callClock } from './budget.ts';
 import {
