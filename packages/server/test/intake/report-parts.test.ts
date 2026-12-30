@@ -10,12 +10,12 @@ import { createRoleCache } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accessFor } from '../../src/context.ts';
+import { PROBLEM_COLUMN } from '../../src/intake/collect.ts';
 import { handOver, prepareBatch } from '../../src/intake/hand-over.ts';
 import { knownOf, markOf } from '../../src/intake/known.ts';
 import { startLoad } from '../../src/intake/load-start.ts';
 import {
   loadNotice,
-  PROBLEM_COLUMN,
   reportOf,
   SKIPPED_ROWS_MAX,
   skippedPage,
@@ -348,6 +348,35 @@ describe('the sums read back', () => {
     expect(await writtenOf(load), 'a record is gone').toEqual([null, null]);
   }, 60_000);
 
+  it('are told only while the person may read the records they were made of', async () => {
+    const told = async (load: Loaded) => {
+      const answer = await d.call('me', 'intake.runs.get', at(load));
+      const { counts } = okOf<{ counts: RunCounts }>(answer, 'intake.runs.get');
+      expect(JSON.stringify(counts)).not.toContain('readBy');
+      expect(counts.totals.map(({ source }) => source)).toEqual([1225, 550]);
+      return counts.totals.map(({ written }) => written);
+    };
+    const old = await d.create('boss', 'person', { x_name: 'Stored' });
+    const project = await made({ firms: FIRM, people: PAY });
+    await d.link(project, 'people', '2', 'person', old);
+    const load = await loaded(project, ['people']);
+    expect(await told(load)).toEqual([1225, 550]);
+    await d.publish('me', { person: { ...ALL, read: OWN } });
+    expect(await told(load), 'one record is not theirs any more').toEqual([null, null]);
+
+    // Read with that right, the sum is theirs while they have it, or a wider one.
+    const own = await loaded(await made({ firms: FIRM, people: PAY }));
+    expect(await told(own)).toEqual([1225, 550]);
+    const when = {
+      ...{ v: 1, root: { op: 'eq', left: { field: 'createdBy' }, right: { var: 'user.id' } } },
+    };
+    await d.publish('me', { person: { ...ALL, read: { allow: true, when } as typeof OWN } });
+    expect(await told(own), 'another right to some records').toEqual([null, null]);
+    await d.publish('me', {});
+    expect(await told(own)).toEqual([1225, 550]);
+    expect(await told(load)).toEqual([1225, 550]);
+  }, 60_000);
+
   it('count a record once that two rows became', async () => {
     const load = await atWork(await made({ firms: FIRM, people: PAY }));
     await sql(
@@ -386,6 +415,13 @@ describe('the sums read back', () => {
     const whole = await slices(async () => {});
     expect(whole.slice).toBeGreaterThan(1);
     expect(whole.cursor.sums).toEqual([{}, { x_salary: { EUR: 450 } }]);
+
+    // Of a right that became narrower on the way: the first slice read with the wider one.
+    const narrowed = await slices((slice) =>
+      d.publish('me', slice >= 1 ? { person: { ...ALL, read: OWN } } : {}),
+    );
+    expect(narrowed.cursor.readBy).toEqual(whole.cursor.readBy);
+    await d.publish('me', {});
 
     const hidden = await slices(async (slice) => {
       const fields = { x_salary: 'hidden' as const };

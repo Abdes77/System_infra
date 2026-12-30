@@ -150,6 +150,32 @@ describe.each(Object.entries(PROCEDURES))('intake.%s', (_, view) => {
   });
 });
 
+describe('a currency only the records hold', () => {
+  it('is named only to a person who may read the sum', async () => {
+    const [plan, [found]] = [
+      await planOf(),
+      await sql<{ counts: RunCounts }>(
+        'select counts from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid',
+        [runs.load],
+      ),
+    ];
+    const stored = { ...TOTAL, currency: 'GBP', source: 0, written: WRITTEN };
+    const totals = [{ ...TOTAL, written: WRITTEN }, stored];
+    const load = await addRun(d, {
+      ...{ projectId: project.projectId, kind: 'load', state: 'done' },
+      plan: { plan, version: project.planVersion },
+      counts: { ...found?.counts, totals } as unknown as JsonObject,
+    });
+    const no = { allow: false };
+    for (const view of Object.values(PROCEDURES)) {
+      await d.publish('me', {});
+      expect((await view(load)).counts.totals).toEqual(totals);
+      await d.publish('me', { person: { ...ALL, read: no, update: no, delete: no } });
+      expect((await view(load)).counts.totals).toEqual([{ ...TOTAL, written: null }]);
+    }
+  });
+});
+
 describe('a run whose plan is gone', () => {
   it('names no field of a load without its copy, whatever the plan of the project is', async () => {
     const plan = await planOf();

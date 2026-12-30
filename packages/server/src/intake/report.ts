@@ -25,8 +25,9 @@ import {
   policyOf,
   visibleFields,
 } from '../procedures/csv-import.ts';
+import { PROBLEM_COLUMN } from './collect.ts';
 import { moneyOf } from './preview.ts';
-import { cursorOf, positionOf } from './preview-read.ts';
+import { cursorOf, positionOf, READS_ALL, readKeyOf, type StoredTotal } from './preview-read.ts';
 import { IntakeConflictError, type IntakeRun, ownRun, type RunCounts } from './store.ts';
 
 /** A load by its ids. */
@@ -47,6 +48,8 @@ export type VerifyCursor = {
   after: string | null;
   /** For each table of the plan the sums of its money fields, by their keys. */
   sums: Record<string, Sums>[];
+  /** For each table begun, the `readKeyOf` its first records were read with. */
+  readBy: string[];
 };
 /** The member of a load's cursor that holds its `VerifyCursor`. */
 export const VERIFY = 'verify';
@@ -77,13 +80,16 @@ function readableFields(
   { schema, policy }: Pick<MemberAccess, 'schema' | 'policy'>,
   { target }: PlanObject,
   keys: readonly string[],
-): { typeId: string; fields: Map<string, string> } | null {
+): { typeId: string; readBy: string; fields: Map<string, string> } | null {
   const type =
     'typeKey' in target ? schema.types.find(({ key }) => key === target.typeKey) : undefined;
   const rule = type && policyOf(policy, type.id);
   if (!type || rule?.read.allow !== true) return null;
   const seen = visibleFields(type, rule).filter(({ key }) => keys.includes(key));
-  return { typeId: type.id, fields: new Map(seen.map(({ key, id }) => [key, id])) };
+  return {
+    ...{ typeId: type.id, readBy: readKeyOf(policy, type.id) },
+    fields: new Map(seen.map(({ key, id }) => [key, id])),
+  };
 }
 
 /** `sums` with the amount of `value`; an empty field adds nothing. */
@@ -115,6 +121,7 @@ export async function verifySlice(
     : {
         ...{ table: 0, after: null },
         sums: objects.map((object) => Object.fromEntries(moneyOf(object).map((key) => [key, {}]))),
+        readBy: [],
       };
   for (; cursor.table < objects.length; cursor.table += 1, cursor.after = null) {
     const object = objects[cursor.table] as PlanObject;
@@ -122,6 +129,7 @@ export async function verifySlice(
     const keys = Object.keys(sums);
     const readable = readableFields(access, object, keys);
     for (const key of keys) if (!readable?.fields.has(key)) sums[key] = null;
+    cursor.readBy[cursor.table] ??= readable?.readBy ?? '';
     const isOpen = () => Object.values(sums).some((sum) => sum !== null);
 
     for (let isEnd = false; readable && !isEnd && isOpen(); ) {
@@ -177,21 +185,26 @@ async function previewOf(tx: TenantReadTx, runId: string): Promise<Partial<RunCo
 /**
  * The sums of the source beside those read back. A currency only the records hold (a default, or an
  * amount an update left as it was) stands there with a source of 0. Without the sums of the source, or
- * before all is read back, `written` is null.
+ * before all is read back, `written` is null. A sum read with a right to some records only keeps which
+ * right that was (`readBy`), for `runsShown`.
  */
-function totalsOf(plan: IntakePlan, source: Totals, verified: VerifyCursor | null): Totals {
+function totalsOf(plan: IntakePlan, source: Totals, verified: VerifyCursor | null): StoredTotal[] {
   const isRead = verified !== null && verified.table >= plan.objects.length;
-  return plan.objects.flatMap((object, i) =>
-    moneyOf(object).flatMap((fieldKey) => {
+  return plan.objects.flatMap((object, i) => {
+    const readBy = verified?.readBy[i];
+    return moneyOf(object).flatMap((fieldKey) => {
       const own = source.filter((t) => t.object === object.source && t.fieldKey === fieldKey);
       const sums = isRead ? (verified.sums[i]?.[fieldKey] ?? null) : null;
       const added = Object.keys(sums ?? {}).filter((c) => !own.some((t) => t.currency === c));
       return [
         ...own,
         ...added.map((currency) => ({ object: object.source, fieldKey, currency, source: 0 })),
-      ].map((total) => ({ ...total, written: sums && (sums[total.currency] ?? 0) }));
-    }),
-  );
+      ].map((total) => ({
+        ...{ ...total, written: sums && (sums[total.currency] ?? 0) },
+        ...(sums !== null && readBy !== undefined && readBy !== READS_ALL && { readBy }),
+      }));
+    });
+  });
 }
 
 /**
@@ -307,8 +320,6 @@ export async function loadNotice(
 
 /** The most rows of a page of the file. */
 export const SKIPPED_ROWS_MAX = 5_000;
-/** The column that says what is wrong with a row, after those of the source. */
-export const PROBLEM_COLUMN = 'erp_import_problem';
 
 /**
  * The numbers of the tables of a load, or `rows_gone` when the staged rows are not its any more: a later

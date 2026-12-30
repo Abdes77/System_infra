@@ -10,6 +10,7 @@
 // hidden since the run is named nowhere, in the counts and sums neither, and of a record the person
 // cannot read is said what is said of one that is deleted. A value is what the source gives, never what
 // a record holds.
+import { createHash } from 'node:crypto';
 import {
   commitChange,
   type TenantDb,
@@ -133,15 +134,39 @@ const shownCounts = (counts: RunCounts, shows: Shows): RunCounts => ({
   totals: counts.totals.filter(({ object, fieldKey }) => shows(object, fieldKey)),
 });
 
-/** The tables of the plan whose records the person may read now. */
-function readableIn(plan: IntakePlan | null, { schema, policy }: TenantContext): Set<string> {
-  const readable = new Set(
-    schema.types.flatMap(({ id, key }) => (policyOf(policy, id)?.read.allow ? [key] : [])),
-  );
-  return new Set(
-    (plan?.objects ?? []).flatMap(({ source, target }) =>
-      'typeKey' in target && readable.has(target.typeKey) ? [source] : [],
+/** A sum as a load keeps it; `readBy`: it was read with a right to some records of the type only. */
+export type StoredTotal = RunCounts['totals'][number] & { readBy?: string };
+
+/** The `readKeyOf` of a person who may read every record of the type. */
+export const READS_ALL = 'all';
+/**
+ * Which records of a type the person may read, as a text that is equal for equal rules: a sum over
+ * records is theirs only while it is. A rule that follows links depends on the rules of other types.
+ */
+export function readKeyOf(policy: MemberAccess['policy'], typeId: string): string {
+  const read = policyOf(policy, typeId)?.read;
+  if (read?.allow === true && read.when === undefined && read.via === undefined) return READS_ALL;
+  const rules = read?.via === undefined ? read : [read, policy.types];
+  return createHash('sha256')
+    .update(JSON.stringify(rules ?? null))
+    .digest('hex');
+}
+
+/** The tables of the plan whose records the person may read now, each with its `readKeyOf`. */
+function readableIn(
+  plan: IntakePlan | null,
+  { schema, policy }: TenantContext,
+): Map<string, string> {
+  const readable = new Map(
+    schema.types.flatMap(({ id, key }): [string, string][] =>
+      policyOf(policy, id)?.read.allow ? [[key, readKeyOf(policy, id)]] : [],
     ),
+  );
+  return new Map(
+    (plan?.objects ?? []).flatMap(({ source, target }): [string, string][] => {
+      const key = 'typeKey' in target ? readable.get(target.typeKey) : undefined;
+      return key === undefined ? [] : [[source, key]];
+    }),
   );
 }
 
@@ -176,7 +201,8 @@ const namesFields = ({ counts: { objects, totals } }: IntakeRun): boolean =>
  * Runs of a project of the caller as every procedure answers them. What a run may say is decided with
  * the rights of now, whatever they were when it ran: a field or a type hidden since is left out of
  * `totals` and `clears`, and the sum read back from records (`written`) is null for a type the person
- * may still fill but no more read. Of a run whose plan is gone nobody can tell which fields its keys
+ * may still fill but no more read, and for one of which they may read only some records, unless the sum
+ * was read with that same right. Of a run whose plan is gone nobody can tell which fields its keys
  * mean, so it names none.
  */
 export async function runsShown(
@@ -192,9 +218,13 @@ export async function runsShown(
     const plan = plans.get(run.id) ?? null;
     const counts = shownCounts(run.counts, showsOf(plan, targets));
     const readable = readableIn(plan, t);
-    const totals = counts.totals.map((total) =>
-      readable.has(total.object) ? total : { ...total, written: null },
-    );
+    const totals = counts.totals.flatMap(({ readBy, ...total }: StoredTotal) => {
+      const now = readable.get(total.object);
+      if (now !== undefined && (now === READS_ALL || now === readBy)) return [total];
+      // A currency only the records hold: its name alone would tell of a stored value.
+      if (total.source === 0 && total.written !== null) return [];
+      return [{ ...total, written: null }];
+    });
     return runView({ ...run, counts: { ...counts, totals } });
   });
 }
