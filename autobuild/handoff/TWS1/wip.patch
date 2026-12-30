@@ -1,4 +1,4 @@
-TWS1 S08b: unfinished, not reviewed. Saved 30 December, 15:12 UTC. Apply on 299b6ccbed52: git apply --index autobuild/handoff/TWS1/wip.patch
+TWS1 S08b: unfinished, not reviewed. Saved 30 December, 15:25 UTC. Apply on eccbc47b40d3: git apply --index autobuild/handoff/TWS1/wip.patch
 
 # STATUS: BLOCKED
 # 
@@ -104,7 +104,7 @@ TWS1 S08b: unfinished, not reviewed. Saved 30 December, 15:12 UTC. Apply on 299b
 # - Screens owed: none built, none owed by this step.
 
 diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
-index 831fb3d73b..cca0cc9fcf 100644
+index ad9f56834b..63397ce272 100644
 --- a/.dependency-cruiser.cjs
 +++ b/.dependency-cruiser.cjs
 @@ -6,6 +6,7 @@ const folders = [
@@ -115,7 +115,7 @@ index 831fb3d73b..cca0cc9fcf 100644
    'apps/worker',
    'packages/ads',
    'packages/ads-signals',
-@@ -66,7 +67,8 @@ const folders = [
+@@ -68,7 +69,8 @@ const folders = [
    'packages/workflow',
  ];
  
@@ -125,7 +125,7 @@ index 831fb3d73b..cca0cc9fcf 100644
  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  
  // Matches a module of folder `f`, whether unresolved (`@erp/db/id`) or resolved to a file.
-@@ -290,6 +292,8 @@ const allowed = {
+@@ -296,6 +298,8 @@ const allowed = {
    'apps/client': [], // filled below
    'apps/admin': [], // filled below
    'apps/portal': [], // filled below
@@ -134,7 +134,7 @@ index 831fb3d73b..cca0cc9fcf 100644
  };
  const staff = [
    'packages/blocks-staff',
-@@ -300,6 +304,7 @@ const staff = [
+@@ -306,6 +310,7 @@ const staff = [
  // No app imports the worker entry, nor a server-only package (browser code).
  const serverOnly = [
    'apps/worker',
@@ -142,7 +142,7 @@ index 831fb3d73b..cca0cc9fcf 100644
    'packages/egress',
    'packages/einvoice',
    'packages/script-sandbox',
-@@ -366,6 +371,16 @@ for (const f of folders) {
+@@ -374,6 +379,16 @@ for (const f of folders) {
  
  const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/(?!test/)`);
  
@@ -159,7 +159,7 @@ index 831fb3d73b..cca0cc9fcf 100644
  const forbidden = [];
  for (const f of folders) {
    const rules = new Map((allowed[f] ?? []).map(([t, o]) => [t, o]));
-@@ -379,7 +394,7 @@ for (const f of folders) {
+@@ -387,7 +402,7 @@ for (const f of folders) {
        comment: `${f} may not import these folders (ARCHITECTURE section 2)`,
        severity: 'error',
        from: { path: fromPattern(f) },
@@ -168,7 +168,7 @@ index 831fb3d73b..cca0cc9fcf 100644
      });
    }
    for (const t of folders) {
-@@ -621,6 +636,16 @@ forbidden.push({
+@@ -639,6 +654,16 @@ forbidden.push({
    to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
  });
  
@@ -409,10 +409,10 @@ index 0000000000..8ab8b5c395
 +}
 diff --git a/autobuild/reports/TWS1S08b.md b/autobuild/reports/TWS1S08b.md
 new file mode 100644
-index 0000000000..f5c17007b3
+index 0000000000..fcb12f3da1
 --- /dev/null
 +++ b/autobuild/reports/TWS1S08b.md
-@@ -0,0 +1,102 @@
+@@ -0,0 +1,157 @@
 +STATUS: BLOCKED
 +
 +TWS1S08b "The app apps/site: entry, build, health, local stack". The step is built, in the working tree, not committed. One "Done when" item does not hold: the full verify. It ran four times and ended with exit 1 each time, on tests of other tracks. The coordinator ordered that the fourth be the last and decides from here. There is no `Verify: exit 0` line because none would be true.
@@ -515,6 +515,61 @@ index 0000000000..f5c17007b3
 +- A new secret in `.env.example` needs a line in `packages/server/src/sites/secrets.json`; `health.test.ts` is red without it.
 +- Hosting: one project for each region; variables `SITES_DOMAIN`, `APP_ENV`, `APP_REGION`, the plain database addresses of `erp_client`, `DATABASE_SECRET_KEYS`, `FILES_S3_*`, `SITES_SIGNING_KEY`. `vercel.json` names `fra1`.
 +- Screens owed: none built, none owed by this step.
++
++## The check of board 1162
++
++Made by script on 30 December 2026, after merge 8.
++
++**The 19 conflict files of merge 7** (main 2f26226093, commit 28cb76f035):
++
++- `autobuild/FINDINGS.md`
++- `docs/DECISIONS.md`
++- `docs/RUNBOOK.md`
++- `packages/api-contract/test/contract.test.ts`
++- `packages/config/src/feature-keys.ts`
++- `packages/config/src/features.ts`
++- `packages/db/src/schema/tenant.ts`
++- `packages/db/test/client-role.extras.json`
++- `packages/db/test/tenant-rows.ts`
++- `packages/db/test/tenant-tables.test.ts`
++- `packages/i18n/locales/ar-XB.json`
++- `packages/i18n/locales/en.json`
++- `packages/server-admin/test/export-delete/export-delete.test.ts`
++- `packages/server/src/automations/exceptions.json`
++- `packages/server/src/settings-module/modules.ts`
++- `packages/server/src/testing.ts`
++- `packages/server/test/billing/support.ts`
++- `packages/server/test/settings-module/registry.test.ts`
++- `tools/test/count-baseline.json`
++
++**S08b's protected list** (`protect` in `autobuild/plan.json`):
++
++- `apps/client`
++- `packages/egress`
++- `packages/knowledge`
++- `packages/server/src/knowledge`
++- `packages/server/src/middleware/stage.ts`
++- `packages/site/src`
++- `packages/site/test`
++- `packages/server/src/sites/door`
++- `packages/server/test/sites/door`
++- `packages/server/src/images`
++- `packages/server/test/images`
++- `tools/build/site-script.mjs`
++- `tools/kpi/sites.mjs`
++- `tools/kpi/sites/lib.mjs`
++
++**Their common part:** none. No conflict file of merge 7 is a protected path or lies under one.
++
++**The conflict files of merge 8** (main ce3475a2dd, commit 5a52953d37):
++
++- `autobuild/FINDINGS.md`
++- `docs/DECISIONS.md`
++- `tools/test/count-baseline.json`
++
++None of these is protected either.
++
++Besides conflicts: the merges brought main's own changes to 116 (merge 7) and 2 (merge 8) files under `apps/client`, which is protected. They are part of the merge commits, not of the step's work, and every file under a protected path equals main's byte for byte. The step's work itself changes no protected path. When it was put back after the merges, `packages/server/test/assistant/setting-card.test.ts` (merge 7) and a comment of `tools/checks/deploy-config.mjs` (merge 8) had to be joined by hand; neither is protected.
 diff --git a/autobuild/reports/TWS1S08b.review.md b/autobuild/reports/TWS1S08b.review.md
 new file mode 100644
 index 0000000000..efbb93d528
@@ -671,10 +726,10 @@ index 0000000000..efbb93d528
 +
 +The North American region with sealed addresses that open, a role with BYPASSRLS alone, real network distance, and what Vercel does with a frozen process: there is no project.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 39902a0718..f65c36f34d 100644
+index 5af875e55e..de683a0aa6 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18876,3 +18876,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19061,3 +19061,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TWS1 merge 6: `settings.module.list` (TUI08S01) follows the rule of `staffOnly` (TWS1S08d): a setting only staff know of is not counted, and a module of nothing else is not named. TUI08's test compared the list with the whole registry and now leaves those modules out; its other test, that each listed module opens with `get`, was red without this.
  - TWS1 merge 6: the schedule `sites.clean` stands in `packages/server/src/automations/exceptions.json` as housekeeping: it removes versions nobody decided about, links that are over and addresses without a site, and no version of an automation is behind it.
  - TWS1 merge 6: the limit `sites.max` has a name and its default in the staff's list of limits (`apps/admin/src/routes/plans/limit-names.ts`), so plans, offers and the plan tab show it as a word.
@@ -2125,10 +2180,10 @@ index fa0a9af93e..49745f4699 100644
  
  /** The apps that touch no website: a new folder under apps/ is in this list or in the one above. */
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 03f38ea365..380c7fe6cb 100644
+index 1eb6529f95..00558bef1a 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -717,6 +717,31 @@ importers:
+@@ -723,6 +723,31 @@ importers:
          specifier: 'catalog:'
          version: 7.0.2
  
@@ -2567,25 +2622,24 @@ index c818a07434..92ae63b053 100644
        const host = `${app === 'admin' ? 'admin' : 'app'}.${domain}`;
  
 diff --git a/tools/checks/deploy-config.mjs b/tools/checks/deploy-config.mjs
-index e5f0c915bd..28b4a744a1 100644
+index 0c29525a44..3b73e10e3a 100644
 --- a/tools/checks/deploy-config.mjs
 +++ b/tools/checks/deploy-config.mjs
-@@ -12,9 +12,12 @@
- // (no `pnpm build`: no Vite app yet), it has no cron at all (neither a `crons` key nor a
+@@ -13,8 +13,12 @@
  // `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
- // `Referrer-Policy: no-referrer`. The client alone may ask for the microphone and play a sound made
--// in the page (Q46.78); the camera is closed everywhere. Fixtures pass a folder as the first
--// argument.
-+// in the page (Q46.78); the camera is closed everywhere. The websites (`site`, TWS1S08b) are the
-+// other way round: every path goes to the function, which sends each header itself, so a second set
-+// here could only contradict it. That file holds exactly what `SITE` says and nothing else, no
-+// `index.html`, no header rule and no cron. Fixtures pass a folder as the first argument.
+ // `Referrer-Policy: no-referrer`. The client alone may ask for the camera (Q48.1004) and the
+ // microphone, for its own pages only, and play a sound made in the page (Q46.78); the location is
+-// closed everywhere. Fixtures pass a folder as the first argument.
++// closed everywhere. The websites (`site`, TWS1S08b) are the other way round: every path goes to the
++// function, which sends each header itself, so a second set here could only contradict it. That file
++// holds exactly what `SITE` says and nothing else, no `index.html`, no header rule and no cron.
++// Fixtures pass a folder as the first argument.
  import { existsSync } from 'node:fs';
 +import { isDeepStrictEqual } from 'node:util';
  import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
  import { finish, read, repoRoot } from './lib.mjs';
  
-@@ -142,4 +145,51 @@ for (const app of ['client', 'admin', 'portal']) {
+@@ -144,4 +148,51 @@ for (const app of ['client', 'admin', 'portal']) {
      errors.push(`apps/${app}: the default build must have only the every-minute cron entry`);
  }
  
@@ -3322,7 +3376,7 @@ index 0000000000..7a4d549299
 @@ -0,0 +1 @@
 +site-reaches-staff
 diff --git a/tools/checks/layout.mjs b/tools/checks/layout.mjs
-index 6c41258812..17c4757a33 100644
+index 5a07e7121a..39894e465a 100644
 --- a/tools/checks/layout.mjs
 +++ b/tools/checks/layout.mjs
 @@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
