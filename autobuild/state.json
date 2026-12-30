@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:16:38Z",
   "runner": "01Mqro963Z2RUtXHcKLGBV13",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU3S04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "1915279b8a1a8257602def80af4b1f213ce20c47",
+    "issued": false,
+    "issued_at": "2026-12-30T09:52:56Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU3S01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TIMPU3S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPU3S05": {
       "status": "todo",
@@ -63,5 +72,12 @@
   ],
   "watchdog": "trig_01F7EjFTHh3HbzWCqCzZo63B",
   "runner_started_at": "2026-12-29T22:16:41Z",
-  "reason": "merge of main between two steps"
+  "last_failure": {
+    "id": "TIMPU3S04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: packages/server/test/intake/documents/extract-resume.test.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 92bf28f81a1bff29d369d7370c53e59473bf100c (git show 92bf28f81a1bff29d369d7370c53e59473bf100c:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-30T09:52:56Z"
+  }
 }

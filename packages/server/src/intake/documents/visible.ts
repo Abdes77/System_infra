@@ -9,6 +9,9 @@
 // without them. The numbers that found tables take stay free in both: `markApart` of request.ts reads
 // them. A number depends on every marked line before it, on asked pages or not, so the functions here
 // are given all lines of the document, the same in every call.
+//
+// The picture of a page is judged here too, by one function (`heldBack`): it is sent only when its
+// drawing is stated to show no text that a person may not see.
 import type { DocNotice } from '@erp/intake-docs';
 import type { DocLine, HiddenPage, HiddenText } from './types.ts';
 
@@ -73,23 +76,36 @@ export function countLeftOut({ leftOut }: VisibleLines, pages: readonly number[]
   return [...new Set(pages)].reduce((sum, page) => sum + (leftOut.get(page)?.lines ?? 0), 0);
 }
 
-/** What the person is told: only the asked pages with an omitted line or a notice, ascending. */
+/**
+ * Why a picture may not be sent, from the `hiddenText` of the very drawing it was cut from; null when
+ * it may. Only `none` lets it go: a missing field, and whatever else a source says, is `unknown`.
+ */
+export function heldBack(stated: unknown): 'some' | 'unknown' | null {
+  if (stated === 'none') return null;
+  return stated === 'some' ? 'some' : 'unknown';
+}
+
+/** What the person is told: only the asked pages with an omitted line, a notice or a picture that was
+ * held back, ascending. `held`: the pictures, by page. */
 export function hiddenText(
   { leftOut }: VisibleLines,
   pages: readonly number[],
   notices: readonly DocNotice[],
+  held: ReadonlyMap<number, 'some' | 'unknown'> = new Map(),
 ): HiddenText {
   const told = new Map<number, HiddenPage>();
   for (const page of [...new Set(pages)].sort((a, b) => a - b)) {
     const of = leftOut.get(page) ?? { lines: 0, characters: 0 };
     const unsure = notices.filter((n) => n.code === 'hidden_unsure' && n.page === page);
-    if (of.lines === 0 && unsure.length === 0) continue;
+    const why = held.get(page);
+    if (of.lines === 0 && unsure.length === 0 && why === undefined) continue;
     const detail = unsure.find((n) => n.detail !== undefined)?.detail;
     told.set(page, {
       page,
       ...of,
       unsure: unsure.reduce((sum, { count }) => sum + (count ?? 0), 0),
       ...(detail === undefined ? {} : { detail }),
+      ...(why === undefined ? {} : { held: why }),
     });
   }
   return {

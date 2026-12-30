@@ -72,16 +72,41 @@ export interface HiddenPage {
   unsure: number;
   /** The reader's own words in that notice. */
   detail?: string;
+  /** A picture page that was not sent: its drawing shows text that a person may not see (`some`), or
+   * nobody could say that it does not (`unknown`). */
+  held?: 'some' | 'unknown';
 }
-/** Facts of the document, the same in every run. */
+/** The same in every run, but for the picture pages held back so far. */
 export interface HiddenText {
-  /** Only asked pages with an omitted line or the notice, ascending. */
+  /** Only asked pages with an omitted line, the notice or a picture held back, ascending. */
   pages: HiddenPage[];
   /** The plain and the HTML body of the e-mail do not say the same (`bodies_differ`). */
   bodiesDiffer?: true;
 }
+/** What is known of a picture page between runs (picture-loop.ts). Its turn stands in `turns`. */
+export interface PicturePage {
+  /** Rows read from it. */
+  rows: number;
+  /** Drawings asked for since the last turn that had a picture of it. */
+  draws: number;
+  /** Looks that failed. */
+  lookTries: number;
+  /** From its own look. */
+  layout?: Layout;
+  looked?: true;
+  /** How wide it is drawn at its turn, and how high it then was: strips are parts of that height. */
+  width?: number;
+  height?: number;
+  /** Its pieces were made. */
+  planned?: true;
+  /** Not sent, and never drawn again in this reading. */
+  held?: 'some' | 'unknown';
+  /** Nothing more is asked of it: it stands in `unread`. */
+  out?: true;
+}
 /** Plain JSON, at most `LIMITS.stateBytes`. Every line number in it (`done`, `open`, `unread`) is a
- * request's number (visible.ts): only this folder reads them. */
+ * request's number (visible.ts): only this folder reads them. What is still to ask of text and of
+ * pictures stands in two lists, `open` and `openPictures`, and both count alike. */
 export interface ExtractState {
   v: 1;
   tables: ExtractTable[];
@@ -97,6 +122,10 @@ export interface ExtractState {
   rows: number;
   pagesCounted: number[];
   notices: Notices;
+  /** By page; only there once a picture page was begun. */
+  pictures?: Record<number, PicturePage>;
+  /** The pieces of pictures still to ask; only there once a picture page was planned. */
+  openPictures?: { piece: PicturePiece; tries: number }[];
 }
 /** A line as the model sees it. `own` false: context. `sent` has the length of `text`. `apart`: the
  * line shown after it is not the next one of the document, so no value runs over from it. */
