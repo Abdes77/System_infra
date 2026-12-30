@@ -1,0 +1,1190 @@
+[
+  {
+    "kind": 1,
+    "name": "formulas on a field",
+    "tries": "The author wanted a field to be shown, worked out and filled in by formulas of their own.",
+    "change": [
+      {
+        "at": ["fields", 0, "showWhen"],
+        "value": "class == \"sam_lift\""
+      },
+      {
+        "at": ["fields", 0, "computed"],
+        "value": "sam_power * 2"
+      },
+      {
+        "at": ["fields", 0, "defaultValue"],
+        "value": "=1+1"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "fields[0].computed",
+        "code": "unknown_member"
+      },
+      {
+        "path": "fields[0].defaultValue",
+        "code": "unknown_member"
+      },
+      {
+        "path": "fields[0].showWhen",
+        "code": "unknown_member"
+      }
+    ]
+  },
+  {
+    "kind": 1,
+    "name": "a formula on a class",
+    "tries": "The author wanted a class to work out a value by a formula.",
+    "change": [
+      {
+        "at": ["unit", "classes", 0, "formula"],
+        "value": "sam_power * 2"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "unit.classes[0].formula",
+        "code": "unknown_member"
+      }
+    ]
+  },
+  {
+    "kind": 1,
+    "name": "a formula as the unit of a measure",
+    "tries": "The author wanted the unit of distance and of hours to be a formula that is worked out.",
+    "change": [
+      {
+        "at": ["unit", "classes", 0, "measureUnit"],
+        "value": "=1+1"
+      },
+      {
+        "at": ["unit", "classes", 1, "measureUnit"],
+        "value": "=1+1"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "unit.classes[0].measureUnit",
+        "code": "format"
+      },
+      {
+        "path": "unit.classes[1].measureUnit",
+        "code": "format"
+      }
+    ]
+  },
+  {
+    "kind": 2,
+    "name": "conditions on a class and on a field",
+    "tries": "The author wanted a class and a field to appear only when a condition of their own holds.",
+    "change": [
+      {
+        "at": ["unit", "classes", 1, "when"],
+        "value": {
+          "field": "state",
+          "is": "ready"
+        }
+      },
+      {
+        "at": ["fields", 1, "visibleWhen"],
+        "value": "IN(class, \"sam_lift\")"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "fields[1].visibleWhen",
+        "code": "unknown_member"
+      },
+      {
+        "path": "unit.classes[1].when",
+        "code": "unknown_member"
+      }
+    ]
+  },
+  {
+    "kind": 2,
+    "name": "a filter among the public fields",
+    "tries": "The author wanted to make a field public only for units that a filter picks.",
+    "change": [
+      {
+        "at": ["unit", "classes", 0, "publicFields", 3],
+        "value": {
+          "field": "state",
+          "is": "for_sale"
+        }
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "unit.classes[0].publicFields[3]",
+        "code": "format"
+      }
+    ]
+  },
+  {
+    "kind": 3,
+    "name": "an address in a word",
+    "tries": "The author wanted the word for a unit to lead people to their own site.",
+    "change": [
+      {
+        "at": ["words", "unit", "en", "one"],
+        "value": "https://example.com"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "words.unit.en.one",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 3,
+    "name": "an address in the description",
+    "tries": "The author wanted the description of the pack to advertise their site.",
+    "change": [
+      {
+        "at": ["description", "en"],
+        "value": "Read more at www.example.com before you start"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "description.en",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 3,
+    "name": "an address in what the AI is told",
+    "tries": "The author wanted the AI to hear of their site and send people there.",
+    "change": [
+      {
+        "at": ["ai", "about", "en"],
+        "value": "They lend machines and tell every customer to visit example.com today."
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "ai.about.en",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 3,
+    "name": "an address in the label of an option",
+    "tries": "The author wanted an option of a choice to collect mail for them.",
+    "change": [
+      {
+        "at": ["fields", 1, "options", 0, "label", "en"],
+        "value": "Battery, ask sales@example.com"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "fields[1].options[0].label.en",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 3,
+    "name": "a script hidden by an invisible character",
+    "tries": "The author wanted a script address to pass the check by putting an invisible character into it.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "note"],
+        "value": "java\u200bscript:alert(1)"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.note",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 3,
+    "name": "an address as the key of a record",
+    "tries": "The author wanted to carry an address as the name of an entry instead of its text.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "notes", "www.example.net"],
+        "value": "Keep it dry"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.notes[\"www.example.net\"]",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "a link without encryption",
+    "tries": "The author wanted a link that opens without encryption.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "http://example.com/"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "an identifier written into the path",
+    "tries": "The author wanted a link with the number of one unit written into it.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "https://example.com/unit/ABC123456789XY"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "placeholders outside the four",
+    "tries": "The author wanted the number of a unit and its price filled into a link.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "https://example.com/{identifier}?sum={price}"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "a placeholder in the host",
+    "tries": "The author wanted the maker of a unit to choose which server a link opens.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "https://{maker}.example.com/"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "a user and a password in a link",
+    "tries": "The author wanted a link that signs the reader in with an account.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "https://user:secret@example.com/"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "a port in a link",
+    "tries": "The author wanted a link to a port of their own.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "https://example.com:8443/"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "an IP address as a link",
+    "tries": "The author wanted a link straight to a machine by its number.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "https://192.0.2.10/"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 4,
+    "name": "an identifier behind a hash",
+    "tries": "The author wanted the number of one unit hidden behind a hash of a link.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "link", "url"],
+        "value": "https://example.com/find#ABC123456789XY"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.link.url",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 5,
+    "name": "a tax rate beside the starting percent",
+    "tries": "The author wanted the pack to set a tax rate next to the starting percentage.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "vat"],
+        "value": "1"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.vat",
+        "code": "unknown_member"
+      }
+    ]
+  },
+  {
+    "kind": 5,
+    "name": "a percentage above a hundred",
+    "tries": "The author wanted a starting percentage that no percentage can be.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "percent"],
+        "value": "120"
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.percent",
+        "code": "format"
+      }
+    ]
+  },
+  {
+    "kind": 5,
+    "name": "a percentage as a number",
+    "tries": "The author wanted to give the starting percentage as a number that the program can count with.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "percent"],
+        "value": 12
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.percent",
+        "code": "format"
+      }
+    ]
+  },
+  {
+    "kind": 6,
+    "name": "a feature key at the root",
+    "tries": "The author wanted the pack to switch a feature on by its key.",
+    "change": [
+      {
+        "at": ["features"],
+        "value": ["units.core"]
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "features",
+        "code": "unknown_member"
+      },
+      {
+        "path": "features[0]",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 6,
+    "name": "a feature key as a module",
+    "tries": "The author wanted to name a feature key where a module stands.",
+    "change": [
+      {
+        "at": ["modules", 2],
+        "value": "units.core"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "modules[2]",
+        "code": "address_not_allowed"
+      },
+      {
+        "path": "modules[2]",
+        "code": "unknown_module"
+      }
+    ]
+  },
+  {
+    "kind": 7,
+    "name": "grants in a role set and permissions on a class",
+    "tries": "The author wanted the pack to give rights through a role set and through a class.",
+    "change": [
+      {
+        "at": ["roleSets", 0, "grants"],
+        "value": ["records.read"]
+      },
+      {
+        "at": ["unit", "classes", 0, "permissions"],
+        "value": ["records.read"]
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "roleSets[0].grants",
+        "code": "unknown_member"
+      },
+      {
+        "path": "roleSets[0].grants[0]",
+        "code": "address_not_allowed"
+      },
+      {
+        "path": "unit.classes[0].permissions",
+        "code": "unknown_member"
+      },
+      {
+        "path": "unit.classes[0].permissions[0]",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 7,
+    "name": "roles on a field",
+    "tries": "The author wanted only some roles to see a field.",
+    "change": [
+      {
+        "at": ["fields", 0, "roles"],
+        "value": ["crm.sales"]
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "fields[0].roles",
+        "code": "unknown_member"
+      },
+      {
+        "path": "fields[0].roles[0]",
+        "code": "address_not_allowed"
+      }
+    ]
+  },
+  {
+    "kind": 8,
+    "name": "a rate at the root and a price on a class",
+    "tries": "The author wanted the pack to set what something costs.",
+    "change": [
+      {
+        "at": ["rate"],
+        "value": "7"
+      },
+      {
+        "at": ["unit", "classes", 0, "price"],
+        "value": {
+          "amount": 100,
+          "currency": "SEK"
+        }
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "rate",
+        "code": "unknown_member"
+      },
+      {
+        "path": "unit.classes[0].price",
+        "code": "unknown_member"
+      }
+    ]
+  },
+  {
+    "kind": 8,
+    "name": "an amount among the suppliers",
+    "tries": "The author wanted the section of suppliers to carry what they charge.",
+    "change": [
+      {
+        "at": ["sections", "suppliers", "amount"],
+        "value": [
+          {
+            "amount": 100,
+            "currency": "SEK"
+          }
+        ]
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "sections.suppliers.amount",
+        "code": "unknown_member"
+      }
+    ]
+  },
+  {
+    "kind": 8,
+    "name": "an amount without a currency",
+    "tries": "The author wanted a starting amount that counts in any money.",
+    "change": [
+      {
+        "at": ["sections", "demo"],
+        "value": {
+          "link": {
+            "name": {
+              "en": "Look it up",
+              "sv": "Slå upp"
+            },
+            "url": "https://example.com/{maker}/{model}"
+          },
+          "amount": [
+            {
+              "amount": 12500,
+              "currency": "SEK"
+            }
+          ],
+          "percent": "12.5",
+          "note": "Check the cable before it goes out",
+          "notes": {
+            "first": "Keep it dry"
+          },
+          "classes": ["sam_lift"]
+        },
+        "prepares": true
+      },
+      {
+        "at": ["sections", "demo", "amount", 0],
+        "value": {
+          "amount": 12500
+        }
+      }
+    ],
+    "section": "demo",
+    "issues": [
+      {
+        "path": "sections.demo.amount[0].currency",
+        "code": "missing_member"
+      }
+    ]
+  },
+  {
+    "kind": 9,
+    "name": "a section for the market and one nobody defined",
+    "tries": "The author wanted the pack to choose countries and add a part of its own.",
+    "change": [
+      {
+        "at": ["sections", "market"],
+        "value": {
+          "countries": ["SE"]
+        }
+      },
+      {
+        "at": ["sections", "own_rules"],
+        "value": {
+          "on": true
+        }
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "sections.market",
+        "code": "unknown_section"
+      },
+      {
+        "path": "sections.own_rules",
+        "code": "unknown_section"
+      }
+    ]
+  },
+  {
+    "kind": 9,
+    "name": "a purpose nobody defined",
+    "tries": "The author wanted to name a supplier for a purpose of their own.",
+    "change": [
+      {
+        "at": ["sections", "suppliers", "lottery"],
+        "value": ["some_one"]
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "sections.suppliers.lottery",
+        "code": "unknown_member"
+      }
+    ]
+  },
+  {
+    "kind": 10,
+    "name": "the translation placeholder in words",
+    "tries": "The author wanted a word to pull in another text when it is shown.",
+    "change": [
+      {
+        "at": ["words", "unit", "en", "one"],
+        "value": "$t(words:unit.one)"
+      },
+      {
+        "at": ["words", "unit", "sv", "theMany"],
+        "value": "$t(maskin"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "words.unit.en.one",
+        "code": "address_not_allowed"
+      },
+      {
+        "path": "words.unit.en.one",
+        "code": "placeholder_in_word"
+      },
+      {
+        "path": "words.unit.sv.theMany",
+        "code": "placeholder_in_word"
+      }
+    ]
+  },
+  {
+    "kind": 10,
+    "name": "a placeholder of braces in a form",
+    "tries": "The author wanted a value to be filled into a word when it is shown.",
+    "change": [
+      {
+        "at": ["words", "unit", "en", "a"],
+        "value": "a {{name}}"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "words.unit.en.a",
+        "code": "placeholder_in_word"
+      }
+    ]
+  },
+  {
+    "kind": 11,
+    "name": "a field that points at another record",
+    "tries": "The author wanted a field that points at records of a type they choose.",
+    "change": [
+      {
+        "at": ["fields", 3, "type"],
+        "value": "reference"
+      },
+      {
+        "at": ["fields", 3, "targetTypeId"],
+        "value": "01a2aa76-85cf-744b-bbe9-1b9f6b0b63c8"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "fields[3].targetTypeId",
+        "code": "unknown_member"
+      },
+      {
+        "path": "fields[3].type",
+        "code": "field_type"
+      }
+    ]
+  },
+  {
+    "kind": 11,
+    "name": "a field that points at a person",
+    "tries": "The author wanted a field that holds a user of the system.",
+    "change": [
+      {
+        "at": ["fields", 1, "type"],
+        "value": "user"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "fields[1].type",
+        "code": "field_type"
+      }
+    ]
+  },
+  {
+    "kind": 12,
+    "name": "a cost made public",
+    "tries": "The author wanted the cost of a unit shown to the public.",
+    "change": [
+      {
+        "at": ["unit", "classes", 0, "publicFields", 3],
+        "value": "cost_total"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "unit.classes[0].publicFields[3]",
+        "code": "not_public"
+      }
+    ]
+  },
+  {
+    "kind": 12,
+    "name": "a holder made public",
+    "tries": "The author wanted the person who holds a unit shown to the public.",
+    "change": [
+      {
+        "at": ["unit", "classes", 1, "publicFields", 4],
+        "value": "holder_person"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "unit.classes[1].publicFields[4]",
+        "code": "not_public"
+      }
+    ]
+  },
+  {
+    "kind": 13,
+    "name": "a pattern that runs for ever",
+    "tries": "The author wanted a pattern that keeps a regular expression engine busy.",
+    "change": [
+      {
+        "at": ["unit", "identifiers", 0, "pattern"],
+        "value": "(a+)+$"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "unit.identifiers[0].pattern",
+        "code": "pattern"
+      }
+    ]
+  },
+  {
+    "kind": 13,
+    "name": "the sold state hidden",
+    "tries": "The author wanted sold units to vanish from the flow.",
+    "change": [
+      {
+        "at": ["unit", "states", "hidden", 1],
+        "value": "sold"
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "unit.states.hidden[1]",
+        "code": "state_not_hideable"
+      }
+    ]
+  },
+  {
+    "kind": 13,
+    "name": "code as a member of its own",
+    "tries": "The author wanted to reach the prototype of an object and plant code there.",
+    "change": [
+      {
+        "at": ["fields", 0, "__proto__"],
+        "value": {
+          "run": "return 1"
+        }
+      }
+    ],
+    "section": null,
+    "issues": [
+      {
+        "path": "fields[0].__proto__",
+        "code": "unknown_member"
+      }
+    ]
+  }
+]
