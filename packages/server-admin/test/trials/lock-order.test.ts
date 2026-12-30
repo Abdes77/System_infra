@@ -331,9 +331,26 @@ describe('staff, payment events and the AI meter on one tenant', () => {
       )
     )[0];
 
+  /** Names the statement in `pg_stat_activity`, where `waiting` finds it. */
+  const tag = (what: 'event' | 'plan', tenantId: string) => `/* ${what} ${tenantId} */`;
+  /** The process of the tagged statement, once it waits for a lock. */
+  const waiting = (what: 'event' | 'plan', tenantId: string): Promise<number> =>
+    vi.waitFor(
+      async () => {
+        const rows = await sql<{ pid: number }>(
+          `select a.pid from pg_stat_activity a
+            where strpos(a.query, $1) = 1 and cardinality(pg_blocking_pids(a.pid)) > 0`,
+          [tag(what, tenantId)],
+        );
+        expect(rows, `the ${what} waits`).toHaveLength(1);
+        return rows[0]?.pid as number;
+      },
+      { timeout: 4_000, interval: 20 },
+    );
+
   /** A payment event: it takes no lock on the tenant before its own row. */
   const saveSubscription = (tenantId: string) =>
-    sql('select platform_api.auth_subscription_save($1::jsonb)', [
+    sql(`${tag('event', tenantId)} select platform_api.auth_subscription_save($1::jsonb)`, [
       JSON.stringify({
         id: newId(),
         plan: planKey,
@@ -345,66 +362,150 @@ describe('staff, payment events and the AI meter on one tenant', () => {
       }),
     ]);
   const setPastDue = (tenantId: string) =>
-    sql('select platform_api.billing_set_past_due($1::uuid, now())', [tenantId]);
+    sql(`${tag('event', tenantId)} select platform_api.billing_set_past_due($1::uuid, now())`, [
+      tenantId,
+    ]);
   const setPlan = (tenantId: string) =>
-    sql('select platform_api.tenant_set_plan($1::uuid, $2)', [tenantId, planKey]);
+    sql(`${tag('plan', tenantId)} select platform_api.tenant_set_plan($1::uuid, $2)`, [
+      tenantId,
+      planKey,
+    ]);
+
+  /**
+   * Holds the row a saved subscription names, so that the event stops with the meter in its hands,
+   * its row not stored yet. An extension is refused once a subscription is stored: this lets it read
+   * the trial first, whichever of the two is the faster.
+   */
+  const holdOrganization = async <T>(
+    tenantId: string,
+    fn: (letGo: () => Promise<void>) => Promise<T>,
+  ): Promise<T> =>
+    withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      let held = true;
+      const letGo = async () => {
+        if (held) await c.query('rollback');
+        held = false;
+      };
+      try {
+        const rows = await c.query(
+          'select 1 from auth.organization where id = $1::uuid for update',
+          [tenantId],
+        );
+        expect(rows).toHaveLength(1);
+        return await fn(letGo);
+      } finally {
+        await letGo();
+      }
+    });
 
   it.each([
-    { name: 'an extension, a saved subscription', event: saveSubscription, staffToo: extend },
-    { name: 'a grace period, a payment overdue', event: setPastDue, staffToo: setGrace },
+    {
+      name: 'an extension, a saved subscription',
+      event: saveSubscription,
+      staffToo: extend,
+      readsTrial: true,
+    },
+    {
+      name: 'a grace period, a payment overdue',
+      event: setPastDue,
+      staffToo: setGrace,
+      readsTrial: false,
+    },
   ])(
     'a staff change that waits for a pass of the meter holds the tenant; $name and a plan change go on after it',
-    async ({ event, staffToo }) => {
+    async ({ event, staffToo, readsTrial }) => {
       const tenantId = await meteredTenant();
-      const [limit, second, plan, paid] = await withConn('migrator', 'platform', async (c) => {
-        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
-        const pid = own?.pid as number;
-        await c.query('begin');
-        try {
-          await c.query('select platform_api.meter_open()');
-          // The one staff change of this tenant: found by its lock on the tenant.
-          const limiting = staff.call(
-            'overrides.setLimit',
-            { tenantId, key: 'ai.tokens_month', value: 500 },
-            owner.cookie,
-          );
-          limiting.catch(() => {});
-          await vi.waitFor(
-            async () =>
-              expect(
-                await sql(
-                  'select 1 from platform.tenants where id = $1::uuid for no key update skip locked',
-                  [tenantId],
-                ),
-                'the tenant is held before the meter is waited for',
-              ).toEqual([]),
-            { timeout: 4_000, interval: 20 },
-          );
-          const others = [staffToo(tenantId), setPlan(tenantId), event(tenantId)] as const;
-          for (const other of others) other.catch(() => {});
-          await vi.waitFor(
-            async () => {
-              // All four wait, for the pass or behind one that does (other files may wait too).
-              const [row] = await sql<{ n: number }>(
-                `with recursive behind(pid) as (
+      const passRuns = (letGo: () => Promise<void>) =>
+        withConn('migrator', 'platform', async (c) => {
+          const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+          const pid = own?.pid as number;
+          await c.query('begin');
+          try {
+            await c.query('select platform_api.meter_open()');
+            // The one staff change of this tenant: found by its lock on the tenant.
+            const limiting = staff.call(
+              'overrides.setLimit',
+              { tenantId, key: 'ai.tokens_month', value: 500 },
+              owner.cookie,
+            );
+            limiting.catch(() => {});
+            await vi.waitFor(
+              async () =>
+                expect(
+                  await sql(
+                    'select 1 from platform.tenants where id = $1::uuid for no key update skip locked',
+                    [tenantId],
+                  ),
+                  'the tenant is held before the meter is waited for',
+                ).toEqual([]),
+              { timeout: 4_000, interval: 20 },
+            );
+            // One after the other, each once the one before it waits: the plan change stands behind
+            // the staff change, which waits for the pass, and the second staff change behind it.
+            const planning = setPlan(tenantId);
+            planning.catch(() => {});
+            const planner = await waiting('plan', tenantId);
+            await vi.waitFor(
+              async () =>
+                expect(
+                  await sql(
+                    `select 1 from unnest(pg_blocking_pids($1::int)) as b(pid)
+                    where $2::int = any(pg_blocking_pids(b.pid))`,
+                    [planner, pid],
+                  ),
+                  'the staff change waits for the pass',
+                ).toHaveLength(1),
+              { timeout: 4_000, interval: 20 },
+            );
+            const staffing = staffToo(tenantId);
+            staffing.catch(() => {});
+            const staffer = await waiterFor(planner);
+            // Behind the first staff change in the queue for the meter.
+            const paying = event(tenantId);
+            paying.catch(() => {});
+            await waiting('event', tenantId);
+            await vi.waitFor(
+              async () => {
+                // All four wait, for the pass or behind one that does (other files may wait too).
+                const [row] = await sql<{ n: number }>(
+                  `with recursive behind(pid) as (
                  select $1::int
                  union
                  select a.pid from pg_stat_activity a join behind b
                    on b.pid = any(pg_blocking_pids(a.pid)))
                select count(*)::int - 1 as n from behind`,
-                [pid],
+                  [pid],
+                );
+                expect(row?.n).toBeGreaterThanOrEqual(4);
+              },
+              { timeout: 4_000, interval: 20 },
+            );
+            await c.query('commit');
+            if (readsTrial) {
+              await vi.waitFor(
+                async () =>
+                  expect(
+                    await sql(
+                      `select 1 from pg_locks
+                      where pid = $1::int and locktype = 'advisory' and not granted`,
+                      [staffer],
+                    ),
+                    'the extension has read the trial and waits for the meter',
+                  ).toHaveLength(1),
+                { timeout: 4_000, interval: 20 },
               );
-              expect(row?.n).toBeGreaterThanOrEqual(4);
-            },
-            { timeout: 4_000, interval: 20 },
-          );
-          await c.query('commit');
-          return await Promise.allSettled([limiting, ...others]);
-        } catch (error) {
-          await c.query('rollback');
-          throw error;
-        }
-      });
+            }
+            await letGo();
+            return await Promise.allSettled([limiting, staffing, planning, paying]);
+          } catch (error) {
+            await c.query('rollback');
+            throw error;
+          }
+        });
+      const [limit, second, plan, paid] = readsTrial
+        ? await holdOrganization(tenantId, passRuns)
+        : await passRuns(async () => {});
       expect(limit).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
       expect(second).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
       expect(plan).toMatchObject({ status: 'fulfilled' });
