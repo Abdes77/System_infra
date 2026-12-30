@@ -2,6 +2,16 @@
 // comes to, its placing, closing and cancelling.
 import { defineRules } from './registry.ts';
 
+/** The money in a member of the input, or null when the call names none that can be read. */
+function moneyIn(input: unknown, member: string): { amount: number; currency: string } | null {
+  const money = (input as Record<string, { amount?: unknown; currency?: unknown } | undefined>)[
+    member
+  ];
+  return typeof money?.amount === 'number' && typeof money.currency === 'string'
+    ? { amount: money.amount, currency: money.currency }
+    : null;
+}
+
 defineRules('purchasing', {
   // It names lines by their id and not by their type, and holds amounts of the order.
   'orders.calculate': {
@@ -11,14 +21,23 @@ defineRules('purchasing', {
     words: ['purchase order total', 'order amount', 'check the purchase order', 'inköpsorder'],
     grounds: 'overflow',
   },
-  // A placed order has its number and commits the workspace to buy; its lines never change again.
+  // A placed order has its number and commits the workspace to buy; its lines never change again. The
+  // placing is refused when the total is another one by then, but only when the call names it:
+  // without it there is no card, so nobody confirms an amount they did not see.
   'orders.place': {
     class: 'always',
     about:
-      'Places a draft purchase order for good: it gets its number, and its goods can then be received.',
+      'Places a draft purchase order for good: it gets its number, and its goods can then be received. Needs expectedTotal, the total worked out before.',
     words: ['order from the supplier', 'send the order', 'confirm the purchase', 'beställ'],
     repeat: 'command',
     ids: { id: 'purchaseOrder' },
+    card: async (_ctx, input, tools) => {
+      const value = moneyIn(input, 'expectedTotal') ?? tools.hide();
+      return {
+        rows: [{ labelKey: 'assistant:card.expectedTotal', type: 'money', value }],
+        used: ['expectedTotal'],
+      };
+    },
   },
   // Nothing opens a closed line again.
   'orders.close': {

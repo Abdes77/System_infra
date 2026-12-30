@@ -23,8 +23,16 @@ export const purchasingOrdersCalculateOutputSchema = z.object({
   issues: z.array(z.object({ path: z.string(), code: z.string() })),
 });
 
-/** `orders.place`. */
-export const purchasingOrdersPlaceInputSchema = z.strictObject({ id, expectedVersion, commandId });
+/**
+ * `orders.place`. `expectedTotal`: the total the person was shown, in minor units. A screen always
+ * sends it; a call of the assistant without it is refused.
+ */
+export const purchasingOrdersPlaceInputSchema = z.strictObject({
+  id,
+  expectedVersion,
+  commandId,
+  expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
+});
 export const purchasingOrdersPlaceOutputSchema = recordRowSchema;
 
 /** `orders.close`: without `lineIds` the whole order, else 1 to 1,000 of its lines, none twice. */

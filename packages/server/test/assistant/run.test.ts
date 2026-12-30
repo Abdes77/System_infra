@@ -45,6 +45,11 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import {
+  documentMaker as orderMaker,
+  purchasingWorkspace,
+  storedOrder,
+} from '../purchasing/support.ts';
 import { type AnyRouter, asSent, contextOf, overHttp } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -505,7 +510,12 @@ describe('point 4: the approval', () => {
       },
       'invoicing.payments.void': { id: newId(), reason: 'Recorded twice' },
       'invoicing.settings.set': { legalEntityId: newId(), patch: { paymentTermsDays: 20 } },
-      'purchasing.orders.place': { id: newId(), expectedVersion: 1, commandId: newId() },
+      'purchasing.orders.place': {
+        id: newId(),
+        expectedVersion: 1,
+        commandId: newId(),
+        expectedTotal: { amount: 60_000, currency: 'SEK' },
+      },
       'purchasing.orders.close': { id: newId(), commandId: newId(), lineIds: [newId()] },
       'purchasing.orders.cancel': { id: newId(), commandId: newId() },
     }[path];
@@ -557,6 +567,36 @@ describe('point 4: the approval', () => {
     // A person's own call stays as it is.
     const mine = { id: other, expectedVersion: 1, commandId: newId() };
     expect(await overHttp(app, members.admin.session, host, post, mine)).toMatchObject({
+      ok: true,
+    });
+  }, 60_000);
+
+  it('places no purchase order without the total either', async () => {
+    const own = await purchasingWorkspace();
+    const { tenantId, host, members } = own.ws;
+    const maker = orderMaker(own);
+    const [{ id }, { id: other }] = [await maker.order(), await maker.order()];
+    const admin = await contextOf(members.admin.session, host);
+    const place = 'purchasing.orders.place';
+    const act = (more: Record<string, unknown> = {}) =>
+      runAction(admin, place, { id, expectedVersion: 1, commandId: newId(), ...more }, 'confirmed');
+    expect(await act()).toEqual({
+      ok: false,
+      code: 'VALIDATION',
+      issues: [{ path: 'expectedTotal', code: 'required' }],
+    });
+    expect(await act({ expectedTotal: { amount: 1, currency: 'SEK' } })).toMatchObject({
+      ok: false,
+      code: 'CONFLICT',
+    });
+    expect(await storedOrder(tenantId, id)).toMatchObject({ status: 'draft', number: null });
+    expect(await act({ expectedTotal: { amount: 60_000, currency: 'SEK' } })).toMatchObject({
+      ok: true,
+    });
+    expect(await storedOrder(tenantId, id)).toMatchObject({ status: 'posted', net_total: 60_000 });
+    // A person's own call stays as it is.
+    const mine = { id: other, expectedVersion: 1, commandId: newId() };
+    expect(await overHttp(app, members.admin.session, host, place, mine)).toMatchObject({
       ok: true,
     });
   }, 60_000);

@@ -979,13 +979,21 @@ describe('what a card never leaves out', () => {
   it('a purchase order by its supplier while it is a draft and by its number after, and its lines', async () => {
     const { ids, sentinel } = w.a;
     const { purchaseOrderId: id, purchaseOrderLineId: line } = ids;
-    const place = { id, expectedVersion: 1, commandId: newId() };
+    const total = { amount: 14_133, currency: 'SEK' };
+    const unsaid = { id, expectedVersion: 1, commandId: newId() };
+    const place = { ...unsaid, expectedTotal: total };
     const card = await cardOf(owner, 'purchasing.orders.place', place);
     expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.expectedTotal', type: 'money', value: total },
       { labelKey: 'assistant:card.purchaseOrder', value: `${sentinel} supplier` },
       { labelKey: 'assistant:card.entity', value: expect.any(String) },
       { labelKey: 'assistant:card.day', type: 'date', value: '2026-01-15' },
     ]);
+    expect(statementOf(card, 'en')).toContain('141.33');
+    // Without the total nobody can confirm what is ordered, and half a total is none.
+    for (const input of [unsaid, { ...unsaid, expectedTotal: { amount: 14_133 } }]) {
+      expect(await cardOf(owner, 'purchasing.orders.place', input)).toEqual(HIDDEN);
+    }
     const close = { id, lineIds: [line], commandId: newId() };
     expect(
       shownAt(await cardOf(owner, 'purchasing.orders.close', close), 'purchaseOrderLine'),
