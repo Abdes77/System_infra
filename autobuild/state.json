@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPURS01R",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "670d809f9dec251afa0ebb56106cceaddce635d7",
-    "issued": true,
-    "issued_at": "2026-12-30T00:06:10Z"
+    "issued": false,
+    "issued_at": "2026-12-30T00:06:10Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPURS01": {
