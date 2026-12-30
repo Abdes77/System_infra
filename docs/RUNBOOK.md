@@ -5568,3 +5568,24 @@ no link opens: `overrides.setFeature` opens again those that neither ended nor h
 
 A shut workspace answers `TENANT_LOCKED`, a moving one `TENANT_MOVING` and a limit `RATE_LIMITED`; none of
 these means the link ended.
+
+## Ledger (track T18L)
+
+### Check the ledger balances
+
+The reports of the ledger read monthly balances (`tenant.ledger_balances`) that the database keeps as entries are posted. `tools/ledger/verify-balances.mjs` compares them with the posted lines. It only reads.
+
+Run it:
+
+- after a restore of a database or of one tenant, against the restored copy (without `--target` the databases come from the environment, as with `pnpm db:migrate`);
+- after a guard of the ledger tables was repaired (a trigger of the migrations `1800` onwards was changed, dropped or switched off for a while);
+- whenever a report and the list of entries disagree.
+
+```
+node tools/ledger/verify-balances.mjs                  # every tenant, closed ones too
+node tools/ledger/verify-balances.mjs --tenant <id>    # one tenant
+```
+
+It prints one line per difference, with the tenant, legal entity and account ids, the month, and debit/credit as stored and as summed from the posted lines (minor units), and ends with `verify-balances: <n> tenants, <m> differences`. `<n>` counts the tenants that were checked: one that could not be checked is named on the error output as `tenant <id>: not checked` and is not counted as clean. Exit 0: nothing differs. Exit 1: a difference, or a tenant that was not checked. Exit 2: a wrong command line. The output holds no name and no connection string.
+
+A difference means that a balance was written or lost outside the database's own triggers, or that lines were changed with the triggers off. The posted lines are the books; the balances are a copy of them. Never correct a balance or a line by hand: keep the output, find out how it happened, and have the platform team write a migration that puts the balances right. Until then, do not rely on the figures of that entity and month.

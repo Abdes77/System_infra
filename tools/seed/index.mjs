@@ -7,10 +7,11 @@
 // the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type (`seededTypes` names the types left
-//                 out); acme also has sales2@acme.test (for tests that change roles), names for all
-//                 of these but the administrator (`PEOPLE`; no other user has one), branding (logo
-//                 and two colours) and a working inbox and schedule (tools/seed/inbox-demo.mjs),
-//                 whose record types get no generic records
+//                 out); acme also has sales2@acme.test (for tests that change roles) and
+//                 finance@acme.test with the role `finance`, names for all of these but the
+//                 administrator (`PEOPLE`; no other user has one), branding (logo and two colours), a working
+//                 inbox and schedule (tools/seed/inbox-demo.mjs) and a ledger a person can look at
+//                 (tools/seed/ledger.mjs), whose record types get no generic records
 //   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
 //                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
 //                 network and the audit log
@@ -66,6 +67,7 @@ const PEOPLE = {
   'sales@acme.test': 'Marcus Feld',
   'viewer@acme.test': 'Priya Raman',
   'sales2@acme.test': 'Elena Duarte',
+  'finance@acme.test': 'Nora Vale',
 };
 
 /** The features `nordic` has by override; no plan is asked for them. */
@@ -486,7 +488,15 @@ async function main({ storage, target }) {
     return INBOX_DEMO_TYPES;
   }
 
-  const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']], { first: acmeInbox });
+  const { LEDGER_SEEDED_TYPES, seedLedger } = await import('./ledger.mjs');
+  const acme = await seedCrmTenant(
+    'acme',
+    [
+      ['sales2@acme.test', 'sales'],
+      ['finance@acme.test', 'finance'],
+    ],
+    { first: async (who) => [...(await acmeInbox(who)), ...LEDGER_SEEDED_TYPES] },
+  );
   const globex = await seedCrmTenant('globex', []);
   await seedCrmTenant('basic', [], { planKey: BASIC_PLAN.key });
 
@@ -525,6 +535,18 @@ async function main({ storage, target }) {
     } finally {
       await sql.end({ timeout: 5 });
     }
+  }
+
+  // acme's books: the default company with the Swedish pack and a few months of entries.
+  const books = await seedLedger({ tenantId: acme.tenantId, adminId: acme.ownerId });
+  if (books.reason) console.log(`seed: acme ledger left out: ${books.reason}`);
+  else {
+    console.log(
+      `seed: acme ledger ready (${books.made} entries made, ${books.posted} posted, ${books.reversed} reversed)`,
+    );
+  }
+  if (books.leftOut.length > 0) {
+    console.log(`seed: acme ledger: the period is locked, left out ${books.leftOut.join(', ')}`);
   }
 
   // acme and globex look at the app as a role in the builder's preview, set a home page, an
