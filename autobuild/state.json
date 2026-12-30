@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:50:05Z",
   "runner": "01Mqro95h5DyKhWk1rccZrkk",
   "lean": true,
-  "current": {
-    "id": "TIP10S07",
-    "phase": "review",
-    "attempt": 3,
-    "base": "e78d6dc6290d67e4f0e81eb33ab392f256a825a7",
-    "issued": false,
-    "issued_at": "2026-12-30T07:00:13Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP10S01": {
       "status": "done",
@@ -56,12 +47,16 @@
       "review": "applied"
     },
     "TIP10S07": {
-      "status": "todo",
+      "status": "done",
       "attempts": 3,
       "merge_settled_protected": [
         "pnpm-workspace.yaml",
         "tools/bundle/report.mjs"
-      ]
+      ],
+      "done_at": "2026-12-30T07:08:01Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP10S06": {
       "status": "todo",
@@ -102,13 +97,5 @@
   ],
   "watchdog": "trig_01ENGEzZbvbihcncQ9WjNW1V",
   "runner_started_at": "2026-12-24T23:50:09Z",
-  "taken_over_at": "2026-12-30T07:00:10Z",
-  "last_failure": {
-    "id": "TIP10S07",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The agent changed files it must not touch: packages/db/test/experiments-functions.test.ts, packages/server-admin/test/lifecycle/writer.test.ts, packages/server/test/isolation/platform-api.test.ts, packages/server/test/sites/door/review-order41.test.ts, packages/server/test/voice/harden-bill.test.ts, tools/contract-frozen.json, tools/test/count-baseline.json, tools/test/verify-no-browser.test.ts, tools/test/work.test.ts, tools/test/work.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 953819217e1882a1e8dbb9b326f8540ff7c9e171 (git show 953819217e1882a1e8dbb9b326f8540ff7c9e171:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T06:58:52Z"
-  }
+  "taken_over_at": "2026-12-30T07:00:10Z"
 }
