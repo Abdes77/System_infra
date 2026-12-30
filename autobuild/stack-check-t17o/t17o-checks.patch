@@ -1,5 +1,5 @@
 diff --git a/autobuild/steps/t17o-checks.mjs b/autobuild/steps/t17o-checks.mjs
-index 30242015a4..714613fbdc 100644
+index 30242015a4..5543e3aa33 100644
 --- a/autobuild/steps/t17o-checks.mjs
 +++ b/autobuild/steps/t17o-checks.mjs
 @@ -20,7 +20,8 @@
@@ -12,59 +12,78 @@ index 30242015a4..714613fbdc 100644
  //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
  //   start <name> [step]     starts a long run detached (RUNS below: k1, k2, k3, k4, k6, a11y, e2e; k4 and k3 name the
  //                           step in their reading, T17OS20 without one); one long run at a time
-@@ -159,6 +160,51 @@ async function wait() {
+@@ -159,6 +160,70 @@ async function wait() {
    console.log(lastLine(text(log)));
  }
  
++/** The steps that may share one whole run (orders 1214 and 1219 of the board), and the ref that holds the stack. */
++const STACK_STEPS = ['T17OS07a', 'T17OS08', 'T17OS10', 'T17OS11', 'T17OS14', 'T17OS17'];
++const STACK_REF = 'refs/stack/t17o';
++
 +/**
-+ * One whole run for a stack of steps that stand on each other (order 1214 of the board, this track's
-+ * T17OS07a to T17OS17). The step's report then has the two lines
-+ *   Stack: <full id of the last commit, the one that run was of>
++ * One whole run for a stack of steps that stand on each other. The step's report then has the two lines
++ *   Stack: <full id of the last commit, the one that run was of; what STACK_REF names now>
 + *   Step commit: <full id of the step's own commit in that stack>
-+ * and `autobuild/reviews-pending/<step>.review.md` is its own review, approved, with the line
-+ *   Reviewed: <the same step commit>
++ * and in `autobuild/reviews-pending/<step>.review.md`, its own review, the LAST line that begins with
++ * `Reviewed:` is `Reviewed: <the same step commit> approved`. A repair goes into the commit of its step and
++ * the stack is made anew, never on top: from the step's commit up there are only one commit for each step
++ * and those named `T17O closing line: `. Fetch STACK_REF from the stack's branch before every gate.
 + * Answers why the run does not count for the step, or null when it does. `ran` is the tree id the run
 + * began on, `now` the one at the gate. The step's own checks run on this same code in the gate itself.
 + */
 +function stacked(id, report, ran, now) {
++  if (!STACK_STEPS.includes(id)) return `${id} is no step that may share a run`;
 +  const lines = (body, name) => [...body.matchAll(new RegExp(`^${name}: ([0-9a-f]{40})$`, 'gm'))].map((m) => m[1]);
 +  const [stacks, steps] = [lines(report, 'Stack'), lines(report, 'Step commit')];
 +  if (stacks.length !== 1 || steps.length !== 1) return 'the report needs one line "Stack: <commit>" and one "Step commit: <commit>"';
 +  const [stack, step] = [stacks[0], steps[0]];
-+  const git = (env, ...a) => spawnSync('git', a, { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
++  const git = (env, ...a) => {
++    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
++    return r.status === 0 ? r.stdout.trim() : null;
++  };
 +  const treeOf = (commit) => {
-+    const index = join(root, `.tmp/t17o-stack-${process.pid}`);
++    const env = { GIT_INDEX_FILE: join(root, `.tmp/t17o-stack-${process.pid}`) };
 +    try {
-+      for (const a of [['read-tree', commit], ['rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs'], ['write-tree']]) {
-+        const r = git({ GIT_INDEX_FILE: index }, ...a);
-+        if (r.status !== 0) stop(`git ${a[0]} of ${commit} failed: ${r.stderr}`);
-+        if (a[0] === 'write-tree') return r.stdout.trim();
-+      }
++      if (git(env, 'read-tree', commit) === null) stop(`git cannot read ${commit}`);
++      if (git(env, 'rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs') === null) stop('git rm failed');
++      return git(env, 'write-tree') ?? stop('git write-tree failed');
 +    } finally {
-+      rmSync(index, { force: true });
++      rmSync(env.GIT_INDEX_FILE, { force: true });
 +    }
 +  };
-+  // The step stands under the last commit by first parents, and nothing is merged in between.
++  const top = git({}, 'rev-parse', '--verify', '-q', `${STACK_REF}^{commit}`);
++  if (top !== stack) return `the stack's last commit is now ${top ?? `unknown (no ${STACK_REF})`}, not ${stack}`;
 +  const line = git({}, 'rev-list', '--first-parent', '--parents', stack);
-+  if (line.status !== 0) return `the commit ${stack} is not here`;
-+  const above = line.stdout.trim().split('\n').map((l) => l.split(' '));
++  if (line === null) return `git cannot list the commits under ${stack}`;
++  const above = line.split('\n').map((l) => l.split(' '));
 +  const at = above.findIndex(([commit]) => commit === step);
 +  if (at < 0) return `${step} is not a commit the stack ${stack} stands on`;
 +  if (above.slice(0, at).some((ids) => ids.length > 2)) return `something is merged between ${step} and ${stack}`;
++  const names = above.slice(0, at + 1).map(([commit]) => git({}, 'log', '-1', '--format=%s', commit) ?? '');
++  const stepNames = names.filter((n) => !n.startsWith('T17O closing line: ')).map((n) => n.split(':', 1)[0]);
++  if (stepNames.at(-1) !== id) return `the commit ${step} is not named "${id}: ..."`;
++  if (stepNames.some((n, k) => !STACK_STEPS.includes(n) || stepNames.indexOf(n) !== k)) return `above ${step} there is more than one commit for each step: ${stepNames.join(', ')}`;
 +  if (ran !== treeOf(stack)) return `the run is not one of the code of ${stack}`;
 +  if (now !== treeOf(step)) return `the code is not that of the step's commit ${step}`;
++  // docs and autobuild are outside the tree id: shared lists and reports may differ, these two may not.
++  const kept = ['docs/contracts', 'autobuild/steps', ':(exclude)autobuild/steps/t17o-checks.mjs'];
++  const other = [git({}, 'diff', '--name-only', step, '--', ...kept), git({}, 'ls-files', '--others', '--', ...kept)];
++  if (other.some((names) => names !== '')) return `contracts or briefs differ from ${step}: ${other.map((o) => o ?? 'git failed').join(' ').trim()}`;
++  // A red run of the step's own code is not covered by a green one of the stack.
++  const red = readdirSync(join(root, '.tmp')).filter((n) => /-verify\.log$/.test(n) && read(`.tmp/${n}`).startsWith(`tree ${now}\n`) && /^exit [1-9]\d* in/.test(lastLine(read(`.tmp/${n}`))));
++  if (red.length) return `a whole run of the step's own code was red: .tmp/${red[0]}`;
 +  const file = `autobuild/reviews-pending/${id}.review.md`;
 +  const review = read(file);
 +  if (review === null) return `${file} is missing: a step of a stack has its own review before the run counts`;
-+  if (!/^(?:\*\*)?Verdict:(?:\*\*)? *approved\b/im.test(review)) return `${file} has no line "Verdict: approved"`;
-+  if (!lines(review, 'Reviewed').includes(step)) return `${file} does not say "Reviewed: ${step}"`;
++  const last = review.split('\n').filter((l) => /^\W*Reviewed:/i.test(l)).pop() ?? '';
++  if (last.trimEnd() !== `Reviewed: ${step} approved`) return `the last "Reviewed:" line of ${file} is "${last}", want "Reviewed: ${step} approved"`;
 +  return null;
 +}
 +
  /** The report's line; a list mark, bold, backticks and a full stop around it do not matter. */
  const VERIFY_LINE = /^\s*(?:[-*]\s+)?[*_`]*Verify:[*_`]*\s*[*_`]*exit 0 in (\d+) s[*_`]*\.?[*_`]*\s*$/m;
  
-@@ -213,11 +259,18 @@ function verified() {
+@@ -213,11 +278,18 @@ function verified() {
      }
      const end = /^exit 0 in (\d+) s$/.exec(lastLine(body));
      const said = VERIFY_LINE.exec(read(report) ?? '');
@@ -80,7 +99,7 @@ index 30242015a4..714613fbdc 100644
 +    else {
 +      const no = inStack ? stacked(id, read(report), ran, now) : null;
 +      if (no) why.push(`${log} does not count for ${id}: ${no}`);
-+      else return ok(`full pnpm verify of ${inStack ? 'the stack this step is a commit of' : 'this code'} exited 0 in ${end[1]} s (${log})`);
++      else return ok(`full pnpm verify of ${inStack ? `the stack (${read(report).match(/^Stack:.*|^Step commit:.*/gm).join(', ')})` : 'this code'} exited 0 in ${end[1]} s (${log})`);
 +    }
    }
    stop(why.join('; '));
