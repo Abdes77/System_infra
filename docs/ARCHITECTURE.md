@@ -5076,7 +5076,13 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    delete one that ended (`lifecycle.sweep`).
 2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
    (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
-   + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
+   + 1) and reads no tenant table. A job defined with `gated: true` (T15US05a: `invoicing.recalc`)
+   is left out for a tenant that `tenant_runtime` says lacks its feature (`packages/jobs/src/gate.ts`:
+   only tenants with a pointer of such a job are asked, two at once, at most 1 s a pass);
+   sent is always the oldest pointer whose tenant is not asked or has its answer, so no tenant waits
+   for another's answer and the jobs of the tenants stay mixed as their events were. The event's
+   other jobs carry its name in `without` and do not wait for it.
+   A doubt, a pointer claimed before, or another build alive queues it. Per pointer: `job.staff.<…>` goes to queue `staff` whether
    this process knows the job or not; otherwise `subscribersOf(topic)` names the jobs
    (`job.<name>`: that job first; then the exact topic; then `<prefix>.*`, longest first) and
    each gets one queue job. A `job.<name>` nobody here knows stays for another build, and after

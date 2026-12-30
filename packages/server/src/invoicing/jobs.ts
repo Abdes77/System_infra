@@ -12,7 +12,8 @@ registerRecordReaction('invoicing.recalc', invoicingReact);
 /**
  * `invoicing.recalc` on every `record.*` event; its own continuation starts it too. On `automation`,
  * as the other jobs that take every record event: on `interactive` each write of any record would
- * stand before the AI replies and messages of the tenant, and nobody waits for this job.
+ * stand before the AI replies and messages of the tenant, and nobody waits for this job. `gated`:
+ * a workspace known to lack `invoicing.core` queues none (T15US05a, KINB9).
  */
 export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
   const known = jobByName(INVOICING_RECALC_JOB);
@@ -24,6 +25,7 @@ export function registerInvoicingJobs(options: RecalcOptions = {}): JobDef {
     // It only keeps a draft's derived amounts true to its lines, as the formula jobs do: it asks
     // nobody outside, sends nothing and never posts, so it goes on for an account that does not pay.
     account: 'records',
+    gated: true,
     handler: (ctx) => recalcInvoices(ctx, options),
   });
   onEvent('record.*', job);

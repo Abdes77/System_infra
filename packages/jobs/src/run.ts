@@ -369,6 +369,8 @@ async function decide(
     if (!row.topic.startsWith(JOB_TOPIC)) {
       if (options.overlap) hold = await options.overlap();
       since = options.since;
+      // Decided once, at dispatch: this run waits for exactly the jobs that were queued.
+      names = names.filter((name) => !data.without?.includes(name));
     }
     if (row.done) {
       // Done for this job, the event still open: sent again after builds overlapped, so this
