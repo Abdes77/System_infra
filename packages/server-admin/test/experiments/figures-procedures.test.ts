@@ -2,7 +2,13 @@
 // mean is told by report.test.ts and baseline.test.ts; here is what staff get of them, and what they leave.
 import { AUDIT_LOG_SOURCE, getTenantDb, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  grantTenantFeature,
+  purgeTenant,
+  withConn,
+} from '@erp/db/testing';
 import { forecast } from '@erp/experiment-rules';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
@@ -23,6 +29,16 @@ import { type AdminTestOptions, adminTestApp } from '../../src/testing.ts';
 import { evenly, goal, iso, money } from './figure-stories/home.ts';
 import { deleteFigures } from './figures-platform-home.ts';
 import { testInput } from './stories/input.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The record of a look: whether it fails, and in `order` when it was written and when a test was read. */
 const look = vi.hoisted(() => ({ fails: false, order: [] as string[] }));

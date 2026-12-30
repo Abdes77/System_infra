@@ -52,6 +52,7 @@ import {
   hostingRefusal,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  wrongRegionRefusal,
 } from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
@@ -175,6 +176,10 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
     // stays the internal error and writes its one log line of database ids.
     if (hostingRefusal(error)) return withRate(c, hostingRefusalResponse(requestId));
+    // A database another region serves: an unknown host, as in the member API.
+    if (wrongRegionRefusal(error)) {
+      return withRate(c, errorResponse('NOT_FOUND', undefined, requestId));
+    }
     logDatabaseMismatch(error);
     // A route outside `/api/rpc` wrote a record of a type that is being moved: the same.
     if (error instanceof RecordTypeMovingError) return recordTypeMovingResponse(error, requestId);

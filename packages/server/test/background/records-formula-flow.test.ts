@@ -13,6 +13,7 @@ import type { ConfigObject } from '@erp/config';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { FORMULA_VALUES_CHANGED } from '@erp/records';
@@ -31,6 +32,11 @@ import {
   ROLE_IDS,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 // The CRM template's own stored formulas (step T10DS01): with no quote, they are ready at once
 // and stay so while the tenant's invoice formulas change.

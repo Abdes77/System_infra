@@ -8,7 +8,7 @@
 // Slices are cut by `sliceMs: 0` (a page a run) or a clock of the test's own; nothing here waits.
 import { commitChange, getTenantDb, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { scratchQueue, withConn } from '@erp/db/testing';
+import { closeConnections, scratchQueue, withConn } from '@erp/db/testing';
 import { dispatchOnce, type JobContext, jobByName, runJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { NotFoundError } from '@erp/records';
@@ -47,6 +47,14 @@ import {
   refusalOf,
   sql,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the store and the scanner of a test do otherwise than the local ones. */
 const away = vi.hoisted(() => ({

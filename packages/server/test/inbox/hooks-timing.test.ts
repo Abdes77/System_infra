@@ -12,6 +12,7 @@
 import { performance } from 'node:perf_hooks';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
@@ -25,6 +26,14 @@ import {
 import { INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
 import { type TestApp, testApp } from '../../src/testing.ts';
 import { grantFeatures, type InboxTenant, inboxTenant, inChange, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 /** Refusals of each kind in the timing form. */

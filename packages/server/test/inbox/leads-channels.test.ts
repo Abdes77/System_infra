@@ -27,8 +27,9 @@
 import { performance } from 'node:perf_hooks';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import type { EmailChannelSettings } from '../../src/inbox/email/config.ts';
 import { setMailTransportForTests } from '../../src/inbox/email/mailbox.ts';
@@ -66,6 +67,17 @@ import {
   type WidgetChannel,
   widgetChannel,
 } from './widget/http-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 /** The people of each round of the set; the last round is the timed one. */

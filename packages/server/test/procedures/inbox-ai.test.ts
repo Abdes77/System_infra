@@ -17,12 +17,12 @@
 // job itself with a scripted model); sends run the send job on the test transport.
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
@@ -51,6 +51,13 @@ import {
   unique,
 } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Member, objectOf, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;

@@ -3,7 +3,12 @@
 // refusal (`FILTER_NOT_INDEXED`, `FILTER_INDEX_FILLING`) or error names it; the guard and
 // `suggestIndex` work from the filter and the sort only. On both storage settings.
 import type { TestTenant } from '@erp/db';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+} from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AccessRule,
@@ -33,6 +38,19 @@ import {
   typeIn,
   unitIn,
 } from './fixture.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.stubEnv('RECORD_INDEX', '');
 

@@ -18,7 +18,7 @@ import {
 } from '../src/index.ts';
 import { indexColumnOf, indexValueSql, maintainIndex } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import { insertRawRecord, recordTablesOf, sampleSchema, testIndexTable } from '../src/testing.ts';
+import { insertRawRecords, recordTablesOf, sampleSchema, testIndexTable } from '../src/testing.ts';
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -38,7 +38,7 @@ function onePage(): FillBudget {
 }
 const unlimited: FillBudget = { remainingMs: () => Number.POSITIVE_INFINITY, expired: () => false };
 
-// T01BS04 makes `insertRawRecord` write entries when the sample flags every field; the fill
+// T01BS04 makes raw records come with entries when the sample flags every field; the fill
 // must find these records without entries.
 vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
 
@@ -91,28 +91,21 @@ function rawWrite(db: TenantDb, text: string, params: unknown[]): Promise<unknow
   });
 }
 
-/** Inserts raw records, a few at a time; returns their ids in id order. */
+/** Inserts raw records, many in one change; returns their ids in id order. */
 async function insertMany(
   db: TenantDb,
   type: RecordTypeDef,
   count: number,
   make: (i: number) => { values: Record<string, unknown>; deleted?: boolean },
 ): Promise<string[]> {
-  const ids: string[] = [];
-  const BATCH = 16;
-  for (let start = 0; start < count; start += BATCH) {
-    const rows = await Promise.all(
-      Array.from({ length: Math.min(BATCH, count - start) }, (_, k) => {
-        const spec = make(start + k);
-        return insertRawRecord(db, type.id, byId(type, spec.values), {
-          id: newId(),
-          ...(spec.deleted ? { deletedAt: new Date().toISOString() } : {}),
-        });
-      }),
-    );
-    ids.push(...rows.map((r) => r.id));
-  }
-  return ids.sort();
+  const items = Array.from({ length: count }, (_, i) => {
+    const spec = make(i);
+    return {
+      values: byId(type, spec.values),
+      opts: { id: newId(), ...(spec.deleted ? { deletedAt: new Date().toISOString() } : {}) },
+    };
+  });
+  return (await insertRawRecords(db, type.id, items)).map((r) => r.id).sort();
 }
 
 /** The entries of one field: record id to the text of the field's column. */

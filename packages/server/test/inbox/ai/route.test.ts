@@ -9,7 +9,7 @@
 // would otherwise read are planted wrong.
 import { commitChange, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import type { ModelMessage } from 'ai';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +41,15 @@ import {
   testMessage,
 } from '../support.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BEDROCK = 'https://bedrock-runtime.eu-central-1.amazonaws.com';
 const EU_MODEL = 'eu.anthropic.claude-opus-5-5';

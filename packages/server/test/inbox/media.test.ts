@@ -15,7 +15,7 @@
 // local HTTPS server reached through the real gate. Files are a few bytes, but one streamed
 // oversize answer that stops at the limit.
 import { commitChange, type Json } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   createTestEgress,
   startTestServer,
@@ -56,6 +56,14 @@ import {
   unique,
   uniqueGraphId,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-media-test' };
 const cat = (...parts: (number[] | Uint8Array)[]) => new Uint8Array(parts.flatMap((p) => [...p]));

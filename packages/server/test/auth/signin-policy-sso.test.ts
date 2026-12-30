@@ -5,8 +5,8 @@
 // never through `SIGNIN_METHODS`. `@erp/db` is wrapped with a counter, so a test sees every
 // statement `policyOf` sends.
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deployedMethods, SWITCHABLE_METHODS } from '../../src/auth/signin-methods.ts';
 import {
   acceptableFirstFactors,
@@ -20,6 +20,13 @@ import {
 } from '../../src/auth/signin-policy.ts';
 import { testApp } from '../../src/testing.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the counter saw while `on`. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));

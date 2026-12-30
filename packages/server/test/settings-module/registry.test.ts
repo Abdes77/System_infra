@@ -3,8 +3,9 @@
 // removes its fixture module through the seam of testing.ts, and registry.ts and modules.ts import
 // nothing but the registry package and the modules' declaration files (TSETS07 loads them alone).
 import { readFileSync } from 'node:fs';
+import { closeConnections } from '@erp/db/testing';
 import { SettingDeclarationError } from '@erp/settings-registry';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as server from '../../src/index.ts';
 import { MODULE_SETTINGS } from '../../src/settings-module/modules.ts';
 import {
@@ -13,6 +14,14 @@ import {
 } from '../../src/settings-module/registry.ts';
 import { unregisterModuleSettings } from '../../src/testing.ts';
 import { fixtureModule, moduleName } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts). It counts
+// the registered modules, and a file before it may have left one (isolation-inputs/settings.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const added: string[] = [];
 afterEach(() => {

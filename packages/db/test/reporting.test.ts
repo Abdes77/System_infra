@@ -2,13 +2,24 @@
 // getTenantDb. A local stand-in for the copy (the test database itself, seen through a URL with
 // its own `application_name`) shows which pool ran a read; the probe seam forces each state.
 // One application name for the whole file: each name is a pool of up to ten connections.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import type { Change, TenantReadTx, TestTenant } from '../src/contract.ts';
 import { TransactionTimeoutError } from '../src/contract.ts';
 import { commandEnv, loadDbEnv } from '../src/env.ts';
 import { commitChange, getTenantDb, markEventDone, reportingState } from '../src/index.ts';
 import { unsafeReason } from '../src/role-safety.ts';
 import {
+  closeConnections,
   createTestTenant,
   endReportingPools,
   newTenantId,
@@ -21,6 +32,14 @@ import {
   unsafeDbEnv,
   withConn,
 } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NAME = 'erp_reporting_ts9as01';
 const MAIN_VAR = 'REPORTING_TENANT_DATABASE_URL';
@@ -229,12 +248,18 @@ describe('TS9AS01: getTenantDb(tenantId, role?, { copy: "reporting" })', () => {
   });
 
   it('a check slower than 2 s is an error and the read runs on the database itself', async () => {
+    let answers: NodeJS.Timeout | undefined;
     setReportingProbeForTests(
       () =>
-        new Promise((resolve) =>
-          setTimeout(() => resolve({ usable: true, lagSeconds: 0, asOf: new Date() }), 4000),
-        ),
+        new Promise((resolve) => {
+          answers = setTimeout(
+            () => resolve({ usable: true, lagSeconds: 0, asOf: new Date() }),
+            4000,
+          );
+        }),
     );
+    // It would answer into the next file of this worker.
+    onTestFinished(() => clearTimeout(answers));
     const started = Date.now();
     const seen = await read('client');
     expect(Date.now() - started).toBeLessThan(3500);

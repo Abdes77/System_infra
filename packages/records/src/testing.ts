@@ -143,28 +143,29 @@ export async function recordTablesOf(
   }));
 }
 
-/**
- * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
- * storage state, or to the type's own table once it moved (§1.10). With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
- * flagged `indexed`), the same `commitChange` also writes the row's index entries of the
- * supported fields, as the store's write path does (none for a deleted row), and their state rows
- * with `ready` true, so the frozen read suites run through the index (records.md, Deviations
- * §7.2). A moved type has the indexes of its own table instead.
- */
-export async function insertRawRecord(
-  db: TenantDb,
-  typeId: string,
-  values: Values,
-  opts: RawRecordOptions = {},
-): Promise<RecordRow> {
-  const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && opts.schema === undefined;
-  const schema = opts.schema ?? sampleSchema();
+/** The type `typeId` of `schema`, which a raw row is written with. */
+function rawTypeOf(typeId: string, schema: SchemaView): RecordTypeDef {
   const type = schema.types.find((t) => t.id === typeId);
   if (!type) throw new Error(`insertRawRecord: no record type ${typeId}`);
+  return type;
+}
+
+/** One raw row as it is given: what the helpers answer, and when it was deleted. */
+interface RawRow {
+  row: RecordRow;
+  deletedAt: string | null;
+}
+
+function rawRow(type: RecordTypeDef, values: Values, opts: RawRecordOptions): RawRow {
+  for (const fieldId of Object.keys(values)) {
+    if (!type.fields.some((f) => f.id === fieldId)) {
+      throw new Error(`insertRawRecord: type ${type.key} has no field ${fieldId}`);
+    }
+  }
   const createdAt = stamp(opts.createdAt ?? new Date().toISOString());
   const row: RecordRow = {
     id: opts.id ?? newId(),
-    typeId,
+    typeId: type.id,
     ownerId: opts.ownerId ?? null,
     createdAt,
     createdBy: opts.createdBy ?? null,
@@ -173,61 +174,145 @@ export async function insertRawRecord(
     version: opts.version ?? 1,
     values,
   };
-  const deletedAt = opts.deletedAt == null ? null : stamp(opts.deletedAt);
+  return { row, deletedAt: opts.deletedAt == null ? null : stamp(opts.deletedAt) };
+}
 
-  for (const fieldId of Object.keys(values)) {
-    if (!type.fields.some((f) => f.id === fieldId)) {
-      throw new Error(`insertRawRecord: type ${type.key} has no field ${fieldId}`);
-    }
+/** The index entries of raw rows just written, and the state rows of the type's fields (§7.2). */
+async function writeRawEntries(
+  tx: Parameters<typeof maintainIndex>[0],
+  db: TenantDb,
+  type: RecordTypeDef,
+  ids: readonly string[],
+): Promise<void> {
+  const kept = type.fields.filter((f) => indexColumnOf(f) !== null).map((f) => f.id);
+  await tx.query(
+    `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
+     select $1::uuid, $2::uuid, f.id, true, now() from unnest($3::uuid[]) as f(id)
+     on conflict (tenant_id, type_id, field_id)
+     do update set ready = true,
+                   ready_at = coalesce(tenant.record_index_fields.ready_at, excluded.ready_at)`,
+    [db.tenantId, type.id, kept],
+  );
+  for (const id of ids) await maintainIndex(tx, type, id);
+}
+
+/**
+ * Writes raw rows and, with `forceIndexed`, their index entries. For inside a transaction: the
+ * places of the values and the table (records.md §7.2) are those of the tenant's state in it. One
+ * statement per set of columns, which follows from the fields of a row where fields have columns.
+ */
+async function writeRawRows(
+  tx: Parameters<typeof maintainIndex>[0],
+  db: TenantDb,
+  type: RecordTypeDef,
+  rows: readonly RawRow[],
+  forceIndexed: boolean,
+): Promise<void> {
+  const statements = new Map<string, { params: unknown[]; rows: string[] }>();
+  for (const { row, deletedAt } of rows) {
+    const cells: [column: string, cast: string, value: unknown][] = [
+      ['tenant_id', 'uuid', db.tenantId],
+      ['id', 'uuid', row.id],
+      ['type_id', 'uuid', type.id],
+      ['owner_id', 'uuid', row.ownerId],
+      ['created_at', 'timestamptz', row.createdAt],
+      ['created_by', 'uuid', row.createdBy],
+      ['updated_at', 'timestamptz', row.updatedAt],
+      ['updated_by', 'uuid', row.updatedBy],
+      ['version', 'int', row.version],
+      ['deleted_at', 'timestamptz', deletedAt],
+    ];
+    // A long text goes to `data` with the rest, never to `data_long` (`split` false).
+    const placed = rowValues(type, row.values, false);
+    for (const c of placed.columns) cells.push([c.column, c.cast, c.value]);
+    cells.push([placed.jsonColumn, 'jsonb', JSON.stringify(placed.json)]);
+    const columns = cells.map(([column]) => column).join(', ');
+    const statement = statements.get(columns) ?? { params: [], rows: [] };
+    statements.set(columns, statement);
+    const marks = cells.map(([, cast, value]) => `$${statement.params.push(value)}::${cast}`);
+    statement.rows.push(`(${marks.join(', ')})`);
   }
-  const columns: string[] = [];
-  const marks: string[] = [];
-  const params: unknown[] = [];
-  const add = (column: string, cast: string, value: unknown) => {
-    params.push(value);
-    columns.push(column);
-    marks.push(`$${params.length}${cast}`);
-  };
-  add('tenant_id', '::uuid', db.tenantId);
-  add('id', '::uuid', row.id);
-  add('type_id', '::uuid', typeId);
-  add('owner_id', '::uuid', row.ownerId);
-  add('created_at', '::timestamptz', row.createdAt);
-  add('created_by', '::uuid', row.createdBy);
-  add('updated_at', '::timestamptz', row.updatedAt);
-  add('updated_by', '::uuid', row.updatedBy);
-  add('version', '::int', row.version);
-  add('deleted_at', '::timestamptz', deletedAt);
+  for (const [columns, statement] of statements) {
+    const into = `insert into ${tableOf(type)} (${columns})`;
+    await tx.query(`${into} values ${statement.rows.join(', ')}`, statement.params);
+  }
+  // A moved type has the indexes of its own table instead.
+  if (forceIndexed && !movedPlacement(type.id)) {
+    await writeRawEntries(
+      tx,
+      db,
+      type,
+      rows.map(({ row }) => row.id),
+    );
+  }
+}
 
+/**
+ * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
+ * storage state, or to the type's own table once it moved (§1.10). With `SAMPLE_FORCE_INDEXED=1`
+ * and no `opts.schema` (so a sample type, every field flagged `indexed`), the same `commitChange`
+ * also writes the row's index entries of the supported fields, as the store's write path does (none
+ * for a deleted row), and their state rows with `ready` true, so the frozen read suites run through
+ * the index (records.md, Deviations §7.2). A moved type has the indexes of its own table instead.
+ */
+export async function insertRawRecord(
+  db: TenantDb,
+  typeId: string,
+  values: Values,
+  opts: RawRecordOptions = {},
+): Promise<RecordRow> {
+  const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && opts.schema === undefined;
+  const type = rawTypeOf(typeId, opts.schema ?? sampleSchema());
+  const raw = rawRow(type, values, opts);
   return commitChange(db, {
     actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
     action: 'record.raw_insert',
-    object: { kind: 'record', id: row.id },
+    object: { kind: 'record', id: raw.row.id },
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      // The places of the values and the table (records.md §7.2) are those of this transaction.
-      // A long text goes to `data` with the rest, never to `data_long` (`split` false).
-      const placed = rowValues(type, values, false);
-      for (const c of placed.columns) add(c.column, `::${c.cast}`, c.value);
-      add(placed.jsonColumn, '::jsonb', JSON.stringify(placed.json));
-      const text = `insert into ${tableOf(type)} (${columns.join(', ')}) values (${marks.join(', ')})`;
-      await tx.query(text, params);
-      if (forceIndexed && !movedPlacement(typeId)) {
-        const kept = type.fields.filter((f) => indexColumnOf(f) !== null).map((f) => f.id);
-        await tx.query(
-          `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)
-           select $1::uuid, $2::uuid, f.id, true, now() from unnest($3::uuid[]) as f(id)
-           on conflict (tenant_id, type_id, field_id)
-           do update set ready = true,
-                         ready_at = coalesce(tenant.record_index_fields.ready_at, excluded.ready_at)`,
-          [db.tenantId, typeId, kept],
-        );
-        await maintainIndex(tx, type, row.id);
-      }
-      return row;
+      await writeRawRows(tx, db, type, [raw], forceIndexed);
+      return raw.row;
     },
     audit: (r) => ({ typeId: r.typeId }),
     events: (r) => [{ topic: 'record.raw_inserted', payload: { typeId: r.typeId, id: r.id } }],
   });
+}
+
+/** How many rows one change of `insertRawRecords` writes. */
+const RAW_BATCH = 500;
+
+/**
+ * The rows `insertRawRecord` writes for the same items, answered in their order, for a test that
+ * needs many records to be there, not a write of each: one change per 500 rows, with one audit
+ * row and one event for all of them, and a statement per set of columns, instead of a whole
+ * transaction per row. It writes the index entries where `insertRawRecord` does
+ * (`SAMPLE_FORCE_INDEXED=1` and no `schema`).
+ */
+export async function insertRawRecords(
+  db: TenantDb,
+  typeId: string,
+  items: readonly { values: Values; opts?: Omit<RawRecordOptions, 'schema'> }[],
+  schema?: SchemaView,
+): Promise<RecordRow[]> {
+  const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && schema === undefined;
+  const type = rawTypeOf(typeId, schema ?? sampleSchema());
+  const out: RecordRow[] = [];
+  for (let start = 0; start < items.length; start += RAW_BATCH) {
+    const batch = items
+      .slice(start, start + RAW_BATCH)
+      .map(({ values, opts = {} }) => rawRow(type, values, opts));
+    await commitChange(db, {
+      actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
+      action: 'record.raw_insert',
+      object: { kind: 'record_type', id: typeId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) => writeRawRows(tx, db, type, batch, forceIndexed),
+      audit: () => ({ typeId, count: batch.length }),
+      events: () => [{ topic: 'record.raw_inserted', payload: { typeId, count: batch.length } }],
+    });
+    out.push(...batch.map(({ row }) => row));
+  }
+  return out;
 }

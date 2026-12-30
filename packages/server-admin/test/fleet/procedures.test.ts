@@ -7,8 +7,8 @@
 // as deltas, never totals of the shared database; `isolation.run` through the seam with a fake
 // probe, and `409` while the lease of this file's prefix is held.
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import {
   type AlertSeverity,
@@ -20,6 +20,13 @@ import { releaseLease, takeLease } from '../../src/fleet/cursors.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import { fakeIsolationSeam } from './isolation-seam.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const CODE = `t11d_proc${SUFFIX}`;

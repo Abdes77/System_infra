@@ -9,7 +9,7 @@ import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { ModelMessage } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LAST_STEP_NOTE,
   modelHooks,
@@ -29,6 +29,13 @@ import type { TenantState } from '../../../src/middleware/context.ts';
 import { countDaily } from '../../../src/procedures/ai.ts';
 import { seedTenant } from '../../../src/testing.ts';
 import { billedBeyond, subscribe } from '../../billing/subscribed.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
@@ -85,6 +92,12 @@ let written: UsageItem[][];
 let limit: number | undefined;
 let limits: Record<string, number>;
 let billingState: string;
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+const hooksBefore = { ...inboxModelHooks };
+afterAll(() => {
+  Object.assign(inboxModelHooks, hooksBefore);
+});
 
 beforeEach(() => {
   written = [];

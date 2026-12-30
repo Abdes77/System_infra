@@ -3,7 +3,8 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { SIGNIN_FIRST_FACTORS, SIGNIN_SECOND_FACTORS } from '@erp/api-contract';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BUILT_METHODS,
   deployedMethods,
@@ -12,6 +13,18 @@ import {
   SWITCHABLE_METHODS,
 } from '../../src/auth/signin-methods.ts';
 import { assertSigninConfig } from '../../src/auth/signin-providers.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // A test that starts an entry with `spawnSync` gives the child 60 s: a cold `tsx` start on a busy
 // runner can take longer than vitest's 5 s. The test waits a little longer than its child, so the

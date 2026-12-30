@@ -7,7 +7,11 @@
 import { describe, expect, it } from 'vitest';
 import { withConn } from '../../src/testing.ts';
 
-const FUNCTIONS = ['platform_api.databases_list()', 'platform_api.database_endpoint(text)'];
+const FUNCTIONS = [
+  'platform_api.databases_list()',
+  'platform_api.database_endpoint(text)',
+  'platform_api.database_region(text)',
+];
 /** The login roles that hold neither, each by its clause of tenancy.md. */
 const NEITHER = ['erp_dispatch', 'erp_finder_import'];
 

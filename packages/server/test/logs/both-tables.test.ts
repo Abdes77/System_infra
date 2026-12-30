@@ -14,6 +14,7 @@ import type { EffectiveConfig } from '@erp/config';
 import { commitChange, getTenantDb, type Json, type TenantWriteTx, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, useTestLogFlag, withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { backfillVersionsFromAudit, hasAuditAfter } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +28,12 @@ import { CHANNEL_TEST_ACTION, recentChannelTestCount } from '../../src/inbox/cha
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { armSchedules } from '../../src/workflows/schedules.ts';
 import { dropTenant, freshEnv, RUN, restoreEnv, tenant } from '../email/tenant-support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 type Flag = 'legacy' | 'v2';
 const BOTH: readonly Flag[] = ['legacy', 'v2'];

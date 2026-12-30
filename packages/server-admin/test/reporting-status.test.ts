@@ -8,6 +8,7 @@
 // the ids that were there before and after the call.
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   endReportingPools,
   reportingStandInEnv,
   setReportingProbeForTests,
@@ -17,6 +18,14 @@ import { testApp } from '@erp/server/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, type Workspace } from './overrides/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Entry {
   id: string;

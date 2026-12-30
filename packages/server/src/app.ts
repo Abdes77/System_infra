@@ -52,6 +52,7 @@ import {
   hostingRefusal,
   hostingRefusalResponse,
   logDatabaseMismatch,
+  wrongRegionRefusal,
 } from './middleware/hosting.ts';
 import { networkGate } from './middleware/network.ts';
 import { PRIVATE_PATHS, privatePathStage } from './middleware/private-paths.ts';
@@ -251,6 +252,9 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     if (busy !== null) return tenantBusyResponse(busy, requestId);
     // The tenant's database refuses the request (a move or restore): an answer to retry, not a failure.
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    // A tenant whose database another region serves (an open webhook route, whose tenant comes from
+    // a provider's id): an unknown host.
+    if (wrongRegionRefusal(error)) return errorResponse('NOT_FOUND', undefined, requestId);
     logDatabaseMismatch(error);
     // A route outside `/api/rpc` wrote a record of a type that is being moved: the same.
     if (error instanceof RecordTypeMovingError) return recordTypeMovingResponse(error, requestId);

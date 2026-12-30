@@ -7,6 +7,7 @@
 // see THIRD_PARTY.md): its CORS and oversized-body cases on this platform's routes; its multipart
 // photo is the signed direct upload here.
 import { commitChange, type Json } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { localObjectStore } from '../../../src/adapters/object-store.ts';
@@ -39,6 +40,14 @@ import {
   widgetApp,
   widgetChannel,
 } from './http-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const cat = (...parts: number[][]) => new Uint8Array(parts.flat());
 /** A PNG of one pixel's header: signature and IHDR. */

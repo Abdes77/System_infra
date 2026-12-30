@@ -6,9 +6,9 @@
 // The driver is the real one; from a chosen read on, connections are refused as Node raises it.
 import { contract } from '@erp/api-contract';
 import { newId } from '@erp/db/id';
-import { dbUrlEnv, withConn } from '@erp/db/testing';
+import { closeConnections, dbUrlEnv, withConn } from '@erp/db/testing';
 import { implement } from '@orpc/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mintApiKey } from '../../src/api-keys/format.ts';
 import { readApiKey } from '../../src/api-keys/store.ts';
 import type { RequestContext } from '../../src/middleware/context.ts';
@@ -27,6 +27,15 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { keyFor, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The database calls of the API's role: a transaction begun, or a platform function called. */
 const wire = vi.hoisted(() => ({

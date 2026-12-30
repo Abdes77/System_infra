@@ -19,10 +19,10 @@
 // the run's own turn. Point (d) is `TINB3 attack 9` of `../../isolation/inbox.test.ts`.
 import { commitChange, type Json, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks, stepsModelReady } from '../../../src/adapters/model.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
@@ -57,6 +57,17 @@ import {
   say,
 } from './conversations.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
 

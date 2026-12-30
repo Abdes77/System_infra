@@ -1,8 +1,14 @@
 // TS9MS04: the shapes of figure and chart blocks (design part 32, 2.17 step 1). Pure, no database.
 import type { Expr, ExprNode, FieldDef, Operand, RecordTypeDef, SchemaView } from '@erp/records';
 import type { TotalsShape } from '@erp/records/rollup-plan';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { defineTotalsShapes, totalsShapesOf } from '../../src/totals/shapes.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const id = (n: number) => `0190a5e0-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
 const TYPE_ID = id(1);

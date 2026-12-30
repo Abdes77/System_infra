@@ -3,8 +3,9 @@
 // not come, empty answers and refusals. Most tests ask the source directly, over a call in memory made
 // of the connector's own `build` and `read`; a few go through the runner and the real gate.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConnectorInputError } from '../../../src/connectors/registry.ts';
 import { notion as connector, NOTION_HOST } from '../../../src/connectors/types/notion.ts';
 import {
@@ -40,6 +41,14 @@ import {
   wideTable,
 } from './fakes/notion.ts';
 import { faults, prepareKit, type StartedSource, sourceCases, startSource } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('notion');
 if (found === undefined) throw new Error('the source notion is not registered');

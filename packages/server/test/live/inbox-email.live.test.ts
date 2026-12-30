@@ -8,14 +8,22 @@
 import { writeSync } from 'node:fs';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import type { EmailChannelSettings } from '../../src/inbox/email/config.ts';
 import { checkChannelMail, openChannelSmtp } from '../../src/inbox/email/mailbox.ts';
 import { INBOX_EMAIL_POLL_JOB, pollEmail } from '../../src/inbox/email/poll.ts';
 import { rawEmail } from '../inbox/email/fixtures.ts';
 import { grantFeatures, type InboxTenant, inboxTenant, inChange, rows } from '../inbox/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const imapHost = process.env.INBOX_LIVE_IMAP_HOST?.trim() ?? '';
 const smtpHost = process.env.INBOX_LIVE_SMTP_HOST?.trim() ?? '';

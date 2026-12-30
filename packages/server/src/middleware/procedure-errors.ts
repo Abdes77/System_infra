@@ -11,7 +11,13 @@ import {
   serviceUnavailableError,
   tenantBusyError,
 } from './errors.ts';
-import { hostingRefusal, hostingRefusalError, logDatabaseMismatch } from './hosting.ts';
+import {
+  hostingRefusal,
+  hostingRefusalError,
+  logDatabaseMismatch,
+  WRONG_REGION_ERROR,
+  wrongRegionRefusal,
+} from './hosting.ts';
 import type { ErrorReporter } from './report.ts';
 
 /**
@@ -34,7 +40,8 @@ export function retryRefusal(
  * a failing reporter changes no answer). A refusal of the tenant's database (a move or restore,
  * design part 30, 2.4) becomes `TENANT_MOVING`, one of the database cap `TENANT_BUSY` and a write of
  * a record type that is being moved `RECORD_TYPE_MOVING` before that, whatever procedure made it:
- * answers to retry, not reported. A save that ran out of time waiting for the tenant's locks
+ * answers to retry, not reported. A database another region serves (part 31, 2.18) is
+ * `NOT_FOUND`, as an unknown host, and not reported either. A save that ran out of time waiting for the tenant's locks
  * (`isWriteHeldUp`: a tenant restore is swapping the rows) is `TENANT_BUSY` too: that change wrote
  * nothing, though the request may have saved another one before it;
  * any other end by the time limit stays a 500. A connection failure of the database is reported and
@@ -48,6 +55,7 @@ export function procedureErrors(deps: { report?: ErrorReporter | undefined }) {
     } catch (thrown) {
       const refusal = hostingRefusal(thrown);
       if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
+      if (wrongRegionRefusal(thrown)) throw new ORPCError(...WRONG_REGION_ERROR);
       logDatabaseMismatch(thrown);
       const error = retryRefusal(thrown) ?? thrown;
       const report = deps.report;
