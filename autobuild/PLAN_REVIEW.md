@@ -16,8 +16,7 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
 
    | Group | Steps | Asked for by |
    | --- | --- | --- |
-   | A | S01 | S02 |
-   | B | S02, S03, S05, S05c | S04 |
+   | B | S01, S02, S03, S05, S05c (group A joined to B on 30 December 2026: the chain session, reviewed steps share one run) | S04 |
    | C | S04 | S04a |
    | D | S04a, S05a | S05b |
    | E | S05b | S07 |

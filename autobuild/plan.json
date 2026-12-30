@@ -208,7 +208,6 @@
         "effort": "high"
       },
       "checks": [
-        "node autobuild/steps/timpvw-gate.mjs green A TIMPVWS02",
         "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/projects\\.ts$' '^packages/server/src/procedures/intake/(sources|index|collect)\\.ts$' '^packages/api-contract/src/contract/intake/(sources|index|collect)\\.ts$' '^packages/api-contract/test/contract\\.test\\.ts$' '^packages/server/src/assistant/rules/intake\\.ts$' '^packages/server/test/isolation/(intake\\.test|intake-cases/(connected|every-procedure))\\.ts$' '^packages/server/test/isolation-inputs/intake\\.ts$' '^packages/server/test/billing-stage/matrix\\.test\\.ts$' '^packages/server/test/intake/connected/sources\\.test\\.ts$' '^packages/i18n/locales/(en|ar-XB)\\.json$' '^docs/ARCHITECTURE\\.md$'",
         "node autobuild/steps/timpvw-gate.mjs lines 3 packages/api-contract/src/contract/intake/index.ts packages/server/src/procedures/intake/index.ts packages/api-contract/test/contract.test.ts",
         "node autobuild/steps/timpvw-gate.mjs lines 6 packages/server/src/procedures/intake/collect.ts packages/api-contract/src/contract/intake/collect.ts",

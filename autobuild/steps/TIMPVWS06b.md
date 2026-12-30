@@ -57,3 +57,8 @@ The server and the contract; `active-run.ts`, the steps of TIMPSC and TIMPSB, th
 ## Out of scope
 
 Match, preview, report; scheduled reads (TIMPD); the browser walk (S06c); a new procedure.
+
+## Order 507 (holds for every screen of a platform)
+
+- Uploading the customer's own export is the first way offered, always; a platform comes after it.
+- A way in by a pasted token has its own feature key, off. No screen offers it where the vendor's terms forbid it or are unclear (`docs/HUMAN_TODO.md`, 12.TIMP-1, and the vendor notes): not even with the key on. Which entries may be offered is one list in the code, by connector, each with the terms it rests on; an entry that is not in it is shown nowhere. Tests hand in a list of their own; the browser walk uses a connection that is there already.
