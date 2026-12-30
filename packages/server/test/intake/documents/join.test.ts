@@ -296,7 +296,8 @@ describe('a heading above a band', () => {
   it('heading: the first rows get the value of the nearest earlier row, unsure, with its place', () => {
     const rows = [
       read(`${A}.1`, [300, 330], { Group: 'Meat', Dish: 'Steak' }),
-      read(`${A}.2`, [600, 630], { Group: 'Fish', Dish: 'Cod' }),
+      read(`${A}.2`, [340, 370], { Group: 'Meat', Dish: 'Ham' }),
+      read(`${A}.3`, [600, 630], { Group: 'Fish', Dish: 'Cod' }),
       read(`${B}.1`, [950, 980], { Dish: 'Eel' }, { above }),
       read(`${B}.2`, [1_000, 1_030], { Dish: 'Ray' }, { above }),
       read(`${B}.3`, [1_100, 1_130], { Group: 'Sweet', Dish: 'Cake' }),
@@ -304,12 +305,42 @@ describe('a heading above a band', () => {
     ];
     const made = joinPictures(rows);
     // A row that is not one of the first stays without: nothing says that it has a heading.
-    expect(group(rows)).toEqual(['Meat', 'Fish', 'Fish', 'Fish', 'Sweet', undefined]);
-    const cod = made[1]?.places.Group;
-    expect(made[2]?.places.Group).toEqual({ ...cod, unsure: true });
+    expect(group(rows)).toEqual(['Meat', 'Meat', 'Fish', 'Fish', 'Fish', 'Sweet', undefined]);
+    const cod = made[2]?.places.Group;
     expect(made[3]?.places.Group).toEqual({ ...cod, unsure: true });
+    expect(made[4]?.places.Group).toEqual({ ...cod, unsure: true });
     expect(cod).not.toHaveProperty('unsure');
-    expect(made[2]?.places.Dish).not.toHaveProperty('unsure');
+    expect(made[3]?.places.Dish).not.toHaveProperty('unsure');
+  });
+
+  it('heading: a column that divides no entries is none, and its cell stays empty', () => {
+    // A list of customers; of the first one in B the edge cut the name off, or it cannot be read.
+    const names = ['Ann', 'Bo', 'Cai'].map((Name, n) =>
+      read(`${A}.${n + 1}`, [300 + 100 * n, 330 + 100 * n], { Name, Phone: '08-1' }),
+    );
+    const nameless = read(`${B}.1`, [950, 980], { Phone: '08-4' }, { above: ['Name'] });
+    const after = read(`${B}.2`, [1_050, 1_080], { Name: 'Di', Phone: '08-5' });
+    const rows = [...names, nameless, after];
+    expect(joinPictures(rows)).toEqual(rows);
+    // Nor does one that both bands gave, with boxes too different to be joined.
+    const [upper, lower] = [
+      read(`${A}.4`, [812, 830], { Name: 'Eli' }),
+      read(`${B}.1`, [835, 890], { Name: 'Eli', Phone: '08-6' }),
+    ];
+    const next = read('b3-0-0-896.1', [40, 70], { Phone: '08-7' }, { above: ['Name'] });
+    const doubled = [...names, upper, lower, next];
+    expect(joinPictures(doubled)).toEqual(doubled);
+  });
+
+  it('heading: that a column divides the entries may show only after the piece', () => {
+    const rows = [
+      read(`${A}.1`, [300, 330], { Group: 'Fish', Dish: 'Cod' }),
+      read(`${B}.1`, [950, 980], { Dish: 'Eel' }, { above }),
+      read(`${C}.1`, [1_800, 1_830], { Group: 'Sweet', Dish: 'Cake' }),
+      read(`${C}.2`, [1_900, 1_930], { Group: 'Sweet', Dish: 'Ice' }),
+    ];
+    expect(group(rows)).toEqual(['Fish', 'Fish', 'Sweet', 'Sweet']);
+    expect(group(rows.slice(0, 3))).toEqual(['Fish', undefined, 'Sweet']);
   });
 
   it('heading: from an earlier page, also from a row of its text', () => {
@@ -318,8 +349,10 @@ describe('a heading above a band', () => {
       text(1, 4, { Group: 'Fish', Dish: 'Cod' }),
       read(`${A}.1`, [40, 70], { Dish: 'Steak' }, { above }),
       read('b3-0-0-896.1', [40, 70], { Dish: 'Pork' }, { above }),
+      read('b3-0-0-896.2', [140, 170], { Group: 'Sweet', Dish: 'Cake' }),
+      read('b3-0-0-896.3', [240, 270], { Group: 'Sweet', Dish: 'Ice' }),
     ];
-    expect(group(rows)).toEqual(['Fish', 'Meat', 'Meat', 'Meat']);
+    expect(group(rows)).toEqual(['Fish', 'Meat', 'Meat', 'Meat', 'Sweet', 'Sweet']);
     expect(joinPictures(rows)[3]?.places.Group).toEqual({
       place: { page: 1, line: 9, from: 0, to: 1 },
       from: 'text',
@@ -332,6 +365,7 @@ describe('a heading above a band', () => {
       read(`${A}.1`, [40, 70], { Group: 'Wine', Dish: 'Red' }, { table: 't2' }),
       read(`${A}.2`, [100, 130], { Dish: 'Cod' }, { above }),
       read(`${A}.3`, [200, 230], { Group: 'Meat', Dish: 'Ham' }),
+      read(`${A}.4`, [300, 330], { Group: 'Meat', Dish: 'Steak' }),
     ];
     const made = joinPictures(rows);
     expect(made[1]?.cells).toEqual({ Dish: 'Cod' });
@@ -341,29 +375,34 @@ describe('a heading above a band', () => {
   it('heading: of an entry that both bands gave, the one that saw the heading says it', () => {
     // "Fish" stands above B, between the last row of A and the entry both show.
     const rows = [
-      read(`${A}.1`, [700, 730], { Group: 'Meat', Dish: 'Ham' }),
-      read(`${A}.2`, [860, 888], { Group: 'Fish', Dish: 'Cod' }),
+      read(`${A}.1`, [600, 630], { Group: 'Meat', Dish: 'Steak' }),
+      read(`${A}.2`, [700, 730], { Group: 'Meat', Dish: 'Ham' }),
+      read(`${A}.3`, [860, 888], { Group: 'Fish', Dish: 'Cod' }),
       read(`${B}.1`, [860, 888], { Dish: 'Cod' }, { above }),
       read(`${B}.2`, [910, 938], { Dish: 'Eel' }, { above }),
     ];
-    expect(joined(...rows)).toEqual([`${A}.1`, `${B}.1`, `${B}.2`]);
-    expect(group(rows)).toEqual(['Meat', 'Fish', 'Fish']);
-    expect(joinPictures(rows)[1]?.places.Group?.unsure).toBe(true);
+    expect(joined(...rows)).toEqual([`${A}.1`, `${A}.2`, `${B}.1`, `${B}.2`]);
+    expect(group(rows)).toEqual(['Meat', 'Meat', 'Fish', 'Fish']);
+    expect(joinPictures(rows)[2]?.places.Group?.unsure).toBe(true);
+    // It is the same entry, so nothing has to show that the column divides them.
+    expect(group(rows.slice(1, 4))).toEqual(['Meat', 'Fish']);
   });
 
   it('heading: only the columns that are named, each from its own nearest row', () => {
     const rows = [
       read(`${A}.1`, [100, 130], { Day: 'Monday', Group: 'Meat', Note: 'hot' }),
-      read(`${A}.2`, [200, 230], { Group: 'Fish', Dish: 'Cod' }),
+      read(`${A}.2`, [200, 230], { Day: 'Monday', Group: 'Fish', Dish: 'Cod' }),
+      read(`${A}.3`, [300, 330], { Group: 'Fish', Dish: 'Ray', Note: 'hot' }),
       read(`${B}.1`, [950, 980], { Dish: 'Eel' }, { above: ['Day', 'Group'] }),
     ];
-    expect(joinPictures(rows)[2]?.cells).toEqual({ Day: 'Monday', Group: 'Fish', Dish: 'Eel' });
+    expect(joinPictures(rows)[3]?.cells).toEqual({ Day: 'Monday', Group: 'Fish', Dish: 'Eel' });
   });
 
   it('heading: a value moves no row, though its place may be in a line of the text', () => {
     const state = stateOf([menu]);
     const rows = [
       read(`${A}.2`, [200, 230], { Dish: 'second', Price: '2' }),
+      read(`${A}.3`, [300, 330], { Dish: 'second', Price: '3' }),
       read(`${A}.1`, [100, 130], { Price: '1' }, { above: ['Dish'] }),
       text(1, 3, { Dish: 'text', Price: '0' }),
     ];
@@ -371,6 +410,7 @@ describe('a heading above a band', () => {
       ['text', '0'],
       ['text', '1'],
       ['second', '2'],
+      ['second', '3'],
     ]);
     expect(placesOf(state, rows, [])[0]?.[1]?.[0]?.line).toBe(3);
   });
@@ -379,9 +419,10 @@ describe('a heading above a band', () => {
     const cells = JSON.parse('{"__proto__":"p","Dish":"a"}') as Cells;
     const rows = [
       read(`${A}.1`, [100, 130], cells),
+      read(`${A}.2`, [200, 230], cells),
       read(`${B}.1`, [950, 980], { Dish: 'b' }, { above: ['__proto__', 'constructor'] }),
     ];
-    const [, made] = joinPictures(rows);
+    const [, , made] = joinPictures(rows);
     expect(Object.entries(made?.cells ?? {})).toEqual([
       ['Dish', 'b'],
       ['__proto__', 'p'],
@@ -524,6 +565,8 @@ describe('the mark of each cell', () => {
     const rows = [
       text(1, 1, { Dish: 'a', Price: '1' }),
       read(`${A}.1`, [100, 130], { Price: '2' }, { above: ['Dish'] }),
+      read(`${A}.2`, [200, 230], { Dish: 'b', Price: '3' }),
+      read(`${A}.3`, [300, 330], { Dish: 'b', Price: '4' }),
     ];
     expect(marksOf(stateOf([menu]), rows, [])[0]?.[1]).toEqual(['unsure', 'picture']);
   });

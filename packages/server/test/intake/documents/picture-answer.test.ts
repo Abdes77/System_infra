@@ -256,14 +256,33 @@ describe('what is taken from an answer about a picture', () => {
     expect(result.rows[2]).not.toHaveProperty('above');
   });
 
+  it('picks: only the first column of the table can be one of headings, and only without sides', () => {
+    const list: ExtractTable = {
+      id: 't1',
+      name: 'List',
+      columns: ['Town', 'Name', 'Phone', 'Owed'],
+    };
+    const above = (columns: Column[], cells: Row['cells']) =>
+      check([answered('t1', columns, [{ cells }])], [list]).rows[0]?.above;
+    const town: Column = ['TOWN', null, null];
+    const phone: Column = ['Phone', null, null];
+    const owed: Column = ['Owed', null, null];
+    // A phone number or an amount that an entry lacks is not that of the entry before.
+    expect(above([phone, 'Name', owed, town], [null, 'Ann', null, null])).toEqual(['Town']);
+    expect(above([phone, 'Name', owed, town], [null, 'Ann', null, 'Oslo'])).toBeUndefined();
+    expect(above(['Name', phone, owed], ['Ann', null, null])).toBeUndefined();
+    expect(above([['Town', 20, 90], 'Name', phone], [null, 'Ann', null])).toBeUndefined();
+    expect(above([['Town', 20, null], 'Name', phone], [null, 'Ann', null])).toBeUndefined();
+  });
+
   it('picks: a whole picture has no heading above it: a card lacks what it lacks', () => {
     const cards: ExtractTable = { id: 't1', name: 'Cards', columns: ['Name', 'Fax'] };
     const columns: Column[] = [
       ['Name', null, null],
       ['Fax', null, null],
     ];
-    const rows = [{ cells: ['Ann Example', null] }];
-    expect(check([answered('t1', columns, rows)], [cards]).rows[0]?.above).toEqual(['Fax']);
+    const rows = [{ cells: [null, '08-1'] }];
+    expect(check([answered('t1', columns, rows)], [cards]).rows[0]?.above).toEqual(['Name']);
     const [card] = check([answered('t1', columns, rows)], [cards], askedWhole()).rows;
     expect(card).not.toHaveProperty('above');
   });

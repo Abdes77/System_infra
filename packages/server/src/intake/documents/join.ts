@@ -239,29 +239,57 @@ function cellOf({ cells, places }: ExtractedRow, name: string): CellRead | undef
   return { text: cells[name] as string, place: places[name] as RowPlaces[string] };
 }
 
+/** A column that a row names in `above`. */
+interface Column {
+  /** Two entries next to each other have the same value: it divides them, as a heading does. */
+  divides: boolean;
+  last?: CellRead;
+}
+
+const pieceOf = ({ id }: ExtractedRow): string => id.slice(0, id.lastIndexOf('.'));
+
+/** By table and name. Neighbours of one piece only: an entry that two bands gave with boxes too
+ * different to be joined is no second one. */
+function columnsAbove(rows: readonly ExtractedRow[]): Map<string, Map<string, Column>> {
+  const tables = new Map<string, Map<string, Column>>();
+  for (const { table, above = [] } of rows) {
+    const columns = tables.get(table) ?? new Map<string, Column>();
+    for (const name of above) columns.set(name, { divides: false });
+    tables.set(table, columns);
+  }
+  const before = new Map<string, ExtractedRow>();
+  for (const row of rows) {
+    const earlier = before.get(row.table);
+    before.set(row.table, row);
+    if (!earlier) continue;
+    for (const [name, column] of tables.get(row.table) as Map<string, Column>) {
+      const text = column.divides ? undefined : cellOf(row, name)?.text;
+      if (text === undefined || text !== cellOf(earlier, name)?.text) continue;
+      column.divides = pieceOf(earlier) === pieceOf(row);
+    }
+  }
+  return tables;
+}
+
 /**
- * Each cell named in `above` with the value of the nearest earlier row of its table, unsure. The
- * other reading of the same entry (`twins`) is the nearest of all: a heading may stand between it
- * and the row before. `rows` in the order of the bundle.
+ * Each cell named in `above` with the value of the nearest earlier row of its table, unsure, where
+ * the column divides the entries. Any other stays empty: the name of the entry before is a wrong
+ * value, and worse than none. The other reading of the same entry (`twins`) is the nearest of all: a
+ * heading may stand between it and the row before. `rows` in the order of the bundle.
  */
 function underHeadings(
   rows: readonly ExtractedRow[],
   twins: ReadonlyMap<ExtractedRow, ExtractedRow>,
 ): ExtractedRow[] {
-  /** By table the last value of each column that a row lacks. */
-  const last = new Map<string, Map<string, CellRead | undefined>>();
-  for (const { table, above = [] } of rows) {
-    const columns = last.get(table) ?? new Map<string, CellRead | undefined>();
-    for (const name of above) columns.set(name, undefined);
-    last.set(table, columns);
-  }
+  const tables = columnsAbove(rows);
   return rows.map((row) => {
-    const columns = last.get(row.table) as Map<string, CellRead | undefined>;
+    const columns = tables.get(row.table) as Map<string, Column>;
     const twin = twins.get(row);
     const found = (row.above ?? []).flatMap((name) => {
       if (Object.hasOwn(row.cells, name)) return [];
       const other = twin?.table === row.table ? cellOf(twin, name) : undefined;
-      const cell = other ?? columns.get(name);
+      const column = columns.get(name);
+      const cell = other ?? (column?.divides ? column.last : undefined);
       return cell ? [{ name, cell }] : [];
     });
     const whole: ExtractedRow =
@@ -280,10 +308,7 @@ function underHeadings(
               ),
             },
           };
-    for (const name of columns.keys()) {
-      const cell = cellOf(whole, name);
-      if (cell) columns.set(name, cell);
-    }
+    for (const [name, column] of columns) column.last = cellOf(whole, name) ?? column.last;
     return whole;
   });
 }

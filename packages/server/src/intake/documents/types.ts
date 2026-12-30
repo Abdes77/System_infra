@@ -42,7 +42,8 @@ export interface ExtractedRow {
   places: RowPlaces;
   /** Of a row read from a band: its box in pixels of the page as drawn and turned. */
   at?: { x0: number; y0: number; x1: number; y1: number };
-  /** Of a leading row of a band: the columns filled from headings whose heading is not in it. */
+  /** Of a leading row of a band: the column that may be filled from headings, the first one of its
+   * table, when its heading is not in the band. */
   above?: string[];
 }
 export type NoticeCode =

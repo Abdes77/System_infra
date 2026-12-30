@@ -16,7 +16,7 @@ import {
 } from './answer.ts';
 import { setKey } from './bundle.ts';
 import { onEachOther, type Rect } from './join.ts';
-import { comparable, joinSpaces } from './names.ts';
+import { comparable, joinSpaces, sameName } from './names.ts';
 import { PICTURE_OPENING_SYSTEM, PICTURE_PIECE_SYSTEM, pictureSchema } from './picture-request.ts';
 import { OPENING_SYSTEM, PIECE_SYSTEM } from './request.ts';
 import {
@@ -235,20 +235,26 @@ export function checkPicturePiece(input: {
 
     const filled = new Set(kept.flatMap(({ values }) => values.map(({ column }) => column)));
     const names = namesOf(table, columns, filled);
-    // Columns filled from headings, as far as the table has them.
-    const headings = columns.flatMap(({ name }, at) => {
-      const { left, right } = answered.columns[at] as Sides;
-      return left === null && right === null && table.columns.includes(name) ? [name] : [];
-    });
+    // The column that may be filled from headings. Without sides is also a phone number in a list,
+    // whose values do not stand one below the other; but a heading's column is the first one of its
+    // table, as both first looks ask for it. A whole picture has nothing above it, and it is asked
+    // for cards: what one of them lacks is not that of the card before.
+    const [first] = table.columns;
+    const heading =
+      piece.kind === 'band' &&
+      first !== undefined &&
+      columns.some(({ name }, at) => {
+        const { left, right } = answered.columns[at] as Sides;
+        return left === null && right === null && sameName(name, first);
+      })
+        ? first
+        : null;
     for (const { rect, refused, values } of kept) {
       const entries = cellsOf(table, names, values);
       if (entries.length === 0) continue;
       for (const { name } of entries) seen.add(name);
       for (const column of refused) seen.add((columns[column] as { name: string }).name);
-      // A whole picture has nothing above it, and it is asked for cards: what one of them lacks is
-      // not that of the card before.
-      const above =
-        piece.kind === 'band' ? [...new Set(headings.filter((name) => !seen.has(name)))] : [];
+      const above = heading !== null && !seen.has(heading) ? [heading] : [];
       read.push({
         rect,
         row: {
