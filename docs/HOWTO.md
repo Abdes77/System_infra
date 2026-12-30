@@ -4152,3 +4152,67 @@ of modules on a record's page"). Adding one changes no page.
 6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
    `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
    outside tests.
+
+## Add a part of the personal layer
+
+For TUP1 to TUP4. How the layer works: `docs/ARCHITECTURE.md`, "The personal layer (track TUP5)". A member's rows are
+separated from a colleague's by your code alone.
+
+### The table
+
+1. A migration in your number block, `tenant_id` first in the key, `tenant_fn.protect`. The names and owner columns
+   are closed: `personal_layouts`, `personal_fields`, `personal_values`, `personal_pages` (`user_id`) and
+   `personal_page_shares` (`owner_id`), in `OWNER_COLUMN` of `packages/db/src/personal.ts` and `SQL_TABLES` of the
+   check. Another name needs both.
+2. The lists of "Add a tenant table": `TENANT_TABLES`, the row factory, and its replay hook or `keep` (personal data).
+   `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) too once TS6D is in `main`; it is not there yet.
+3. The export is decided: the table goes into `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`), or
+   is named column by column in `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`; then add
+   that file to `NAMING_FILES` of `tools/checks/personal-tables.mjs`). A member's own fields are in the full export
+   by default (`docs/REQUIREMENTS.md` section 21, C47-4), and the screen that makes one says so.
+4. A whole-number column `version` outside the key is taken as a save counter and renumbered by a restore: such a
+   table goes into `VERSIONED` (`packages/server-admin/test/restore/swap-support.ts`), and into `REMOVALS`
+   (`packages/server-admin/src/restore/versions.ts`) when its rows are deleted for good. Call no other column
+   `version`. (`EMPTY_FORMS` and `HARMLESS_KEYS` there are for tables with a fixed key and a version.)
+
+### The code
+
+- Your part's file is `packages/server/src/personal/parts/<layout|fields|pages|share>.ts`, a `PersonalPartEntry`;
+  `PERSONAL_PARTS` lists it already. `load` answers its share of `personal` and `own` the ids that are the user's.
+- The first line of every procedure of the group `personal`:
+  `const who = await personalCaller(context, 'read' | 'change', '<part>')`. Never take a user id from the input.
+- Every statement on your table takes `ownRows(table, who)` or `ownColumns(table, who)`; their parameters are `$1`
+  and `$2`.
+- Every change that writes a row calls `markPersonal(tx, who, part, on)` as its **first** write, also when the mark
+  stands. Without it an erasure can miss rows; called later it can deadlock.
+- A change leaves an audit row with the action `personal.changed` (the tenant's readers do not get it,
+  `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out. The batches of the
+  sweep and of an erasure send `personal.swept` (`personalBatch`, `packages/server/src/personal/batch.ts`). No webhook
+  topic `personal.*`. A job your change queues needs its `account`, and its topic added to the cut of a restore's row,
+  in TypeScript (`withoutPersonalCounts`, `procedures/audit.ts`) and in SQL (`restoreCut`, `export-columns.ts`).
+- `forget(tx, who)` deletes one batch and answers `{ read, deleted }`: the rows read `for update` and how many of
+  exactly those went; `read: 0` when nothing is left.
+- `sweep(input)` cleans up what the user can no longer reach. It writes only through `input.commit` with
+  `personalBatch`, at most 500 rows each, starts no batch after `input.until`, and answers `{ again: true }` only
+  when it wrote something and has more.
+- A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
+  table at the head of `makers.ts`, and an independent review.
+
+### A screen
+
+A part with a screen registers its entry with its own `personal.*` key, and `needs` for a second feature it cannot do
+without ("Add a screen to the shell", part 1). A test shows that the stop for all leaves no trace of it: no feature in
+`me`, no entry. It draws the part only when `me.features` holds the key. The screen takes `ownWork()`
+(`apps/client/src/own-api.ts`) once, as it opens, and sends and keeps everything through it: it may still be waiting
+when somebody else signs in in the same browser, and must then send nothing in their name (`docs/DECISIONS.md`,
+K10R1).
+
+### Tests and measures
+
+- A row for each procedure in `packages/server/test/personal/rows/<track id>.ts` (`rows`, typed `PersonalRows`); the
+  matrix takes the procedures from the contract, so one without a row fails.
+- A file that calls `usePersonalSwitch` has a top-level `afterEach(() => usePersonalSwitch(null))`.
+- Where a kill or a repeat of `personal.sweep` is tested, never start it with `enqueueJob`: a run started by an event
+  is recorded as done at its first commit. Send it with `ref: null`, as the schedule does
+  (`packages/server/test/personal/sweep-support.ts`).
+- A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.

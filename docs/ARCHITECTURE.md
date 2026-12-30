@@ -15420,3 +15420,142 @@ and a new sign-in on the same connection may choose another account; the default
 only when something answers 404 in between. **A whole read that is `done` without a row and with the notices
 `default_folder_unknown` and `changes_not_kept` says nothing about who is there**: nobody is taken for deleted by it.
 When an import is over, disable or remove the connection: the refresh job keeps it alive for as long as it is active.
+
+## The personal layer (track TUP5; docs/design/part-47.md)
+
+The base on which a member of a workspace may make their own version of their role's app: an order and hidden
+entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. In this
+track they are empty (`packages/server/src/personal/parts/`), and **people using the app see nothing yet**: the
+features `personal.layout`, `personal.fields`, `personal.pages` and `personal.share` start off, and no role's app
+changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the personal layer".
+
+### Whose rows
+
+The database separates tenants, not the users of one tenant. Between two colleagues the wall is code.
+
+- `PersonalUser` (`packages/db/src/personal.ts`) is the only thing that says whose rows are meant. `personalUser`
+  makes it; a copy of one is refused.
+- `ownRows(table, who, alias?)` builds the condition of a read, update or delete, `ownColumns(table, who)` the owner
+  of an insert. Both put the tenant and the user into `$1` and `$2`. The owner's column is a closed map: `user_id`,
+  and `owner_id` on `personal_page_shares`.
+- `packages/server/src/personal/makers.ts` alone (beside tests) may call `personalUser`:
+
+| Maker | Why it exists | Importer |
+| --- | --- | --- |
+| `personalCaller` | a request: the signed-in user | each `personal.` procedure (none yet) |
+| `personalReader` | the answer of `config.resolved` | `load.ts` |
+| `sweepUser` | the daily sweep goes through a tenant's users | `sweep.ts` |
+| `forgetUser` | a person who left or is erased | `forget.ts` |
+| `sharedPageOwner` | a shared page is its owner's | nobody yet (TUP4) |
+| `resetUser` | an admin sets a member's layout back | nobody yet (TUP1) |
+| `exportUser` | the staff side's export | nobody yet (TUP2) |
+
+Statements that do not go by one user stand in `makers.ts` too: the sweep's walk (`sweepPage`) and its stamp
+(`stampSwept`). Its head names those TUP4 will add there (a grantee's search, the shares made to a forgotten
+person, the test that a shared page exists).
+
+### The table and its marks
+
+`tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something,
+with `has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark and is the
+first write of every change that writes a row of a part: it takes the lock of the user's row that an erasure waits on.
+
+### Who may use what
+
+`personalCaller(ctx, kind, part)` is the first line of a handler; `personalReader(ctx)` is the loader's and never
+throws. `personalCaller` answers a `PersonalUser` or one of these errors, in this order:
+
+| Caller or state | Code |
+| --- | --- |
+| no signed-in member (an API key, a portal visitor, no session), or any preview | `FORBIDDEN` |
+| a `change` in a support session | `FORBIDDEN` |
+| the part is off: its feature, the stop for all, the workspace's setting, or the member is in `offFor` | `NOT_FOUND` |
+
+In a support session a read is answered for the member acted as. `personal.share` is judged by its own key, stop and
+setting; it does not ask for `personal.pages` (TUP4's procedures ask for both).
+
+### The answer
+
+`config.resolved` may carry `personal` beside `version` and `config` (`docs/contracts/configuration.md` §5.14;
+`personalSchema`). `config` and `version` are the same with and without it. `loadPersonal`
+(`packages/server/src/personal/load.ts`) builds `{ can, layouts, keep, fields, pages }` in one read transaction:
+the workspace's settings, the user's row by its key, then the parts of `PERSONAL_PARTS` whose mark stands and which
+are on (`fields`, `pages`, then `layout`, which is given what the two answered). `keep` holds the ids of
+`keepVisible` that stand in this user's app. `loadOwn` answers the user's own field and page ids exactly as the
+part `layout` gets them, for TUP1's change procedure.
+
+`personal` is absent when none of the four features is on, for a preview, for whoever is no member, for a member in
+`offFor`, when nothing is on, and when loading fails (logged as `personal.load_failed` or `personal.reader_failed`;
+the app opens). A member without a row gets `can` and empty lists. The KUP4 reading of 30 December 2026: a warm call
+sends 20 statements with the features off, as before the track, and 28 with them on.
+
+### The switches
+
+- **The workspace's** are settings of the module `personal` in the settings registry, written by
+  `settings.module.set`: `layout`, `fields`, `pages` (default on), `share` (`off`, `users`, `users_and_teams`;
+  default off), `keepVisible` (menu items and blocks nobody may hide, stored as `keep_visible`, at most 200) and
+  `offFor` (members the layer is off for, stored as `off_for`, at most 400).
+- **The stop for all** is the one row of `platform.personal_switch` (migration 4701), four booleans with a reason,
+  set by staff with `jobs.manage` (`personalSwitch.get`, `.set`, audited). A process reads it through
+  `platform_api.personal_switch()` at most every 5 s with 4 s for one read, so a change is everywhere within 10 s.
+  When it cannot be read, the last values stand for less than 60 s, then all four are off.
+- A part is on when its feature, the stop, the setting and `offFor` all let it. Off means not answered and not
+  changeable; what users made is kept, and the sweep still cleans it.
+- A feature given or taken is seen within the 30 s for which a process keeps the features.
+
+### How an open browser follows
+
+`me.get` tells the features without what staff stopped (`toldFeatures`, `procedures/me.ts`), and the entries of the
+shell are judged by the same told list (`shellOf`), so a stopped part leaves no entry; the locks go on reading the
+context ("The shell (track TUI01)" says how the shell works). The client (`useConfigFollows`,
+`apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when
+the change feed names the subject `personal` (a setting changed; only with `changes.feed` and a `personal.*`
+feature), and when a `personal.*` call is refused with `NOT_FOUND` or `FORBIDDEN`. Without the feed a setting is seen
+at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
+for a moment, so whoever draws a part shows it only when `me.features` holds its key.
+
+A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. When a
+personal page can be shared (TUP3, TUP4), the two together must be attacked.
+
+### The quiet log and the archive
+
+`hiddenFromTenant` (`packages/db/src/logs.ts`) is the one predicate of the rows a tenant's own readers do not get:
+the action `personal.changed`, and rows whose detail names a procedure `personal.*`, except
+`personal.admin.reset`, `personal.pages.share` and `personal.pages.unshare`. The two readers of `readAuditPage` are
+`tenant` (`audit.list` and the log's export; also staff acting as a member) and `staff` (every row). The filter is
+in the statement, so neither a page's length nor its cursor tells of hidden rows. `auditDetails` cuts a restore's
+row of what it counts of members' own things.
+
+**The workspace's archive** (a correction to the paragraph "A member's own layer in the export" above, which says
+less): it holds no `personal_users`, no audit row that `hiddenFromTenant` names and no event `personal.*`, and it
+cuts a restore's row and its event as the log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone
+restore's row also leaves out `outbox.reopened` for the tenant. What a member's own fields add to the archive
+(`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts `personal_users` back with the tenant's
+other rows.
+
+### The sweep and forgetting
+
+`personal.sweep` (queue `bulk`, once a day per tenant, feature `core`, `account: 'records'`, so it goes on for an
+account that does not pay) is started by its schedule only: a job started by an event counts as done at its first
+commit and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most
+200 users, oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a
+next run while there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; for a
+member each part's `sweep` removes what they can no longer reach. A membership that cannot be read ends the run; a
+user whose access or part fails is left unstamped and the run throws at its end.
+
+`forgetPersonal(tenantId, userId)` deletes every part's rows in batches and then, under the lock of the user's row,
+the row. Each batch is audited as `personal.changed` and sends `personal.swept`, without a user or a count.
+`forgetPersonalIn(tx, who)` does the same inside the caller's transaction, without audit row or event, for erasures
+repeated during a restore. Both are exported by `@erp/server`; no code calls them for an erasure yet (track T12I).
+
+### The check and the screens
+
+`personal-tables` (`tools/checks/personal-tables.mjs`) fails a file outside the allowed places that names a personal
+table, a statement without `ownRows` or `ownColumns` of its table, another importer of a maker, a webhook topic
+`personal.` and access code that imports personal code. It reads text only, so it cannot see a name put together
+from pieces, a wrong user handed to `ownRows`, a condition that does not bind its statement, or a statement over a
+list of all tables; its head lists the rest.
+
+Two screens: `/settings/personal` (client; `apps/client/src/screens/settings.personal.tsx`, its menu entry in
+`procedures/settings.ts`; for whoever holds `customize`, with `settings.module` and one of `personal.layout`,
+`.fields`, `.pages`; it shows no control for `share`) and the staff's `/personal-switch` (admin app, `jobs.manage`).
