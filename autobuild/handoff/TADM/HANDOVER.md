@@ -1,4 +1,4 @@
-# TADM: hand-over (last change 30 December 2026, 17:20 UTC)
+# TADM: hand-over (last change 30 December 2026, 18:35 UTC)
 
 Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, the last TADMS25a; the plan has 75 since TADMS06b holds 23c and 24a, TADMS25a holds 18e and TADMS25b holds 26c. What follows can be built without TADS; everything else waits for TADS in `main`.
 
@@ -18,10 +18,10 @@ Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, t
 - The gate runs K1: give it the machine alone, `lane.sh full .tmp/close-alone.sh <n> <step>`. When `ads_watch_next` goes over its 5 s, the main checkout's test database has grown (finding F70, mended by TADMS06c): `lane.sh full .tmp/regate.sh <n> <step>` makes it anew first.
 - Before the full run of the merge of `main`: chain A's six test repairs (order 1092), only between two steps, or a `main` that holds pull request 312 (order 1105).
 
-## Exact next commands (30 December 2026, 17:20 UTC)
+## Exact next commands (30 December 2026, 18:35 UTC)
 
-1. TADMS25b is issued; its content lies in lane 1 and as `TADMS25b.patch` over the head. First full run: 175,229 passed, 1 failed (`billing/webhooks.test.ts`, a race of the test with the clock, mended). The second run was started at 16:39 UTC: `.tmp/full25b.log`.
-   Green when `autobuild/reports/TADMS25b.verify.json` of lane 1 has `"exit": 0`. If it was cut off: `.tmp/lane-save.sh 1 TADMS25b` (about 90 minutes, machine alone).
+1. TADMS25b is issued; its content lies in lane 1 and as `TADMS25b.patch` over the head (reports with the line `Verify:` in `06c/`). Its full run of 16:39 UTC was green: exit 0 in 5,688 s, 3,858 test files, 175,547 tests.
+   The record `TADMS25b.verify.json` the gate reads was deleted by a second start of the same run (a mistake with a script); it is not written by hand. Make it anew: `.tmp/lane-save.sh 1 TADMS25b` (about 95 minutes, machine alone), or take it when the second run (started 18:14 UTC) ended with `"exit": 0`.
 2. `.tmp/join-rec.sh 1 TADMS25b`, then `autobuild/steps/lane.sh full .tmp/close-alone.sh 1 TADMS25b` (pauses before the last gate), commit, push.
 3. While paused: `python3 .tmp/briefs.py`, commit, `node autobuild/ab.mjs replan`, `resume`, `next` (issues TADMS06c).
 4. TADMS06c: `git apply autobuild/handoff/TADM/06c/arch.patch`, its two reports from `06c/`, its lines into DECISIONS and FINDINGS, then both gates (K1 is among its checks: databases made new first, machine alone).
