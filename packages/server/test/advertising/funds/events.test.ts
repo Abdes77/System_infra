@@ -5,11 +5,13 @@ import { closeConnections, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEvent } from '../../../../../tools/stripe-mock/server.mjs';
+import { resetRegistryCaches } from '../../../../db/src/registry.ts';
 import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { chargeOf } from '../../../src/advertising/funds/charges.ts';
 import { fundsOn } from '../../../src/advertising/funds/deps.ts';
 import { onFundsEvent } from '../../../src/advertising/funds/events.ts';
 import { ensureInvoice, payInvoice } from '../../../src/advertising/funds/invoice.ts';
+import { runFunds } from '../../../src/advertising/funds/job.ts';
 import { onBillingEvent } from '../../../src/billing/events.ts';
 import { recorded, subscriptionsOf } from '../../billing/support.ts';
 import {
@@ -18,6 +20,7 @@ import {
   type FundsTenantOptions,
   fund,
   fundsRig,
+  jobContext,
   ledgerRows,
   START,
   setCustomer,
@@ -31,6 +34,27 @@ afterAll(async () => {
   vi.useRealTimers();
   await closeConnections();
   vi.resetModules();
+});
+
+/** The real driver, whose reads of the list of databases can be made to fail. */
+const databasesList = vi.hoisted(() => ({ isLost: false, refused: 0 }));
+vi.mock('postgres', async (importOriginal) => {
+  const actual = await importOriginal<{ default: object }>();
+  type Fn = (...args: unknown[]) => unknown;
+  const real = actual.default as Fn;
+  const wrapped = (...args: unknown[]): unknown => {
+    const sql = real(...args) as { unsafe: Fn };
+    const unsafe = sql.unsafe;
+    sql.unsafe = (...query: unknown[]) => {
+      if (databasesList.isLost && String(query[0]).includes('platform_api.databases_list')) {
+        databasesList.refused += 1;
+        return Promise.reject(new Error('the list cannot be read'));
+      }
+      return unsafe(...query);
+    };
+    return sql;
+  };
+  return { ...actual, default: Object.assign(wrapped, actual.default) };
 });
 
 let rig: FundsRig;
@@ -395,30 +419,62 @@ describe('funds events: a tenant another region serves', () => {
   // Stripe has one address for every region. Here the deployment is North America's and the tenant the
   // EU's, so that no second database is needed.
   afterEach(() => {
+    databasesList.isLost = false;
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
+  const DROPPED = 'advertising.funds.event_dropped';
   const elsewhere = () => {
     vi.stubEnv('APP_REGION', 'na');
     return vi.spyOn(console, 'warn').mockImplementation(() => {});
   };
 
-  it('is dropped unread and answered 200, and one line says so; its own region books it', async () => {
-    const { db, id, stateOf, received } = await invoiced();
+  it('is dropped unread and answered 200, and each has its line; the job of its own region books it', async () => {
+    const { db, id, charge, stateOf, received } = await invoiced();
     await mode('hold');
     await payOnPage(id);
-    const event = await heldOf('invoice.paid');
+    await rig.control(`/mock/invoices/${id}/refund`);
+    const [paid, refunded] = [await heldOf('invoice.paid'), await heldOf('refund.created')];
     const warn = elsewhere();
-    expect(await rig.deliver(event)).toBe(200);
+    expect(await rig.deliver(paid)).toBe(200);
     expect(warn.mock.calls.flat().filter((line) => /^region\.misrouted /.test(line))).toHaveLength(
       1,
     );
+    // Within the same minute, in which `region.misrouted` is silent.
+    expect(await rig.deliver(refunded)).toBe(200);
+    expect(warn.mock.calls.filter(([line]) => line === DROPPED)).toEqual([
+      [DROPPED, { invoiceId: id, eventType: 'invoice.paid' }],
+      [DROPPED, { invoiceId: id, eventType: 'refund.created' }],
+    ]);
     vi.unstubAllEnvs();
     expect(await ledgerRows(db)).toEqual([]);
     expect(await stateOf()).toBe('open');
     expect(alarms).toEqual([]);
+    // Stripe sends neither again: the job of the region that serves the tenant reads the invoice.
+    await runFunds(jobContext(db), rig.deps());
+    expect(await ledgerRows(db)).toEqual([received, lossOf('refunded', charge.id)]);
+    expect(await stateOf()).toBe('paid');
+  });
+
+  it('a list of databases that cannot be read is no refusal: 500, and sent again', async () => {
+    const { db, id } = await invoiced();
+    await mode('hold');
+    await payOnPage(id);
+    const event = await heldOf('invoice.paid');
+    const warn = elsewhere();
+    resetRegistryCaches();
+    databasesList.refused = 0;
+    databasesList.isLost = true;
+    expect(await rig.deliver(event)).toBe(500);
+    // The list was asked for, and it is what failed.
+    expect(databasesList.refused).toBeGreaterThan(0);
+    expect(warn.mock.calls.filter(([line]) => line === DROPPED)).toEqual([]);
+    // With the list back the same event meets the region's refusal.
+    databasesList.isLost = false;
     expect(await rig.deliver(event)).toBe(200);
-    expect(await ledgerRows(db)).toEqual([received]);
+    expect(warn.mock.calls.filter(([line]) => line === DROPPED)).toHaveLength(1);
+    vi.unstubAllEnvs();
+    expect(await ledgerRows(db)).toEqual([]);
   });
 
   it('an invoice of a customer of nobody that names it: staff are told, and it is not opened', async () => {

@@ -107,9 +107,12 @@ export async function onFundsEvent(
       await syncInvoice(id, deps);
     } catch (error) {
       // Stripe has one address for every region, so the tenant may be another one's: its database was
-      // not opened, and nothing of it was read or written. To be sent again would never help; the jobs
-      // of its own region read the invoice. One line `region.misrouted` says so.
+      // not opened, and nothing of it was read or written. To be sent again would never help. The jobs
+      // of its own region read only the invoices of its charges, a paid one for 150 days: what
+      // happens to an older one, or to one that no charge holds, is lost (finding TS6B-F26). So each
+      // dropped event has its own line; `region.misrouted` comes once a minute at most.
       if (!wrongRegionRefusal(error)) throw error;
+      console.warn('advertising.funds.event_dropped', { invoiceId: id, eventType: event.type });
     }
   }
   return true;

@@ -22,7 +22,7 @@ const USAGE =
 
 /**
  * What must land before a region beside `eu` may be opened on a hosted platform database
- * (autobuild/specs/TS7B-JOIN.md, section 8): five findings of autobuild/FINDINGS.md are repaired:
+ * (autobuild/specs/TS7B-JOIN.md, section 8): six findings of autobuild/FINDINGS.md are repaired:
  * - TS7B-F2: Meta's webhook knows one address per app;
  * - TS7B-F4: the staff server deletes and exports a workspace of the control plane's region only;
  * - TS6B-F6: for the same reason the automatic deletion passes over a closed workspace of another
@@ -32,7 +32,11 @@ const USAGE =
  *   event of a tenant of another region: a dispute or a refund of a payment older than the daily
  *   look's 3 days is lost until North America has an address and a signing secret of its own there;
  * - TS6B-F23: the audit row of a cancelled second subscription of a workspace of another region is
- *   never written, and nothing writes it later.
+ *   never written, and nothing writes it later;
+ * - TS6B-F26: Stripe knows one event address for the platform's own account too, the EU's, which drops
+ *   an event about prepaid advertising money of a tenant of another region: a refund made at Stripe or
+ *   a first dispute of an invoice older than 150 days is never booked, and nobody is told of a paid
+ *   invoice that no charge holds.
  * The rule: a finding that loses a customer's work or an audit row stands here. One that only delays
  * stands in the runbook under "What does not work there yet" (TS6B-F22: a workspace opened again).
  * A track takes its own name out when it lands, a finding goes out with its repair. Track TS6C is in:
@@ -41,7 +45,14 @@ const USAGE =
  * URLs of the region's databases and `BACKUP_DATABASES=registry`. When nothing is left, this list,
  * `refuseHostedOpening` and its cases go.
  */
-export const OPENING_WAITS_FOR = ['TS7B-F2', 'TS7B-F4', 'TS6B-F6', 'TS6B-F15', 'TS6B-F23'];
+export const OPENING_WAITS_FOR = [
+  'TS7B-F2',
+  'TS7B-F4',
+  'TS6B-F6',
+  'TS6B-F15',
+  'TS6B-F23',
+  'TS6B-F26',
+];
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
