@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T16:37:46.429Z",
+   "beat": "2026-12-30T16:48:27.597Z",
    "slots": 14,
-   "read": 1199
+   "read": 1201
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -10182,6 +10182,14 @@
    "scope": "all",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER, from chain C (TUP3, each user's own pages): when a company downloads all its data, should the pages that single people made for themselves be in the download? (a) No, they stay private to the person who made them. (b) Yes, like the fields people add for themselves, which are in the download (question C47-4). Suggestion: (a). A page holds a layout and the person's own texts, no company data, and it can still be given to that person if they ask what is stored about them. Until an answer (a) is built; it is easy to change later. Nothing waits for it."
+  },
+  {
+   "n": 1201,
+   "at": "2026-12-30T16:48:27.597Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "For the keeper, low, from TWS1, beside 1187 (bundle 17's repair does not cover it): packages/db/src/role-safety.ts: a role check whose database goes silent after sign-in never ends, and every later caller shares the same waiting promise, so it is not tried again. Repair: lookAt passes a limit (for example 10 s) to unsafeReason; test against a server that goes silent after sign-in; independent review. TWS1 read bundle 17's version against its own use of it: right."
   }
  ],
  "parts": {
