@@ -16,6 +16,8 @@
       "!**/*.md",
       "!tools/checks/fixtures",
       "!packages/server/src/ai/block-catalogue.json",
+      "!packages/module-registry/src/catalogue.json",
+      "!packages/api-contract-admin/src/modules/catalogue.json",
       "!pnpm-lock.yaml"
     ]
   },

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "tenants.suspend",
+    "kind": "operation",
+    "procedure": "tenants.suspend",
+    "labelKey": "tenants:operations.suspend",
+    "feature": "admin.core",
+    "effect": "read",
+    "permission": "tenants.manage",
+    "args": {},
+    "refresh": [],
+    "doneKey": "tenants:done.suspended"
+  }
+]

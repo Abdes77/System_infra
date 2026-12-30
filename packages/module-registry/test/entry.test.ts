@@ -139,9 +139,21 @@ describe('entry points', () => {
     });
   });
 
+  it('the catalogue imports nothing at run time', () => {
+    const file = resolveWorkspace('@erp/module-registry/catalogue');
+    expect(path.relative(PKG, file)).toBe(path.join('src', 'catalogue.ts'));
+    expect(importsOf(file, false)).toEqual([]);
+    expect(importsOf(file)).not.toEqual([]);
+  });
+
   it('the manifest: its entries, no side effects, no dependency it does not use', () => {
     const manifest = manifestOf(PKG);
-    expect(manifest.exports).toMatchObject({ '.': './src/index.ts', './names': './src/names.ts' });
+    expect(manifest.exports).toEqual({
+      '.': './src/index.ts',
+      './catalogue': './src/catalogue.ts',
+      './catalogue.json': './src/catalogue.json',
+      './names': './src/names.ts',
+    });
     expect(manifest.sideEffects).toBe(false);
     expect(Object.keys(manifest.dependencies)).toEqual(['@erp/records', '@erp/settings-registry']);
   });

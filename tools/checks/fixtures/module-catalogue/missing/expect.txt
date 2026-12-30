@@ -1,0 +1,1 @@
+packages/api-contract-admin/src/modules/catalogue.json is missing

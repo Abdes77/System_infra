@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./modules": "./src/modules/index.ts",
+    "./modules/catalogue.json": "./src/modules/catalogue.json",
     "./roles": "./src/roles.ts"
   },
   "scripts": {
