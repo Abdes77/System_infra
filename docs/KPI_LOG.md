@@ -3265,3 +3265,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 72 ms; shell 323.38 kB gzip | target met; visited p95 72 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 110.6 ms; shell 347.95 kB gzip | target met; visited p95 110.6 ms, hovered p95 109.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | S081 | K6 | navigation p95 95 ms; shell 344.26 kB gzip | target met; visited p95 88.1 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | TUI08 | KTB10 | 0: 0 of 1000 histories (seeds 1 to 1000) differ; 75487 rows (webhook 61877, daily reading 13006, before a deletion 604) and 3804 values compared; 200 deliveries cut off; one history p50 1577 ms, p95 4122 ms; whole run 157 s | target met; node tools/kpi/revenue.mjs |

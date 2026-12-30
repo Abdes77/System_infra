@@ -39,7 +39,8 @@ docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with it
 ## Verified on the merged code
 - 6266d89d95: typecheck and `pnpm check` pass; component tests of both apps and i18n 2,834 passed; browser journeys of plans, signup, non-payment, limits and the staff's list of workspaces 21 passed. First load 346.58 kB of 350.
 - Money, on 5283e669c8 and again in part on 00823a1270: the billing tests pass, with the slow table of the clock's model; each repair taken out turns its test red.
-- The server's tests over all four node projects run on e87bde4a4f now; the result is not here yet.
+- The server's tests over all four node projects, on the older e87bde4a4f: 37,768 passed, 5 failed, 75 skipped. Three were this track's (`export-delete`, `fixed-dates` twice), repaired and passing alone on 83e9e7ec08; `lifecycle/writer.test.ts` s3 (its 5 s limit) and `voice/harden-bill.test.ts` "the month" (three calls at once) pass alone, in files this track does not touch. No whole run on the present code yet.
+- What companies paid (KTB10), on ae60a0398d: 0 of 1,000 histories differ, 200 deliveries cut off among them.
 - Pictures of ten screens at two widths and in the test language, one sentence each: `autobuild/reports/TUI08S16c.md`. What they showed was repaired, but for the two things under "Known, owed".
 
 ## Not verified on the merged code
