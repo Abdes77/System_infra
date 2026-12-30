@@ -14,14 +14,15 @@ When a review agent is done: `ab.mjs pause "<why>"`, then `ab.mjs gate --wait 54
 
 Merging `main`: both sides kept in `docs/DECISIONS.md`; `node autobuild/handoff/TPREP1/join-baseline.mjs` (from the root, during the merge) joins `tools/test/count-baseline.json` and the decisions; this track's own `plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports` win (`git checkout --ours`); `pnpm install`; then `pnpm typecheck`, `lint`, `check` side by side.
 
-## Where it stands (13:00 UTC, 30 December 2026)
+## Where it stands (20:35 UTC, 30 December 2026)
 
-- S01 to S04: closed, reviewed, pushed (4 of 22). 
-- S04: full verify green in 11 parts, after one named red (`packages/server/test/share/wired.test.ts`, "is kept nowhere", 5,000 ms limit; alone 4,306 ms, so it can come back). The review then changed two test files; tests of the step, typecheck, lint and check are green, the full verify was not repeated.
-- `main` 44b7b2e62c is merged. The whole verify owed for S04 is done on the merge commit 60159e49f4: all 11 parts exit 0, one after a named red (a time limit in main's `packages/market/test/hostile.test.ts`). The 43 missing titles are traced, the count baseline is written anew and compares clean.
-- Working again since 30 December, 18:22 UTC (chain session). Open work is saved as a patch every half hour, `autobuild/failed/<id>-open.patch` or the branch.
-- **Next:** merge `main` if it moved, only while no step is open: until `ab.mjs` is repaired (order 1199) a gate on a merge in an open step deletes `autobuild/plan.json` (then `git checkout HEAD -- autobuild/plan.json`, no second gate, tell the chain session). Then `validate`, `replan`, `resume`, `git push`, `next`: S07, from its draft.
-- S07, S07b, S08: drafts, **never run**, in `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin. S07's patch fails on its `docs/DECISIONS.md` hunk only; S07b builds on S04's `can.ts`, which is there now.
+At rest until 5 January, 21:03 UTC (usage of the week); the chain session wakes the track and names main's newest commit. Nothing runs, nothing is unsaved.
+
+- **Closed:** S01 to S04, on `main` 44b7b2e62c; the whole verify owed for S04 is done (its report).
+- **Built, not reviewed:** S07 (82351fbc22). Full verify green in all 11 parts on the first run, its gate passed, count baseline written. The run is paused **before the review of S07**: the step is open.
+- **First after waking:** `ab.mjs resume`, `ab.mjs next`: the review of S07, opus high. The reviewer should know: `docs/contracts/records.md` 1.8 and 6.8 changed (frozen, record line in `docs/DECISIONS.md`); the link that is still valid is settled by the sweep's rule `last_look`: bytes put back go at the first sweep after the hour, at most about a day later, not at once, and no real S3 bucket was tried; `jobs/print-outputs-cleanup.ts` is changed outside "Owns". Its line for `FABLE_OWED.md` is written by the reviewer.
+- **Only then `main`** (4695771d6c or later): after the review `pause`, `gate --wait 540`, merge, install, migrate, typecheck, lint, check, `validate`, `replan`, `resume`, push, `next`: S07b. Never with a step open until `ab.mjs` is repaired (order 1199): the gate then deletes `autobuild/plan.json`; if it happened, `git checkout HEAD -- autobuild/plan.json`, no second gate, tell the chain session.
+- **Drafts, never run:** S07b and S08, `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin.
+- **Reds that can come back, main's:** `packages/market/test/hostile.test.ts` (20 times) and `packages/server/test/share/wired.test.ts` (5,000 ms); both are with the keeper.
 - Open for S05 and later: no checklist procedure is marked `publicApi`, so an API key does not reach them yet; there is no setting for a company's language, so a title is the template's `en` name.
-- S07 must settle, not leave open: bytes of a released file coming back through an upload link that is still valid.
 - For S14, only if the step writes a module file or layer (chain session, 30 December): TIP8's `composeStack` (`@erp/config/testing`, samples in `packages/config/fixtures/modules`) comes with TIP8's merge. Its rules: every record type of the layer stands in its types; the root of a page is no key of `when`; no grants on a role; a page text over 200 characters holds no word of the pack.
