@@ -2,10 +2,12 @@
 //   node tools/dev/vite-app.mjs <client|admin|portal> <port> <api port>
 // The app's own vite.config.ts is used; the port and the `/api` proxy are set here, so the
 // apps need not know the ports of the local stack. The Host header reaches the API unchanged.
+// Every answer carries the Permissions-Policy of the app's vercel.json (tools/build/app-headers.mjs).
 // Imported (tools/dev/test/vite-app.test.ts), it only gives its functions and starts nothing.
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { permissionsPolicy } from '../build/app-headers.mjs';
 import { root } from './lib.mjs';
 
 /**
@@ -33,6 +35,7 @@ async function main([app, port, apiPort]) {
   const { createServer } = await viteOf(app);
   const server = await createServer({
     root: join(root, 'apps', app),
+    plugins: [permissionsPolicy(app)],
     server: serverOptions(port, apiPort),
   });
   await server.listen();
