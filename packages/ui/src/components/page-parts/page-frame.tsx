@@ -2,6 +2,7 @@
 // it could not be loaded and when there is none yet. A page of several lists gives each of them its
 // own `PageStateView`. Every text is a prop: the app gives them from its catalog.
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { cn } from '../../lib/utils';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
@@ -113,10 +114,13 @@ export function PageFrame({
   help,
   action,
   state = { kind: 'ready' },
+  titleSlot,
   texts,
   children,
 }: {
   title: string;
+  /** A `data-slot` for the title, which may then take the focus when what held it is gone. */
+  titleSlot?: string;
   /** One line that says what the page is for. */
   help?: string;
   /** The page's main button. */
@@ -135,7 +139,12 @@ export function PageFrame({
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 id={id} className="text-[26px] leading-8 font-bold">
+          <h1
+            id={id}
+            data-slot={titleSlot}
+            tabIndex={titleSlot === undefined ? undefined : -1}
+            className={cn('text-[26px] leading-8 font-bold', titleSlot && 'outline-none')}
+          >
             {title}
           </h1>
           {help === undefined ? null : <p className="text-sm text-muted-foreground">{help}</p>}

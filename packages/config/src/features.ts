@@ -315,6 +315,11 @@ export const FEATURES = [
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
   },
   {
+    key: 'portal.links',
+    description:
+      'Public links of the portal: a member shares one record through a portal role, read-only, until the link ends; off unless granted',
+  },
+  {
     key: 'portal.domains',
     description: "The portal on the tenant's own domain names; off unless granted",
   },
@@ -546,6 +551,16 @@ export const FEATURES = [
     key: 'intake.microsoft_contacts',
     description:
       "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
+  },
+  {
+    key: 'automations.trials',
+    description:
+      'New versions of an automation are tried on a share of the real cases of this workspace, and what became of its cases is counted; off unless granted',
+  },
+  {
+    key: 'automations.replay',
+    description:
+      'A new version of an automation is tried on past cases of this workspace before it is used, without any effect; off unless granted',
   },
   {
     key: 'blocks.general',

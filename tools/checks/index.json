@@ -45,6 +45,8 @@
   "assistant-actions",
   "experiments-imports",
   "site-script",
+  "automations-registered",
+  "neutral-words",
   "blocks-first",
   "module-catalogue",
   "selftest"

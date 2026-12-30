@@ -62,23 +62,20 @@
     {
       "kind": "route",
       "name": "admin /automations",
-      "reason": "What the platform does by itself and its switches, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK11",
-      "expected": "TSI1"
+      "reason": "What the platform does by itself, with the version in use, the switches and what happened last: lists with operations replace it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
       "name": "admin /automations/$key/$number",
-      "reason": "One version of an automation, planned before blocks came first; a summary with operations replaces it.",
-      "track": "TBLK11",
-      "expected": "TSI1"
+      "reason": "One version of an automation, its parts and how they differ from the one in use: a summary and lists with operations replace it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
       "name": "admin /billing-policies",
-      "reason": "The rules for a late payment and an ended trial, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK11",
-      "expected": "TUI08"
+      "reason": "The rules for an overdue payment and an ended trial: a list with an operation to add or change one; a standard page replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -120,9 +117,8 @@
     {
       "kind": "route",
       "name": "admin /limits",
-      "reason": "Which customers ran into which limit and how often, planned before blocks came first; a list on a staff view replaces it.",
-      "track": "TBLK11",
-      "expected": "TUI08"
+      "reason": "Which customers ran into which limit and how often, for reading only: a list on a staff view replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -186,9 +182,8 @@
     {
       "kind": "route",
       "name": "admin /setting-presets",
-      "reason": "What the settings of modules start with for a plan, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK11",
-      "expected": "TUI08"
+      "reason": "What the settings of modules start with for a plan or a named preset: a list with operations replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -248,9 +243,8 @@
     {
       "kind": "route",
       "name": "admin /trials",
-      "reason": "The trial offers for a code, a plan or one person, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK11",
-      "expected": "TUI08"
+      "reason": "The trial offers for a code, a plan or one person: a list with filters and operations; a standard page replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -378,9 +372,8 @@
     {
       "kind": "route",
       "name": "client /settings/ai-replies",
-      "reason": "Rules for replies by the AI, planned before blocks came first; plain values for the block `settings`.",
-      "track": "TBLK12",
-      "expected": "TUI18"
+      "reason": "One form in tabs for all rules of the replies by the AI: plain values for the block `settings`.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
@@ -392,9 +385,8 @@
     {
       "kind": "route",
       "name": "client /settings/channels",
-      "reason": "The channels of the inbox and their state, planned before blocks came first; a list with operations replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI18"
+      "reason": "The channels of the inbox, their state and whether the inbox is ready: a list with operations replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
@@ -461,9 +453,8 @@
     {
       "kind": "route",
       "name": "client /settings/knowledge",
-      "reason": "The facts the AI answers from, planned before blocks came first; lists with operations replace it.",
-      "track": "TBLK12",
-      "expected": "TUI18"
+      "reason": "The website and the facts the AI answers from, by category, and a question to try: lists with operations replace it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
@@ -487,16 +478,14 @@
     {
       "kind": "route",
       "name": "client /settings/modules",
-      "reason": "The list of modules that have settings, planned before blocks came first; a list replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI08"
+      "reason": "The list of the modules that have settings: a list, each row leading to the settings of one; a standard page replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",
       "name": "client /settings/modules/$module",
       "reason": "The form of the settings of one module: moves into the block `settings`, which a standard page then draws.",
-      "track": "TBLK4",
-      "expected": "TUI08"
+      "track": "TBLK4"
     },
     {
       "kind": "route",
@@ -559,9 +548,8 @@
     {
       "kind": "route",
       "name": "client /settings/usage",
-      "reason": "How much of each allowance is used, planned before blocks came first; a list on a view replaces it.",
-      "track": "TBLK12",
-      "expected": "TUI08"
+      "reason": "How much of each allowance is used, for reading only: a list on a view replaces it.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",

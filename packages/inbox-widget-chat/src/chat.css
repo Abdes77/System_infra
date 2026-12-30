@@ -1,0 +1,328 @@
+/* The chat's own styles, read by `bundleChat()` in tools/build/widget.mjs. A `var(--name)` that this
+   file does not set itself is taken from the design pack `vanyre` (its light colours and `--shadow-*`)
+   by the build, which fails on a name the pack does not have.
+   Lengths are in px: `rem` would follow the page's own root element. */
+
+/* biome-ignore-start lint/complexity/noImportantStyles: a rule of the page about this element wins
+   over a plain one in here, and loses only against an important one.
+   The box of the element is as wide as the open panel; what is bare in it (beside the bubble, the
+   gap) stays the page's to click, so only the bubble and the panel take the pointer. */
+:host {
+  all: initial !important;
+  position: fixed !important;
+  inset-block-end: 20px !important;
+  inset-inline-end: 20px !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+  pointer-events: none !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: the end of what the page could change */
+
+.chat {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 12px;
+  color: var(--foreground);
+  font: 14px / 1.5 system-ui;
+}
+
+.bubble,
+.panel {
+  pointer-events: auto;
+}
+
+/* An attribute counts for more than the one class of the rules below. */
+.chat [hidden] {
+  display: none;
+}
+
+p,
+h2,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+button,
+input,
+textarea {
+  box-sizing: border-box;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+/* The edge (--ring) shows where the company's colour is near to what is behind it. In forced
+   colours the borders and outlines stay by themselves. */
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+svg {
+  display: block;
+  inline-size: 24px;
+  block-size: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.bubble {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 50%;
+  /* What is behind the bubble is the page's and unknown: a ring of the card's colour goes around. */
+  box-shadow:
+    0 0 0 2px var(--card),
+    var(--shadow-lg);
+}
+
+.mark {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: 12px;
+  block-size: 12px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--foreground);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: 360px;
+  max-inline-size: calc(100vw - 40px);
+  block-size: 560px;
+  max-block-size: calc(100vh - 108px);
+  /* A very low window: the panel scrolls rather than cut off the field. */
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+  overflow-wrap: anywhere;
+}
+
+.header,
+.write {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header {
+  padding: 16px 20px;
+  border-block-end: 1px solid var(--border);
+}
+
+.title {
+  flex: 1;
+  min-inline-size: 0;
+  font-size: 15px;
+}
+
+.notice {
+  padding: 12px 20px;
+  background: var(--muted);
+}
+
+.form,
+.scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+}
+
+.form,
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label,
+.main,
+.who,
+.badge {
+  font-weight: 600;
+}
+
+/* The browser's own grey for a placeholder is too faint on a dark screen. */
+.hint,
+::placeholder {
+  color: var(--muted-foreground);
+}
+
+.input {
+  inline-size: 100%;
+  block-size: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+textarea.input {
+  block-size: auto;
+  padding: 8px 12px;
+  resize: none;
+}
+
+.main {
+  align-self: flex-end;
+  block-size: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+
+.bubble,
+.main {
+  border: 2px solid var(--ring);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.hint,
+.form .main {
+  margin-block-start: 12px;
+}
+
+.talk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.composer {
+  padding: 12px 20px;
+  border-block-start: 1px solid var(--border);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  list-style: none;
+}
+
+.greeting {
+  margin-block-end: 16px;
+}
+
+.message {
+  max-inline-size: 85%;
+  align-self: flex-start;
+}
+
+.own {
+  align-self: flex-end;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-block-end: 4px;
+  font-size: 12px;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--signal);
+  color: var(--signal-foreground);
+}
+
+.time,
+.state {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+/* What a person wrote, with its line breaks. */
+.text {
+  white-space: pre-wrap;
+}
+
+.message .text {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.link {
+  text-decoration: underline;
+}
+
+.state .link {
+  margin-inline-start: 8px;
+}
+
+.error,
+.failed {
+  color: var(--destructive);
+}
+
+button:focus-visible,
+.input:focus-visible,
+.scroll:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Inside: the panel would cut an outline around the list. */
+.scroll:focus-visible {
+  outline-offset: -3px;
+}
+
+.bubble:focus-visible {
+  box-shadow: 0 0 0 7px var(--card);
+}
+
+/* For a screen reader alone. */
+.sr {
+  position: fixed;
+  clip-path: inset(50%);
+}
+
+/* A phone: the panel is the screen and lies over the bubble. Fields of 16 px, so that the phone does
+   not zoom into them. */
+
+.full .panel {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  /* The same at both sides, so that it is right in either direction. */
+  padding: env(safe-area-inset-top) max(env(safe-area-inset-left), env(safe-area-inset-right))
+    env(safe-area-inset-bottom);
+  border-radius: 0;
+  border: 0;
+}
+
+.full button,
+.full .input {
+  font-size: 16px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
