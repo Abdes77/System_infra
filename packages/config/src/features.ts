@@ -533,6 +533,21 @@ export const FEATURES = [
       'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
   },
   {
+    key: 'intake.google_sheets',
+    description:
+      'Reading the sheets a person links from Google Sheets for an import, after a sign-in and never writing; off unless granted',
+  },
+  {
+    key: 'intake.google_contacts',
+    description:
+      "Reading a person's address book from Google Contacts for an import, after a sign-in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.microsoft_contacts',
+    description:
+      "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
+  },
+  {
     key: 'access.tags',
     description:
       'Tags on fields and the tag rules of roles in the builder; what is published applies whatever the key; off unless granted',

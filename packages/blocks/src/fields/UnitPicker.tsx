@@ -6,7 +6,7 @@ import { normalizeValue } from '@erp/records/model';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type UnitOption, type UnitsState, useUnits } from '../hooks.ts';
 import type { FieldInputProps } from './FieldInput.tsx';
-import { searchUnits } from './units.ts';
+import { searchUnits } from './unit-search.ts';
 
 /** The most options the open list draws; the search finds the others. */
 const UNIT_OPTIONS_SHOWN = 50;

@@ -4,22 +4,38 @@
 import { text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
 import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
+import { useFormulaTools } from '../formulas/tools.tsx';
 import {
+  ComputedReadOnly,
+  ComputedSection,
+  type FormulaKind,
+  formulasReady,
+  PatternSection,
+  patternReady,
+  ValueSection,
+} from './FormulaSection.tsx';
+import {
+  COMPUTED_TYPES,
+  DEFAULT_TYPES,
   emptyDraft,
   type FieldDraft,
   fieldIssues,
+  forType,
   fullKey,
   OPTION_TYPES,
+  rebased,
   slug,
   tagsInUse,
   tagTouches,
   textValid,
+  typesOf,
 } from './model.ts';
 import { TagsEditor } from './TagsEditor.tsx';
+import { useRebased } from './useRebased.ts';
 
 /**
  * The types a person may choose; `multiReference` and `attachment` come with their feature
@@ -32,44 +48,54 @@ const OFFERED_TYPES: readonly FieldTypeKey[] = FIELD_TYPE_KEYS.filter(
 
 export interface FieldFormProps {
   mode: 'add' | 'edit';
+  /** The record type the field belongs to. */
+  typeId: string;
   initial?: FieldDraft;
   /** The keys the type's fields already have. */
   taken: ReadonlySet<string>;
   /** The record types a reference may point to. */
   targets: readonly { id: string; name: string }[];
-  /** The record type of the field, and the field itself while changing one. */
-  typeId: string;
+  /** The field itself while changing one. */
   fieldId?: string;
   /** Resolves to false when the draft refused the field; the form then stays as it was filled. */
   onSubmit(draft: FieldDraft): Promise<boolean>;
+  /** A change of the draft is being saved: nothing can be sent now. */
+  busy?: boolean;
   onCancel(): void;
 }
 
 export function FieldForm({
   mode,
+  typeId,
+  fieldId,
   initial,
   taken,
   targets,
-  typeId,
-  fieldId,
+  busy = false,
   onSubmit,
   onCancel,
 }: FieldFormProps) {
   const { t, i18n } = useTranslation('builder');
+  const prefix = useKeyPrefix();
   const { store, features } = useBuilder();
   // What the server refuses without its key (`feature_off`) is not offered to be changed.
   const units = features.includes('access.rules') && features.includes('org.units');
   const tagsOn = features.includes('access.tags');
-  const computed = store.objects.some(
-    (o) => o.kind === 'field' && o.id === fieldId && o.body.computed !== undefined,
-  );
   const suggestions = useMemo(() => tagsInUse(store.objects), [store.objects]);
-  const prefix = useKeyPrefix();
   const base = useId();
-  const [draft, setDraft] = useState<FieldDraft>(initial ?? emptyDraft());
+  // `initial` is always the newest state of the field.
+  const [typed, set] = useRebased<FieldDraft>(initial, emptyDraft, rebased);
+  const draft = useMemo(() => (mode === 'add' ? forType(typed) : typed), [mode, typed]);
   // The key follows the label until the person types in the key itself.
   const [keyTouched, setKeyTouched] = useState(false);
-  const set = (patch: Partial<FieldDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const tools = useFormulaTools();
+  /** Which formulas have a correct check for their present text. */
+  const [checked, setChecked] = useState<Partial<Record<FormulaKind, boolean>>>({});
+  const onOk = useCallback(
+    (kind: FormulaKind, ok: boolean) =>
+      setChecked((c) => (c[kind] === ok ? c : { ...c, [kind]: ok })),
+    [],
+  );
   const issues = useMemo(
     () => fieldIssues(draft, mode, taken, prefix),
     [draft, mode, taken, prefix],
@@ -78,8 +104,8 @@ export function FieldForm({
   const [refused, setRefused] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
-  // The form of a field stands below the table, away from the button that opened it: the focus,
-  // and with it the view, goes to its heading.
+  // The form of a field stands in a row of its own below the button that opened it: the focus, and
+  // with it the view, goes to its heading.
   useEffect(() => heading.current?.focus(), []);
   // The button is off while the draft is written, which takes the focus from it: after a refusal
   // it is given back, unless the person has moved on.
@@ -90,6 +116,24 @@ export function FieldForm({
   }, [refused, store.saving]);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
+  /** The rows of stored options; a second row with such an id is a new one, still being typed. */
+  const storedRows = draft.options.map(
+    (o, i) => existing.has(o.id) && draft.options.findIndex((x) => x.id === o.id) === i,
+  );
+  // An option that somebody else added above moves the new rows, and the focus with them.
+  const rowKey = (i: number) =>
+    storedRows[i]
+      ? `stored:${draft.options[i]?.id}`
+      : `new:${storedRows.slice(0, i).filter((stored) => !stored).length}`;
+  const computed = draft.computed !== undefined;
+  // Calculated before or after: the tags of what the formula reads count too and are not known here.
+  const everComputed = computed || initial?.computed !== undefined;
+  const fields = useMemo(
+    () => typesOf(store.objects, new Set()).find((x) => x.id === typeId)?.fields ?? [],
+    [store.objects, typeId],
+  );
+  const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
+  const section = { draft, initial, set, typeId, tools, checked, onOk };
   const errorsOf = (...names: (typeof issues)[number][]) =>
     names.filter((n) => known.has(n)).map((n) => t(`data.issue.${n}`));
 
@@ -98,7 +142,7 @@ export function FieldForm({
       data-slot="field-form"
       data-mode={mode}
       aria-labelledby={initial ? `${base}-title` : undefined}
-      className="flex flex-col gap-3 rounded-md border p-3"
+      className="sticky start-0 flex min-w-0 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-md border p-3"
     >
       {initial ? (
         <h3 id={`${base}-title`} ref={heading} tabIndex={-1} className="m-0 text-base font-medium">
@@ -121,7 +165,7 @@ export function FieldForm({
         <>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${base}-key`}>{t('data.field.key')}</Label>
-            <div className="flex items-center gap-1">
+            <div dir="ltr" className="flex items-center gap-1">
               <span className="text-sm text-muted-foreground" aria-hidden="true">
                 {fullKey('', prefix)}
               </span>
@@ -146,10 +190,13 @@ export function FieldForm({
               value={draft.type}
               onChange={(e) => {
                 const type = e.target.value as FieldTypeKey;
+                // What was checked against the old type counts no longer.
+                setChecked(({ showWhen }) => (showWhen === undefined ? {} : { showWhen }));
                 set({
                   type,
                   options: OPTION_TYPES.includes(type) ? draft.options : [],
                   orgUnitDefault: false,
+                  computedMode: undefined,
                 });
               }}
             >
@@ -199,7 +246,11 @@ export function FieldForm({
         >
           <legend className="px-1 text-sm font-medium">{t('data.field.options')}</legend>
           {draft.options.map((o, i) => (
-            <div key={i} data-slot="field-option" className="flex flex-wrap items-center gap-2">
+            <div
+              key={rowKey(i)}
+              data-slot="field-option"
+              className="flex flex-wrap items-center gap-2"
+            >
               <Input
                 aria-label={t('data.option.label', { n: i + 1 })}
                 value={o.label.en ?? ''}
@@ -208,7 +259,7 @@ export function FieldForm({
                   const label = { ...o.label, en: e.target.value };
                   // A new option's id follows its label until it is typed in.
                   const id =
-                    existing.has(o.id) || o.id !== slug(o.label.en ?? '', 64).replaceAll('_', '-')
+                    storedRows[i] || o.id !== slug(o.label.en ?? '', 64).replaceAll('_', '-')
                       ? o.id
                       : slug(e.target.value, 64).replaceAll('_', '-');
                   set({ options: draft.options.map((x, j) => (j === i ? { id, label } : x)) });
@@ -217,7 +268,7 @@ export function FieldForm({
               <Input
                 aria-label={t('data.option.id', { n: i + 1 })}
                 value={o.id}
-                readOnly={existing.has(o.id)}
+                readOnly={storedRows[i]}
                 className="w-40"
                 aria-invalid={!/^[A-Za-z0-9_-]{1,64}$/.test(o.id) || undefined}
                 onChange={(e) =>
@@ -281,11 +332,43 @@ export function FieldForm({
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
-          checked={draft.required}
+          checked={!computed && draft.required}
+          disabled={computed}
+          aria-describedby={computed ? `${base}-computed` : undefined}
           onChange={(e) => set({ required: e.target.checked })}
         />
         {t('data.field.required')}
       </label>
+      {computed ? (
+        tools && COMPUTED_TYPES.includes(draft.type) ? (
+          <p id={`${base}-computed`} className="m-0 text-xs text-muted-foreground">
+            {t('data.formula.computed.excludes')}
+          </p>
+        ) : (
+          <ComputedReadOnly id={`${base}-computed`} formula={draft.computed?.formula ?? ''} />
+        )
+      ) : null}
+
+      {tools ? (
+        <>
+          {draft.type === 'reference' ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={draft.indexed === true}
+                onChange={(e) => set({ indexed: e.target.checked || undefined })}
+              />
+              {t('data.formula.indexed')}
+            </label>
+          ) : null}
+          {COMPUTED_TYPES.includes(draft.type) ? <ComputedSection {...section} /> : null}
+          {DEFAULT_TYPES.includes(draft.type) ? (
+            <ValueSection key="default" kind="defaultValue" {...section} />
+          ) : null}
+          <ValueSection key="showWhen" kind="showWhen" {...section} />
+          {draft.type === 'text' ? <PatternSection {...section} /> : null}
+        </>
+      ) : null}
 
       <TagsEditor
         tags={draft.tags}
@@ -294,7 +377,14 @@ export function FieldForm({
         suggestions={suggestions}
         touches={
           tagsOn
-            ? tagTouches(store.objects, typeId, fieldId, initial?.tags ?? [], draft.tags, computed)
+            ? tagTouches(
+                store.objects,
+                typeId,
+                fieldId,
+                initial?.tags ?? [],
+                draft.tags,
+                everComputed,
+              )
             : []
         }
         onChange={(tags) => set({ tags })}
@@ -306,7 +396,7 @@ export function FieldForm({
           ref={submit}
           type="button"
           size="sm"
-          disabled={issues.length > 0 || store.saving}
+          disabled={issues.length > 0 || !ready || busy}
           onClick={async () => {
             setRefused(false);
             setRefused(!(await onSubmit(draft)));

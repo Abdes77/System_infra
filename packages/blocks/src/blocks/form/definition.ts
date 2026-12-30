@@ -13,7 +13,9 @@ export const formBlock = defineBlock<FormSettings>({
   settings: formSettings,
   migrate: (settings) => formSettings.parse(settings),
   data: (settings, scope) =>
-    recordNeeds(settings.typeId, settings.recordId, scope, settings.mode === 'edit'),
+    settings.mode === 'edit'
+      ? recordNeeds(settings.typeId, settings.recordId, scope)
+      : (settings.copyFrom ?? []).flatMap((s) => recordNeeds(s.typeId, s.recordId, scope)),
   events: ['saved', 'cancelled'],
   component: () => import('./Component.tsx'),
 });
