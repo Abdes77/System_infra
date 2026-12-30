@@ -78,7 +78,8 @@ describe('a rule', () => {
   it('without its line, or with another usedBy, is a TypeError before anything is read', async () => {
     const door = newRule({ usedBy: 'door' });
     const caller = newRule({ usedBy: 'caller' });
-    const inherited = newRule({ name: 'constructor', usedBy: 'caller' });
+    // Not `newRule`: its lists are those of every file in this worker, and would name it from now on.
+    const inherited: DoorRule = { ...caller, name: 'constructor' };
     const keeps = { [caller.name]: 'command_log' };
     const bad: [string, DoorRule, DoorDeps][] = [
       ['the lists of the door itself', door, {}],
