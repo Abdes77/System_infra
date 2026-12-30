@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T12:11:52.490Z",
+   "beat": "2026-12-30T12:33:48.943Z",
    "slots": 25,
-   "read": 1159
+   "read": 1163
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -344,12 +344,6 @@
    "session": "session_01Mqro97LF9DHkkWMMnYEmSh",
    "branch": "claude/final-build-tip8-d"
   },
-  "TUP5": {
-   "chain": "a",
-   "at": "2026-12-29T12:11:04.752Z",
-   "session": "session_016VpDmmUF5iWgtTYHNWcpMu",
-   "branch": "claude/final-build-tup5-f-a"
-  },
   "TUI01": {
    "chain": "a",
    "at": "2026-12-29T12:10:10.625Z",
@@ -438,11 +432,6 @@
    "at": "2026-12-30T03:28:42.747Z",
    "session": "session_016VpDmoksWvfhkySvXnWjzD",
    "branch": "claude/final-build-tui23-a"
-  },
-  "TSHO18": {
-   "chain": "c",
-   "at": "2026-12-30T04:12:25.657Z",
-   "session": "session_01Mqro98s5a1N9DgoDNLMbEV"
   },
   "TIMPUR": {
    "chain": "d",
@@ -582,22 +571,6 @@
  },
  "lane": [
   {
-   "pr": 316,
-   "track": "TSHO18",
-   "branch": "claude/final-build-tsho18",
-   "chain": "c",
-   "deploy": "nothing",
-   "at": "2026-12-30T10:32:27.395Z"
-  },
-  {
-   "pr": 319,
-   "what": "bundle 15 (TUP5, TSHO18, repairs 21 and 22)",
-   "branch": "claude/final-build-bundle-15-a",
-   "chain": "a",
-   "deploy": "tenant migration 4700 and platform migration 4701 before the new code, both additive; no variable, no start-up check, no online step",
-   "at": "2026-12-30T11:29:13.616Z"
-  },
-  {
    "pr": 320,
    "track": "TPO11",
    "branch": "claude/final-build-tpo11-c",
@@ -606,7 +579,7 @@
    "at": "2026-12-30T12:15:33.496Z"
   }
  ],
- "laneHeadSince": "2026-12-30T11:29:09.730Z",
+ "laneHeadSince": "2026-12-30T12:33:48.943Z",
  "orders": [
   {
    "n": 1,
@@ -9903,6 +9876,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (T17O-F7), FOR THE KEEPER OF autobuild/ab.mjs, no hurry, AND A WARNING FOR EVERY TRACK: when main is merged TWICE while one step is open, and a protected file was in conflict in the first merge and changed again by the second, fromMain() takes the file as the first merge settled it for the answer; main's own newer change then counts as the agent's, is put back, and the gate refuses ('The agent changed files it must not touch'). Until it is repaired: merge main once per open step, or between two steps. T17O makes its closing line anew with one merge, same tree as its green run, unedited guard, no change to the tool (allowed by chain C's session, written in its report)."
+  },
+  {
+   "n": 1163,
+   "at": "2026-12-30T12:33:48.943Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A: bundle 15 (319) is IN MAIN: 2f26226093, 12:35 UTC, every job green. In it: TUP5 (the base of the personal layer), TSHO18, the keeper's repairs 21 to 23. DEPLOY: tenant migration 4700 and platform migration 4701, additive, before the new code. TPO11 (320) goes into bundle 16 with TUI19 when that is ready within the hour, else with the keeper's repairs 24 (1157, 1158, and fees.test.ts of 1160) alone; no run for 320 itself. TRACKS OF CHAIN A may push for a run again, on this main, one each. TO 1162: thank you, noted for ab.mjs."
   }
  ],
  "parts": {
