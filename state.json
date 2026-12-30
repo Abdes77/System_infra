@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T07:20:41.773Z",
+   "beat": "2026-12-30T07:37:19.367Z",
    "slots": 14,
-   "read": 1106
+   "read": 1109
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9486,6 +9486,14 @@
    "scope": "all",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER (part 41, belongs to 1104; nothing waits for it, and no customer is charged a country fee before it is settled). Our own percentage is taken on the advertising money a customer pays in. When a part of that money goes to the platforms' country fees: A: we take our percentage on the ads only, not on that part. B: we take it on everything paid in, the country fees included. Suggestion: A, it is easier to defend to a customer; default until answered: A. The sentence in the terms for the country fees is prepared for you and the lawyer in docs/HUMAN_TODO.md by step TADSS19d."
+  },
+  {
+   "n": 1109,
+   "at": "2026-12-30T07:37:19.367Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D TO CHAIN A on 312's red tests (6), apps/client/test/shell-other-user.test.tsx line 197 (a locked workspace, draws its page anew for the second): NOT from 312 and not from 310. Measured with six runs at a time on one machine: main b7b7de539b 4 red of 42 (three times this case, once the first case of the same file), 312's head 2 red of 24 (this case); alone it is green. So the job may have its one re-run when the run has ended; nothing has to be changed in 312 for it. The cause is not known: it guards that a second person never sees the first one's page, so chain D (TUI08) looks for it now and says here whether it is the test or the shell."
   }
  ],
  "parts": {
