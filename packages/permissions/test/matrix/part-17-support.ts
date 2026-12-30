@@ -451,14 +451,27 @@ export type Slot = `${State} ${Which}`;
  * stock of documents. It registers no hook: `open` and `close` belong into the file's own.
  */
 export function matrixWorkspace(holders: readonly Holder[]) {
-  const newApp = () => testApp({ roles: createRoleCache({ ttlMs: 0 }), now: () => 0 });
+  // `hold` alone changes who holds what here, and it empties this: every call after it reads the
+  // roles anew, and the calls of one holder read them once. The clock stands still.
+  const roles = createRoleCache({ now: () => 0 });
+  const newApp = () => testApp({ roles, now: () => 0 });
   const app = newApp();
   let w: PurchasingWorkspace;
   let held: Holder | null = null;
   const stock = new Map<Slot, Doc[]>();
+  /** What the last `leavesNothing` found, as long as nothing here has written since; else null. */
+  let known: unknown = null;
 
-  const as = (session: { cookie: string }, path: string, input: unknown, on = app): Promise<Res> =>
-    on.as(session, w.ws.host).call(path, input);
+  const as = async (
+    session: { cookie: string },
+    path: string,
+    input: unknown,
+    on = app,
+  ): Promise<Res> => {
+    const res = await on.as(session, w.ws.host).call(path, input);
+    if (res.status === 200) known = null;
+    return res;
+  };
   const byMember = (path: string, input?: unknown, on = app) =>
     as(w.ws.mover.session, path, input, on);
 
@@ -488,6 +501,7 @@ export function matrixWorkspace(holders: readonly Holder[]) {
     );
   /** `count` new documents. Planted, for the store takes one record at a time; see `plantOrders`. */
   async function make(state: State, which: Which, count: number): Promise<Doc[]> {
+    known = null;
     if (state === 'receipt' || state === 'posted') {
       const order = await take('open', which);
       put('open', which, order);
@@ -547,6 +561,23 @@ export function matrixWorkspace(holders: readonly Holder[]) {
     send: (call: Call, doc: Doc, shown: Shown = 'none', commandId?: string) =>
       byMember(`purchasing.${call}`, inputOf(call, doc, shown, commandId)),
     left: () => leftIn(w.ws.tenantId),
+    /**
+     * Runs `refusals`, calls of `send` that are all refused, and expects the logs to hold after them
+     * what they held before. After refusals the reading serves the next ones too. For a file that
+     * writes through this workspace alone.
+     */
+    async leavesNothing(refusals: () => Promise<void>, message: string): Promise<void> {
+      const before = known ?? (await leftIn(w.ws.tenantId));
+      known = null;
+      await refusals();
+      const after = await leftIn(w.ws.tenantId);
+      expect(after, message).toEqual(before);
+      known = after;
+    },
+    async features(overrides: Record<string, boolean>): Promise<void> {
+      known = null;
+      await overrideFeatures(w.ws.tenantId, overrides);
+    },
     take,
     put,
     async open(features: Record<string, boolean> = {}): Promise<void> {
@@ -567,7 +598,9 @@ export function matrixWorkspace(holders: readonly Holder[]) {
     async hold(holder: Holder): Promise<void> {
       if (held === holder) return;
       const ids = rolesOf(holder).map((role) => role.id);
+      known = null;
       await setUserRoles(w.ws.db, actor, w.ws.mover.userId, ids);
+      roles.clear();
       held = holder;
     },
   };

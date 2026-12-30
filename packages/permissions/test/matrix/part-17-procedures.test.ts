@@ -10,7 +10,6 @@
 // period, and each column a refusal may rest on, one at a time (packages/server/test/purchasing/{calculate,place,close,receipts,
 // receipt-refusals}.test.ts).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { overrideFeatures } from '../../../server/test/permissions/support.ts';
 import {
   CALLS,
   type Call,
@@ -122,21 +121,21 @@ describe('part 17 K2: the seven procedures', () => {
       const first = forms.findIndex((shown) => want(shown).ok);
       const refused = first < 0 ? forms : forms.slice(0, first);
       if (refused.length > 0) {
-        const before = await m.left();
-        const told = new Map<Shown, Res>();
-        for (const shown of refused) {
-          const got = await m.send(call, doc, shown);
-          told.set(shown, got);
-          expect(refusal(got), `${which} ${shown}`).toEqual(want(shown));
-          if (got.status !== 404) continue;
-          // What is not there for them is told as what is nowhere, word for word.
-          expect(got, `${which} ${shown}`).toEqual(await m.send(call, nothing(), shown));
-        }
-        // Who is refused both ways gets one answer, whatever they say they were shown.
-        const [wrong, right] = [told.get('wrong'), told.get('right')];
-        if (wrong !== undefined && right !== undefined) expect(right).toEqual(wrong);
-        // None of the refusals left anything.
-        expect(await m.left(), which).toEqual(before);
+        // None of the refusals leaves anything.
+        await m.leavesNothing(async () => {
+          const told = new Map<Shown, Res>();
+          for (const shown of refused) {
+            const got = await m.send(call, doc, shown);
+            told.set(shown, got);
+            expect(refusal(got), `${which} ${shown}`).toEqual(want(shown));
+            if (got.status !== 404) continue;
+            // What is not there for them is told as what is nowhere, word for word.
+            expect(got, `${which} ${shown}`).toEqual(await m.send(call, nothing(), shown));
+          }
+          // Who is refused both ways gets one answer, whatever they say they were shown.
+          const [wrong, right] = [told.get('wrong'), told.get('right')];
+          if (wrong !== undefined && right !== undefined) expect(right).toEqual(wrong);
+        }, `${caller} ${which}`);
       }
       if (first < 0) {
         m.put(needs, which, doc);
@@ -170,10 +169,10 @@ describe('part 17 K2: the seven procedures', () => {
   describe('with the feature off', () => {
     let off: ReturnType<typeof m.newApp>;
     beforeAll(async () => {
-      await overrideFeatures(m.tenantId, { 'purchasing.orders': false });
+      await m.features({ 'purchasing.orders': false });
       off = m.newApp();
     });
-    afterAll(() => overrideFeatures(m.tenantId, { 'purchasing.orders': true }));
+    afterAll(() => m.features({ 'purchasing.orders': true }));
 
     it.each(CALLS.map((call) => [call]))(
       'part 17 K2 case 1: %s with the feature off is NOT_FOUND for everyone, before any other answer',

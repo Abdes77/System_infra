@@ -118,8 +118,8 @@ const TAKEN = {
 } as const;
 
 /**
- * "The state of the order" where goods are received (§6.2). The clause names no column: an order is open
- * when it is posted and has no closing time (design 3.1), so its state is these two.
+ * §6.2: "The state of an order is its `status`; for the commands on receipts it is its `status` and
+ * `closed_at`". These are the two.
  */
 const ORDER_STATE = ['status', 'closed_at'] as const;
 
@@ -223,11 +223,10 @@ export function expectedOf(
 ): Expected {
   const { allowsSome, mayPost, reads, sees } = judge(roles, types, rowsOf(types, facts));
   /**
-   * §6.2: "a refusal that rests on a value or a line hidden from them says only `hidden_field`", at
-   * `id`, the document of the call. A refusal that only a document in one state can get tells that
-   * state, so it rests on it too: §6.2 says so for each refusal of a receipt; for an order the words
-   * are in docs/DECISIONS.md (T17OS08). `CONFLICT` `stale_version` is no refusal of a value and stays
-   * as it is, though only a draft, on an open order, gets it: ruled so there.
+   * §6.2: "a refusal that rests on a value or a line hidden from them says only `hidden_field`", and a
+   * `ValidationError` "that only a document in one state can get rests on that state too, whatever it
+   * says and whatever place it names; when the state is hidden it is `hidden_field` at the id of the
+   * document". "`CONFLICT` `stale_version` stays as it is".
    */
   const told = (known: boolean, path: string, code: string): Expected =>
     known ? invalid(path, code) : invalid('id', 'hidden_field');
@@ -272,9 +271,8 @@ export function expectedOf(
       const all = (['order', 'orderLine', 'receipt', 'receiptLine'] as const).every((k) =>
         sees(k, TAKEN[k]),
       );
-      // §4.2, §6.2: the rule for `create` holds on every row as it was written, which is the caller's.
-      // It is asked of a record that is there, and that is said only of one they may read: "the
-      // caller may read it and the action's `when` holds on it" (records.md §6.16).
+      // §6.2: "their own rules for `create` and for reading must hold on every new row as it was
+      // written", which is the caller's (§4.2, with its exception by records.md §6.16).
       const { receipt, receiptLine } = facts.made;
       const written = judge(
         roles,
@@ -284,14 +282,14 @@ export function expectedOf(
       const creates = (['receipt', 'receiptLine'] as const).every(
         (k) => written.reads(k) && written.allows(k, 'create'),
       );
-      // Without any right to create one the order is not looked at, so this tells nothing of it.
+      // §6.2: without the right to create receipts and their lines "it is `FORBIDDEN` before the order's
+      // state is asked", so this tells nothing of it.
       if (!allowsSome('receipt', 'create') || !allowsSome('receiptLine', 'create')) {
         return FORBIDDEN;
       }
       if (creates && all && reads('orderLine')) return { ok: true };
-      // Everything else is refused of an open order alone: "`FORBIDDEN`, or `hidden_field` at `orderId`
-      // when the order's state is hidden". §6.2 says it of what they may not see; for the new rows,
-      // asked in the same change, it is the ruling on this step's second round (docs/DECISIONS.md).
+      // What is asked after it, of the lines, the values and the new rows: "else it is `FORBIDDEN`, or
+      // `hidden_field` at `orderId` when the order's state is hidden".
       return sees('order', ORDER_STATE) ? FORBIDDEN : invalid('orderId', 'hidden_field');
     }
     case 'receipts.post': {
