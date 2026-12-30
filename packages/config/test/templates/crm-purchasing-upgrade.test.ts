@@ -43,8 +43,13 @@ const PURCHASE_PRICE = idOf('field', 'purchase_price', PRODUCT);
 const VIEWER = idOf('role', 'viewer');
 const SALES = idOf('role', 'sales');
 
+interface Rule {
+  read?: unknown;
+  create?: unknown;
+  fields?: Record<string, string>;
+}
 interface Role {
-  rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
+  rules: Record<string, Rule>;
 }
 const bodyIn = <T>(objects: ConfigObject[], id: string): T => {
   const found = objects.find((o) => o.id === id);
@@ -188,5 +193,46 @@ describe('the CRM upgrade that brings purchasing', () => {
         schema.types.some((t) => t.id === id),
         id,
       ).toBe(true);
+  });
+
+  const UNIT_PRICE = idOf('field', 'unit_price', PRODUCT);
+  const CODE = idOf('field', 'code', PRODUCT);
+  const read = { allow: true };
+  it.each<[string, Rule, Rule]>([
+    [
+      'hides one more field',
+      { read, fields: { [UNIT_PRICE]: 'hidden', [CODE]: 'hidden' } },
+      { read, fields: { [UNIT_PRICE]: 'hidden', [CODE]: 'hidden', [PURCHASE_PRICE]: 'hidden' } },
+    ],
+    [
+      'lets a viewer create products',
+      { read, create: { allow: true }, fields: { [UNIT_PRICE]: 'hidden' } },
+      {
+        read,
+        create: { allow: true },
+        fields: { [UNIT_PRICE]: 'hidden', [PURCHASE_PRICE]: 'hidden' },
+      },
+    ],
+    ['shows a viewer the sales price', { read }, { read, fields: { [PURCHASE_PRICE]: 'hidden' } }],
+  ])('a tenant that %s keeps that, and the viewer gets no purchase price', (_what, own, after) => {
+    const viewer = bodyIn<Role>(before.objects, VIEWER);
+    expect(viewer.rules[PRODUCT]).toEqual({ read, fields: { [UNIT_PRICE]: 'hidden' } });
+    const doc = applyOps(
+      { owner: 'tenant', layers: [layer], base: empty, doc: empty, patches: true },
+      [
+        {
+          op: 'update',
+          id: VIEWER,
+          body: { ...viewer, rules: { ...viewer.rules, [PRODUCT]: own } } as never,
+        },
+      ],
+    );
+    const current: UpgradeCurrent = { layers: [layer], doc };
+    expect(bodyIn<Role>(effectiveConfig(current).objects, VIEWER).rules[PRODUCT]).toEqual(own);
+    const plan = planUpgrade(current, target);
+    expect(plan.issues).toEqual([]);
+    const stack = { layers: [target], doc: plan.doc };
+    expect(stackIssues(stack)).toEqual([]);
+    expect(bodyIn<Role>(effectiveConfig(stack).objects, VIEWER).rules[PRODUCT]).toEqual(after);
   });
 });

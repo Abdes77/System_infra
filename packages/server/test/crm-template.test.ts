@@ -20,10 +20,12 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { buildAccessPolicy, covers, type RoleDef } from '@erp/permissions';
 import {
+  applyDeleteRules,
   buildUniqueKeys,
   createRecordStore,
   NotFoundError,
   type RecordStore,
+  ReferencedError,
   reconcileFieldSettings,
   type SchemaView,
   ValidationError,
@@ -1770,7 +1772,8 @@ describe('purchasing types', () => {
       'status choice',
       // Required for the period in the number's pattern; the system writes it when it posts.
       'legal_entity legalEntity legal_entity_id required',
-      'order reference order_id required indexed purchase_order',
+      // `block`: a receipt cannot outlive its order, nor its line the line it receives.
+      'order reference order_id required indexed purchase_order block',
       'supplier reference supplier_id company',
       'receipt_date date TODAY()',
       'warehouse orgUnit warehouse_id',
@@ -1785,7 +1788,7 @@ describe('purchasing types', () => {
     expect(shape('purchase_receipt_line')).toEqual([
       'receipt reference receipt_id required indexed purchase_receipt cascade',
       'position number',
-      'order_line reference order_line_id required indexed purchase_order_line',
+      'order_line reference order_line_id required indexed purchase_order_line block',
       'quantity number required',
       'note text',
       'product reference product_id product',
@@ -2271,11 +2274,13 @@ describe('purchasing roles', () => {
     purchase_receipt_line: 'note',
   };
 
+  /** `reversed`: a cancelled order and a reversed receipt, which were posted before. */
+  const STATES = ['draft', 'posted', 'reversed'] as const;
   /**
-   * An order and a receipt of another user, each with a line, both drafts or both posted, with a
-   * value in every money column; `sys` is also how they are read back.
+   * An order and a receipt of another user, each with a line, both in `state`, with a value in every
+   * money column; `sys` is also how they are read back.
    */
-  async function planted(state: 'draft' | 'posted'): Promise<Record<PurchaseKey, string>> {
+  async function planted(state: (typeof STATES)[number]): Promise<Record<PurchaseKey, string>> {
     const ids = {} as Record<PurchaseKey, string>;
     const at = { order: '', line: '', receipt: '' };
     for (const key of PURCHASE_KEYS) {
@@ -2290,7 +2295,7 @@ describe('purchasing roles', () => {
       const values = Object.fromEntries(amounts.map((id) => [id, EUR(4711)]));
       if (amounts.length > 0) await system(key, ids[key], document, values);
     }
-    if (state === 'posted') {
+    if (state !== 'draft') {
       for (const key of ['purchase_order', 'purchase_receipt'] as const) {
         const posting = {
           status: 'posted',
@@ -2301,6 +2306,21 @@ describe('purchasing roles', () => {
         };
         const values = Object.entries(posting).map(([k, v]) => [f(key, k), v]);
         await system(key, ids[key], ids[key], Object.fromEntries(values) as Values);
+      }
+    }
+    if (state === 'reversed') {
+      // The receipt first: what was received is taken back before the order is cancelled.
+      for (const key of ['purchase_receipt', 'purchase_order'] as const) {
+        const reversal = {
+          status: 'reversed',
+          ...(key === 'purchase_receipt'
+            ? { reversed_at: '2026-03-17T10:00:00.000Z', reversed_by: OTHER }
+            : {}),
+        };
+        const values = Object.entries(reversal).map(([k, v]) => [f(key, k), v]);
+        await system(key, ids[key], ids[key], Object.fromEntries(values) as Values);
+        const row = await sys().get(typeIdOf(key), ids[key]);
+        expect(row?.values[f(key, 'status')], key).toBe('reversed');
       }
     }
     return ids;
@@ -2389,8 +2409,8 @@ describe('purchasing roles', () => {
     }
   });
 
-  it('answer every action of every type, on drafts and on posted documents', async () => {
-    for (const state of ['draft', 'posted'] as const) {
+  it('answer every action of every type, on drafts, posted and reversed documents', async () => {
+    for (const state of STATES) {
       const ids = await planted(state);
       for (const who of WHO) {
         const store = as(who);
@@ -2413,28 +2433,30 @@ describe('purchasing roles', () => {
   }, 60_000);
 
   it.each(WHO)(
-    '%s writes what the table says, and nothing on a posted document',
+    '%s writes what the table says, and nothing on a posted or reversed document',
     async (who) => {
       const store = as(who);
-      for (const state of ['draft', 'posted'] as const) {
+      for (const state of STATES) {
         const ids = await planted(state);
+        const more: [PurchaseKey, string][] = [];
         const { purchase_order: order, purchase_order_line: line, purchase_receipt: receipt } = ids;
         const target = { order, line, receipt };
         /** The rule first, then the guard; what a member may not read does not exist for them. */
         const expected = (key: PurchaseKey, action: Action) => {
           const reach = MAY[who][key][action];
           if (action !== 'create' && MAY[who][key].read === undefined) return 'not_found';
-          if (reach === undefined || (reach === 'draft' && state === 'posted')) return 'forbidden';
-          return state === 'posted' ? 'document_posted' : 'done';
+          if (reach === undefined || (reach === 'draft' && state !== 'draft')) return 'forbidden';
+          return state === 'draft' ? 'done' : 'document_posted';
         };
         const now = async (key: PurchaseKey) => sys().get(typeIdOf(key), ids[key]);
         const at = (what: string) => `${who}: ${what}, ${state}`;
 
         for (const key of PURCHASE_KEYS) {
           const typeId = typeIdOf(key);
-          const added = await answer(() =>
-            store.create(typeId, { values: valuesFor(key, `by ${who}`, target) }),
-          );
+          const added = await answer(async () => {
+            const row = await store.create(typeId, { values: valuesFor(key, `by ${who}`, target) });
+            more.push([key, row.id]);
+          });
           // A new document stands on its own; a new line goes into the one that is there.
           const own = !key.endsWith('_line') && MAY[who][key].create !== undefined;
           expect(added, at(`create ${key}`)).toBe(own ? 'done' : expected(key, 'create'));
@@ -2451,6 +2473,10 @@ describe('purchasing roles', () => {
           const after = await now(key);
           if (updated === 'done') expect(after.values[mark]).toBe(`${who} was here`);
           else expect(after, at(`${key} unchanged`)).toEqual(before);
+        }
+        // What was added above goes first: a receipt keeps its order and the line it receives.
+        for (const [key, id] of more.reverse()) {
+          await sys().remove(typeIdOf(key), id, { expectedVersion: 1 });
         }
         // The lines first: a line goes with its document.
         for (const key of [...PURCHASE_KEYS].reverse()) {
@@ -2469,6 +2495,82 @@ describe('purchasing roles', () => {
     },
     60_000,
   );
+
+  /** Whether each of the records is still there, as the system reads it. */
+  const there = async (ids: Partial<Record<PurchaseKey, string>>) => {
+    const found: Partial<Record<PurchaseKey, boolean>> = {};
+    for (const [key, id] of Object.entries(ids) as [PurchaseKey, string][]) {
+      found[key] = (await sys().get(typeIdOf(key), id)) !== null;
+    }
+    return found;
+  };
+  /** What the job `records.links.apply` does after a delete. */
+  const rulesAfter = (key: PurchaseKey, recordId: string) =>
+    applyDeleteRules({ db, schema }, { typeId: typeIdOf(key), recordId, limit: 100 });
+  /** A buyer deletes the record, and the job runs. */
+  const removed = async (key: PurchaseKey, id: string) => {
+    const row = await sys().get(typeIdOf(key), id);
+    await as('purchasing').remove(typeIdOf(key), id, { expectedVersion: row?.version ?? 0 });
+    await rulesAfter(key, id);
+  };
+
+  it('a draft receipt keeps its order and the line it receives; without it both go', async () => {
+    const ids = await planted('draft');
+    const { purchase_order, purchase_order_line, purchase_receipt } = ids;
+    const all = () => Promise.all(PURCHASE_KEYS.map((key) => sys().get(typeIdOf(key), ids[key])));
+    const before = await all();
+    // Not a buyer nor an admin leaves a receipt behind without the order it is of.
+    for (const who of ['purchasing', 'admin'] as const) {
+      for (const [i, key] of (['purchase_order', 'purchase_order_line'] as const).entries()) {
+        const expectedVersion = before[i]?.version ?? 0;
+        const removed = as(who).remove(typeIdOf(key), ids[key], { expectedVersion });
+        await expect(removed, `${who} deletes the ${key}`).rejects.toBeInstanceOf(ReferencedError);
+      }
+    }
+    expect(await all()).toEqual(before);
+
+    // The receipt takes its line along, though that names a line of the order, and lets both go.
+    await removed('purchase_receipt', purchase_receipt);
+    expect(await there(ids)).toEqual({
+      purchase_order: true,
+      purchase_order_line: true,
+      purchase_receipt: false,
+      purchase_receipt_line: false,
+    });
+    await removed('purchase_order', purchase_order);
+    expect(await there({ purchase_order, purchase_order_line })).toEqual({
+      purchase_order: false,
+      purchase_order_line: false,
+    });
+  }, 30_000);
+
+  it('receipt and order deleted at once: the jobs, in the order of the deletions, leave nothing', async () => {
+    const ids = await planted('draft');
+    const [receipt, order] = ['purchase_receipt', 'purchase_order'] as const;
+    for (const key of [receipt, order]) {
+      const row = await sys().get(typeIdOf(key), ids[key]);
+      await as('purchasing').remove(typeIdOf(key), ids[key], {
+        expectedVersion: row?.version ?? 0,
+      });
+    }
+    for (const key of [receipt, order]) await rulesAfter(key, ids[key]);
+    expect(Object.values(await there(ids))).toEqual([false, false, false, false]);
+  }, 30_000);
+
+  it('a draft order that nothing was received on goes with its lines', async () => {
+    const at = { order: '', line: '', receipt: '' };
+    const make = async (key: PurchaseKey) =>
+      (await as('purchasing').create(typeIdOf(key), { values: valuesFor(key, 'alone', at) })).id;
+    at.order = await make('purchase_order');
+    const lines = [await make('purchase_order_line'), await make('purchase_order_line')];
+    await removed('purchase_order', at.order);
+    for (const purchase_order_line of lines) {
+      expect(await there({ purchase_order: at.order, purchase_order_line })).toEqual({
+        purchase_order: false,
+        purchase_order_line: false,
+      });
+    }
+  }, 30_000);
 
   it('purchasing creates and changes suppliers, and no other company, product or contact', async () => {
     const store = as('purchasing');
@@ -2554,6 +2656,29 @@ describe('purchasing roles', () => {
         expect(listed?.values, `${who} lists ${key}`).toEqual(seen);
         for (const field of money) {
           const sum = store.totals({ typeId, measures: [{ fn: 'sum', field }] });
+          // To filter, sort or group by it would tell the value too.
+          const filter = (op: string, value: unknown) =>
+            ({ v: 1, root: { op, left: { field }, right: { value } } }) as never;
+          const empty = { v: 1, root: { op: 'empty', arg: { field } } } as never;
+          const asked: Record<string, () => Promise<unknown>> = {
+            'filters by the amount of': () => store.list({ typeId, filter: filter('gt', EUR(1)) }),
+            'filters by an empty value of': () => store.list({ typeId, filter: empty }),
+            'sorts by': () => store.list({ typeId, sort: [{ field, dir: 'desc' }] }),
+            'groups by': () =>
+              store.totals({ typeId, groupBy: { field }, measures: [{ fn: 'count' }] }),
+            'counts by a filter on': () =>
+              store.totals({ typeId, filter: empty, measures: [{ fn: 'count' }] }),
+          };
+          for (const [how, ask] of Object.entries(asked)) {
+            const said = await ask().then(
+              () => 'an answer',
+              (e: unknown) => JSON.stringify((e as { issues?: unknown }).issues ?? String(e)),
+            );
+            if (who === 'viewer') expect(said, `${who} ${how} ${key}`).toContain('unknown_field');
+            else if (how !== 'groups by') expect(said, `${who} ${how} ${key}`).toBe('an answer');
+            // Nobody groups by an amount; who may see it is told so, and not that it is unknown.
+            else expect(said, `${who} ${how} ${key}`).toContain('not_groupable');
+          }
           if (who === 'viewer') {
             await expect(sum, `${who} sums ${key}`).rejects.toMatchObject({
               issues: [{ code: 'unknown_field' }],

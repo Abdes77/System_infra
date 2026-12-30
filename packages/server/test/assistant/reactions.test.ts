@@ -546,6 +546,7 @@ describe('F-40: a field that decides who may see a record', () => {
       // A company has a condition of the template's own: `purchasing` changes suppliers (T17OS04).
       expect(await updated(as, COMPANY, [COMPANY_NAME]), action).toBe(false);
       expect(await updated(as, COMPANY, [IS_SUPPLIER]), action).toBe(true);
+      expect(await updated(as, COMPANY), action).toBe(true);
       expect(await reactsTo(as, DEAL, 'created'), action).toBe(false);
     }
   }, 60_000);

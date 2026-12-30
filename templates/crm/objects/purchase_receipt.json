@@ -104,6 +104,7 @@
         "required": true,
         "indexed": true,
         "targetTypeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "onDelete": "block",
         "column": "order_id"
       }
     },
