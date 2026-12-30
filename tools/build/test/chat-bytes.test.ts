@@ -101,11 +101,17 @@ describe('the bytes of the chat’s script', () => {
     });
     const names = [...new Set([...named, ...Object.keys(process.env), 'NODE_ENV', 'VERCEL_URL'])]
       // What Node, the loader and the two minifiers read to start at all.
-      .filter((name) => !/^(PATH|HOME|NODE_(?!ENV$)|LD_|ESBUILD_|SWC_|TMPDIR$|VITEST)/.test(name));
+      .filter(
+        (name) =>
+          !/^(PATH|HOME|NODE_(?!ENV$)|LD_|LANG$|LC_|ESBUILD_|SWC_|TMPDIR$|VITEST)/.test(name),
+      );
     expect(names).toEqual(expect.arrayContaining(['ADMIN_AUTH_SECRET', 'APP_DOMAIN', 'APP_ENV']));
     const mark = `marked${process.pid}x`;
     const { PATH, HOME } = process.env;
-    const env = Object.fromEntries(names.map((name, i) => [name, `${mark}${i}`]));
+    // On GitHub's machines Node ends with SIGSEGV before its first line when LANG names no language, so
+    // the language gets a real value, and another than here: the comparison below still covers it.
+    const LANG = process.env.LANG === 'POSIX' ? 'C.UTF-8' : 'POSIX';
+    const env = { ...Object.fromEntries(names.map((name, i) => [name, `${mark}${i}`])), LANG };
     const builder = pathToFileURL(join(repoRoot, 'tools', 'build', 'widget.mjs')).href;
     const source = `
       const { bundleChat } = await import('${builder}');
