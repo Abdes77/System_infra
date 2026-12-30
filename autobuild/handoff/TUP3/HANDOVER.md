@@ -2,9 +2,9 @@
 
 Branch `claude/final-build-tup3`. The run is `autobuild/plan.json`, `state.json`, `steps/`; rulings of the plan's review are in `autobuild/PLAN_REVIEW.md`. `state.json` is right when this file is late.
 
-## Where it stands (30 December 2026, 17:20 UTC)
-- TUP3S01 closed: built, reviewed, gate green. Its whole run is deferred to TUP3S02 by the plan, so no whole verify has proved it yet.
-- TUP3S02 (table 4730, part `pages`, removal): being built, not gated, not reviewed. Its unfinished work is saved in `autobuild/handoff/TUP3/open-step.patch` when that file is there.
+## Where it stands (30 December 2026, 19:05 UTC)
+- TUP3S01 closed: built, reviewed, gate green.
+- TUP3S02 (table 4730, part `pages`, removal): built. One whole `pnpm verify` ended with exit 0 in 5,456 s on its tree and covers S01 and S02. `state.json` says whether its review is done; until then the review is the next action.
 - S03 to S08 not begun. No draft pull request yet.
 
 ## What the orchestrator owes
@@ -17,7 +17,7 @@ Branch `claude/final-build-tup3`. The run is `autobuild/plan.json`, `state.json`
 - Export of own pages: left out by default (C47-7); the owner's answer may come on the board.
 
 ## The account's limit
-At 95 percent of the week, at the latest 30 December 19:00 UTC, the track rests until Tuesday 5 January 21:00 UTC.
+When the chain session says 95 percent, the track rests; it is then released to chains E and F (board order 1206), who go on from a copy of this branch: claim it, set `branch` in `plan.json`, `ab.mjs takeover`.
 
 ## Go on in a fresh container
 `git checkout claude/final-build-tup3 && git pull`, `git fetch --unshallow origin main`, `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`. If `open-step.patch` is there: `git apply autobuild/handoff/TUP3/open-step.patch`, then delete it. Then `node autobuild/ab.mjs start` (`takeover` only when another session held the run) and `autobuild/ORCHESTRATOR.md`, "The loop".
