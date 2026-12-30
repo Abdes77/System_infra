@@ -14,6 +14,7 @@ export type {
   DraftOpsCheck,
   DraftOpsTarget,
   DraftView,
+  PastStack,
   PublishCheck,
   PublishCheckInput,
   PublishCheckTx,
@@ -48,6 +49,17 @@ export {
   type PortalAccess,
 } from './portal.ts';
 export {
+  creatorCoversLinkRole,
+  type LinkAccess,
+  type LinkAccessInput,
+  type LinkChoices,
+  type LinkChoicesInput,
+  type LinkFault,
+  linkChoices,
+  loadLinkAccess,
+  type RuleAllows,
+} from './portal-link.ts';
+export {
   applyDraftOps,
   commitVersion,
   discardDraft,
@@ -58,4 +70,5 @@ export {
   publish,
   rollback,
 } from './store.ts';
-export { layersOf, roleIdsIn } from './tenant-store.ts';
+export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
+export { holdPublishedVersion } from './turn.ts';

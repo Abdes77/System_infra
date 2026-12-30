@@ -202,6 +202,28 @@ export async function notify(
 }
 
 /**
+ * `notify` for a list that can be longer than `MAX_RECIPIENTS` (all administrators of a tenant): the
+ * same notification in groups of that size, all in `tx`, so everybody is told or nobody. Not for a
+ * list a tenant's author chose: there the limit is the point.
+ */
+export async function notifyAll(
+  tx: TenantWriteTx,
+  n: NotifyInput,
+  options: NotifyOptions = {},
+): Promise<NotifyResult> {
+  // Each id once and in one form, so that nobody stands in two groups.
+  const userIds = [...new Set(n.userIds.map((id) => id.toLowerCase()))];
+  if (userIds.length <= MAX_RECIPIENTS) return notify(tx, { ...n, userIds }, options);
+  const features = await featuresOf(tx.tenantId, options);
+  const ids: string[] = [];
+  for (let at = 0; at < userIds.length; at += MAX_RECIPIENTS) {
+    const group = { ...n, userIds: userIds.slice(at, at + MAX_RECIPIENTS) };
+    ids.push(...(await notify(tx, group, { ...options, features })).ids);
+  }
+  return { created: ids.length, ids };
+}
+
+/**
  * Archives the unarchived notifications of `kind` with `dedupeKey` (of `userIds`, when given),
  * for a reason that has gone (part 8, T07C). Resolves to the number of rows archived.
  */

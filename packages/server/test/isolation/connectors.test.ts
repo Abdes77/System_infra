@@ -698,47 +698,43 @@ describe('connectors: secrets and outward calls across tenants', () => {
       setEgressForTests(gateFor(resolve(), false));
       const { a } = w;
       const before = server.connections;
-      for (const [baseUrl, , gateCode] of cases()) {
-        // The `host` column as `create` would have written it, then one that names a public
-        // host the base URL does not: what is called is checked, not what the column says.
-        for (const host of [new URL(baseUrl).hostname, publicHost()]) {
-          const id = newId();
-          // A box that opens at the call (sealed for the host the base URL names), so the gate
-          // and nothing before it is what refuses the call.
-          const settings = { baseUrl, auth: 'bearer' };
-          const owner = boxOwner({
-            id,
-            connector: 'http',
-            host: new URL(baseUrl).hostname,
-            settings,
-          });
-          const box = sealSecrets(a.ids.tenantId, owner, { token: `k1-row-${run}` });
-          await asMigrator(a.ids.tenantId, (q) =>
-            q(
-              `insert into tenant.integration_connections (tenant_id, id, key, name, connector,
-                 host, settings, secret_box, secret_names)
-               values ($1::uuid, $2::uuid, $3, 'K1 row', 'http', $4, $5::jsonb, $6::jsonb,
-                 '{token}')`,
-              [
-                a.ids.tenantId,
-                id,
-                key('x_row'),
-                host,
-                JSON.stringify(settings),
-                JSON.stringify(box),
-              ],
-            ),
-          );
-          const test = await as(a, 'connections.test', { id });
-          expect(test.status, `${baseUrl} (${host}): ${test.raw}`).toBe(200);
-          expect(test.data, `${baseUrl} (${host})`).toMatchObject({ ok: false, code: gateCode });
-          const calls = await as(a, 'connections.calls', { id });
-          expect(
-            (calls.data as { items: { code: string | null }[] }).items.map((c) => c.code),
-            `${baseUrl} (${host})`,
-          ).toEqual([gateCode]);
-        }
-      }
+      // The `host` column as `create` would have written it, then one that names a public host the
+      // base URL does not: what is called is checked, not what the column says.
+      const rows = cases().flatMap(([baseUrl, , gateCode]) =>
+        [new URL(baseUrl).hostname, publicHost()].map((host) => ({ baseUrl, gateCode, host })),
+      );
+      const row = async ({ baseUrl, gateCode, host }: (typeof rows)[number]) => {
+        const id = newId();
+        // A box that opens at the call (sealed for the host the base URL names), so the gate
+        // and nothing before it is what refuses the call.
+        const settings = { baseUrl, auth: 'bearer' };
+        const owner = boxOwner({
+          id,
+          connector: 'http',
+          host: new URL(baseUrl).hostname,
+          settings,
+        });
+        const box = sealSecrets(a.ids.tenantId, owner, { token: `k1-row-${run}` });
+        await asMigrator(a.ids.tenantId, (q) =>
+          q(
+            `insert into tenant.integration_connections (tenant_id, id, key, name, connector,
+               host, settings, secret_box, secret_names)
+             values ($1::uuid, $2::uuid, $3, 'K1 row', 'http', $4, $5::jsonb, $6::jsonb,
+               '{token}')`,
+            [a.ids.tenantId, id, key('x_row'), host, JSON.stringify(settings), JSON.stringify(box)],
+          ),
+        );
+        const test = await as(a, 'connections.test', { id });
+        expect(test.status, `${baseUrl} (${host}): ${test.raw}`).toBe(200);
+        expect(test.data, `${baseUrl} (${host})`).toMatchObject({ ok: false, code: gateCode });
+        const calls = await as(a, 'connections.calls', { id });
+        expect(
+          (calls.data as { items: { code: string | null }[] }).items.map((c) => c.code),
+          `${baseUrl} (${host})`,
+        ).toEqual([gateCode]);
+      };
+      // Each row is a connection of its own: four at a time.
+      for (let i = 0; i < rows.length; i += 4) await Promise.all(rows.slice(i, i + 4).map(row));
       expect(server.connections, 'connections that reached the test server').toBe(before);
     });
 

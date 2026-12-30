@@ -4,9 +4,10 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { createS3Client, signLinkToken } from '@erp/server/adapters';
 import { Hono } from 'hono';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { mountOpsLocalRoute } from '../../src/lifecycle/ops-local-route.ts';
 import {
   createLocalOpsStore,
@@ -20,6 +21,14 @@ import {
 } from '../../src/lifecycle/ops-store.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import { fakeS3, tempDir } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -67,6 +76,10 @@ const REFUSED: unknown[] = [
   `retained/${A}/audit/x.jsonl.gz/..`,
   `retained/${A}/audit/x.jsonl.gz.pending.pending`,
   `retained/${A}/x.jsonl.gz`,
+  // Each kind has its one form: the bundles of stored files a tar, every other JSON lines.
+  `retained/${A}/documentfiles/x.jsonl.gz`,
+  `retained/${A}/audit/x.tar.gz`,
+  `retained/${A}/documents/x.tar.gz`,
   `retained/not-a-uuid/audit/x.jsonl.gz`,
   `exports/${A}/${OP}.tar`,
   `exports/${A}/${OP}.jsonl.gz`,
@@ -137,6 +150,8 @@ describe('keys', () => {
     expect(retainedKey(A, 'audit', '2026-01-deletion-x')).toBe(
       `retained/${A}/audit/2026-01-deletion-x.jsonl.gz`,
     );
+    expect(retainedKey(A, 'documents', 'x')).toBe(`retained/${A}/documents/x.jsonl.gz`);
+    expect(retainedKey(A, 'documentfiles', 'x')).toBe(`retained/${A}/documentfiles/x.tar.gz`);
     expect(exportKey(A, OP)).toBe(`exports/${A}/${OP}.tar.gz`);
     expect(() => retainedKey(A, '..', 'x')).toThrow(TypeError);
     expect(() => retainedKey(A, 'audit', '../x')).toThrow(TypeError);

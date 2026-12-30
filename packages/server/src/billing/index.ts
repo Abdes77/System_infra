@@ -1,10 +1,17 @@
 // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
-// subscriptions owned by the organization with quantity = seats, verified webhooks processed
+// subscriptions owned by the organization with quantity = seats, verified webhooks applied
 // once each, and the seat limit taken from the subscription.
 import type { TenantRuntime } from '@erp/db';
 import { subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
+export {
+  fromStripe,
+  STRIPE_DIGITS,
+  StripeCurrencyError,
+  toStripe,
+} from '../adapters/stripe-decimals.ts';
+export { type BeyondInput, billedBeyondOf } from './beyond.ts';
 export {
   type AppliedChange,
   applyPlanChange,
@@ -19,6 +26,7 @@ export {
   previewPlanChange,
   prorationDateAllowed,
   prorationOf,
+  sameCurrency,
   yearlyAmount,
 } from './change.ts';
 export {
@@ -50,12 +58,44 @@ export {
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
 export {
+  METER_AFTER_CURSOR,
+  METER_CALL_MS,
+  METER_CURSOR,
+  METER_EVENT,
+  METER_EVERY_MS,
+  METER_LOOK_EVERY_MS,
+  METER_MIN_BUDGET_MS,
+  METER_REPORT_JOB,
+  METER_SLICE_MS,
+  type MeterReportMemory,
+  type MeterReportOptions,
+  type MeterReportResult,
+  meterReportJob,
+  meterReportMemory,
+  runMeterReport,
+} from './meter-job.ts';
+export { finishSignupPayment, signupPayment } from './open-checkout.ts';
+export {
   billingPlugin,
   PLAN_KEY,
   PLAN_LIST_TTL_MS,
   type PluginPlan,
   pluginPlans,
 } from './plugin.ts';
+export {
+  EVENT_STRIPE_MS,
+  idOf,
+  putChargeRefunds,
+  putDisputeRevenue,
+  putInvoiceRevenue,
+  REVENUE_BATCH,
+  REVENUE_EVENTS,
+  type RevenueDeps,
+  type RevenueResult,
+  revenueOfEvent,
+  subscriptionOfInvoice,
+} from './revenue.ts';
+export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
 export {
   allowanceIn,
   applyReadOnly,
@@ -65,19 +105,30 @@ export {
   lockExemptFeaturesOf,
   tenantAllowance,
 } from './state.ts';
-export { customerOfTenant, subscriptionSeats } from './store.ts';
+export { customerOfTenant, subscriptionEndsAt, subscriptionSeats } from './store.ts';
 export {
   type CancelOutcome,
   type ChangePreview,
+  ChangePreviewError,
   type ChangePreviewInput,
   cancelSubscription,
   createStripeClient,
+  ensureMeteredItem,
+  findMeter,
+  type MeterEventInput,
+  type MeteredItemInput,
+  type MeteredItemOutcome,
+  type MeterSumInput,
   type Money,
+  meteredPrice,
+  meterSum,
   type ProrationBehavior,
   previewChange,
+  reportMeterEvent,
   STRIPE_MOCK_URL,
   STRIPE_MOCK_WEBHOOK_SECRET,
   type SubscriptionChange,
+  seatItem,
   stripeClient,
   stripeWebhookSecret,
   updateSubscription,

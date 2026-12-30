@@ -6,16 +6,18 @@ import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { emptySettings } from '../forms/index.ts';
+import { lazySection } from '../lazy-section.tsx';
 import { rolesOf } from '../roles-editor/model.ts';
 import { limitsOf } from '../source.ts';
 import { AddBlock } from './AddBlock.tsx';
 import { BlockPanel } from './BlockPanel.tsx';
 import { BlockTreeView } from './BlockTreeView.tsx';
-import { lookupsOf } from './lookups.ts';
+import { draftModes, lookupsOf, useSame } from './lookups.ts';
 import { metaValid, PageMeta } from './PageMeta.tsx';
+import { canonical, raiseNode } from './raise.ts';
 import {
   countNodes,
   depthOf,
@@ -35,15 +37,16 @@ import {
 } from './tree.ts';
 
 // The visual mode is a chunk of its own, fetched only when a tenant that has `editor.visual`
-// switches to it; a tenant without the feature never loads it.
-const PuckEditor = lazy(() => import('../puck/PuckEditor.tsx'));
+// switches to it; a tenant without the feature never loads it. When it cannot be loaded the page
+// says so in its place, and switching to it again asks anew.
+const PuckEditor = lazySection(() => import('../puck/PuckEditor.tsx').then((m) => m.PuckEditor));
 
 /** The feature that switches on the visual (drag-and-drop) mode of the page editor. */
 export const VISUAL_FEATURE = 'editor.visual';
 
 export function PageEditor() {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features, pageId, setPageId, newBlockType, setNewBlockType } =
+  const { store, registry, features, pageId, setPageId, newBlockType, setNewBlockType, viewsNote } =
     useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
@@ -59,7 +62,16 @@ export function PageEditor() {
     setNotice(null);
   }, [pageId]);
 
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  // `store.objects` is made from `store.state`, so both change together.
+  const lookups = useSame(
+    useMemo(
+      () => ({
+        ...lookupsOf(store.objects, { modes: draftModes(store.state), features }),
+        viewsNote,
+      }),
+      [store.objects, store.state, features, viewsNote],
+    ),
+  );
   const roles = useMemo(
     () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
     [store.objects],
@@ -147,13 +159,20 @@ export function PageEditor() {
     change((r) => removeBlock(r, id), { select: at.parent.id });
   }
 
-  /** Settings the block's schema refuses stay on screen and hold the page back (store.ts). */
+  /**
+   * Settings the block's schema refuses stay on screen and hold the page back (store.ts). A block
+   * whose settings changed is stored in its current version (raise.ts).
+   */
   function setSettings(node: BlockNode, value: Record<string, unknown>, valid: boolean) {
-    change((r) => updateBlock(r, node.id, (n) => ({ ...n, settings: value as JsonObject })), {
-      delayMs: 300,
-      source: `settings:${node.id}`,
-      valid,
-    });
+    const def = defOf(node.type);
+    change(
+      (r) =>
+        updateBlock(r, node.id, (n) => {
+          const next = { ...n, settings: value as JsonObject };
+          return def && canonical(value) !== canonical(n.settings) ? raiseNode(def, next) : next;
+        }),
+      { delayMs: 300, source: `settings:${node.id}`, valid },
+    );
   }
 
   function setAction(node: BlockNode, event: string, action: Action | undefined) {
@@ -186,6 +205,7 @@ export function PageEditor() {
       delayMs: 300,
       valid: metaValid(next, limits.rolesPerItem),
       source: `meta:${page.id}`,
+      from: page.body,
     });
   }
 
@@ -195,7 +215,7 @@ export function PageEditor() {
   const nameOf = (n: BlockNode) => t(`pages.block.${n.type}`, { defaultValue: n.type });
 
   return (
-    <div data-slot="page-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
+    <div data-slot="page-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <nav aria-label={t('pages.list')} data-slot="page-list" className="flex flex-col gap-1">
         <h2 className="m-0 text-base font-medium">{t('pages.list')}</h2>
         {pages.length === 0 ? (

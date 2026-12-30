@@ -20,10 +20,10 @@
 import { performance } from 'node:perf_hooks';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { ensureRecordIndexFields, fillRecordIndex } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
@@ -39,6 +39,13 @@ import {
   removeKpiRows,
   rows,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 const TENANTS = 3;

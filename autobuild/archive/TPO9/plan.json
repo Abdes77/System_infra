@@ -1,0 +1,1164 @@
+{
+  "version": 1,
+  "project": "erp-final-tpo9",
+  "branch": "claude/final-build-tpo9-e",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmowL4gkDZHE2bNcUpj",
+  "requirements": {
+    "Q58.901": "Types of design 7.1 and 7.2 in packages/posts; a later change only adds",
+    "Q58.902": "Rules as data: one JSON file per network, each number with page, read and confirmed, also prices; a schema refuses a number without a source; rulesOf answers them frozen",
+    "Q58.903": "Eight neutral kinds of post, and checkPostKind for those of an industry pack",
+    "Q58.904": "countText, fitText that never cuts, shapesFor with at most 15 % cut off, else a plain ground",
+    "Q58.905": "checkPost answers every issue at once with channel, code, severity and place, and throws for no input",
+    "Q58.906": "nextTarget, postState and the two marks of needs_yes; every move not in the table is null",
+    "Q58.907": "slotsBetween: same answer for the same input, right when the clocks change, 1 to 14 a week, never two within 3 hours",
+    "Q58.908": "Pretended networks with faults, a wire for each, and what stands on them"
+  },
+  "kpis": [
+    {
+      "id": "KPO3",
+      "name": "What the check lets through, the network takes",
+      "target": "5,000 documents, hostile ones too: 0 accepted by checkPost and refused by the pretended network; 0 exceptions",
+      "how": "node tools/kpi/posts.mjs --only KPO3 --gate (and --plant all: every planted fault found)",
+      "step": "TPO9S09"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The interface and the rules"
+    },
+    {
+      "id": "M2",
+      "title": "Text, files and states"
+    },
+    {
+      "id": "M3",
+      "title": "Kinds and the check"
+    },
+    {
+      "id": "M4",
+      "title": "Slots and the pretended networks"
+    },
+    {
+      "id": "M5",
+      "title": "Measured and accepted"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TPO9S01",
+      "title": "Types and the package",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The types and samples are written and compiled by the plan, so Sonnet puts them in place and fences them; the judgment is the Opus reviewer's walk through the seven networks, which no command can do.",
+      "depends_on": [],
+      "covers": [
+        "Q58.901"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S01",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/checks",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S02",
+      "title": "Rules with sources",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The brief holds every value, its page and what the schema refuses; the helper and the reviewer compare the numbers. Its builder runs the one early full verify.",
+      "depends_on": [
+        "TPO9S01"
+      ],
+      "covers": [
+        "Q58.902"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S02",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs verify TPO9S02",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S03a",
+      "title": "Counting and fitting a text",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The definitions are fixed and measured against X's own library, whose weights the tests hold.",
+      "depends_on": [
+        "TPO9S02"
+      ],
+      "covers": [
+        "Q58.904"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S03a",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/checks",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S03b",
+      "title": "Fitting pictures and videos",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Six written rules and boundaries, proven by properties over all sizes; apart from the text so that a failure in the geometry stays there.",
+      "depends_on": [
+        "TPO9S03a"
+      ],
+      "covers": [
+        "Q58.904"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S03b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S04",
+      "title": "States, and time",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Both tables are in the brief, all 221 pairs are tested and the helper holds the arrows too.",
+      "depends_on": [
+        "TPO9S01"
+      ],
+      "covers": [
+        "Q58.906"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S04",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S05",
+      "title": "Kinds",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Eight kinds and a table of codes are given; what is left is text and a schema with a case per rule.",
+      "depends_on": [
+        "TPO9S02"
+      ],
+      "covers": [
+        "Q58.903"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S05",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S06a",
+      "title": "Reading any document",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A reader with written limits and finders with written definitions, attacked by fast-check; taken off the check so that both fit one sitting.",
+      "depends_on": [
+        "TPO9S03a"
+      ],
+      "covers": [
+        "Q58.905"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S06a",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S06b",
+      "title": "The check",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It decides what goes out in public: 23 codes that touch each other, over text, files, claims, choices and time.",
+      "depends_on": [
+        "TPO9S03b",
+        "TPO9S04",
+        "TPO9S05",
+        "TPO9S06a"
+      ],
+      "covers": [
+        "Q58.905"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S06b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S07",
+      "title": "Slots",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A small pure function with its rules written down, proven by 10,000 plans, every time zone and fixed instants.",
+      "depends_on": [
+        "TPO9S04"
+      ],
+      "covers": [
+        "Q58.907"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S07",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/checks",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S08a",
+      "title": "Pretended networks: sending",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "All later tracks are proven on it: three ways of once with ten faults at every call, and a judge that has to be written independently of the check.",
+      "depends_on": [
+        "TPO9S02",
+        "TPO9S03a",
+        "TPO9S04"
+      ],
+      "covers": [
+        "Q58.908"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08a",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S08b",
+      "title": "Pretended networks: the rest",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Accounts, changes, comments and figures follow the pattern of S08a and the types; its cases run over all seven.",
+      "depends_on": [
+        "TPO9S08a"
+      ],
+      "covers": [
+        "Q58.908"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S08c",
+      "title": "Two additions for the wire tracks",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Sonnet medium: one rule value and one optional member, both fixed in the brief. Asked for by track TPO10 after its reading of the pages.",
+      "depends_on": [
+        "TPO9S08b"
+      ],
+      "covers": [
+        "Q58.901",
+        "Q58.902"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S09",
+      "title": "Measuring",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "It decides which of two independent judges is wrong, repairs that side and must not bend the generator, across tools/kpi and the package; no command catches the easy wrong way.",
+      "depends_on": [
+        "TPO9S06b",
+        "TPO9S08a",
+        "TPO9S08c"
+      ],
+      "covers": [
+        "Q58.902",
+        "Q58.905"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate --seed 7",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs plants",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs repairs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/posts.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json",
+        "packages/posts/src/rules"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S09b",
+      "title": "Slots test in smaller sets",
+      "milestone": "M5",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Sonnet medium: one test cut into smaller sets, fixed in the brief. Found by track TPO10 (a set timed out once on a busy machine).",
+      "depends_on": [
+        "TPO9S09"
+      ],
+      "covers": [
+        "Q58.907"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json",
+        "packages/posts/src"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S09c",
+      "title": "Findings of the first wire track",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "It hardens the contract four wire tracks rely on, across the check, the pretended networks and the samples; an easy wrong way (fitting one judge to the other) is caught by no command.",
+      "depends_on": [
+        "TPO9S09b"
+      ],
+      "covers": [
+        "Q58.905",
+        "Q58.908"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate --seed 7",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs plants",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/posts.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S09d",
+      "title": "LinkedIn's lengths read at the source",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Sonnet medium: one or two rule values with their tests, fixed in the brief, and one full verify.",
+      "depends_on": [
+        "TPO9S09c"
+      ],
+      "covers": [
+        "Q58.902"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate --seed 7",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs plants",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/posts.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/x-weights.json",
+        "packages/posts/test/walk"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TPO9S10",
+      "title": "Acceptance",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs what exists and writes documents after given headings; the helper, KPO3 and the reviewer catch what is wrong.",
+      "depends_on": [
+        "TPO9S03b",
+        "TPO9S05",
+        "TPO9S07",
+        "TPO9S08b",
+        "TPO9S09",
+        "TPO9S09b",
+        "TPO9S09c",
+        "TPO9S09d"
+      ],
+      "covers": [
+        "Q58.901",
+        "Q58.902",
+        "Q58.903",
+        "Q58.904",
+        "Q58.905",
+        "Q58.906",
+        "Q58.907",
+        "Q58.908"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs verify TPO9S10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs docs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo9-checks.mjs step TPO9S08b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/kpi/posts.mjs --only KPO3 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test tools/kpi/test/posts.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo9-checks.mjs",
+        "autobuild/steps/tpo9-src",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/automations",
+        "packages/posts/test/walk",
+        "packages/posts/test/x-weights.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    }
+  ]
+}

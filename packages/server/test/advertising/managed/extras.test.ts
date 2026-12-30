@@ -1,6 +1,7 @@
 // The port for what a platform can do beside the common wire (Q41.1206).
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type ManagedExtras,
   type ManagedName,
@@ -10,6 +11,19 @@ import {
   resetManagedExtrasForTests,
 } from '../../../src/advertising/managed/extras.ts';
 import type { WireOperation } from '../../../src/advertising/transport/wire-types.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const operation = {
   effect: 'read',

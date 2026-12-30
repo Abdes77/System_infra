@@ -8,6 +8,13 @@ import { intakeSources } from '../../../src/intake/sources/index.ts';
 const KEYS = [
   // one key per line: a track adds its own
   'pipedrive',
+  'airtable',
+  'monday',
+  'notion',
+  'jobber',
+  'google_sheets',
+  'google_contacts',
+  'microsoft_contacts',
 ];
 
 describe('registry', () => {

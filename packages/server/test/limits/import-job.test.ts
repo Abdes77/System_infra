@@ -10,13 +10,13 @@ import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { commitChange, getTenantDb, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { testRecordTable } from '@erp/records/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
   RECORDS_IMPORT_JOB,
@@ -35,7 +35,9 @@ import { BULK_BATCH_ROWS, SLICE_MS } from '../../src/limits/bulk.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { writeCommandRow } from '../../src/procedures/csv-import.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
+import { casesEnded, it } from '../isolation/cases.ts';
 import {
+  AMOUNT,
   answer,
   crmWorkspace,
   DEAL,
@@ -48,6 +50,13 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The hook the mocked importer's store calls after each of its writes, and the writes made. */
 const hooks = vi.hoisted(() => ({
@@ -98,6 +107,32 @@ const readonlyRole = {
   },
 } as ConfigObject;
 
+/** A money field, a text field whose key is that of the money's second column, and who sees the text. */
+const [FEE, FEE_CURRENCY, FEELESS_ROLE] = [
+  '0190f300-0000-7000-8000-00000000c602',
+  '0190f300-0000-7000-8000-00000000c603',
+  '0190f300-0000-7000-8000-00000000c604',
+];
+const feeField = (id: string, key: string, type: string): ConfigObject =>
+  ({
+    id,
+    kind: 'field',
+    key,
+    rev: 1,
+    body: { typeId: DEAL, name: { en: key }, order: 300, type },
+  }) as ConfigObject;
+const feelessRole = {
+  id: FEELESS_ROLE,
+  kind: 'role',
+  key: 'x_import_feeless',
+  rev: 1,
+  body: {
+    name: { en: 'Import without the fee' },
+    grants: {},
+    rules: { [DEAL]: { read: { allow: true }, fields: { [FEE]: 'hidden' } } },
+  },
+} as ConfigObject;
+
 const actor = { userId: null, staffId: null, requestId: 'import-job-test' };
 /** The options the job was registered with; each test sets what it needs. */
 const opts: RecordsImportOptions = {};
@@ -105,13 +140,21 @@ let ws: Workspace;
 let app: ReturnType<typeof testApp>;
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [readonlyRole]);
+  ws = await crmWorkspace('standard', [
+    readonlyRole,
+    feelessRole,
+    feeField(FEE, 'x_fee', 'money'),
+    feeField(FEE_CURRENCY, 'x_fee_currency', 'text'),
+  ]);
   // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
   await grantTenantFeature(ws.tenantId, 'records.csv');
   app = testApp({ usage: async () => {} });
   resetJobs();
   registerRecordsImportJob(opts);
   registerServerJobs();
+  // The jobs the workspace's own set-up left due run here: else the first case that runs the tenant's
+  // jobs does all of them inside its 5 s.
+  await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
 }, 120_000);
 
 afterAll(async () => {
@@ -122,6 +165,12 @@ afterAll(async () => {
   });
   resetJobs();
 }, 30_000);
+
+// A case that ran out of time runs on: it would take the jobs of the next one, whose own run then
+// finds none (`[]` for `['done']`).
+afterEach(async () => {
+  await casesEnded();
+}, 60_000);
 
 beforeEach(() => {
   for (const key of Object.keys(opts)) delete opts[key as keyof RecordsImportOptions];
@@ -232,7 +281,7 @@ function contextOf(
 }
 
 describe('records.import: registration', () => {
-  it('the job on bulk for records.csv, the daily sweep, and the slice constants', () => {
+  it('the job on bulk for records.csv, the daily sweep, and the slice constants', async () => {
     expect(BULK_BATCH_ROWS).toBe(1000);
     expect(SLICE_MS).toBe(4000);
     expect(jobByName(RECORDS_IMPORT_JOB)).toMatchObject({ queue: 'bulk', feature: 'records.csv' });
@@ -375,6 +424,56 @@ describe("records.import: the importer's present rights", () => {
     expect(await dealCount('Hid')).toBe(0);
   });
 
+  it('a field hidden from the importer since is not named by importStatus, whatever named it', async () => {
+    await roleOf(ws.mover, ROLE_IDS.admin);
+    const id = await start(ws.mover, 'name,stage,amount\r\nCut 1,lead,abc\r\n,lead,\r\n');
+    expect(await runAll()).toEqual(['done']);
+    const [amount, name] = [
+      { row: 2, field: 'amount' },
+      { row: 3, field: 'name' },
+    ];
+    const errorsNow = async () => {
+      const res = await call(ws.mover, 'records.importStatus', { importId: id });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data as State).errors;
+    };
+    expect(await errorsNow()).toMatchObject([amount, name]);
+    const [first, second] = await errorsNow();
+    const named = (...fields: (string | null)[]) =>
+      fields.map((field) => ({ row: 4, field, message: 'x' }));
+    const store = (errors: unknown[]) =>
+      withConn('admin', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        await c.query('update tenant.imports set errors = $2::jsonb where id = $1::uuid', [
+          id,
+          JSON.stringify(errors),
+        ]);
+        await c.query('commit');
+      });
+    // The other ways a stored row error names a field: its id, a path into it, its second column.
+    const others = named(AMOUNT, `${AMOUNT}.value`, 'amount_currency', null);
+    await store([first, second, ...others]);
+    await roleOf(ws.mover, LIMITED_ROLE);
+    expect(await errorsNow()).toEqual([
+      { ...first, field: null },
+      second,
+      ...named(null, null, null, null),
+    ]);
+    // The importer who sees the field again reads its name again: nothing stored was changed.
+    await roleOf(ws.mover, ROLE_IDS.admin);
+    expect((await errorsNow())[0]).toEqual(first);
+
+    // A name of no field today may be one that was hidden from the importer and is deleted since.
+    await store([second, ...named('x_gone', newId(), 'x_gone_currency', 'id')]);
+    expect(await errorsNow()).toEqual([second, ...named(null, null, null, 'id')]);
+
+    // A field the importer sees keeps its name, also where a hidden one's column is called the same.
+    await store(named('x_fee', FEE, 'x_fee_currency', FEE_CURRENCY));
+    await roleOf(ws.mover, FEELESS_ROLE);
+    expect(await errorsNow()).toEqual(named(null, null, 'x_fee_currency', FEE_CURRENCY));
+  });
+
   it('a read-only column is handled as importCsv handles it', async () => {
     await roleOf(ws.mover, READONLY_ROLE);
     const id = await start(ws.mover, 'name,stage,probability\r\nRojob 1,lead,40\r\n');
@@ -437,6 +536,46 @@ describe("records.import: the importer's present rights", () => {
 });
 
 describe('records.import: every row once', () => {
+  // A run that stood still past its job's expiry: the queue gives the job to another worker, which
+  // writes on; then the first run wakes and finds the import ahead of it (review G, G7).
+  for (const [tag, sliceMs] of [
+    ['at a progress commit', 4],
+    ['at the commit that ends the import', 100],
+  ] as const) {
+    it(`a run overtaken by another one leaves the event open, and the import ends: ${tag}`, async () => {
+      smallSlices();
+      // Both runs read the bad second row; only the run whose progress counts may count it.
+      const rows = deals(12, `Overtaken ${sliceMs}`).split('\r\n');
+      rows[2] = `Overtaken ${sliceMs} bad,no_such_stage`;
+      const id = await start(ws.members.admin, rows.join('\r\n'));
+      // The queue's own run of the job sleeps after its first write; the run that took over writes
+      // one slice of four rows.
+      let slept = false;
+      hooks.afterWrite = async () => {
+        if (slept) return;
+        slept = true;
+        let t = 0;
+        const other = { ...opts, clock: () => t++, sliceMs: 4 };
+        expect(await runImport(contextOf({ importId: id }), other), tag).toEqual({
+          again: { afterSeconds: 0 },
+        });
+        opts.sliceMs = sliceMs;
+      };
+      const outcomes = await runAll();
+      expect(outcomes[0]).toBe('again');
+      expect(outcomes.at(-1)).toBe('done');
+      expect(outcomes.length).toBeLessThan(6);
+      expect(await stateOf(id)).toMatchObject({
+        status: 'done',
+        next_row: 12,
+        created: 11,
+        failed: 1,
+        chunks: 0,
+      });
+      expect(await dealCount(`Overtaken ${sliceMs}`)).toBe(11);
+    });
+  }
+
   it('a crash between rows and the progress commit writes every row once on the next run and counts it once', async () => {
     let crashed = 0;
     hooks.afterWrite = (n) => {

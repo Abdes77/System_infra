@@ -17,7 +17,12 @@ import { newId } from '@erp/db/id';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.settingPresets.modules',
   'staff.playbooks.list',
+  'staff.intakeProfiles.offers',
+  'staff.intakeProfiles.offer',
+  'staff.intakeProfiles.list',
+  'staff.intakeProfiles.get',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -36,7 +41,10 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'usage.daily',
   'limits.report',
   'recordStorage.tenant',
+  'recordTypeMoves.list',
+  'recordTypeMoves.settings',
   'totalsRollups.tenant',
+  'reporting.status',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',
@@ -56,6 +64,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'assistantSwitch.get',
   'lifecycle.retention',
   'lifecycle.operations',
   'lifecycle.certificate',
@@ -70,10 +79,19 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.list',
   'experiments.get',
   'experiments.events',
+  'experiments.report',
+  'experiments.forecast',
   'finder.catalogue.list',
   'finder.changes.list',
   'finder.removals.list',
   'advertisingManagers.list',
+  'payments.refunds.open',
+  'automations.list',
+  'automations.tenantSwitches',
+  'automations.get',
+  'automations.versions',
+  'automations.differences',
+  'automations.events',
   'advertising.tasks.list',
   'advertising.managedSettings.get',
 ]);
@@ -176,11 +194,14 @@ export const REDACTED = '[redacted]';
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
  * to the builder help or to a playbook's research anything a person writes, a playbook document
- * stays in its own table, a manager credential of an advertising platform is a secret, and a setting of
- * managed accounts can be our own address or name (the handler notes the others in `detail`).
+ * or the content of an automation's version stays in its own table, a manager credential of an
+ * advertising platform is a secret, and a setting of managed accounts can be our own address or name
+ * (the handler notes the others in `detail`).
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  // Headers of a workspace's file: a withdrawn one must not stand here for ever (design part 40, L7).
+  'staff.intakeProfiles.publish': ['confirmHeaders'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
   // The content of a version is kept with the test alone, and so are the words of a tenant's test:
@@ -189,6 +210,7 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.playbooks.generate': ['description'],
   'staff.playbooks.edit': ['document'],
   'advertisingManagers.setCredential': ['refreshToken'],
+  'automations.write': ['content'],
   'advertising.managedSettings.set': ['value'],
 };
 

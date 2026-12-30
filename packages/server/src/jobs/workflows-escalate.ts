@@ -102,7 +102,7 @@ async function escalationPeople(
   ctx: JobContext,
   loaded: Loaded,
   step: ApprovalStep,
-  state: { features: readonly string[]; limits: Readonly<Record<string, number>> },
+  state: Pick<StepContext, 'features' | 'limits' | 'billing'>,
 ): Promise<string[] | null> {
   const to = step.escalateTo;
   if (!to || !loaded.body) return [];
@@ -125,6 +125,7 @@ async function escalationPeople(
     evaluate: (formula, purpose, expect) => evaluator.evaluate(formula, purpose, expect),
     features: state.features,
     limits: state.limits,
+    billing: state.billing,
   };
   bindEvaluator(stepCtx, evaluator);
   try {
@@ -146,12 +147,15 @@ async function runEscalate(ctx: JobContext): Promise<JobResult> {
   const approvalId = approvalIdOf(ctx);
   if (!approvalId) return;
   const state = await runtimeOf().get(ctx.tenantId);
-  if (!state?.features.includes('workflows.approvals')) return;
+  if (!state) return;
   const loaded = await load(ctx.db, approvalId);
   if (!loaded) return;
-  // A tenant that cannot write adds no assignee and sends nothing until it can (2.41).
+  // A tenant that cannot write adds no assignee and sends nothing until it can (2.41). Asked
+  // before the feature: a read-only tenant may have lost `workflows.approvals` to its billing
+  // policy, and its escalation waits for the payment instead of being lost (review I, the trap).
   const stage = state.billing.stage;
   if (stage === 'restricted' || stage === 'shut') return { again: { afterSeconds: PAUSE_SECONDS } };
+  if (!state.features.includes('workflows.approvals')) return;
   const step = loaded.body?.steps.find((s) => s.id === loaded.stepRun.stepId);
   const people = step?.type === 'approval' ? await escalationPeople(ctx, loaded, step, state) : [];
   if (people === null) return;

@@ -13,6 +13,7 @@ import {
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
+import { parseUrl } from '@erp/egress';
 import { isTimeZone } from '@erp/money';
 import { defaultEntity, type LegalEntity } from '@erp/records/entities';
 import { isSupportedCountry } from 'libphonenumber-js';
@@ -20,7 +21,7 @@ import Stripe from 'stripe';
 import { customerOfTenant } from '../../billing/store.ts';
 import { stripeClient } from '../../billing/stripe.ts';
 import type { BillingDeps } from '../../billing/types.ts';
-import { listSources } from '../../knowledge/sources.ts';
+import { advertisingReader, readKnowledge } from '../../knowledge/index.ts';
 import { instant } from './look-times.ts';
 import { DETAIL_MEMBERS, type DetailMember, REQUIRED_MEMBERS } from './members.ts';
 import { type RequestRow, readRequests } from './request.ts';
@@ -74,13 +75,8 @@ function zone(value: string): string | null {
 function website(value: string): string | null {
   const text = value.trim();
   if (!/^https?:\/\/[^\s\\\p{Cc}\p{Cs}]+$/iu.test(text) || [...text].length > 2048) return null;
-  let url: URL;
-  try {
-    // Not `URL.canParse`: after some thousand calls it answers wrongly for good (order 679).
-    url = new URL(text);
-  } catch {
-    return null;
-  }
+  const url = parseUrl(text);
+  if (url === null) return null;
   const { hostname, username, password } = url;
   // A name with a dot: no `localhost`, no number of a machine, no password in an address.
   return /\.[a-z][a-z0-9-]*\.?$/.test(hostname) && username === '' && password === '' ? text : null;
@@ -193,11 +189,15 @@ async function ofStripe(tenantId: string, deps: DetailsDeps): Promise<Found> {
   }
 }
 
-/** The first custom domain that works, else the first address the crawl reads. */
+/**
+ * The first custom domain that works, else the first address the crawl reads, as far as advertising
+ * may have it (`readKnowledge`): without `knowledge.core`, or with `ai.sends` off, it is not known.
+ */
 async function websiteOf(db: TenantDb, deps: DetailsDeps): Promise<string | undefined> {
   const domains = await (deps.platform ?? platformApi()).domain_list(db.tenantId);
   const domain = domains.find((d) => d.status === 'active');
-  return domain ? `https://${domain.hostname}` : (await listSources(db))[0]?.url;
+  if (domain) return `https://${domain.hostname}`;
+  return (await readKnowledge(db, advertisingReader, { website: true })).website?.url;
 }
 
 /**

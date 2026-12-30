@@ -5,6 +5,7 @@
 // `@erp/db`), so a test sees every statement a request sends to it: a tenant without a variable
 // role sends exactly what it sent before the step, and one with a variable role reads the
 // attributes once per 30 seconds.
+
 import { createHash } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
 import {
@@ -17,6 +18,7 @@ import {
 } from '@erp/config/server';
 import { type Change, getTenantDb, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import {
   type AttributeCache,
   createAttributeCache,
@@ -25,7 +27,7 @@ import {
   setMembership,
   setUserRoles,
 } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { permissionsVersion } from '../../src/context.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
@@ -40,6 +42,13 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the counter saw while `on`: `<read>` and `<write action>` open a transaction. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));
@@ -133,7 +142,7 @@ const USER_ROLES =
   'select role_id::text as role_id from tenant.user_roles where tenant_id = $<n>::uuid and user_id = $<n>::uuid order by role_id';
 const JIT_OFF = "select set_config('jit', 'off', true)";
 const LIST_PAGE =
-  'select r.id::text as id, r.owner_id::text as owner_id, to_char(r.created_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as created_at, r.created_by::text as created_by, to_char(r.updated_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as updated_at, r.updated_by::text as updated_by, r.version, (r.data || r.data_long) as vals from tenant.records_v2 r where r.type_id = $<n>::uuid and r.id in (select r.id from tenant.records_v2 r where r.type_id = $<n>::uuid and r.deleted_at is null order by r.id asc limit $<n>) order by r.id asc';
+  'select x.* from unnest(array(select r.id from tenant.records_v2 r where r.type_id = $<n>::uuid and r.deleted_at is null order by r.id asc limit $<n>)) with ordinality as p(id, plan_pos) cross join lateral (select r.id::text as id, r.owner_id::text as owner_id, to_char(r.created_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as created_at, r.created_by::text as created_by, to_char(r.updated_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as updated_at, r.updated_by::text as updated_by, r.version, (r.data || r.data_long) as vals from tenant.records_v2 r where r.type_id = $<n>::uuid and r.id = p.id offset <n>) x order by p.plan_pos';
 const WRITE_CREATE = '<write record.create>';
 const INSERT_RECORD =
   'insert into tenant.records_v2 as r (tenant_id, id, type_id, owner_id, created_at, created_by, updated_at, updated_by, version, data, data_long) values ($<n>::uuid, $<n>::uuid, $<n>::uuid, $<n>::uuid, now(), $<n>::uuid, now(), $<n>::uuid, <n>, $<n>::jsonb, $<n>::jsonb) returning r.id::text as id, r.owner_id::text as owner_id, to_char(r.created_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as created_at, r.created_by::text as created_by, to_char(r.updated_at at time zone \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\') as updated_at, r.updated_by::text as updated_by, r.version, (r.data || r.data_long) as vals';

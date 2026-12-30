@@ -4,7 +4,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
+import { configureJobs } from '../../../packages/jobs/src/index.ts';
+import { resetJobs } from '../../../packages/jobs/src/testing.ts';
 import { currentContracts } from '../../contract/current.mjs';
 import {
   casesOf,
@@ -29,6 +31,12 @@ import {
   uncoveredJobProof,
 } from '../k1-selftest.mjs';
 import { repoRoot } from '../lib.mjs';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const expected = { tables: ['records', 'files'], procedures: ['me.get', 'records.get'] };
 
@@ -255,13 +263,15 @@ describe('K1', () => {
       ...tenant.procedures.map((p: { path: string }) => p.path),
       ...portalPaths,
     ]);
-    // The four tables of the portal (T20A, migration 2000) are tenant tables K1 asks a case for.
+    // The five tables of the portal (T20A's four, migration 2000, and T20D's `portal_links`,
+    // migration 2001) are tenant tables K1 asks a case for.
     expect(all.tables).toEqual(
       expect.arrayContaining([
         'portal_settings',
         'portal_users',
         'portal_codes',
         'portal_sessions',
+        'portal_links',
       ]),
     );
   }, 60_000);

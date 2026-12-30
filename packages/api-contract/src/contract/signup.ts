@@ -7,7 +7,19 @@ import { procedure } from '../meta.ts';
 /** `trial`: a card-less trial whose address was proven, waiting for its workspace. */
 export const SIGNUP_STATUSES = ['started', 'paid', 'trial', 'provisioned'] as const;
 
+/**
+ * How the payment of a `started` signup stands, once there is something to say. `processing`: paid at
+ * the payment page a moment ago, and the workspace is not made yet ("your payment is being
+ * processed"). Values are only ever added; a client goes on waiting for one it does not know.
+ */
+export const SIGNUP_PAYMENTS = ['processing'] as const;
+export type SignupPayment = (typeof SIGNUP_PAYMENTS)[number];
+
 export const signup = {
+  /** The regions a new workspace may choose, ids only; `default` is the one without a choice. */
+  regions: procedure({ feature: 'core', scope: 'app', effect: 'read' }).output(
+    z.object({ regions: z.array(z.object({ id: z.string(), default: z.boolean() })) }),
+  ),
   start: procedure({ feature: 'core', scope: 'app', effect: 'change' })
     .input(
       z.object({
@@ -21,6 +33,8 @@ export const signup = {
         planKey: z.string().optional(),
         /** A campaign code (`?offer=` of the link); trimmed and lower-cased. */
         offer: z.string().trim().toLowerCase().max(40).optional(),
+        /** Where the workspace's data is stored, one of `signup.regions`; `eu` when absent. */
+        region: z.string().trim().toLowerCase().max(8).optional(),
       }),
     )
     .output(
@@ -51,8 +65,13 @@ export const signup = {
         host: z.string().nullable(),
         /** A hand-off into the new workspace once it is provisioned. */
         handoffUrl: z.string().nullable(),
-        /** A started signup whose card-less trial was refused: the Checkout to pay instead. */
+        /**
+         * A started signup whose card-less trial was refused: the Checkout to pay instead. The same
+         * one each time it is asked, until it is paid or runs out.
+         */
         checkoutUrl: z.string().optional(),
+        /** Only with `started`, and never with a `checkoutUrl`: nothing more is to be paid. */
+        payment: z.enum(SIGNUP_PAYMENTS).optional(),
       }),
     ),
 };

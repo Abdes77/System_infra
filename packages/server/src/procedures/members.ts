@@ -20,6 +20,7 @@ import {
   listMembers,
   MemberError,
   moveInvitation,
+  NoInvitationRoom,
   NoMember,
   openInvitationsBy,
   removeMember,
@@ -35,7 +36,19 @@ import {
   recomputeMembers,
   type TargetKind,
 } from '../scim/mapping.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'members',
+  place: 'settings',
+  labelKey: 'shell:members.menu',
+  icon: 'users',
+  opens: { route: '/settings/members' },
+  feature: 'core',
+  right: 'manageMembers',
+  order: 20,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -265,8 +278,9 @@ async function giveBack(
 }
 
 /**
- * Takes every role of someone who is no member (any more); a member keeps theirs. The sign-in store
- * is asked without the session of the request: whoever asked may have signed out meanwhile.
+ * Takes every role of someone who is no member (any more) and ends the public links they made; a
+ * member keeps both. The sign-in store is asked without the session of the request: whoever asked
+ * may have signed out meanwhile.
  */
 const clearRoles = (t: TenantContext, userId: string): Promise<void> =>
   clearLeftRoles(t.db, t.actor, userId, () => isMember(t.tenant.id, userId, t.auth));
@@ -278,9 +292,9 @@ async function clearOrg(t: TenantContext, userId: string): Promise<void> {
 }
 
 /**
- * `members.remove` of someone who is no member (any more). Roles, units and groups in their name
- * are what a removal left behind when it failed between the two databases; asking again removes
- * them. An id that is no user id (another spelling of a member's id among them) has no rows: the
+ * `members.remove` of someone who is no member (any more). Roles, open links, units and groups in
+ * their name are what a removal left behind when it failed between the two databases; asking again
+ * ends them. An id that is no user id (another spelling of a member's id among them) has no rows: the
  * stores refuse it, which changes nothing. Answers NOT_FOUND.
  */
 async function leftBehind(t: TenantContext, userId: string, errors: unknown): Promise<never> {
@@ -338,15 +352,30 @@ export const members = {
         after: roleIds,
       });
       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
-      const limit = seatLimitOf(t);
-      if (limit !== null) {
+      const room = { seats: seatLimitOf(t), perDay: INVITATIONS_PER_DAY };
+      const full = (reason: 'seats' | 'day', used: number, limit: number) =>
+        reason === 'seats'
+          ? errors.SEAT_LIMIT({ data: { used, limit } })
+          : errors.VALIDATION({ data: { issues: [{ path: 'email', code: 'rate_limited' }] } });
+      // A look before the library's own refusals (an address that is a member already). What decides
+      // is `room`, asked again where the invitation is written.
+      if (room.seats !== null) {
         const used = await countSeats(t.tenant.id, t.auth);
-        if (used + 1 > limit) throw errors.SEAT_LIMIT({ data: { used, limit } });
+        if (used + 1 > room.seats) throw full('seats', used, room.seats);
       }
-      if ((await invitationsInLastDay(t.tenant.id)) >= INVITATIONS_PER_DAY) {
-        throw errors.VALIDATION({ data: { issues: [{ path: 'email', code: 'rate_limited' }] } });
-      }
-      const made = await inviteMember(t.headers, t.tenant.id, input.email, roleIds, t.auth);
+      const today = await invitationsInLastDay(t.tenant.id);
+      if (today >= room.perDay) throw full('day', today, room.perDay);
+      const made = await inviteMember(
+        t.headers,
+        t.tenant.id,
+        input.email,
+        roleIds,
+        t.auth,
+        room,
+      ).catch((error: unknown) => {
+        if (error instanceof NoInvitationRoom) throw full(error.reason, error.used, error.limit);
+        throw error;
+      });
       return {
         id: made.id,
         email: made.email,
@@ -424,6 +453,7 @@ export const members = {
       // Removed meanwhile by someone else: what is left in their name goes, as below.
       if (!removed) return leftBehind(t, input.userId, errors);
       // Roles somebody gave them between the two writes go too; from here on nobody can give any.
+      // The public links they made end here, once the removal can no longer be refused.
       await clearRoles(t, input.userId);
       // So do their units and groups, whether or not the tenant has the feature `org.units`.
       await clearOrg(t, input.userId);

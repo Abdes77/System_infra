@@ -2,10 +2,19 @@
 // check, not in a test the Vitest projects collect. The browser suite has its own gate (the job
 // `e2e` of the workflow) and its own check (`e2e-gate`), which reads files only.
 // The patterns are put together from pieces so that this file does not match itself.
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../packages/db/src/testing.ts';
 import config, { globMatches } from '../../vitest.config.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Project = { test: { name: string; include: string[]; exclude: string[] } };
 const projects = (config as { test: { projects: Project[] } }).test.projects;
@@ -41,18 +50,15 @@ const inProjects = (file: string) =>
       !test.exclude.some((g) => globMatches(file, g)),
   );
 
-/** The test files, as paths relative to the root, that some Vitest project collects. */
-function collected(): string[] {
+/** Every test file, as a path relative to the root, whether a Vitest project collects it or not. */
+function testFiles(): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (e.isSymbolicLink() || ['node_modules', 'dist', '.turbo'].includes(e.name)) continue;
       const full = join(dir, e.name);
       if (e.isDirectory()) walk(full);
-      else if (/\.test\.tsx?$/.test(e.name)) {
-        const rel = relative(root, full).split('\\').join('/');
-        if (inProjects(rel)) out.push(rel);
-      }
+      else if (/\.test\.tsx?$/.test(e.name)) out.push(relative(root, full).split('\\').join('/'));
     }
   };
   for (const d of ['apps', 'packages', 'tools']) walk(join(root, d));
@@ -95,12 +101,16 @@ describe('the fast gate starts no browser', () => {
   });
 
   it('no test file that a Vitest project collects starts a browser', () => {
-    const files = collected();
+    const files = testFiles();
     expect(files.length).toBeGreaterThan(10);
     expect(files).toContain('tools/test/verify-no-browser.test.ts');
-    for (const file of files) {
-      expect({ file, reasons: reasons(read(file)) }).toEqual({ file, reasons: [] });
-    }
+    expect(inProjects('tools/test/verify-no-browser.test.ts')).toBe(true);
+    // Whether a project collects a file takes far longer to find out than what the file holds, so
+    // it is asked only of a file that shows a reason.
+    const starts = files
+      .map((file) => ({ file, reasons: reasons(read(file)) }))
+      .filter((f) => f.reasons.length > 0 && inProjects(f.file));
+    expect(starts).toEqual([]);
   });
 
   it('the patterns find what they look for', () => {

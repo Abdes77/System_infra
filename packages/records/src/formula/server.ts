@@ -32,6 +32,7 @@ export {
   PURPOSE_RULES,
   planFormula,
   plansOf,
+  postingRule,
   type RulePlan,
   type TypeFormulaPlans,
 } from './plans.ts';

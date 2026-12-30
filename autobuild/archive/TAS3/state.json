@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T04:11:16Z",
+  "runner": "01LiNex1x3CZtFyqE5GYmP5Q",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAS3S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:50:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:04:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:10:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:05:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:00:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T00:08:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:25:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S07": {
+      "status": "done",
+      "attempts": 1,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm test:live speech",
+          "missing": [
+            "AZURE_SPEECH_KEY",
+            "AZURE_SPEECH_REGION"
+          ]
+        }
+      ],
+      "done_at": "2026-12-24T04:48:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS3S08": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts apps/client/test/voice-settings-harden.test.tsx; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts apps/client/test/voice-settings-harden.test.tsx && mkdir -p .tmp/tas3 && pnpm test apps/client/test/voice-settings.test.tsx apps/client/test/voice-settings-harden.test.tsx && pnpm test packages/server/test/voice --reporter=default --reporter=json --outputFile.json=.tmp/tas3/voice.json && node -e 'const r=require(\"./.tmp/tas3/voice.json\").testResults;const s=(Math.max(...r.map(x=>x.endTime))-Math.min(...r.map(x=>x.startTime)))/1000;console.log(\"voice tests \"+s.toFixed(1)+\" s\");if(!(s<=20)){console.error(\"more than 20 s\");process.exit(1)}'"
+      ],
+      "done_at": "2026-12-24T23:38:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S09": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-25T04:26:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAS3S10": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T04:42:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS3S06b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:57:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TAS3S01",
+    "TAS3S02",
+    "TAS3S03a",
+    "TAS3S03b",
+    "TAS3S04",
+    "TAS3S05",
+    "TAS3S06",
+    "TAS3S06b",
+    "TAS3S07",
+    "TAS3S08",
+    "TAS3S09",
+    "TAS3S10"
+  ],
+  "watchdog": "trig_014V3F2rNQp6eX88beDjW4cW",
+  "runner_started_at": "2026-12-23T04:11:18Z",
+  "taken_over_at": "2026-12-24T21:39:05Z",
+  "finished_at": "2026-12-25T04:42:41Z"
+}

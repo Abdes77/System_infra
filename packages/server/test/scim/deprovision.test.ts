@@ -6,16 +6,25 @@
 // another one the same person belongs to.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { invitedHere, isMember } from '../../src/auth/index.ts';
 import { scimRouteWith } from '../../src/routes/scim.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { createUser, deleteUser, patchUser, type ScimContext } from '../../src/scim/users.ts';
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
+import { removalAudit, revokedOf, seedLink } from '../portal/link-rows.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, userOf, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
 const PATCH_OP = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
@@ -331,11 +340,14 @@ describe('a user the directory takes away', () => {
   it.each(REMOVALS)(
     '%s: an invitation they still hold is no way back, others keep theirs',
     async (_, request, status) => {
-      // Invited by an administrator, then created by the directory before they accepted.
+      // Invited by an administrator twice: what they held as the directory created them is closed
+      // with that, the later one is still open.
       const userName = address();
-      const mine = await invite(a, userName);
+      const held = await invite(a, userName);
       const others = [await invite(a, address()), await invite(b, userName)];
       const { id, userId } = await create(userName);
+      expect(await invitationStatus(held)).toBe('canceled');
+      const mine = await invite(a, userName);
       expect(await invitedHere(a.tenantId, userId)).toBe(true);
       expect(await statusOf(...request(id, userName))).toBe(status);
       expect(await invitedHere(a.tenantId, userId)).toBe(false);
@@ -366,6 +378,71 @@ describe('a user the directory takes away', () => {
     expect(await statusOf('PATCH', `/${id}`, activeOp(false))).toBe(200);
     expect(await accessOf(userId)).toEqual(NOTHING);
     expect((await rowOf(id))?.version).toBe(version);
+  });
+});
+
+// T20DS03b: a public link does not outlive its creator's membership (design part 20, 4.6).
+describe('the public links of a person the directory takes away', () => {
+  const linksOf = async (userId: string) => [
+    await seedLink(a.tenantId, userId),
+    await seedLink(a.tenantId, userId),
+  ];
+  const revoked = (ids: string[]) => revokedOf(a.tenantId, ids);
+
+  it.each(REMOVALS)(
+    'a removal by the directory revokes the links: %s',
+    async (_, request, status) => {
+      const { id, userId } = await busyUser();
+      const links = await linksOf(userId);
+      const others = await seedLink(a.tenantId, newId());
+      const elsewhere = await seedLink(b.tenantId, userId);
+      expect(await statusOf(...request(id, await nameOf(id)))).toBe(status);
+      expect(await revoked([...links, others])).toEqual([true, true, false]);
+      expect(await revokedOf(b.tenantId, [elsewhere])).toEqual([false]);
+      expect(await removalAudit(a.tenantId, userId)).toEqual([
+        { actor: null, request: via, detail: { userId, links: 2 } },
+      ]);
+    },
+  );
+
+  it('also of a person without roles', async () => {
+    const { id, userId } = await create();
+    const links = await linksOf(userId);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false))).toBe(200);
+    expect(await revoked(links)).toEqual([true, true]);
+  });
+
+  it('a removal cut short is finished by the next try, links included', async () => {
+    const { id, userId } = await busyUser();
+    const links = await linksOf(userId);
+    failOn(0);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false), failing)).toBe(500);
+    expect(await isMember(a.tenantId, userId)).toBe(false);
+    expect(await revoked(links)).toEqual([false, false]);
+    failOn();
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false), failing)).toBe(200);
+    expect(await revoked(links)).toEqual([true, true]);
+    expect(await removalAudit(a.tenantId, userId)).toHaveLength(1);
+  });
+
+  it('a person the directory gives back has none of the links that were left open', async () => {
+    const { id, userId } = await create();
+    expect(await statusOf('PATCH', `/${id}`, activeOp(false))).toBe(200);
+    // Left behind by something else than this server.
+    const links = await linksOf(userId);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(true))).toBe(200);
+    expect(await isMember(a.tenantId, userId)).toBe(true);
+    expect(await revoked(links)).toEqual([true, true]);
+  });
+
+  it('a member the directory keeps keeps their links', async () => {
+    const { id, userId } = await create();
+    const links = await linksOf(userId);
+    const renamed = { op: 'replace', path: 'displayName', value: 'Anna Berg' };
+    const patch = { schemas: [PATCH_OP], Operations: [renamed] };
+    expect(await statusOf('PATCH', `/${id}`, patch)).toBe(200);
+    expect(await statusOf('PATCH', `/${id}`, activeOp(true))).toBe(200);
+    expect(await revoked(links)).toEqual([false, false]);
   });
 });
 
@@ -488,6 +565,27 @@ describe('the seat limit', () => {
       await seats(1);
       expect(await statusOf('POST', '', userBody(fresh))).toBe(201);
       expect(await statusOf('POST', '', userBody(known))).toBe(403);
+    } finally {
+      await seats(null);
+    }
+  });
+
+  it('people the directory creates at one moment take the one free seat once', async () => {
+    const count = async () => {
+      const [row] = await sql<{ n: number }>(
+        'select count(*)::int as n from auth.member where organization_id = $1::uuid',
+        [a.tenantId],
+      );
+      return Number(row?.n);
+    };
+    try {
+      await seats(1);
+      const before = await count();
+      const answers = await Promise.all(
+        Array.from({ length: 6 }, () => statusOf('POST', '', userBody(address()))),
+      );
+      expect(answers.sort()).toEqual([201, 403, 403, 403, 403, 403]);
+      expect(await count()).toBe(before + 1);
     } finally {
       await seats(null);
     }

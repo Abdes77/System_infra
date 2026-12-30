@@ -2,7 +2,9 @@
 // every refusal code, a provider failure that leaves no row, EMAIL_FAKE_VERIFIED making a check
 // verify, the 21st check of an hour refused, and a removal that takes the domain's senders with
 // it. The provider is the fake (no RESEND_API_KEY) or a fake with one call replaced.
+
 import { type Actor, platformApi } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type EmailProvider, fakeEmailProvider } from '../../src/adapters/email-provider.ts';
 import { appDomain } from '../../src/domain.ts';
@@ -27,6 +29,13 @@ import {
   setLimits,
   tenant,
 } from './tenant-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).

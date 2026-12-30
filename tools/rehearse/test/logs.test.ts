@@ -1,11 +1,24 @@
 // The pieces of `pnpm rehearse:logs` (KL1) that decide the result, without a database: the counts
 // of one tenant, their sum, the pass rule and the log row, the statements that keep the rows before
 // the switch and count them after it, and the load counting its writes per host.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { KL1, kl1Row, kl1Tenant, kl1Totals, kl1Verdict } from '../lib.mjs';
 import { createLoad } from '../load.mjs';
 import { REQUIRED_STEPS } from '../online.mjs';
 import { LOGS_STEP, logsCountSql, SAVE_ACTIONS, snapshotSql } from '../upgrade.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const T1 = '11111111-1111-4111-8111-111111111111';
 const T2 = '22222222-2222-4222-8222-222222222222';

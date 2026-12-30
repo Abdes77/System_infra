@@ -14,7 +14,8 @@ The part is six tracks. Each has its own spec under `autobuild/specs/<id>/SPEC.m
 | TS7C | The standby for every registry database; the worker and the files join the switch-over | TS7A, TS6A, TS6B, T02A, T03 | 7 | platform `3105` | 2.13, 2.14, 3.2, 4.3, 5.3, 6.1 |
 | TS7B | North America: regions as data, region at signup, the region guard, loops per region, hostnames on the region's hosting project, the second deployment | TS6A, TS6B, T01A, TS7A | 11 | platform `3110`, `3111` | 2.15 to 2.20, 3.3, 4.4, 5.4, 6.2 |
 | TS7E | The split between the control plane and the regions: copies in the region, signed delivery within a minute, hourly reconciliation, sessions checked in the region, usage sent back | TS7B, TS7D | 13 | platform `3120`, `3122`, tenant `3121` | 2.22 to 2.30, 3.4, 3.5, 4.5, 5.5, 6.3 |
-| TS7F | Across regions: a tenant moved to another region with its files; export and deletion that know regions | TS7E, TS6D, T03, T11F | 6 | none | 2.31, 2.32, 4.6, 5.6 |
+| TS7F | Across regions: a tenant moved to another region with its files; export and deletion that know regions | TS7E, TS6D, T03, T11F | 8 | none | 2.31, 2.32, 4.6, 5.6 |
+| TS7G | Messages of Meta reach the region that serves the company (finding TS7B-F2); its spec `autobuild/specs/TS7G/SPEC.md` is the design | TS7E | 7 | one platform table | 2.18 |
 
 No online step: nothing that exists is converted. Every table added is new, and every column
 added has a default.
@@ -221,8 +222,8 @@ the last finished stage. Stages:
    `dataUpTo` per pair.
 2. **Fence the old primary.** As `erp_migrator`: `revoke connect on database <db> from public`,
    explicit `grant connect` to `erp_migrator`, `erp_replicator` and `erp_backup`, then
-   `pg_terminate_backend` for every backend of an application role (`erp_client`, `erp_admin`,
-   `erp_dispatch`, `erp_ops` where they exist) on that database. Disaster: best effort, 10
+   `pg_terminate_backend` for every backend on that database whose role is not one of these three
+   (a superuser's excepted, which `erp_migrator` may not end). Disaster: best effort, 10
    seconds per pair, reported as `fenced` or `unreachable`. Planned: required. Rejected:
    `default_transaction_read_only` (the write path opens `begin read write` explicitly,
    `packages/db/src/tenant-db.ts`, which overrides it).
@@ -240,7 +241,7 @@ the last finished stage. Stages:
 7. **Hosting.** Every target of `tools/standby/targets.json` through its driver (2.8): new
    database settings, then a redeploy in the hosting region next to the standby.
 8. **After.** The commands of `STANDBY_AFTER_SWITCH` (`tools/standby/after-switch.mjs`), each
-   run only when `package.json` has the script: `jobs:rebuild` (part 2), `feed:reset -- --all`
+   run only when `package.json` has the script: `jobs:rebuild` and `jobs:rebuild --staff` (part 2), `feed:reset -- --all`
    (part 6). So the list works before and after those tracks merge.
 9. **Health.** Each target's `healthUrl` answers 200 within 10 minutes.
 10. **Report.** Per pair: the mode, `dataUpTo`, fence result, stage times, total. `--log`
@@ -1265,7 +1266,7 @@ switch-over pause is new (section 11).
 | Bucket replication for files | none | "Set up replication of the files bucket to the standby's region at AWS and put the replica's name into `SWITCH_CLIENT_FILES_S3_BUCKET` and `SWITCH_ADMIN_FILES_S3_BUCKET` of the switch procedure." (TS7C) |
 | The worker's second place to run | driver `manual` | "Keep a second place for the job worker in the standby's region (the same container image), stopped, with the standby's database variables; the switch tells you when to start it." (TS7C) |
 | The North American hosting project | `tools/dev/region-router.mjs`, two local API processes | "When the first North American customer signs (D9): create a second Vercel project from `apps/client`, set the variables of `docs/RUNBOOK.md`, 'Open the North American region', add the secret `VERCEL_CLIENT_NA_PROJECT_ID`, create the shared database `pnpm db:create --region na --kind shared --host neon --id na1`, then `pnpm regions:set --id na --open true`." (TS7B) |
-| Whether a specific subdomain can live on another project than the wildcard | the router | "Check at Vercel that `<name>.vanyreapp.com` can be attached to the North American project while `*.vanyreapp.com` stays on the EU one; if not, tell Claude Code (every subdomain is then attached one by one)." (TS7B) |
+| Whether a specific subdomain can live on another project than the wildcard | the router | "Check at Vercel that `<name>.vanyre.app` can be attached to the North American project while `*.vanyre.app` stays on the EU one; if not, tell Claude Code (every subdomain is then attached one by one)." (TS7B) |
 | North American providers | local folders, fake inbox | "A files bucket in `us-east-1` with malware scanning (as part 3's), `EMAIL_REGION=us-east-1`, the Anthropic key, on the North American project." (TS7B) |
 | Signing keys | generated in tests | "Run `pnpm regions:keygen --kid cp1` and `--kid na1`; put the private keys into `CONTROL_PLANE_SIGNING_KEY` (EU projects) and `REGION_SIGNING_KEY` (North American project), the public ones into `CONTROL_PLANE_PUBLIC_KEYS` and `REGION_PUBLIC_KEYS`; keep copies in the password manager." (TS7E) |
 | Region addresses and heartbeat | local URLs | "Set `REGION_ENDPOINTS`, `CONTROL_PLANE_URL`, `REGION_HOME_DATABASE=na1`; create a heartbeat `region-sync` (5 minutes) and set `REGION_SYNC_HEARTBEAT_URL`." (TS7E) |

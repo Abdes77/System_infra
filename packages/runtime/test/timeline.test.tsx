@@ -196,6 +196,82 @@ describe('useTimeline', () => {
     expect(list.mock.calls.length).toBeGreaterThan(calls);
   });
 
+  it('keeps the loaded pages when a further read fails, and loadMore asks for it again', async () => {
+    const { api, list } = withComments(entries(30));
+    mounted = await mountRuntime(api, <Probe limit={10} />);
+    await flush();
+    list.mockRejectedValueOnce(new FakeApiError('INTERNAL'));
+    await act(async () => tl().loadMore());
+    await flush();
+    expect(tl().error).toMatchObject({ code: 'INTERNAL' });
+    expect(ids()).toEqual(entries(10).map((e) => e.id));
+    expect(tl().hasMore).toBe(true);
+    await act(async () => tl().loadMore());
+    await flush();
+    expect(tl().error).toBeNull();
+    expect(ids()).toHaveLength(20);
+  });
+
+  it.each(['NOT_FOUND', 'FORBIDDEN'])(
+    'shows nothing of a record the user may not read any more (%s), and all of it when they may again',
+    async (code) => {
+      const { api, list } = withComments(entries(30));
+      mounted = await mountRuntime(api, <Probe limit={10} />);
+      await flush();
+      expect(ids()).toHaveLength(10);
+
+      // The refresh every 30 seconds is refused.
+      list.mockRejectedValueOnce(new FakeApiError(code));
+      await tick(30_000);
+      expect(tl()).toMatchObject({ entries: [], hasMore: false, status: 'error' });
+      expect(tl().error).toMatchObject({ code });
+      const calls = list.mock.calls.length;
+      await act(async () => tl().loadMore());
+      expect(list).toHaveBeenCalledTimes(calls);
+
+      await act(async () => tl().refetch());
+      await flush();
+      expect(tl().error).toBeNull();
+      expect(ids()).toHaveLength(10);
+    },
+  );
+
+  it('keeps a refused record hidden when the next reads fail otherwise', async () => {
+    const { api, list } = withComments(entries(3));
+    mounted = await mountRuntime(api, <Probe />);
+    await flush();
+    expect(ids()).toHaveLength(3);
+    list.mockRejectedValueOnce(new FakeApiError('NOT_FOUND'));
+    await tick(30_000);
+    expect(ids()).toEqual([]);
+    // The server is away for a moment: that does not say the record may be read again.
+    list.mockRejectedValue(new FakeApiError('INTERNAL'));
+    const calls = list.mock.calls.length;
+    await tick(30_000);
+    await act(async () => tl().refetch());
+    await flush();
+    expect(list.mock.calls.length).toBeGreaterThan(calls + 1);
+    expect(tl()).toMatchObject({ entries: [], hasMore: false, status: 'error' });
+    expect(tl().error).toMatchObject({ code: 'NOT_FOUND' });
+
+    list.mockImplementation(async () => ({ entries: entries(2), nextCursor: null }));
+    await act(async () => tl().refetch());
+    await flush();
+    expect(tl().error).toBeNull();
+    expect(ids()).toHaveLength(2);
+  });
+
+  it('shows nothing when a further page is refused because the record cannot be read', async () => {
+    const { api, list } = withComments(entries(30));
+    mounted = await mountRuntime(api, <Probe limit={10} />);
+    await flush();
+    list.mockRejectedValueOnce(new FakeApiError('NOT_FOUND'));
+    await act(async () => tl().loadMore());
+    await flush();
+    expect(tl()).toMatchObject({ entries: [], hasMore: false });
+    expect(tl().error).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   it('asks nothing for a null recordId', async () => {
     const { api, list } = withComments();
     mounted = await mountRuntime(api, <Probe recordId={null} />);
@@ -317,6 +393,29 @@ describe('useTimeline', () => {
     expect(create).toHaveBeenCalledTimes(1);
     expect(create.mock.calls[0]?.[0]).not.toMatchObject({ commandId: a });
     expect((await done).error).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('does not bring a refused timeline back with a refused edit', async () => {
+    const { api, edit, list } = withComments();
+    mounted = await mountRuntime(api, <Probe />);
+    await flush();
+    const answer = deferred<{ entry: CommentEntry }>();
+    edit.mockImplementationOnce(() => answer.promise);
+    let done!: ReturnType<typeof outcome<TimelineEntry>>;
+    await act(async () => {
+      done = outcome(tl().edit('c1', 'Changed'));
+    });
+    list.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    await act(async () => {
+      await mounted?.client.refetchQueries({ queryKey: ['timeline'] });
+    });
+    await flush();
+    expect(ids()).toEqual([]);
+    list.mockRejectedValue(new FakeApiError('INTERNAL_SERVER_ERROR'));
+    await act(async () => answer.reject(new FakeApiError('FORBIDDEN')));
+    await flush();
+    await done;
+    expect(ids()).toEqual([]);
   });
 
   it('shows an edit at once and takes a refused one back', async () => {

@@ -2,7 +2,8 @@
 // Attacks on the finished package by someone who did not build it. Each finding is a named test
 // `attack: …` that failed before its repair; what found nothing stays as a test too. Broken input
 // and broken answers are made from the fixtures. The generators are seeded, so a failure comes back.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { overTwice, type Room, WorkCounter } from '../../../tools/test/work.ts';
 import { googleAds, wire } from '../src/index.ts';
 import type {
   CreateCampaignInput,
@@ -19,6 +20,7 @@ import type {
 import { jsonBody } from './fields.ts';
 import {
   CONTEXT,
+  currencyWith,
   type Fixture,
   fixtureFolders,
   fixturesOf,
@@ -28,6 +30,7 @@ import {
 
 type Json = Record<string, unknown>;
 type AnyOperation = WireOperation<unknown, unknown>;
+type Package = Pick<typeof import('../src/index.ts'), 'googleAds' | 'wire'>;
 
 const OTHER = '5555555555';
 const SEED = 41_628;
@@ -58,11 +61,11 @@ const inputOf = <T>(name: string, file = 'build.json'): T =>
   structuredClone(fixture(name, file).input) as T;
 
 /** The operation, called with the input as the fixture holds it. */
-function operationOf(name: string): AnyOperation {
+function operationOf(name: string, from: Package = { wire, googleAds }): AnyOperation {
   if (name === 'googleAds.accountCapFor') {
     const real = (input: unknown) => {
       const { ids } = input as { ids: Parameters<typeof googleAds.accountCapFor>[0] };
-      return googleAds.accountCapFor(ids) as unknown as AnyOperation;
+      return from.googleAds.accountCapFor(ids) as unknown as AnyOperation;
     };
     const capOf = (input: unknown) => (input as { value: unknown }).value;
     return {
@@ -73,7 +76,11 @@ function operationOf(name: string): AnyOperation {
   }
   const [first = '', second] = name.split('.');
   const table: unknown =
-    second === undefined ? wire.operations : first === 'manager' ? wire.manager : googleAds;
+    second === undefined
+      ? from.wire.operations
+      : first === 'manager'
+        ? from.wire.manager
+        : from.googleAds;
   return (table as Record<string, AnyOperation>)[second ?? first] as AnyOperation;
 }
 
@@ -127,19 +134,6 @@ function exchanged<T>(whole: unknown, path: Path, value: unknown, use: () => T):
   }
 }
 
-const LONGEST_MS = 200;
-
-/** The least of up to five times, so that another program on the machine does not fail the test. */
-function fastest(run: () => void): number {
-  let least = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < 5 && least >= LONGEST_MS; i += 1) {
-    const start = performance.now();
-    run();
-    least = Math.min(least, performance.now() - start);
-  }
-  return least;
-}
-
 /** What the call gives, or null when it throws a TypeError. */
 function orTypeError<T>(call: () => T): T | null {
   try {
@@ -181,6 +175,10 @@ const HOSTILE: unknown[] = [
 
 /** The account a list of accounts asks: it stands in the cursor, not in the context. */
 const isOwnTurn = (name: string): boolean => name === 'listAccounts';
+
+const READS = NAMES.filter((name) =>
+  /^(?:list|get|find|read)[A-Z]/.test(name.split('.').at(-1) ?? ''),
+);
 
 describe('attacks: another account', () => {
   it('attack: hostile values at every place of every input and of the context', () => {
@@ -367,6 +365,26 @@ describe('attacks: another account', () => {
     }
   });
 
+  it('attack: a row of a search that names something of another account, at any place', () => {
+    const counts = new Map<string, number>();
+    for (const name of READS) {
+      for (const f of all(name).filter(({ kind }) => kind === 'answer')) {
+        const { input, context, body, answer } = structuredClone(f);
+        if (!Object.hasOwn(body as object, 'fieldMask')) continue;
+        expect(parsed(name, input, body, 200, context), f.file).toEqual(answer);
+        for (const path of placesIn(body)) {
+          const own = at(body, path);
+          if (path.at(-1) !== 'resourceName' || !String(own).startsWith('customers/')) continue;
+          const foreign = String(own).replace(/^customers\/\d+/, `customers/${OTHER}`);
+          const got = exchanged(body, path, foreign, () => parsed(name, input, body, 200, context));
+          expect(got, `${f.file} ${path}`).toMatchObject(UNKNOWN);
+          counts.set(name, (counts.get(name) ?? 0) + 1);
+        }
+      }
+    }
+    expect([...counts.keys()].sort()).toEqual([...READS].sort());
+  });
+
   it('attack: an address of an ad or a form with a control character at its end', () => {
     const ad = inputOf<Json>('createAd');
     const form = inputOf<Json>('createLeadForm');
@@ -499,7 +517,7 @@ describe('attacks: query text', () => {
 
 const MAX = Number.MAX_SAFE_INTEGER;
 const NO_AMOUNTS: unknown[] = [0, -1, 1.5, Number.NaN, Infinity, MAX + 1, '5000', [5], undefined];
-const DIGITS = [0, 2, 3, 6];
+const DIGITS = [0, 2, 3, 4];
 /** Written out as text, so that no arithmetic of the package is used again. */
 const micros = (minor: number, digits: number): string => `${minor}${'0'.repeat(6 - digits)}`;
 const bidWith = (more: Json): Json => ({
@@ -531,7 +549,7 @@ describe('attacks: money', () => {
     ];
     for (const [name, input] of sends) {
       for (const currencyDigits of DIGITS) {
-        const ctx = { ...CONTEXT, currencyDigits };
+        const ctx = { ...CONTEXT, ...currencyWith(currencyDigits) };
         for (const minor of [1, 99, 5_000, MAX]) {
           expect(built(name, input(minor), ctx).body, name).toContain(
             `"${micros(minor, currencyDigits)}"`,
@@ -752,55 +770,68 @@ const REPLACEMENTS: unknown[] = [null, 7, -1.5, 'x', '', [], { a: 1 }];
 const ENTRIES = ['createKeywords', 'addNegativeKeywords', 'sendResults'];
 
 describe('attacks: answers', () => {
-  it.each(['answer', 'error'] as const)(
-    'attack: each member of every %s fixture replaced in turn',
-    (kind) => {
-      let count = 0;
-      for (const name of NAMES) {
-        const operation = operationOf(name);
-        for (const f of all(name).filter((one) => one.kind === kind)) {
-          if (typeof f.body !== 'object' || f.body === null || ArrayBuffer.isView(f.body)) continue;
-          const body = structuredClone(f.body);
-          const response = (): WireResponse => ({ ...responseOf(f), body: bytes(body) });
-          const right = f.answer as WireAnswer<unknown>;
-          for (const path of placesIn(body).slice(1)) {
-            for (const value of REPLACEMENTS) {
-              const got = exchanged(body, path, value, () =>
-                operation.parse(f.context, f.input, response()),
-              );
-              count += 1;
-              const what = `${f.file} ${path} ${JSON.stringify(value)}`;
-              expect(wrongIn(got), what).toBeNull();
-              const isAccepted = f.status === 200;
-              if (operation.effect === 'read' || !got.ok) {
-                // After a success only a broken answer is left, and that proves nothing.
-                if (isAccepted && right.ok && !got.ok) {
-                  expect(got.error.outcome, what).toBe('unknown');
-                }
-                continue;
+  // Nearly all the time is the reading of 31,000 answers, so those of a success are three cases.
+  const isObjects = (name: string) => name === 'listObjects';
+  const isList = (name: string) => /^(?:manager\.)?(?:find|get|list)[A-Z]/.test(name);
+  it.each<[title: string, kind: Fixture['kind'], names: string[]]>([
+    ['answer fixture replaced in turn', 'answer', NAMES.filter(isObjects)],
+    [
+      'answer fixture replaced in turn, other lists',
+      'answer',
+      NAMES.filter((name) => isList(name) && !isObjects(name)),
+    ],
+    [
+      'answer fixture replaced in turn, all others',
+      'answer',
+      NAMES.filter((name) => !isList(name)),
+    ],
+    ['error fixture replaced in turn', 'error', NAMES],
+  ])('attack: each member of every %s', (_, kind, names) => {
+    let count = 0;
+    for (const name of names) {
+      const operation = operationOf(name);
+      for (const f of all(name).filter((one) => one.kind === kind)) {
+        if (typeof f.body !== 'object' || f.body === null || ArrayBuffer.isView(f.body)) continue;
+        const body = structuredClone(f.body);
+        const response = (): WireResponse => ({ ...responseOf(f), body: bytes(body) });
+        const right = f.answer as WireAnswer<unknown>;
+        for (const path of placesIn(body).slice(1)) {
+          for (const value of REPLACEMENTS) {
+            const got = exchanged(body, path, value, () =>
+              operation.parse(f.context, f.input, response()),
+            );
+            count += 1;
+            const what = `${f.file} ${path} ${JSON.stringify(value)}`;
+            expect(wrongIn(got), what).toBeNull();
+            const isAccepted = f.status === 200;
+            if (operation.effect === 'read' || !got.ok) {
+              // After a success only a broken answer is left, and that proves nothing.
+              if (isAccepted && right.ok && !got.ok) {
+                expect(got.error.outcome, what).toBe('unknown');
               }
-              // A change is done as the fixture says, or it is not said to be done.
-              if (!ENTRIES.includes(name)) {
-                expect(got, what).toEqual(right);
-                continue;
-              }
-              const { results, keywords, texts } = f.input as Record<string, unknown[] | undefined>;
-              const entries = got.value as { error: WireError | null }[];
-              expect(entries, what).toHaveLength((results ?? keywords ?? texts ?? []).length);
-              if (!isAccepted) expect(errorsIn(got), what).toHaveLength(entries.length);
-              else if (name !== 'sendResults') {
-                const wanted = (right as { value: unknown[] }).value;
-                entries.forEach((entry, i) => {
-                  if (entry.error === null) expect(entry, what).toEqual(wanted[i]);
-                });
-              }
+              continue;
+            }
+            // A change is done as the fixture says, or it is not said to be done.
+            if (!ENTRIES.includes(name)) {
+              expect(got, what).toEqual(right);
+              continue;
+            }
+            const { results, keywords, texts } = f.input as Record<string, unknown[] | undefined>;
+            const entries = got.value as { error: WireError | null }[];
+            expect(entries, what).toHaveLength((results ?? keywords ?? texts ?? []).length);
+            if (!isAccepted) expect(errorsIn(got), what).toHaveLength(entries.length);
+            else if (name !== 'sendResults') {
+              const wanted = (right as { value: unknown[] }).value;
+              entries.forEach((entry, i) => {
+                if (entry.error === null) expect(entry, what).toEqual(wanted[i]);
+              });
             }
           }
         }
       }
-      expect(count).toBeGreaterThan(5_000);
-    },
-  );
+    }
+    expect(count).toBeGreaterThan(5_000);
+  });
 
   it('attack: a success status with an error inside', () => {
     const inside = {
@@ -962,57 +993,6 @@ describe('attacks: answers', () => {
       }
     }
     expect(({} as Json).polluted).toBeUndefined();
-  });
-
-  it('attack: a huge answer holds the server up', () => {
-    const MIB = 1_048_576;
-    const list = (one: string, size = MIB): string =>
-      `[${Array(Math.floor(size / (one.length + 1)))
-        .fill(one)
-        .join(',')}]`;
-    const failure = (one: string): string =>
-      `{"code":3,"details":[{"@type":"x.GoogleAdsFailure","errors":${list(one)}}]}`;
-    const placed = '{"location":{"fieldPathElements":[{"index":0}]}}';
-    const keywords = {
-      campaignId: '1~2~S',
-      adGroupId: '5',
-      keywords: Array(100).fill({ text: 'a', match: 'exact' }),
-    };
-    const attacks: [string, unknown, number, string][] = [
-      [
-        'sendResults',
-        inputOf('sendResults'),
-        400,
-        `{"error":{"details":[{"@type":"x.BadRequest","fieldViolations":${list('{}')}}]}}`,
-      ],
-      ['createKeywords', keywords, 200, `{"partialFailureError":${failure('{}')}}`],
-      ['createKeywords', keywords, 200, `{"partialFailureError":${failure(placed)}}`],
-      [
-        'googleAds.linkCampaignAssets',
-        { campaignId: '1~2~P', leadFormId: '5', phone: null },
-        400,
-        `{"error":${failure('{}')}}`,
-      ],
-      ['getAccount', {}, 400, JSON.stringify({ error: { message: 'Bearer '.repeat(150_000) } })],
-    ];
-    // Google gives at most 10,000 rows on a page.
-    const lead = (_: unknown, i: number): string => {
-      const time = new Date(Date.UTC(2026, 9, 25) + i * 501_000).toISOString();
-      return `{"leadFormSubmissionData":{"id":"${i}","asset":"customers/1234567890/assets/5","submissionDateTime":"${time.slice(0, 19).replace('T', ' ')}"}}`;
-    };
-    const leads = Array.from({ length: 10_000 }, lead).join(',');
-    attacks.push([
-      'listLeads',
-      { formId: null, from: '2026-12-01T00:00:00Z', cursor: null },
-      200,
-      `{"results":[${leads}]}`,
-    ]);
-    for (const [name, input, status, body] of attacks) {
-      const operation = operationOf(name);
-      const response = answered(body, status);
-      const ms = fastest(() => operation.parse(CONTEXT, input, response));
-      expect(ms, `${name}, ${body.slice(0, 80)}`).toBeLessThan(LONGEST_MS);
-    }
   });
 
   it('in a huge answer the last error counts as much as the first', () => {
@@ -1269,6 +1249,60 @@ describe('attacks: personal data and secrets', () => {
           expect(text).toContain('"ok":false');
           for (const part of [key, key.slice(0, 6), key.replace(/\s+/g, ' ')]) {
             expect(text).not.toContain(JSON.stringify(part).slice(1, -1));
+          }
+        }
+      }
+    }
+  });
+
+  it('attack: Google says the key of the form in another spelling, or a part of it', () => {
+    const form = inputOf<CreateLeadFormInput>('createLeadForm');
+    const html = (text: string): string =>
+      text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+    for (const key of ['K3y/"with\\quotes<&>\u00e9', 'Ab3dEfgh1jKlmn0pqRst']) {
+      const input = { ...form, notify: { url: 'https://app.example.com/hook', key } };
+      const parts = Array.from({ length: key.length - 5 }, (_, i) => key.slice(i, i + 6));
+      for (const echo of [
+        encodeURIComponent(key),
+        key.toUpperCase(),
+        key.slice(0, 8),
+        html(key),
+        key.normalize('NFD'),
+        key.replaceAll(/[^A-Za-z]/g, ''),
+      ]) {
+        const errors: Json[] = [
+          { message: echo },
+          { status: echo },
+          {
+            details: [
+              {
+                '@type': 'x.BadRequest',
+                fieldViolations: [{ field: echo, description: echo, reason: echo }],
+              },
+            ],
+          },
+          {
+            details: [
+              {
+                '@type': 'x.GoogleAdsFailure',
+                errors: [
+                  {
+                    errorCode: { [echo]: echo },
+                    message: echo,
+                    location: { fieldPathElements: [{ fieldName: echo, index: 0 }] },
+                  },
+                ],
+              },
+            ],
+          },
+        ];
+        for (const error of errors) {
+          for (const status of [400, 403, 500]) {
+            const answer = parsed('createLeadForm', input, { error }, status);
+            const { code, field, message } = (answer as { error: WireError }).error;
+            expect(message).toMatch(/^Google refused the lead form\. /);
+            const said = `${code} ${field}`.toLowerCase();
+            for (const part of parts) expect(said, echo).not.toContain(part.toLowerCase());
           }
         }
       }
@@ -1538,5 +1572,113 @@ describe('attacks: determinism', () => {
       built('createCampaign', { ...input, negativeKeywords: texts });
     }
     expect(built('createCampaign', bare).body).toBe(before);
+  });
+});
+
+// The work is counted (`tools/test/work.ts`), not timed: beside other work on the machine 200 ms say
+// nothing of the reader. Today a reading takes 2 to 80 ms on an idle machine.
+describe('attacks: answers', () => {
+  const counter = new WorkCounter();
+  let counted: Package;
+  beforeAll(async () => {
+    counter.start();
+    vi.resetModules();
+    counted = await import('../src/index.ts');
+  });
+  afterAll(() => counter.stop());
+
+  type Attack = [name: string, input: unknown, status: number, body: string];
+  function attacks(): Attack[] {
+    const MIB = 1_048_576;
+    const list = (one: string, size = MIB): string =>
+      `[${Array(Math.floor(size / (one.length + 1)))
+        .fill(one)
+        .join(',')}]`;
+    const failure = (one: string): string =>
+      `{"code":3,"details":[{"@type":"x.GoogleAdsFailure","errors":${list(one)}}]}`;
+    const placed = '{"location":{"fieldPathElements":[{"index":0}]}}';
+    const keywords = {
+      campaignId: '1~2~S',
+      adGroupId: '5',
+      keywords: Array(100).fill({ text: 'a', match: 'exact' }),
+    };
+    // Google gives at most 10,000 rows on a page.
+    const lead = (_: unknown, i: number): string => {
+      const time = new Date(Date.UTC(2026, 9, 25) + i * 501_000).toISOString();
+      return `{"leadFormSubmissionData":{"resourceName":"customers/1234567890/leadFormSubmissionData/${i}","id":"${i}","asset":"customers/1234567890/assets/5","submissionDateTime":"${time.slice(0, 19).replace('T', ' ')}"}}`;
+    };
+    const leads = Array.from({ length: 10_000 }, lead).join(',');
+    const day = JSON.stringify(
+      (fixture('readFigures', 'answer-ad.json').body as { results: Json[] }).results[0],
+    );
+    return [
+      [
+        'sendResults',
+        inputOf('sendResults'),
+        400,
+        `{"error":{"details":[{"@type":"x.BadRequest","fieldViolations":${list('{}')}}]}}`,
+      ],
+      ['createKeywords', keywords, 200, `{"partialFailureError":${failure('{}')}}`],
+      ['createKeywords', keywords, 200, `{"partialFailureError":${failure(placed)}}`],
+      [
+        'googleAds.linkCampaignAssets',
+        { campaignId: '1~2~P', leadFormId: '5', phone: null },
+        400,
+        `{"error":${failure('{}')}}`,
+      ],
+      ['getAccount', {}, 400, JSON.stringify({ error: { message: 'Bearer '.repeat(150_000) } })],
+      [
+        'listLeads',
+        { formId: null, from: '2026-12-01T00:00:00Z', cursor: null },
+        200,
+        `{"fieldMask":"customer.id","results":[${leads}]}`,
+      ],
+      [
+        'readFigures',
+        fixture('readFigures', 'answer-ad.json').input,
+        200,
+        `{"fieldMask":"customer.id,metrics.costMicros","results":[${Array(10_000).fill(day).join(',')}]}`,
+      ],
+    ];
+  }
+
+  // What each took when this was written, in millions. Twice as much is red, which is well within the
+  // 200 ms that were the limit before.
+  const NAME = 'attack: a huge answer holds the server up';
+  it.each<[title: string, index: number, today: Room]>([
+    [NAME, 0, { code: 131.5, matching: 0.0004, builtIn: 0.7, memory: 53.7 }],
+    [
+      `${NAME}: errors without a place`,
+      1,
+      { code: 128.3, matching: 0.00185, builtIn: 1.41, memory: 54 },
+    ],
+    [
+      `${NAME}: errors of one keyword`,
+      2,
+      { code: 194.3, matching: 0.99, builtIn: 1.44, memory: 43.1 },
+    ],
+    [
+      `${NAME}: errors of a link`,
+      3,
+      { code: 289.1, matching: 0.00019, builtIn: 0.7, memory: 37.2 },
+    ],
+    [`${NAME}: a long message`, 4, { code: 0.0096, matching: 0.108, builtIn: 0.083, memory: 2.31 }],
+    [`${NAME}: 10,000 leads`, 5, { code: 110.5, matching: 0.64, builtIn: 1.19, memory: 43.7 }],
+    [
+      `${NAME}: 10,000 days of figures`,
+      6,
+      { code: 176.1, matching: 1.27, builtIn: 1.24, memory: 26.4 },
+    ],
+  ])('%s', { timeout: 30_000 }, (_, index, today) => {
+    const [name, input, status, body] = attacks()[index] as Attack;
+    const response = answered(body, status);
+    const { result, ...work } = counter.countLarge(
+      () => operationOf(name, counted).parse(CONTEXT, input, response),
+      () => operationOf(name).parse(CONTEXT, input, response),
+      100_000_000,
+    );
+    expect(overTwice(work, today)).toEqual({});
+    // An answer that is not read at all would be little work too.
+    if (status === 200) expect(result.ok).toBe(true);
   });
 });

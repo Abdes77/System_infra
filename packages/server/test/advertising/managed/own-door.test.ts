@@ -1,7 +1,7 @@
 // The attack case of the door for accounts no tenant looks after (Q41.1284, point 4): it is used for
 // more than looking and stopping (step TADMS07c).
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wire as meta } from '../../../../ads-wire-meta/src/index.ts';
 import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
@@ -30,6 +30,19 @@ import {
   stubManagerKey,
 } from '../transport/support.ts';
 import { managedCase } from './attacks/cases.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const T1_ACCOUNT = '100000000000111';
 const T2_ACCOUNT = '100000000000222';

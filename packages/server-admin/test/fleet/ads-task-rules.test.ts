@@ -4,9 +4,15 @@
 // of the real rules would resolve them.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADS_ACCOUNT_TWICE_RULE,
   ADS_DEPOSIT_UNCLEAR_RULE,
@@ -16,6 +22,19 @@ import {
 } from '../../src/fleet/ads-task-rules.ts';
 import { type AlertRule, defineAlertRule, evaluateRules } from '../../src/fleet/alerts.ts';
 import { alertText } from '../../src/fleet/text.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOW = new Date('2027-03-01T10:00:00.000Z');
 const DAY_MS = 86_400_000;

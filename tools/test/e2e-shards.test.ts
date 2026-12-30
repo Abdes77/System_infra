@@ -73,7 +73,9 @@ describe('the parts of the browser suite on GitHub', () => {
     // Read from the folder, not from the runner: a configuration that leaves a file out is seen.
     const files = readdirSync(join(root, 'e2e'), { recursive: true, encoding: 'utf8' })
       .filter(
-        (file) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file) && !/^(?:pwa|perf)\//.test(file),
+        (file) =>
+          /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file) &&
+          !/^(?:pwa|perf|second-factor)\//.test(file),
       )
       .map((file) => `e2e/${file}`)
       .sort();
@@ -85,6 +87,20 @@ describe('the parts of the browser suite on GitHub', () => {
     const sizes = parts.map((part) => filesOf(part).length);
     expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
   });
+});
+
+describe('the suite of the second-factor page', () => {
+  it('is every spec file of its folder, by the command that GitHub runs', async () => {
+    const files = readdirSync(join(root, 'e2e/second-factor'), {
+      recursive: true,
+      encoding: 'utf8',
+    })
+      .filter((file) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file))
+      .map((file) => `e2e/${file}`)
+      .sort();
+    expect(files.length).toBeGreaterThan(1);
+    expect(filesOf(await listed('pnpm', ['test:second-factor'])).sort()).toEqual(files);
+  }, 120_000);
 });
 
 describe('partOf', () => {

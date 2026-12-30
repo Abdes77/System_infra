@@ -2,7 +2,8 @@
 // of one Page is left when another takes its place, late answers write nothing, and a stranger is
 // asked once. `look` below is what the job does with an answer.
 import { newId } from '@erp/db/id';
-import { afterAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type Access,
   type AccessStep,
@@ -33,6 +34,19 @@ import {
   purgeManagedTenants,
   type RawRequest,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(purgeManagedTenants);
 
