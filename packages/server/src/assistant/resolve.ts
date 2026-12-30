@@ -47,17 +47,23 @@ const isOdd = (name: string): boolean =>
   name.normalize('NFKC') !== name.normalize('NFC') ||
   /[\p{Default_Ignorable_Code_Point}\p{Cf}]/u.test(name);
 
-/** The words of a name as they look: what stands between spaces, so "Acme-Old" is one word. */
+/**
+ * The words of a name: what stands between spaces, so "Acme-Old" is one word. A sign that stands
+ * alone is none: "Acme - Syd" and "Acme & Syd" have two.
+ */
 const wordsOf = (name: string): string[] =>
   lookOf(name)
     .split(' ')
-    .map((word) => word.replace(/\p{P}/gu, ''));
+    .filter((word) => /[^\p{P}\p{S}]/u.test(word));
 
-/** Whether `name` is `shorter` with one word more at its end: "Norrvik Syd" beside "Norrvik". */
+/**
+ * Whether `name` is `shorter`, or a twin of it, with one word more at its end: "Norrvik Syd" beside
+ * "Norrvik". Not two: "Acme Holding AB" is another name than "Acme" (rule 9 of the injection cases).
+ */
 const isLonger = (name: string, shorter: string): boolean => {
   const words = wordsOf(name);
-  const first = wordsOf(shorter);
-  return words.length === first.length + 1 && first.every((word, i) => word === words[i]);
+  const twin = (some: string[]) => twinOf(some.join(' '));
+  return words.length > 1 && twin(words.slice(0, -1)) === twin(wordsOf(shorter));
 };
 
 /**

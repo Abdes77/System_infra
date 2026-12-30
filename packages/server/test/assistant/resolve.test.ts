@@ -354,6 +354,11 @@ describe('resolveNames', () => {
       ['Nordhus', 'Nordhus  AB'],
       ["O'Nord", 'O\u2019Nord Ltd'],
       ['Nordlund', 'Nordlund, Oslo'],
+      // A sign alone is no word, and a hyphen is a space in a twin.
+      ['Nordby', 'Nordby - Syd'],
+      ['Nordal', 'Nordal & Syd'],
+      ['Nordvik', 'Nordvik + Syd'],
+      ['Nordsol-Old', 'Nordsol Old Syd'],
     ] as const) {
       await company(short);
       expect(await ask(admin, COMPANY, short), short).toMatchObject({ kind: 'one' });

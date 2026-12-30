@@ -285,8 +285,11 @@ function namesBehind(
     }
     return looked(field?.type === 'user' ? 'person' : field?.targetTypeId, value);
   });
-  const isThis = foldName(said?.record ?? '') === 'this';
-  return [...(isThis ? [] : looked(change?.typeId, change?.recordId)), ...ofValues];
+  // By the name that was said: "this" was not looked up, but a record called "This" was.
+  const record = looked(change?.typeId, change?.recordId).filter(
+    ({ name }) => foldName(name) === foldName(said?.record ?? ''),
+  );
+  return [...record, ...ofValues];
 }
 
 /** One request and one reading, all with one schema that nobody changes. */

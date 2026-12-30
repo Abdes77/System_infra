@@ -936,6 +936,19 @@ describe('the names behind a permit', () => {
     );
   });
 
+  it('a record that is called "This" has its name, and the open one has none', async () => {
+    await world.add('deal', 'This');
+    const answer = update('This', { Stage: 'Lost' }, 'deal');
+    const [first] = await namesFor('Set deal "This" stage to Lost', answer, 'deal Acme');
+    expect(first).toEqual(link('deal This'));
+    const open = await namesFor(
+      'Set this deal to Lost',
+      update('this', { Stage: 'Lost' }, 'deal'),
+      'deal This',
+    );
+    expect(open.map(({ of }) => of)).toEqual([`option:${fieldId('deal.Stage')}`]);
+  });
+
   it('a deal of a longer name stops an order without quotation marks (F-94)', async () => {
     await world.add('deal', 'Norrvik');
     await world.add('deal', 'Norrvik Syd');
