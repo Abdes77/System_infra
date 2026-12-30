@@ -2,7 +2,11 @@
 
 **SINCE 29 DECEMBER 2026: chain A, on `claude/final-build-tui09-e-a` (order 995); reports go to its chain session (`@parent`). The pause, "chain E" and "31 December" below are over.**
 
-**29 Dec, 21:20 UTC: S01 to S11 are closed (13 of 21 steps); main 5067f0a71 is in (58f82b9d2). The briefs of S12 to S19, the plan and the check script were corrected after the merge. Agents do not wait for a full verify: they leave `VERIFY-PENDING`, the session waits, writes the `Verify:` line and runs the gate. A stopped session: `takeover`, `lean on`, `next`.**
+**30 Dec, 10:35 UTC: S01 to S13 are closed; S14 is built and gated, its review (2 changes, `TUI09S14.review.md`) waits for one whole run, then `gate`. Main 5656e4d24a is in. Draft pull request 288.**
+
+- Whole runs (orders 1031, 1113, 159): GitHub's green run on 288 counts, in the report as `Verify: GitHub run <id> green at <sha>`; the check script asks GitHub. Push with `[skip ci]` in the last commit when no run is wanted; cancel the run a push of `ab.mjs` starts; no run while a lane pull request waits for a machine: then locally (`tui09-checks.mjs start <step> verify` or `review-verify`, `erp_test` rebuilt before).
+- After a merge of main INSIDE a step, compare `autobuild/{plan.json,SPEC.md,state.json}` with HEAD before the gate: main archived other tracks' files of these names, and the gate's guard then deletes ours. Cure: put them back from HEAD, `ab.mjs takeover`, `watchdog`, `lean on`, `next`, put the step's report back (`next` deletes it), `gate`. Check the `protect` list by hand first.
+- Agents do not wait for a whole run: they leave `VERIFY-PENDING`.
 
 **WHO BUILDS IT.** Since 25 December 2026, 06:42 UTC (board orders 808, 817): chain E, on the copy `claude/final-build-tui09-e`, started from b2ef249f4. Chain D's branch `claude/final-build-tui09` is left as it was; nothing is pushed there. Reports go to chain E's chain session, `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888; not the one in `autobuild/CHAIN_E.md`), which opens the pull request and merges.
 
@@ -43,6 +47,7 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 ## Owed to other tracks
 
 - TUI10 (branch `claude/final-build-tui10-d-e-a`): `blockTitle` loses the title of `datasource.table` in the assistant's catalogue; S12 repairs it on our side only.
+- TUI01: the icon of a nested menu entry is nearly invisible on the dark side menu (`SidebarMenuSubButton`, `packages/ui`); found in S14, so "Quotes" has no icon.
 - Our own, owed at closing: `MainAction`/`PageAction` for `detail/Actions.tsx` and the form's footer (TUI01's part A is in main; no step owns it); K2 was stopped at its 100 s limit on main on 29 December, S18 needs a pass; measure the shell's base again after the last merge of main.
 
 - At closing: one line in `autobuild/FABLE_OWED.md` for S06a (review of what the assistant may write, done on Opus at high).
