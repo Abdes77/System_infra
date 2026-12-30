@@ -138,6 +138,7 @@ const sourceOf = (
     actor: of.actor,
     connectionId,
     connector: 'meta_ads',
+    vendor: 'meta',
     features: async () => ON,
     name: NAME,
     ...change,
@@ -175,7 +176,9 @@ describe('one pair of hooks for each attempt', () => {
     const h = hooks();
     expect(statusOf(await sendThrough(callFor(h), sourceOf(held)))).toBe(200);
     expect(h.steps).toEqual(['before 1, 0 sent', 'after, 1 sent']);
-    expect(h.heard).toEqual([{ kind: 'answered', status: 200, tokenSince: await sinceOf(held) }]);
+    expect(h.heard).toEqual([
+      { kind: 'answered', status: 200, purpose: 'request', tokenSince: await sinceOf(held) },
+    ]);
   });
 
   it('401, then a refused renewal: one pair with 401, and the answer is not_sent', async () => {
@@ -185,7 +188,9 @@ describe('one pair of hooks for each attempt', () => {
     const h = hooks();
     expect(await sendThrough(callFor(h), sourceOf(held))).toEqual(refused('sign_in_again'));
     expect(h.asked()).toBe(1);
-    expect(h.heard).toEqual([{ kind: 'answered', status: 401, tokenSince: since }]);
+    expect(h.heard).toEqual([
+      { kind: 'answered', status: 401, purpose: 'request', tokenSince: since },
+    ]);
     expect(reached()).toEqual([1, 1]);
   });
 
@@ -200,8 +205,8 @@ describe('one pair of hooks for each attempt', () => {
     const after = await sinceOf(held);
     expect(after.getTime()).toBeGreaterThan(before.getTime());
     expect(h.heard).toEqual([
-      { kind: 'answered', status: 401, tokenSince: before },
-      { kind: 'answered', status: 200, tokenSince: after },
+      { kind: 'answered', status: 401, purpose: 'request', tokenSince: before },
+      { kind: 'answered', status: 200, purpose: 'request', tokenSince: after },
     ]);
     expect(h.steps).toEqual([
       'before 1, 0 sent',
@@ -219,7 +224,9 @@ describe('one pair of hooks for each attempt', () => {
     expect(statusOf(await sendThrough(callFor(h), sourceOf(held)))).toBe(200);
     const after = await sinceOf(held);
     expect(after.getTime()).toBeGreaterThan(before.getTime());
-    expect(h.heard).toEqual([{ kind: 'answered', status: 200, tokenSince: after }]);
+    expect(h.heard).toEqual([
+      { kind: 'answered', status: 200, purpose: 'request', tokenSince: after },
+    ]);
   });
 
   it('a request without a token has no time of one', async () => {
@@ -229,7 +236,9 @@ describe('one pair of hooks for each attempt', () => {
     const url = 'https://graph.facebook.com/v27.0/1/picture';
     const request = { method: 'GET' as const, url, headers: {}, secrets: [] };
     expect(statusOf(await sendThrough(callFor({ ...h, request }), sourceOf(held)))).toBe(401);
-    expect(h.heard).toEqual([{ kind: 'answered', status: 401, tokenSince: null }]);
+    expect(h.heard).toEqual([
+      { kind: 'answered', status: 401, purpose: 'request', tokenSince: null },
+    ]);
   });
 
   it('nothing that is ours to keep is in what a hook hears', async () => {
@@ -240,9 +249,8 @@ describe('one pair of hooks for each attempt', () => {
     const h = hooks();
     const answer = await sendThrough(callFor(h), sourceOf(held));
     expect(h.heard).toHaveLength(2);
-    expect(h.heard.every((o) => Object.keys(o).sort().join() === 'kind,status,tokenSince')).toBe(
-      true,
-    );
+    const members = h.heard.map((o) => Object.keys(o).sort().join());
+    expect(members).toEqual(Array(2).fill('kind,purpose,status,tokenSince'));
     if (answer.kind !== 'answered') throw new Error('not answered');
     expect(Buffer.from(answer.response.body).toString()).toBe(
       JSON.stringify({ said: said.map(() => '[secret]') }),
@@ -377,7 +385,7 @@ describe('afterAttempt', () => {
       });
       expect(answer, String(code)).toEqual(expected);
       expect(h.asked(), String(code)).toBe(1);
-      expect(h.heard, String(code)).toEqual([{ kind, tokenSince }]);
+      expect(h.heard, String(code)).toEqual([{ kind, purpose: 'request', tokenSince }]);
     }
   });
 });
@@ -401,8 +409,8 @@ describe('a Page call', () => {
     expect(statusOf(await asPage(h, held))).toBe(201);
     const tokenSince = await sinceOf(held);
     expect(h.heard).toEqual([
-      { kind: 'answered', status: 200, tokenSince },
-      { kind: 'answered', status: 201, tokenSince },
+      { kind: 'answered', status: 200, purpose: 'page_token', tokenSince },
+      { kind: 'answered', status: 201, purpose: 'request', tokenSince },
     ]);
     expect(h.steps.filter((s) => s.startsWith('before'))).toEqual([
       'before 1, 0 sent',
@@ -656,7 +664,8 @@ describe('what exists once', () => {
     };
     world.onToken = renews(markPlain('access'));
     expect(await sendThrough(callFor(), sourceOf(held))).toEqual(stopped);
-    expect(world.api).toHaveLength(1);
+    // The renewal, which carries the secret of our app, does not leave either.
+    expect(reached()).toEqual([1, 0]);
   });
 
   it('what the caller has against a send comes before the seal', async () => {

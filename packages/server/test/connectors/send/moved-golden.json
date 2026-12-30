@@ -259,7 +259,7 @@
       "answers": [
         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
       ],
-      "pace": ["meta app 2", "meta object:4333333333333331 1"],
+      "pace": ["meta app 1", "meta object:4333333333333331 1"],
       "sent": [
         [
           "POST https://graph.facebook.com/v27.0/4333333333333331?appsecret_proof={{secret:appSecretProof}}",
@@ -269,13 +269,6 @@
           "secret appSecretProof: the proof of access",
           "secret oauthAccessToken: access",
           "policy {\"hosts\":[\"graph.facebook.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
-        ],
-        [
-          "POST https://graph.facebook.com/v27.0/oauth/access_token",
-          "content-type: application/x-www-form-urlencoded",
-          "accept: application/json",
-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
-          "policy {\"hosts\":[\"graph.facebook.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
         ]
       ]
     },
@@ -938,7 +931,7 @@
       "answers": [
         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
       ],
-      "pace": ["meta app 2"],
+      "pace": ["meta app 1"],
       "sent": [
         [
           "GET https://graph.facebook.com/v27.0/act_2345678901/campaigns?fields=id%2Cname&appsecret_proof={{secret:appSecretProof}}",
@@ -947,16 +940,9 @@
           "secret oauthAccessToken: access",
           "secret appSecretProof: the proof of access",
           "policy {\"hosts\":[\"graph.facebook.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
-        ],
-        [
-          "POST https://graph.facebook.com/v27.0/oauth/access_token",
-          "content-type: application/x-www-form-urlencoded",
-          "accept: application/json",
-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
-          "policy {\"hosts\":[\"graph.facebook.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
         ]
       ],
-      "share": ["meta 2"]
+      "share": ["meta 1"]
     },
     "429 with a time, and a second call": {
       "answers": [
@@ -1658,7 +1644,7 @@
       "answers": [
         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
       ],
-      "pace": ["microsoft app 2"],
+      "pace": ["microsoft app 1"],
       "sent": [
         [
           "POST https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/User/Query",
@@ -1669,16 +1655,9 @@
           "secret oauthAccessToken: access",
           "secret developerToken: developer token",
           "policy {\"hosts\":[\"campaign.api.bingads.microsoft.com\",\"reporting.api.bingads.microsoft.com\",\"clientcenter.api.bingads.microsoft.com\",\"*.blob.core.windows.net\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
-        ],
-        [
-          "POST https://login.microsoftonline.com/common/oauth2/v2.0/token",
-          "content-type: application/x-www-form-urlencoded",
-          "accept: application/json",
-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
-          "policy {\"hosts\":[\"login.microsoftonline.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
         ]
       ],
-      "share": ["microsoft 2"]
+      "share": ["microsoft 1"]
     },
     "429 with a time, and a second call": {
       "answers": [
@@ -2424,7 +2403,7 @@
       "answers": [
         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
       ],
-      "pace": ["google app 2"],
+      "pace": ["google app 1"],
       "sent": [
         [
           "POST https://googleads.googleapis.com/v26/customers/2222222222/googleAds:search",
@@ -2434,16 +2413,9 @@
           "body: {\"query\":\"SELECT customer_client.id FROM customer_client WHERE customer_client.descriptive_name LIKE '%[[]mk1]%'\"}",
           "secret oauthAccessToken: our manager’s access",
           "policy {\"hosts\":[\"googleads.googleapis.com\",\"datamanager.googleapis.com\"],\"maxRedirects\":0,\"timeoutMs\":15000}"
-        ],
-        [
-          "POST https://oauth2.googleapis.com/token",
-          "content-type: application/x-www-form-urlencoded",
-          "accept: application/json",
-          "body: grant_type=refresh_token&refresh_token={our manager’s refresh}&client_id={client id}&client_secret={app secret}",
-          "policy {\"hosts\":[\"oauth2.googleapis.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
         ]
       ],
-      "share": ["google 2"]
+      "share": ["google 1"]
     },
     "429 with a time, and a second call": {
       "answers": [
@@ -4536,7 +4508,7 @@
       "answers": [
         ["{\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":60000}"]
       ],
-      "pace": ["meta app 2"],
+      "pace": ["meta app 1"],
       "sent": [
         [
           "GET https://graph.facebook.com/v27.0/777000111?fields=access_token&appsecret_proof={{secret:appSecretProof}}",
@@ -4545,13 +4517,6 @@
           "secret oauthAccessToken: access",
           "secret appSecretProof: the proof of access",
           "policy {\"hosts\":[\"graph.facebook.com\"],\"maxRedirects\":0,\"timeoutMs\":15000,\"maxResponseBytes\":65536}"
-        ],
-        [
-          "POST https://graph.facebook.com/v27.0/oauth/access_token",
-          "content-type: application/x-www-form-urlencoded",
-          "accept: application/json",
-          "body: grant_type=refresh_token&refresh_token={refresh}&client_id={client id}&client_secret={app secret}",
-          "policy {\"hosts\":[\"graph.facebook.com\"],\"ports\":[443],\"maxRedirects\":0,\"timeoutMs\":10000,\"maxResponseBytes\":65536}"
         ]
       ]
     },

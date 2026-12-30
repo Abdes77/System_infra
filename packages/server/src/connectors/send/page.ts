@@ -8,7 +8,7 @@
 // `not_sent`: a caller may try again without fear that Meta did it twice.
 import { LATER_MS, type NotSent, notSent, type Outcome, type SendRequest } from './outcome.ts';
 import { checkVendor, noteRate } from './pacing.ts';
-import { type Call, cleaned, exchange } from './send.ts';
+import { type Call, cleaned, exchange, limitsOf } from './send.ts';
 import type { TokenSource } from './token.ts';
 
 /** The answer holds one token and one id. */
@@ -25,15 +25,25 @@ const tokenRead = (pageId: string): SendRequest => ({
   maxResponseBytes: MAX_ANSWER_BYTES,
 });
 
+export interface PageCall extends Call {
+  /**
+   * Told when an answer of Meta to the read is the reason for `no_account` or `sign_in_again`: its
+   * status, and Meta's code and subcode, null when there are none. Never a text of Meta. One that
+   * throws changes nothing.
+   */
+  pageRefused?(status: number, code: number | null, subcode: number | null): void | Promise<void>;
+}
+
 /**
  * Sends a checked request at Meta with the token of the Page, which `source` must be able to read.
- * The read is an attempt of its own: it takes a slot, and both hooks of the call hear of it.
+ * The read is an attempt of its own: it takes a slot, and both hooks of the call hear of it, with
+ * the purpose `page_token`.
  *
  * Whose Page it is, is the caller's to check. That `pageId` is the id of one is checked here as
  * well: the address of the read is made from it, and no `checkRequest` of a caller sees that one.
  */
 export async function sendAsPage(
-  call: Call,
+  call: PageCall,
   source: TokenSource,
   pageId: string,
 ): Promise<Outcome> {
@@ -42,9 +52,12 @@ export async function sendAsPage(
   if (!isPageId(pageId)) throw new TypeError(`${call.name.text} request: no id of a Page`);
   const faked = call.fake?.() ?? null;
   if (faked !== null) return faked;
+  // The read has a body policy of its own, so the call's would be looked at only after it.
+  limitsOf(call);
   const read = await exchange(
     { ...call, request: tokenRead(pageId), cost: 1, object: null, bodyPolicy: {} },
     source,
+    'page_token',
   );
   const token = await pageToken(read.answer, pageId, call);
   if (typeof token !== 'string') return token;
@@ -64,7 +77,11 @@ const PASSES: ReadonlySet<number> = new Set([1, 2, 3902, 6001]);
 const later = (): NotSent => notSent('paced', LATER_MS);
 
 /** The token of the Page, or why there is none. */
-async function pageToken(answer: Outcome, pageId: string, call: Call): Promise<string | NotSent> {
+async function pageToken(
+  answer: Outcome,
+  pageId: string,
+  call: PageCall,
+): Promise<string | NotSent> {
   if (answer.kind === 'not_sent') return answer;
   // Only the read may have arrived, and it changes nothing.
   if (answer.kind === 'lost') return later();
@@ -72,32 +89,38 @@ async function pageToken(answer: Outcome, pageId: string, call: Call): Promise<s
   if (status === 429 || status >= 500) return later();
   const json = objectIn(body);
   const error = json?.error;
-  if (typeof error === 'object' && error !== null) {
-    const { code, error_subcode: subcode, is_transient: passes } = error as Record<string, unknown>;
-    if (typeof code === 'number') {
-      if (isRate(code)) {
-        await noteRate({
-          vendor: call.vendor,
-          key: call.paceKey,
-          retryAfterMs: null,
-          log: call.name.log,
-        });
-        return later();
-      }
-      if (code === 190 && subcode === NO_ROLE) return notSent('no_account');
-      if (DEAD.has(code)) return notSent('sign_in_again');
-      if (passes === true || PASSES.has(code)) return later();
-      return notSent(status === 401 ? 'sign_in_again' : 'no_account');
+  const said = (typeof error === 'object' ? error : null) as Record<string, unknown> | null;
+  const code = numberOf(said?.code);
+  const subcode = numberOf(said?.error_subcode);
+  const refused = async (reason: 'no_account' | 'sign_in_again'): Promise<NotSent> => {
+    try {
+      await call.pageRefused?.(status, code, subcode);
+    } catch {
+      console.error(`${call.name.log}.page_refusal_note_failed`, { platform: call.vendor });
     }
+    return notSent(reason);
+  };
+  if (code !== null) {
+    if (isRate(code)) {
+      const { vendor, paceKey: key, name } = call;
+      await noteRate({ vendor, key, retryAfterMs: null, log: name.log });
+      return later();
+    }
+    if (code === 190 && subcode === NO_ROLE) return refused('no_account');
+    if (DEAD.has(code)) return refused('sign_in_again');
+    if (said?.is_transient === true || PASSES.has(code)) return later();
+    return refused(status === 401 ? 'sign_in_again' : 'no_account');
   }
-  if (status === 401) return notSent('sign_in_again');
+  if (status === 401) return refused('sign_in_again');
   if (status < 200 || status > 299 || json === null || error !== undefined) return later();
   const { id, access_token: token } = json;
   if (id !== undefined && id !== pageId) return later();
   // Meta leaves the field out for somebody without a role on the Page.
-  if (token === undefined || token === null || token === '') return notSent('no_account');
+  if (token === undefined || token === null || token === '') return refused('no_account');
   return typeof token === 'string' && /^[\x21-\x7e]+$/.test(token) ? token : later();
 }
+
+const numberOf = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
 function objectIn(body: Uint8Array): Record<string, unknown> | null {
   try {

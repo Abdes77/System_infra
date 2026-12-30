@@ -5,12 +5,12 @@
 // What the caller does itself, in this order: `mayLeave` with its own features and what is
 // configured; `checkRequest` with its table of hosts and secrets, on a `copyOf` the request; whose
 // account the request names; at Meta `asksForPageToken`, or for a list `isPlainMetaRead`. Then
-// `sendThrough` or `sendAsPage`, with the hooks `beforeAttempt` and `afterAttempt` of a `Call`, never
-// inside a database transaction.
+// `sendThrough` or `sendAsPage`, with the hooks `beforeAttempt` and `afterAttempt` of a `Call` and
+// `beforeRenewal` of a `Connection`, never inside a database transaction.
 //
 // Not here: `exchange`, whose answer still holds the values of its call, and what makes or reads
-// those values. The pure parts (`request.ts`, `page-tokens.ts`, `secrets.ts`) may be imported by
-// themselves, without what sends.
+// those values (`secrets.ts`): posting may not take them. The two pure parts `request.ts` and
+// `page-tokens.ts` may be imported by themselves, without what sends.
 export {
   LATER_MS,
   type NotSent,
@@ -28,7 +28,7 @@ export {
   VENDOR_RATE,
   type Vendor,
 } from './pacing.ts';
-export { isPageId, sendAsPage } from './page.ts';
+export { isPageId, type PageCall, sendAsPage } from './page.ts';
 export { asksForPageToken, isPlainMetaRead } from './page-tokens.ts';
 export {
   type AddressParts,
@@ -45,5 +45,5 @@ export {
 } from './request.ts';
 export { mayLeave, registerPlatformStop } from './seal.ts';
 export type { SecretRules } from './secrets.ts';
-export { type AttemptOutcome, type Call, sendThrough } from './send.ts';
+export { type AttemptOutcome, type AttemptPurpose, type Call, sendThrough } from './send.ts';
 export { type Connection, connectionSource, type Token, type TokenSource } from './token.ts';

@@ -174,6 +174,7 @@ export const connectionSource = (connection: Connection): sender.TokenSource => 
     actor,
     connectionId,
     connector: ADS_PLATFORMS[platform].connector,
+    vendor: platform,
     features: async () => (await runtime.get(db.tenantId))?.features ?? [],
     aliveWithoutFeatures: reduces,
     name: ADS_NAME,

@@ -344,7 +344,11 @@ interface Purpose {
   retryMs: number;
   /** Gets every value the caller's token was made from. */
   madeFrom?: Set<string> | undefined;
+  /** The caller's last word before the platform is asked for a token; left out: nobody is asked. */
+  mayAsk?: MayAsk | undefined;
 }
+
+type MayAsk = () => Promise<boolean>;
 
 const NOTHING = refusal('not_available');
 
@@ -354,9 +358,10 @@ const fully = (row: AdsManager): Need => (REFRESHABLE.has(row.platform) ? 'token
 const waiting = (row: AdsManager) => row.inbox !== null || row.checkRequestedAt !== null;
 
 /** For `managerAccess`: only what stands between the caller and a token. */
-const accessPurpose = (ctx: ManagerContext, not?: string, madeFrom?: Set<string>): Purpose => ({
+const accessPurpose = (ctx: ManagerContext, { not, madeFrom, mayAsk }: AccessOptions): Purpose => ({
   retryMs: MANAGER_ACCESS_RETRY_MS,
   madeFrom,
+  mayAsk,
   need(row) {
     if (row === null) return refusal('no_manager');
     const held = heldAccess(row, ctx.now(), not, madeFrom);
@@ -402,6 +407,7 @@ interface Work {
   /** The clock before the lease was asked for: the lease runs at least 60 seconds from here. */
   since: number;
   madeFrom: Set<string> | undefined;
+  mayAsk: MayAsk | undefined;
 }
 
 /** Writes under the lease; `answer` holds only when the row still had the lease. */
@@ -505,6 +511,9 @@ async function renew(work: Work, credential: string): Promise<Outcome> {
     type: 'refresh_token',
     refreshToken: credential,
   });
+  // The caller's no is not the platform's: no failure is noted, and the row stays as it is.
+  if (work.mayAsk !== undefined && (await work.mayAsk()) !== true)
+    return { answer: refusal('paced', BUSY_RETRY_MS), stored: false };
   // Too slow to get here: another process could take the lease over while the platform answers.
   if (ctx.now() - since > (MANAGER_LEASE_SECONDS - REFRESH_CALL_LEASE_SECONDS) * 1000) {
     return { answer: refusal('paced', BUSY_RETRY_MS), stored: false };
@@ -591,7 +600,7 @@ async function settle(
   ctx: ManagerContext,
   platform: BuiltAdsPlatform,
   keys: ManagerKeys,
-  { need, retryMs, madeFrom }: Purpose,
+  { need, retryMs, madeFrom, mayAsk }: Purpose,
   read: AdsManager | null,
 ): Promise<ManagerAccess | typeof BUSY> {
   const before = need(read);
@@ -616,7 +625,7 @@ async function settle(
       const held = await holdUp(ctx, platform, retryMs);
       if (held !== null) return held;
     }
-    const task: Work = { ctx, row, leaseId, since, madeFrom };
+    const task: Work = { ctx, row, leaseId, since, madeFrom, mayAsk };
     const opened = await openCredential(row, keys);
     let outcome: Outcome;
     if (!opened.ok) outcome = await storeUnusable(task, opened.error);
@@ -665,16 +674,24 @@ export async function tendManager(
 
 // ---- what the transport uses ----
 
+interface AccessOptions extends ManagerOptions {
+  not?: string;
+  madeFrom?: Set<string>;
+  mayAsk?: MayAsk;
+}
+
 /**
  * The token for a request in the name of our manager. `opts.not` is a token the platform just
  * refused (401): a newer one that was stored meanwhile is used, else one refresh is forced. A
  * token without an end cannot be refreshed: then the answer is `sign_in_again` and the row stays.
  * `opts.madeFrom` gets the refresh tokens behind the token, for the cleaning of an answer (Q41.416,
- * line 9) and for nothing else.
+ * line 9) and for nothing else. `opts.mayAsk` is asked under the lease, right before the request to
+ * the token endpoint leaves: anything but `true` holds it back, one that throws ends the call, and the
+ * row stays as it is. The answer is `paced` then; whoever gave it knows why.
  */
 export async function managerAccess(
   platform: AdsPlatform,
-  opts: ManagerOptions & { not?: string; madeFrom?: Set<string> } = {},
+  opts: AccessOptions = {},
 ): Promise<ManagerAccess> {
   if (!isBuilt(platform)) return refusal('not_available');
   const ctx = managerContext(opts);
@@ -682,7 +699,7 @@ export async function managerAccess(
   if (row === null) return refusal('no_manager');
   const keys = await managerKeys(ctx);
   if (keys === null) return refusal('not_available');
-  const purpose = accessPurpose(ctx, opts.not, opts.madeFrom);
+  const purpose = accessPurpose(ctx, opts);
   const answer = await settle(ctx, platform, keys, purpose, row);
   return answer === BUSY ? waitForHolder(ctx, platform, purpose) : answer;
 }

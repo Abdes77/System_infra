@@ -2,6 +2,10 @@
 // with its renewal (autobuild/SPEC.md Q58.101). Whose features allow a renewal is the caller's to
 // say, and it is asked when the renewal comes: a list taken when the call began may be old by then.
 //
+// A renewal sends our app's secret to the vendor, so the seal and the caller's `beforeRenewal` are
+// asked for it too: under the lease of the renewal, right before its request leaves, and only then. A
+// token that lives, one without an end, a paused renewal and one another process makes ask nobody.
+//
 // A credential value lives in `Token` and in `Exchange` (`send.ts`) and nowhere else.
 import type { Actor, TenantDb } from '@erp/db';
 import {
@@ -13,13 +17,17 @@ import {
   SecretsUnavailableError,
 } from '../index.ts';
 import {
+  askCaller,
   LATER_MS,
   type NotSent,
   notSent,
+  type Refusal,
   refusalOf,
   type SenderName,
   type SendResponse,
 } from './outcome.ts';
+import { checkVendor, type Vendor } from './pacing.ts';
+import { sealOf } from './seal.ts';
 import { appSecretsOf } from './secrets.ts';
 
 /** A token that ends within this many seconds is refreshed before it is used. */
@@ -53,6 +61,8 @@ export interface Connection {
   connectionId: string;
   /** The connector the connection must be of: a token of another one is `wrong_account`. */
   connector: string;
+  /** Whose seal holds a renewal: the vendor of the call. */
+  vendor: Vendor;
   /** The feature keys a renewal may count on, asked at each renewal. */
   features(): Promise<readonly string[]>;
   /**
@@ -60,6 +70,12 @@ export interface Connection {
    * Left out: without the features there is no token.
    */
   aliveWithoutFeatures?: boolean;
+  /**
+   * Asked before every renewal of the call, after the seal and right before the request to the token
+   * endpoint leaves: null lets it go, a refusal is the answer as it stands, and nothing leaves. One
+   * that throws, or answers anything else, is `not_available`. `beforeAttempt` comes after it.
+   */
+  beforeRenewal?(): Promise<Refusal | null>;
   name: SenderName;
 }
 
@@ -83,17 +99,37 @@ async function readToken(call: Connection): Promise<HeldToken | NotSent> {
   return { value, madeFrom, since: row.updatedAt };
 }
 
-/** Refreshes `held` when it ends within `within` seconds; the token to use, or why there is none. */
+/** What the seal, then the caller, has against a renewal that is about to leave. */
+async function heldBack(call: Connection): Promise<NotSent | null> {
+  const seal = await sealOf(call.vendor);
+  if (seal !== null || call.beforeRenewal === undefined) return seal;
+  const { name, vendor } = call;
+  const at = { name, line: 'renewal_check_failed', vendor };
+  return askCaller(() => call.beforeRenewal?.(), at);
+}
+
+/**
+ * Refreshes `held` when it ends within `within` seconds; the token to use, or why there is none.
+ * With `elseHeld` a token that still lives is taken without the features, unrenewed.
+ */
 async function refresh(
   call: Connection,
   held: HeldToken,
   within: number,
+  elseHeld = false,
 ): Promise<HeldToken | NotSent> {
+  let stop = null as NotSent | null;
   const result = await refreshConnection(call.db, call.actor, call.connectionId, {
     within,
     features: await call.features(),
     heldSince: held.since,
+    mayAsk: async () => {
+      stop = await heldBack(call);
+      return stop === null;
+    },
   });
+  // Said by us, not by the vendor: the connection is as it was.
+  if (stop !== null) return stop;
   if (result.ok) {
     if (!result.refreshed) return held;
     const next = await readToken(call);
@@ -103,6 +139,7 @@ async function refresh(
   if (result.transient) return notSent('paced', LATER_MS);
   // The token endpoint's answer was too large: our request has not left, so nothing is lost.
   if (result.code === 'response_too_large') return notSent('paced', LATER_MS);
+  if (result.code === 'connector_off' && elseHeld && (await stillLives(call))) return held;
   return refusalOf(call.name, result.code);
 }
 
@@ -115,9 +152,7 @@ async function refresh(
 async function firstToken(call: Connection): Promise<Token | NotSent> {
   const held = await readToken(call);
   if ('kind' in held) return held;
-  const token = await refresh(call, held, REFRESH_WITHIN_SECONDS);
-  const isOff = 'kind' in token && token.reason === 'feature_off';
-  return isOff && call.aliveWithoutFeatures === true && (await stillLives(call)) ? held : token;
+  return refresh(call, held, REFRESH_WITHIN_SECONDS, call.aliveWithoutFeatures === true);
 }
 
 async function stillLives(call: Connection): Promise<boolean> {
@@ -146,8 +181,11 @@ async function tokenAfter(call: Connection, refused: string): Promise<Token | No
   return 'kind' in next || next.value !== refused ? next : null;
 }
 
-/** A tenant's own connection as the source. */
-export const connectionSource = (connection: Connection): TokenSource => ({
-  first: () => firstToken(connection),
-  after: (refused) => tokenAfter(connection, refused),
-});
+/** A tenant's own connection as the source. A vendor without a rate is a `TypeError`: it has no seal. */
+export function connectionSource(connection: Connection): TokenSource {
+  checkVendor(connection.vendor);
+  return {
+    first: () => firstToken(connection),
+    after: (refused) => tokenAfter(connection, refused),
+  };
+}

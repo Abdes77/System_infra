@@ -7,6 +7,7 @@
 // nowhere else. It is read last, when every check has passed, and only used while the row still names
 // the manager account the request was checked for.
 import { platformApi } from '@erp/db';
+import { sealOf } from '../../connectors/send/seal.ts';
 import { asksForPageToken, checkAccount, named } from './accounts.ts';
 import {
   appSecretsOf,
@@ -67,10 +68,17 @@ function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
   let endless = false;
   const ask = async (not?: string): Promise<Token | NotSent> => {
     const madeFrom = new Set<string>();
+    let isSealed = false;
     const access = await managerAccess(platform, {
       madeFrom,
+      // A renewal sends our app's secret: the seal holds it too.
+      mayAsk: async () => {
+        isSealed = (await sealOf(platform)) !== null;
+        return !isSealed;
+      },
       ...(not === undefined ? {} : { not }),
     });
+    if (isSealed) return notSent('platform_stopped', LATER_MS);
     if (!access.ok) {
       const { reason, retryAfterMs } = access;
       if (reason === 'paced') return notSent('paced', retryAfterMs ?? LATER_MS);

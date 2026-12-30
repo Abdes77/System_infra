@@ -1,7 +1,8 @@
 // The seal of a vendor (autobuild/SPEC.md Q58.101): a credential of our app is out, or the vendor
 // ordered it. It is about the app, so it holds every sender of that vendor, whoever sends: while it
-// is on, nothing leaves, no read and no `safety` call either. It is asked twice: at the start of a
-// send (`mayLeave`) and right before every single request (`exchange`).
+// is on, nothing leaves, no read and no `safety` call either. It is asked at the start of a send
+// (`mayLeave`), right before every single request (`exchange`) and right before the request of every
+// renewal that a send starts (`token.ts`).
 import { LATER_MS, type NotSent, notSent } from './outcome.ts';
 import type { Vendor } from './pacing.ts';
 

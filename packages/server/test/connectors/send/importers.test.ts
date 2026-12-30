@@ -1,7 +1,7 @@
 // Who may import the one sender (autobuild/SPEC.md Q58.101, step TPO1S01). `sendThrough`, `exchange`
 // and `sendAsPage` check no account, no host and no feature: their caller does. So only the doors
-// that do so import anything of `connectors/send/`: the advertising transport, and for posting
-// `posts/transport.ts` and `posts/uploads.ts` (from TPO1S07). The folder itself imports nothing of
+// that do so import anything of `connectors/send/`: the advertising transport, and for posting the
+// files of `POSTING`, each only the parts named there (step TPO1S01b). The folder itself imports nothing of
 // either, or it would not be neutral. The import statements of every source file of the packages and
 // apps are read, as in `test/advertising/transport/importers.test.ts`; what kind of import it is, or
 // which name it takes, does not matter here: any one counts, a type too.
@@ -15,8 +15,17 @@ const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 const SERVER = 'packages/server/src/';
 const SEND = `${SERVER}connectors/send/`;
 const TRANSPORT = `${SERVER}advertising/transport/`;
-/** The files of posting that check whose channel it is before they send. */
-const POSTING = [`${SERVER}posts/transport.ts`, `${SERVER}posts/uploads.ts`];
+/** The door, and the two pure parts: none of them hands out an answer that is not clean, or a secret. */
+const CLEAN = ['index.ts', 'request.ts', 'page-tokens.ts'].map((part) => `${SEND}${part}`);
+/**
+ * The files of posting that check whose channel it is before they send, one row a file, with the
+ * parts it may take. Any other part, the folder's own path, and a path put together at run time,
+ * wherever it leads, is a finding.
+ */
+const POSTING: Readonly<Record<string, readonly string[]>> = {
+  [`${SERVER}posts/transport.ts`]: CLEAN,
+  [`${SERVER}posts/uploads.ts`]: CLEAN,
+};
 
 interface Node {
   type?: string;
@@ -29,7 +38,9 @@ function sourcesOf(text: string, tsx: boolean): string[] {
   const out: string[] = [];
   const textOf = (node: Node | undefined): string => {
     const quasi = (node?.quasis as { raw: string }[] | undefined)?.map((q) => q.raw).join('*');
-    return String(node?.value ?? quasi ?? '*');
+    // A name has a `value` too, its own.
+    const literal = node?.type === 'StringLiteral' ? node.value : quasi;
+    return String(literal ?? '*');
   };
   const visit = (value: unknown): void => {
     if (Array.isArray(value)) {
@@ -74,11 +85,15 @@ function isSender(target: string): boolean {
 /** What is wrong with the imports of one file; `file` is its path below the repository. */
 function problems(file: string, text: string): string[] {
   const isPart = file.startsWith(SEND);
-  const may = isPart || file.startsWith(TRANSPORT) || POSTING.includes(file);
+  const may = isPart || file.startsWith(TRANSPORT);
+  const parts = POSTING[file];
   return sourcesOf(text, file.endsWith('x')).flatMap((from) => {
     const target = from.startsWith('.') ? normalize(join(dirname(file), from)) : from;
     if (isPart && /(?:^|[/-])(?:advertising|posts|ads)(?:[/-]|$)/.test(target))
       return [`${file}: the sender imports ${from}`];
+    if (parts?.includes(target)) return [];
+    if (parts !== undefined && target.includes('*'))
+      return [`${file}: imports what is only known at run time`];
     return !may && isSender(target) ? [`${file}: imports ${from}`] : [];
   });
 }
@@ -120,7 +135,11 @@ describe('who may import the sender', () => {
         const text = readFileSync(path, 'utf8');
         // Only a text with the folder's name, or an import that is put together, can take one:
         // parsing them all takes long.
-        if (file.startsWith(SEND) || /\bsend\b|(?:import|require)\s*\(\s*`/.test(text))
+        if (
+          file.startsWith(SEND) ||
+          file in POSTING ||
+          /\bsend\b|(?:import|require)\s*\(\s*`/.test(text)
+        )
           found.push(...problems(file, text));
       }
     }
@@ -158,6 +177,9 @@ describe('who may import the sender', () => {
   /** A dynamic import of a template: written with quotes, since `no-eval` reads this file too. */
   const withTemplate = (path: string): string =>
     `const f = (x: string) => import('${path}');`.replaceAll("'", '`');
+  /** One of a name, or of a text and a name; written with quotes around it for the same reason. */
+  const withName = (path: string): string =>
+    `const f = (x: string) => import("${path === '' ? '' : `'${path}' + `}x");`.replaceAll('"', '');
   const PLANTS: Record<string, (path: string) => string> = {
     'an import': (path) => `import { sendThrough } from '${path}';`,
     'another name': (path) => `import { exchange as go } from '${path}';`,
@@ -170,7 +192,7 @@ describe('who may import the sender', () => {
     'everything under a name': (path) => `export * as sender from '${path}';`,
     'a dynamic import': (path) => `const f = async () => (await import('${path}')).exchange;`,
     'one with a template': (path) => withTemplate(path),
-    'one put together': (path) => withTemplate(path.replace('send/send', `$${'{x}'}/send`)),
+    'one put together': (path) => withTemplate(path.replace(/send\/(?=[\w-]+\.ts$)/, `$${'{x}'}/`)),
     require: (path) => `const sender = require('${path}');`,
   };
   const pathFrom = (file: string, part = 'send.ts'): string => {
@@ -195,7 +217,7 @@ describe('who may import the sender', () => {
   });
 
   it('leaves its doors and other modules alone', () => {
-    for (const file of [`${TRANSPORT}page.ts`, ...POSTING, `${SEND}page.ts`])
+    for (const file of [`${TRANSPORT}page.ts`, `${SEND}page.ts`])
       for (const plant of Object.values(PLANTS))
         expect(problems(file, plant(pathFrom(file))), file).toEqual([]);
     const others = [
@@ -206,6 +228,36 @@ describe('who may import the sender', () => {
       `const name = '../connectors/send/send.ts';`,
     ].join('\n');
     expect(problems(PLACES['a workflow step'], others)).toEqual([]);
+  });
+
+  describe.each(Object.keys(POSTING))('%s', (file) => {
+    it.each(Object.entries(PLANTS))('may take its parts, and nothing else, by %s', (_, plant) => {
+      const isPutTogether = plant('send/index.ts').includes('{x}');
+      for (const part of PARTS) {
+        const isFine = CLEAN.includes(`${SEND}${part}`) && !isPutTogether;
+        expect(problems(file, plant(pathFrom(file, part))), part).toHaveLength(isFine ? 0 : 1);
+      }
+    });
+
+    it('takes neither the folder, nor a part by another path, nor one known at run time only', () => {
+      for (const path of [
+        '../connectors/send',
+        '../connectors/send/',
+        '../connectors/send/index.js',
+        '../connectors/send/index.ts?x',
+        '@erp/server/src/connectors/send/index.ts',
+      ])
+        expect(problems(file, `import { x } from '${path}';`), path).toHaveLength(1);
+      for (const text of [
+        withName(''),
+        withName('../connectors/send/'),
+        `const f = (x: string) => require(x);`,
+        withTemplate(`$${'{x}'}`),
+        withTemplate(`./$${'{x}'}.ts`),
+      ])
+        expect(problems(file, text), text).toHaveLength(1);
+      expect(problems(file, `import { x } from '../connectors/index.ts';`)).toEqual([]);
+    });
   });
 
   it('finds what the sender itself may not take', () => {

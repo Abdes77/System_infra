@@ -50,6 +50,11 @@
 // read under the lease: an update before the claim is seen there, and one after it ends the lease,
 // so no token of an old client is stored beside a new one.
 //
+// A caller may have the last word before the vendor is asked (`RefreshOptions.mayAsk`, the seal of
+// `connectors/send/`). Its no is not the vendor's: the lease is given back and nothing else is written,
+// no mark, no pause, no count and no note to staff. Only a connection marked `oauth_refresh_refused`
+// has spent its question: the claim of the lease has set the time of the next one.
+//
 // Nothing here returns, throws or logs a token or the vendor's text: the answers are codes; the
 // vendor's own code is kept only in the `integration_oauth` row (`markRefreshFailed`).
 import { type Actor, platformApi, type TenantDb } from '@erp/db';
@@ -113,6 +118,12 @@ export interface RefreshOptions {
    * instead of sending the one it holds, which may have run out.
    */
   heldSince?: Date;
+  /**
+   * Asked under the lease, right before the request to the token endpoint leaves, and only then:
+   * anything but `true` holds it back, and the answer is `oauth_refresh_held`. One that throws ends
+   * the call; the lease is given back either way. Left out: nobody is asked.
+   */
+  mayAsk?(): Promise<boolean>;
 }
 
 export type RefreshResult =
@@ -196,6 +207,11 @@ const refusal = (code: string, transient = false): RefreshResult => ({
   code,
   transient,
 });
+
+/** The caller of this refresh held it back (`RefreshOptions.mayAsk`). */
+const HELD: RefreshResult = { ok: false, code: 'oauth_refresh_held', transient: true };
+/** `mayAsk` may take so long of the time that is kept for reading and storing the answer. */
+const MAY_ASK_MOST_MS = 10_000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -534,6 +550,12 @@ export async function refreshConnection(
     // 8. The vendor, through the gate, no transaction open; first the lease is made to outlive
     //    the call and the store of its answer (`OAuthLeaseLostError` when it was lost: no call).
     await ensureRefreshLease(db, actor, id, leaseId, REFRESH_CALL_LEASE_SECONDS);
+    if (options.mayAsk !== undefined) {
+      const since = performance.now();
+      if ((await options.mayAsk()) !== true) return HELD;
+      // The lease may no longer outlive the call: the next caller asks.
+      if (performance.now() - since > MAY_ASK_MOST_MS) return BUSY;
+    }
     let res: EgressResponse;
     try {
       res = await egress().request({ ...request, secrets }, policy);

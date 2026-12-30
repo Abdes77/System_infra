@@ -57,6 +57,15 @@ export const MAX_WAIT_MS = 24 * 60 * 60_000;
 /** The key of the row that stops a whole vendor. */
 const VENDOR_WIDE = '*';
 
+/**
+ * Throws a `TypeError` for a key that is no text, is empty, or is the one that stops a whole vendor:
+ * with it one caller's `429` would hold everybody. Only `noteRate` with null stops a vendor.
+ */
+export function checkKey(key: string): void {
+  if (typeof key !== 'string' || key === '' || key === VENDOR_WIDE)
+    throw new TypeError('pacing: not a key of one account');
+}
+
 export type PaceDatabase = Pick<
   PlatformApi,
   'ads_pace_take' | 'ads_hold_get' | 'ads_hold_put' | 'ads_hold_clear'
@@ -129,11 +138,12 @@ const accountKey = (accountId: string): string => `${scope}${accountId}`;
  * Takes the slot of one call, waiting at most `SLOT_WAIT_MS` in all; a wait that does not fit in
  * what is left answers at once. A normal call gets at most the vendor's rate less the reserve,
  * whoever used the window; a `safety` call the full rate. Throws TypeError for a cost that is no
- * whole number from 1 to what such a call can ever get, or an unknown vendor.
+ * whole number from 1 to what such a call can ever get, an unknown vendor, or a key `checkKey` refuses.
  */
 export async function takeSlot(input: SlotInput, options: PaceOptions = {}): Promise<Slot> {
   const { vendor, tenantId, cost = 1, object = null } = input;
   checkVendor(vendor);
+  checkKey(input.key);
   const rate = VENDOR_RATE[vendor];
   const safety = input.priority === 'safety';
   const share = fifthOf(rate);
@@ -235,7 +245,8 @@ function usageHold(value: string | undefined): { named: number | null } | null {
 
 /**
  * Runs what follows an answer; a failing database costs the note, never the answer. So does a vendor
- * that is not in the table: the database would take its row, which nobody reads.
+ * that is not in the table (the database would take its row, which nobody reads) and a key that
+ * `checkKey` refuses: the request has left, so nothing is thrown any more.
  */
 async function note(vendor: Vendor, log: string, work: () => Promise<void>): Promise<void> {
   try {
@@ -256,6 +267,7 @@ async function note(vendor: Vendor, log: string, work: () => Promise<void>): Pro
 export function noteAnswer(input: AnswerInput, options: PaceOptions = {}): Promise<void> {
   const { vendor, status, headers } = input;
   return note(vendor, input.log, async () => {
+    checkKey(input.key);
     const database = options.database ?? platformApi();
     const account = accountKey(input.key);
     const usage = vendor === 'meta' ? usageHold(headers['x-business-use-case-usage']) : null;
@@ -283,11 +295,12 @@ export function noteRate(
   options: PaceOptions = {},
 ): Promise<void> {
   const { vendor, key, retryAfterMs, log } = input;
-  return note(vendor, log, () =>
-    (options.database ?? platformApi()).ads_hold_put(
+  return note(vendor, log, async () => {
+    if (key !== null) checkKey(key);
+    await (options.database ?? platformApi()).ads_hold_put(
       vendor,
       accountKey(key ?? VENDOR_WIDE),
       countedWait(retryAfterMs),
-    ),
-  );
+    );
+  });
 }

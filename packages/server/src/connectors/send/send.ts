@@ -11,24 +11,32 @@
 import { EgressError, type EgressPolicy, type EgressResponse } from '@erp/egress';
 import { egress } from '../../adapters/egress.ts';
 import {
+  askCaller,
   type BodyPolicy,
   bug,
   type NotSent,
   notSent,
   type Outcome,
+  POLICY_OF_SENDER,
   type Refusal,
   refusalOf,
   type SenderName,
   type SendRequest,
 } from './outcome.ts';
-import { checkVendor, noteAnswer, takeSlot, type Vendor } from './pacing.ts';
+import { checkKey, checkVendor, noteAnswer, takeSlot, type Vendor } from './pacing.ts';
 import { checkBodyForSecrets } from './request.ts';
 import { sealOf } from './seal.ts';
 import { cleanAnswer, gateSecrets, type SecretRules } from './secrets.ts';
 import type { Token, TokenSource } from './token.ts';
 
-/** How long one request may take in all; the gate allows no more. */
+/** How long one request may take in all, unless the caller says less; the gate allows no more. */
 const TIMEOUT_MS = 15_000;
+
+/**
+ * What an attempt is for: the request itself, or the read of a Page's token before it (`page.ts`).
+ * The sender says it, no caller can: an answered read is not the request carried out.
+ */
+export type AttemptPurpose = 'request' | 'page_token';
 
 /** What became of one attempt. A code and a time of ours, never a value or a text of the vendor. */
 export type AttemptOutcome = (
@@ -38,6 +46,7 @@ export type AttemptOutcome = (
   /** The gate let nothing out. */
   | { kind: 'not_sent' }
 ) & {
+  purpose: AttemptPurpose;
   /**
    * `Token.since` of the token that went out: after a renewal inside the call that of the row read
    * again, for the token of a Page that of the token it was read with. Null when the request
@@ -56,8 +65,16 @@ export interface Call extends SecretRules {
   /** Checked by `checkRequest` and by the caller's check of the account. */
   hosts: readonly string[];
   request: SendRequest;
-  /** A larger body than the gate's default, as `checkRequest` allowed it; left out: the default. */
+  /**
+   * A larger body than the gate's default, as `checkRequest` allowed it; left out: the default. One
+   * with any other member of the gate's policy is a `TypeError`.
+   */
   bodyPolicy?: BodyPolicy;
+  /**
+   * How long each attempt may take, the read of a Page's token too: a whole number of milliseconds
+   * from 1 to 15,000, else a `TypeError`. Left out: 15,000.
+   */
+  timeoutMs?: number | undefined;
   cost?: number | undefined;
   /** `safety` skips the tenant's share and may use the reserve; no check is skipped for it. */
   priority?: 'normal' | 'safety' | undefined;
@@ -70,7 +87,7 @@ export interface Call extends SecretRules {
    * null lets it go, a refusal is the answer as it stands, and nothing leaves. One that throws, or
    * answers anything else, is `not_available`.
    */
-  beforeAttempt?(): Promise<Refusal | null>;
+  beforeAttempt?(attempt: { purpose: AttemptPurpose }): Promise<Refusal | null>;
   /**
    * Hears once of every attempt that `beforeAttempt` let pass. One that throws changes no answer
    * and brings no second request.
@@ -95,20 +112,12 @@ function afterGateError(error: unknown, name: SenderName): Outcome {
   return refusalOf(name, code);
 }
 
-/** What `beforeAttempt` has against it. What it threw may hold anything and is dropped. */
-async function refusedBefore(call: Call): Promise<NotSent | null> {
+/** What `beforeAttempt` has against it. */
+async function refusedBefore(call: Call, purpose: AttemptPurpose): Promise<NotSent | null> {
   if (call.beforeAttempt === undefined) return null;
-  try {
-    const refusal = await call.beforeAttempt();
-    if (refusal === null) return null;
-    const { reason, retryAfterMs } = refusal;
-    if (typeof reason === 'string' && (retryAfterMs === null || typeof retryAfterMs === 'number'))
-      return notSent(reason, retryAfterMs);
-  } catch {
-    // Said below: a check that did not come to an end lets nothing out.
-  }
-  console.error(`${call.name.log}.attempt_check_failed`, { platform: call.vendor });
-  return notSent('not_available');
+  const { name, vendor } = call;
+  const at = { name, line: 'attempt_check_failed', vendor };
+  return askCaller(() => call.beforeAttempt?.({ purpose }), at);
 }
 
 /** Tells `afterAttempt`; the request has had its end, whatever comes of this. */
@@ -124,11 +133,37 @@ async function tell(call: Call, outcome: AttemptOutcome): Promise<void> {
 const sendsToken = (request: SendRequest): boolean =>
   request.secrets.some((name) => name === 'oauthAccessToken' || name === 'appSecretProof');
 
-/** One try with one token. `seen` gets every value of the call; the answer is not yet clean. */
+/** The caller's part of the gate's policy. */
+interface Limits extends BodyPolicy {
+  timeoutMs: number;
+}
+
+/**
+ * Checks and copies the caller's part of the gate's policy, so that what was checked is what is used.
+ * It goes over the sender's own part, and a value of the type `EgressPolicy` compiles as a
+ * `BodyPolicy`: one with a member of the sender's, own or inherited, is a `TypeError`.
+ */
+export function limitsOf({ name, bodyPolicy = {}, timeoutMs = TIMEOUT_MS }: Call): Limits {
+  const wrong = POLICY_OF_SENDER.find((member) => member in bodyPolicy);
+  if (wrong !== undefined)
+    throw new TypeError(`${name.text} request: ${wrong} is not the caller's to set`);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > TIMEOUT_MS)
+    throw new TypeError(`${name.text} request: timeoutMs is no whole number from 1 to 15000`);
+  return { timeoutMs, ...bodyPolicy };
+}
+
+/** What stays the same for the tries of one call. `seen` gets every value of it. */
+interface Sending {
+  call: Call;
+  purpose: AttemptPurpose;
+  limits: Limits;
+  seen: Set<string>;
+}
+
+/** One try with one token; the answer is not yet clean. */
 async function tryOnce(
-  call: Call,
+  { call, purpose, limits, seen }: Sending,
   token: Token,
-  seen: Set<string>,
   repeat: boolean,
 ): Promise<Outcome> {
   const { vendor, request, name } = call;
@@ -148,15 +183,14 @@ async function tryOnce(
   if (!slot.ok) return notSent('paced', slot.retryAfterMs);
   // Again, right before it leaves: a refresh, a slot and a first try can take most of a minute, and
   // a seal that staff put on meanwhile (a leaked credential) must hold this request too.
-  const stop = (await sealOf(vendor)) ?? (await refusedBefore(call));
+  const stop = (await sealOf(vendor)) ?? (await refusedBefore(call, purpose));
   if (stop !== null) return stop;
 
   const tokenSince = sendsToken(request) ? (token.since ?? null) : null;
   const policy: EgressPolicy = {
     hosts: call.hosts,
     maxRedirects: 0,
-    timeoutMs: TIMEOUT_MS,
-    ...call.bodyPolicy,
+    ...limits,
     ...(request.maxResponseBytes === undefined
       ? {}
       : { maxResponseBytes: request.maxResponseBytes }),
@@ -176,7 +210,7 @@ async function tryOnce(
   } catch (error) {
     // An error the gate has no code for says nothing about the request: it may have arrived.
     const isUnsent = error instanceof EgressError && !MAYBE_SENT.has(error.code);
-    await tell(call, { kind: isUnsent ? 'not_sent' : 'lost', tokenSince });
+    await tell(call, { kind: isUnsent ? 'not_sent' : 'lost', purpose, tokenSince });
     return afterGateError(error, name);
   }
   const { status, headers, body } = response;
@@ -189,7 +223,7 @@ async function tryOnce(
     platformStreak: slot.platformStreak,
     log: name.log,
   });
-  await tell(call, { kind: 'answered', status, tokenSince });
+  await tell(call, { kind: 'answered', status, purpose, tokenSince });
   return { kind: 'answered', response: { status, headers, body } };
 }
 
@@ -207,10 +241,18 @@ export interface Exchange {
  *
  * The answer is that of the last attempt. After a `401` whose renewal or second slot failed it is
  * `not_sent`, although one request left: `afterAttempt` heard of that one.
+ *
+ * `purpose` is for `page.ts` alone, so it is no member of `Call`, and the door does not export this.
  */
-export async function exchange(call: Call, source: TokenSource): Promise<Exchange> {
+export async function exchange(
+  call: Call,
+  source: TokenSource,
+  purpose: AttemptPurpose = 'request',
+): Promise<Exchange> {
   checkVendor(call.vendor);
+  checkKey(call.paceKey);
   const seen = new Set<string>();
+  const sending: Sending = { call, purpose, limits: limitsOf(call), seen };
   let token = await source.first();
   if ('kind' in token) return { answer: token, seen, since: null };
   const done = (answer: Outcome, { since }: Token): Exchange => ({
@@ -218,14 +260,14 @@ export async function exchange(call: Call, source: TokenSource): Promise<Exchang
     seen,
     since: since ?? null,
   });
-  let answer = await tryOnce(call, token, seen, false);
+  let answer = await tryOnce(sending, token, false);
   if (!sendsToken(call.request)) return done(answer, token);
   if (answer.kind === 'answered' && answer.response.status === 401) {
     const next = await source.after(token.value);
     if (next !== null && 'kind' in next) return done(next, token);
     if (next !== null) {
       token = next;
-      answer = await tryOnce(call, token, seen, true);
+      answer = await tryOnce(sending, token, true);
     }
   }
   if (answer.kind === 'answered') await source.answered?.(answer.response, token.value);
