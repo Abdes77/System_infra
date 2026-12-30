@@ -643,6 +643,58 @@ describe('the held notice', () => {
     });
   });
 
+  it('a told day is not told again when the last paid day moves', async () => {
+    await rolledBack(async (c) => {
+      const day = await calendar(c);
+      const hold = (last: number) => ({ for: last, at: 0, until: days(14) });
+      const [late, leftover] = [
+        world([cancelled(days(3))], { hold: hold(days(14)) }),
+        world([ended(last), sub('unpaid')], { hold: hold(last) }),
+      ];
+      await seed(c, [late, leftover]);
+      for (const { tenant_id, key } of await claimAll(c)) {
+        const w = [late, leftover].find((x) => x.id === tenant_id) as World;
+        expect(await tell(c, w, await at(c, days(14)))).toBe(days(14));
+        await sent(c, w, key);
+      }
+      // One ends a day later than planned; what was left behind beside the other is cancelled.
+      Object.assign(late.subs[0] as Sub, { status: 'canceled', ended: days(4) });
+      Object.assign(leftover.subs[1] as Sub, { status: 'canceled', ended: 0 });
+      await save(c, [
+        [late, late.subs[0] as Sub],
+        [leftover, leftover.subs[1] as Sub],
+      ]);
+      expect(await read(c, [late, leftover])).toMatchObject([
+        { endedAt: days(4), openUntil: days(14) },
+        { endedAt: 0, openUntil: days(14) },
+      ]);
+      expect(await claimAll(c)).toEqual([]);
+      // Another day is told, under the last paid day of now.
+      await dates(c, [[leftover, null, days(30)]]);
+      expect(keysOf(await claimAll(c), leftover)).toEqual([
+        `ending ending:${day(0)}:open:${day(days(30))}`,
+      ]);
+    });
+  });
+
+  it('a told day counts as told beside a hold that belongs to an earlier end', async () => {
+    await rolledBack(async (c) => {
+      // Never told before the release, bought again, cancelled again, and staff gave ten days.
+      const w = world([ended(-days(40)), cancelled(days(5))], {
+        hold: untold(-days(40)),
+        shut: days(10),
+      });
+      await seed(c, [w]);
+      const [notice] = await claimAll(c);
+      expect(await tell(c, w, await at(c, days(10)))).toBe(days(10));
+      await sent(c, w, String(notice?.key));
+      Object.assign(w.subs[1] as Sub, { status: 'canceled', ended: 0 });
+      await save(c, [[w, w.subs[1] as Sub]]);
+      expect((await read(c, [w]))[0]).toMatchObject({ endedAt: days(5), openUntil: days(10) });
+      expect(await claimAll(c)).toEqual([]);
+    });
+  });
+
   it('telling shortens no hold that has a day, gives none without a day, and does nothing for a stranger', async () => {
     await rolledBack(async (c) => {
       const dated = world([ended(last)], { hold: { for: last, at: 0, until: days(40) } });
@@ -840,6 +892,31 @@ describe('the ends Stripe is asked about', () => {
       expect(await reported(false)).toEqual(['renewal', 'silent']);
       await later(c, 120);
       expect(await reported(false)).toEqual(['answers']);
+    });
+  });
+
+  it('silence about an earlier end is not reported at the first question about a later one', async () => {
+    await rolledBack(async (c) => {
+      const [end, renewal] = [cancelled(-days(1)), sub('active', { periodEnd: -days(4) })];
+      const [a, b] = [world([end]), world([renewal])];
+      await seed(c, [a, b]);
+      const periods = (endAt: number, renewalAt: number) => {
+        Object.assign(end, { periodEnd: endAt });
+        Object.assign(renewal, { periodEnd: renewalAt });
+        return save(c, [
+          [a, end],
+          [b, renewal],
+        ]);
+      };
+      expect(await late(c)).toHaveLength(2);
+      // The news came by events, no question was answered; 40 days on the next period is late.
+      await later(c, days(40));
+      await periods(-HOUR, -days(4));
+      expect((await late(c)).map((r) => r.report)).toEqual([false, false]);
+      // A day passes, for the periods too.
+      await later(c, DAY + 60);
+      await periods(-HOUR - DAY - 60, -days(5) - 60);
+      expect((await late(c)).map((r) => r.report)).toEqual([true, true]);
     });
   });
 

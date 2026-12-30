@@ -141,7 +141,8 @@ grant execute on function platform_api.billing_advance(pg_catalog.int4) to erp_c
 --        a trial has its own kind;
 --      `ending`, key `ending:<last paid day>:held`, while it ended and has no day it is open until;
 --      `ending`, key `ending:<last paid day>:open:<day>`, while it ended and is open until a day to come,
---        unless a notice of that very day went out, or still may, before it ended;
+--        unless a notice of that very day went out, or still may: one from before it ended, or one under
+--        another last paid day, which moves when Stripe ends it later or a leftover is cancelled;
 --      `ended`, key `ended:<day>`, once it is stored `shut` since the day it was open until.
 -- While a deletion is past its line (`removalBegunSql` of packages/server-admin/src/lifecycle/operations.ts)
 -- nobody is told `closed`, new or again: the customer read the day a week before.
@@ -277,7 +278,8 @@ begin
      where g.ended_at is not null and g.open_until > now()
        and not exists (select 1 from platform.billing_notices x
                         where x.tenant_id = g.id
-                          and x.key = 'ending:' || platform.billing_key_day(g.open_until)
+                          and (x.key = 'ending:' || platform.billing_key_day(g.open_until)
+                               or x.key like 'ending:%:open:' || platform.billing_key_day(g.open_until))
                           and (x.sent_at is not null or x.attempts < 3))
   ),
   sent as (
@@ -397,7 +399,9 @@ begin
   end if;
   select coalesce(e.ended_at, e.ends_at), e.open_until into v_last, v_open
     from platform_api.workspace_end(p_tenant_id) e;
-  if platform.billing_key_day(v_open) = platform.billing_key_day(v_told) then
+  -- (Both: a hold of an earlier end, which has no say any more, may just have got a later day.)
+  if platform.billing_key_day(v_open)
+       in (platform.billing_key_day(p_until), platform.billing_key_day(v_told)) then
     insert into platform.billing_notices as n (tenant_id, key, kind, sent_at)
     values (p_tenant_id,
             'ending:' || platform.billing_key_day(v_last) || ':open:' || platform.billing_key_day(v_open),
@@ -418,7 +422,8 @@ grant execute on function platform_api.billing_end_told(pg_catalog.uuid, pg_cata
 --   (a) the day it is cancelled to passed 10 minutes ago: `planned_end`, that day; each time;
 --   (b) it is cancelled to no day and its period ended more than 3 days ago: `planned_end` null; once a day.
 -- Handing one out notes that it is asked. `report`: true, once a day at most, for one that has been asked for
--- more than a day since its last answer. Two callers at once go one after the other, so the second gets the
+-- more than a day since its last answer; a question from before the end or period that is late now was about
+-- an earlier one and does not count. Two callers at once go one after the other, so the second gets the
 -- next ones, not the same, while there are enough.
 create function platform_api.billing_ends_to_check(
   p_region pg_catalog.text,
@@ -449,7 +454,8 @@ begin
     select t.id, s.stripe_subscription_id as sub, d.day,
            coalesce(s.period_end, d.day) as period, c.asked_at, c.reported_at,
            -- Since when it is asked without an answer; an answer starts it anew.
-           case when c.answered_at >= c.first_asked_at then now()
+           case when c.answered_at >= c.first_asked_at
+                     or c.asked_at < coalesce(d.day, s.period_end) then now()
                 else coalesce(c.first_asked_at, now()) end as since
       from auth.subscription s
       join platform.tenants t on t.id = s.reference_id
