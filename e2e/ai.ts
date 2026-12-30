@@ -66,18 +66,32 @@ export async function typeOf(user: ApiSession, key: string): Promise<TypeOf> {
   };
 }
 
-/** Makes a deal; `values` by the keys of its fields. */
-export async function makeDeal(
+/** `values` by the keys of the fields of `type`, as the API takes them: by field id. */
+export const byField = (type: TypeOf, values: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(values).map(([key, v]) => [type.field(key), v]));
+
+/** Makes a record; `values` by the keys of its fields. */
+export async function makeRecord(
   user: ApiSession,
-  deal: TypeOf,
+  type: TypeOf,
   values: Record<string, unknown>,
 ): Promise<Row> {
   const made = await user.call('records.create', {
-    typeId: deal.id,
-    values: Object.fromEntries(Object.entries(values).map(([key, v]) => [deal.field(key), v])),
+    typeId: type.id,
+    values: byField(type, values),
   });
-  if (made.status !== 200) throw new Error(`e2e/ai: making a deal answered ${made.status}`);
+  if (made.status !== 200) throw new Error(`e2e/ai: making a record answered ${made.status}`);
   return made.data as Row;
+}
+
+/** Makes a deal; `values` by the keys of its fields. */
+export const makeDeal = makeRecord;
+
+/** The record as `user` reads it now. */
+export async function readRecord(user: ApiSession, typeId: string, id: string): Promise<Row> {
+  const { status, data } = await user.call('records.get', { typeId, id });
+  if (status !== 200 || !data) throw new Error(`e2e/ai: reading a record answered ${status}`);
+  return data as Row;
 }
 
 /** Deletes a record as it is now; nothing when it is gone already. */
@@ -128,6 +142,80 @@ export async function converse(
   });
   if (said.status !== 200) throw new Error(`e2e/ai: ai.converse answered ${said.status}`);
   return said.data;
+}
+
+// ---------- proposals ----------
+
+/** The button workflow of the seed: it sets `done` of the task it runs on. */
+export const CLOSE_TASK = 'Close the task';
+
+/** The id of the published workflow `name`. */
+export async function workflowNamed(user: ApiSession, name: string): Promise<string> {
+  const { data } = await user.call('workflows.list');
+  const found = (data.items as { id: string; name: string }[]).find((w) => w.name === name);
+  if (!found) throw new Error(`e2e/ai: fjord has no workflow "${name}"`);
+  return found.id;
+}
+
+/** The call with which the model proposes `values` (by the keys of the fields) for `row`. */
+export const proposesUpdate = (type: TypeOf, row: Row, values: Record<string, unknown>) => ({
+  name: 'propose_update',
+  input: {
+    typeId: type.id,
+    id: row.id,
+    expectedVersion: row.version,
+    values: byField(type, values),
+  },
+});
+export const proposesCreate = (type: TypeOf, values: Record<string, unknown>) => ({
+  name: 'propose_create',
+  input: { typeId: type.id, values: byField(type, values) },
+});
+export const proposesWorkflow = (workflowId: string, recordId: string) => ({
+  name: 'propose_workflow',
+  input: { workflowId, recordId },
+});
+
+/** A proposal as the API gives it to the person of the conversation. */
+export interface Proposal {
+  proposalId: string;
+  action: 'create' | 'update' | 'workflow';
+  state: string;
+  recordId?: string;
+  begun?: boolean;
+  code?: string;
+}
+
+/** The proposals of a kept conversation as they stand now, in the order of its answers. */
+export async function proposalsOf(user: ApiSession, conversationId: string): Promise<Proposal[]> {
+  const { status, data } = await user.call('ai.conversationGet', { id: conversationId });
+  if (status !== 200) throw new Error(`e2e/ai: ai.conversationGet answered ${status}`);
+  const messages = data.messages as { parts: (Proposal & { kind: string })[] }[];
+  return messages.flatMap((m) => m.parts.filter((p) => p.kind === 'proposal'));
+}
+
+/** The id of the person's kept conversation with this title. */
+export async function conversationTitled(user: ApiSession, title: string): Promise<string> {
+  const { data } = await user.call('ai.conversationList');
+  const found = (data.items as { id: string; title: string }[]).find((c) => c.title === title);
+  if (!found) throw new Error(`e2e/ai: there is no conversation "${title}"`);
+  return found.id;
+}
+
+/** The card inside `within` with the heading `heading` that names `name`, and what it is made of. */
+export function cardIn(within: Locator, heading: string, name: string) {
+  const card = within.getByRole('article', { name: heading, exact: true }).filter({
+    hasText: name,
+  });
+  return {
+    card,
+    /** The fields as the wide card shows them: name and values, row after row. */
+    cells: card.locator('tbody').locator('th, td'),
+    state: card.locator('[data-slot="proposal-state"] p'),
+    chip: card.locator('a[data-slot="record-chip"]'),
+    button: (label: string): Locator => card.getByRole('button', { name: label, exact: true }),
+    buttons: card.getByRole('button'),
+  };
 }
 
 /** The chat block, its messages, its answers, its list of conversations and its input. */
