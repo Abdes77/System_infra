@@ -314,6 +314,30 @@ describe('a load that starts', () => {
       ),
     ).toEqual(['project_closed', 0]);
   }, 60_000);
+
+  it('takes what the project sets off as it is at the write, and the consent as it was given', async () => {
+    const copyOf = async (runId: string) =>
+      (
+        await d.sql(
+          `select sets_off as "setsOff", leave_out as "leaveOut" from tenant.intake_runs
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [d.tenantId, runId],
+        )
+      )[0];
+    const project = await previewed({ firms: FIRM, people: [] });
+    const { projectId } = project;
+    await d.call('me', 'intake.projects.update', { projectId, options: { setsOff: ['ai'] } });
+    // Switched off after everything was judged: that leaves the preview, so the load still starts.
+    recordsUsed(0, async () =>
+      okOf(
+        await d.call('me', 'intake.projects.update', { projectId, options: { setsOff: [] } }),
+        'intake.projects.update',
+      ),
+    );
+    const runId = await load(project, { around: { limits: ENFORCED } });
+    // Nobody agreed to leave anything out, so the run does not say so.
+    expect(await copyOf(runId)).toEqual({ setsOff: [], leaveOut: false });
+  });
 });
 
 // ---------- the refusals ----------
