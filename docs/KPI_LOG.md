@@ -3260,3 +3260,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 110.6 ms; shell 347.95 kB gzip | target met; visited p95 110.6 ms, hovered p95 109.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TWS11 | K1 | 0 leaks | target met; `pnpm kpi:k1 --gate` on the merged tree (main fccd63fb6, 61d82438c): exit 0 in 351 s; tenants after 177; 3869 cases, 0 failed; tenant tables 132 of 132, procedures 308 of 308, jobs 70 of 70; rebuilt database, 4 CPUs, 0 tenants before |
 | 2026-12-29 | S081 | K6 | navigation p95 95 ms; shell 344.26 kB gzip | target met; visited p95 88.1 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | S081 | K6 | navigation p95 104.1 ms; shell 344.85 kB gzip | target met; visited p95 89.8 ms, hovered p95 104.1 ms; browser test e2e/perf/navigation.spec.ts |
