@@ -77,12 +77,14 @@ function writtenOf(event: JobContext['event']): Written | null {
 
 /**
  * The order whose figures the write may have changed, from the history of the record: the version the
- * event tells of, and the last one up to it that set the line's order, which a removed line has too
- * (a line never moves to another order, so it is the one it was made on). Null when that version is
- * a write of the system, this job's included: it changed a system field and beside it only formulas
- * over the row, which follow in the same write. A formula a figure rests on may read the figure (a
- * discount from `net_amount`): counted as a change, the job would start itself without end. No
- * person writes a system field, so no save of theirs is taken for one of the system.
+ * event tells of, and the last one up to it that set the line's order, which a removed line has too.
+ * That is the order the line was made on: the store would let a line go to another draft, but the
+ * guard of its table refuses it (`document_line_guard_op`, migration 1700: `document_parent`), so
+ * there is no old order to bring up to date. An invoice line has the milder guard and does move.
+ * Null when that version is a write of the system, this job's included: it changed a system field and
+ * beside it only formulas over the row, which follow in the same write. A formula a figure rests on
+ * may read the figure (a discount from `net_amount`): counted as a change, the job would start itself
+ * without end. No person writes a system field, so no save of theirs is taken for one of the system.
  */
 async function orderOf(
   db: TenantDb,
