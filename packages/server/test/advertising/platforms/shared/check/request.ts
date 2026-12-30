@@ -190,7 +190,7 @@ export function* spoiledRequests(
 ): Generator<Spoiled> {
   const { url, headers, body } = request;
   const host = /^https:\/\/([^/?]+)/.exec(url)?.[1] ?? '';
-  for (const other of ['other.invalid', `${host}.invalid`]) {
+  for (const other of ['other.invalid', `${host}.invalid`, `other-${host}`]) {
     yield { wrong: `the host ${other}`, request: { ...request, url: url.replace(host, other) } };
   }
   for (const name of Object.keys(headers)) {

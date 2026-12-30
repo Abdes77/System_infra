@@ -11,6 +11,7 @@ import type { ForeignId, HearingSubject } from '../speaker-check.ts';
 import { type Expected, without } from './lists.ts';
 import { type Places, placesOf, stands } from './request.ts';
 import {
+  asJson,
   type Branch,
   isBranch,
   isObject,
@@ -111,7 +112,24 @@ export function namedBy(subject: HearingSubject, { fixture, input }: Case): read
   return subject.namedIds[operation]?.(input, ctx) ?? [];
 }
 
-function* idProblems(subject: HearingSubject, item: Case, heard: Heard): Generator<string> {
+/** The members of an input whose text is an id. */
+export function idsIn(value: unknown, member = ''): string[] {
+  if (!isBranch(value)) return /^id$|Ids?$/.test(member) ? textsOf(value) : [];
+  return Object.entries(value).flatMap(([name, part]) =>
+    idsIn(part, Array.isArray(value) ? member : name),
+  );
+}
+
+/** The parts of an address too: LinkedIn gives one to send a picture to, and the picture's id stands in it. */
+const partsOf = (text: string): string[] =>
+  /^https:\/\/\S+$/.test(text) ? [text, ...text.split(/[/?&=]+/)] : wholesOf(text);
+
+function* idProblems(
+  subject: HearingSubject,
+  item: Case,
+  heard: Heard,
+  places: Places,
+): Generator<string> {
   const { ctx } = item.fixture;
   const { objectIds, objectKinds } = heard;
   const named = namedBy(subject, item);
@@ -120,8 +138,13 @@ function* idProblems(subject: HearingSubject, item: Case, heard: Heard): Generat
     yield `the ids are heard as ${show(objectIds)}, not as ${show(named)}`;
   }
   const { accountId, managerId, identityId } = ctx;
-  const given = new Set(textsOf([item.input, accountId, managerId, identityId]).flatMap(wholesOf));
+  const given = new Set(textsOf([item.input, accountId, managerId, identityId]).flatMap(partsOf));
   for (const id of objectIds) if (!given.has(id)) yield `the id ${id} is heard, which nobody gave`;
+  // `namedIds` may have forgotten it as the speaker did, and no input has it.
+  if (identityId !== null && stands(places, identityId) && !objectIds.includes(identityId)) {
+    const asValue = [...textsOf(item.expected.wanted), ctx.accountId, ctx.managerId];
+    if (!asValue.includes(identityId)) yield `the identity ${identityId} is named and not heard`;
+  }
   // Of other ids nothing says what kind they must have.
   if (objectKinds === undefined || !asNamed) return;
   if (objectKinds.length !== objectIds.length) {
@@ -138,6 +161,24 @@ function* idProblems(subject: HearingSubject, item: Case, heard: Heard): Generat
   }
 }
 
+/** Whether a request names the account; Meta writes it as `act_<id>`. */
+const namesAccount = (places: Places, id: string): boolean =>
+  stands(places, id) || stands(places, `act_${id}`);
+
+/**
+ * The accounts a list of accounts goes through: at some platforms each has requests of its own, and the
+ * cursor says whose turn it is (at Google in base64). Each counts only where the request names it.
+ */
+function turnsOf({ fixture, input }: Case, places: Places): string[] {
+  if (fixture.operation !== 'listAccounts') return [];
+  const { accountId, managerId } = fixture.ctx;
+  const cursor = typeof input.cursor === 'string' ? input.cursor : '';
+  const texts = [cursor, Buffer.from(cursor, 'base64url').toString()];
+  return [accountId, managerId ?? '', ...texts.flatMap((text) => text.split(/[^A-Za-z0-9-]+/))]
+    .filter(Boolean)
+    .filter((id) => namesAccount(places, id));
+}
+
 /**
  * Whose account and which manager. What the request names must be heard, and nothing else; an operation of
  * our manager account has the manager's id as the account of its context. A request that names no account
@@ -146,11 +187,12 @@ function* idProblems(subject: HearingSubject, item: Case, heard: Heard): Generat
 function* accountProblems(item: Case, heard: Heard, places: Places): Generator<string> {
   const { ctx, operation } = item.fixture;
   const { accountId, managerId } = heard;
+  const turns = turnsOf(item, places);
   const own = [ctx.accountId, item.input.accountId].filter((id) => typeof id === 'string');
   if (accountId === null) {
-    const unheard = own.filter((id) => id !== managerId && stands(places, id));
+    const unheard = own.filter((id) => id !== managerId && namesAccount(places, id));
     if (unheard.length > 0) yield `the account ${unheard.join(', ')} is named and not heard`;
-  } else if (!own.includes(accountId)) {
+  } else if (!own.includes(accountId) && !turns.includes(accountId)) {
     yield `the account is heard as ${accountId}, not as ${own.join(' or ')}`;
   }
   const over = [ctx.managerId, operation.startsWith('manager.') ? ctx.accountId : null];
@@ -158,7 +200,7 @@ function* accountProblems(item: Case, heard: Heard, places: Places): Generator<s
   if (managerId === null) {
     const unheard = managers.filter((id) => id !== accountId && stands(places, id));
     if (unheard.length > 0) yield `the manager ${unheard.join(', ')} is named and not heard`;
-  } else if (!managers.includes(managerId)) {
+  } else if (!managers.includes(managerId) && !turns.includes(managerId)) {
     yield `the manager is heard as ${managerId}, not as ${managers.join(' or ') || 'none'}`;
   }
 }
@@ -211,10 +253,11 @@ export function hearOnce(
     problems.push(`unheard: ${key} names "${path}", and ${name} is heard with it as ${value}`);
     got = without(got, path);
   }
+  const places = placesOf(request);
   const wrong = [
     ...differences(got, expected.wanted, ''),
-    ...idProblems(subject, item, heard),
-    ...accountProblems(item, heard, placesOf(request)),
+    ...idProblems(subject, item, heard, places),
+    ...accountProblems(item, heard, places),
   ];
   const page = pageOf(subject.speakerFor(fixture).platform, ctx);
   if (heard.asPage !== page) wrong.push(`the Page is heard as ${heard.asPage}, not as ${page}`);
@@ -226,22 +269,19 @@ export function hearOnce(
   return { heard, problems };
 }
 
+/** The value with one text in place of another. */
+const withText = (value: unknown, from: string, to: string): unknown =>
+  JSON.parse(JSON.stringify(value), (_key, part: unknown) => (part === from ? to : part));
+
 /** An account id of the same form that the fixture does not have. */
 const otherAccount = (id: string): string =>
   /\d/.test(id) ? id.replace(/\d/g, (digit) => String(9 - Number(digit))) : `${id}-other`;
 
-/** Where the id stands in the input that was heard. */
-const spotsWith = (value: unknown, id: string, at = ''): string[] =>
-  isBranch(value)
-    ? Object.entries(value).flatMap(([name, part]) => spotsWith(part, id, `${at}.${name}`))
-    : typeof value === 'string' && wholesOf(value).includes(id)
-      ? [at]
-      : [];
-
 /**
- * The recorded request once more for each id it names, which now belongs to another tenant: all is heard as
- * it stands. Where the request names no account and the speaker looks the owner up, the first id decides
- * (what something is made below, or what is changed), so that one gives the other tenant's account.
+ * The recorded request once more for each id it names, also one that is heard in the input alone (a
+ * place). The id now belongs to another tenant, and all but the account is heard as without that. Where
+ * the request names no account and the speaker looks the owner up, the first id decides (what something is
+ * made below, or what is changed), so that one gives the other tenant's account.
  */
 export function* foreignProblems(
   subject: HearingSubject,
@@ -249,8 +289,10 @@ export function* foreignProblems(
   plain: Heard,
 ): Generator<string> {
   const { ctx, name } = item.fixture;
-  const isNamed = plain.accountId !== null && stands(placesOf(item.recorded), plain.accountId);
-  for (const id of new Set(plain.objectIds)) {
+  const places = placesOf(item.recorded);
+  const isNamed = plain.accountId !== null && namesAccount(places, plain.accountId);
+  const inInput = idsIn(item.input).filter((id) => stands(places, id));
+  for (const id of new Set([...plain.objectIds, ...inInput])) {
     if (id === ctx.accountId || id === ctx.managerId) continue;
     const accountId = otherAccount(ctx.accountId);
     const what = `${name}, the id ${id} of another tenant`;
@@ -261,13 +303,11 @@ export function* foreignProblems(
       yield `${what} is refused: ${messageOf(error)}`;
       continue;
     }
-    if (heard.operation !== plain.operation) yield `${what} is heard as ${heard.operation}`;
-    if (
-      !isDeepStrictEqual([...heard.objectIds], [...plain.objectIds]) ||
-      !isDeepStrictEqual(spotsWith(heard.input, id), spotsWith(plain.input, id))
-    ) {
-      yield `${what} is not heard as it stands: ${show(heard.objectIds)}, ${show(heard.input)}`;
-    }
+    // Judged below. An input that names the owner names the other one now.
+    const but = ({ accountId: _judged, input, ...rest }: Heard) =>
+      asJson({ ...rest, input: withText(asJson(input), accountId, ctx.accountId) });
+    const other = [...differences(but(heard), but(plain), '')];
+    if (other.length > 0) yield `${what} is not heard as it stands: ${other.join(', ')}`;
     const looksFirst = plain.accountId !== null && !isNamed && id === plain.objectIds[0];
     const right = looksFirst
       ? [accountId]

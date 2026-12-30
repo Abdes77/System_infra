@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01Mqro97TBcawWycJcLUFwe1",
   "lean": true,
-  "current": {
-    "id": "TADRS02c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "54ee1e4814524493f9b8d3f91ad1a6818ae47fa4",
-    "issued": false,
-    "issued_at": "2026-12-30T00:33:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "TADRS02c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T03:11:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADRS02d": {
       "status": "todo",
@@ -247,5 +242,6 @@
   ],
   "watchdog": "trig_014pZEUVue4sshAhQaqdFd5m",
   "runner_started_at": "2026-12-25T02:14:59Z",
-  "taken_over_at": "2026-12-29T21:42:57Z"
+  "taken_over_at": "2026-12-29T21:42:57Z",
+  "reason": "between two steps: main 79c123d8e2 is merged in, by the chain session's word"
 }

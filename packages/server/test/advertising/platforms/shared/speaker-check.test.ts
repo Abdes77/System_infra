@@ -137,6 +137,21 @@ describe('each broken one is found by its rule', () => {
     foundOnly(inside, /of another tenant is not heard as it stands/);
   });
 
+  it("a speaker that hears something else because of another tenant's id", () => {
+    // A place stands in the input alone, not among the ids that are named.
+    const place = at('createAdGroup', (heard, foreign) =>
+      inputWith((input) => ({
+        ...input,
+        places: (input.places as { id: string }[]).filter(({ id }) => id !== foreign?.id),
+      }))(heard),
+    );
+    foundOnly(place, /the id 700\d of another tenant is not heard as it stands: "input.places"/);
+    const amount = at('createAdGroup', (heard, foreign) =>
+      foreign ? inputWith((input) => ({ ...input, dailyMinor: 1 }))(heard) : {},
+    );
+    foundOnly(amount, /is not heard as it stands: "input.dailyMinor" is heard as 1, not as \d+$/);
+  });
+
   it("a speaker that leaves another tenant's id out, or refuses it", () => {
     const out = at('createAdGroup', ({ objectIds }, foreign) => ({
       objectIds: objectIds.filter((id) => id !== foreign?.id),
@@ -170,6 +185,20 @@ describe('each broken one is found by its rule', () => {
     foundOnly(invented, /the ids are heard as|the id 9 is heard, which nobody gave/, 'nobody gave');
     const unnamed = { ...toy, namedIds: without(toy.namedIds as never, 'getObject') as never };
     foundOnly(unnamed, /^getObject.*: the ids are heard as .*, not as \[\]/);
+  });
+
+  it('an identity that neither the speaker nor the list of named ids knows', () => {
+    const deaf = at('createAdGroup', ({ objectIds, objectKinds }) => ({
+      objectIds: objectIds.slice(0, 1),
+      objectKinds: objectKinds?.slice(0, 1),
+    }));
+    const createAdGroup = ({ campaignId }: Readonly<Record<string, unknown>>) => [
+      String(campaignId),
+    ];
+    foundOnly(
+      { ...deaf, namedIds: { ...toy.namedIds, createAdGroup } },
+      /^createAdGroup.*: the identity 3001 is named and not heard$/,
+    );
   });
 
   it('a number that comes back as text', () => {
@@ -227,7 +256,15 @@ describe('what else a speaker is held to', () => {
         ...request,
         url: request.url.replace(/\/\/[^/]+/, '//ads.toy.example'),
       })),
-      /is heard with the host (other|ads.toy.example).invalid$/,
+      /is heard with the host (other.invalid|ads.toy.example.invalid|other-ads.toy.example)$/,
+    ],
+    [
+      'a host that only ends as its own',
+      lenient((request) => ({
+        ...request,
+        url: request.url.replace(/\/\/[^/]*ads\.toy\.example\//, '//ads.toy.example/'),
+      })),
+      /is heard with the host other-ads.toy.example$/,
     ],
     [
       'a missing header',
@@ -307,6 +344,121 @@ describe('what else a speaker is held to', () => {
       /"level" is heard as "account", not as nothing/,
     ],
   ])('%s', (_what, subject, rule) => foundOnly(subject, rule));
+});
+
+describe('what the real platforms have and the toy has not', () => {
+  /** The toy with an account in its addresses that is written as Meta does it. */
+  function asAtMeta(change: (heard: Heard) => Partial<Heard> = () => ({})): HearingSubject {
+    const swap = (from: string, to: string) => (request: WireRequest) => ({
+      ...request,
+      url: request.url.replace(`/accounts/${from}`, `/accounts/${to}`),
+    });
+    const write = swap('1001', 'act_1001');
+    const operations = new Map(
+      [...toy.kit.operations].map(([name, one]): [string, AnyOperation] => [
+        name,
+        { ...one, build: (ctx, input) => write(one.build(ctx, input)) },
+      ]),
+    );
+    return {
+      ...speaking((heard) => ({ ...heard, ...change(heard) }), swap('act_1001', '1001')),
+      kit: { ...toy.kit, operations },
+      fixtures: toy.fixtures.map((one) => ({ ...one, request: one.request && write(one.request) })),
+    };
+  }
+
+  it('an account with its word before it is named all the same', () => {
+    expect(hearingProblems(asAtMeta())).toEqual([]);
+    const none = asAtMeta(({ operation }) =>
+      operation === 'createAdGroup' ? { accountId: null } : {},
+    );
+    foundOnly(none, /^createAdGroup.*: the account 1001 is named and not heard/);
+  });
+
+  it.each([
+    ['as text', 'account:7001.7002:1:0'],
+    ['in base64', Buffer.from('g1.account.7001,7002').toString('base64url')],
+  ])('a list of accounts goes on with the account its cursor says, %s', (_how, cursor) => {
+    const operation = 'listAccounts';
+    const list: AnyOperation = {
+      effect: 'read',
+      build: () => ({
+        method: 'GET',
+        url: 'https://ads.toy.example/v1/accounts/7001',
+        headers: { authorization: 'x' },
+        secrets: [],
+      }),
+      parse: () => ({ ok: true, value: null }),
+    };
+    const build = toy.fixtures.find(({ name }) => name === 'listAccounts/build-next.json');
+    const { ctx } = build as RecordedFixture;
+    const input = { cursor };
+    const subject = (accountId: string): HearingSubject => ({
+      ...toy,
+      kit: { operations: new Map([[operation, list]]), sameRequest: {} },
+      fixtures: [{ ...(build as RecordedFixture), input, request: list.build(ctx, input) }],
+      lists: { unheard: {}, changed: {}, alike: {} },
+      namedIds: {},
+      malformed: [],
+      speakerFor: (one, foreign) => ({
+        ...toy.speakerFor(one, foreign),
+        hear({ url, headers }, { asPage }) {
+          const isOwn = url === 'https://ads.toy.example/v1/accounts/7001';
+          if (!isOwn || !headers.authorization) throw new Error('refused');
+          return { operation, asPage, accountId, managerId: null, objectIds: [], input };
+        },
+      }),
+    });
+    expect(hearingProblems(subject('7001'))).toEqual([]);
+    // The cursor has it, and the request does not name it.
+    foundOnly(subject('7002'), /the account is heard as 7002, not as 1001/);
+  });
+
+  it('an address that the platform gave holds an id, and a query nobody else knows', () => {
+    const operation = 'toyAds.upload';
+    const url = 'https://ads.toy.example/uploads/P77/0?sync=0&v=beta';
+    const upload: AnyOperation = {
+      effect: 'change',
+      build: (_ctx, input) => ({
+        method: 'PUT',
+        url: (input as { url: string }).url,
+        headers: { authorization: 'x' },
+        secrets: [],
+      }),
+      parse: () => ({ ok: true, value: null }),
+    };
+    const { ctx } = toy.fixtures[0] as RecordedFixture;
+    const input = { url };
+    const fixture: RecordedFixture = {
+      ...(toy.fixtures[0] as RecordedFixture),
+      ...{ operation, name: `${operation}/build.json`, kind: 'build', input },
+      request: upload.build(ctx, input),
+    };
+    const subject = (id: string, heardAs = (one: string) => one): HearingSubject => ({
+      ...toy,
+      kit: { operations: new Map([[operation, upload]]), sameRequest: {} },
+      fixtures: [fixture],
+      lists: { unheard: {}, changed: {}, alike: {} },
+      namedIds: { [operation]: () => [id] },
+      malformed: [],
+      speakerFor: (one, foreign) => ({
+        ...toy.speakerFor(one, foreign),
+        hear(request, { asPage }) {
+          const isOwn = request.url.startsWith('https://ads.toy.example/uploads/');
+          if (!isOwn || !request.headers.authorization) throw new Error('refused');
+          const ids = { accountId: null, managerId: null, objectIds: [id] };
+          return { operation, asPage, ...ids, input: { url: heardAs(request.url) } };
+        },
+      }),
+    });
+    expect(hearingProblems(subject('P77'))).toEqual([]);
+    foundOnly(subject('P7'), /the id P7 is heard, which nobody gave$/);
+    // One that does not pass the added query on.
+    foundOnly(
+      subject('P77', () => url),
+      /is heard with an unknown member in the query$/,
+    );
+  });
 });
 
 describe('the lists', () => {

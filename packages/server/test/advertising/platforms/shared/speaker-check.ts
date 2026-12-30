@@ -3,16 +3,17 @@
 // for each thing that is wrong with the speaker, the wire or the lists.
 //
 // What it cannot see: that a search no longer compares its marker, which does not leave (TADRS07b); an
-// amount named unheard that stands in the request in millionths; and whether an id may be used, which is
-// for the door and the frame to say (TADRS06b).
+// amount named unheard that stands in the request in millionths, or a value that stands there as another
+// word (`calls` as `TRAFFIC`), when the speaker does not say it either; and whether an id may be used,
+// which is for the door and the frame to say (TADRS06b).
 import type { WireContext, WireRequest } from '../../../../src/advertising/transport/wire-types.ts';
-import { type Case, foreignProblems, hearOnce, hearWith, namedBy } from './check/heard.ts';
+import { type Case, foreignProblems, hearOnce, hearWith, idsIn, namedBy } from './check/heard.ts';
 import { expectedOf, listProblems } from './check/lists.ts';
 import { formsOf, type Places, placesOf, spoiledRequests, standsAt } from './check/request.ts';
-import { asJson, type Branch, isBranch, messageOf, textsOf, valuesAt } from './check/values.ts';
+import { asJson, type Branch, messageOf, textsOf, valuesAt } from './check/values.ts';
 import type { RecordedFixture } from './fixtures.ts';
 import type { SpeakerKit } from './kit.ts';
-import type { Speaker } from './speaker.ts';
+import type { Heard, Speaker } from './speaker.ts';
 
 /** Keys: '<operation>', or '<operation>/<file>.json' for one fixture alone. Paths: `.` into objects, `[]` into every element, '' for the whole input. */
 export interface HearingLists {
@@ -74,29 +75,26 @@ export interface HearingSubject {
   notHeld: Readonly<Record<string, string>>;
 }
 
-/** The members of an input whose text is an id. */
-function idsIn(value: unknown, member = ''): string[] {
-  if (!isBranch(value)) return /^id$|Ids?$/.test(member) ? textsOf(value) : [];
-  return Object.entries(value).flatMap(([name, part]) =>
-    idsIn(part, Array.isArray(value) ? member : name),
-  );
-}
-
 function* spoiledProblems(subject: HearingSubject, item: Case): Generator<string> {
   const { ctx, name } = item.fixture;
   const own = [ctx.accountId, ctx.managerId, ctx.identityId].filter((id) => id !== null);
   const ids = new Set([...own, ...namedBy(subject, item), ...idsIn(item.input)]);
+  const { url } = item.recorded;
   for (const { wrong, request } of spoiledRequests(item.recorded, ids)) {
-    if (isHeard(subject, item, request)) yield `${name} is heard with ${wrong}`;
+    const heard = heardOf(subject, item, request);
+    if (heard === null) continue;
+    // An address the platform gave (LinkedIn's upload) is heard whole, so a query added to it shows.
+    const isLonger = request.url !== url && request.url.startsWith(url);
+    if (isLonger && textsOf(heard.input).includes(request.url)) continue;
+    yield `${name} is heard with ${wrong}`;
   }
 }
 
-function isHeard(subject: HearingSubject, item: Case, request: WireRequest): boolean {
+function heardOf(subject: HearingSubject, item: Case, request: WireRequest): Heard | null {
   try {
-    hearWith(subject, item, request);
-    return true;
+    return hearWith(subject, item, request);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -227,7 +225,7 @@ export function hearingProblems(subject: HearingSubject): string[] {
   for (const { wrong, request } of malformed) {
     if (!wrong.trim()) problems.add('malformed: a request does not say what is wrong with it');
     // Whatever the platform knows besides, it refuses this request.
-    const hears = cases.find((item) => isHeard(subject, item, request));
+    const hears = cases.find((item) => heardOf(subject, item, request) !== null);
     if (hears)
       problems.add(`malformed: "${wrong}" is heard, with the look of ${hears.fixture.name}`);
   }
