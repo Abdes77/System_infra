@@ -808,7 +808,6 @@
       ],
       "checks": [
         "node autobuild/steps/tui01-checks.mjs report TUI01S15 TUI01S15",
-        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S15 after-review",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test",
           "timeout_s": 1200
@@ -1176,7 +1175,6 @@
           "cmd": "node autobuild/steps/tui01-checks.mjs group-ok TUI01S15",
           "timeout_s": 300
         },
-        "node autobuild/steps/tui01-checks.mjs full-ok TUI01S20 after-review",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui/test packages/runtime/test/render packages/runtime/test/print packages/builder/test/preview apps/client/test",
           "timeout_s": 1200

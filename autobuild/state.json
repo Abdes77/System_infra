@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
@@ -124,6 +124,5 @@
   "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-29T12:21:53Z",
-  "reason": "GitHub's run becomes the proof of verify groups 2 and 3 (order 1031)"
+  "taken_over_at": "2026-12-29T12:21:53Z"
 }

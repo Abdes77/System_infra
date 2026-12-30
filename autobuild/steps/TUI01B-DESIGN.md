@@ -154,7 +154,10 @@ A tab on `/login`, `/login/password` or in a second factor does nothing when som
 
   A step in the middle has the line `Verify: by <last step>` in its report, the last one of a group `Verify: after review`.
 
-  *For the track session.* When the review of the last step of a group has written its report, and before `ab.mjs gate`: `node autobuild/steps/tui01-checks.mjs full <step>`, alone on the machine, in the background. It writes `.tmp/<step>-full.json` (exit code, seconds, counts, a hash of all code
+  *Groups 2 and 3 are proven on GitHub* (order 1031 of the board, 29 December 2026; the last section of `autobuild/handoff/START_29DEC.md` on `claude/final-build` has its limits): S15 and S20 close without `full-ok`, their gate pushes the code, the track's draft pull request runs every job on it, and when all are green
+  the track session records it with `node autobuild/steps/tui01-checks.mjs github <step>`. A red job is repaired (the step's own commit after it), pushed and run again. `group-ok` asks for the record as before, so no step of a later group passes its gate without it. Group 4 stays local, because S22 compares its test record.
+
+  *For the track session, a local full run.* When the review of the last step of a group has written its report, and before `ab.mjs gate`: `node autobuild/steps/tui01-checks.mjs full <step>`, alone on the machine, in the background. It writes `.tmp/<step>-full.json` (exit code, seconds, counts, a hash of all code
   as it stands, new files included), `.tmp/<step>-full.log` and `.tmp/<step>-vitest.json`. The gate of the review asks `full-ok <step> after-review`: exit 0 and the same code now as then. The gate of the build does not ask; the script reads the phase from autobuild/state.json, so a review report left over from
   an earlier attempt does not count, and only without that file does it go by the review report's presence.
   - Red only in files the group does not touch, and each of them green alone: note it in the review report of the step, run `full` once more (earlier runs stay in the record). Red twice: ask the keeper.

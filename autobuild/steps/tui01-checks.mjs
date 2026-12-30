@@ -6,6 +6,9 @@
 //                   stands now. With "after-review" the gate of the BUILD does not ask yet: the phase comes from
 //                   autobuild/state.json, so a review report of an earlier attempt changes nothing; without a state of this step
 //                   the review report's presence decides. With "or" the other step's record counts too and is copied
+//   github <step>   FOR THE TRACK SESSION (order 1031 of the board): takes GitHub's run on the pushed HEAD as the full run of <step>:
+//                   every job of a pull request (JOBS) ended with success on that very commit. Writes the same record as `full`,
+//                   with the commit in place of vitest's record; only group-ok reads it
 //   group-ok <last step of a group>   the group's last finished step (autobuild/state.json) has a green full run whose code is that
 //                   of its own last commit or of a later one. Asked by the first steps of the next group, and by the track
 //                   session before `ab.mjs next` and before `ab.mjs finish`: a dropped or blocked last step proves nothing
@@ -48,6 +51,9 @@ const newerThanCode = (at, more = []) => {
 };
 // Another command is for the self-test on made-up data only: a gate, without the variable, refuses such a record.
 const FULL = process.env.TUI01_FULL_COMMAND ?? 'pnpm verify';
+// The jobs of .github/workflows/ci.yml that a pull request runs; `verify` and `e2e` are green only when the others are.
+const JOBS = ['static', /^tests\b/, 'verify', /^browser\b/, 'second-factor', 'e2e'];
+const GITHUB = 'GitHub: every job of the pull request';
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const same = (a, b) => Math.abs(a - b) <= 0.1;
 const full = (step) => ({ json: `.tmp/${step}-full.json`, log: `.tmp/${step}-full.log`, vitest: `.tmp/${step}-vitest.json` });
@@ -179,6 +185,27 @@ if (what === 'full') {
   }
   const r = readJson(full(arg).json);
   console.log(`full run: exit 0, ${r.seconds} s, ${JSON.stringify(r.counts)}, code ${tree.slice(0, 12)}`);
+} else if (what === 'github') {
+  if (!arg) stop('github needs <step>');
+  const commit = git('rev-parse', 'HEAD').trim();
+  const pushed = git('rev-parse', '@{u}').trim();
+  if (commit !== pushed) stop(`HEAD ${commit.slice(0, 9)} is not what is pushed (${pushed.slice(0, 9)})`);
+  const answer = execFileSync('gh', ['api', `repos/Abdes77/System_infra/commits/${commit}/check-runs?per_page=100&filter=latest`], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const all = JSON.parse(answer).check_runs.filter((r) => r.app?.slug === 'github-actions');
+  const named = (job) => all.filter((r) => (typeof job === 'string' ? r.name === job : job.test(r.name)));
+  const missing = JOBS.filter((job) => named(job).length === 0);
+  if (missing.length) stop(`GitHub has no run of ${missing.join(', ')} on ${commit.slice(0, 9)}`);
+  if (named(/^tests\b/).length !== 8 || named(/^browser\b/).length !== 3) stop('not all parts of the tests or of the browser suite ran');
+  // `migrate` and `deploy` belong to main and are skipped on a pull request; nothing else may be.
+  const bad = all.filter((r) => r.conclusion !== 'success' && !(['migrate', 'deploy'].includes(r.name) && r.conclusion === 'skipped'));
+  if (bad.length) stop(`not green on ${commit.slice(0, 9)}: ${bad.map((r) => `${r.name} ${r.conclusion ?? r.status}`).join(', ')}`);
+  const from = Math.min(...all.filter((r) => r.conclusion === 'success').map((r) => Date.parse(r.started_at)));
+  const to = Math.max(...all.filter((r) => r.conclusion === 'success').map((r) => Date.parse(r.completed_at)));
+  const record = { step: arg, command: GITHUB, commit, at: new Date(from).toISOString(), seconds: Math.round((to - from) / 1000), exitCode: 0, tree: commitHash(commit), jobs: all.map((r) => `${r.name}: ${r.conclusion}`).sort() };
+  mkdirSync('.tmp', { recursive: true });
+  mkdirSync(HANDOFF, { recursive: true });
+  for (const file of [full(arg).json, `${HANDOFF}/${arg}-full.json`]) writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+  console.log(`GitHub on ${commit.slice(0, 9)}: ${record.jobs.length} jobs, all green, ${record.seconds} s, kept as the full run of ${arg}`);
 } else if (what === 'group-ok') {
   const group = GROUPS[(arg ?? '').replace(/^TUI01/, '')];
   if (!group) stop(`group-ok needs the last step of a group: ${Object.keys(GROUPS).join(', ')}`);
@@ -193,7 +220,7 @@ if (what === 'full') {
   const file = [full(last).json, `${HANDOFF}/${last}-full.json`].find((f) => existsSync(f));
   if (!file) stop(`no full run of ${who}: the track session runs "full ${last}"`);
   const r = readJson(file);
-  if (r.command !== FULL) stop(`${file} is of "${r.command}", not of "${FULL}"`);
+  if (r.command !== FULL && !(r.command === GITHUB && r.commit)) stop(`${file} is of "${r.command}", not of "${FULL}"`);
   if (r.exitCode !== 0) stop(`the full run of ${who} ended with exit ${r.exitCode}: repair, then "full ${last}" again`);
   // The code of the run is the code the group ended on, or that of a later commit (a repair, a merge).
   const end = git('log', '--first-parent', '-1', '--format=%H', `--grep=^${last}: `).trim();
