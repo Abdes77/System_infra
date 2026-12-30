@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": {
-    "id": "TS6BS14d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ed1ca4f88a5f98a480e3bfd5cfd51f260d1cc6b3",
-    "issued": false,
-    "issued_at": "2026-12-30T05:04:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -207,8 +198,12 @@
       "review": "applied"
     },
     "TS6BS14d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:29:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -240,5 +235,6 @@
   ],
   "watchdog": "trig_01ETatC7oaAka9Kx1CdorHN3",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-29T12:18:06Z"
+  "taken_over_at": "2026-12-29T12:18:06Z",
+  "reason": "briefs 15 and 16 are looked at before the acceptance"
 }
