@@ -7,6 +7,7 @@ Staff read the results of the last 90 days, newest first, in plain words, with t
 ## Read
 
 - autobuild/steps/TAB4-common.md; packages/server-admin/src/experiments/{result-text.ts,report.ts}; packages/server/src/experiments/{stored-figures,tenant-report,reading}.ts; autobuild/steps/TAB4-result-texts.md, sections 1 and 5
+- autobuild/reports/TAB4S06a.review.md, `For later steps`: `watchedUntil` is not needed any more, contrary to the builder's report; `figures` holds the rows of the winner goal **and of `<goal>:missing`**, else no lead and no `why.missing` is told
 - packages/server-admin/src/procedures/experiments.ts: `experiments.report` of track TAB2 and `lookInto`; packages/server-admin/src/procedures/experiment-proposals.ts
 
 ## Owns

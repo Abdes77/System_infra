@@ -22,6 +22,8 @@ Look at each on the merged code. A name that differs goes into `Plan changes nee
 - packages/server-admin/src/procedures/experiments.ts: `lookInto(errors, context, tenantId, access)` has a fourth argument since TAB3S10a and answers the tenant's database: our calls (TAB4S07a, S06b) are repaired here. `gateRun` (store.ts) is private and `useRefusal` is not exported by `@erp/server/experiments`: TAB4S04a and S04b change that
 - `experiments.start` with `confirm { codes, rev, amounts }`, all three required; tables `experiment_applies` of both homes (`by`, `undone_at`)
 
+- From the review of TAB4S06a: result-text.ts holds the 14 days of the watch as a constant, guarded by a case against `nextMove`. Does TAB3 export its `WATCH_DAYS` from `@erp/experiment-rules`? Then that one is used.
+
 ## Owns
 
 - What our own files need to stand on it. Nothing of TAB2 or TAB3 is changed; a fault there is `Findings:`.

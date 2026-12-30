@@ -89,4 +89,4 @@ You did not see the work. Read the brief, this page and the diff. A second copy 
 
 ## The report
 
-autobuild/reports/<step>.md as rule 13 of autobuild/RULES.md says, and these lines: `Verify: runs, the session records its end here`, `Rule 14: …`, `Settled details: …` (what the brief left open and you decided), `For later steps: …` (names, signatures, seams), `Findings: …` or `Findings: none`. Before you build: `grep -n '^For later steps' -A15 autobuild/reports/TAB4*.md` and follow what names your step or your files.
+autobuild/reports/<step>.md as rule 13 of autobuild/RULES.md says, and these lines: `Verify: runs, the session records its end here`, `Rule 14: …`, `Settled details: …` (what the brief left open and you decided), `For later steps: …` (names, signatures, seams), `Findings: …` or `Findings: none`. Before you build: `grep -nE '^(## )?For later steps' -A15 autobuild/reports/TAB4*.md` and follow what names your step or your files.
