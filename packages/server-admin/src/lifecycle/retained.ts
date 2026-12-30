@@ -47,11 +47,24 @@ export interface RetainedTable {
    */
   columns?: readonly string[];
   /**
-   * From when the years of its files count. Absent: from the end of the month of `at`. `deletion`: from
-   * the deletion, for rows that explain others kept for as long, however old they are themselves.
+   * From when the years of its files count, one of these. Absent: from the end of the month of `at`.
+   * `books`: as those of a posted document, from the end of the year after the one of `at`
+   * (`countedFrom` of `documents.ts`), for bookkeeping of ours. `deletion`: from the end of the second year
+   * after the deletion, for rows that explain others kept for as long, however old they are themselves.
    */
-  yearsFrom?: 'deletion';
+  yearsFrom?: YearsFrom;
 }
+
+/** What the years of a kept table count from (`RetainedTable.yearsFrom`). */
+export type YearsFrom = 'books' | 'deletion';
+const YEARS_FROM: readonly unknown[] = [undefined, 'books', 'deletion'];
+
+const ADS_BOOKS = {
+  at: 'created_at',
+  id: 'id',
+  changed: 'updated_at',
+  yearsFrom: 'books',
+} as const;
 
 /**
  * The plain tables a deletion keeps besides the audit log and the posted documents.
@@ -59,6 +72,12 @@ export interface RetainedTable {
  *                      account by `account_id` alone. Every account, unused and removed ones too. Left out:
  *                      `type_id`, who owns, made or changed it, `note` and `extra` (people, free text, the
  *                      tenant's own fields).
+ *   ads_funds, ads_charges, ads_refunds
+ *                      our own books of the advertising money customers paid in advance (track TADY), which no
+ *                      invoice at Stripe replaces: what of each payment was media, fee and tax, what it was
+ *                      spent on, what went back and what was lost. The ledger names the charge and the refund of
+ *                      a row, and only those tables name the invoice and the credit note at Stripe. Settling
+ *                      comes before the line, so they are written as they end. Whole rows.
  */
 export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
   {
@@ -84,6 +103,9 @@ export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
     ],
     yearsFrom: 'deletion',
   },
+  { kind: 'adsfunds', table: 'ads_funds', ...ADS_BOOKS },
+  { kind: 'adscharges', table: 'ads_charges', ...ADS_BOOKS },
+  { kind: 'adsrefunds', table: 'ads_refunds', ...ADS_BOOKS },
 ];
 
 /** Where a page stopped: the time of its last row (ISO UTC, in microseconds) and its id. */
@@ -120,6 +142,7 @@ export function tableRowSource(entry: RetainedTable): RetainedRowSource {
   if (
     !KIND.test(entry.kind) ||
     ![entry.table, ...own].every(isName) ||
+    !YEARS_FROM.includes(entry.yearsFrom) ||
     (columns !== undefined &&
       !(
         Array.isArray(columns) &&

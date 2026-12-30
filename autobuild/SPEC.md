@@ -8,7 +8,7 @@ reversal, ledger settings, the entry blocks and the template content. The design
 exact names and this spec points at them. Step ids are `T18LS01` to `T18LS26` (26 steps; some numbers are split, merged or gone, see "Step outline"). Migrations: tenant
 `1800_ledger_accounts.sql`, `1801_ledger_balances.sql`, `1802_ledger_journal.sql`,
 `1803_ledger_settings.sql`, `1804_ledger_guard_repair.sql` (T18LS03), `1805_rt_ledger_entry_posted_idx.sql` (the merge
-of `main`); platform `1806_retained_ledger_accounts.sql` (T18LS08c); a further repair is 1807. No online step. Branch `claude/final-build-t18l`. Needs: T15D
+of `main`); platform `4174_retained_kinds.sql` (T18LS08c, numbered after 4172 of `main`); a further repair is 1807. No online step. Branch `claude/final-build-t18l`. Needs: T15D
 (document foundations), T12D (named actions), T18P (the ledger package), T14K (packs in a workspace,
 which brings T14C) and T14S (the Sweden pack, for the seed and the Swedish fixtures).
 
@@ -117,7 +117,7 @@ member holding the grant `customize`.
   entity's pack. A test proves the keys of `REPORT_LINES` and `ACCOUNT_ROLES` equal `REPORT_LINE_KEYS` and
   `ACCOUNT_ROLE_KEYS` of `@erp/country-packs`, and that every registered pack's chart passes `checkChart`.
 - **Q18.37 Kept books.** When a tenant is deleted, its kept posted and reversed entries can be read from the kept files alone: the chart of
-  accounts is kept too (`RETAINED_ON_DELETION`, kind `ledgeraccounts`, platform migration 1806), only the columns bookkeeping needs, and
+  accounts is kept too (`RETAINED_ON_DELETION`, kind `ledgeraccounts`, platform migration 4174), only the columns bookkeeping needs, and
   no shorter than the entries. Entries and lines are kept by T15D's path already; `ledger_balances` is not kept (sums of kept lines).
 - **Q18.35 Documents.** `docs/ARCHITECTURE.md` (the ledger), `docs/BLOCKS.md`, `docs/HOWTO.md` (none
   unless a recipe changed), `docs/RUNBOOK.md` (`verify-balances`; a posting refused for a locked period;
@@ -134,7 +134,7 @@ member holding the grant `customize`.
 | KL4 posting latency | 50 lines, p95 at most 800 ms over 100 runs on the build machine | `KL_RUN=1 pnpm test packages/server/test/ledger/post-latency.test.ts` through `kl KL4` |
 | K1 isolation leaks | 0; five tables, every `ledger.*` procedure of the track covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
-| K4 upgrade | 0 failed requests of at least 5,000, with 1800 to 1806 applied under load | `pnpm kpi:k4 --gate` |
+| K4 upgrade | 0 failed requests of at least 5,000, with 1800 to 1805 and 4174 applied under load | `pnpm kpi:k4 --gate` |
 | K6 bundle | targets 150 ms and 350 kB; not worse than at the start (at most 1.0 kB and 30 ms more; start = median of three runs) | `pnpm kpi:k6 --gate` through `k6 start`, `k6 compare` |
 | KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 

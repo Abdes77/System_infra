@@ -6,6 +6,7 @@
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { advertisingFunds } from './advertising/funds.ts';
 import { advertisingManagers } from './advertising/managers.ts';
 import { automations } from './automations.ts';
 import { finder } from './finder.ts';
@@ -1931,7 +1932,8 @@ export const retainedArchiveSchema = z.object({
   /**
    * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
    * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts them),
-   * or the chart of accounts its journal entries name, `ledgeraccounts` (JSON lines).
+   * the chart of accounts its journal entries name, `ledgeraccounts`, or its prepaid advertising money,
+   * `adsfunds`, `adscharges` and `adsrefunds` (JSON lines).
    */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */
@@ -2623,6 +2625,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  advertisingFunds,
   assistantSwitch,
   lifecycle,
   rollouts,
