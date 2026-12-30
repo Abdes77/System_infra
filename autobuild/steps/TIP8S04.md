@@ -17,7 +17,7 @@ Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07
 
 ## Owns
 
-New `packages/config/src/compose.ts`, `packages/config/src/server/testing.ts` (entry `"./testing": "./src/server/testing.ts"` in `packages/config/package.json`), lines in `src/index.ts`; `packages/config/test/contract/layers/compose.test.ts` (hands `composeLayers` to the frozen suite, nothing else; record line); `packages/config/test/layers/{compose,modules,testing}.test.ts`.
+New `packages/config/src/compose.ts`, `packages/config/src/server/testing.ts` (entry `"./testing": "./src/server/testing.ts"` in `packages/config/package.json`), lines in `src/index.ts`; two refusals in `packages/config/src/module-file.ts` with their tests (below); `packages/config/test/contract/layers/compose.test.ts` (hands `composeLayers` to the frozen suite, nothing else; record line); `packages/config/test/layers/{compose,modules,testing}.test.ts`.
 
 ## Do not change
 
@@ -27,6 +27,8 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 
 - `composeLayers(raw: readonly RawLayer[]): ComposedLayer[]`: pure, total, changes no input, answers in the order of its input. Modules present = the keys of layers of kind `module`; types present = the record types of all raw layers without those their own `when` leaves out (clause 3.7, step 1; a frozen case holds it).
 - Step 1, leave out: every object and node whose `when` is not met; rules of a role for a type that no raw layer has, but only in a layer with a manifest; a rule named `<role id>:<type id>`; fields of a pack on a type that is not there. A node goes with its children; an empty slot stays. A reference to an object that was left out is not repaired here: publishing proves every combination (TIP8S14).
+- A key `<role id>:<type id>` in `when` stands on a base only: `parseModule` refuses it in a module (TIP8-F03-1). `composeLayers` reads any manifest it is given and needs no rule of its own for that.
+- **Two refusals `parseModule` lacks** (found by the review of TIP8S03): a record type of the layer that `types` does not name is `missing_ref` at `objects.<id>`, as for a role without its entry (TIP8-F03-2; a rollback counts data only for the types the file names); a `when` key that is the root node of a page is `missing_ref` at `file.when.<id>`, in a module and in a base, since clause 3.7 keeps every root and `when` names the page instead (TIP8-F03-3). Both samples stay sound; change a sample only if it breaks one of the two.
 - Step 2, options, as clause 3.7 orders them; option ids are the class keys and the state keys, labels from the pack (`unit.classes[].name`, `unit.states.words` over the labels in the document).
 - Step 3, words, only when `manifest.words`: language maps and the strings in page `settings`, for each language of the map; `wordsFor(activePack, lang)`, the neutral ones without a pack. When a text cannot be made (a fault of ours), the neutral word is used and `onFault` (an optional second argument, called at most once per layer) is told; never a throw.
 - A layer in which nothing was replaced is returned as the same object, a changed one shares its unchanged objects. `crm` of today is therefore `===`.
@@ -45,6 +47,7 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 - `base when:` 4 (a workflow with and without its module; one rule of a role with and without)
 - `composeStack:` 9 (a root that holds both a base and `modules`: the base is found; a sample without `refs`: `rank_changed`; alpha; alpha and beta; beta alone names alpha; with a pack; an unknown module; an unsound stack throws all issues; order of the list does not matter)
 - `pair:` 3 or more in `modules.test.ts`
+- `faults:` 3 in `test/layers/compose.test.ts` or beside the tests of TIP8S03 (a type `types` does not name; the root of a page under `when` in a module; the same in a base)
 
 ## Working on this machine
 
