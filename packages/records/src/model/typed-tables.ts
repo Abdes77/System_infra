@@ -14,6 +14,7 @@ import {
   type ValuesPatch,
 } from '../contract.ts';
 import { INVOICING_TABLES } from './typed-tables/invoicing.ts';
+import { PURCHASING_TABLES } from './typed-tables/purchasing.ts';
 import { SAMPLE_TABLES } from './typed-tables/sample.ts';
 
 export interface TypedColumnDef {
@@ -61,6 +62,7 @@ function freeze<T extends object>(value: T): Readonly<T> {
 export const TYPED_TABLES: readonly TypedTableDef[] = freeze([
   ...SAMPLE_TABLES,
   ...INVOICING_TABLES,
+  ...PURCHASING_TABLES,
 ]);
 
 const BY_NAME: ReadonlyMap<string, TypedTableDef> = new Map(TYPED_TABLES.map((t) => [t.table, t]));

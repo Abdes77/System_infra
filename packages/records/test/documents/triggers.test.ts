@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { guardArgs } from '../../../db/test/documents/support.ts';
 import type { ColumnKind } from '../../src/contract.ts';
 import { TYPED_TABLES, type TypedTableDef } from '../../src/model/index.ts';
+import { purchaseSchema } from './purchase-support.ts';
 import { invoiceSchema, withServicePlace } from './support.ts';
 
 /** The ten columns every record table starts with, and the values of fields without a column. */
@@ -33,6 +34,13 @@ const namesWhere = (table: TypedTableDef, flag: 'system' | 'operational') =>
     Object.keys(table.columns).filter((n) => table.columns[n]?.[flag] === true),
   ).sort();
 const list = (text: string | undefined) => (text ?? '').split(',').sort();
+
+/** The guard a table must carry: one of a line table with operational columns lets those change. */
+const guardOf = (table: TypedTableDef) => {
+  if (table.document) return 'document_guard';
+  const some = namesWhere(table, 'operational').length > 0;
+  return some ? 'document_line_guard_op' : 'document_line_guard';
+};
 
 interface Column {
   name: string;
@@ -81,7 +89,8 @@ for (const db of tenantDatabases()) {
 
     it('registry triggers: a column may be left out, and a default is a value of its field', () =>
       run(async (c) => {
-        const defaults: Record<string, string> = {};
+        const defaults: Record<string, string | number> = {};
+        const types = [...withServicePlace(invoiceSchema()).types, ...purchaseSchema().types];
         for (const table of TYPED_TABLES) {
           for (const column of await columnsOf(c, table.table)) {
             if (COMMON.includes(column.name)) continue;
@@ -90,14 +99,18 @@ for (const db of tenantDatabases()) {
             expect(column.required && column.value === null, at).toBe(false);
             if (column.value === null) continue;
             const value = /^'([^']*)'::text$/.exec(column.value)?.[1] ?? column.value;
-            defaults[at] = value;
+            const field = types
+              .find((t) => t.table === table.table)
+              ?.fields.find((f) => f.column === column.name);
+            // The default of a number is a number; that of a choice is one of its options.
+            const number = field?.type === 'number';
+            if (number) expect(value, at).toMatch(/^-?\d+(\.\d+)?$/);
+            defaults[at] = number ? Number(value) : value;
             // The registry names the default where a person can empty a column that is never empty.
             const { system, operational, default: named } = table.columns[column.name] ?? {};
             const never = column.required && !system && !operational;
             expect(named, at).toBe(never ? value : undefined);
-            const field = withServicePlace(invoiceSchema())
-              .types.find((t) => t.table === table.table)
-              ?.fields.find((f) => f.column === column.name);
+            if (number) continue;
             expect(
               field?.options?.map((o) => o.id),
               at,
@@ -109,6 +122,12 @@ for (const db of tenantDatabases()) {
           'rt_invoice.status': 'draft',
           'rt_invoice_line.service_place': 'supplier',
           'rt_invoice_line.supply': 'services',
+          'rt_purchase_order.status': 'draft',
+          'rt_purchase_order_line.cancelled_quantity': 0,
+          'rt_purchase_order_line.invoiced_quantity': 0,
+          'rt_purchase_order_line.received_quantity': 0,
+          'rt_purchase_order_line.supply': 'goods',
+          'rt_purchase_receipt.status': 'draft',
         });
       }));
 
@@ -123,7 +142,7 @@ for (const db of tenantDatabases()) {
         );
         expect(guards.map((g) => `${g.table} ${g.guard}`).sort()).toEqual(
           TYPED_TABLES.filter((t) => t.document || t.parent)
-            .map((t) => `${t.table} ${t.document ? 'document_guard' : 'document_line_guard'}`)
+            .map((t) => `${t.table} ${guardOf(t)}`)
             .sort(),
         );
         for (const table of TYPED_TABLES) {
@@ -135,7 +154,9 @@ for (const db of tenantDatabases()) {
             continue;
           }
           const args = await guardArgs(c, table.table);
-          expect(args, table.table).toHaveLength(document ? 5 : 3);
+          const guard = guardOf(table);
+          const count = { document_guard: 5, document_line_guard_op: 4, document_line_guard: 3 };
+          expect(args, table.table).toHaveLength(count[guard]);
           if (document) {
             const { area, dateColumn, entityColumn } = document;
             expect(args.slice(0, 3)).toEqual([area, dateColumn, entityColumn]);
@@ -145,7 +166,9 @@ for (const db of tenantDatabases()) {
             expect(args.slice(0, 2)).toEqual([parent.table, parent.column]);
             expect(TYPED_TABLES.find((t) => t.table === parent.table)?.document).toBeDefined();
             expect(table.columns[parent.column]?.kind).toBe('uuid');
-            expect(namesWhere(table, 'operational')).toEqual([]);
+            // T15D's guard knows no operational column; ours is given them as its last argument.
+            const operational = guard === 'document_line_guard_op' ? list(args[3]) : [];
+            expect(namesWhere(table, 'operational'), table.table).toEqual(operational);
           }
           const system = namesWhere(table, 'system');
           expect(list(args[document ? 3 : 2]), table.table).toEqual(system);
@@ -156,5 +179,12 @@ for (const db of tenantDatabases()) {
           );
         }
       }));
+
+    it('registry triggers: the lines of a purchase order alone have the guard with operational columns', () => {
+      const guarded = TYPED_TABLES.filter((t) => t.parent);
+      expect(guarded.filter((t) => guardOf(t) === 'document_line_guard_op')).toMatchObject([
+        { table: 'rt_purchase_order_line' },
+      ]);
+    });
   });
 }

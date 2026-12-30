@@ -187,6 +187,14 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id position product_id description quantity unit unit_price unit_price_currency discount_percent tax_code supply net_amount net_amount_currency net_base net_base_currency tax_category tax_rate extra posted_tax_code service_place',
   rt_invoice_tax:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id tax_code category rate taxable taxable_currency tax tax_currency taxable_base taxable_base_currency tax_base tax_base_currency exemption_code exemption_text extra',
+  rt_purchase_order:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at status number legal_entity_id supplier_id order_date expected_date warehouse_id currency supplier_reference note net_total net_total_currency receipt_state invoice_state closed_at sent_at posted_at posted_by extra',
+  rt_purchase_order_line:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at order_id position product_id description quantity unit unit_price unit_price_currency discount_percent supply expected_date net_amount net_amount_currency warehouse_id received_quantity invoiced_quantity cancelled_quantity open_quantity received_value_base received_value_base_currency grni_cleared_base grni_cleared_base_currency extra',
+  rt_purchase_receipt:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at status number legal_entity_id order_id supplier_id receipt_date warehouse_id delivery_note note stock_move_id reversed_at reversed_by posted_at posted_by extra',
+  rt_purchase_receipt_line:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at receipt_id position order_line_id quantity note product_id description unit stock_value stock_value_currency extra',
   rt_sample:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at c_text c_numeric c_money c_money_currency c_date c_timestamptz c_boolean c_jsonb c_uuid extra',
   schedule_calendars:

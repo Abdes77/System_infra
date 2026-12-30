@@ -5,6 +5,11 @@
 import { newId } from '@erp/db/id';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  PURCHASE_IDS,
+  type PurchaseTypeIds,
+  purchaseDoc,
+} from '../../records/test/documents/purchase-support.ts';
+import {
   type DocObject,
   fieldOf,
   INVOICE_IDS,
@@ -128,6 +133,17 @@ describe('a record type on a typed table that must be mapped in full', () => {
         `objects.${ids.line} invalid_storage`,
         `objects.${ids.tax} invalid_storage`,
       ]),
+    );
+  });
+
+  it('typed stack: the purchasing types come with a template, never with a tenant', () => {
+    expect(issuesOf([layer(purchaseDoc())], [])).toEqual([]);
+    const ids = Object.fromEntries(
+      Object.keys(PURCHASE_IDS).map((key) => [key, newId()]),
+    ) as unknown as PurchaseTypeIds;
+    const refused = [ids.order, ids.orderLine, ids.receipt, ids.receiptLine];
+    expect(issuesOf([], own(purchaseDoc(ids)))).toEqual(
+      refused.map((id) => `objects.${id} invalid_storage`).sort(),
     );
   });
 

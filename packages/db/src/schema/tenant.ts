@@ -4070,6 +4070,234 @@ export const documentRenders = tenantSchema.table(
   ],
 );
 
+// numeric(15,6): the quantities of the purchasing tables, exact, so they are strings.
+const quantity = customType<{ data: string; driverData: string }>({
+  dataType: () => 'numeric(15,6)',
+});
+
+// Purchase orders and goods receipts with their lines (part 17, migrations 1701_purchasing_orders and
+// 1702_purchasing_receipts). Triggers guard all four: a placed order and a posted receipt never
+// change, but for the operational columns; the lines of an order have such columns too.
+export const rtPurchaseOrder = tenantSchema.table(
+  'rt_purchase_order',
+  {
+    ...systemColumns,
+    status: text('status').notNull().default('draft'),
+    number: text('number'),
+    legalEntityId: uuid('legal_entity_id'),
+    supplierId: uuid('supplier_id'),
+    orderDate: date('order_date'),
+    expectedDate: date('expected_date'),
+    warehouseId: uuid('warehouse_id'),
+    currency: text('currency'),
+    supplierReference: text('supplier_reference'),
+    note: text('note'),
+    netTotal: bigint('net_total', { mode: 'number' }),
+    netTotalCurrency: text('net_total_currency'),
+    receiptState: text('receipt_state'),
+    invoiceState: text('invoice_state'),
+    closedAt: at('closed_at'),
+    sentAt: at('sent_at'),
+    postedAt: at('posted_at'),
+    postedBy: uuid('posted_by'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_purchase_order_version_min', sql`${t.version} >= 1`),
+    check('rt_purchase_order_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_purchase_order_status_check', sql`${t.status} in ('draft', 'posted', 'reversed')`),
+    check('rt_purchase_order_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      'rt_purchase_order_receipt_state_check',
+      sql`${t.receiptState} in ('none', 'partial', 'full')`,
+    ),
+    check(
+      'rt_purchase_order_invoice_state_check',
+      sql`${t.invoiceState} in ('none', 'partial', 'full')`,
+    ),
+    check(
+      'rt_purchase_order_net_total_pair',
+      sql`(${t.netTotal} is null) = (${t.netTotalCurrency} is null) and ${t.netTotalCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    index('rt_purchase_order_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_order_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_purchase_order_number_key')
+      .on(t.tenantId, t.legalEntityId, t.number)
+      .where(sql`${t.number} is not null`),
+    index('rt_purchase_order_supplier_idx')
+      .on(t.tenantId, t.supplierId, t.orderDate)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_order_open_idx')
+      .on(t.tenantId, t.legalEntityId, t.expectedDate)
+      .where(sql`${t.status} = 'posted' and ${t.closedAt} is null and ${t.deletedAt} is null`),
+    index('rt_purchase_order_posted_idx')
+      .on(t.tenantId, t.postedAt, t.id)
+      .where(sql`${t.status} <> 'draft'`),
+  ],
+);
+
+export const rtPurchaseOrderLine = tenantSchema.table(
+  'rt_purchase_order_line',
+  {
+    ...systemColumns,
+    orderId: uuid('order_id'),
+    position: numeric('position'),
+    productId: uuid('product_id'),
+    description: text('description'),
+    quantity: quantity('quantity'),
+    unit: text('unit'),
+    unitPrice: bigint('unit_price', { mode: 'number' }),
+    unitPriceCurrency: text('unit_price_currency'),
+    discountPercent: taxRate('discount_percent'),
+    supply: text('supply').notNull().default('goods'),
+    expectedDate: date('expected_date'),
+    netAmount: bigint('net_amount', { mode: 'number' }),
+    netAmountCurrency: text('net_amount_currency'),
+    warehouseId: uuid('warehouse_id'),
+    receivedQuantity: quantity('received_quantity').notNull().default('0'),
+    invoicedQuantity: quantity('invoiced_quantity').notNull().default('0'),
+    cancelledQuantity: quantity('cancelled_quantity').notNull().default('0'),
+    openQuantity: quantity('open_quantity'),
+    receivedValueBase: bigint('received_value_base', { mode: 'number' }),
+    receivedValueBaseCurrency: text('received_value_base_currency'),
+    grniClearedBase: bigint('grni_cleared_base', { mode: 'number' }),
+    grniClearedBaseCurrency: text('grni_cleared_base_currency'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_purchase_order_line_version_min', sql`${t.version} >= 1`),
+    check('rt_purchase_order_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_purchase_order_line_quantity_check', sql`${t.quantity} > 0`),
+    check(
+      'rt_purchase_order_line_unit_check',
+      sql`${t.unit} in ('C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH')`,
+    ),
+    check(
+      'rt_purchase_order_line_discount_percent_check',
+      sql`${t.discountPercent} between 0 and 100`,
+    ),
+    check('rt_purchase_order_line_supply_check', sql`${t.supply} in ('goods', 'services')`),
+    check(
+      'rt_purchase_order_line_unit_price_pair',
+      sql`(${t.unitPrice} is null) = (${t.unitPriceCurrency} is null) and ${t.unitPriceCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      'rt_purchase_order_line_net_amount_pair',
+      sql`(${t.netAmount} is null) = (${t.netAmountCurrency} is null) and ${t.netAmountCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      'rt_purchase_order_line_received_value_base_pair',
+      sql`(${t.receivedValueBase} is null) = (${t.receivedValueBaseCurrency} is null) and ${t.receivedValueBaseCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      'rt_purchase_order_line_grni_cleared_base_pair',
+      sql`(${t.grniClearedBase} is null) = (${t.grniClearedBaseCurrency} is null) and ${t.grniClearedBaseCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    index('rt_purchase_order_line_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_order_line_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_order_line_parent_idx')
+      .on(t.tenantId, t.orderId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_order_line_open_idx')
+      .on(t.tenantId, t.productId, t.warehouseId)
+      .where(sql`${t.openQuantity} > 0 and ${t.deletedAt} is null`),
+  ],
+);
+
+export const rtPurchaseReceipt = tenantSchema.table(
+  'rt_purchase_receipt',
+  {
+    ...systemColumns,
+    status: text('status').notNull().default('draft'),
+    number: text('number'),
+    legalEntityId: uuid('legal_entity_id'),
+    orderId: uuid('order_id'),
+    supplierId: uuid('supplier_id'),
+    receiptDate: date('receipt_date'),
+    warehouseId: uuid('warehouse_id'),
+    deliveryNote: text('delivery_note'),
+    note: text('note'),
+    stockMoveId: text('stock_move_id'),
+    reversedAt: at('reversed_at'),
+    reversedBy: uuid('reversed_by'),
+    postedAt: at('posted_at'),
+    postedBy: uuid('posted_by'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_purchase_receipt_version_min', sql`${t.version} >= 1`),
+    check('rt_purchase_receipt_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_purchase_receipt_status_check', sql`${t.status} in ('draft', 'posted', 'reversed')`),
+    index('rt_purchase_receipt_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_receipt_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_purchase_receipt_number_key')
+      .on(t.tenantId, t.legalEntityId, t.number)
+      .where(sql`${t.number} is not null`),
+    index('rt_purchase_receipt_order_idx')
+      .on(t.tenantId, t.orderId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_receipt_posted_idx')
+      .on(t.tenantId, t.postedAt, t.id)
+      .where(sql`${t.status} <> 'draft'`),
+  ],
+);
+
+export const rtPurchaseReceiptLine = tenantSchema.table(
+  'rt_purchase_receipt_line',
+  {
+    ...systemColumns,
+    receiptId: uuid('receipt_id'),
+    position: numeric('position'),
+    orderLineId: uuid('order_line_id'),
+    quantity: quantity('quantity'),
+    note: text('note'),
+    productId: uuid('product_id'),
+    description: text('description'),
+    unit: text('unit'),
+    stockValue: bigint('stock_value', { mode: 'number' }),
+    stockValueCurrency: text('stock_value_currency'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_purchase_receipt_line_version_min', sql`${t.version} >= 1`),
+    check('rt_purchase_receipt_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_purchase_receipt_line_quantity_check', sql`${t.quantity} > 0`),
+    check(
+      'rt_purchase_receipt_line_unit_check',
+      sql`${t.unit} in ('C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH')`,
+    ),
+    check(
+      'rt_purchase_receipt_line_stock_value_pair',
+      sql`(${t.stockValue} is null) = (${t.stockValueCurrency} is null) and ${t.stockValueCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    index('rt_purchase_receipt_line_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_receipt_line_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_purchase_receipt_line_parent_idx')
+      .on(t.tenantId, t.receiptId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
 /**
  * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
  * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days

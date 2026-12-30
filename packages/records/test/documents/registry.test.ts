@@ -30,6 +30,7 @@ import {
 } from '../../src/model/index.ts';
 import { withDefaults } from '../../src/model/typed-tables.ts';
 import { sampleSchema } from '../../src/testing.ts';
+import { PURCHASE_IDS, purchaseSchema } from './purchase-support.ts';
 import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey, withServicePlace } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -291,6 +292,10 @@ describe('the helpers of the registry', () => {
       'rt_invoice',
       'rt_invoice_line',
       'rt_invoice_tax',
+      'rt_purchase_order',
+      'rt_purchase_order_line',
+      'rt_purchase_receipt',
+      'rt_purchase_receipt_line',
       'rt_sample',
     ]);
     for (const name of names) {
@@ -314,6 +319,67 @@ describe('the helpers of the registry', () => {
       rows: 'system',
       parent: { table: 'rt_invoice', column: 'invoice_id' },
     });
+  });
+
+  it('registry helpers: the purchasing tables, their areas, parents and the system fields of each', () => {
+    const [entity, order, receipt] = [
+      'legal_entity_id',
+      'rt_purchase_order',
+      'rt_purchase_receipt',
+    ];
+    expect(typedTable(order)).toMatchObject({
+      mapAll: true,
+      document: { area: 'purchase_orders', dateColumn: 'order_date', entityColumn: entity },
+    });
+    expect(typedTable('rt_purchase_order_line')).toMatchObject({
+      mapAll: true,
+      parent: { table: order, column: 'order_id' },
+    });
+    expect(typedTable(receipt)).toMatchObject({
+      mapAll: true,
+      document: { area: 'purchases', dateColumn: 'receipt_date', entityColumn: entity },
+    });
+    expect(typedTable('rt_purchase_receipt_line')).toMatchObject({
+      mapAll: true,
+      parent: { table: receipt, column: 'receipt_id' },
+    });
+    const schema = purchaseSchema();
+    expect(issuesOf(schema)).toEqual([]);
+    expect(documentTypeOf(schema, order)?.id).toBe(PURCHASE_IDS.order);
+    const system = (key: string) => {
+      const type = typeByKey(schema, key);
+      return type.fields.filter((f) => isSystemField(type, f)).map((f) => f.key);
+    };
+    expect(system('purchase_order')).toEqual([
+      ...['status', 'number', 'net_total', 'receipt_state', 'invoice_state', 'closed_at'],
+      ...['sent_at', 'posted_at', 'posted_by'],
+    ]);
+    expect(system('purchase_order_line')).toEqual([
+      ...['net_amount', 'warehouse', 'received_quantity', 'invoiced_quantity'],
+      ...['cancelled_quantity', 'open_quantity', 'received_value_base', 'grni_cleared_base'],
+    ]);
+    expect(system('purchase_receipt')).toEqual([
+      ...['status', 'number', 'legal_entity', 'supplier', 'stock_move', 'reversed_at'],
+      ...['reversed_by', 'posted_at', 'posted_by'],
+    ]);
+    expect(system('purchase_receipt_line')).toEqual([
+      ...['product', 'description', 'unit', 'stock_value'],
+    ]);
+    const line = typeByKey(schema, 'purchase_order_line');
+    const supply = fieldOf(line, 'supply').id;
+    expect(withDefaults(line, { [supply]: null })).toEqual({ [supply]: 'goods' });
+  });
+
+  it('registry rule: a purchasing type that leaves a column out is refused', () => {
+    for (const { key, table } of purchaseSchema().types.filter((t) => t.storage === 'table')) {
+      for (const column of Object.keys(typedTable(table ?? '')?.columns ?? {})) {
+        const schema = purchaseSchema();
+        const type = typeByKey(schema, key);
+        type.labelFieldId = undefined;
+        type.fields = type.fields.filter((f) => f.column !== column);
+        expect(issuesOf(schema), `${key}.${column}`).toEqual([`${at(type)} invalid_column`]);
+      }
+    }
   });
 
   it('registry helpers: columnKindOf is the kind of records.md §2.1', () => {

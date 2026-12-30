@@ -157,7 +157,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(74);
   });
 
-  it('has 65 restore, 69 keep, two counters, nine transient and seven guard', () => {
+  it('has 65 restore, 69 keep, two counters, nine transient and eleven guard', () => {
     expect(of('restore')).toHaveLength(65);
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
@@ -218,6 +218,10 @@ describe('the kinds of design part 38, 2.4', () => {
       'rt_invoice_line',
       'rt_invoice_tax',
       'document_renders',
+      'rt_purchase_order',
+      'rt_purchase_order_line',
+      'rt_purchase_receipt',
+      'rt_purchase_receipt_line',
     ]);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(

@@ -262,6 +262,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T17O: purchase orders and goods receipts with their lines.
+  rt_purchase_order: { restore: 'guard' },
+  rt_purchase_order_line: { restore: 'guard' },
+  rt_purchase_receipt: { restore: 'guard' },
+  rt_purchase_receipt_line: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content or can be read again from their source.
   restore_stage: { restore: 'transient' },

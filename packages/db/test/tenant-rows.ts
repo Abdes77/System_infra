@@ -90,6 +90,22 @@ function ofDraftInvoice(tenantId: string): TenantRows {
   };
 }
 
+/** A draft purchase order of `tenantId`; its legal entity is checked only when it is placed. */
+function draftOrderRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    ...{ tenant_id: tenantId, id: newId(), type_id: newId() },
+    ...{ legal_entity_id: newId(), supplier_id: newId(), order_date: '2026-03-15' },
+  };
+}
+
+/** A draft goods receipt of `tenantId`; the order it names is read only when it is posted. */
+function draftReceiptRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    ...{ tenant_id: tenantId, id: newId(), type_id: newId() },
+    ...{ order_id: newId(), receipt_date: '2026-03-15' },
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -593,6 +609,28 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       sha256: createHash('sha256').update(newId()).digest('hex'),
     },
   }),
+  rt_purchase_order: (tenantId) => ({ row: draftOrderRow(tenantId) }),
+  rt_purchase_order_line: (tenantId) => {
+    const order = draftOrderRow(tenantId);
+    return {
+      row: {
+        ...{ tenant_id: tenantId, id: newId(), type_id: newId(), order_id: order.id },
+        ...{ description: 'Paper', quantity: 2, unit_price: 1250, unit_price_currency: 'EUR' },
+      },
+      parents: [{ table: 'rt_purchase_order', row: order }],
+    };
+  },
+  rt_purchase_receipt: (tenantId) => ({ row: draftReceiptRow(tenantId) }),
+  rt_purchase_receipt_line: (tenantId) => {
+    const receipt = draftReceiptRow(tenantId);
+    return {
+      row: {
+        ...{ tenant_id: tenantId, id: newId(), type_id: newId(), receipt_id: receipt.id },
+        ...{ order_line_id: newId(), quantity: 2 },
+      },
+      parents: [{ table: 'rt_purchase_receipt', row: receipt }],
+    };
+  },
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),

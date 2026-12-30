@@ -2,15 +2,57 @@
 // of `1700_purchasing_line_guard.sql` (docs/design/part-17.md 3.1, D5, D6), rule by rule as the two
 // app roles and as the owner. The tables are this file's own, in a scratch database: the shared
 // test databases hold no table that is not in the lists `tenant-tables.test.ts` and K1 read.
+// T17OS02, below them: the four real tables of 1701 and 1702 on the shared test databases, their
+// form and checks, what their guards refuse as the client role, and what a purge and a restore do.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import type postgres from 'postgres';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { TYPED_TABLES } from '../../../records/src/model/index.ts';
+import type { DbRole, JsonObject, SqlRunner } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
+import { defaultMigrationsDir } from '../../src/migrate.ts';
+import {
+  rtPurchaseOrder,
+  rtPurchaseOrderLine,
+  rtPurchaseReceipt,
+  rtPurchaseReceiptLine,
+} from '../../src/schema/tenant.ts';
+import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../../src/testing.ts';
+import { inTenant, insertSql as rowSql } from '../contract/support.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type ScratchDb,
   type ScratchRole,
   scratchDatabases,
 } from '../dated/scratch.ts';
+import { tenantRows } from '../tenant-rows.ts';
+import {
+  closedPurchase,
+  draftPurchase,
+  LINES,
+  lineRow,
+  PURCHASE_TABLES,
+  type PurchaseDocument,
+  type PurchaseIds,
+  type PurchaseTable,
+  postPurchase,
+} from './purchasing-support.ts';
+import {
+  columnsOf,
+  DAY,
+  documentWrite,
+  lockPeriod,
+  must,
+  newEntity,
+  OK,
+  otherValue,
+  put,
+  putOutcome,
+  outcome as say,
+  setTenant,
+} from './support.ts';
 
 const scratch = scratchDatabases('erp_pguard_');
 
@@ -829,5 +871,870 @@ describe('two connections', () => {
       return [mine.count, await insert({ role: 'admin', tenant }, 'pg_line', row())];
     });
     expect(both).toEqual([1, 1]);
+  });
+});
+
+// The real tables of 1701 and 1702 (T17OS02).
+
+const CHECK = '23514';
+const UNIQUE = '23505';
+const DOCUMENTS = ['rt_purchase_order', 'rt_purchase_receipt'] as const;
+/** Every write changes them, so they are free where an operational column is. */
+const BOOKKEEPING = ['version', 'updated_at', 'updated_by'];
+const DATE = { rt_purchase_order: 'order_date', rt_purchase_receipt: 'receipt_date' } as const;
+const DESCRIBED: Record<PurchaseTable, PgTable> = {
+  rt_purchase_order: rtPurchaseOrder,
+  rt_purchase_order_line: rtPurchaseOrderLine,
+  rt_purchase_receipt: rtPurchaseReceipt,
+  rt_purchase_receipt_line: rtPurchaseReceiptLine,
+};
+/** The operational columns the registry declares, each amount with its currency. */
+const operationalOf = (table: PurchaseTable): string[] =>
+  Object.entries(TYPED_TABLES.find((t) => t.table === table)?.columns ?? {}).flatMap(([name, c]) =>
+    c.operational ? (c.kind === 'money' ? [name, `${name}_currency`] : [name]) : [],
+  );
+const factory = (table: PurchaseTable, tenant: string, over: JsonObject = {}): JsonObject => ({
+  ...(tenantRows[table]?.(tenant).row as JsonObject),
+  ...over,
+});
+const setColumn = (table: string, column: string, value: string) =>
+  `update tenant.${table} set "${column}" = ${value} where id = $1::uuid`;
+
+/** The values each check of one column takes, and some it refuses. */
+const VALUES: [table: PurchaseTable, column: string, good: unknown[], bad: unknown[]][] = [
+  ...DOCUMENTS.map((t): (typeof VALUES)[number] => [
+    t,
+    'status',
+    ['draft', 'posted', 'reversed'],
+    ['', 'Draft', 'placed', 'cancelled'],
+  ]),
+  ['rt_purchase_order', 'currency', ['SEK', null], ['', 'sek', 'SE', 'SEKR', 'SEK\n', 'S3K']],
+  ['rt_purchase_order', 'receipt_state', ['none', 'partial', 'full', null], ['', 'received']],
+  ['rt_purchase_order', 'invoice_state', ['none', 'partial', 'full', null], ['', 'Full']],
+  ...(['rt_purchase_order_line', 'rt_purchase_receipt_line'] as const).flatMap(
+    (t): typeof VALUES => [
+      [t, 'quantity', [0.000001, 999_999_999, null], [0, -1, 0.0000001]],
+      [
+        t,
+        'unit',
+        ['C62', 'HUR', 'DAY', 'MON', 'KGM', 'MTR', 'LTR', 'KWH', null],
+        ['', 'c62', 'PCE'],
+      ],
+    ],
+  ),
+  ['rt_purchase_order_line', 'discount_percent', [0, 12.5, 100, null], [-0.0001, 100.0001]],
+  ['rt_purchase_order_line', 'supply', ['goods', 'services'], ['', 'Goods', 'service']],
+  ...PURCHASE_TABLES.map((t): (typeof VALUES)[number] => [t, 'version', [1], [0]]),
+  ...PURCHASE_TABLES.map((t): (typeof VALUES)[number] => [t, 'extra', [{}, { a: 1 }], [[], 'x']]),
+];
+const checkOf = (table: string, column: string) =>
+  ({ version: `${table}_version_min`, extra: `${table}_extra_object` })[column] ??
+  `${table}_${column}_check`;
+
+/** The name of the constraint that refuses the row, or `ok`. */
+async function refusedBy(c: SqlRunner, table: string, row: JsonObject): Promise<string> {
+  const { text, params: values } = rowSql(table, row);
+  await c.query('savepoint checked');
+  try {
+    await c.query(text, values);
+    await c.query('release savepoint checked');
+    return OK;
+  } catch (e) {
+    await c.query('rollback to savepoint checked');
+    const { code, constraint_name: name } = e as { code?: string; constraint_name?: string };
+    return code === CHECK || code === UNIQUE ? String(name) : String(code ?? e);
+  }
+}
+
+/** The ways to move row `id` of a table to tenant `to`, each with the setting changed as it runs. */
+function moves(
+  table: PurchaseTable,
+  from: string,
+  to: string,
+  id: string,
+  draft: string,
+): [name: string, sql: string, values: unknown[]][] {
+  const move = `set_config('app.tenant_id', $2, true)`;
+  const own = Object.values(LINES).find((l) => l.table === table)?.column;
+  const text = own === undefined || table === 'rt_purchase_receipt_line' ? 'note' : 'description';
+  // The row an upsert proposes is one its insert half lets pass: only the update half is judged.
+  const upsert = `insert into tenant.${table} as t (tenant_id, id, type_id${own ? `, ${own}` : ''})
+      values ('${from}', $1::uuid, gen_random_uuid()${own ? `, '${draft}'` : ''})
+      on conflict (tenant_id, id) do update`;
+  const update = `update tenant.${table} set tenant_id = $2::text::uuid`;
+  return (
+    [
+      ['update', `${update}, ${text} = ${move} where id = $1::uuid`],
+      ['update, in the condition', `${update} where id = $1::uuid and ${move} is not null`],
+      ['upsert', `${upsert} set tenant_id = $2::text::uuid, ${text} = ${move}`],
+      [
+        'upsert, in the condition',
+        `${upsert} set tenant_id = $2::text::uuid where ${move} is not null`,
+      ],
+      // Without the trick, as row security refuses it by itself.
+      ['plain', `${update} where id = $1::uuid`],
+    ] as const
+  ).map(([name, sql]) => [name, sql, [id, to]]);
+}
+
+interface MoveWorld {
+  a: string;
+  b: string;
+  /** Of A: a row of each table by what it is, and the draft its insert halves name. */
+  rows: [what: string, table: PurchaseTable, id: string][];
+  drafts: Record<PurchaseDocument, string>;
+}
+/**
+ * Two tenants. B has what made the attack work: a draft with the id of each document of A. A is the
+ * current tenant afterwards.
+ */
+async function moveWorld(c: SqlRunner): Promise<MoveWorld> {
+  // The attacks "in the condition" find their row by the key only (tenant-move.test.ts).
+  await c.query('set local enable_seqscan = off');
+  const [a, b] = [newTenantId(), newTenantId()];
+  await setTenant(c, a);
+  const entity = await newEntity(c, a);
+  const rows: MoveWorld['rows'] = [];
+  const documents: [PurchaseDocument, string][] = [];
+  const drafts = {} as MoveWorld['drafts'];
+  for (const table of DOCUMENTS) {
+    drafts[table] = await draftPurchase(c, table, a);
+    const line = lineRow(table, a, drafts[table]);
+    await put(c, LINES[table].table, line);
+    rows.push([`a draft ${table}`, table, drafts[table]]);
+    rows.push([`a line of a draft ${table}`, LINES[table].table, String(line.id)]);
+    documents.push([table, drafts[table]]);
+    for (const state of ['posted', 'reversed'] as const) {
+      const closed = await closedPurchase(c, table, a, entity, state);
+      rows.push([`a ${state} ${table}`, table, closed.document]);
+      rows.push([`a line of a ${state} ${table}`, LINES[table].table, closed.line]);
+      documents.push([table, closed.document]);
+    }
+  }
+  await setTenant(c, b);
+  for (const [table, id] of documents) await draftPurchase(c, table, b, { id });
+  await setTenant(c, a);
+  return { a, b, rows, drafts };
+}
+const draftFor = (w: MoveWorld, table: PurchaseTable) =>
+  w.drafts[table.startsWith('rt_purchase_order') ? 'rt_purchase_order' : 'rt_purchase_receipt'];
+/** Every row of the four tables of both tenants, as text; A is the current tenant afterwards. */
+async function rowsOfBoth(c: SqlRunner, w: MoveWorld): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const tenant of [w.b, w.a]) {
+    await setTenant(c, tenant);
+    for (const table of PURCHASE_TABLES) {
+      const [r] = await c.query<{ r: string }>(
+        `select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]')::text as r from tenant.${table} t`,
+      );
+      out[`${tenant} ${table}`] = String(r?.r);
+    }
+  }
+  return out;
+}
+
+for (const real of tenantDatabases()) {
+  const as = (
+    role: DbRole,
+    fn: (c: SqlRunner, tenant: string, entity: string) => Promise<void>,
+  ): Promise<void> => {
+    const tenant = newTenantId();
+    return inTenant(role, real.target, tenant, async (c) =>
+      fn(c, tenant, await newEntity(c, tenant)),
+    );
+  };
+
+  describe(`the purchasing tables (${real.id})`, () => {
+    it('purchasing tables: the defaults, as a user writes them', () =>
+      as('client', async (c, tenant) => {
+        const base = { tenant_id: tenant, type_id: newId() };
+        const both = { version: 1, extra: {} };
+        const zero = { received_quantity: 0, invoiced_quantity: 0, cancelled_quantity: 0 };
+        const want: Record<PurchaseTable, JsonObject> = {
+          rt_purchase_order: { ...both, status: 'draft' },
+          rt_purchase_order_line: { ...both, ...zero, supply: 'goods' },
+          rt_purchase_receipt: { ...both, status: 'draft' },
+          rt_purchase_receipt_line: both,
+        };
+        for (const table of DOCUMENTS) {
+          const id = newId();
+          await put(c, table, { ...base, id });
+          const { table: lines, column } = LINES[table];
+          await put(c, lines, { ...base, id: newId(), [column]: id });
+          for (const name of [table, lines]) {
+            const [row] = await c.query<{ r: JsonObject; fresh: boolean }>(
+              `select jsonb_strip_nulls(to_jsonb(t) - $1::text[] - 'created_at' - 'updated_at') as r,
+                      t.created_at = now() and t.updated_at = now() as fresh
+                 from tenant.${name} t`,
+              [['tenant_id', 'id', 'type_id', column]],
+            );
+            expect(row, name).toEqual({ r: want[name], fresh: true });
+          }
+        }
+      }));
+
+    // base-tables.test.ts compares the columns and the checks with the Drizzle description.
+    it('purchasing tables: the system columns are those of rt_sample, the indexes those designed', () =>
+      as('migrator', async (c) => {
+        const layout = (table: string) =>
+          c.query(
+            `select a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type,
+                    a.attnotnull as required, pg_get_expr(d.adbin, d.adrelid) as value
+               from pg_attribute a
+               left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+              where a.attrelid = to_regclass('tenant.' || $1::text) and a.attnum > 0
+              order by a.attnum`,
+            [table],
+          );
+        const live = 'WHERE (deleted_at IS NULL)';
+        const common = {
+          pkey: 'UNIQUE (tenant_id, id)',
+          type_idx: `(tenant_id, type_id, id) ${live}`,
+          owner_idx: `(tenant_id, type_id, owner_id) ${live}`,
+        };
+        const document = {
+          ...common,
+          number_key: 'UNIQUE (tenant_id, legal_entity_id, number) WHERE (number IS NOT NULL)',
+          posted_idx: `(tenant_id, posted_at, id) WHERE (status <> 'draft'::text)`,
+        };
+        const want: Record<PurchaseTable, Record<string, string>> = {
+          rt_purchase_order: {
+            ...document,
+            supplier_idx: `(tenant_id, supplier_id, order_date) ${live}`,
+            open_idx: `(tenant_id, legal_entity_id, expected_date) WHERE ((status = 'posted'::text) AND (closed_at IS NULL) AND (deleted_at IS NULL))`,
+          },
+          rt_purchase_order_line: {
+            ...common,
+            parent_idx: `(tenant_id, order_id) ${live}`,
+            open_idx: `(tenant_id, product_id, warehouse_id) WHERE ((open_quantity > (0)::numeric) AND (deleted_at IS NULL))`,
+          },
+          rt_purchase_receipt: { ...document, order_idx: `(tenant_id, order_id) ${live}` },
+          rt_purchase_receipt_line: { ...common, parent_idx: `(tenant_id, receipt_id) ${live}` },
+        };
+        const sample = await layout('rt_sample');
+        for (const table of PURCHASE_TABLES) {
+          const columns = await layout(table);
+          expect(columns.slice(0, 10), table).toEqual(sample.slice(0, 10));
+          expect(columns.at(-1), table).toEqual(sample.at(-1));
+          const rows = await c.query<{ name: string; def: string }>(
+            `select indexname::text as name, indexdef as def from pg_indexes
+              where schemaname = 'tenant' and tablename = $1`,
+            [table],
+          );
+          const found = Object.fromEntries(
+            rows.map(({ name, def }) => [
+              name.slice(table.length + 1),
+              def.replace(/^CREATE (UNIQUE )?INDEX .* USING btree /, '$1'),
+            ]),
+          );
+          expect(found, table).toEqual(want[table]);
+          const described = getTableConfig(DESCRIBED[table]).indexes.map((i) => i.config.name);
+          expect([...described, `${table}_pkey`].sort()).toEqual(rows.map((r) => r.name).sort());
+        }
+      }));
+
+    it('purchasing tables: the app roles read, add and change rows and nothing more', () =>
+      as('migrator', async (c) => {
+        const rows = await c.query<{ role: string; name: string; held: string[] }>(
+          `select r.r as role, t.t as name, array(
+                    select p from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+                                               'REFERENCES', 'TRIGGER']) p
+                     where has_table_privilege(r.r, 'tenant.' || t.t, p)) as held
+             from unnest(array['erp_client', 'erp_admin']) r(r), unnest($1::text[]) t(t)`,
+          [[...PURCHASE_TABLES]],
+        );
+        expect(rows).toHaveLength(8);
+        for (const { role, name, held } of rows) {
+          expect(held, `${role} on ${name}`).toEqual(['SELECT', 'INSERT', 'UPDATE']);
+        }
+        const guards = await c.query<{ name: string; def: string }>(
+          `select t.tgrelid::regclass::text as name, pg_get_triggerdef(t.oid) as def
+             from pg_trigger t
+            where t.tgrelid = any ($1::regclass[]) and not t.tgisinternal and t.tgenabled = 'O'`,
+          [PURCHASE_TABLES.map((t) => `tenant.${t}`)],
+        );
+        expect(guards).toHaveLength(4);
+        for (const { name, def } of guards) {
+          expect(def, name).toMatch(/ BEFORE INSERT OR DELETE OR UPDATE ON .* FOR EACH ROW /);
+        }
+        const linked = await c.query(
+          `select conname from pg_constraint
+            where contype = 'f' and (conrelid = any ($1::regclass[]) or confrelid = any ($1::regclass[]))`,
+          [PURCHASE_TABLES.map((t) => `tenant.${t}`)],
+        );
+        expect(linked).toEqual([]);
+      }));
+
+    it.each(VALUES)(
+      'purchasing checks: %s.%s takes its values and refuses others',
+      (table, column, good, bad) =>
+        // As the owner, whom the guards let pass, so that the checks answer.
+        as('migrator', async (c, tenant) => {
+          const row = (v: unknown) => factory(table, tenant, { [column]: v as JsonObject[string] });
+          for (const v of good) {
+            expect(await refusedBy(c, table, row(v)), JSON.stringify(v)).toBe(OK);
+          }
+          for (const v of bad) {
+            const got = await refusedBy(c, table, row(v));
+            expect(got, JSON.stringify(v)).toBe(checkOf(table, column));
+          }
+        }),
+    );
+
+    it.each([
+      ['rt_purchase_order', 'net_total'],
+      ['rt_purchase_order_line', 'unit_price'],
+      ['rt_purchase_order_line', 'net_amount'],
+      ['rt_purchase_order_line', 'received_value_base'],
+      ['rt_purchase_order_line', 'grni_cleared_base'],
+      ['rt_purchase_receipt_line', 'stock_value'],
+    ] as const)('purchasing checks: %s.%s has its amount and currency together', (table, amount) =>
+      as('migrator', async (c, tenant) => {
+        const got = (value: number | null, currency: string | null) =>
+          refusedBy(
+            c,
+            table,
+            factory(table, tenant, { [amount]: value, [`${amount}_currency`]: currency }),
+          );
+        const pair = `${table}_${amount}_pair`;
+        expect(await got(100, 'SEK')).toBe(OK);
+        expect(await got(null, null)).toBe(OK);
+        expect(await got(100, null)).toBe(pair);
+        expect(await got(null, 'SEK')).toBe(pair);
+        for (const form of ['', 'sek', 'SEKR']) expect(await got(100, form), form).toBe(pair);
+      }),
+    );
+
+    it('purchasing checks: every check is tried above, and only those of one column are named _check', () =>
+      as('migrator', async (c) => {
+        for (const table of PURCHASE_TABLES) {
+          const columns = (await columnsOf(c, table)).map((x) => x.name);
+          const amounts = columns.filter((x) => columns.includes(`${x}_currency`));
+          const tried = VALUES.filter(([t]) => t === table).map(([, x]) => checkOf(table, x));
+          const checks = await c.query<{ name: string }>(
+            `select conname::text as name from pg_constraint
+              where conrelid = to_regclass('tenant.' || $1::text) and contype = 'c'`,
+            [table],
+          );
+          expect(checks.map((k) => k.name).sort(), table).toEqual(
+            [...tried, ...amounts.map((x) => `${table}_${x}_pair`)].sort(),
+          );
+        }
+      }));
+
+    it.each(DOCUMENTS)('purchasing number: a number of %s is used once per company', (table) =>
+      as('client', async (c, tenant, entity) => {
+        const other = await newEntity(c, tenant);
+        const draft = () => draftPurchase(c, table, tenant);
+        expect(await postPurchase(c, table, await draft(), entity, 'N-1')).toBe(OK);
+        expect(await postPurchase(c, table, await draft(), entity, 'N-1')).toBe(UNIQUE);
+        expect(await postPurchase(c, table, await draft(), other, 'N-1')).toBe(OK);
+        expect(await postPurchase(c, table, await draft(), entity, 'N-2')).toBe(OK);
+        await documentWrite(c, true);
+        const row = factory(table, tenant, { legal_entity_id: entity, number: 'N-1' });
+        expect(await refusedBy(c, table, row)).toBe(`${table}_number_key`);
+      }),
+    );
+  });
+
+  describe(`the guards of the purchasing tables, as erp_client (${real.id})`, () => {
+    /** The columns of the row that hold a value. */
+    const filledOf = async (c: SqlRunner, table: string, id: string): Promise<Set<string>> => {
+      const [row] = await c.query<{ r: JsonObject }>(
+        `select to_jsonb(t) as r from tenant.${table} t where t.id = $1::uuid`,
+        [id],
+      );
+      return new Set(Object.keys(row?.r ?? {}).filter((k) => row?.r[k] !== null));
+    };
+    const cases = DOCUMENTS.flatMap((document) =>
+      (['posted', 'reversed'] as const).flatMap((state) =>
+        [document, LINES[document].table].map((table) => ({ document, state, table })),
+      ),
+    );
+
+    it.each(cases)(
+      'purchasing guards: no column of $table of a $state $document changes, but the operational ones',
+      ({ document, state, table }) =>
+        as('client', async (c, tenant, entity) => {
+          const closed = await closedPurchase(c, document, tenant, entity, state);
+          const id = table === document ? closed.document : closed.line;
+          const operational = operationalOf(table);
+          const parent = table === document ? undefined : LINES[document].column;
+          const columns = await columnsOf(c, table);
+          const filled = await filledOf(c, table, id);
+          // Every column but the deletion mark holds a value, so each is changed and emptied.
+          expect(columns.filter((x) => !filled.has(x.name)).map((x) => x.name)).toEqual([
+            'deleted_at',
+          ]);
+          const wrong: string[] = [];
+          let attacked = 0;
+          for (const on of [true, false]) {
+            await documentWrite(c, on);
+            for (const column of columns) {
+              const { name } = column;
+              if (operational.includes(name) || BOOKKEEPING.includes(name)) continue;
+              const due = name === 'tenant_id' ? ROW_SECURITY : name === parent ? PARENT : POSTED;
+              const values = filled.has(name) ? [otherValue(column), 'null'] : [otherValue(column)];
+              for (const value of values) {
+                const got = await say(c, setColumn(table, name, value), [id]);
+                attacked += 1;
+                if (got !== due)
+                  wrong.push(`${name} = ${value}, setting ${on}: ${got}, not ${due}`);
+              }
+            }
+          }
+          expect(wrong).toEqual([]);
+          const fixed = columns.length - operational.length - BOOKKEEPING.length;
+          expect(attacked).toBe(2 * (2 * fixed - 1));
+          expect(fixed).toBeGreaterThan(15);
+        }),
+    );
+
+    it.each(DOCUMENTS)('purchasing guards: an operational column of a closed %s', (document) =>
+      as('client', async (c, tenant, entity) => {
+        const { document: id } = await closedPurchase(c, document, tenant, entity);
+        const columns = (await columnsOf(c, document)).filter((x) =>
+          operationalOf(document).includes(x.name),
+        );
+        expect(columns.length).toBeGreaterThan(2);
+        for (const column of columns) {
+          const text = setColumn(document, column.name, otherValue(column));
+          expect(await say(c, text, [id]), column.name).toBe(SYSTEM);
+        }
+        await documentWrite(c, true);
+        for (const { name, type } of columns.filter((x) => x.name !== 'status')) {
+          const value = type === 'text' ? `'full'` : otherValue({ name, type });
+          expect(await say(c, setColumn(document, name, value), [id]), name).toBe(OK);
+        }
+        expect(await say(c, setColumn(document, 'status', `'draft'`), [id])).toBe(
+          'DOCUMENT_TRANSITION',
+        );
+        expect(await say(c, setColumn(document, 'status', `'reversed'`), [id])).toBe(OK);
+        expect(await say(c, setColumn(document, 'status', `'posted'`), [id])).toBe(
+          'DOCUMENT_TRANSITION',
+        );
+      }),
+    );
+
+    it("purchasing guards: an operational column of a placed order's line changes with the setting, of a cancelled one never", () =>
+      as('client', async (c, tenant, entity) => {
+        const table = 'rt_purchase_order_line';
+        const operational = operationalOf(table);
+        expect(operational).toHaveLength(8);
+        const placed = await closedPurchase(c, 'rt_purchase_order', tenant, entity);
+        const cancelled = await closedPurchase(c, 'rt_purchase_order', tenant, entity, 'reversed');
+        const free = (await columnsOf(c, table)).filter((x) => operational.includes(x.name));
+        expect(free).toHaveLength(8);
+        for (const on of [false, true]) {
+          await documentWrite(c, on);
+          for (const column of free) {
+            const value = column.type === 'text' ? `'USD'` : otherValue(column);
+            const text = setColumn(table, column.name, value);
+            const what = `${column.name}, setting ${on}`;
+            expect(await say(c, text, [placed.line]), what).toBe(on ? OK : SYSTEM);
+            expect(await say(c, text, [cancelled.line]), what).toBe(POSTED);
+          }
+          for (const name of BOOKKEEPING) {
+            const value = { version: 'version + 1', updated_at: `now() + '1 s'` }[name] ?? 'id';
+            const text = setColumn(table, name, value);
+            expect(await say(c, text, [placed.line]), name).toBe(OK);
+            expect(await say(c, text, [cancelled.line]), name).toBe(POSTED);
+          }
+          // Together with a column that is fixed, nothing changes.
+          const both = `update tenant.${table} set received_quantity = 9, note = 'x' where id = $1::uuid`;
+          expect(await say(c, both.replace('note', 'description'), [placed.line])).toBe(POSTED);
+        }
+      }));
+
+    it('purchasing guards: no row is deleted and no line joins a closed document', () =>
+      as('client', async (c, tenant, entity) => {
+        const rows: [PurchaseTable, string][] = [];
+        for (const document of DOCUMENTS) {
+          rows.push([document, await draftPurchase(c, document, tenant)]);
+          for (const state of ['posted', 'reversed'] as const) {
+            const closed = await closedPurchase(c, document, tenant, entity, state);
+            rows.push([document, closed.document], [LINES[document].table, closed.line]);
+            for (const on of [false, true]) {
+              await documentWrite(c, on);
+              const line = lineRow(document, tenant, closed.document);
+              expect(await putOutcome(c, LINES[document].table, line), state).toBe(POSTED);
+            }
+          }
+        }
+        for (const on of [false, true]) {
+          await documentWrite(c, on);
+          for (const [table, id] of rows) {
+            const one = `delete from tenant.${table} where id = $1::uuid`;
+            expect(await say(c, one, [id]), table).toBe(ROW_SECURITY);
+          }
+          for (const table of PURCHASE_TABLES) {
+            expect(await say(c, `delete from tenant.${table}`), table).toBe(ROW_SECURITY);
+            expect(await say(c, `truncate tenant.${table}`), table).toBe(ROW_SECURITY);
+          }
+        }
+        for (const [table, id] of rows) {
+          expect((await filledOf(c, table, id)).size, table).toBeGreaterThan(0);
+        }
+      }));
+
+    it.each(DOCUMENTS)(
+      'purchasing guards: no system column of a draft %s or its line',
+      (document) =>
+        as('client', async (c, tenant) => {
+          const id = await draftPurchase(c, document, tenant);
+          const line = lineRow(document, tenant, id);
+          await put(c, LINES[document].table, line);
+          for (const [table, row] of [
+            [document, id],
+            [LINES[document].table, line.id],
+          ] as const) {
+            const declared = TYPED_TABLES.find((t) => t.table === table)?.columns ?? {};
+            const system = (await columnsOf(c, table)).filter(
+              (x) =>
+                declared[x.name.replace(/(?<=.)_currency$/, '')]?.system && x.name !== 'status',
+            );
+            expect(system.length, table).toBeGreaterThan(4);
+            for (const column of system) {
+              const text = setColumn(table, column.name, otherValue(column));
+              expect(await say(c, text, [row]), `${table}.${column.name}`).toBe(SYSTEM);
+            }
+            // What a person fills changes without the setting.
+            const free = table === 'rt_purchase_order_line' ? 'description' : 'note';
+            expect(await say(c, setColumn(table, free, `'x'`), [row]), table).toBe(OK);
+          }
+        }),
+    );
+
+    it.each([
+      ['rt_purchase_order', 'purchase_orders', 'purchases'],
+      ['rt_purchase_receipt', 'purchases', 'purchase_orders'],
+    ] as const)(
+      'purchasing periods: %s is refused in a locked period of %s and of all, not of %s',
+      (document, area, foreign) =>
+        as('client', async (c, tenant, entity) => {
+          const post = async (company: string, day: string) =>
+            postPurchase(
+              c,
+              document,
+              await draftPurchase(c, document, tenant, { [DATE[document]]: day }),
+              company,
+            );
+          await lockPeriod(c, tenant, entity, DAY, foreign);
+          expect(await post(entity, DAY)).toBe(OK);
+          for (const closed of [area, 'all']) {
+            const company = await newEntity(c, tenant);
+            await lockPeriod(c, tenant, company, DAY, closed);
+            expect(await post(company, DAY), closed).toBe('PERIOD_LOCKED');
+            expect(await post(company, '2020-01-01'), closed).toBe('PERIOD_LOCKED');
+            expect(await post(company, '2026-03-16'), closed).toBe(OK);
+            // A lock of one company is no lock of another.
+            expect(await post(entity, DAY), closed).toBe(OK);
+          }
+        }),
+    );
+
+    it('purchasing guards: a bad statement on a receipt line and on an order line has one answer', () =>
+      as('client', async (c, tenant, entity) => {
+        const answers = async (document: PurchaseDocument) => {
+          const { table, column } = LINES[document];
+          const system = document === 'rt_purchase_order' ? 'warehouse_id' : 'product_id';
+          const text = document === 'rt_purchase_order' ? 'description' : 'note';
+          const draft = await draftPurchase(c, document, tenant);
+          const posted = await closedPurchase(c, document, tenant, entity);
+          const reversed = await closedPurchase(c, document, tenant, entity, 'reversed');
+          const own = lineRow(document, tenant, draft);
+          await put(c, table, own);
+          const add = (parent: string | null, over: JsonObject = {}) =>
+            putOutcome(c, table, lineRow(document, tenant, parent, over));
+          const change = (id: unknown, name: string, value: string) =>
+            say(c, setColumn(table, name, value), [id]);
+          const out: Record<string, string> = {};
+          for (const on of [false, true]) {
+            await documentWrite(c, on);
+            const key = (what: string) => `${what}, setting ${on}`;
+            out[key('added to an unknown one')] = await add(newId());
+            out[key('added to none')] = await add(null);
+            out[key('added to a posted one')] = await add(posted.document);
+            out[key('added to a reversed one')] = await add(reversed.document);
+            out[key('added with a system column')] = await add(draft, { [system]: newId() });
+            out[key('added for another tenant')] = await add(draft, { tenant_id: newTenantId() });
+            out[key('a text of a posted one')] = await change(posted.line, text, `'x'`);
+            out[key('a text of a reversed one')] = await change(reversed.line, text, `'x'`);
+            out[key('a fixed system column of a posted one')] = await change(
+              posted.line,
+              system,
+              `'${newId()}'`,
+            );
+            out[key('a system column of a draft')] = await change(own.id, system, `'${newId()}'`);
+            out[key('moved to an unknown one')] = await change(own.id, column, `'${newId()}'`);
+            out[key('moved to none')] = await change(own.id, column, 'null');
+            out[key('given to another tenant')] = await change(
+              own.id,
+              'tenant_id',
+              `'${newTenantId()}'`,
+            );
+            out[key('deleted')] = await say(c, `delete from tenant.${table} where id = $1::uuid`, [
+              own.id,
+            ]);
+          }
+          await documentWrite(c, false);
+          return out;
+        };
+        const order = await answers('rt_purchase_order');
+        const both = (what: string, code: string) => ({
+          [`${what}, setting false`]: code,
+          [`${what}, setting true`]: code,
+        });
+        expect(order).toEqual({
+          ...both('added to an unknown one', PARENT),
+          ...both('added to none', PARENT),
+          ...both('added to a posted one', POSTED),
+          ...both('added to a reversed one', POSTED),
+          'added with a system column, setting false': SYSTEM,
+          'added with a system column, setting true': OK,
+          ...both('added for another tenant', ROW_SECURITY),
+          ...both('a text of a posted one', POSTED),
+          ...both('a text of a reversed one', POSTED),
+          ...both('a fixed system column of a posted one', POSTED),
+          'a system column of a draft, setting false': SYSTEM,
+          'a system column of a draft, setting true': OK,
+          ...both('moved to an unknown one', PARENT),
+          ...both('moved to none', PARENT),
+          ...both('given to another tenant', ROW_SECURITY),
+          ...both('deleted', ROW_SECURITY),
+        });
+        expect(await answers('rt_purchase_receipt')).toEqual(order);
+      }));
+
+    it.each(['client', 'admin'] as const)(
+      'tenant move: as erp_%s no order, receipt or line of one goes to another tenant',
+      (role) =>
+        inTenant(role, real.target, null, async (c) => {
+          const w = await moveWorld(c);
+          const before = await rowsOfBoth(c, w);
+          expect(w.rows).toHaveLength(12);
+          for (const [what, table, id] of w.rows) {
+            for (const on of [false, true]) {
+              await documentWrite(c, on);
+              for (const [name, sql, values] of moves(table, w.a, w.b, id, draftFor(w, table))) {
+                const got = await say(c, sql, values);
+                expect(got, `${what}, ${name}, setting ${on}`).toBe(ROW_SECURITY);
+              }
+            }
+          }
+          expect(await rowsOfBoth(c, w)).toEqual(before);
+          // The same tenant written again is no move.
+          await documentWrite(c, false);
+          for (const [what, table, id] of w.rows.filter(([name]) => name.includes('draft'))) {
+            const same = `update tenant.${table} set tenant_id = $2::uuid, version = version + 1 where id = $1::uuid`;
+            expect(await say(c, same, [id, w.a]), what).toBe(OK);
+          }
+        }),
+    );
+  });
+
+  describe(`a purge and a restore of purchase orders and receipts (${real.id})`, () => {
+    interface Closed {
+      tenant: string;
+      order: Record<'posted' | 'reversed', PurchaseIds>;
+      receipt: Record<'posted' | 'reversed', PurchaseIds>;
+    }
+    /**
+     * A committed tenant with a placed and a cancelled order, a posted and a reversed receipt, their
+     * lines, a draft of each and locks over all their dates; gone after `fn`.
+     */
+    const closed = async (fn: (w: Closed) => Promise<void>): Promise<void> => {
+      const tenant = newTenantId();
+      try {
+        const made = await inTenant(
+          'client',
+          real.target,
+          tenant,
+          async (c) => {
+            const entity = await newEntity(c, tenant);
+            const make = (
+              table: PurchaseDocument,
+              state: 'posted' | 'reversed',
+              over?: Parameters<typeof closedPurchase>[5],
+            ) => closedPurchase(c, table, tenant, entity, state, over);
+            const order = {
+              posted: await make('rt_purchase_order', 'posted'),
+              reversed: await make('rt_purchase_order', 'reversed'),
+            };
+            const against = {
+              document: { order_id: order.posted.document },
+              line: { order_line_id: order.posted.line },
+            };
+            const receipt = {
+              posted: await make('rt_purchase_receipt', 'posted', against),
+              reversed: await make('rt_purchase_receipt', 'reversed', against),
+            };
+            for (const table of DOCUMENTS) await draftPurchase(c, table, tenant);
+            for (const area of ['purchase_orders', 'purchases', 'all']) {
+              await lockPeriod(c, tenant, entity, '2026-12-31', area);
+            }
+            return { tenant, order, receipt };
+          },
+          true,
+        );
+        await fn(made);
+      } finally {
+        await purgeTenant(tenant);
+      }
+    };
+    /** Every row of the tenant as the database writes it. */
+    const rowsOf = (tenant: string): Promise<Record<string, string>> =>
+      inTenant('migrator', real.target, tenant, async (c) => {
+        const out: Record<string, string> = {};
+        for (const table of PURCHASE_TABLES) {
+          const [r] = await c.query<{ rows: string }>(
+            `select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]')::text as rows
+               from tenant.${table} t`,
+          );
+          out[table] = String(r?.rows);
+        }
+        return out;
+      });
+    /** Stages the rows and swaps them in, the tables named in this order, as a restore does. */
+    const swap = (tenant: string, tables: readonly string[], rows: Record<string, string>) =>
+      withConn('admin', real.target, async (c) => {
+        const run = newId();
+        for (const table of tables) {
+          const columns = (await columnsOf(c, table)).map((x) => x.name);
+          await c.query(
+            `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3, 0, $4::text[], $5::jsonb)`,
+            [tenant, run, table, columns, rows[table]],
+          );
+        }
+        const [r] = await c.query<{ r: JsonObject }>(
+          `select tenant_fn.restore_swap($1::uuid, $2::uuid, $3::text[], '{}'::jsonb) as r`,
+          [tenant, run, tables],
+        );
+        return r?.r;
+      });
+    /** Damages the live rows as only the owner can: changed, gone and new ones. */
+    const damage = (w: Closed) =>
+      inTenant(
+        'migrator',
+        real.target,
+        w.tenant,
+        async (c) => {
+          await must(c, `update tenant.rt_purchase_order set note = 'damaged', status = 'draft'`);
+          await must(c, 'delete from tenant.rt_purchase_order where id = $1::uuid', [
+            w.order.reversed.document,
+          ]);
+          await must(c, 'delete from tenant.rt_purchase_order_line');
+          await must(c, 'update tenant.rt_purchase_receipt_line set stock_value = 1');
+          await must(c, 'delete from tenant.rt_purchase_receipt where id = $1::uuid', [
+            w.receipt.posted.document,
+          ]);
+          await put(c, 'rt_purchase_receipt', factory('rt_purchase_receipt', w.tenant));
+        },
+        true,
+      );
+    const orders = (tables: readonly PurchaseTable[]): PurchaseTable[][] =>
+      tables.length < 2
+        ? [[...tables]]
+        : tables.flatMap((t) => orders(tables.filter((x) => x !== t)).map((rest) => [t, ...rest]));
+
+    it('purchasing restore: tenant_fn.purge_tenant empties a tenant with closed orders and receipts', () =>
+      closed(async (w) => {
+        const before = await rowsOf(w.tenant);
+        expect(Object.values(before).filter((rows) => rows === '[]')).toEqual([]);
+        await withConn('admin', real.target, (c) =>
+          c.query('select tenant_fn.purge_tenant($1::uuid)', [w.tenant]),
+        );
+        const empty = Object.fromEntries(PURCHASE_TABLES.map((t) => [t, '[]']));
+        expect(await rowsOf(w.tenant)).toEqual(empty);
+        // Into the empty tenant, the lines before their documents.
+        await swap(w.tenant, [...PURCHASE_TABLES].reverse(), before);
+        expect(await rowsOf(w.tenant)).toEqual(before);
+      }));
+
+    it('purchasing restore: tenant_fn.restore_swap brings every row back, whatever the order of the tables', () =>
+      closed(async (w) => {
+        const before = await rowsOf(w.tenant);
+        const every = orders(PURCHASE_TABLES);
+        expect(every).toHaveLength(24);
+        for (const tables of every) {
+          await damage(w);
+          expect(await rowsOf(w.tenant)).not.toEqual(before);
+          expect(await swap(w.tenant, tables, before), tables.join()).toEqual({
+            rt_purchase_order: { deleted: 2, inserted: 3 },
+            rt_purchase_order_line: { deleted: 0, inserted: 2 },
+            rt_purchase_receipt: { deleted: 3, inserted: 3 },
+            rt_purchase_receipt_line: { deleted: 2, inserted: 2 },
+          });
+          expect(await rowsOf(w.tenant), tables.join()).toEqual(before);
+        }
+        // The guards hold on the rows that came back.
+        await inTenant('client', real.target, w.tenant, async (c) => {
+          await documentWrite(c, true);
+          for (const [document, ids] of [
+            ['rt_purchase_order', w.order],
+            ['rt_purchase_receipt', w.receipt],
+          ] as const) {
+            for (const { document: id, line } of Object.values(ids)) {
+              expect(await say(c, setColumn(document, 'note', `'x'`), [id])).toBe(POSTED);
+              const lines = LINES[document].table;
+              expect(await say(c, setColumn(lines, 'quantity', '7'), [line])).toBe(POSTED);
+            }
+          }
+        });
+      }));
+  });
+}
+
+describe('the repair of 1700', () => {
+  /** The rule that stands before every setting is read (1515 has the same). */
+  const RULE = `  if tg_op = 'UPDATE' and new.tenant_id is distinct from old.tenant_id then
+    raise exception 'a row of % stays with its tenant', tg_table_name using errcode = '42501';
+  end if;
+`;
+
+  it('tenant move: without the rule of 1700 the same attacks take the lines of an order away', async () => {
+    const file = join(defaultMigrationsDir, 'tenant', '1700_purchasing_line_guard.sql');
+    const guard = readFileSync(file, 'utf8').replace(
+      /^create function/m,
+      'create or replace function',
+    );
+    expect(guard.split(RULE)).toHaveLength(2);
+    await conns.migrator.unsafe(guard.replace(RULE, ''));
+    // Not `begin` of the driver: that one fails when any statement in it was refused.
+    const conn = await conns.client.reserve();
+    // The driver would write the JSON text of a `jsonb` parameter as JSON once more.
+    const text = (sql: string) => sql.replaceAll('$1::jsonb', '$1::text::jsonb');
+    const c: SqlRunner = {
+      query: async <R extends Record<string, unknown>>(
+        sql: string,
+        values: readonly unknown[] = [],
+      ) => [...(await conn.unsafe(text(sql), params([...values])))] as unknown as R[],
+    };
+    try {
+      const got: Record<string, string> = {};
+      await c.query('begin');
+      const w = await moveWorld(c);
+      await documentWrite(c, true);
+      for (const [what, table, id] of w.rows.filter(([, t]) => t === 'rt_purchase_order_line')) {
+        for (const [name, sql, values] of moves(table, w.a, w.b, id, draftFor(w, table))) {
+          await c.query('savepoint one');
+          got[`${what}, ${name}`] = await say(c, sql, values);
+          await c.query('rollback to savepoint one');
+        }
+      }
+      const names = ['draft', 'posted', 'reversed'].flatMap((state) =>
+        ['update', 'update, in the condition', 'upsert', 'upsert, in the condition', 'plain'].map(
+          (name) => [
+            `a line of a ${state} rt_purchase_order, ${name}`,
+            name === 'plain' ? ROW_SECURITY : OK,
+          ],
+        ),
+      );
+      expect(got).toEqual(Object.fromEntries(names));
+    } finally {
+      await c.query('rollback');
+      conn.release();
+      await conns.migrator.unsafe(guard);
+    }
   });
 });

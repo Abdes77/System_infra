@@ -140,6 +140,8 @@ const CHOSEN: Record<string, string> = {
   payment_state: 'partial',
   render_state: 'done',
   delivery_state: 'sent',
+  receipt_state: 'partial',
+  invoice_state: 'partial',
   unit: 'HUR',
   supply: 'goods',
   service_place: 'customer',

@@ -34,12 +34,14 @@ export const INVOICE_IDS: InvoiceTypeIds = {
   tax: '0190a5e0-0000-7000-8000-0000000f0400',
 };
 
-type Spec = [key: string, type: FieldDef['type'], column: string, more?: Partial<FieldDef>];
-const choice = (...ids: string[]): Partial<FieldDef> => ({ options: ids.map((id) => ({ id })) });
-const plain = (type: FieldDef['type'], ...columns: string[]): Spec[] =>
+export type Spec = [key: string, type: FieldDef['type'], column: string, more?: Partial<FieldDef>];
+export const choice = (...ids: string[]): Partial<FieldDef> => ({
+  options: ids.map((id) => ({ id })),
+});
+export const plain = (type: FieldDef['type'], ...columns: string[]): Spec[] =>
   columns.map((c) => [c, type, c]);
-const required = { required: true };
-const indexed = { indexed: true };
+export const required = { required: true };
+export const indexed = { indexed: true };
 
 const invoiceFields = (ids: InvoiceTypeIds): Spec[] => [
   ['kind', 'choice', 'kind', choice('invoice', 'credit_note')],
@@ -107,10 +109,10 @@ const taxFields = (ids: InvoiceTypeIds): Spec[] => [
  * The id of the n-th field of a type: the type's id with `8` in the place of the version, so it is
  * never an id of `newId()`, and with the number behind it.
  */
-const fieldId = (typeId: string, n: number): string =>
+export const fieldId = (typeId: string, n: number): string =>
   `${typeId.slice(0, 14)}8${n.toString(16).padStart(3, '0')}${typeId.slice(18)}`;
 
-function tableType(id: string, key: string, table: string, specs: Spec[]): RecordTypeDef {
+export function tableType(id: string, key: string, table: string, specs: Spec[]): RecordTypeDef {
   const fields = specs.map(
     ([fieldKey, type, column, more], i): FieldDef => ({
       id: fieldId(id, i + 1),
