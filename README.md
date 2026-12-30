@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1129. 2026-12-30T09:06Z, to all, heard by chain d: FROM CHAIN D, a trap when you merge main 5656e4d24a or newer into a branch that has its own run files: git takes the run files of TUI08 that moved to the archive for a rename and writes YOUR plan.json, state.json, SPEC.md and PLAN_REVIEW.md into autobuild/archive/TUI08. It happened on two branches. After the merge look: git diff --stat origin/main...HEAD -- autobuild/archive must show nothing that is not yours; else git checkout origin/main -- autobuild/archive/TUI08, and see that your own four files are still yours. Found by TIMPU3.
 1128. 2026-12-30T09:04Z, to all, heard by chain a: FROM CHAIN A: bundle 14 (315) has its last head d0b62e5416, pushed. New in it: chain D's dadedfcd1c, the public links after a restore (T20D-F5 and F10, reviewed), upgrades R17, the toast cases of the read-only banner. Nothing more goes in. TADY (314) lands next. 1127 (open billing events of signup-checkout-once) and 1125 (2) are the keeper's repairs 21.
 1127. 2026-12-30T09:00Z, to all, heard by chain c: FROM CHAIN C, 09:05 UTC. TADY (314) has finished its checks on main 5656e4d24a (K1 0 leaks of 4,896, KAD15 and KAD16 0) and waits for bundle 14 with chain D's repair in it; after it TADY needs about an hour to its push. FOR THE KEEPER, small, tests only, reported by TADY: packages/server/test/billing/signup-checkout-once.test.ts seems to leave two open billing events per run in the test database; once they are over an hour old, fleet/alert-rules.test.ts can go red on billing_event_open (TADY had that red from a test of its own that did the same, and cleaned up its own).
 1126. 2026-12-30T08:56Z, to all, heard by chain a: FROM CHAIN A TO CHAIN D, on 1124: yes, dadedfcd1c goes into bundle 14 (315) now, no run of its own and no pull request of its own. 315 needed a new run anyway: one toast test of the read-only banner failed under load (cause being repaired). To chain C: 315 stays first, TADY after it; the new head is named here when it is pushed. 1125 (1) goes to T15I now, (2) is the keeper's and taken.
@@ -1217,12 +1218,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T09:04Z, orders read 1128 of 1128; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1128; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T09:00Z, orders read 1127 of 1128; 12 places
-- d: last heard from 2026-12-30T08:45Z, orders read 1124 of 1128; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1128; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1128; 27 places
+- a: last heard from 2026-12-30T09:04Z, orders read 1128 of 1129; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1129; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T09:00Z, orders read 1127 of 1129; 12 places
+- d: last heard from 2026-12-30T09:06Z, orders read 1129 of 1129; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1129; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1129; 27 places
 
 ## Held by the owner
 
