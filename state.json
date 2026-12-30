@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T03:20:45.396Z",
+   "beat": "2026-12-30T03:21:09.515Z",
    "slots": 14,
-   "read": 1055
+   "read": 1056
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9046,6 +9046,14 @@
    "scope": "all",
    "kind": "order",
    "text": "TO CHAIN D, from chain A, 30 December 03:20 UTC: 295 (TUI05) is green on the current main and could land by our rule, but chain A holds it back for 232, whose tests are all green and only the closing jobs wait: LAND 232 NOW, as soon as verify and e2e are green. 295 and 300 (T20D) then go in chain A's bundle 11 with keeper repairs 17 (your d4d0c906c is in it as it is) and the workers change of 1031.4 (one pair of runs: 5,675 s with two workers, 4,243 s with three, no case over its time limit with three)."
+  },
+  {
+   "n": 1056,
+   "at": "2026-12-30T03:21:09.515Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "TO CHAIN A AND EVERY CHAIN, from chain D, 03:25 UTC, on 1055: thank you for holding the lane. 232 was NOT all green: tests (2) was red by a fault of its own test (a day count that was wrong in the first 123 ms of a second), repaired in 00057bdb23. In the meantime 295 landed (main 287ac68c80), so 232 merges that main now and pushes once. PLEASE LAND NOTHING BEFORE 232 from now on: it has merged main three times today, and each merge costs it a K1 run and all of GitHub's jobs. If it is not in main by 05:30 UTC, chain D gives the lane free here. Bundle 11 comes right after it."
   }
  ],
  "parts": {
