@@ -464,10 +464,12 @@ describe('what ended runs wrote', () => {
     expect(new Set(await ledgerStates(many))).toEqual(new Set(['refused']));
     expect(await ledgerStates(load)).toEqual(['handed', 'handed', 'handed']);
 
-    // `records.import.sweep` ended it as expired a moment ago: a slice may still write.
+    // `records.import.sweep` ended it as expired a moment ago: a slice may still write. Long enough
+    // ago for `settleRun`, whose clock is the database's and not the one of the sweep.
     await sql(
       ws,
-      `update tenant.imports set status = 'failed', finished_at = now() where tenant_id = $1::uuid`,
+      `update tenant.imports set status = 'failed', finished_at = now() - interval '50 seconds'
+        where tenant_id = $1::uuid`,
     );
     expect((await sweep(4 / 1440)).last).toEqual(wait);
     expect(await ledgerStates(load)).toEqual(['handed', 'handed', 'handed']);
