@@ -7,8 +7,9 @@
 // anything, as a tenant database that went away would.
 import { type Change, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addOrganizationMember,
   findOrCreateUser,
@@ -20,6 +21,13 @@ import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.t
 import { crmWorkspace } from '../procedures/support.ts';
 import { APP_HOST, seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, userOf, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const failing = vi.hoisted(() => ({ action: '' }));
 vi.mock('@erp/db', async (importOriginal) => {

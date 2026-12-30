@@ -246,6 +246,40 @@ export async function markedOnly(
   return otherGatesHold(row) && row.marked && !(await leadPaused(tx, conversationId));
 }
 
+/** The lease of a run at work is no older than this: its last attempt is over by then. */
+const DEAD_LEASE_AFTER = '10 minutes';
+/** How far back a lease nobody gave back is looked for. */
+const DEAD_LEASE_FOR = '1 day';
+
+/**
+ * The conversations whose last run died with its lease (every run that ends gives it back) and left
+ * the customer's messages unanswered, at most `limit`: all that waits came before that lease ended, so
+ * no later message has a run of its own, and the AI alone is on the conversation. A mark, a hold on
+ * another conversation of the lead and a turn under way are for `leftUnanswered` of `./job.ts` to ask.
+ */
+export async function deadTurns(db: TenantDb, limit: number): Promise<string[]> {
+  const found = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select t.conversation_id as id from tenant.inbox_threads t
+         join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
+         left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where t.tenant_id = $1::uuid
+          and t.reply_lease_until < now() - $2::interval
+          and t.reply_lease_until > now() - $3::interval
+          and t.handled_through_seq < t.message_seq
+          and coalesce(t.last_inbound_at <= t.reply_lease_until, true)
+          and t.state = 'open' and c.status = 'active' and c.ai_mode in ('draft', 'auto')
+          and not coalesce(t.ai_paused_until > now(), false)
+          and i.opted_out_at is null and not coalesce(i.blocked, false)
+        -- Those that stay (the lead is held elsewhere) never hold the places of the others for long.
+        order by hashtextextended(t.conversation_id::text, extract(epoch from now())::bigint)
+        limit $4`,
+      [tx.tenantId, DEAD_LEASE_AFTER, DEAD_LEASE_FOR, limit],
+    ),
+  );
+  return found.map((row) => row.id);
+}
+
 /**
  * Step 2, the debounce: the seconds to wait before the turn, or null to go on. While the last
  * customer message is younger than `conversation.replyWaitSeconds`, more may follow: wait for the

@@ -1,0 +1,40 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/webhooks/examples.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The form of Business Login for Instagram, made from the fields the page lists; ids and texts are invented.",
+  "answer": {
+    "headers": {},
+    "body": {
+      "object": "instagram",
+      "entry": [
+        {
+          "id": "17841400000000001",
+          "time": 1798102802,
+          "field": "comments",
+          "value": {
+            "id": "17870000000000001",
+            "from": {
+              "id": "6002",
+              "username": "example.person"
+            },
+            "text": "Are you open on Sunday?",
+            "media": {
+              "id": "17920238422000001",
+              "media_product_type": "FEED"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "value": [
+    {
+      "accountExternalId": "17841400000000001",
+      "change": "added",
+      "externalId": "17870000000000001",
+      "postExternalId": "17920238422000001",
+      "comment": null
+    }
+  ]
+}

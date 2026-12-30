@@ -5,7 +5,7 @@
 // `SITES_SIGNING_KEY` (D20), so none is set while an address is opened.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { strangerKey } from '../../src/routes/payments-pay.ts';
 import { DoorUnavailable } from '../../src/sites/door/index.ts';
@@ -25,6 +25,18 @@ import {
   startRig,
   tokenOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PURPOSE = 'test.stranger';
 definePaymentPurpose({

@@ -44,6 +44,11 @@ run): tests fail under load. With `ID` your step id:
    - No green run after four, or an outside test that fails alone too: `STATUS: BLOCKED` with each
      red test, the runs, and its lone run.
 
+**From TINB4S08j on GitHub's run takes its place** (order 1031 of 29 December 2026; `autobuild/handoff/START_29DEC.md`, last section): every
+job green on the pushed head of the track's draft pull request, which holds exactly the step's code. The session starts it and
+adds `Verify: every job green, GitHub run <id> on <full commit id>`; a builder starts none. When a run waits longer than 20 minutes for a
+machine it is cancelled and the local run above takes its place.
+
 No limit is raised, no test removed, loosened, skipped or retried, no timeout added
 (`docs/HOWTO.md`, "Keep pnpm verify under its limit"). Before you finish, no vitest, verify or server
 process you started still runs. Commands of your brief marked "background" are started the same way.

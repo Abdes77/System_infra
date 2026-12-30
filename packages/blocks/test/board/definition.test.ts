@@ -11,7 +11,6 @@ import {
 import { boardBlock } from '../../src/blocks/board/definition.ts';
 import {
   boardColumns,
-  boardNeeds,
   columnField,
   dropTarget,
   NO_VALUE,
@@ -19,6 +18,7 @@ import {
   nextCentre,
   totalsOf,
 } from '../../src/blocks/board/model.ts';
+import { boardNeeds } from '../../src/blocks/board/needs.ts';
 import { itemType, PRICE, QTY, row, STATUS, TITLE, TYPE } from './helpers.tsx';
 
 const minimal = { typeId: TYPE, columnFieldId: STATUS, titleFieldId: TITLE };
@@ -66,9 +66,12 @@ describe('board block definition', () => {
     expect(schema.properties.filter?.['x-widget']).toBe('expression');
   });
 
-  it('migrates a stored version 1 node by validating it', () => {
-    const node = { id: TITLE, type: 'board', v: 1, settings: minimal };
-    expect(migrateNode(boardBlock, node).settings.pageSize).toBe(100);
+  it('QU05.40: is version 2 and opens what version 1 stored, unchanged', () => {
+    expect(boardBlock.version).toBe(2);
+    const settings = { ...minimal, cardFieldIds: [QTY], pageSize: 20 };
+    const node = { id: TITLE, type: 'board', v: 1, settings };
+    expect(migrateNode(boardBlock, node).settings).toEqual(settings);
+    expect(migrateNode(boardBlock, { ...node, settings: minimal }).settings.pageSize).toBe(100);
   });
 
   it('declares the cards it reads and, with a money field, the sums per column', () => {

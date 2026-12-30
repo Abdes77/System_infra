@@ -6,11 +6,11 @@
 // the ids the evaluator accepts. The same `now`, `today` and user in all three. A long-digit
 // literal either is refused by `toExpr` or agrees. With FORMULA_KPI=1: 500 formulas, else 100.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import type { Node, Plan } from '@erp/formula';
 import { evaluatePlan } from '@erp/formula/eval';
 import { toExpr } from '@erp/formula/expr';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   GEN_NOW,
   GEN_TODAY,
@@ -44,6 +44,13 @@ import { compileExpr } from '../../src/sql/compile.ts';
 import { fieldSql } from '../../src/sql/field-sql.ts';
 import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
 import { STORAGES, tableOf } from '../contract/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const KPI = process.env.FORMULA_KPI === '1';
 const FORMULAS = KPI ? 500 : 100;

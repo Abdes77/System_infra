@@ -2,7 +2,8 @@
 // header that lies, time, number and a thread that dies. The one mock lets a test look at the threads
 // and put other code in one.
 import * as threads from 'node:worker_threads';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createPictureMaker, safePicture } from '../../src/images/safe.ts';
 import { codecs } from '../../src/images/wasm.ts';
 import {
@@ -25,6 +26,14 @@ import {
   webpOf,
   withSegments,
 } from './files.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seen = vi.hoisted(() => ({
   /** Code that runs in the place of the next thread. */

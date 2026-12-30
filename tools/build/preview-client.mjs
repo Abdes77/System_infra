@@ -28,6 +28,8 @@ const server = await preview({
     port,
     strictPort: true,
     allowedHosts: true,
+    // CORS is the API's alone, as in the development server (tools/dev/vite-app.mjs).
+    cors: false,
     proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
   },
 });

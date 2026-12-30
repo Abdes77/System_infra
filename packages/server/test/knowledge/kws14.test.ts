@@ -7,8 +7,9 @@
 // archived facts, everything hidden and everything of tenant B (the same words) carries a mark of
 // its own.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { CORE_CATEGORIES, KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { lookUpFactsTool, type PromptFact } from '../../src/knowledge/look-up.ts';
 import { saveProfile } from '../../src/knowledge/profile.ts';
 import { type KnowledgeAsk, readKnowledge } from '../../src/knowledge/read.ts';
@@ -24,6 +25,13 @@ import {
   seedFacts,
   setAiSends,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Given = 'nothing' | 'public' | 'all';
 

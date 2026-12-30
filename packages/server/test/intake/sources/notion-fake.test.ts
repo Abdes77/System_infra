@@ -1,8 +1,9 @@
 // The made-up Notion of fakes/notion.ts answers as the vendor does and is at least as strict: these
 // tests talk to it over its `answer`, without a server.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   ANNOTATIONS,
   BERTH_LOG,
@@ -21,6 +22,14 @@ import {
   notionId,
   richText,
 } from './fakes/notion.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Sent {
   method?: string;

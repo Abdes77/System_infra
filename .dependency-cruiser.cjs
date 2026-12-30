@@ -32,8 +32,10 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/industry-packs',
   'packages/intake-docs',
   'packages/intake-files',
+  'packages/inbox-widget-chat',
   'packages/inbox-widget-client',
   'packages/intake',
   'packages/jobs',
@@ -43,6 +45,7 @@ const folders = [
   'packages/permissions',
   'packages/posts-wire-google',
   'packages/posts',
+  'packages/posts-wire-meta',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -88,6 +91,8 @@ const allowed = {
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
+  // What the visitor sees of it (TUI18S15): the client and nothing else.
+  'packages/inbox-widget-chat': [T('inbox-widget-client')],
   // Pure Google wire (TADGS02): imports no workspace package.
   'packages/ads-wire-google': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
@@ -104,6 +109,8 @@ const allowed = {
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
+  // The industry-pack format (part 48): pure, `zod` only.
+  'packages/industry-packs': [],
   // Server-only reading of documents (TIMPU1): only the table types of intake (Q40.430).
   'packages/intake-docs': [T('intake')],
   'packages/money': [],
@@ -135,6 +142,8 @@ const allowed = {
   'packages/posts-wire-google': [T('posts')],
   // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
   'packages/posts': [],
+  // Requests to Meta for a post and what its answers say (TPO10): pure, only the contract of posts.
+  'packages/posts-wire-meta': [T('posts')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -166,7 +175,8 @@ const allowed = {
     T('formula', browserFormula),
     T('ui'),
     T('i18n'),
-    T('records', { subs: exprModel }),
+    // `/formula` is the browser-safe half; `blocks-formula-server` below keeps the rest out.
+    T('records', { subs: [...exprModel, 'formula'] }),
     T('config'),
     T('print'),
     T('db', { subs: idOnly }),
@@ -240,6 +250,7 @@ const allowed = {
     T('units'),
     // Types only (`import type`): the package loads pdf.js and a canvas.
     T('intake-docs'),
+    T('automations'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -257,6 +268,7 @@ const allowed = {
     T('regions'),
     T('experiments'),
     T('knowledge'),
+    T('automations'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
@@ -293,6 +305,8 @@ const serverOnly = [
   'packages/intake-docs',
   'packages/site',
   'packages/intake-files',
+  // Loaded by strangers' pages from an address of its own, never by an app (TUI18S15).
+  'packages/inbox-widget-chat',
 ];
 for (const f of folders) {
   if (f === 'apps/client') {
@@ -323,6 +337,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/industry-packs imports nothing of the workspace (Q48.101).
+  if (f === 'packages/industry-packs') continue;
   // @erp/intake-docs reads documents and imports no workspace package (Q40.400) but the table
   // types of @erp/intake (Q40.430).
   if (f === 'packages/intake-docs') continue;
@@ -332,10 +348,14 @@ for (const f of folders) {
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/inbox-widget-chat imports the chat's client and nothing else (TUI18S15).
+  if (f === 'packages/inbox-widget-chat') continue;
   // @erp/posts-wire-google imports @erp/posts and nothing else of the workspace (TPO12).
   if (f === 'packages/posts-wire-google') continue;
   // @erp/posts imports no workspace package (TPO9).
   if (f === 'packages/posts') continue;
+  // @erp/posts-wire-meta imports @erp/posts and nothing else of the workspace (TPO10).
+  if (f === 'packages/posts-wire-meta') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -475,6 +495,19 @@ forbidden.push({
   },
 });
 
+// Blocks evaluate plans, they never make them (design part 7, 2.12 and 4.4): of the formula adapter
+// of records only the browser-safe entry, not the half with the parser and `@erp/db`, which the
+// subpath rule `subpath:blocks->records` would let through.
+forbidden.push({
+  name: 'blocks-formula-server',
+  comment: 'blocks and blocks-staff reach @erp/records/formula, never its server half',
+  severity: 'error',
+  from: { path: '^packages/blocks(-staff)?/src/' },
+  to: {
+    path: '^(@erp/records/formula/server(/|$)|packages/records/src/formula/(server|load|plans|issues)\\.ts$)',
+  },
+});
+
 // The rollup module stays browser-safe (design part 32, 4.2): no `@erp/db`, no other workspace
 // package but `@erp/workflow` and `@erp/formula/eval`, nothing of the store, SQL or server half
 // of records. `src/contract.ts`, `src/expr/` and `src/model/` stay allowed (type-only `@erp/db`).
@@ -528,6 +561,15 @@ forbidden.push({
   comment: 'packages/posts/src is browser code (design part 58, 7.1): no Node built-in',
   severity: 'error',
   from: { path: '^packages/posts/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The wire for Facebook and Instagram is as pure as the posts package (TPO10): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-meta-core',
+  comment: 'packages/posts-wire-meta/src is pure (TPO10): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts-wire-meta/src/' },
   to: { dependencyTypes: ['core'] },
 });
 

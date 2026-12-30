@@ -5,13 +5,20 @@
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { IMPORT_MAX_ERRORS } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, DEAL, NAME, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const hooks = vi.hoisted(() => ({
   writes: 0,

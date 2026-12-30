@@ -5,7 +5,8 @@
 // (docs/HUMAN_TODO.md 9.T12E-2). The tenant's budget of a minute is `protocol.slow.test.ts`.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scimRouteWith } from '../../src/routes/scim.ts';
 import { createScimToken, revokeScimToken } from '../../src/scim/tokens.ts';
 import {
@@ -19,6 +20,13 @@ import {
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { APP_HOST, seedPlan, unique } from '../request-path/support.ts';
 import { rows, userOf, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
 const GROUP = 'urn:ietf:params:scim:schemas:core:2.0:Group';

@@ -469,10 +469,11 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   const cost = { ...turnCost(found), promptVersion: found.promptVersion || null };
 
   // The model took seconds: a merge may have moved the conversation, or put it beside a person, or an
-  // email proved who the lead is while the unproven ones were read. That message asks again.
+  // email proved who the lead is while the unproven ones were read. That message asks again: it may be
+  // older than the claim, so the request stays open for it.
   const now = await wordsThatCount(ctx.db, leadId, conversationId);
   if (!now || now.verified !== words.verified) {
-    await endRun(ctx, words, claim, { ...cost, outcome: 'failed', errorCode: null });
+    await endRun(ctx, words, claim, { ...cost, outcome: 'failed', errorCode: null }, !now);
     return;
   }
   if (found.keys.length > 0 || claim.takesBack) {
@@ -595,15 +596,16 @@ const turnRow =
     );
   };
 
-/** Ends the run and, in the same transaction, its event. */
+/** Ends the run and, in the same transaction, its event; the requests up to its claim are `answered`. */
 async function endRun(
   ctx: JobContext,
   words: Words,
   claim: Claim,
   turn: Turn | null,
+  answered = true,
 ): Promise<void> {
   const about = { leadId: words.leadId, actor: ctx.actor };
-  await ctx.commit(assessmentChange(about, 'end', turnRow(words, claim, turn, true)));
+  await ctx.commit(assessmentChange(about, 'end', turnRow(words, claim, turn, answered)));
 }
 
 /** The last attempt failed: the turn `failed`, and why, as a code. */

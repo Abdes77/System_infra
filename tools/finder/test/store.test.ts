@@ -11,7 +11,8 @@ import {
   ListObjectsV2Command,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import {
   cityPartKey,
   indexFileKey,
@@ -20,6 +21,13 @@ import {
   squareFileKey,
 } from '../../../packages/server/src/finder/catalogue/format.ts';
 import { DATABASE_FILE, openFinderStore } from '../store.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const made = vi.hoisted(() => [] as Record<string, unknown>[]);
 vi.mock('@aws-sdk/client-s3', async (importActual) => {

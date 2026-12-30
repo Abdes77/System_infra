@@ -26,7 +26,13 @@
 // A refusal of the start or of an answer goes to `/login?error=<code>`: the code only. No refusal creates a
 // session. A database that lost the connection, moves or is busy refuses nobody: the app answers that. Who the person is, their membership and the session are ../sso/identity.ts,
 // ../sso/membership.ts and `createSsoSession`; no protocol has rules of its own.
-import { DatabaseMismatchError, getTenantDb, isDbUnavailable, normaliseHost } from '@erp/db';
+import {
+  DatabaseMismatchError,
+  getTenantDb,
+  isDbUnavailable,
+  normaliseHost,
+  WrongRegionError,
+} from '@erp/db';
 import type { APIError } from 'better-auth/api';
 import type { Context } from 'hono';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
@@ -126,12 +132,14 @@ function refusalCode(error: unknown): string | null {
 
 /**
  * Whether the error says something of the tenant's database and nothing of the person: the cap on
- * database work, a lost connection, a tenant on the move, a wrong route. The app has the one answer
- * to each (../app.ts): `429 TENANT_BUSY`, `503 SERVICE_UNAVAILABLE`, `503 TENANT_MOVING`, 500.
+ * database work, a lost connection, a tenant on the move, a wrong route, a database another region
+ * serves. The app has the one answer to each (../app.ts): `429 TENANT_BUSY`, `503
+ * SERVICE_UNAVAILABLE`, `503 TENANT_MOVING`, 500, `404` as for an unknown host.
  */
 const ofTheDatabase = (error: unknown): boolean =>
   busySeconds(error) !== null ||
   error instanceof DatabaseMismatchError ||
+  error instanceof WrongRegionError ||
   hostingRefusal(error) !== null ||
   isDbUnavailable(error);
 

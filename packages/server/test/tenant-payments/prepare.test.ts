@@ -14,7 +14,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { currencyDigits } from '@erp/money';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MINIMUM_AMOUNT } from '../../../../tools/stripe-mock/connect.mjs';
@@ -43,6 +43,18 @@ import {
   testSeams,
   tokenOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PURPOSE = 'test.prepare';
 const nothing = {

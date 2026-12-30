@@ -245,7 +245,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     }
     if (strangers.ids.size > 0) await toldOfStranger(ctx, await ownRecords(ctx), claim, false);
   } catch (error) {
-    await releaseLease(ctx, claim);
+    // The last attempt leaves its lease where staff heard of nothing: the sweep finds it (`deadTurns`).
+    const told = () => ctx.db.read((tx) => staffTold(tx, conversationId, 'other_sender'));
+    if (!ctx.lastAttempt || (await told())) await releaseLease(ctx, claim);
     throw error;
   }
 
@@ -267,6 +269,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         conversationId,
         channelKind: gate.channelKind as ChannelKind,
         unanswered: claim.seq - handledThroughSeq - strangers.ids.size,
+        answeredBefore: gate.botReplies > 0,
         strangers,
         settings,
         // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
@@ -493,6 +496,26 @@ export async function leftOver(
   }
 }
 
+/**
+ * Staff are told that the customer's messages stand unanswered which a run took and died with for good
+ * (`deadTurns` of `./claim.ts`), as they are when the model could not answer (a run that told them of
+ * this conversation within the hour stands for it). No turn starts from here: what killed that run could
+ * kill the next. The lease it left is given back once they were told, so nobody is told twice; when the
+ * notice fails it is found again.
+ */
+export async function leftUnanswered(ctx: JobContext, conversationId: string): Promise<void> {
+  if (!(await readGate(ctx.db, conversationId))) return;
+  const records = await ownRecords(ctx);
+  const lease = await holdLease(ctx, conversationId);
+  // A run of the customer's next message has it.
+  if (lease === null) return;
+  // One may have answered before the lease was taken, or a member taken over: then nothing waits.
+  if (!(await readGate(ctx.db, conversationId))) return releaseLease(ctx, lease);
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await tellUnanswered(ctx, conversationId, 'unreachable', notice);
+  await releaseLease(ctx, lease);
+}
+
 /** Staff are told at once of a meeting an attempt cancelled that then failed. */
 async function cancelledNow(
   ctx: JobContext,
@@ -684,18 +707,19 @@ async function giveUp(
   try {
     await recordGivenUp(ctx, records, claim, cause, features, turnId);
   } catch {
-    // The lease runs out by itself; the queue's failure is what the caller sees.
+    // The lease runs out by itself, and the sweep finds what the last attempt could not write
+    // (`deadTurns`); the queue's failure is what the caller sees.
   }
   if (!ctx.lastAttempt || !records) return;
   try {
     // No later attempt sees to a meeting whose notice was not due, or held back.
-    await settleMeetings(ctx, records, conversationId, features);
+    await settleMeetings(ctx, records, conversationId, features, { lease: claim.lease });
   } catch {
     // Neither the schedule nor the notices can be written: the queue's failure is what is left.
   }
 }
 
-/** `giveUp`'s own writes. */
+/** `giveUp`'s own writes. The last attempt's lease goes last: until staff are told, it says that nobody is. */
 async function recordGivenUp(
   ctx: JobContext,
   records: InboxRecords | null,
@@ -705,11 +729,10 @@ async function recordGivenUp(
   turnId: string | null,
 ): Promise<void> {
   const { conversationId } = claim;
-  await releaseLease(ctx, claim);
-  if (!ctx.lastAttempt) return;
+  if (!ctx.lastAttempt) return releaseLease(ctx, claim);
   if (cause !== null && turnId !== null) {
     const outcome = await turnOutcome(ctx.db, turnId);
-    if (outcome !== null && outcome !== 'failed') return;
+    if (outcome !== null && outcome !== 'failed') return releaseLease(ctx, claim);
   }
   let notice: HandoffNotice | null = null;
   if (records) {
@@ -724,6 +747,7 @@ async function recordGivenUp(
         : await unansweredNotice(ctx, records, conversationId, cause, features);
   }
   await recordFailure(ctx, records, claim, notice, cause);
+  await releaseLease(ctx, claim);
 }
 
 /**

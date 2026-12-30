@@ -2,7 +2,8 @@
 // once; an entry's data holds identifiers, numbers and booleans only, so no field value enters
 // the timeline; the row is written in the caller's own change.
 import { newId } from '@erp/db/id';
-import { describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   ACTIVITY_DATA_MAX_BYTES,
   activityKinds,
@@ -12,6 +13,17 @@ import {
 } from '../../src/activity/log.ts';
 import { activityText, fillActivityText } from '../../src/activity/text.ts';
 import { commentsTenant, inChange, rowsOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const def = (key: string) => ({
   key,

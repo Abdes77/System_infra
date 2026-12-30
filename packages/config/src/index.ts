@@ -13,6 +13,9 @@
 // pointers are read with is in `./data-source`, who is given one is `dataSourceKept`. Who may hold a
 // role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
+// The role variables and the check of a role condition, for the browser code that may not import
+// `@erp/permissions` itself (the condition editor of the builder, TUI02).
+export { parseRoleCondition, ROLE_VARIABLES, type RoleVariable } from '@erp/permissions';
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
 export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
@@ -55,6 +58,16 @@ export {
 } from './limits.ts';
 export { lockedModules, type ModuleLock } from './locked-modules.ts';
 export {
+  type AnswerBlock,
+  type AnswerInline,
+  type Inline,
+  isSafeHref,
+  type MarkdownBlock,
+  type MarkdownOptions,
+  parseInline,
+  parseMarkdown,
+} from './markdown.ts';
+export {
   applyPatch,
   diffBody,
   isObjectPatch,
@@ -68,16 +81,21 @@ export {
   isMemberRole,
   isPortalRole,
   PORTAL_BLOCK_FEATURES,
+  PORTAL_LINK_MAX_DAYS_DEFAULT,
+  PORTAL_LINK_MAX_DAYS_KEY,
   PORTAL_ROLES_PER_USER_DEFAULT,
   PORTAL_ROLES_PER_USER_KEY,
+  portalLinkMaxDays,
   portalRolesPerUserLimit,
   type RoleAudience,
 } from './portal.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export {
   dataSourceKept,
+  type ProposedInput,
   previewsDraftSources,
   resolveConfig,
+  resolveProposed,
   resolveRecordTypes,
 } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
@@ -88,6 +106,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
 export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,

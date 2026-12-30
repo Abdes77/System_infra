@@ -12,7 +12,7 @@
 // generated tables that are not this file's from the runner's list of tables; nothing else of the
 // catalog walk is changed.
 import type { Row } from '@erp/db';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyGeneratedMigrations } from '../../../db/src/generated/apply.ts';
 import type { TypeTablePlan } from '../../../db/src/generated/plan.ts';
@@ -33,6 +33,19 @@ import { createOperation } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { stubStores } from './delete-support.ts';
 import { exportedFile, lines, readArchive, runExport } from './export-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const START = new Date('2026-12-23T09:00:00.000Z');
 const env = movedEnv();

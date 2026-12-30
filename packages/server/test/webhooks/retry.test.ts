@@ -1,8 +1,8 @@
 // The retries of `webhooks.deliver` (design part 9, 2.19): every answer but a `2xx` and every
 // failed connection is tried again, seven attempts in all, about 24 hours apart from the first to
 // the last; `Retry-After` is not read. No test waits: a retry is made due (`makeDue`).
-import { withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_RETRY_SECONDS,
@@ -20,6 +20,13 @@ import {
   patchRow,
   queueDelivery,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let b: DeliverBench;
 let recordId: string;

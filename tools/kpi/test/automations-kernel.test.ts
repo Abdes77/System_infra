@@ -5,7 +5,8 @@
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import {
   highestOfMinutes,
   highestOfUnits,
@@ -43,6 +44,13 @@ import {
   writeRecord,
 } from '../automations-kernel.mjs';
 import { readKpi } from '../lib.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const WORKERS_MS = 20_000;
 const kernel = kernelOf(null);

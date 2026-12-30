@@ -7,7 +7,7 @@ import { type FormEvent, useState } from 'react';
 import { brandingQuery, sendCode, signInWithCode } from '../api';
 import { isAppHost } from '../host';
 import { safeNext, toChallenge } from '../next-path';
-import { forgetSession } from './root';
+import { forgetBefore } from './root';
 
 type Step = 'email' | 'code';
 type Problem = 'sendFailed' | 'codeRefused' | null;
@@ -42,7 +42,7 @@ export function LoginPage() {
       const result = await signInWithCode(email.trim(), code.trim());
       if (result === 'refused') return setProblem('codeRefused');
       if (result === 'challenge') return toChallenge(router.history, next);
-      forgetSession();
+      forgetBefore(next);
       // The router sends a session that still needs its second factor on to that page.
       if (next) router.history.replace(next);
       else await router.navigate({ to: '/' });

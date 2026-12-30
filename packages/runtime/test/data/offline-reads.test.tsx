@@ -609,6 +609,23 @@ describe('what the reads do beside the order', () => {
     expect(failing.connection.state()).toBe('offline');
   });
 
+  it('totals asked again without a connection stay as they were, and are read when it is back', async () => {
+    const offline = fakeOffline();
+    const api = fakeApi();
+    api.totals.mockResolvedValue({ groups: [{ key: null, values: [3] }], truncated: false });
+    await mount(api, offline.runtime, <TotalsProbe />);
+    expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [3] }] });
+    api.totals.mockResolvedValue({ groups: [{ key: null, values: [4] }], truncated: false });
+    const asked = api.totals.mock.calls.length;
+    await did(() => offline.connection.set('offline'));
+    await did(() => seen.totals.refetch?.());
+    expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [3] }] });
+    expect(api.totals).toHaveBeenCalledTimes(asked);
+    await did(() => offline.connection.set('online'));
+    await did(() => seen.totals.refetch?.());
+    expect(seen.totals).toMatchObject({ status: 'success', groups: [{ values: [4] }] });
+  });
+
   // Stored totals (track TS9B, at its merge of main): an answer from them carries `computedAt`, a
   // live one in a preview `advice`. Neither outlives the groups they came with.
   it.each([

@@ -270,7 +270,7 @@ export const inboxMessageItemSchema = z.object({
  * A lead record with what the inbox list shows: the record fields `channels`,
  * `last_message_preview`, `last_channel`, `last_message_at` as the caller may read them (empty or
  * null when hidden or without a value) and, from the lead's inbox state, `unreadCount` and
- * `lastInboundAt`.
+ * `lastInboundAt` (null, too, for a caller from whom `last_message_at` or the messages are hidden).
  */
 export const inboxLeadItemSchema = z.object({
   row: recordRowSchema,
@@ -359,13 +359,16 @@ export const inbox = {
     /**
      * Whether the inbox is bound and still fits the published record types: `bound`, the stored
      * `bindings` (null when none), and the `issues` by key: `inbox_binding_stale` for a stored
-     * binding that no longer fits, or what `bind` would refuse when none is stored.
+     * binding that no longer fits, or what `bind` would refuse when none is stored. `origin` is
+     * the caller's own workspace at its registered platform address (`https://<name>.<domain>`,
+     * never the host of the request): where a website loads the chat's script from (TUI18S07).
      */
     get: procedure({ ...admin, effect: 'read' }).output(
       z.object({
         bound: z.boolean(),
         bindings: z.record(z.string(), inboxTypeBindingSchema).nullable(),
         issues: z.array(inboxBindingIssueSchema),
+        origin: z.string(),
       }),
     ),
     /**
@@ -707,7 +710,8 @@ export const inbox = {
        * `reasons`, `missing`, the facts), read from the lead record as the caller sees it: a field
        * hidden from them, and one without a value, is absent; empty without a lead binding.
        * `unconfirmed` names the keys of `values` whose fact comes from an email whose sender is not
-       * confirmed: nobody proven, and no member, has said it since.
+       * confirmed: nobody proven, and no member, has said it since. Null is "not told": the caller may
+       * read no message of the inbox, or their text is hidden (as `senderProven` of a message).
        * `assessedAt` is the exact time of the last assessment (`values.assessedAt` can be up to an
        * hour older), null when there is none or its field is hidden. `state` is `pending` from when
        * the job took the request up until the assessment is on the record. `NOT_FOUND` when the lead
@@ -719,7 +723,7 @@ export const inbox = {
           z.object({
             leadId: z.string(),
             values: z.record(z.string(), fieldValueSchema),
-            unconfirmed: z.array(z.string()),
+            unconfirmed: z.array(z.string()).nullable(),
             assessedAt: z.string().nullable(),
             state: z.enum(['idle', 'pending']),
           }),

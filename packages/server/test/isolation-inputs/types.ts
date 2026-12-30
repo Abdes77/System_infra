@@ -203,6 +203,10 @@ export interface TenantIds {
   portalRoleId: string;
   /** The record of `sharedTypeId` the portal user `portalActiveUserId` stands for: `recordId`. */
   portalRecordId: string;
+  /** A page of this tenant alone, kept for `portalRoleId`, with a required `id` parameter `item` (T20DS03a). */
+  portalLinkPageId: string;
+  /** An active public link (`tenant.portal_links`) of the owner to `portalRecordId`, through `portalRoleId` and `portalLinkPageId`; its note carries the sentinel (T20DS03a). */
+  portalLinkId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
   /**
@@ -242,6 +246,17 @@ export interface TenantIds {
   reportPdfOutputId: string;
   /** A `queued` report output of the owner from `reportPageId`, format `xlsx`. */
   reportXlsxOutputId: string;
+  /** A link the owner shared (`tenant.shared_screens`), nobody mailed; its title, note and screen carry the sentinel. */
+  sharedScreenId: string;
+  /** A second such link of the owner, which `screens.sharedRevoke` takes back. */
+  spareSharedScreenId: string;
+  /**
+   * A link of the owner to be mailed to `link.<sentinel>@example.test`, `queued` without the event
+   * of its job; its address, title, note and a text carry the sentinel.
+   */
+  sharedScreenMailId: string;
+  /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
+  sharedScreenCopyId: string;
   /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).

@@ -6,8 +6,9 @@
 import type { Json, JsonObject } from '@erp/config';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ConnectorInputError,
   createConnection,
@@ -59,6 +60,15 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- made-up tables ----------
 

@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/guides/error-handling",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The body is put together from the error page's form; the code's meaning is the page's.",
+  "answer": {
+    "status": 403,
+    "headers": {},
+    "body": {
+      "error": {
+        "message": "Text",
+        "type": "OAuthException",
+        "code": 190,
+        "error_subcode": 492
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "role_missing",
+    "retryAfterMs": null
+  }
+}

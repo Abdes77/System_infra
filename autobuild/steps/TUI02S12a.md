@@ -1,0 +1,46 @@
+# TUI02S12a · "Who can see this?": the list of people for one record
+
+Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
+
+Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S12a.md`, with the line `Verify: exit 0` after one full `pnpm verify` whose log the gate reads.
+
+## Outcome
+
+On the access page an admin sees for one record who can see it, through which role and under which condition in words, and opens the whole answer for one person (QU02.8). The page is reached by address here; TUI02S12b brings the button on the record.
+
+## Read
+
+- autobuild/steps/TUI02-DESIGN.md (sections 3 to 6); packages/api-contract/src/contract/access.ts (`viewers`, TUI02S10)
+- apps/client/src/screens/settings.access-explain.tsx, apps/client/src/views/access/** and apps/client/test/access-explain-page.test.tsx (TUI02S11); apps/client/src/views/settings/staff-access.tsx ("Load more")
+
+## Owns
+
+- apps/client/src/screens/settings.access-explain.tsx, apps/client/src/views/access/Viewers.tsx (new), apps/client/test/access-viewers.test.tsx (new)
+- e2e/access-explain.spec.ts, e2e/a11y/access.spec.ts (added cases); en.json (`access:viewers.*`), ar-XB.json generated
+
+## Interfaces
+
+- With `type` and `record` in the address and no `member` the page shows "Who can see this record?" with the record's name (`records.labels`), then the members from `access.viewers`, 20 at a time with "Load more": "Can see it" with the roles, "Cannot see it", "Depends on something you cannot see". Above the list, for each role that gives it, its reading rule in words once (from `access.explain` of the first member who has it).
+- A person opens TUI02S11's view with the record; back returns to the same place in the list. The list says nothing about people it does not hold: no total, no "and others".
+
+## Screens
+
+- Look: list and settings page (section 1 of the design file). States: loading, more loading, error with "Try again", nobody but the admin, the record gone or not visible: the one sentence of TUI02S11. No permission: `NotFound`, no call.
+- Phone: name above verdict and roles. Screen reader: the list is a table with a caption that holds the record's name; new rows are announced.
+- Browser test (added to `e2e/access-explain.spec.ts`): by address for a deal of unit North: the member of North can see it through their role, the member of South cannot; one of them is opened and the condition read in words. a11y: the list. Picture `who-can-see`.
+
+## Done when
+
+- `pnpm test apps/client/test` passes, with cases for `visible` true, false and null, no role, several roles, two pages, a member who left between two pages, a refused call, a hidden name of the record; no text holds a UUID
+- `pnpm test:e2e e2e/access-explain.spec.ts e2e/a11y/access.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.5` pass
+- `Verify: exit 0` from one full run
+
+## Out of scope
+
+- The button on a record (TUI02S12b); the server.
+
+## Working
+
+Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
+Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. Today's shell has no registry yet (TUI01 builds it): each entry and route stays one line marked `TUI01:`.
+Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").

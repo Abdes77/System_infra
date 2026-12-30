@@ -297,6 +297,9 @@
         "request": "Add a portal domain",
         "verify": "Verify a portal domain"
       },
+      "portalLinks": {
+        "list": "List public links"
+      },
       "portalSettings": {
         "get": "Show the portal settings",
         "set": "Change the portal settings"
@@ -347,6 +350,7 @@
       "settings": {
         "module": {
           "get": "Show module settings",
+          "list": "List the modules with settings",
           "reset": "Reset a module setting",
           "set": "Change a module setting"
         }
@@ -370,7 +374,10 @@
         "remove": "Delete a scheduled import"
       },
       "screens": {
-        "check": "Check a screen"
+        "check": "Check a screen",
+        "share": "Share a screen",
+        "sharedList": "List the screens you shared",
+        "sharedRevoke": "Take back a shared screen"
       },
       "webhooks": {
         "events": "List the events of outgoing webhooks",
@@ -641,6 +648,11 @@
       "areaAll": "all areas",
       "periodCloses": "Nothing dated up to that day can be posted in this area any more",
       "periodOpens": "This lock no longer stops what is dated after that day",
+      "share": "Shared screen",
+      "screen": "Screen",
+      "to": "Shared by",
+      "emails": "Email addresses",
+      "createdAt": "Created",
       "map": "Fields"
     },
     "statement": {

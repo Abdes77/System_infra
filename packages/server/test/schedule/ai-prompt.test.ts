@@ -4,10 +4,10 @@
 // for a time to the booking. Tenant `a` has `schedule.core`, tenant `b` has not.
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
@@ -48,6 +48,13 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
 type Step = GenerateResult | ((call: CallOptions) => GenerateResult);

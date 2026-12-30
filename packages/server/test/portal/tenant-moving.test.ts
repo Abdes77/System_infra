@@ -20,13 +20,14 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import type { Router } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { rateKey } from '../../src/limits/rate.ts';
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalProcedures } from '../../src/portal/procedures.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { PORTAL_CODES_PER_HOUR, PORTAL_START_MIN_MS } from '../../src/portal/signin.ts';
 import { portalApp, portalSignIn, seedPortalUser, type TestSession } from '../../src/testing.ts';
-import { STILL_RATE_STORE } from './limits-support.ts';
+import { stillBuckets } from './limits-support.ts';
 
 let tenantId = '';
 let host = '';
@@ -246,14 +247,15 @@ async function seenOf(res: Response) {
  */
 function flooredApp() {
   const waits: number[] = [];
+  const { store, hits } = stillBuckets();
   const report = vi.fn();
   const app = portalApp({
     reportError: report,
     startMinMs: PORTAL_START_MIN_MS,
     sleep: async (ms) => void waits.push(ms),
-    rateStore: STILL_RATE_STORE,
+    rateStore: store,
   });
-  return { app, waits, report };
+  return { app, waits, report, hits };
 }
 
 /**
@@ -329,19 +331,20 @@ describe('the sign-in of a tenant that is moving tells nothing about an address'
   ] as const)(
     '%s: every well-formed start and verify gets the same 503 after the floor and writes nothing',
     async (state, movedTo) => {
-      const { app, waits, report } = flooredApp();
+      const { app, waits, report, hits } = flooredApp();
       expect((await me(app)).status).toBe(200);
       const before = await written();
       await setState(state, movedTo);
       const answers: [string, unknown][] = [];
       for (const [what, path, body] of requests) {
         waits.length = 0;
+        hits.length = 0;
         const began = performance.now();
         const res = await post(app, path, body(), null);
         const elapsed = performance.now() - began;
         await expectMoving(res.clone());
         answers.push([what, await seenOf(res)]);
-        expect([what, waits.length]).toEqual([what, 1]);
+        expect([what, waits.length, hits]).toEqual([what, 1, [rateKey(tenantId)]]);
         const [wait] = waits as [number];
         expect(wait).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
         expect(wait).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
@@ -359,17 +362,18 @@ describe('the sign-in of a tenant that is moving tells nothing about an address'
   );
 
   it('a window that opens while the request runs refuses a known and an unknown address alike', async () => {
-    const { app, waits, report } = flooredApp();
+    const { app, waits, report, hits } = flooredApp();
     expect((await me(app)).status).toBe(200);
     const before = await written();
     const answers: [string, unknown][] = [];
     for (const [what, path, body] of requests) {
       await setState(null);
       waits.length = 0;
+      hits.length = 0;
       const res = await flipWhileWaiting('read_only', () => post(app, path, body(), null));
       await expectMoving(res.clone());
       answers.push([what, await seenOf(res)]);
-      expect([what, waits.length]).toEqual([what, 1]);
+      expect([what, waits.length, hits]).toEqual([what, 1, [rateKey(tenantId)]]);
     }
     const [, first] = answers[0] as [string, unknown];
     expect(answers).toEqual(answers.map(([what]) => [what, first]));

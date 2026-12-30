@@ -1296,5 +1296,82 @@
     "test": "packages/server/test/assistant/reactions.test.ts (F-95: is asked for the condition of a named action too)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/reactions.test.ts"
+  },
+  {
+    "id": "F-TAS5-14",
+    "title": "A typed title could still put a web address in the subject of our mail",
+    "severity": "low",
+    "boundary": "Shared screens of the assistant (track TAS5)",
+    "where": "packages/server/src/share/plain-line.ts",
+    "fix": "The title a sender types for a shared screen is the subject of a mail in the workspace's name, unless it holds a web address (`holdsWebAddress`). The rule missed three forms a mail program may make a link of: a host that ends in a dot (`evil.test./login`), four numbers with a path or a port (`1.2.3.4/login`), and a backslash in the place of a slash (`evil.test\\a`, `\\\\evil.test\\share`). Only a member of the workspace who may share can send such a mail, to five addresses at most, and the body holds the title as a quote of theirs. Closed by TAS5S14r: all three count as an address, and the subject falls back to the text of the catalog.",
+    "test": "packages/server/test/share/mail.test.ts (F-TAS5-14: leaves %s out of the subject too)",
+    "step": "TAS5S14r",
+    "closedBy": "packages/server/test/share/mail.test.ts"
+  },
+  {
+    "id": "F-TAS5-15",
+    "title": "A repeated press answered with a link that was already taken back",
+    "severity": "low",
+    "boundary": "Shared screens of the assistant (track TAS5)",
+    "where": "packages/server/src/share/store.ts",
+    "fix": "`screens.share` answers a repeat of a command with its first share. It did so too when that share had been taken back or had expired in between (a press with an unknown result, the link taken back in another tab, the press again), so the form said that the link was ready and gave a dead address. Nothing was opened to anybody. Closed by TAS5S14r: a repeat of a share that is over is refused as `commandId` `key_reused`, and the form takes a new command.",
+    "test": "packages/server/test/share/store.test.ts (F-TAS5-15: is refused once the share was taken back, with the log and without it)",
+    "step": "TAS5S14r",
+    "closedBy": "packages/server/test/share/store.test.ts"
+  },
+  {
+    "id": "F-TAS5-16",
+    "title": "The card of a share showed two addresses where one mail goes out",
+    "severity": "low",
+    "boundary": "Shared screens of the assistant (track TAS5)",
+    "where": "packages/server/src/assistant/rules/screens.ts",
+    "fix": "The card a person confirms before the assistant shares a screen listed the addresses as the model wrote them, so one address in two spellings stood there as two people although the store keeps it once. The card showed more than happens, never less. Closed by TAS5S14r: the card shows each address once, by the same rule as the store, and its case compares the two.",
+    "test": "packages/server/test/assistant/card.test.ts (F-TAS5-16: shows an address of two spellings once, as one mail goes to it)",
+    "step": "TAS5S14r",
+    "closedBy": "packages/server/test/assistant/card.test.ts"
+  },
+  {
+    "id": "F-TINB4-1",
+    "title": "A customer's message left unanswered without a notice when the last reply run died",
+    "severity": "medium",
+    "boundary": "AI replies of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/sweep.ts",
+    "fix": "A run of the job `inbox.reply` whose worker ended in its last attempt, and that had booked nothing, left the customer's message without an answer, and nobody on the staff was told. Closed by TINB4S09: the sweep of the inbox finds such a conversation by the lease the run never gave back, and tells staff once by the notice for unanswered messages; no new reply run starts.",
+    "test": "packages/server/test/inbox/dead-run.test.ts (F-TINB4-1: of a customer's message whose last run died, staff are told, once)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/dead-run.test.ts"
+  },
+  {
+    "id": "F-TINB4-2",
+    "title": "A workspace's own rule on leads stopped a merge half-way for good",
+    "severity": "medium",
+    "boundary": "Leads of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/merge.ts",
+    "fix": "When a rule of the workspace that names no field, or one the kept lead broke already, refused what the merged lead gives, step 6 of a merge failed on every run: people, bookings and conversations had moved, the merged lead was not marked, and both leads were refused for any other merge. Closed by the review of TINB4S09: the kept lead stays as it is then and the merge ends.",
+    "test": "packages/server/test/inbox/leads-merge-refused.test.ts (F-TINB4-2: a rule that names no field refuses what the merged lead gives)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/leads-merge-refused.test.ts"
+  },
+  {
+    "id": "F-TINB4-12",
+    "title": "The cursor of the unread leads named the time of the last message to a member from whom it is hidden",
+    "severity": "medium",
+    "boundary": "Members of one company, field rights in the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads.ts",
+    "fix": "The list of unread leads pages by the time of a lead's last message, and its cursor held that time readable, also for a member whose role hides the field; a cursor with a time of their own choice found it out too. Closed by TINB4S09: such a member gets a cursor that names the lead alone, whose time the server reads again, and one that names a time is refused.",
+    "test": "packages/server/test/procedures/inbox-unread-cursor.test.ts (F-TINB4-12: a cursor names no time to a member from whom it is hidden, who gets every page)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/procedures/inbox-unread-cursor.test.ts"
+  },
+  {
+    "id": "F-TINB4-13",
+    "title": "A customer's message left unanswered without a notice when the last reply run could not write its failure",
+    "severity": "medium",
+    "boundary": "AI replies of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/ai/reply/job.ts",
+    "fix": "The last attempt of a run of `inbox.reply` gave its lease back before it wrote its failure and told staff. When that write failed, or the worker ended in between, nothing was left for the sweep to find, and nobody was told. Closed by TINB4S09: the last attempt gives its lease back only once staff were told; else the sweep finds the conversation as that of a run that died.",
+    "test": "packages/server/test/inbox/given-up.test.ts (F-TINB4-13: of a message whose last run failed as it asked the model and could tell nobody, the sweep tells staff, once)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/given-up.test.ts"
   }
 ]

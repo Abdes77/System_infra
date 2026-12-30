@@ -1,6 +1,6 @@
 // What the reviews left (TIMPU2S08): one test, titled `left:`, for each point that was repaired. The
 // refusals of the provider run through the real adapter and the AI SDK with a stubbed `fetch`.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { askModel } from '../../../src/adapters/model.ts';
 import { checkPiece, findValue } from '../../../src/intake/documents/answer.ts';
 import { intakeExtractHooks } from '../../../src/intake/documents/extract.ts';
@@ -16,6 +16,13 @@ import {
   sumOf,
   world,
 } from './extract-support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const doc = (...texts: string[]): ShownLine[] =>
   texts.map((text, at) => ({

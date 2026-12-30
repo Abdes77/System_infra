@@ -2,7 +2,7 @@
   {
     "type": "board",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "Board",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -65,6 +65,13 @@
           "title": "Convert amounts to the base currency",
           "x-label": "records:board.settings.convertMoney",
           "type": "boolean"
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:board.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
@@ -240,7 +247,7 @@
   {
     "type": "chart",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "Chart",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -259,6 +266,9 @@
           "x-widget": "expression"
         },
         "groupBy": {
+          "title": "Group by",
+          "x-label": "records:chart.settings.groupBy",
+          "x-from-view": "groupBy",
           "type": "object",
           "properties": {
             "field": {
@@ -284,11 +294,15 @@
           },
           "required": [
             "field"
-          ],
-          "title": "Group by",
-          "x-label": "records:chart.settings.groupBy"
+          ]
         },
         "measure": {
+          "default": {
+            "fn": "count"
+          },
+          "title": "Measure",
+          "x-label": "records:chart.settings.measure",
+          "x-from-view": "measures",
           "type": "object",
           "properties": {
             "fn": {
@@ -312,9 +326,7 @@
           },
           "required": [
             "fn"
-          ],
-          "title": "Measure",
-          "x-label": "records:chart.settings.measure"
+          ]
         },
         "kind": {
           "default": "bar",
@@ -343,12 +355,17 @@
           "title": "Convert amounts to the base currency",
           "x-label": "records:chart.settings.convertMoney",
           "type": "boolean"
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:chart.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
-        "typeId",
-        "groupBy",
-        "measure"
+        "typeId"
       ]
     }
   },
@@ -605,6 +622,11 @@
           "title": "Show PDF button",
           "x-label": "records:detail.settings.showPdf",
           "type": "boolean"
+        },
+        "showDelete": {
+          "title": "Show delete button",
+          "x-label": "records:detail.settings.showDelete",
+          "type": "boolean"
         }
       },
       "required": [
@@ -617,7 +639,7 @@
   {
     "type": "figure",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "Figure",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -636,6 +658,12 @@
           "x-widget": "expression"
         },
         "measure": {
+          "default": {
+            "fn": "count"
+          },
+          "title": "Measure",
+          "x-label": "records:figure.settings.measure",
+          "x-from-view": "measures",
           "type": "object",
           "properties": {
             "fn": {
@@ -659,9 +687,7 @@
           },
           "required": [
             "fn"
-          ],
-          "title": "Measure",
-          "x-label": "records:figure.settings.measure"
+          ]
         },
         "label": {
           "title": "Label",
@@ -689,11 +715,17 @@
           "title": "Convert amounts to the base currency",
           "x-label": "records:figure.settings.convertMoney",
           "type": "boolean"
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:figure.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
-        "typeId",
-        "measure"
+        "typeId"
       ]
     },
     "slots": "children"
@@ -888,6 +920,100 @@
               "from"
             ]
           }
+        },
+        "copyFrom": {
+          "title": "Values from other records",
+          "x-label": "records:form.settings.copyFrom",
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "typeId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "title": "Record type to copy from",
+                "x-label": "records:form.settings.copyTypeId",
+                "x-widget": "recordType"
+              },
+              "recordId": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "title": "Record id",
+                        "x-label": "records:form.settings.recordValue",
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "var": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "title": "Page variable",
+                        "x-label": "records:form.settings.recordVar"
+                      }
+                    },
+                    "required": [
+                      "var"
+                    ],
+                    "additionalProperties": false
+                  }
+                ],
+                "title": "Record to copy from",
+                "x-label": "records:form.settings.copyRecordId",
+                "x-widget": "operand"
+              },
+              "fields": {
+                "minItems": 1,
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "title": "Field of that record",
+                      "x-label": "records:form.settings.copyFromField",
+                      "x-widget": "field"
+                    },
+                    "to": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "title": "Id of the field to fill",
+                      "x-label": "records:form.settings.copyToField"
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ]
+                },
+                "title": "Copied fields",
+                "x-label": "records:form.settings.copyFields"
+              }
+            },
+            "required": [
+              "typeId",
+              "recordId",
+              "fields"
+            ]
+          }
         }
       },
       "required": [
@@ -985,7 +1111,7 @@
   {
     "type": "list",
     "feature": "core",
-    "version": 1,
+    "version": 2,
     "title": "List",
     "settings": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -999,7 +1125,10 @@
           "x-widget": "recordType"
         },
         "columns": {
-          "minItems": 1,
+          "default": [],
+          "title": "Columns",
+          "x-label": "records:list.settings.columns",
+          "x-from-view": "columns",
           "maxItems": 30,
           "type": "array",
           "items": {
@@ -1027,9 +1156,7 @@
             "required": [
               "field"
             ]
-          },
-          "title": "Columns",
-          "x-label": "records:list.settings.columns"
+          }
         },
         "filter": {
           "title": "Filter",
@@ -1040,6 +1167,7 @@
           "default": [],
           "title": "Sort",
           "x-label": "records:list.settings.sort",
+          "x-from-view": "sort",
           "maxItems": 3,
           "type": "array",
           "items": {
@@ -1083,15 +1211,35 @@
           "x-label": "records:list.settings.userFilter",
           "type": "boolean"
         },
+        "createLabel": {
+          "title": "Text of the create button",
+          "x-label": "records:list.settings.createLabel",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 35
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
         "convertMoney": {
           "title": "Convert amounts to the base currency",
           "x-label": "records:list.settings.convertMoney",
           "type": "boolean"
+        },
+        "viewId": {
+          "title": "Saved view",
+          "x-label": "records:list.settings.viewId",
+          "x-widget": "view",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         }
       },
       "required": [
-        "typeId",
-        "columns"
+        "typeId"
       ]
     }
   },
@@ -1307,6 +1455,12 @@
                 },
                 "title": "Label",
                 "x-label": "records:tabs.settings.label"
+              },
+              "feature": {
+                "title": "Feature",
+                "x-label": "records:tabs.settings.feature",
+                "type": "string",
+                "maxLength": 100
               }
             },
             "required": [
@@ -1358,5 +1512,114 @@
       ]
     },
     "slots": "children"
+  },
+  {
+    "type": "timeline",
+    "feature": "records.comments",
+    "version": 1,
+    "title": "Timeline",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:timeline.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "recordId": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "records:timeline.settings.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "records:timeline.settings.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Record id",
+          "x-label": "records:timeline.settings.recordId",
+          "x-widget": "operand"
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "records:timeline.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "comments": {
+          "default": true,
+          "title": "Show comments",
+          "x-label": "records:timeline.settings.comments",
+          "type": "boolean"
+        },
+        "changes": {
+          "default": true,
+          "title": "Show field changes",
+          "x-label": "records:timeline.settings.changes",
+          "type": "boolean"
+        },
+        "events": {
+          "default": true,
+          "title": "Show events",
+          "x-label": "records:timeline.settings.events",
+          "type": "boolean"
+        },
+        "compose": {
+          "default": true,
+          "title": "People can write comments",
+          "x-label": "records:timeline.settings.compose",
+          "type": "boolean"
+        },
+        "pageSize": {
+          "default": 25,
+          "title": "Entries shown",
+          "x-label": "records:timeline.settings.pageSize",
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "typeId",
+        "recordId"
+      ]
+    }
   }
 ]

@@ -1,10 +1,22 @@
 // tools/kpi/k3-ready.mjs against a scratch database holding only the two tables it reads.
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import { INDEXED_KEYS as MODEL_KEYS, MARKER_ID as MODEL_MARKER } from '../../perf/model.ts';
 import { INDEXED_KEYS, MARKER_ID, verdict } from '../k3-ready.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const db = `erp_k3ready_${randomBytes(4).toString('hex')}`;
 const tenant = randomUUID();

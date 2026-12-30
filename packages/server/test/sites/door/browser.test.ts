@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { type DoorAnswer, doorClient } from '../../../../site/src/client/ticket.ts';
 import {
   askAgain,
@@ -19,6 +19,12 @@ import {
   ticketAnswer,
 } from '../../../src/sites/door/index.ts';
 import { env, lists, newPlace, newRule, newSite, newStand } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const HOUR = 60 * 60 * 1000;
 const above = () => newRule({ proofAfter: 0 });

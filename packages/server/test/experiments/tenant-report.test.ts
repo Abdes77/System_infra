@@ -10,7 +10,7 @@ import {
   type TestTenant,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
 import {
   keepTenantVerdict,
   measureTenantSlice,
@@ -22,7 +22,7 @@ import {
   tenantFiguresOf,
   tenantReportOf,
 } from '@erp/server/experiments';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   at,
   crowd,
@@ -45,6 +45,15 @@ import {
 } from './planted-tests.ts';
 import { AHEAD } from './report-as-verdict.ts';
 import { type ReportHome, tellReportCases } from './report-cases.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SYSTEM: Actor = { userId: null, staffId: null, requestId: 'tenant-report' };
 const PERSON: Actor = { ...SYSTEM, userId: newId() };

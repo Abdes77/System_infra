@@ -9,7 +9,8 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import {
   endApplicationBackends,
   FENCE_ALLOWED,
@@ -19,6 +20,13 @@ import {
   SWITCH_APPLICATION_ROLES,
 } from '../fence.mjs';
 import { runSwitch } from '../switch.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const here = dirname(fileURLToPath(import.meta.url));
 const standby = resolve(here, '..');

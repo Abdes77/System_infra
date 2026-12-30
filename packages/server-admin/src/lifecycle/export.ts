@@ -66,9 +66,11 @@ import {
   type LifecyclePartReport,
   type LifecycleRunner,
   type Operation,
+  OTHER_REGION,
   readOperationRow,
   type SliceAnswer,
   type SliceContext,
+  servedElsewhere,
 } from './operations.ts';
 import { exportKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
 import { tarEnd, tarEntry, tarEntryPieces } from './tar.ts';
@@ -193,6 +195,26 @@ export const PLATFORM_TABLES = [
 export const PLATFORM_COLUMNS_LEFT_OUT = [
   { table: 'tenant_overrides', column: 'override_reason', reason: 'a note staff wrote for staff' },
   { table: 'tenant_overrides', column: 'override_by', reason: 'the id of a staff member' },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_session_id',
+    reason: 'the payment page that is open now, which whoever holds the id can ask Stripe about',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_terms',
+    reason: 'a hash of what that payment page sells',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_version',
+    reason: 'counts the changes of that payment page',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'clock_event_at',
+    reason: 'when the clock of non-payment was last written, to order the writes',
+  },
 ] as const;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
@@ -466,10 +488,10 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
 }
 
 /** The tenant row the export checks at every slice; null when it is gone. */
-async function tenantOf(tenantId: string): Promise<{ subdomain: string } | null> {
+async function tenantOf(tenantId: string): Promise<{ subdomain: string; region: string } | null> {
   if (!UUID.test(tenantId)) return null;
-  const [row] = await authDb('admin').query<{ subdomain: string }>(
-    'select subdomain from platform.tenants where id = $1::uuid',
+  const [row] = await authDb('admin').query<{ subdomain: string; region: string }>(
+    'select subdomain, region from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   return row ?? null;
@@ -564,6 +586,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     if (!store) return { failed: 'no_store' };
     const tenant = await tenantOf(tenantId);
     if (!tenant) return { failed: 'tenant_gone' };
+    if (servedElsewhere(tenant.region)) return { failed: OTHER_REGION };
     // A deletion waits for an export already running, but one may have started first: the
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };

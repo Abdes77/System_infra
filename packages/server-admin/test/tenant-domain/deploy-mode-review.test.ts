@@ -4,13 +4,21 @@
 // and the trusted origin is still the request's own origin only; cookies stay secure and are never
 // shared across subdomains; the fallback base URL is `https://<ADMIN_HOST>` only while the mode is
 // honoured. Look-alike platform domains are refused on every route with `deploy-mode-invalid`.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
 import {
   createStaffAuthInstance,
   staffFallbackBaseUrl,
   staffInstanceOf,
 } from '../../src/auth/instance.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

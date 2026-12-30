@@ -49,10 +49,12 @@ defineRules('inbox', {
   'channels.create': {
     class: 'never',
     why: 'It takes a secret, which is typed in the channel settings only.',
+    page: '/settings/channels',
   },
   'channels.update': {
     class: 'never',
     why: 'It takes a secret, which is typed in the channel settings only.',
+    page: '/settings/channels',
   },
   'channels.remove': {
     class: 'always',

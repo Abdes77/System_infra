@@ -67,6 +67,7 @@ const KEYS = [
   'api.keys',
   'changes.feed',
   'portal',
+  'portal.links',
   'portal.domains',
   'ai.route_eu',
   'workflows.ai',
@@ -112,6 +113,12 @@ const KEYS = [
   'assistant.voice',
   'intake.monday',
   'intake.documents',
+  'assistant.share',
+  'intake.google_sheets',
+  'intake.google_contacts',
+  'intake.microsoft_contacts',
+  'automations.trials',
+  'automations.replay',
   'inbox.ai.leads',
 ] as const;
 

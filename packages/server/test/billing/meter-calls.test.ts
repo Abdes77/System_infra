@@ -1,6 +1,8 @@
 // The Stripe calls of the meter job (T06DS01c) against the stand-in of tools/stripe-mock: each
 // request as it leaves, a repeated identifier dropped and refused, an answer that got lost, the
 // window of a timestamp, the sum of a month, the metered price and the one metered item.
+
+import { closeConnections } from '@erp/db/testing';
 import Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseForm, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
@@ -15,6 +17,15 @@ import {
   reportMeterEvent,
   seatItem,
 } from '../../src/billing/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Request {
   call: string;

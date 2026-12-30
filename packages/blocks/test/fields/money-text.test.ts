@@ -118,5 +118,14 @@ describe('the decimal sign of the language', () => {
     expect(moneyWithTwoReadings(group('2,500 KWD'), fields, 'de')).toBe(false);
     expect(moneyWithTwoReadings(group('2,500'), fields, 'en')).toBe(true);
     expect(moneyWithTwoReadings({ rules: [rule('2,500', 't')] }, fields, 'en')).toBe(false);
+    // "Is one of" holds several; "is empty" may still hold what stood there before.
+    const other = (operator: string, value: unknown) => ({
+      rules: [{ field: 'f', operator, value }],
+    });
+    const two = ['1.50 EUR', { var: 'x' }, '2,500 KWD'];
+    expect(moneyWithTwoReadings(other('in', two), fields, 'en')).toBe(true);
+    expect(moneyWithTwoReadings(other('in', two.slice(0, 2)), fields, 'en')).toBe(false);
+    for (const operator of ['empty', 'notEmpty'])
+      expect(moneyWithTwoReadings(other(operator, '2,500'), fields, 'en')).toBe(false);
   });
 });

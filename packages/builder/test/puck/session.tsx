@@ -1,7 +1,7 @@
 // A scripted visual-editing session without a browser: Puck's data is changed the way Puck would
 // change it, and each change goes through `saveVisual` into the real draft store, which sends
 // `DraftOp`s to a memory source that applies them with the real `applyOps`.
-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { type BlockRegistry, createRegistry, registerStandardBlocks } from '@erp/blocks';
 import {
   applyOps,
   type ConfigDoc,
@@ -27,14 +27,15 @@ const TEMPLATE = '0190f200-0000-7000-8000-0000000000a9';
 
 export const registry = createRegistry();
 registerStandardBlocks(registry);
+const standard = registry;
 
-export function memorySource(page: PageBody) {
+export function memorySource(page: PageBody, more: ConfigDoc['objects'] = []) {
   const layer: ConfigLayer = {
     templateId: TEMPLATE,
     version: 1,
     doc: {
       schemaVersion: 1,
-      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }],
+      objects: [{ id: PAGE_ID, kind: 'page', key: 'sample', rev: 1, body: page }, ...more],
     } satisfies ConfigDoc,
   };
   let state: DraftState = {
@@ -100,7 +101,10 @@ export interface Session {
   close(): void;
 }
 
-export async function openSession(page: PageBody): Promise<Session> {
+export async function openSession(
+  page: PageBody,
+  registry: BlockRegistry = standard,
+): Promise<Session> {
   const source = memorySource(page);
   const out: { store?: DraftStore } = {};
   const view: Mounted = mount();

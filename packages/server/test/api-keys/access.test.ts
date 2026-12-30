@@ -12,7 +12,7 @@ import { buildServicePolicy } from '@erp/permissions';
 import { createTotalsMemory } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { type AnyProcedure, call } from '@orpc/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { withKeyAccess } from '../../src/api-keys/access.ts';
 import type { ApiPrincipal } from '../../src/api-keys/credentials.ts';
 import { PREVIEW_HEADER, setTotalsMemoryForTests, withAccess } from '../../src/context.ts';
@@ -38,6 +38,11 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const LINE = objectOf('record_type', 'quote_line').id;

@@ -13,7 +13,7 @@
 // case, without timing.
 import { commitChange, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMailSocketForTests } from '../../../src/adapters/mail-socket.ts';
@@ -63,6 +63,14 @@ import {
   type FakeMailTransport,
   startLocalMailServer,
 } from './mail-server.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The administrators for one case, instead of the real ones: more than one `notify` takes. */
 const crowd = vi.hoisted(() => ({ userIds: null as string[] | null }));

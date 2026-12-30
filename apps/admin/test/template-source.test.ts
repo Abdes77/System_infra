@@ -1,7 +1,9 @@
 // The template editor's source proposes (design part 13, 2.32): `propose` sends the template id
 // and the request to `templates.aiPropose` and returns the proposal as it came; it applies nothing
-// (no `templates.draftApply`, no publish) and leaves the source's revision where it was. The staff
-// API is a fake standing in for `../src/api`.
+// (no `templates.draftApply`, no publish) and leaves the source's revision where it was.
+// `isCurrent` compares with the stored draft, and the preview's config lets the staff draw what a
+// proposal adds. The staff API is a fake standing in for `../src/api`.
+import { resolveProposed } from '@erp/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { templateEditor } from '../src/routes/templates/source';
 
@@ -109,5 +111,107 @@ describe('the template source proposes', () => {
     });
     const after = await source.load();
     expect(after.rev).toBe(before.rev);
+  });
+});
+
+const TYPE = '0190f200-0000-7000-8000-0000000013e7';
+const NAME = '0190f200-0000-7000-8000-0000000013e8';
+const ADDED = '0190f200-0000-7000-8000-0000000013e9';
+const ROLE = '0190f200-0000-7000-8000-0000000013ea';
+const field = (id: string, key: string) => ({
+  id,
+  kind: 'field',
+  key,
+  rev: 1,
+  body: { typeId: TYPE, name: { en: key }, type: 'text', order: 10 },
+});
+// A role that may not publish: the template has no other.
+const STORED = {
+  schemaVersion: 2,
+  objects: [
+    {
+      id: TYPE,
+      kind: 'record_type',
+      key: 'thing',
+      rev: 1,
+      body: { name: { en: 'Thing' }, pluralName: { en: 'Things' }, storage: 'json' },
+    },
+    field(NAME, 'name'),
+    {
+      id: ROLE,
+      kind: 'role',
+      key: 'worker',
+      rev: 1,
+      body: {
+        name: { en: 'Worker' },
+        grants: {},
+        rules: {
+          [TYPE]: {
+            read: { allow: true },
+            create: { allow: true },
+            update: { allow: true },
+            delete: { allow: true },
+          },
+        },
+      },
+    },
+  ],
+};
+
+describe('the template source says whether the state is still the stored draft', () => {
+  it('QU05.88: the same document with its members in another order is current', async () => {
+    fake.answers['templates.draftGet'] = { ...DRAFT, doc: STORED };
+    const { source } = templateEditor(TEMPLATE, texts);
+    const state = await source.load();
+    fake.answers['templates.draftGet'] = {
+      ...DRAFT,
+      doc: {
+        objects: STORED.objects.map(({ id, kind, key, rev, body }) => ({
+          body,
+          rev,
+          key,
+          kind,
+          id,
+        })),
+        schemaVersion: 2,
+      },
+    };
+    expect(await source.isCurrent?.(state)).toBe(true);
+  });
+
+  it('QU05.88: a change of a colleague makes it not current, though the revision is the same', async () => {
+    fake.answers['templates.draftGet'] = { ...DRAFT, doc: STORED };
+    const { source } = templateEditor(TEMPLATE, texts);
+    const state = await source.load();
+    fake.answers['templates.draftGet'] = {
+      ...DRAFT,
+      doc: { ...STORED, objects: [...STORED.objects, field(ADDED, 'theirs')] },
+    };
+    expect(await source.isCurrent?.(state)).toBe(false);
+    expect((await source.load()).rev).toBe(state.rev);
+    expect(fake.calls.filter((c) => c.name === 'templates.draftApply')).toEqual([]);
+  });
+});
+
+describe('the preview of a template', () => {
+  it('QU05.93: draws the field a proposal adds, though no role of the template may publish', async () => {
+    fake.answers['templates.draftGet'] = { ...DRAFT, doc: STORED };
+    fake.answers['staff.me'] = { staffId: 'staff-1', roleKey: 'owner' };
+    const { previewApi } = templateEditor(TEMPLATE, texts);
+    const { config: drawn } = await previewApi.config.resolved();
+    expect(drawn.grants['config.publish']).toBe(true);
+    const doc = STORED as unknown as Parameters<typeof resolveProposed>[0]['doc'];
+    const config = resolveProposed({
+      drawn,
+      layers: [],
+      doc,
+      proposed: {
+        ...doc,
+        objects: [...doc.objects, field(ADDED, 'priority')],
+      } as typeof doc,
+      features: [],
+      user: { id: 'staff-1' },
+    });
+    expect(config.recordTypes[0]?.fields.map((f) => f.id)).toEqual([NAME, ADDED]);
   });
 });

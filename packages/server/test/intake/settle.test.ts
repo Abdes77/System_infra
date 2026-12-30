@@ -5,12 +5,12 @@
 // The attack cases stand in ../isolation/intake-cases/settle.ts.
 import { type Actor, commitChange, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { RUN_LIMIT_MS } from '@erp/jobs';
 import type { RecordStore } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CANCELLED_WRITES_MS,
   type KnownOf,
@@ -30,6 +30,14 @@ import {
   markWorkspace,
 } from './mark-support.ts';
 import { addRun, call, logOf, sql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Called after each write of the importer's store in the job `records.import`. */
 const hooks = vi.hoisted(() => ({ afterWrite: null as null | (() => Promise<void>) }));

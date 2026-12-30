@@ -1,9 +1,17 @@
 // The stand-in's calls for reading revenue (TAB2S05a), through the product's own Stripe client.
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createStripeClient } from '../../../packages/server/src/billing/index.ts';
 import { buildEvent, startStripeMock } from '../server.mjs';
 import * as literal from './revenue-objects.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startStripeMock>>;
 

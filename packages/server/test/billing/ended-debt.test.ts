@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
@@ -17,6 +17,7 @@ import { signInAs } from '../../src/testing.ts';
 import {
   daysAgo,
   FULL_BUDGET,
+  holdSweep,
   narrowedPlatform,
   platformSql,
   storedOf,
@@ -33,6 +34,18 @@ import {
   subscriptionsOf,
   testPlan,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-ended-debt-'));
 delete process.env.RESEND_API_KEY;
@@ -126,6 +139,12 @@ const pass = (tenantId: string, days: number) =>
 const wake = (sub: string) => done(buildEvent('customer.subscription.deleted', held(sub)));
 
 describe('a subscription that ended with a debt', () => {
+  let release: (() => Promise<void>) | undefined;
+  beforeAll(async () => {
+    release = await holdSweep();
+  }, 120_000);
+  afterAll(() => release?.());
+
   it('goes the whole way: the clock starts, the notices are mailed, read-only, shut, and the old invoice paid opens it again', async () => {
     const made = await endedUnpaid();
     const { tenantId, sub, invoice } = made;

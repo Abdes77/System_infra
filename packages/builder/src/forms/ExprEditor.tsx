@@ -1,31 +1,23 @@
 // The expression editor: `react-querybuilder` over the fields of a record type, producing an
 // expression of `@erp/records/expr`. An expression the rule editor cannot show faithfully (a page
 // variable, say) is kept as it is and offered as JSON, never rewritten.
-import { decimalSign, moneyWithTwoReadings, named } from '@erp/blocks';
-import { text as pickText, useTranslation } from '@erp/i18n';
+import { useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { Textarea } from '@erp/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  type CombinatorSelectorProps,
-  type Field,
-  type FieldSelectorProps,
-  type OperatorSelectorProps,
-  QueryBuilder,
-  type RuleGroupType,
-  ValueEditor,
-  type ValueEditorProps,
-  ValueSelector,
-} from 'react-querybuilder';
+import type { RuleGroupType } from 'react-querybuilder';
+import { ConditionLines, LineOptions } from '../condition/ConditionLines.tsx';
+import { linesIn } from '../condition/model.ts';
+import type { ConditionField, Lines } from '../condition/types.ts';
 import { useLookups, useTypeScope } from './context.tsx';
 import {
   exprToQuery,
   type Group,
+  literalOf,
   operatorsOf,
   parseExprText,
   queryToExpr,
   type RuleField,
-  type RuleOp,
 } from './expr-rules.ts';
 import { ErrorList } from './parts.tsx';
 
@@ -37,35 +29,55 @@ export interface ExprEditorProps {
   typeId?: string | undefined;
   label?: string | undefined;
   errors?: readonly string[];
+  /** Ids of fields that are not offered. Keep it the same object while its content is. */
+  omit?: ReadonlySet<string> | undefined;
 }
-
-/** Every control says its name to a screen reader. */
-const CONTROLS = {
-  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
-  fieldSelector: named<FieldSelectorProps>(ValueSelector),
-  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
-  valueEditor: named<ValueEditorProps>(ValueEditor),
-};
 
 const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
 
-function inputTypeOf(type: string): string {
-  return type === 'number'
-    ? 'number'
-    : type === 'date'
-      ? 'date'
-      : type === 'dateTime'
-        ? 'datetime-local'
-        : 'text';
-}
+/** A line that has held a value: an amount emptied again is still one the person began. */
+type Line = Group['rules'][number] & { begun?: boolean };
 
-export function ExprEditor({ value, onChange, typeId, label, errors = [] }: ExprEditorProps) {
+const marked = (group: Group): Group => ({
+  ...group,
+  rules: group.rules.map((r: Line) => {
+    if ('rules' in r) return marked(r);
+    return r.value === undefined || r.value === '' ? r : { ...r, begun: true };
+  }),
+});
+
+/**
+ * Whether a line compares with an amount that cannot be read, for want of a currency or otherwise.
+ * Nothing is handed on then: an expression without the line would give more than the person means.
+ */
+const amountOpen = (group: Group, fields: readonly RuleField[], lang: string): boolean =>
+  group.rules.some((r: Line) => {
+    if ('rules' in r) return amountOpen(r, fields, lang);
+    const field = fields.find((f) => f.id === r.field);
+    if (field?.type !== 'money' || r.operator === 'empty' || r.operator === 'notEmpty')
+      return false;
+    return r.begun === true && literalOf(field, r.value, lang) === undefined;
+  });
+
+/** The lines of a stored expression; `null` when they cannot show it. */
+const linesOf = (value: Expr | undefined, fields: readonly RuleField[], lang: string) => {
+  const group = exprToQuery(value, fields, lang);
+  return group && (marked(group) as RuleGroupType);
+};
+
+/** A filter offers what its own conversion reads; a new yes or no stands at "no", as before. */
+const LINE_OPTIONS = { operators: operatorsOf, booleanDefault: false };
+
+export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }: ExprEditorProps) {
   const { t, i18n } = useTranslation('builder');
-  const { t: tr } = useTranslation('records');
   const lang = i18n.language;
   const { recordTypes } = useLookups();
   const scope = useTypeScope();
-  const type = recordTypes.find((r) => r.id === (typeId ?? scope));
+  const found = recordTypes.find((r) => r.id === (typeId ?? scope));
+  const type = useMemo(
+    () => found && { ...found, fields: found.fields.filter((f) => !omit?.has(f.id)) },
+    [found, omit],
+  );
 
   const ruleFields: RuleField[] = useMemo(
     () =>
@@ -76,35 +88,12 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
       })),
     [type],
   );
-  const qbFields: Field[] = useMemo(
-    () =>
-      (type?.fields ?? []).map((f) => {
-        const options = (f.options ?? []).map((o) => ({
-          name: o.id,
-          value: o.id,
-          label: o.label ? pickText(o.label, lang) || o.id : o.id,
-        }));
-        const operators = operatorsOf(f.type).map((op: RuleOp) => ({
-          name: op,
-          value: op,
-          label: tr(`list.op.${op}`),
-          ...(op === 'empty' || op === 'notEmpty' ? { arity: 'unary' as const } : {}),
-        }));
-        const base = { name: f.id, value: f.id, label: pickText(f.name, lang) || f.id, operators };
-        if (f.type === 'boolean')
-          return { ...base, valueEditorType: 'checkbox', defaultValue: false };
-        if (f.type === 'choice') return { ...base, valueEditorType: 'select', values: options };
-        if (f.type === 'multiChoice')
-          return { ...base, valueEditorType: 'multiselect', values: options };
-        return { ...base, inputType: inputTypeOf(f.type) };
-      }),
-    [type, lang, tr],
-  );
+  const conditionFields: ConditionField[] = useMemo(() => [...(type?.fields ?? [])], [type]);
 
   // What the editor last handed on: a value that equals it is the editor's own echo.
   const sent = useRef<string | undefined>(JSON.stringify(value));
   const [query, setQuery] = useState<RuleGroupType>(
-    () => (exprToQuery(value, ruleFields, lang) as RuleGroupType | null) ?? EMPTY,
+    () => linesOf(value, ruleFields, lang) ?? EMPTY,
   );
   const [json, setJson] = useState(() => (value ? JSON.stringify(value, null, 2) : ''));
   const [jsonError, setJsonError] = useState<string | undefined>();
@@ -113,49 +102,44 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
     () => value !== undefined && exprToQuery(value, ruleFields, lang) === null,
   );
 
-  // A value that did not come from this editor (a reset, another record type) replaces the rules; so
-  // does another language, whose decimal sign the amounts in the rules are then written with.
+  // A value that did not come from this editor (a reset, another record type) replaces the rules.
   const seenFields = useRef(ruleFields);
   const seenLang = useRef(lang);
   useEffect(() => {
     const key = JSON.stringify(value);
-    const fieldsChanged = seenFields.current !== ruleFields || seenLang.current !== lang;
+    const fieldsChanged = seenFields.current !== ruleFields;
+    const before = seenLang.current;
     seenFields.current = ruleFields;
     seenLang.current = lang;
-    if (key === sent.current && !fieldsChanged) return;
-    sent.current = key;
-    const shown = exprToQuery(value, ruleFields, lang) as RuleGroupType | null;
-    setAsJson(value !== undefined && shown === null);
-    setQuery(shown ?? EMPTY);
-    setJson(value ? JSON.stringify(value, null, 2) : '');
+    if (key !== sent.current || fieldsChanged) {
+      sent.current = key;
+      const shown = linesOf(value, ruleFields, lang);
+      setAsJson(value !== undefined && shown === null);
+      setQuery(shown ?? EMPTY);
+      setJson(value ? JSON.stringify(value, null, 2) : '');
+      return;
+    }
+    // Another language: the amounts are written with its decimal sign. What was typed and is not
+    // handed on yet stays as it is; an amount that can be read now is handed on.
+    if (before === lang || asJson) return;
+    take(linesIn(query as unknown as Lines, conditionFields, before, lang));
   }, [value, ruleFields, lang]);
+
+  const waits = !asJson && amountOpen(query as unknown as Group, ruleFields, lang);
 
   const emit = (next: Expr | undefined) => {
     sent.current = JSON.stringify(next);
     onChange(next);
   };
 
-  const translations = useMemo(
-    () => ({
-      addRule: { label: tr('list.editor.addRule'), title: tr('list.editor.addRule') },
-      addGroup: { label: tr('list.editor.addGroup'), title: tr('list.editor.addGroup') },
-      removeRule: { label: '×', title: tr('list.editor.removeRule') },
-      removeGroup: { label: '×', title: tr('list.editor.removeGroup') },
-      fields: { title: tr('list.editor.fields') },
-      operators: { title: tr('list.editor.operators') },
-      value: { title: tr('list.editor.value') },
-      combinators: { title: tr('list.editor.combinators') },
-      notToggle: { label: tr('list.editor.not'), title: tr('list.editor.not') },
-    }),
-    [tr],
-  );
-  const combinators = useMemo(
-    () => [
-      { name: 'and', value: 'and', label: tr('list.editor.and') },
-      { name: 'or', value: 'or', label: tr('list.editor.or') },
-    ],
-    [tr],
-  );
+  /** Shows the lines, and hands on what they stand for unless an amount in them waits. */
+  const take = (lines: Lines) => {
+    const group = marked(lines as Group);
+    setQuery(group as RuleGroupType);
+    if (amountOpen(group, ruleFields, lang)) return;
+    const next = queryToExpr(group, ruleFields, lang);
+    if (JSON.stringify(next) !== sent.current) emit(next);
+  };
 
   return (
     <fieldset
@@ -191,23 +175,16 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
           {jsonError ? <ErrorList errors={[jsonError]} /> : null}
         </>
       ) : (
-        <QueryBuilder
-          fields={qbFields}
-          query={query}
-          onQueryChange={(q) => {
-            setQuery(q);
-            const next = queryToExpr(q as Group, ruleFields, lang);
-            if (JSON.stringify(next) !== sent.current) emit(next);
-          }}
-          combinators={combinators}
-          controlElements={CONTROLS}
-          translations={translations}
-        />
+        <LineOptions.Provider value={LINE_OPTIONS}>
+          <ConditionLines
+            lines={query as unknown as Lines}
+            fields={conditionFields}
+            label=""
+            onLines={take}
+          />
+        </LineOptions.Provider>
       )}
-      {!asJson && moneyWithTwoReadings(query as Group, ruleFields, lang) ? (
-        <ErrorList errors={[tr('field.twoReadings', { sign: decimalSign(lang) })]} />
-      ) : null}
-      <ErrorList errors={errors} />
+      <ErrorList errors={waits ? [...errors, t('forms.amountWaits')] : errors} />
     </fieldset>
   );
 }

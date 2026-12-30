@@ -23,7 +23,7 @@ import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { getTenantDb, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { commandIdOf } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
@@ -80,6 +80,18 @@ import {
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { contextOf } from './actions-support.ts';
 import { grant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every model turn goes through this spy.
 const spied = vi.hoisted(() => ({ turns: [] as { tools: string[]; results: unknown[] }[] }));

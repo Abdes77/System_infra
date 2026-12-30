@@ -3,7 +3,7 @@
 // is what the file took before its repair.
 import { parse } from 'csv-parse/sync';
 import iconv from 'iconv-lite';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { piecesOf, readCsv, rowsOf } from '../../src/csv.ts';
 import { type ReadLimits, readSource } from '../../src/index.ts';
 import { Budget, effectiveLimits } from '../../src/limits.ts';
@@ -12,6 +12,11 @@ import { decodeText } from '../../src/text.ts';
 import { readVcard } from '../../src/vcard.ts';
 import { lines, utf8 } from '../make/bytes.ts';
 import { random } from '../random.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 async function read(bytes: Uint8Array | string, limits: Partial<ReadLimits> = {}) {
   const result = await readSource({
@@ -74,38 +79,43 @@ describe('a long field of CSV', () => {
     expect(Math.max(...pieces(`a,b\n1,${field}`).map(({ length }) => length))).toBeLessThan(100);
   });
 
-  it('gives the same rows as the parser alone, cut, for 1,000 texts', () => {
-    const { pick, upTo } = random(8);
-    const options = {
-      ...{ record_delimiter: ['\r\n', '\n', '\r'], relax_quotes: true },
-      relax_column_count: true,
-    };
-    const parsed = (text: string): string[][] => {
-      try {
-        return parse(text, options);
-      } catch {
-        // An open quote is closed.
-        return parse(`${text}"`, options);
+  // A thousand texts in four parts: together they are 1.3 s of work alone, which a busy machine
+  // stretched over the 5 s of one case.
+  it.each([8, 9, 10, 11])(
+    'gives the same rows as the parser alone, cut, for 250 texts (seed %i)',
+    (seed) => {
+      const { pick, upTo } = random(seed);
+      const options = {
+        ...{ record_delimiter: ['\r\n', '\n', '\r'], relax_quotes: true },
+        relax_column_count: true,
+      };
+      const parsed = (text: string): string[][] => {
+        try {
+          return parse(text, options);
+        } catch {
+          // An open quote is closed.
+          return parse(`${text}"`, options);
+        }
+      };
+      const field = (): string => {
+        const long = ['""', 'ab"', 'x', 'a""', '\n', 'é😀'][upTo(5)]?.repeat(upTo(900)) ?? '';
+        return pick(['"', '', '"a"']) + long + pick(['"', '', 'b"', '""']);
+      };
+      let cuts = 0;
+      for (let i = 0; i < 250; i++) {
+        const longest = upTo(40);
+        const text = Array.from({ length: 1 + upTo(6) }, () => field() + pick([',', '\n', '\r\n']));
+        const cut = (rows: Iterable<string[]>) =>
+          [...rows]
+            .filter((row) => row.some(Boolean))
+            .map((row) => row.map((v) => (v.length > longest ? `${v.slice(0, longest)} cut` : v)));
+        const got = cut(rowsOf(text.join(''), ',', Number.POSITIVE_INFINITY, longest));
+        expect(got, `text ${i}`).toEqual(cut(parsed(text.join(''))));
+        cuts += got.flat().filter((value) => value.endsWith(' cut')).length;
       }
-    };
-    const field = (): string => {
-      const long = ['""', 'ab"', 'x', 'a""', '\n', 'é😀'][upTo(5)]?.repeat(upTo(900)) ?? '';
-      return pick(['"', '', '"a"']) + long + pick(['"', '', 'b"', '""']);
-    };
-    let cuts = 0;
-    for (let i = 0; i < 1_000; i++) {
-      const longest = upTo(40);
-      const text = Array.from({ length: 1 + upTo(6) }, () => field() + pick([',', '\n', '\r\n']));
-      const cut = (rows: Iterable<string[]>) =>
-        [...rows]
-          .filter((row) => row.some(Boolean))
-          .map((row) => row.map((v) => (v.length > longest ? `${v.slice(0, longest)} cut` : v)));
-      const got = cut(rowsOf(text.join(''), ',', Number.POSITIVE_INFINITY, longest));
-      expect(got, `text ${i}`).toEqual(cut(parsed(text.join(''))));
-      cuts += got.flat().filter((value) => value.endsWith(' cut')).length;
-    }
-    expect(cuts).toBeGreaterThan(500);
-  });
+      expect(cuts).toBeGreaterThan(125);
+    },
+  );
 });
 
 describe('long keys of JSON', () => {

@@ -49,7 +49,9 @@ export async function publishVersion(templateId: string, version: number, doc: u
     await conn.query(
       `insert into platform.templates (id, key, name) values ($1::uuid, $2, $3)
        on conflict do nothing`,
-      [templateId, `fx_${templateId.slice(-4)}`, `Fixture ${templateId.slice(-4)}`],
+      // The whole id: two made at random that end alike would share a key, which is unique, and the
+      // second template would not be stored.
+      [templateId, `fx_${templateId}`, `Fixture ${templateId}`],
     );
     await conn.query(
       `insert into platform.template_versions (template_id, version, status, doc, published_at)

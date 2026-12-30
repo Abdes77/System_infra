@@ -14,6 +14,7 @@ import {
 } from '@erp/api-contract/screen';
 import { z } from 'zod';
 import type { ScreenRef } from './screen-refs.ts';
+import { askColumns } from './screen-versions.ts';
 import {
   checkScreen,
   plainJson,
@@ -140,7 +141,7 @@ export function blocksAnswer(blocks: ScreenBlocks, types: readonly string[] = []
     const block = blocks.get(type);
     if (!block || (types.length > 0 && !types.includes(type))) return [];
     const holds = holdsOf(block);
-    const settings = toldSchema(block.entry.settings, block.refs);
+    const settings = askColumns(type, toldSchema(block.entry.settings, block.refs));
     return [{ type, use: USE[type], settings, ...(holds !== undefined && { holds }) }];
   });
   const withWhole = (count: number) => {

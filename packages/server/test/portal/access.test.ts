@@ -16,7 +16,13 @@ import {
 } from '@erp/config/server';
 import { type Change, getTenantDb, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { GRANT_KEYS } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
 import { createRecordStore } from '@erp/records';
@@ -40,6 +46,13 @@ import {
 } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
 import { overrideFeatures } from '../permissions/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the tenant database was sent while `on`; `busyAt` refuses a statement with this text. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[], busyAt: null as string | null }));

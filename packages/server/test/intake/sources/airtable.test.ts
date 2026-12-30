@@ -2,8 +2,9 @@
 // (KIMP20 to KIMP22) for the sign-in and for the pasted token, then what the source decides itself:
 // which tables there are, what a lost base or table is, the offsets, the limits and its own cursors.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeConnection } from '../../../src/connectors/index.ts';
 import { sha256Hex } from '../../../src/hash.ts';
 import {
@@ -35,6 +36,14 @@ import {
   sourceCases,
   startSource,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('airtable');
 if (found === undefined) throw new Error('the source airtable is not registered');

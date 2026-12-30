@@ -151,6 +151,7 @@ const NO_ROW: AssessmentRow = {
 interface WriteRun {
   db: TenantDb;
   store: InboxRecords['store'];
+  keeping: InboxRecords['keeping'];
   binding: LeadBinding;
   leadId: string;
   actor: Actor;
@@ -162,7 +163,7 @@ interface WriteRun {
   unproven: boolean;
   /** The fields of the facts. */
   facts: ReadonlySet<string>;
-  /** The fields the store refused a value of; they are left out. */
+  /** The fields the store refused a value of; they are left out, the status stays the lead's own. */
   refused: Set<string>;
   schema: () => Promise<SchemaView>;
 }
@@ -251,6 +252,7 @@ function writeRun(
   return {
     db,
     store: records.store,
+    keeping: records.keeping,
     binding,
     leadId,
     actor: options.actor ?? { userId: null, staffId: null, requestId: 'inbox' },
@@ -332,6 +334,8 @@ function valuesOf(binding: LeadBinding, assessment: LeadAssessment, now: Date): 
 
 /** Whether a field is never written: a contact of somebody else's lead, or a refused value. */
 function isLeftOut(run: WriteRun, fieldId: string): boolean {
+  // The status always goes along: it is what makes a lead won, lost or merged meanwhile a conflict.
+  if (fieldId === run.binding.statusFieldId) return false;
   if (run.refused.has(fieldId)) return true;
   return run.withoutContact && CONTACT_FACTS.some((key) => run.binding.fields[key] === fieldId);
 }
@@ -382,16 +386,16 @@ async function valuesFor(
   for (const [fieldId, value] of Object.entries({ ...gone, ...wanted })) {
     if (!isLeftOut(run, fieldId) && isOurs(fieldId)) values[fieldId] = value;
   }
-  if (!isLeftOut(run, statusFieldId)) {
-    const current = lead.values[statusFieldId];
-    const ours = isOurs(statusFieldId);
-    if (status && ours) {
-      values[statusFieldId] = status === 'qualified' ? options.qualified : options.notAFit;
-    } else if (run.anew && ours && !isEmpty(row.written[statusFieldId])) {
-      values[statusFieldId] = await newStatus(run, true);
-    } else if (!isEmpty(current)) values[statusFieldId] = current;
-    else values[statusFieldId] = await newStatus(run, ours);
-  }
+  const current = lead.values[statusFieldId];
+  const ours = isOurs(statusFieldId);
+  // One the store refused stays as it is (`save`).
+  const decides = ours && !run.refused.has(statusFieldId);
+  if (status && decides) {
+    values[statusFieldId] = status === 'qualified' ? options.qualified : options.notAFit;
+  } else if (run.anew && decides && !isEmpty(row.written[statusFieldId])) {
+    values[statusFieldId] = await newStatus(run, true);
+  } else if (!isEmpty(current)) values[statusFieldId] = current;
+  else values[statusFieldId] = await newStatus(run, ours);
   return values;
 }
 
@@ -720,7 +724,7 @@ async function save(
   shut: 'gone' | 'closed' | null,
 ): Promise<number | 'gone' | 'closed' | 'conflict' | 'refused' | 'again'> {
   if (!lead) return 'gone';
-  const { typeId } = run.binding;
+  const { typeId, statusFieldId } = run.binding;
   // The write of a run that was cut off: made already, perhaps with members' edits after it.
   const made = await versionOf(run, open, lead.version);
   if (made !== null) return made;
@@ -729,8 +733,14 @@ async function save(
   const values = Object.fromEntries(
     Object.entries(open.values).filter(([fieldId]) => !isLeftOut(run, fieldId)),
   ) as ValuesPatch;
+  // A status that is no option any more is carried all the same, unchanged.
+  const status = values[statusFieldId];
+  const store =
+    typeof status === 'string' && status === lead.values[statusFieldId]
+      ? run.keeping(typeId, statusFieldId, status)
+      : run.store;
   try {
-    const { version } = await run.store.update(typeId, run.leadId, {
+    const { version } = await store.update(typeId, run.leadId, {
       expectedVersion: open.baseVersion,
       values,
       commandId: open.commandId,
@@ -747,6 +757,8 @@ async function save(
     if (!(error instanceof ValidationError)) throw error;
     // An urgency that is no option, an email another lead holds: the other fields are written.
     const named = error.issues.map((issue) => issue.path).filter((path) => path in values);
+    // The lead's own status is refused too: there is no write that would notice another one.
+    if (named.includes(statusFieldId) && run.refused.has(statusFieldId)) return 'refused';
     for (const fieldId of named) run.refused.add(fieldId);
     return named.length > 0 ? 'again' : 'refused';
   }

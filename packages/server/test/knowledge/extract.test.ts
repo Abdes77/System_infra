@@ -13,11 +13,11 @@
 import { createHash } from 'node:crypto';
 import { commitChange, type Json, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { generateText } from 'ai';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
   type ModelTurn,
@@ -43,6 +43,13 @@ import {
   knowledgeTenant,
   rows,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `generateText` is a spy (no network): a turn that reached a provider would show here.
 vi.mock('ai', async (importOriginal) => {
@@ -446,6 +453,10 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(audits.map((a) => a.detail.created)).toEqual([2, 2, 1]);
     expect(audits[1]?.detail.dropped).toBe(5);
     expect(audits[2]?.detail.dropped).toBe(1);
+    // The version that proposed the facts: 0 or 1, as the shared platform knows the automation.
+    for (const { detail } of audits) {
+      expect(String(detail.automation)).toMatch(/^knowledge\.extract@[01]$/);
+    }
     expect(JSON.stringify(audits)).not.toContain('warranty');
     const changed = await asMigrator<{ n: number }>(
       t,

@@ -2,7 +2,8 @@
 // the patches Entra ID and Okta send, written from memory (docs/HUMAN_TODO.md 9.T12E-2). What a group
 // gives its members is `mapping.test.ts`.
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 import { rows } from '../sso/support.ts';
@@ -15,6 +16,13 @@ import {
   type Person,
   patchOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ERROR = 'urn:ietf:params:scim:api:messages:2.0:Error';
 const app = testApp();

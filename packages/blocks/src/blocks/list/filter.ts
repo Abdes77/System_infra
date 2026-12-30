@@ -41,7 +41,8 @@ export interface FilterGroup {
 }
 
 export function operatorsOf(type: FieldTypeKey): FilterOp[] {
-  const ops = FIELD_TYPES[type].ops.filter((op) => op !== 'in') as FilterOp[];
+  // A field type this code does not know can only be asked whether it is empty.
+  const ops = (FIELD_TYPES[type]?.ops.filter((op) => op !== 'in') ?? []) as FilterOp[];
   return [...ops, 'empty', 'notEmpty'];
 }
 

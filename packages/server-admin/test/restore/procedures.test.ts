@@ -9,10 +9,10 @@
 // (tag `admin-restore-procedures`), dropped in `afterAll` with every run copy of the tag.
 import { type Change, commitChange, getTenantDb, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import { registerStaffJobs } from '../../src/jobs/index.ts';
 import {
@@ -39,6 +39,17 @@ import {
   seedRestoreTenant,
 } from './support.ts';
 import { onTenant } from './swap-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const kit = restoreKit('admin-restore-procedures');
 const HOOK_MS = 120_000;

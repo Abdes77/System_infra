@@ -7,12 +7,21 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { inflateRawSync } from 'node:zlib';
+import { closeConnections } from '@erp/db/testing';
 import { type CacheItem, type CacheProvider, SAML, type SamlConfig } from '@node-saml/node-saml';
 import * as client from 'openid-client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SignedXml } from 'xml-crypto';
 import { buildSamlResponse, OTHER_SP, WRAPPED_NAME_ID } from '../../../../tools/idp-mock/saml.mjs';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startIdpMock>>;
 

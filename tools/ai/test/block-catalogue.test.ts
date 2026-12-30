@@ -22,6 +22,7 @@ const STANDARD = [
   'module_panels',
   'tabs',
   'text',
+  'timeline',
 ];
 
 describe('block catalogue', () => {

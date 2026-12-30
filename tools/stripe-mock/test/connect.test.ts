@@ -3,7 +3,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createStripeClient } from '../../../packages/server/src/billing/index.ts';
 import {
   CONNECT_FIXTURES,
@@ -12,6 +13,13 @@ import {
   DEFAULT_CONNECT_SECRET,
 } from '../connect.mjs';
 import { signature, startStripeMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startStripeMock>>;
 interface Sent {

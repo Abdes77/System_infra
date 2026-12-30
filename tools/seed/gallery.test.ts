@@ -1,7 +1,8 @@
 // The gallery layer: all eighteen field types, the role `member`, one page and one navigation
 // item per page file, and the files named `admin-*` in the group "Admin area".
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { isFeatureKey } from '../../packages/config/src/feature-keys.ts';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import { FIELD_TYPE_KEYS } from '../../packages/records/src/contract.ts';
 import {
   ADMIN_GROUP,
@@ -11,6 +12,17 @@ import {
   resolveRefs,
 } from './gallery.mjs';
 import { valueFor } from './index.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const admin = {
   id: 'a',

@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T21:47:07Z",
+  "runner": "016VpDmjtPLhqEeZpeU6FCnh",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUI18S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:38:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:36:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:56:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:21:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:10:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:39:30Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:48:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:48:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T11:16:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T13:05:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T14:21:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T16:12:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S13": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget tools/build/test/widget.test.ts"
+      ],
+      "done_at": "2026-12-24T20:55:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:53:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:11:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:27:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:58:14Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:23:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:59:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S20": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:28:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S21": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T15:20:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S22": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:52:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S23": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T14:40:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S24": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T20:52:28Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S25": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T22:25:42Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI18S12A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T19:02:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI18S18A": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T06:50:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUI18S01",
+    "TUI18S02",
+    "TUI18S03",
+    "TUI18S04",
+    "TUI18S05",
+    "TUI18S06",
+    "TUI18S07",
+    "TUI18S08",
+    "TUI18S09",
+    "TUI18S10",
+    "TUI18S11",
+    "TUI18S12",
+    "TUI18S12A",
+    "TUI18S13",
+    "TUI18S14",
+    "TUI18S15",
+    "TUI18S16",
+    "TUI18S17",
+    "TUI18S18",
+    "TUI18S18A",
+    "TUI18S19",
+    "TUI18S20",
+    "TUI18S21",
+    "TUI18S22",
+    "TUI18S23",
+    "TUI18S24",
+    "TUI18S25"
+  ],
+  "watchdog": "trig_01RcX9sSmioVHdS1x1L141LW",
+  "runner_started_at": "2026-12-23T21:47:10Z",
+  "taken_over_at": "2026-12-29T12:17:41Z",
+  "finished_at": "2026-12-29T22:25:59Z"
+}

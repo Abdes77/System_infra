@@ -2,8 +2,8 @@
 // option `workspace` serves one hostname as an alias of one tenant's own host, only for a tenant
 // whose features hold `staff`, and nothing else; without the option nothing changes.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { brandingColors } from '../../../../apps/client/server/index.ts';
 import { type AppDeps, createApp } from '../../src/app.ts';
 import type { HostInfo } from '../../src/middleware/context.ts';
@@ -15,6 +15,13 @@ import type { UsageItem } from '../../src/usage.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { APP_HOST, closeTenant } from '../request-path/support.ts';
 import { seedWorkspaceTenant, workspaceHostname } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

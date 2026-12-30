@@ -2,8 +2,9 @@
 // counted, never dropped without a word. The kit (airtable.test.ts) holds the whole list of the
 // made-up Airtable; here are the pages, the sizes, the offsets, what gets lost and the cursors.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { TestReply } from '@erp/egress/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { removeConnection } from '../../../src/connectors/index.ts';
 import {
   getIntakeSource,
@@ -23,6 +24,14 @@ import {
   FIELD,
 } from './fakes/airtable.ts';
 import { type Fault, prepareKit, type StartedSource, startSource } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('airtable');
 if (found === undefined) throw new Error('the source airtable is not registered');

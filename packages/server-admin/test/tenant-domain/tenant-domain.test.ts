@@ -2,12 +2,19 @@
 // 2.8): with `APP_ENV=production` and `TENANT_DOMAIN` missing, equal to `APP_DOMAIN`, or one under
 // the other, the staff API serves nothing (503, `/api/health` with `tenant-domain-invalid`);
 // `support.start` links to `<subdomain>.<TENANT_DOMAIN>`, never to another row of the tenant.
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
 import { workspaceOrigin } from '../../src/procedures/support.ts';
 import { signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

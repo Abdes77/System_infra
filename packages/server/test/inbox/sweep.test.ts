@@ -7,9 +7,10 @@
 // resent without sending a part twice, the slice bound with `again`, another tenant untouched.
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetJobs } from '@erp/jobs/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { ingestHooks, ingestStaged } from '../../src/inbox/ingest.ts';
 import { registerInboxJobs } from '../../src/inbox/jobs.ts';
@@ -35,6 +36,18 @@ import {
   rows,
   testMessage,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+});
 
 const tenants: string[] = [];
 let transport: MemoryTestTransport;

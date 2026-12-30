@@ -1,8 +1,16 @@
 // The closed list of the knowledge readers (step TWS5S04; Q45.504): who the seven are, and that
 // only these very objects are taken.
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { UnknownKnowledgeReaderError } from '../../src/knowledge/errors.ts';
 import * as list from '../../src/knowledge/readers.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const {
   KNOWLEDGE_READERS,

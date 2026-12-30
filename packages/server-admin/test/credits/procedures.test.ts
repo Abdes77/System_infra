@@ -3,7 +3,8 @@
 // `done`, the month and its rows, one credit waived, a held month refusing to apply, the rest
 // applied once. The procedures use the default `stripeClient()`, pointed at this file's stand-in
 // before the first call. Months 2016; the month's work runs inside `creditsLock`.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import { monthOf } from '../../src/credits/calendar.ts';
 import { ADMIN_TEST_HOST, adminTestApp } from '../../src/testing.ts';
@@ -18,6 +19,17 @@ import {
   standIn,
   tenantWithCustomer,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The month the API works through. */
 const MONTH = '2016-03';

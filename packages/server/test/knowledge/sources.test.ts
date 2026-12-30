@@ -5,7 +5,8 @@
 // removed source takes its pages and its unedited website facts with it.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from '../../src/knowledge/errors.ts';
 import { siteOf, sitePolicy } from '../../src/knowledge/index.ts';
 import {
@@ -16,6 +17,13 @@ import {
   requestCrawl,
 } from '../../src/knowledge/sources.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The issues of a `ValidationError`, or a failure. */
 async function issuesOf(promise: Promise<unknown>) {

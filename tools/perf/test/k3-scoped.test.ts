@@ -6,7 +6,13 @@ import { newId } from '../../../packages/db/src/id.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
 import { connect } from '../../../packages/db/src/migrate.ts';
 import { setRecordStorage } from '../../../packages/db/src/storage.ts';
-import { createTestTenant, purgeTenant, withConn } from '../../../packages/db/src/testing.ts';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '../../../packages/db/src/testing.ts';
 import { buildAccessPolicy } from '../../../packages/permissions/src/index.ts';
 import { createRecordStore } from '../../../packages/records/src/index.ts';
 import { indexValueSql } from '../../../packages/records/src/store/index-entries.ts';
@@ -32,6 +38,19 @@ import {
   unitTables,
 } from '../k3-scoped.ts';
 import { type PerfState, schemaOf } from '../model.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const state = (): PerfState => ({
   bigTenantId: newId(),

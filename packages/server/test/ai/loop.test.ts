@@ -7,8 +7,9 @@
 // workflows; the store's own check of a write and the checks of a start are replaced here
 // (`actions.test.ts` runs the real ones).
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { QueryLimitError, type RecordRow, type TypePolicy, ValidationError } from '@erp/records';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
   askModel,
@@ -30,6 +31,16 @@ import {
 import { answerPartsOf } from '../../src/ai/parts.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import * as procedures from '../../src/procedures/ai.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // A create passes as sent; an update finds its record, at version 1.
 vi.mock('@erp/records', async (importOriginal) => ({

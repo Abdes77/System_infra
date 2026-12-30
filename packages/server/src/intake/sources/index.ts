@@ -8,6 +8,9 @@ import './airtable.ts';
 import './monday.ts';
 import './notion.ts';
 import './jobber.ts';
+import './google_sheets.ts';
+import './google_contacts.ts';
+import './microsoft_contacts.ts';
 
 export { readAnswer } from './answer.ts';
 export { cellOf, choiceCell, cleanText, isoTime, joinFields, uniqueColumns } from './cells.ts';

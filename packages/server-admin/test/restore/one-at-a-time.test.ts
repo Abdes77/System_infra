@@ -3,7 +3,7 @@
 // the other's start is written. No copy of a database is made; the runs are rows only.
 import { authDb, type JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyAccessPoint, readAccessPoint } from '../../src/auth/tenant-restore.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
@@ -20,6 +20,19 @@ import {
   restoreStaffOwner,
   seedRestoreTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CASE_MS = 60_000;
 const source = {

@@ -5,10 +5,18 @@
 import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
 import type { PublishCheckInput, PublishCheckTx } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import type { AccessPolicy, SchemaView } from '@erp/records/model';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { hiddenFromSome } from '../../src/procedures/formula-publish.ts';
 import { publishCheck } from '../../src/procedures/publishing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const rule = vi.hoisted(() => ({ silent: false }));
 vi.mock('@erp/config', async (importOriginal) => {

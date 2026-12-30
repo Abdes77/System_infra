@@ -3,8 +3,9 @@
 // nothing but read. The answers are written here, by hand, from "Notion facts" of
 // autobuild/reports/TIMPVNS01.md, and not taken from fakes/notion.ts: that one is the source's.
 import { FEATURES, type Json, type JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { TestReply } from '@erp/egress/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callConnector } from '../../../src/connectors/index.ts';
 import {
   type ConnectorDef,
@@ -34,6 +35,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = 'https://api.notion.com';
 const TOKEN = 'ntn_planted-9d1c4e7a2b8f4036a5e1';

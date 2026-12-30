@@ -1678,6 +1678,9 @@ export const inboxIdentityKeys = tenantSchema.table(
     check('inbox_identity_keys_source_check', sql`${t.source} in ('channel', 'conversation')`),
     check('inbox_identity_keys_kind_check', sql`${t.kind} in ('email', 'phone')`),
     index('inbox_identity_keys_value_idx').on(t.tenantId, t.kind, t.value),
+    index('inbox_identity_keys_lead_idx')
+      .on(t.tenantId, t.leadId)
+      .where(sql`${t.leadId} is not null`),
   ],
 );
 
@@ -2547,6 +2550,37 @@ export const portalSessions = tenantSchema.table(
     }).onDelete('cascade'),
     uniqueIndex('portal_sessions_token_key').on(t.tenantId, t.tokenHash),
     index('portal_sessions_user_idx').on(t.tenantId, t.portalUserId),
+  ],
+);
+
+/**
+ * A public link to one record, viewed with a portal role (track T20D, migration 2001; only the
+ * token's hash is stored). No foreign key: a link outlives its record, role, page and creator and
+ * is judged on each request.
+ */
+export const portalLinks = tenantSchema.table(
+  'portal_links',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    recordTypeId: uuid('record_type_id').notNull(),
+    recordId: uuid('record_id').notNull(),
+    roleId: uuid('role_id').notNull(),
+    pageId: uuid('page_id').notNull(),
+    paramName: text('param_name').notNull(),
+    note: text('note'),
+    expiresAt: at('expires_at').notNull(),
+    revokedAt: at('revoked_at'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('portal_links_note_check', sql`length(${t.note}) <= 200`),
+    uniqueIndex('portal_links_token_key').on(t.tenantId, t.tokenHash),
+    index('portal_links_record_idx').on(t.tenantId, t.recordTypeId, t.recordId),
+    index('portal_links_creator_idx').on(t.tenantId, t.createdBy, t.createdAt),
   ],
 );
 
@@ -4333,4 +4367,130 @@ export const assistantSettings = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.userId] })],
+);
+
+/**
+ * Shared screens (track TAS5, migration 4640): one row per screen a member shared, as a link or
+ * as a PDF copy by e-mail. `screen` holds references, filters and the sender's own texts, never
+ * record data; `note` and `recipients` are emptied after sending.
+ */
+export const sharedScreens = tenantSchema.table(
+  'shared_screens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title'),
+    note: text('note'),
+    screen: jsonb('screen').notNull(),
+    permissionsVersion: integer('permissions_version'),
+    lang: text('lang').notNull(),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    state: text('state').notNull(),
+    code: text('code'),
+    recipients: jsonb('recipients').notNull().default(sql`'[]'`),
+    commandId: uuid('command_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    sentAt: at('sent_at'),
+    expiresAt: at('expires_at').notNull(),
+    revokedAt: at('revoked_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('shared_screens_kind_check', sql`${t.kind} in ('link', 'copy')`),
+    check('shared_screens_title_len', sql`char_length(${t.title}) <= 120`),
+    check('shared_screens_note_len', sql`char_length(${t.note}) <= 500`),
+    check('shared_screens_screen_size', sql`octet_length(${t.screen}::text) <= 65536`),
+    check(
+      'shared_screens_permissions_version_copy',
+      sql`${t.kind} <> 'copy' or ${t.permissionsVersion} is not null`,
+    ),
+    check('shared_screens_lang_len', sql`char_length(${t.lang}) <= 35`),
+    check('shared_screens_time_zone_len', sql`char_length(${t.timeZone}) <= 64`),
+    check(
+      'shared_screens_state_check',
+      sql`${t.state} in ('ready', 'queued', 'done', 'rights_changed', 'failed')`,
+    ),
+    check('shared_screens_code_len', sql`char_length(${t.code}) <= 60`),
+    check('shared_screens_recipients_array', sql`jsonb_typeof(${t.recipients}) = 'array'`),
+    check('shared_screens_recipients_size', sql`octet_length(${t.recipients}::text) <= 8192`),
+    uniqueIndex('shared_screens_command_idx').on(t.tenantId, t.commandId),
+    index('shared_screens_owner_idx').on(t.tenantId, t.ownerId, t.createdAt.desc(), t.id),
+    index('shared_screens_expiry_idx').on(t.tenantId, t.expiresAt),
+    index('shared_screens_queued_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.state} = 'queued'`),
+    index('shared_screens_recipients_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.recipients} <> '[]'::jsonb`),
+  ],
+);
+
+/** The first time a person opened a shared screen on a UTC day (migration 4640). */
+export const sharedScreenOpens = tenantSchema.table(
+  'shared_screen_opens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    shareId: uuid('share_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    openedOn: date('opened_on').notNull(),
+    openedAt: at('opened_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.shareId, t.userId, t.openedOn] })],
+);
+
+/**
+ * What each version of an automation did, per case unit (migration 4402): ids, codes, counts and
+ * figures, no text. `trialId` is the zero id outside a trial; every write sets `updatedAt`.
+ */
+export const automationUnits = tenantSchema.table(
+  'automation_units',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    key: text('key').notNull(),
+    unit: text('unit').notNull(),
+    number: integer('number').notNull(),
+    trialId: uuid('trial_id').notNull().default('00000000-0000-0000-0000-000000000000'),
+    arm: text('arm'),
+    stage: smallint('stage').notNull().default(0),
+    share: smallint('share'),
+    beganAt: at('began_at').notNull().defaultNow(),
+    runs: integer('runs').notNull().default(0),
+    failures: integer('failures').notNull().default(0),
+    touches: integer('touches').notNull().default(0),
+    mosts: integer('mosts').notNull().default(0),
+    quiet: text('quiet').array().notNull().default([]),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    // Per figure key: `{ value: number | null, at, raw? }`.
+    figures: jsonb('figures').notNull().default({}),
+    lastRun: uuid('last_run'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.key, t.unit, t.number, t.trialId] }),
+    check('automation_units_key_check', sql`char_length(${t.key}) between 1 and 60`),
+    check('automation_units_unit_check', sql`char_length(${t.unit}) between 1 and 120`),
+    check('automation_units_number_check', sql`${t.number} >= 1`),
+    check('automation_units_arm_check', sql`${t.arm} in ('new', 'old')`),
+    check(
+      'automation_units_arm_trial_check',
+      sql`${t.arm} is null or ${t.trialId} <> '00000000-0000-0000-0000-000000000000'`,
+    ),
+    check('automation_units_stage_check', sql`${t.stage} between 0 and 4`),
+    check('automation_units_share_check', sql`${t.share} between 0 and 100`),
+    check(
+      'automation_units_counts_check',
+      sql`${t.runs} >= 0 and ${t.failures} >= 0 and ${t.touches} >= 0 and ${t.mosts} >= 0 and ${t.tokens} >= 0`,
+    ),
+    check('automation_units_quiet_check', sql`cardinality(${t.quiet}) <= 2`),
+    check('automation_units_figures_check', sql`jsonb_typeof(${t.figures}) = 'object'`),
+    check('automation_units_figures_size', sql`octet_length(${t.figures}::text) <= 4096`),
+    uniqueIndex('automation_units_arm_key')
+      .on(t.tenantId, t.key, t.trialId, t.unit, t.arm)
+      .where(sql`${t.arm} is not null`),
+    index('automation_units_began_idx').on(t.tenantId, t.key, t.beganAt),
+    index('automation_units_updated_idx').on(t.tenantId, t.key, t.updatedAt),
+    index('automation_units_old_idx').on(t.tenantId, t.beganAt),
+  ],
 );

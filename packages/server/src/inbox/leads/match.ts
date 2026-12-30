@@ -61,6 +61,20 @@ export const autoMergeableSql = (suggestion: string): string =>
           and refused.other_lead_id = ${suggestion}.other_lead_id
           and refused.state = 'dismissed' and refused.decided_by is not null))`;
 
+/** An assessment's record write nobody confirmed for so long was left by a run that died (`../sweep.ts`). */
+export const LEAD_WRITE_AFTER_SECONDS = 300;
+
+/**
+ * An SQL condition: the merge under way of the row `suggestion` stands at step 4 before a record write
+ * of the merged lead's assessment that is not finished (`dropAssessment` of `merge.ts`).
+ */
+export const waitsForWriteSql = (suggestion: string): string =>
+  `(${suggestion}.merge_cursor ->> 'step' = '4' and exists (
+     select 1 from tenant.inbox_lead_assessments a
+      where a.tenant_id = ${suggestion}.tenant_id and a.writing_seq is not null
+        and a.lead_id = case when ${suggestion}.keep_lead_id = ${suggestion}.lead_id
+                             then ${suggestion}.other_lead_id else ${suggestion}.lead_id end))`;
+
 /**
  * An SQL condition: the two leads of the row `suggestion` share a key their channels gave them, and
  * none that is verified on both sides: on one of them it was only typed, or is an email address no

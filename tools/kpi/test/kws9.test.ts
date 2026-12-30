@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import type { DoorDeps, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
 import {
   doorRefusal,
@@ -50,6 +51,14 @@ import {
 } from '../sites/kws9-plan.mjs';
 import { intervalOf, p95, signInTimes } from '../sites/kws9-ratio.mjs';
 import { runSites } from '../sites.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // No test here touches a database: a run that wants one finds that it does not answer. With
 // `stand.child` set the database answers, and each command ends well and prints that text.

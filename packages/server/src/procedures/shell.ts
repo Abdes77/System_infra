@@ -16,7 +16,7 @@ const PLANS_MAX = 3;
 /** The price of a plan; null without one, and while Stripe does not answer. */
 async function priceOrNone(planKey: string): Promise<ReturnType<typeof priceView>> {
   try {
-    return priceView(await priceObjectOf(stripeClient(), planKey));
+    return priceView(planKey, await priceObjectOf(stripeClient(), planKey));
   } catch (error) {
     console.warn('shell.module.price_failed', {
       planKey,

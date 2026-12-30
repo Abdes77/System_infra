@@ -9,7 +9,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const fakes = vi.hoisted(() => ({
   events: [] as string[],
@@ -65,7 +71,9 @@ vi.mock('@erp/db', async (original) => {
     }),
     authDb: () => ({
       async query(sql: string) {
-        if (sql.includes('select subdomain from platform.tenants')) return [{ subdomain: 'acme' }];
+        if (sql.includes('select subdomain, region from platform.tenants')) {
+          return [{ subdomain: 'acme', region: 'eu' }];
+        }
         return [];
       },
       async transaction<T>(fn: (t: { query: () => Promise<unknown[]> }) => Promise<T>) {

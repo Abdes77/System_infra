@@ -7,7 +7,8 @@ import { createPublicKey, verify } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import {
   isPublicAddress,
@@ -20,6 +21,17 @@ import {
   vapidHeader,
 } from '../../src/adapters/push.ts';
 import { stopPushServices, stubPushServices } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The real lookup the adapter calls (`dns.promises.lookup`), recorded and answered here. */
 const realDns = vi.hoisted(() => ({

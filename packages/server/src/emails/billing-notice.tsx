@@ -1,6 +1,7 @@
 // The platform's own billing reminder mails (docs/design/part-06.md 4.3 "Background", Q6.43,
-// Q6.44): an overdue payment, a trial that ends soon, and the entry into `restricted`, `shut` and
-// `closed`. Sent by the job `billing.notice` to the person responsible for payment or the admins.
+// Q6.44): an overdue payment, a trial that ends soon (`trial_ending` without a card, `trial_card` with
+// one that is charged then, `trial_cancelled` with one that is not), and the entry into `restricted`,
+// `shut` and `closed`. Sent by the job `billing.notice` to the person responsible for payment or the admins.
 // Texts come from the catalog namespace `billingMail`. No price, amount or card data is in them.
 // The link leads to the billing page on the workspace's host; a closed workspace, or one without
 // a host that resolves to it, gets the mail without a link and a text that says so.
@@ -11,6 +12,8 @@ import { emailText } from './text.ts';
 export type BillingNoticeMailKind =
   | 'payment_failed'
   | 'trial_ending'
+  | 'trial_card'
+  | 'trial_cancelled'
   | 'restricted'
   | 'shut'
   | 'closed';
@@ -23,7 +26,7 @@ export interface BillingNoticeEmailProps {
   link: string | null;
   /**
    * The date the text names: `payment_failed` when the workspace becomes read-only,
-   * `trial_ending` when the trial ends, `restricted` when it can no longer be used. Absent: the
+   * the three of a trial when it ends, `restricted` when it can no longer be used. Absent: the
    * sentence with the date is left out.
    */
   date?: Date | null | undefined;
@@ -71,6 +74,10 @@ function textOf(props: BillingNoticeEmailProps, part: Part): string {
       return emailText(`billingMail.payment_failed.${part}`, lang, v);
     case 'trial_ending':
       return emailText(`billingMail.trial_ending.${part}`, lang, v);
+    case 'trial_card':
+      return emailText(`billingMail.trial_card.${part}`, lang, v);
+    case 'trial_cancelled':
+      return emailText(`billingMail.trial_cancelled.${part}`, lang, v);
     case 'restricted':
       return emailText(`billingMail.restricted.${part}`, lang, v);
     case 'shut':
@@ -81,7 +88,7 @@ function textOf(props: BillingNoticeEmailProps, part: Part): string {
 }
 
 /**
- * The sentence with the date: `payment_failed`, `trial_ending` and `restricted` have one; it is
+ * The sentence with the date: `payment_failed`, `restricted` and those of a trial have one; it is
  * left out without a date. The catalog keys are written out for the key check.
  */
 function deadlineOf(props: BillingNoticeEmailProps): string | null {
@@ -92,6 +99,10 @@ function deadlineOf(props: BillingNoticeEmailProps): string | null {
     return emailText('billingMail.payment_failed.deadline', lang, v);
   }
   if (props.kind === 'trial_ending') return emailText('billingMail.trial_ending.deadline', lang, v);
+  if (props.kind === 'trial_card') return emailText('billingMail.trial_card.deadline', lang, v);
+  if (props.kind === 'trial_cancelled') {
+    return emailText('billingMail.trial_cancelled.deadline', lang, v);
+  }
   if (props.kind === 'restricted') return emailText('billingMail.restricted.deadline', lang, v);
   return null;
 }
@@ -140,6 +151,10 @@ export function billingNoticeSubject(props: BillingNoticeEmailProps): string {
       return emailText('billingMail.payment_failed.subject', lang, v);
     case 'trial_ending':
       return emailText('billingMail.trial_ending.subject', lang, v);
+    case 'trial_card':
+      return emailText('billingMail.trial_card.subject', lang, v);
+    case 'trial_cancelled':
+      return emailText('billingMail.trial_cancelled.subject', lang, v);
     case 'restricted':
       return emailText('billingMail.restricted.subject', lang, v);
     case 'shut':

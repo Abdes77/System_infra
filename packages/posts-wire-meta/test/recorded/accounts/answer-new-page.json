@@ -1,0 +1,87 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/accounts",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the field list with the expansion, limit, after, username or the joined Instagram account; data[] with name, id and tasks is shown.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "3004",
+          "name": "Example Glazing",
+          "tasks": ["PROFILE_PLUS_CREATE_CONTENT"]
+        },
+        {
+          "id": "3005",
+          "name": "Example Joinery",
+          "tasks": ["PROFILE_PLUS_FULL_CONTROL"],
+          "instagram_business_account": {
+            "id": "17841400000000005",
+            "username": "example.joinery"
+          }
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "3004",
+        "parentExternalId": null,
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "facebook",
+        "name": "Example Glazing",
+        "detail": null,
+        "blocked": null
+      },
+      {
+        "externalId": "3005",
+        "parentExternalId": null,
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "facebook",
+        "name": "Example Joinery",
+        "detail": null,
+        "blocked": null
+      },
+      {
+        "externalId": "17841400000000005",
+        "parentExternalId": "3005",
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "instagram",
+        "name": "example.joinery",
+        "detail": "@example.joinery",
+        "blocked": null
+      }
+    ],
+    "next": null
+  }
+}

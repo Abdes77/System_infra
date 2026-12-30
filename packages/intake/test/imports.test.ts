@@ -9,14 +9,19 @@ import { describe, expect, it } from 'vitest';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Exact specifiers; `@noble/hashes` is used through its two browser-safe entries. */
+/**
+ * Exact specifiers; `@noble/hashes` is used through its two browser-safe entries, `date-fns` through
+ * the three functions the package needs (its index loads all 304 files, 0.4 s at each start).
+ */
 const PACKAGES = new Set([
   '@date-fns/tz',
   '@date-fns/utc',
   '@erp/money',
   '@noble/hashes/sha2.js',
   '@noble/hashes/utils.js',
-  'date-fns',
+  'date-fns/format',
+  'date-fns/isValid',
+  'date-fns/parse',
   'leven',
   'libphonenumber-js',
   'zod',
@@ -111,7 +116,9 @@ describe('imports of packages/intake/src', () => {
     expect(one("import { x } from '@erp/db';")).toHaveLength(1);
     expect(one("import Big from 'big.js';")).toHaveLength(1);
     expect(one("export * from '@erp/money/convert';")).toHaveLength(1);
-    expect(one("import { x } from 'date-fns/parse';")).toHaveLength(1);
+    expect(one("import { x } from 'date-fns/parse/x';")).toHaveLength(1);
+    expect(one("import { x } from 'date-fns/locale';")).toHaveLength(1);
+    expect(one("import { parse } from 'date-fns';")).toHaveLength(1);
   });
 
   it('refuses a node: module and a bare Node name', () => {

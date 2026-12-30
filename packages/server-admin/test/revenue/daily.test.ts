@@ -4,7 +4,7 @@
 // Another test file with rows that old does not run at the same time (`holdOldRows`).
 import { type PlatformApi, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import {
   createStripeClient,
@@ -26,6 +26,14 @@ import {
 import { REVENUE_MIN_LEFT_MS, revenuePart } from '../../src/revenue/index.ts';
 import { holdOldRows } from './old-rows.ts';
 import { DAY, revenueRig, seconds } from './rig.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const reported = vi.hoisted(() => vi.fn<(error: unknown, info: { requestId: string }) => void>());
 vi.mock('@erp/server', async (importOriginal) => ({
@@ -62,11 +70,14 @@ afterEach(async () => {
   await rig.stop();
 });
 afterAll(async () => {
-  await rig.cleanUp();
-  await withConn('migrator', 'platform', async (c) => {
-    await c.query('delete from platform.job_cursors where name like $1', [`tab2\\_${rig.run}n%`]);
-  });
-  await release?.();
+  try {
+    await rig.cleanUp();
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('delete from platform.job_cursors where name like $1', [`tab2\\_${rig.run}n%`]);
+    });
+  } finally {
+    await release?.();
+  }
 });
 
 /** Puts a refund of the charge at Stripe, or changes the one of that id. */
@@ -497,6 +508,7 @@ describe('no Stripe, no claim', () => {
       'rules',
       'experiments',
       'credits',
+      'automations',
       'revenue',
       'health',
       'sweep',

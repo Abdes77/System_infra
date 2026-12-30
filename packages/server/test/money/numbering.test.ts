@@ -8,8 +8,8 @@
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { type Change, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, pollUntil } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { listCounters, type NumberingContext } from '../../src/money/numbering.ts';
 import { testApp } from '../../src/testing.ts';
 import {
@@ -33,6 +33,13 @@ import {
   storedCounters,
   type WorkspaceSpec,
 } from './numbering-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the mocks below read: a change to hold open, and the clock of the list. */
 const probe = vi.hoisted(() => ({

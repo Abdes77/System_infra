@@ -33,6 +33,9 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.limits',
   'advertising.money',
   'intake.profiles',
+  'payments.refunds',
+  'automations.read',
+  'automations.manage',
 ];
 
 const EIGHT = [

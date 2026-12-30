@@ -157,7 +157,10 @@ export interface BillingState {
   readonlyFeatures: string[] | null;
   /** In state `trialing` with a trial offer: the offer's features that are off; else null. */
   trialFeaturesOff: string[] | null;
-  /** In state `trialing` with a trial offer: the offer's limits; else null. */
+  /**
+   * In state `trialing` with a trial offer: the offer's limits, as they are stored; else null. Read
+   * them through `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
+   */
   trialLimits: Record<string, number> | null;
 }
 /** A tenant whose stored billing state `platform_api.billing_advance` moved. */
@@ -179,11 +182,116 @@ export const BILLING_NOTICE_KINDS = [
   'closed',
 ] as const;
 export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
+/**
+ * The Checkout session stored for a tenant (`tenant_billing.checkout_*`, migration 5980) or a signup
+ * (`signup_checkouts`, 5981).
+ */
+export interface StoredCheckout {
+  /** The Stripe id of the session; null when none is stored. */
+  sessionId: string | null;
+  /** The SHA-256 (hex) of what the session was made for. */
+  terms: string | null;
+  /** Raised by every change; `billing_checkout_store` takes the one that was read. */
+  version: number;
+}
+/** The trace of a paid subscription a tenant does not keep (an alert, rule `billing_duplicate`). */
+export interface BillingDuplicate {
+  keptSubscriptionId: string;
+  state: 'not_cancelled_yet' | 'cancelled';
+  /**
+   * `second_checkout`: a second purchase was paid. `late_payment`: an old subscription of the tenant
+   * was paid late, which may be owed for a past period. Fixed when the trace is opened.
+   */
+  kind: 'second_checkout' | 'late_payment';
+}
+/** What is known before a payment event is applied (`platform_api.billing_event_state`, 5981). */
+export interface BillingEventState {
+  /** The event was applied before. */
+  applied: boolean;
+  /** Changes with every write of the subscription; `billing_subscription_save` takes the one read. */
+  token: string;
+  /**
+   * The event is newer than any time known of the subscription. The payment events no longer decide by
+   * it (TUI08S13b): `billing_event_older` does.
+   */
+  believed: boolean;
+  /** The last paid invoice of the subscription. */
+  paidInvoiceId: string | null;
+}
+/**
+ * How `platform_api.billing_subscription_save` ended (5981). Only `saved` wrote something. `changed`:
+ * somebody else wrote meanwhile, look again. `second`: the tenant has another current subscription.
+ * `ended`: the row says it ended for good. `refused`: another tenant's row.
+ */
+export type SubscriptionSaved = 'saved' | 'changed' | 'second' | 'ended' | 'refused';
+/**
+ * How `platform_api.billing_event_applied` ended (5983). `first`: recorded; `again`: it had been
+ * recorded before; `changed`: nothing written, the subscription was written meanwhile, look again.
+ */
+export type BillingEventApplied = 'first' | 'again' | 'changed';
+/** A paid signup without a workspace (`platform_api.billing_unprovisioned`, 5981). */
+export interface SignupUnprovisioned {
+  subscriptionId: string | null;
+  invoiceId: string | null;
+  /** `address_taken`: another workspace has its subdomain, so trying again does not help. */
+  reason: 'address_taken' | 'failed';
+}
+/** A paid Checkout session that is not what our signup bought (`billing_unmatched_open`, 5987). */
+export interface UnmatchedPayment {
+  sessionId: string;
+  /** The signup it names, when that is an id at all; whether there is such a signup is not checked. */
+  signupId: string | null;
+  subscriptionId: string | null;
+  invoiceId: string | null;
+  /**
+   * `other_reference`: its `client_reference_id` is not the signup our server wrote on it, or a payment
+   * link made it.
+   * `unknown_signup`: there is no such signup. `other_subscription`: its subscription names another
+   * signup. `other_purchase`: another price than the plan's, or another number of seats.
+   */
+  reason: 'other_reference' | 'unknown_signup' | 'other_subscription' | 'other_purchase';
+}
+/** A subscription a tenant runs on now, by its Stripe ids. */
+export interface CurrentSubscriptionIds {
+  subscriptionId: string;
+  customerId: string | null;
+}
+/** Why a subscription a tenant pays for could be neither attached nor cancelled (migration 5980). */
+export type BillingUnattachedReason =
+  | 'workspace_closed'
+  | 'other_customer'
+  | 'customer_of_another_workspace';
 /** A claimed billing notice: its tenant, its key (unique per tenant) and its kind. */
 export interface BillingNotice {
   tenantId: string;
   key: string;
   kind: BillingNoticeKind;
+}
+/** The seats a plan is sold with: at least `seatMin`, at most `seatMax` (null: no upper bound). */
+export interface SeatBounds {
+  seatMin: number;
+  seatMax: number | null;
+}
+/** An active plan an offer opens to one signup (`platform_api.plan_by_offer`, migration 5986). */
+export interface OfferedPlan extends SeatBounds {
+  key: string;
+}
+/** The present plan of a workspace, public or not (`platform_api.tenant_own_plan`, migration 5988). */
+export interface OwnPlan extends SeatBounds {
+  key: string;
+  /** False: staff retired it. */
+  active: boolean;
+  /** Feature keys of the plan, sorted. */
+  features: string[];
+}
+/** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
+export interface ClosedTenant {
+  tenantId: string;
+  name: string;
+  /** Since when; null for a tenant closed without a date. */
+  closedAt: Date | null;
+  /** `trial_ended`: a card-less trial whose read-only days are over; `closed`: staff closed it. */
+  reason: 'trial_ended' | 'closed';
 }
 /** The metric of `platform.meter_reports` (migration 0670): the AI tokens of a UTC month. */
 export type MeterMetric = 'ai_tokens';
@@ -393,6 +501,13 @@ export interface PlatformApi {
   tenant_set_plan(tenantId: string, planKey: string): Promise<void>;
   /** The active public plans, by `sort` then key. */
   plans_public(): Promise<PublicPlan[]>;
+  /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
+  tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
+  /**
+   * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
+   * no member, an invited person included.
+   */
+  closed_tenants_of(userId: string): Promise<ClosedTenant[]>;
   /**
    * Stores the computed billing state of at most `limit` tenants whose stored copy differs and
    * closes a card-less trial that ended unpaid; answers what changed. `INVALID_LIMIT`.
@@ -400,6 +515,8 @@ export interface PlatformApi {
   billing_advance(limit: number): Promise<BillingAdvance[]>;
   /** Claims at most `limit` due billing notices, each once (again after an hour, 3 times at most). `INVALID_LIMIT`. */
   billing_notices_claim(limit: number): Promise<BillingNotice[]>;
+  /** As `billing_notices_claim`, only the notices of tenants the region serves. `INVALID_LIMIT`. */
+  billing_notices_claim_region(region: string, limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
   /**
@@ -460,11 +577,26 @@ export interface PlatformApi {
     email: string,
   ): Promise<TrialOfferMatch | null>;
   /**
+   * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
+   * `code` or to `email` (migration 5986). Null for anything else, whatever the reason; an offer for
+   * the whole plan opens nothing.
+   */
+  plan_by_offer(planKey: string, code: string | null, email: string): Promise<OfferedPlan | null>;
+  /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
+  signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
+  /**
    * Stores the offer on a started signup after checking it again (active, in time, uses left,
    * the signup's plan and, for a prospect offer, its address). `SIGNUP_NOT_FOUND`,
    * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
+  regions_open(): Promise<string[]>;
+  /**
+   * Sets the region a signup's workspace will live in; waits for a running `provision_tenant` of
+   * it. `SIGNUP_NOT_FOUND`, `SIGNUP_PROVISIONED`, `REGION_CLOSED` (not one of `regions_open`).
+   */
+  signup_set_region(signupId: string, region: string): Promise<void>;
   /**
    * Makes a started signup whose offer needs no card a `trial` (its address was proven): true
    * once; false, the signup unchanged, when it is not started, its offer needs a card or is no
@@ -499,6 +631,128 @@ export interface PlatformApi {
    * and nothing written, when `token` does not hold the claim.
    */
   billing_event_release(eventId: string, token: string): Promise<boolean>;
+  /**
+   * What is known of a payment event and its subscription before it is applied (migration 5981).
+   * `subscriptionId` is null for an event that is not about one.
+   */
+  billing_event_state(
+    eventId: string,
+    subscriptionId: string | null,
+    eventAt: Date,
+  ): Promise<BillingEventState>;
+  /**
+   * `billing_event_finish` with a note, in one step: `eventAt` is given for an event about the
+   * subscription itself, `paidInvoiceId` for a paid or voided invoice of it. False, and nothing written,
+   * when `token` does not hold the claim.
+   */
+  billing_event_done(
+    eventId: string,
+    token: string,
+    about?: { subscriptionId: string | null; eventAt?: Date; paidInvoiceId?: string | null },
+  ): Promise<boolean>;
+  /**
+   * True when an event about a subscription is older than the last one applied and the row still holds
+   * what the events left (migration 5983): it is then recorded as `older`, not to be applied.
+   */
+  billing_event_older(eventId: string, subscriptionId: string, eventAt: Date): Promise<boolean>;
+  /**
+   * Records an event about a subscription as applied, with its time and id as the last one unless a
+   * later one was applied (migration 5983). `token` (`billing_event_state`) is given when nothing was
+   * saved for it: `changed`, and nothing recorded, when the subscription was written since. `missing`:
+   * Stripe has no such subscription, which the record then says.
+   */
+  billing_event_applied(
+    eventId: string,
+    about: { subscriptionId: string; eventAt: Date; token: string | null; missing?: boolean },
+  ): Promise<BillingEventApplied>;
+  /**
+   * Notes an event that was received and could not be applied (migration 5983). It does not count as
+   * applied: the next delivery is.
+   */
+  billing_event_failed(eventId: string, subscriptionId: string | null): Promise<void>;
+  /**
+   * Saves a subscription (`row`: the row of `auth_subscription_save`) and, while it is current, the
+   * tenant's plan `planKey` when there is such a plan, in one step under the lock of its tenant.
+   * `token`: from `billing_event_state`, read before Stripe was asked for what is saved; it changes with
+   * every save and every event applied (5983). `asOf`: null; `billing_event_applied` says by which event
+   * the row is known. `beside`: it may be current beside another current one (staff made it at Stripe).
+   */
+  billing_subscription_save(
+    row: Record<string, unknown>,
+    save: { planKey: string | null; token: string; asOf: Date | null; beside: boolean },
+  ): Promise<SubscriptionSaved>;
+  /** The time the clock of the tenant's unpaid invoice is known as of; null when never written. */
+  billing_clock_at(tenantId: string): Promise<Date | null>;
+  /**
+   * `billing_set_past_due` while the clock is still as of `seen`; it is then known as of `asOf`.
+   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`.
+   */
+  billing_clock_save(
+    tenantId: string,
+    since: Date | null,
+    seen: Date | null,
+    asOf: Date,
+  ): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unprovisioned`) of a paid signup whose workspace could not
+   * be made; null: it is made, the alert is resolved. True when something was written.
+   */
+  billing_unprovisioned(signupId: string, failed: SignupUnprovisioned | null): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unmatched`) of a payment that made no workspace, because it is
+   * not what the signup bought. False: staff closed that alert before. Throws rather than tell nobody.
+   */
+  billing_unmatched_open(payment: UnmatchedPayment): Promise<boolean>;
+  /** The tenant's subscriptions that are active, trialing or past due (migration 5987). */
+  billing_current_subscriptions(tenantId: string): Promise<CurrentSubscriptionIds[]>;
+  /** The Checkout session stored for the signup (migration 5981), as `billing_checkout_session`. */
+  signup_checkout_session(signupId: string): Promise<StoredCheckout>;
+  /** As `billing_checkout_store`; a session is stored only while the signup is `started`. */
+  signup_checkout_store(
+    signupId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
+  /** The Checkout session stored for the tenant (migration 5980); version 0 when there never was one. */
+  billing_checkout_session(tenantId: string): Promise<StoredCheckout>;
+  /**
+   * Stores the tenant's Checkout session (or, with null and null, forgets it) and raises the
+   * version. True only while the version is still `version` and, for a session, while the tenant
+   * has no current subscription. `terms` is 64 hex digits, given exactly when a session is.
+   */
+  billing_checkout_store(
+    tenantId: string,
+    version: number,
+    sessionId: string | null,
+    terms: string | null,
+  ): Promise<boolean>;
+  /**
+   * The trace (an alert, rule `billing_duplicate`) of a paid subscription the tenant does not keep,
+   * opened when there is none, with the current subscription it keeps. Null, and nothing written,
+   * when it is no second subscription: its row is current (it is the one kept) or another
+   * tenant's, or the tenant has no current one.
+   */
+  billing_duplicate_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+  ): Promise<BillingDuplicate | null>;
+  /**
+   * Says how an open trace ended; true when this call changed it. An open `billing_unattached` of
+   * the subscription is resolved with it.
+   */
+  billing_duplicate_settle(subscriptionId: string, state: 'cancelled' | 'kept'): Promise<boolean>;
+  /**
+   * Tells staff (an alert, code `billing_unattached`) of a subscription the tenant pays for and does
+   * not get. False, and nothing written, when it has a row or the tenant is unknown.
+   */
+  billing_unattached_open(
+    tenantId: string,
+    subscriptionId: string,
+    invoiceId: string | null,
+    reason: BillingUnattachedReason,
+  ): Promise<boolean>;
   /**
    * Stores what companies paid (`platform.revenue_entries`, migration 4312): at most 500 rows, each
    * written once and never changed. The database finds the company and the person of a row itself.
@@ -606,11 +860,24 @@ export interface PlatformApi {
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /** As `sweep_tenants`, only the tenants the region serves. `INVALID_LIMIT`. */
+  sweep_region_tenants(region: string, after: string | null, limit: number): Promise<string[]>;
   /**
    * Ids of `active` tenants whose tenant database is `databaseId`, greater than `after` (null: from
    * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
    */
   database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Whether rows of the tenant may still be written: it exists, and no deletion of it began to
+   * remove them (also one that failed since). Asked for a `closed` tenant by the few who settle
+   * there (`account: 'settles'` of `@erp/jobs`, the events of tenant payments).
+   */
+  tenant_settles(tenantId: string): Promise<boolean>;
+  /**
+   * Ids of the `closed` tenants whose tenant database is `databaseId` and for which `tenant_settles`
+   * is true, paged as `database_tenants`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  settling_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -921,8 +1188,44 @@ export interface PlatformApi {
   ): Promise<boolean>;
   /** Whether testing is off for all, for this kind or for this tenant; never which, why or by whom. */
   experiment_off(kind: string, tenantId: string | null): Promise<boolean>;
+  /**
+   * The state of an automation for one tenant, read before every run (docs/design/part-44.md
+   * section 7): null when the key is unknown or has no version in use. The tenant id is trusted:
+   * the server passes the host's tenant (or the job's own).
+   */
+  automation_state(key: string, tenantId: string): Promise<AutomationStateRow | null>;
+  /**
+   * The content of one version, which never changes; null for an unknown one. Platform data of no
+   * tenant, the same for every caller.
+   */
+  automation_content(
+    key: string,
+    number: number,
+  ): Promise<{ format: number; content: JsonObject; sha256: string } | null>;
+  /**
+   * Sets (never adds) what a version did for the tenant on one UTC day (`YYYY-MM-DD`); `trialId`
+   * is the zero id outside a trial. False, and nothing written, for a tenant that is unknown or
+   * not active, an unknown version, a day later than tomorrow or more than 181 days ago, and a
+   * `seq` lower than the stored one. `INVALID_TOTALS` for anything but whole counts and finite
+   * figures. The tenant id is trusted, as in `automation_state`.
+   */
+  automation_totals_put(
+    tenantId: string,
+    key: string,
+    number: number,
+    trialId: string,
+    stage: number,
+    day: string,
+    seq: number,
+    totals: AutomationTotals,
+  ): Promise<boolean>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
+  /**
+   * The region of a tenant database whatever its state, a `retired` one included; null for an id
+   * without a row (TS7BS17).
+   */
+  database_region(databaseId: string): Promise<string | null>;
   /**
    * The sealed connection URL of the calling login role for one database (the `client` row for
    * erp_client, `admin` for erp_admin); null when that role has none there.
@@ -1355,6 +1658,56 @@ export interface KnowledgePlaybookPublished {
   document: Json;
 }
 
+/** A version of an automation without its content; `limitsRev` is 0 when none was stored. */
+export interface AutomationVersionHead {
+  number: number;
+  origin: 'code' | 'improver' | 'staff';
+  sha256: string;
+  format: number;
+  state: string;
+  limitsRev: number;
+}
+/** What `automation_state` answers. */
+export interface AutomationStateRow {
+  rev: number;
+  inUse: AutomationVersionHead;
+  /** The version that comes back into use when `inUse` is returned; null: none. */
+  previous: AutomationVersionHead | null;
+  /** Some switch (all, the automation, the tenant, both) keeps the version in use. */
+  freeze: boolean;
+  /** Some switch, or the tick's own one for this tenant, asks for the text of the code. */
+  base: boolean;
+  /** The hash of every version that was returned, refused or set aside, whoever wrote it. */
+  returnedBases: string[];
+  /** The clock of the database, ISO UTC with milliseconds. */
+  now: string;
+}
+/** `n` units that have a value, their sum, sum of squares, and how many are not zero. */
+export interface AutomationFigureTotal {
+  n: number;
+  sum: number;
+  squares: number;
+  nonZero: number;
+}
+/** What `automation_totals_put` stores: counts and figures only, never a text of the tenant. */
+export interface AutomationTotals {
+  units: number;
+  counted: number;
+  runs: number;
+  /** Different units, not runs: with at least one failure, one touch, one act over a `most` limit. */
+  failures: number;
+  touches: number;
+  mosts: number;
+  /** Units per reason of a quiet ending; at most two reasons. */
+  quiet: Record<string, number>;
+  /** When the next figure of a unit of this row is finished; null: none is open. */
+  dueAt: string | null;
+  /** Units that can be graded in pairs, at most 5. */
+  pairs: number;
+  /** At most four figures, by name: over the counted units and over all. */
+  figures: Record<string, { counted: AutomationFigureTotal; all: AutomationFigureTotal }>;
+}
+
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
 export interface ScheduleRouteTarget {
   tenantId: string;
@@ -1576,6 +1929,8 @@ export type PlatformErrorCode =
   | 'ROUTE_TAKEN'
   | 'ACCOUNT_TAKEN'
   | 'SIGNUP_NOT_STARTED'
+  | 'SIGNUP_PROVISIONED'
+  | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
@@ -1595,7 +1950,8 @@ export type PlatformErrorCode =
   | 'TOO_MANY_OFFERS'
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
-  | 'SHELF_BUSY';
+  | 'SHELF_BUSY'
+  | 'INVALID_TOTALS';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -1836,6 +2192,25 @@ export class UnknownDatabaseError extends Error {
   constructor(readonly databaseId: string) {
     super(`no tenant database "${databaseId}" is configured`);
     this.name = 'UnknownDatabaseError';
+  }
+}
+
+/**
+ * The client role asked for a tenant database that another region's deployment serves
+ * (docs/design/part-31.md 2.18): refused before a URL is looked up or a connection is opened. The
+ * message names the id and its region only.
+ */
+export class WrongRegionError extends Error {
+  readonly code = 'WRONG_REGION';
+  constructor(
+    readonly databaseId: string,
+    /** The region of the database (`platform.databases.region`). */
+    readonly databaseRegion: string,
+  ) {
+    super(
+      `database "${databaseId}" of region "${databaseRegion}" is not served by this deployment`,
+    );
+    this.name = 'WrongRegionError';
   }
 }
 

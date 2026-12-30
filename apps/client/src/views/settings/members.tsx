@@ -248,7 +248,12 @@ export function MembersPage() {
         ) : null}
         <p className="text-sm text-muted-foreground">{t('members.seatsHelp')}</p>
         <p className="text-sm">
-          {/* A page found by file (`screens/`): the typed route tree does not name it. */}
+          {/* Pages found by file (`screens/`): the typed route tree does not name them. */}
+          <Link to={'/settings/usage' as string} className="underline">
+            {t('billing:links.usage')}
+          </Link>
+        </p>
+        <p className="text-sm">
           <Link to={'/settings/staff-access' as string} className="underline">
             {t('staffAccess.link')}
           </Link>

@@ -5,7 +5,8 @@
 // touch only the rows of the tenant and the user they are given.
 import { getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import {
   effectiveChannels,
@@ -24,6 +25,17 @@ import {
   rowsOf,
   setVapid,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A kind of this file whose defaults differ from `system.test`'s on every channel. */
 const SAMPLE = defineNotificationKind({

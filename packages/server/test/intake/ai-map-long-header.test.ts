@@ -10,12 +10,17 @@ import {
   type TargetField,
   type TargetType,
 } from '@erp/intake';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AskModelInput, askModel, setMockFixtures } from '../../src/adapters/model.ts';
 import { intakeAiHooks, type ProposeInput, proposeWithModel } from '../../src/intake/ai-map.ts';
 import { openOf } from '../../src/intake/ai-map-open.ts';
 import type { MapTable } from '../../src/intake/ai-map-request.ts';
 import type { TenantState } from '../../src/middleware/context.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const dictionary = loadDictionary(['en', 'sv']);
 const HINTS: ProposeHints = { defaultCountry: 'SE', defaultCurrency: 'SEK' };

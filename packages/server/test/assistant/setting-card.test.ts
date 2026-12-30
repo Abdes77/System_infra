@@ -3,9 +3,9 @@
 // then applies, which can let more leave the workspace than the one it takes away.
 import { readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { FieldDescription } from '@erp/settings-registry';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardOf, statementOf } from '../../src/assistant/card.ts';
 import { assistantText } from '../../src/assistant/text.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
@@ -14,6 +14,13 @@ import { grantFeatures } from '../inbox/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { asMigrator, assignPreset, insertRaw, putPreset, RUN } from '../settings-module/rows.ts';
 import { contextOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HIDDEN = { kind: 'hidden' };
 const PRESET = `card-${RUN}`;

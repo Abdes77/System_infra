@@ -8,7 +8,7 @@
 import { platformApi, type TenantDb } from '@erp/db';
 import type { RecordStore } from '@erp/records';
 import { tenantMember } from '../auth/members.ts';
-import { accessFor, type MemberAccess } from '../context.ts';
+import { type AccessOptions, accessFor, type MemberAccess } from '../context.ts';
 
 export interface Recipient {
   /** The recipient's whole access (configuration, schema, policy, store) from `accessFor`. */
@@ -27,6 +27,8 @@ export interface Recipient {
  * `staffId` is the staff member of the support session that left the job its work, when there was
  * one: it is part of the actor, so what the job writes as the person says who was acting, as a
  * request of that session does (repair F4). It gives no right: the access is the person's.
+ * `options` are those of `accessFor`: a job that needs the rights of this moment hands in caches of
+ * its own, the shared ones keep roles and attributes for 30 seconds.
  */
 export async function recipientAccess(
   db: TenantDb,
@@ -34,6 +36,7 @@ export async function recipientAccess(
   userId: string,
   requestId: string,
   staffId: string | null = null,
+  options?: AccessOptions,
 ): Promise<Recipient | null> {
   if (db.tenantId !== tenantId) {
     throw new Error('recipientAccess: the database is not of the tenant');
@@ -42,13 +45,16 @@ export async function recipientAccess(
   if (!member) return null;
   const runtime = await platformApi().tenant_runtime(tenantId);
   if (runtime?.status !== 'active') return null;
-  const access = await accessFor({
-    tenantId,
-    user: { id: member.userId },
-    features: runtime.features,
-    db,
-    actor: { userId: member.userId, staffId, requestId },
-  });
+  const access = await accessFor(
+    {
+      tenantId,
+      user: { id: member.userId },
+      features: runtime.features,
+      db,
+      actor: { userId: member.userId, staffId, requestId },
+    },
+    options,
+  );
   const [row] = await db.read((tx) =>
     tx.query<{ locale: string | null }>(
       `select locale from tenant.notification_users

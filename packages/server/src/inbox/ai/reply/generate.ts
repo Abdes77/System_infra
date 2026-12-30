@@ -255,6 +255,8 @@ export async function readContext(
     conversationId: string;
     channelKind: ChannelKind;
     unanswered: number;
+    /** Whether the AI wrote in this conversation before: a long timeline no longer shows it. */
+    answeredBefore?: boolean;
     settings: InboxAiSettings;
     /** Whether knowledge is on for the turn (`knowledge.core`, TKNW2S01): the core facts are read. */
     knowledge?: boolean;
@@ -329,12 +331,15 @@ export async function readContext(
   // Asked after everything above was read: what came since, a tool finds when it asks again.
   const theirs = () => leadIsTheirs(db, conversation.id, lead.id);
   const acts = scope.whole && (await theirs());
-  const firstReply = !all.some(
-    (entry) =>
-      entry.conversationId === input.conversationId &&
-      entry.item.direction === 'out' &&
-      (entry.item.author === 'ai' || entry.item.author === 'member'),
-  );
+  const cut = page.nextCursor !== null;
+  const firstReply =
+    !(cut && input.answeredBefore) &&
+    !all.some(
+      (entry) =>
+        entry.conversationId === input.conversationId &&
+        entry.item.direction === 'out' &&
+        (entry.item.author === 'ai' || entry.item.author === 'member'),
+    );
 
   // The lead's record is this person's only when the scope is the whole lead. What an email said whose
   // sender nobody proved is on it for the members (`../../leads/unconfirmed.ts`), and is no contact

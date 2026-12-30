@@ -3,6 +3,7 @@
 // secret box.
 import './types/index.ts';
 
+export type { AccountHostPair, AccountHosts } from './account.ts';
 export {
   CONNECTOR_BODY_MAX_BYTES,
   type ConnectorCallInput,
@@ -26,6 +27,7 @@ export {
   readTokenAnswer,
   revokeRequest,
   type TokenAnswer,
+  type TokenAnswerContext,
   type TokenGrant,
   tokenRequest,
   vendorErrorCode,
@@ -55,6 +57,7 @@ export {
   claimRefreshLease,
   ensureRefreshLease,
   markRefreshFailed,
+  OAuthHostChangedError,
   OAuthLeaseLostError,
   type OAuthStatus,
   pauseRefresh,

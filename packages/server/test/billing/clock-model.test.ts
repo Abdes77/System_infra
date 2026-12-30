@@ -41,6 +41,12 @@ class World {
   /** The rows of the workspace: the status each was saved with. */
   rows = new Map<string, string>();
   clock: Date | null = null;
+  /** What `billing_clock_at` answers: the time of the newest write of the clock (migration 5981). */
+  clockAt: Date | null = null;
+  /** How often the row of a subscription was written: its token. */
+  private writes = new Map<string, number>();
+  /** The invoice of a subscription that was paid or voided last. */
+  private paidLast = new Map<string, string | null>();
   reads = 0;
   roll: () => number = () => 1;
   failing = 0;
@@ -79,6 +85,9 @@ class World {
     return sub;
   }
 
+  private runsOn = (): boolean => [...this.rows.values()].some((s) => RUNS_ON.includes(s));
+  private token = (id: string): string => String(this.writes.get(id) ?? 0);
+
   deps() {
     const stripe = {
       subscriptions: { retrieve: (id: string) => this.ask(() => this.shownSub(this.known(id))) },
@@ -104,18 +113,14 @@ class World {
         await this.pause();
         const is = (name: string) => sql.includes(`platform_api.${name}(`);
         if (is('auth_subscription_by_stripe_id')) {
-          return this.rows.has(String(params[0])) ? [{ r: { id: 'r', reference_id: TENANT } }] : [];
+          const status = this.rows.get(String(params[0]));
+          const row = { id: 'r', reference_id: TENANT, status, stripe_customer_id: 'cus' };
+          return status === undefined ? [] : [{ r: row }];
         }
         if (is('billing_subscription_ids')) return [...this.rows.keys()].map((id) => ({ id }));
         if (is('auth_organization_by_customer')) return [{ r: { id: TENANT } }];
         if (is('auth_organization_get')) return [{ r: {} }];
-        if (is('billing_subscription_attach')) {
-          const row = params[0] as { stripe_subscription_id: string; status: string };
-          const runs = [...this.rows.values()].some((status) => RUNS_ON.includes(status));
-          if (!this.rows.has(row.stripe_subscription_id) && runs) return [];
-          this.rows.set(row.stripe_subscription_id, row.status);
-          return [{ r: {} }];
-        }
+        if (is('auth_subscription_seats')) return this.runsOn() ? [{ seats: 2 }] : [];
         throw new Error(`the stand-in does not know: ${sql}`);
       },
     };
@@ -131,10 +136,58 @@ class World {
         return true;
       },
       billing_event_release: async (id: string) => this.events.delete(id),
-      billing_set_past_due: async (_: string, since: Date | null) => {
+      billing_event_state: async (_: string, id: string | null) => ({
+        applied: false,
+        token: this.token(id ?? ''),
+        paidInvoiceId: this.paidLast.get(id ?? '') ?? null,
+      }),
+      // Every event here is of the same second, so none is older than another.
+      billing_event_older: async () => false,
+      billing_event_applied: async (
+        _: string,
+        { subscriptionId, token }: { subscriptionId: string; token: string | null },
+      ) => (token !== null && token !== this.token(subscriptionId) ? 'changed' : 'first'),
+      billing_event_done: async (
+        id: string,
+        _token: string,
+        note: { subscriptionId?: string | null; paidInvoiceId?: string | null },
+      ) => {
+        this.events.set(id, 'done');
+        if (note.subscriptionId) this.paidLast.set(note.subscriptionId, note.paidInvoiceId ?? null);
+        return true;
+      },
+      billing_event_failed: async () => {},
+      billing_duplicate_open: async () => null,
+      billing_duplicate_settle: async () => {},
+      billing_subscription_save: async (
+        row: { stripe_subscription_id: string; status: string },
+        { token }: { token: string },
+      ) => {
         await this.pause();
+        const id = row.stripe_subscription_id;
+        // As one step, like the function: nothing waits from here on.
+        if (token !== this.token(id)) return 'changed';
+        const was = this.rows.get(id);
+        const over = was === 'canceled' || was === 'incomplete_expired';
+        if (over && row.status !== was) return 'ended';
+        const runs = (status: string) => RUNS_ON.includes(status);
+        const beside = [...this.rows].some(([other, status]) => other !== id && runs(status));
+        if ((was === undefined || (runs(row.status) && !runs(was))) && beside) return 'second';
+        this.rows.set(id, row.status);
+        this.writes.set(id, (this.writes.get(id) ?? 0) + 1);
+        return 'saved';
+      },
+      billing_clock_at: async () => {
+        await this.pause();
+        return this.clockAt;
+      },
+      billing_clock_save: async (_: string, since: Date | null, seen: Date | null, asOf: Date) => {
+        await this.pause();
+        if (seen?.getTime() !== this.clockAt?.getTime()) return false;
+        this.clockAt = new Date(Math.max(seen?.getTime() ?? 0, asOf.getTime()));
         this.clock = since === null ? null : (this.clock ?? since);
         await this.pause();
+        return true;
       },
       tenant_runtime: async () => {
         await this.pause();
@@ -181,12 +234,23 @@ const leftAgain = (w: World) => {
   );
 };
 
+/** Stripe gave up on `sub`, and the workspace runs on another it bought and paid: its status owes nothing. */
+const leftBehind = (w: World, sub: Sub) =>
+  sub.status === 'unpaid' &&
+  ownOf(w).some(
+    (s) =>
+      s.id !== sub.id &&
+      RUNS_ON.includes(s.status) &&
+      (s.metadata.tenantId || s.metadata.signupId) &&
+      s.invoices.some((i) => i.status === 'paid' && i.total > 0),
+  );
+
 /** Whether the clock runs after one event about `sub` (and `invoice`) in a world as it is now. */
 function clockAfter(w: World, type: string, sub: Sub, invoice?: Invoice): boolean {
   const runs = w.clock !== null;
   if (!w.rows.has(sub.id)) return runs;
   if (type === 'invoice.payment_failed' && !neverRan(sub)) {
-    if (['past_due', 'unpaid'].includes(sub.status)) return true;
+    if (['past_due', 'unpaid'].includes(sub.status) && !leftBehind(w, sub)) return true;
     if (invoice && owes(invoice) && (!isOver(sub) || !back(w))) return true;
   }
   return runs && owed(w);

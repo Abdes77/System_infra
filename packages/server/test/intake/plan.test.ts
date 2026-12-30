@@ -7,7 +7,7 @@
 import type { ConfigObject } from '@erp/config';
 import type { Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as Intake from '@erp/intake';
 import {
   detectColumns,
@@ -30,13 +30,22 @@ import {
   type TypePolicy,
 } from '@erp/records';
 import { typedTableOf } from '@erp/records/model';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { invoiceSchema } from '../../../records/test/documents/support.ts';
 import { checkPlan, needsOf } from '../../src/intake/plan.ts';
 import { savePlan, stillOpen } from '../../src/intake/store.ts';
 import { type TargetAccess, targetsFor } from '../../src/intake/targets.ts';
 import { crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
 import { addRun, call, logOf, type Reply, refusalOf, sql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The package itself; one test lets `planIssues` say nothing. */
 vi.mock('@erp/intake', async (importOriginal) => {

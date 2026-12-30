@@ -45,6 +45,7 @@ import {
   p95,
   RECORD,
   TYPE,
+  versionOf,
   type WorldRole,
 } from './screens-support.ts';
 
@@ -585,7 +586,7 @@ describe('hostile screens', () => {
   const stored = (draft: ReturnType<typeof under>) => {
     const whole = (node: Block): object => ({
       id: newId(),
-      v: 1,
+      v: versionOf(node.type as string),
       ...node,
       ...(Array.isArray(node.children) && { children: node.children.map(whole) }),
     });

@@ -35,7 +35,9 @@
 //
 // TINB4S04, the merges of leads (`leads/merge.ts`), on `tenant.inbox_merge_suggestions`:
 //   - `merging`, not updated for 5 minutes (the run that worked on it died): a new
-//     `job.inbox.leads.merge` event, which resumes it from its cursor.
+//     `job.inbox.leads.merge` event, which resumes it from its cursor. Not while it waits for a lead
+//     write of an assessment (`waitsForWriteSql`): that write comes first (below), which can take as
+//     long as the account is shut; the first sweep after it ended resumes the merge.
 //   - `open`, one that merges without a member (`autoMergeableSql`), older than 5 minutes, when a
 //     lead binding is stored: the same event. Its own may be lost, when the ingest was cut off after
 //     it wrote the suggestion. One that cannot be merged now (a lead that is won) is asked again
@@ -56,7 +58,8 @@
 // its own: a meeting whose message never reached the customer is told to staff (`ai/reply/unsent.ts`),
 // and one a run booked or cancelled that died for good is seen to as a repeated run would (`leftOver` of
 // `ai/reply/job.ts`), and the customer that run left without an answer gets a new one: at most
-// `SWEEP_MEETINGS` of each.
+// `SWEEP_MEETINGS` of each. TINB4S09, there too: of a customer's message whose last reply run died and had
+// booked nothing, staff are told by the notice for unanswered messages (`leftUnanswered`).
 //
 // Every row the run acts on gets `updated_at` now (or is gone), so it is acted on again at the
 // earliest one sweep later. The record check runs before any write, with no transaction open;
@@ -68,14 +71,21 @@ import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import { registerRecordReaction } from '../assistant/reactions.ts';
+import { deadTurns } from './ai/reply/claim.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
-import { leftOver } from './ai/reply/job.ts';
+import { leftOver, leftUnanswered } from './ai/reply/job.ts';
 import { leftConversations } from './ai/reply/meeting.ts';
 import { tellUnsentMeetings } from './ai/reply/unsent.ts';
 import { readBinding, typeIdsOf } from './binding.ts';
 import { readLeadBinding } from './leads/binding.ts';
 import type { AssessState } from './leads/job.ts';
-import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
+import {
+  autoMergeableSql,
+  INBOX_LEADS_ASSESS_JOB,
+  INBOX_LEADS_MERGE_JOB,
+  LEAD_WRITE_AFTER_SECONDS,
+  waitsForWriteSql,
+} from './leads/match.ts';
 import { settleWrite } from './leads/write.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
@@ -95,8 +105,6 @@ export const SENDING_AFTER_SECONDS = 900;
 export const MERGE_AFTER_SECONDS = 300;
 /** The longest an open merge without a member waits until it is asked again. */
 export const MERGE_AGAIN_MAX_SECONDS = 86_400;
-/** An assessment's record write nobody confirmed for so long is queued again. */
-export const LEAD_WRITE_AFTER_SECONDS = 300;
 /** The most rows of one slice in one run. */
 export const SWEEP_BATCH = 200;
 /** The most messages whose meeting staff are told of in one run, and conversations looked at for one. */
@@ -177,7 +185,8 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
  * told of a meeting whose message never reached the customer (`tellUnsentMeetings`). And what the reply
  * job does with a meeting of a run that was cut off (`leftOver`) is done for one whose last attempt
  * died, in at most as many conversations: without `featuresOf` it is not known whether the tenant has a
- * schedule, so nothing is done then.
+ * schedule, so nothing is done then. And staff are told of messages a run that died left unanswered
+ * (`leftUnanswered`), in as many.
  */
 async function sweepMeetings(ctx: JobContext, options: SweepOptions): Promise<void> {
   const { schemaOf } = options;
@@ -206,6 +215,17 @@ async function sweepMeetings(ctx: JobContext, options: SweepOptions): Promise<vo
         if (error instanceof InboxBindingError) break;
         failure ??= error;
       }
+    }
+  }
+  // After them: what `leftOver` saw to gets a run of its own, and its lease is given back.
+  for (const conversationId of await deadTurns(ctx.db, SWEEP_MEETINGS)) {
+    if (ctx.signal.aborted) break;
+    if (left.includes(conversationId)) continue;
+    try {
+      await leftUnanswered(ctx, conversationId);
+    } catch (error) {
+      if (error instanceof InboxBindingError) break;
+      failure ??= error;
     }
   }
   if (failure !== undefined) throw failure;
@@ -390,7 +410,8 @@ async function candidates(
 /** Which merge suggestions wait too long, by state (the row is `m`). */
 const STALE_MERGES: Record<'merging' | 'open', string> = {
   merging: `m.state = 'merging'
-    and m.updated_at <= now() - make_interval(secs => ${MERGE_AFTER_SECONDS})`,
+    and m.updated_at <= now() - make_interval(secs => ${MERGE_AFTER_SECONDS})
+    and not ${waitsForWriteSql('m')}`,
   open: `${autoMergeableSql('m')}
     and m.updated_at <= now() - least(make_interval(secs => ${MERGE_AGAIN_MAX_SECONDS}),
           greatest(make_interval(secs => ${MERGE_AFTER_SECONDS}), m.updated_at - m.created_at))
