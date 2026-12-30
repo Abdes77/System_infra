@@ -16,7 +16,9 @@ it('sends the id a call was given, and none when it was given none', async () =>
       headers: { 'content-type': 'application/json' },
     });
   });
-  // The client keeps the `fetch` it finds when it is made.
+  // The client keeps the `fetch` it finds when it is made: made anew here, since a file before this
+  // one in the same worker may have loaded it already.
+  vi.resetModules();
   const { api } = await import('../src/api');
   const input = { tenantId: 't', mediaMinor: 1, reason: 'goodwill' };
   const requestId = '0190a000-0000-7000-8000-000000000009';

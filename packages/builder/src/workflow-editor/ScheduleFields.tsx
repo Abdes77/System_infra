@@ -7,6 +7,7 @@ import { canonicalJson, type Trigger } from '@erp/workflow';
 import { workflowScheduleNextRuns } from '@erp/workflow/editor';
 import { useId, useMemo, useRef } from 'react';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
+import { weekdayName } from './trigger-words.ts';
 
 export type ScheduleTrigger = Extract<Trigger, { kind: 'schedule' }>;
 type Every = ScheduleTrigger['every'];
@@ -16,15 +17,10 @@ const EVERY: readonly Every[] = ['hour', 'day', 'week', 'month'];
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const two = (n: number) => String(n).padStart(2, '0');
-/** 1 is Monday; 1 January 2024 was one. */
-const weekdayName = (lang: string, day: number) =>
-  new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' }).format(
-    Date.UTC(2024, 0, day),
-  );
 
 export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** The zones offered: what the browser knows, and `UTC`. */
-const zonesOffered = (): string[] => [
+export const zonesOffered = (): string[] => [
   ...new Set([...(Intl.supportedValuesOf?.('timeZone') ?? []), 'UTC']),
 ];
 

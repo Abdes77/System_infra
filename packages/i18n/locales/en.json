@@ -9050,7 +9050,7 @@
         "failed": "The connections could not be loaded.",
         "tryAgain": "Try again",
         "off": {
-          "template": "A template has no connections of its own. The connection can be chosen inside the workspace; what is stored is kept.",
+          "template": "The connections of a workspace cannot be chosen from here, only inside the workspace. What is stored is kept.",
           "feature": "Connections are not switched on in this workspace. What is stored is kept."
         },
         "note": {

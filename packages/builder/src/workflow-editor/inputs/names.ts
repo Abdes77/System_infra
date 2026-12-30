@@ -4,8 +4,9 @@
 // to ask about.
 import { type LiveObject, workflowFormulaEnv } from '@erp/config';
 import { type LocalizedText, text, type useTranslation } from '@erp/i18n';
-import { type RecordTypeDef, type SchemaView, SYSTEM_FIELDS } from '@erp/records/model';
+import type { RecordTypeDef, SchemaView } from '@erp/records/model';
 import { type ScopeEntry, scopeAt, type Trigger } from '@erp/workflow';
+import { SYSTEM_NAMES } from '../../formulas/names.ts';
 
 export interface WorkflowName {
   name: string;
@@ -131,10 +132,9 @@ export function workflowNamesAt(
       });
     };
     for (const f of type.fields) add(f.key, text(f.name, lang) || f.key, 'field', f);
-    // A formula names a system field by its column, an owner without `_id`. The environment decides:
-    // `version` has no name there, and a field of the same key answers instead and is listed above.
-    for (const [id, { column }] of Object.entries(SYSTEM_FIELDS)) {
-      const name = column.replace(/_id$/, '');
+    // The environment decides: a field with the key of a system name answers instead and is listed
+    // above.
+    for (const [name, id] of SYSTEM_NAMES) {
       if (field(name)?.id === id) add(name, words(id), 'system');
     }
     return out;

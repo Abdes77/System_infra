@@ -19,7 +19,7 @@ function clock(lang: string, hour: number, minute: number): string {
 }
 
 /** 1 is Monday; 1 January 2024 was one. */
-function weekdayName(lang: string, weekday: number): string {
+export function weekdayName(lang: string, weekday: number): string {
   return new Intl.DateTimeFormat(lang, { weekday: 'long', timeZone: 'UTC' }).format(
     Date.UTC(2024, 0, weekday),
   );

@@ -249,6 +249,9 @@ describe('new workflow', () => {
     expect(labelsOfForm()).toEqual(['Time zone', 'Runs with the rights of the role']);
     const zone = field('Time zone') as HTMLInputElement;
     expect(zone.value).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    // UTC too, which the browser's own list leaves out: as in the form of the trigger.
+    const offered = [...(zone.list?.options ?? [])].map((o) => o.value);
+    expect(offered).toEqual(expect.arrayContaining(['Europe/Stockholm', 'UTC']));
     await create();
     expect(dialog()?.textContent).toContain('Choose a role.');
     await setValue(field('Runs with the rights of the role'), SALES);

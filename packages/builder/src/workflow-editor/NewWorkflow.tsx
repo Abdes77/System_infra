@@ -32,6 +32,7 @@ import { rolesOf } from '../roles-editor/model.ts';
 import { OfferedFields } from './inputs/offered.tsx';
 import { workflowAddOps, workflowTakenKeys } from './ops.ts';
 import { RefusedNote } from './RefusedNote.tsx';
+import { browserZone, zonesOffered } from './ScheduleFields.tsx';
 
 /** The longest name of a workflow (the format's bound of a name). */
 export const WORKFLOW_NAME_MAX = 200;
@@ -53,9 +54,6 @@ export interface NewWorkflowProps {
 
 type Problem = 'name' | 'type' | 'fields' | 'zone' | 'role';
 
-const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const knownZones = (): string[] => Intl.supportedValuesOf?.('timeZone') ?? [];
-
 export function NewWorkflow({ lookups, onClose, onCreated, onCloseAutoFocus }: NewWorkflowProps) {
   const { t, i18n } = useTranslation('workflowEditor');
   const { store, features } = useBuilder();
@@ -63,7 +61,7 @@ export function NewWorkflow({ lookups, onClose, onCreated, onCloseAutoFocus }: N
   const base = useId();
   const kinds = workflowStarterKindsOffered(features);
   const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
-  const zones = useMemo(knownZones, []);
+  const zones = useMemo(zonesOffered, []);
   const [kind, setKind] = useState<WorkflowStarterKind | undefined>(kinds[0]);
   const [name, setName] = useState<Record<string, string>>({});
   const [typeId, setTypeId] = useState<string | undefined>(undefined);

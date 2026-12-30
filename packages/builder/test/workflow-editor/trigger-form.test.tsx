@@ -319,6 +319,17 @@ describe('a schedule', () => {
     expect(byLabel(drawer(), 'Hour')).toBeNull();
     expect(byLabel(drawer(), 'Day of the week')).toBeNull();
     expect(byLabel(drawer(), 'Day of the month')).toBeNull();
+    await setValue(field('How often'), 'week');
+    // 1 is Monday, in the words the list has too.
+    expect([...field('Day of the week').querySelectorAll('option')].map((o) => o.text)).toEqual([
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ]);
     await setValue(field('How often'), 'month');
     expect(drawer().textContent).toContain('At most 28');
     expect(field('Day of the month').querySelectorAll('option')).toHaveLength(28);

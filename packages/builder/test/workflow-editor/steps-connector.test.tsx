@@ -473,7 +473,11 @@ describe('Call a connected system', () => {
   });
 
   it.each([
-    ['no client', { connections: null }, 'A template has no connections of its own.'],
+    [
+      'no client',
+      { connections: null },
+      'The connections of a workspace cannot be chosen from here',
+    ],
     ['without the feature', { features: [] }, 'Connections are not switched on'],
   ])('%s: the stored ids stay, are shown and explained', async (_name, options, words) => {
     const connections = api();

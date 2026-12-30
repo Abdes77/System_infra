@@ -125,3 +125,8 @@ export {
   workflowFormulaReads,
   workflowPersonReads,
 } from './workflow-check.ts';
+export {
+  DEFAULT_WORKFLOW_LIMITS,
+  WORKFLOW_LIMIT_KEYS,
+  type WorkflowLimits,
+} from './workflow-limits.ts';
