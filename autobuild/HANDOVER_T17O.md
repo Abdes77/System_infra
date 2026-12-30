@@ -10,7 +10,7 @@
 
 **To close T17OS02, T17OS03, T17OS06b and T17OS04 with one whole run:**
 1. The repair and the merge's tests are in and pushed, the tree is clean. At every later merge of main: since e7da8fba17 it carries TUI08's own run files, so keep our `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` whole and look at them even without a conflict (order 1079). Before the pull request, see whether TUI08 has archived its four files; if not, ask the chain session, because ours would replace them in main.
-2. `node autobuild/steps/t17o-checks.mjs verify T17OS02`, `wait T17OS02`; or GitHub's run on a draft pull request and `t17o-checks.mjs github T17OS02` (orders 1031, 1038).
+2. `node autobuild/steps/t17o-checks.mjs verify T17OS02`, `wait T17OS02`; locally: T17O opens no pull request, not even a draft, before T15I is in main (chain session, 30 December 2026). After that `t17o-checks.mjs github <step>` can take GitHub's run instead (orders 1031, 1038).
 3. Exit 0: write `Verify: exit 0 in <n> s` in `autobuild/reports/T17OS02.md`, `verified T17OS02`, `node autobuild/ab.mjs gate --wait 540`. For the review action the independent review is done: its report is `autobuild/reviews-pending/T17OS02.review.md`; copy it to `autobuild/reports/`, then the gate.
 4. The same for T17OS03, T17OS06b and then T17OS04 (after T17OS06b run `replan`, the tool refused it while T17OS02 was open): their code is on the branch, their reports and review reports lie in `autobuild/reviews-pending/` (`verify <step>` takes over the green run of the same code). Delete that folder at the end.
 
