@@ -1,6 +1,6 @@
 # TADSS19d · The tenant's switch
 
-- Mark: needs TADK and TADH. Exactly: the feature key `advertising.core`; `fundsPort()` filled by TADY only when merged. Read what
+- Mark: needs TADK and TADH. Exactly: the feature key `advertising.core`; `fundsPort()`, filled by TADY (in `main` since 30 December 2026). Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
 - Requirements: Q41.1140, Q41.1181. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1140 Q41.1181`
 

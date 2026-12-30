@@ -79,7 +79,7 @@ right it needs, and nothing by an API key.
   an event or a need. After a reload it is read anew each time, never kept here.
 - `accounts` of `status` lists the tenant's accounts that are not closed, connected and managed, each with the `accountId` that
   `accounts.disconnect` takes; `only` comes from `chosenPlatform`, `terms` from `termsParagraphs` and `acceptedTermsOf` (TADSS19d).
-- With TADY in `main` its real port is asked too: quote, then set, for a first budget and a raise: the same amounts before tax. While it
+- The real port of TADY (in `main`) is asked too; quote, then set, for a first budget and a raise: the same amounts before tax. The quote needs `FundsViewPort`, which chain E builds: while it
   is not there, the report says so under `Open points:`.
 - `advertising/index.ts` also exports what the waiting tracks need since the replan: `registerLeadTasks`, `platformFees`, `registerOurPlace`, `chargeRefusal` (TADY's monthly charge), and for the
   bindings `dearestRatePpm`, `mostWithFee` and the types of binding.ts. `runnerBasis` is not exported: the basis `runner` stays ours.

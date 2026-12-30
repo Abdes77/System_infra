@@ -68,12 +68,15 @@ widening it.
   `refuse(code)`. **A country that is named and is not the plan's: `place_unclear`, at every platform and for both origins.** None
   named: null, and for a **managed** account a place of kind `platform`
   without a country fails closed: `place_unclear`; for a connected one it is the binding's to say.
+- **The country is brought into the column's form before the write** (merge of 30 December 2026). `ads_assets.country` takes two capital letters or null (`ads_assets_country_check`); anything else is refused by the database as a failed check, **not** as `place_unclear`, and would undo the whole transaction. One pure function in `core/assets.ts`, asked for every answer of `placeFound` and of `findPlace` (`country`): white space at the ends off, exactly two letters A to Z in either case become capitals, everything else (a name, three letters, an empty text) becomes null. No table of names and no guess.
+  The comparison with the plan's country, the row and `FactPlace.country` all take the result of that function, never the raw word. After it the rules above hold as they are: another country, or null for a managed place of kind `platform`: `place_unclear`, before anything is sent.
 - A place found before this column was filled is looked for again.
 - **The label is the platform's answer** (contract section 15): `findTargets`' or `findPlace`' own text goes into `ads_assets.label` and from there into `facts.foundPlaces`, `FactPlace.label` and `targeting.places[].label` of a create's input; the plan's text goes into none of them. One rule for all platforms.
 - `campaign.targeting.places` (the plan's), `account.origin`, `places` and `foundPlaces` are there before the first `nextStep` of every kind of change that TADR asks about: creates, a start, a budget, an end day, keywords.
 
 ## Done when
 
+- the platform's word for the country as `us`, ` US `, `USA`, `United States`, an empty text and null: `US`, `US`, null, null, null, null in the row, no failed check of the database in any case, and `place_unclear` for the managed one of kind `platform` in the last four
 - a managed place whose country nobody can read: nothing is sent; a picture of 4,700,001 bytes at Google: `media_too_large`; and: at every simulated platform: a place whose stored answer differs from the plan's word is handed over with the platform's; two ids with one name stay two; an id without a stored answer is not in `foundPlaces`; and: a start of a campaign with three ad groups, one made by an older version, one by a person, one still to be made: all three stand in
   `places`, the person's with null; a found place whose label says another country; a binding that refuses the place; `account` in the
   facts of every kind of action (a table over `ChangeAction`)

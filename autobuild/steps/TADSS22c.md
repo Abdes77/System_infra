@@ -1,6 +1,6 @@
 # TADSS22c · Booking the spending
 
-- Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].settleHours`; `fundsPort()` (a fake one unless TADY is in `main`). Read what
+- Mark: needs TADK and TADH. Exactly: `CAPABILITIES[…].settleHours`; `fundsPort()`, TADY's real one (in `main` since 30 December 2026). Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
 - Requirements: Q41.1173. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
 
@@ -53,12 +53,13 @@ Every settled day of a managed account is booked once, in order, and a later cor
 
 **From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
 
-- **TADY is in `main` before this step is issued** (the orchestrator waits for it): the real ledger proves this step, not a fake alone.
+- **TADY is in `main`** (since 30 December 2026): the real ledger proves this step, not a fake alone.
 - **Every managed account, open or closed, is booked every day, 0 included, up to and including the last day; the rule is contract section 17, 1.** `lastDayToBook(tx, account, now): Promise<string | null>` here is its one place (null: no last day yet, every settled day is booked); it uses `lastDayOfStop` of `funds/spend.ts` and `readFunding` of `funds/book.ts`, no second formula. This replaces "a closed account is booked until its last figures are settled".
 - The money's stop can be days later than ours. Every day is booked in order; none is skipped, none is guessed: up to `lastDayToRead` (22b) a day whose figures are not settled or were not read whole waits; after it, open or closed account, 0 for each further day, without a request.
 - `bookSpend` throws `LedgerError` (contract section 17, 4): `currency` or `bad_entry` is a mistake of ours; the day stays unbooked, `our_mistake` once a day, the other accounts go on. It locks `ads_funding` for update, and our order is the one TADY names: settings, months, funding.
 - **Money that comes back after the refund was made** (a lowered figure while collection has ended, `refund_after` is null and the ledger has a row `refunded` with money going out): no job of TADY pays it back by itself. After the commit, when `refundableMinor(db)` is above 0: alarm `refund_left` (05d), once for each such booking. One function here, which 22e uses too.
-- When 12b left `FUNDS_CURRENCIES` and `floorOf` open because TADY was not in `main`: `judgeBudget` gets them here.
+- `judgeBudget` has `FUNDS_CURRENCIES` and `floorOf` from 12b; when they are missing there, they are added here.
+- `ORDER` of `test/advertising/locks.test.ts` gets `ads_funds`, `ads_charges` and `ads_refunds`, which are written under the lock of `ads_funding`, and a case that records a booking through the real port (contract section 17, 6).
 - **`spendMinor` stays without the platform's fee** (contract section 11, CF1), also for a customer who pays the country fees: they are a line of their own, booked by 22e, never here.
 
 ## Done when
@@ -72,7 +73,7 @@ Every settled day of a managed account is booked once, in order, and a later cor
 - a fake port that records calls: each day once over 60 days with stops between any two statements (a fault seam)
 - corrections up and down; a day read half; two workers
 - an account at TikTok with unlisted spending books the account's figure
-- with TADY in `main`: the real ledger agrees with the figures to the last minor unit
+- the real ledger agrees with the figures to the last minor unit
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/booking.test.ts` passes, and so do the other
   commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks

@@ -1,6 +1,6 @@
 # TADSS22e · The country fees, charged to the customer as a line of their own
 
-- Mark: needs **TADY in `main`** (the orchestrator waits for it), and TADSS04b, 07c, 19d, 22d, 24b. Contract section 11, rules CF1 to CF12, is the specification of this step: read it first.
+- Mark: needs **TADY**, in `main` since 30 December 2026, and TADSS04b, 07c, 19d, 22d, 24b. Contract section 11, rules CF1 to CF12, is the specification of this step: read it first.
 - Requirements: Q41.1173. Print it in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
 
 ## Outcome
@@ -37,7 +37,7 @@ A customer who accepted the sentence pays the country fees of the days after it,
 - `LedgerEntry` gets `country?: string | null`. A row `country_fee`: only media, below 0 when charged, above 0 when it goes back, key `country_fee:<account>:<day>:<country>:<n>`. Its `absorbed` row follows by `planBooking` and carries the same account, day and country.
 - **A loss of its own for each line** (CF8): `stateFor` and the one statement of `book.ts` that reads the same (`STATE`) give as `absorbedMinor` for an entry `country_fee` the `absorbed` rows with its account, day and country whose key begins `absorbed:country_fee:`, and for every other entry those whose key names neither `country_fee` nor `fee_back`. For a ledger without country fees that is the same number as today. `ledgerView` and `VIEW` keep the sum of all.
 - **Nothing else of the ledger learns of the kind.** `SPENDING`, `BOOKED`, `lastDays`, the renewal's `need` and `ledgerSpendOf` name `spent` and `corrected` alone, so a country fee is no spending, no booked day of an account and no part of a comparison with an invoice; `ledgerView` counts it, like `shared`, against `receivedMinor`. A test holds this down.
-- `bookCountryFees(tx, { accountId, day, currency, fees: { country: string; feeMinor: number }[], mayRaise: boolean }): Promise<{ bookedMinor: number; absorbedMinor: number }>` in `funds/country-fee.ts`: `lockFunding` first, then what is booked of this account and day by country (the rows `country_fee` alone, not what was `absorbed`: so a call made again after a new payment finds nothing to add), then the differences: **all that go back before the first that is charged**. With `mayRaise` false nothing rises: the lower of the booked and the new amount. Throws `LedgerError` `bad_entry` (a negative or no whole amount, no real day, no country of two letters, a
+- `bookCountryFees(tx, { accountId, day, currency, fees: { country: string; feeMinor: number }[], mayRaise: boolean }): Promise<{ bookedMinor: number; absorbedMinor: number }>` in `funds/country-fee.ts`: `lockFunding` first, then what is booked of this account and day by country (a country that `fees` does not name goes to 0; the rows `country_fee` alone, not what was `absorbed`: so a call made again after a new payment finds nothing to add), then the differences: **all that go back before the first that is charged**. With `mayRaise` false nothing rises: the lower of the booked and the new amount. Throws `LedgerError` `bad_entry` (a negative or no whole amount, no real day, no country of two letters, a
   country twice), `currency`.
   An empty list for a day that has nothing booked writes nothing and makes no row of `ads_funding`.
 

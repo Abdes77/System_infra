@@ -89,7 +89,7 @@ One function builds the guard's input from the rows of one transaction, and clai
 
 ## Done when
 
-- the funds with rows of each kind of TADY's ledger (`received`, `shared`, `refunded`, `disputed`, `absorbed`, `adjusted`; as a fake, and with the real one once TADY is in `main`): 1,000 received, 100 used by lead finding, 300 open: the guard gets 600, not 500 and not 700; below 0: 0
+- the funds with rows of each kind of TADY's ledger (`received`, `shared`, `refunded`, `disputed`, `absorbed`, `adjusted`; as a fake, and with the real one, which is in `main`): 1,000 received, 100 used by lead finding, 300 open: the guard gets 600, not 500 and not 700; below 0: 0
 - each way an account can be malformed, planted in the rows: the input is still built, `malformed` names the account and what, the
   kernel refuses every raise and allows a pause
 - the share with a fake port: 1,000 less 300 is a limit of 700 in every caller; more claimed than the budget, more open than

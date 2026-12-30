@@ -31,7 +31,7 @@ For every settled day of a managed account staff can see what the platform's own
   28-day corrections. A read that fails or lags stops nothing: the day stays without a row and is asked again.
 - **Where a half-read day stays**: `storePage` checks a `WireFigure` and `completeRead` moves `figures_read_at`, so neither ever takes the kind `country`. Rows of an unfinished day stand in `ads_reads.cursor` (64 KiB); a day that does not fit, or whose lease was lost, begins again.
   `recordFeeDay` runs only when the day is whole.
-- `recordFeeDay(tx, { accountId, day, split, now })`: `splitByCountry` of TADSS07c with the account's own settled figure; one row per country and one `unassigned`; the whole day is replaced; rate of
+- `recordFeeDay(tx, { accountId, day, split, now })`: `splitByCountry` of TADSS07c with the account's own settled figure; one row per country and one `unassigned`; the whole day is written anew, by an upsert that deletes nothing ("How a day is written anew" below); rate of
   **that day**; each fee rounded up. A corrected figure writes the day again.
 - A binding without `countrySpend` (LinkedIn; any before it has one): no request, the whole day is `unassigned`. `known: false` rows count as unassigned (Meta, TikTok and Google say false until
   a live check). A fee by address (`kind: 'address'`) is worked out on the account's figure with `ourPlace()`. A platform whose only rows are `reserveOnly`: fee 0, `known` false.
@@ -55,11 +55,21 @@ money of the customer. A case.
 - The attack case of this step is written so that it stays true after 22e: a fee inside `bookSpend`, and a fee booked for a workspace that never accepted.
 - `platformFees` gets `customerMinor` and `ownMinor` with 22e: `feeMinor` stays the whole.
 
+**How a day is written anew (decided at the merge of TADY, 30 December 2026)** (it wins over the lines above):
+
+- **An upsert, and 0 for what is gone; never a delete.** `keep.test.ts` lets `core/keep.ts` alone delete from `tenant.ads_*`, and that stays so. `recordFeeDay` locks the account, reads the day's rows once, and writes one `insert … on conflict (tenant_id, account_id, day, country) do update` with a row for each country of the split **and one for each country that stands in the day and is not in the split any more**: `spend_minor` 0, `fee_minor` 0, its `known` and `rate_ppm` as they were.
+- **Why this and not a delete in `core/keep.ts`:** TADY books in the same way (the same day again writes the difference, 0 is a booked figure, nothing is deleted), and `bookCountryFees` (22e) takes a country that is not named any more to 0 (CF6). The row of 0 keeps the day whole beside the ledger's rows of that country, and its `created_at`.
+- **Every row written has `customer_minor` and `customer_rate_ppm` null**, in the same statement: what stood there may be more than the new `fee_minor`, which the database refuses. The rates that stood there are read before and answered to the caller, those of a country that goes to 0 too; 22e writes both columns again.
+- **Changed** means that a value of a row differs, `read_at` and `updated_at` aside. A row of 0 whose country the split does not name either is no change, so a day read twice writes nothing new.
+- A row with spending 0 counts in no sum and no `unknownMinor`, and is no country to show. A day whose rows are all 0 is a day that was read, never a missing one.
+- The delete right on the table and the comment of 4116 stay: the daily cleaning needs the right.
+
 ## Done when
 
 - a month with an invoice of ads plus fee: the ledger and `platformFees` together give the invoice to the last minor unit, where every country is known
 - a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
 - Austria 5 %, a country without a fee, an unknown one, rows that add up to less than the account's figure: the rows and sums to the last minor unit; 31 December 2026 and 1 January 2027 in Turkey
+- **a country that is gone**: a day in Austria and France, read again with Austria alone: France stands with 0 and 0, both sums are Austria's, and `keep.test.ts` passes unchanged; France comes back: one row for it, not two; the same with `customer_minor` above the new fee: accepted, both customer columns null, the old rate in the answer
 - a correction down and up; a day read twice; a stop between any two pages; a day of more than 64 KiB; `figures_read_at` and `figures_through` the same before and after; a binding without the member
 - another tenant's account id: nothing read, nothing written; one attack case of your own (contract section 4) in group `others-money`: a fee that would be booked against prepaid money
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/country-spend.test.ts packages/server/test/advertising/platform-fees` passes, and `pnpm kpi:k1 --gate`

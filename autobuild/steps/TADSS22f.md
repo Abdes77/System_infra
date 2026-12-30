@@ -1,6 +1,6 @@
 # TADSS22f · Our percentage is on the ads only: what lies on a country fee comes back
 
-- Mark: needs **TADY in `main`** and TADSS22e. Contract section 11, rules CF13 to CF15, is the specification; read all of CF1 to CF15 first.
+- Mark: needs **TADY**, in `main` since 30 December 2026, and TADSS22e. Contract section 11, rules CF13 to CF15, is the specification; read all of CF1 to CF15 first.
 - Requirements: Q41.1173. Print it in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
 
 ## Outcome

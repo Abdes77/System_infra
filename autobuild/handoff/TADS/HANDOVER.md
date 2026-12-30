@@ -8,8 +8,8 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
-2. Closed: up to TADSS07e (25 of 80 steps). Next is 04b, then 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule. 22c, 22e, 22f and 24b need TADY in `main`.
-3. `main` is merged up to 5656e4d24a (30 December 2026). **At every next merge**: another track's run files may come or go at the paths of ours (`autobuild/plan.json`, `state.json`, `SPEC.md`,
+2. Closed: up to TADSS07e (25 of 80 steps). Next is 04b, then 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule. 22c, 22e, 22f and 24b needed TADY in `main`: it is there.
+3. `main` is merged up to 37dc321c4c (30 December 2026), **with TADY** (prepaid advertising money; what it changed for us: contract section 17, point 6). Owed after that merge: the databases made anew (TADY's migrations 4105 to 4109, 4172 and 4173 stand below ours) and one full run; the merge itself ran no test. **At every next merge**: another track's run files may come or go at the paths of ours (`autobuild/plan.json`, `state.json`, `SPEC.md`,
    `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports`). Ours stay byte for byte. When `main` archives such a run, git carries ours into that archive without a conflict (its rename detection): compare both places afterwards.
 4. The replan of 29 and 30 December is applied (`autobuild/PLAN_REVIEW.md`). A builder no longer runs the full run; the session does: the databases made anew (contract section 5), then `tads-checks.mjs save <step>` (about
    90 minutes), or GitHub's run with `tads-checks.mjs github <step> <sha>` (contract section 1) on the track's one DRAFT pull request (none is open yet), only while no pull request of the
@@ -43,7 +43,7 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 - **Reviews on Fable:** none on this account until the reset (31 December, 21:00 UTC); they run on Opus, high, with the line in `autobuild/FABLE_OWED.md`.
 - **Never beside a full `pnpm verify`:** any other test run, model or agent that computes. It takes about 61 minutes here (3,644 s).
 - **A step is committed by the gate only.** A stop hook asks for commits while a step is open: do not.
-- **Waiting on others:** TADY (the three functions and the six cases of "Ask of TADY"; until then `no_money_port` keeps managed
+- **Waiting on others:** chain E (TADY is in `main`, but did not build `FundsViewPort` and the call of `chargeRefusal` before each try: the three functions and the cases of "Ask of TADY"; until then `no_money_port` keeps managed
   charging closed), TADR (`registerCapUnits`: until its live check is true no cap leaves, so no managed start at a platform with a
   cap), TADM (`registerBalance` for TikTok), chain F (`defineJob({ account })`; our eight jobs say `records`).
 - **Early landing: done** (pull request 244, in `main` since 25 December 2026): 25a's ten files and nine of packages/ads (02d, 02c), the same there as here. `main` is merged at closing; the review of step 01 names the files that will conflict.

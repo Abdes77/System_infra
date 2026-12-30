@@ -43,7 +43,7 @@ There is a place for what a platform's fee cost us per day and country, and for 
   `ads_settings.port_owed` are marks of our app, as `ads_reads.cursor` is: left out. Each of the four columns left out is added to the second list of `export-secrets.test.ts`. `EXPORT_RULE` stays: nothing that was in an archive goes. One DECISIONS line for the fee.
 - The new columns are one on each of three tables: `ads_assets.country`, `ads_accounts.cap_reading`, `ads_settings.port_owed`.
 - The table is `keep` in `tenant-tables.ts`, so it needs no entry in `restore/versions.ts`. The two titles of `tenant-tables.test.ts` become "87 keep in all" and "65 restore, 82 keep" (the baseline gets the new names). `ADMIN_NO_DELETE` of `packages/db/test/tenant/base-tables.test.ts` gets the table. `packages/server/test/isolation/world.ts` gets its rows: K1
-  counts 170 tables then. **When TADY is in `main`** (contract section 17, 6) four more tables are `keep`: 91 keep in all, 86 keep, and K1 counts four more. The number is always that of the code in front of you plus one; a title that does not fit is corrected, never the list.
+  counts 170 tables then. **When TADY is in `main`** (contract section 17, 6) four more tables are `keep`; since that merge (30 December 2026) the titles say 93 keep in all and 88 keep, and K1 counts 176 tables. The number is always that of the code in front of you plus one; a title that does not fit is corrected, never the list.
 
 **The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
 
