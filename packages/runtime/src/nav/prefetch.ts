@@ -25,7 +25,7 @@ import { isVisible } from '../render/BlockTree.tsx';
 import type { RuntimeShared } from '../render/context.tsx';
 import { pageIdOf, parseHref, readParams } from '../render/location.ts';
 import { initialVars } from '../render/OpenPageProvider.tsx';
-import { openablePage } from '../render/PageView.tsx';
+import { loadRecordHead, openablePage } from '../render/PageView.tsx';
 
 /** An answer this fresh is not asked for again by a prefetch. */
 export const PREFETCH_STALE_MS = 10_000;
@@ -121,6 +121,7 @@ function startPage(
       page: readParams(page.params, where.query),
       vars: initialVars(page.vars),
     };
+    if (page.params.length > 0) work.push(loadRecordHead());
     const view = { features: me.features, recordTypes: rt.config.recordTypes };
     const draws = (node: BlockNode): boolean => {
       const def = rt.registry.get(node.type);

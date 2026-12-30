@@ -202,6 +202,13 @@ async function send() {
   await click(goOn());
 }
 
+/** `signup.status` was asked once, when the form opened, and never about the signup itself. */
+const askedOnlyWhetherItIsOn = () => {
+  expect(stub.status.mock.calls).toEqual([
+    [{ signupId: expect.stringMatching(/^[0-9a-f-]{36}$/) }],
+  ]);
+};
+
 /** Tab to `el`, then Enter on it or in it, as a browser does. */
 async function byKeyboard(el: HTMLElement) {
   const tabbable = () =>
@@ -502,7 +509,7 @@ describe('the code of a trial without a card', () => {
     await type('trial-code', '123456');
     await click(tx('startTrial'));
     expect(alerts()).toEqual([tx('selfSignupOff')]);
-    expect(stub.status).not.toHaveBeenCalled();
+    askedOnlyWhetherItIsOn();
     expect(verified).not.toHaveBeenCalled();
   });
 
@@ -517,7 +524,7 @@ describe('the code of a trial without a card', () => {
       await type('trial-code', '123456');
       await click(tx('startTrial'));
       expect(alerts()).toEqual([tx(key)]);
-      expect(stub.status).not.toHaveBeenCalled();
+      askedOnlyWhetherItIsOn();
       expect(verified).not.toHaveBeenCalled();
       await click(tx('changeEntries'));
       expect(input('offer').value).toBe('spring');
@@ -589,7 +596,7 @@ describe('the code of a trial without a card', () => {
       stub.verify.mockResolvedValue({ ok: false });
       await type('trial-code', '123456');
       await click(tx('startTrial'));
-      expect(stub.status).not.toHaveBeenCalled();
+      askedOnlyWhetherItIsOn();
       expect(verified).not.toHaveBeenCalled();
     });
   });
@@ -1709,13 +1716,13 @@ describe('states of /signup', () => {
     expect(alerts()).toEqual([tx('loadFailed')]);
   });
 
-  it('read-only: with self-signup off the fields are disabled with the reason', async () => {
+  it('with self-signup off the reason stands in the place of the fields', async () => {
     stub.start.mockRejectedValue(refused('signup', 'self_signup_off'));
     await open();
     await send();
     expect(alerts()).toEqual([tx('selfSignupOff')]);
-    expect(input('workspace-name').matches('fieldset:disabled *')).toBe(true);
-    expect(button(goOn()).disabled).toBe(true);
+    expect(host.querySelector('form, input')).toBeNull();
+    expect(text()).not.toContain(tx('continueToPayment'));
   });
 });
 

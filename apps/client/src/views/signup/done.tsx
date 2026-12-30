@@ -16,6 +16,7 @@ import { allowedAddress, goTo } from '../../outgoing';
 import { AccountForm } from './account-form';
 import { forgetAsked, issuesOf } from './rules';
 import { SignedInAs, SignOut, useSessionEmail } from './signed-in-as';
+import { SignupOff, saysSignupOff } from './signup-off';
 import { mustSignIn } from './who';
 
 const POLL_MS = 500;
@@ -124,21 +125,19 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   // refusal with its reason says that nothing was paid (a paid signup is never judged again).
   const mayGoBack = signupId === '' || (issue !== undefined && !succeeded);
   const reason =
-    issue?.code === 'self_signup_off'
-      ? 'signup.selfSignupOff'
-      : issue?.path === 'planKey'
-        ? issue.code === 'unknown'
-          ? 'signup.planGone'
-          : 'signup.planUnpayable'
-        : issue?.path === 'seats'
-          ? 'signup.seatsGone'
-          : succeeded
-            ? 'signup.generic'
-            : signupId === ''
-              ? 'signup.statusFailed'
-              : notYours
-                ? 'signup.notYours'
-                : 'signup.statusUnanswered';
+    issue?.path === 'planKey'
+      ? issue.code === 'unknown'
+        ? 'signup.planGone'
+        : 'signup.planUnpayable'
+      : issue?.path === 'seats'
+        ? 'signup.seatsGone'
+        : succeeded
+          ? 'signup.generic'
+          : signupId === ''
+            ? 'signup.statusFailed'
+            : notYours
+              ? 'signup.notYours'
+              : 'signup.statusUnanswered';
 
   function content() {
     if (signedOut) {
@@ -161,6 +160,8 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
         </p>
       );
     }
+    // Switched off for everybody here: neither asking again nor the form leads on.
+    if (saysSignupOff(status.error)) return <SignupOff />;
     if (failed) {
       return (
         <>

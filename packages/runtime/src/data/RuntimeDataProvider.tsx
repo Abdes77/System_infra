@@ -696,7 +696,8 @@ function useRecordsImpl(
   };
 }
 
-function useRecordImpl(typeId: string, id: string | null): RecordState {
+/** `asks` false: what a block's read of this record holds, followed without a request (`useHeldRecord`). */
+function useRecordImpl(typeId: string, id: string | null, asks = true): RecordState {
   const { api, tenantId, view } = useData();
   const client = useQueryClient();
   const pending = view?.pending;
@@ -707,7 +708,7 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
   const q = useQuery({
     ...recordOptions(api, tenantId, typeId, id ?? '', view?.offline),
     ...(select ? { select } : {}),
-    enabled: id !== null,
+    enabled: asks && id !== null,
   });
   const shown = shownOf(q, client, recordKey(tenantId, typeId, id ?? ''), view);
   return {
@@ -717,6 +718,13 @@ function useRecordImpl(typeId: string, id: string | null): RecordState {
     refetch: () => void q.refetch(),
   };
 }
+
+/**
+ * The record as the block that reads it shows it, for the head of the page around that block: it
+ * never asks the server, and is `pending` until the block's read has answered.
+ */
+export const useHeldRecord = (typeId: string, id: string): RecordState =>
+  useRecordImpl(typeId, id, false);
 
 function useTotalsImpl(
   query: TotalsQuery | ViewTotalsQuery,
