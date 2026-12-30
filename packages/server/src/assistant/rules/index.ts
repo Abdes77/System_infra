@@ -1,6 +1,7 @@
 // Every row of the assistant (docs/HOWTO.md, "Tell the assistant about a new procedure"). A group
 // file that is not imported here does not count: the check reports its procedures as without a row.
 import './access.ts';
+import './advertising.ts';
 import './ai.ts';
 import './aiBuilder.ts';
 import './apiKeys.ts';

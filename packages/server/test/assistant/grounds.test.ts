@@ -47,6 +47,10 @@ const actor = { userId: null, staffId: null, requestId: 'grounds-seed' };
  * filled after all fails the row's case, so nothing stays here longer than it is true.
  */
 const EMPTY: Record<string, { lists: string[]; why: string }> = {
+  'advertising.details.get': {
+    lists: ['needs', 'admins'],
+    why: 'no account is wanted, so nothing is waited for; the caller is an admin, and only others are told who is',
+  },
   'finance.tax.settings.get': {
     lists: ['exemptionOptions', 'dropped'],
     why: 'the settings are those the pack writes; both lists hold codes of a pack',

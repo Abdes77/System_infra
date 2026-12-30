@@ -6459,6 +6459,12 @@
       "access": {
         "explain": "Explain why a member can see something"
       },
+      "advertising": {
+        "details": {
+          "get": "Show the details for advertising accounts",
+          "set": "Change the details for advertising accounts"
+        }
+      },
       "dataSources": {
         "rows": "Get the rows of a data source"
       },
