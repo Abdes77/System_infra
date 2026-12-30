@@ -16,6 +16,9 @@ export type PortalUserStatus = PortalUserRow['status'];
 export const settingsQuery = () => ({
   queryKey: PORTAL_KEY,
   queryFn: () => api.portalSettings.get(),
+  // Without a connection each read fails at once, and its part of the page says so. Held back, it
+  // would keep the page from opening at all.
+  networkMode: 'always' as const,
 });
 
 /** What the list is asked for: an empty member asks for everybody. */
@@ -36,6 +39,5 @@ export const peopleQuery = ({ search, status }: Question) =>
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     staleTime: 0,
-    // Without a connection it fails at once, and the page says so.
     networkMode: 'always',
   });

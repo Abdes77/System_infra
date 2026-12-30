@@ -325,6 +325,32 @@ describe('the values', () => {
     expect(labelled(text.title).value).toBe('Service');
   });
 
+  it('opens without a connection and says in each part that it could not be loaded', async () => {
+    const { onlineManager } = await import('@tanstack/react-query');
+    const { loadData } = await import('../src/views/settings/portal');
+    const { queryClient } = await import('../src/api');
+    fake.refusals = {
+      'portalSettings.get': new Error('offline'),
+      'portalUsers.list': new Error('offline'),
+    };
+    queryClient.clear();
+    onlineManager.setOnline(false);
+    try {
+      const opened = loadData(fake.me as never, queryClient).then(() => 'opened');
+      const late = new Promise((r) => setTimeout(() => r('held back'), 500));
+      expect(await Promise.race([opened, late])).toBe('opened');
+      fake.refusals = {
+        'portalSettings.get': new Error('offline'),
+        'portalUsers.list': new Error('offline'),
+      };
+      await mount();
+      expect(host.textContent).toContain(text.loadFailed);
+      expect(list().textContent).toContain(peopleText.errors.general);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it('shows what is stored', async () => {
     await mount();
     expect(labelled(text.enabled).getAttribute('aria-checked')).toBe('true');

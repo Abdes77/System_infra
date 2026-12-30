@@ -4,16 +4,7 @@
   "started_at": "2026-12-30T04:10:29Z",
   "runner": "016VpDmoksWvfhkySvXnWjzD",
   "lean": true,
-  "current": {
-    "id": "TUI23S12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a9221b9f218c49eb4199368d02fac97e852c8cab",
-    "issued": false,
-    "issued_at": "2026-12-30T13:15:48Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI23S01": {
       "status": "done",
@@ -100,8 +91,12 @@
       "review": "applied"
     },
     "TUI23S12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:51:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI23S13": {
       "status": "todo",
