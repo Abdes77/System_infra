@@ -67,3 +67,6 @@ Skipped: none
 - Changed older tests: `packages/server/test/isolation/platform-api.test.ts` (its list of functions without a tenant id has one more, with a case of its own); lists in `packages/server/test/isolation/client-functions.test.ts` and `packages/db/test/client-role.extras.json`. `ended-cost.test.ts` and `ended-support.ts` of S01a got additions; no assertion of theirs changed.
 - Plan changes needed: S08 also has to correct `docs/HOWTO.md`, "How to add a notice kind", step 1 (the body is `platform.billing_notices_take`; past notices are not always stored as sent), and add the four functions to `docs/THREAT_MODEL.md` (CF-8) and `docs/ARCHITECTURE.md`.
 - For the chain session: the claims cost three to four times as much while many ended workspaces wait to be told (see "Cost"); accepted here, not asserted by a test.
+
+Added by the track session (for S05 and S06; the briefs could not be changed while a step was issued): `trial.tsx` and `daysLeftOf` of `billing-facts.tsx` count
+a trial's days with the browser's clock. Show the days and numbers the server's answer has; add no new count in the browser.

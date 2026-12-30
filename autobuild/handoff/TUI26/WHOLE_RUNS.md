@@ -4,10 +4,7 @@ Written for the track session. The briefs point here; no builder and no reviewer
 run on the pushed head of the draft pull request counts (every job of `.github/workflows/ci.yml` green). No whole `pnpm verify` runs here:
 it takes over 5,000 s on this machine.
 
-**The base of the draft.** Until 232 is in `main` the draft goes against `claude/final-build-tui08`: against `main` it conflicts (documents), and
-GitHub starts no run then. The workflow runs for every base; only two steps of `static` ask for `main` (`ci.yml:78, 82`). So before the line of a
-group is written, both run here and must exit 0: `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`.
-After the merge of main the base is changed to `main`, and the last group's run is a run against `main`.
+**The base of the draft** is `main` (232 landed on 30 December, e7da8fba17; main b7b7de539b is merged here).
 At most one run at a time; none while a pull request at the head of the lane waits for a machine (board 1031); own older runs are cancelled.
 
 ## The groups
@@ -58,3 +55,9 @@ At most one run at a time; none while a pull request at the head of the lane wai
 
 `node tools/checks/frozen.mjs --reviewed` looks for old merges in git and is red in a shallow clone. This checkout holds the whole history
 (30 December 2026: exit 0). In a new container first: `git fetch --unshallow --no-tags origin claude/final-build-tui26 main:refs/remotes/origin/main` (2 minutes).
+
+## Learned at the first run (30 December 2026)
+
+- `gate` issues the next step at once, and `replan` and a change of any brief are refused then. So **pause BEFORE the last gate of the group** (the
+  gate still closes the step, `next` answers `paused`); then merge, change briefs, `replan`, run, line, `resume`.
+- TUI26S02a was issued before main was merged: its review reads the diff from the head at which its builder began, not from the `base` in the state.
