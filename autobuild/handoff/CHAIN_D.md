@@ -689,3 +689,4 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 10:09 UTC. TUI08's session archived: what was not pushed were old drafts and pre-builds, compared with main file by file by the track; its check-in it deleted itself.
 - 10:11 UTC. TIP8: S01, S03, S04 closed (3 of 21, 356593af50, main c504fa1d67 in), S02 in work. composeStack is ready for tests of others: told on the board; installing comes with S09.
 - 10:12 UTC. TADR: 02d closed (10 of 39), main 5656e4d24a in, 02f built; its whole run red in two time-limit tests of main (told the keeper), runs again.
+- 10:14 UTC. TIMPUR S01C: independent review back, two points to repair before landing and several smaller ones, all sent to TIMPUR for the closing commit; that commit is read independently again, then chain D's pull request (S01B, S01C, closing, TUI08's baseline, this branch). No place in the lane before that.
