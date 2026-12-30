@@ -41,12 +41,14 @@ const folders = [
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
+  'packages/linkedin-restli',
   'packages/market',
   'packages/money',
   'packages/permissions',
   'packages/posts-wire-google',
   'packages/posts',
   'packages/posts-wire-meta',
+  'packages/posts-wire-linkedin',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -147,6 +149,10 @@ const allowed = {
   'packages/posts': [],
   // Requests to Meta for a post and what its answers say (TPO10): pure, only the contract of posts.
   'packages/posts-wire-meta': [T('posts')],
+  // Rest.li's encoding, handed on by a neutral package: the one file of advertising's wire (TPO11).
+  'packages/linkedin-restli': [T('ads-wire-linkedin', { subs: ['restli'] })],
+  // Requests to LinkedIn for a post and what its answers say (TPO11): pure.
+  'packages/posts-wire-linkedin': [T('posts'), T('linkedin-restli')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -362,6 +368,8 @@ for (const f of folders) {
   if (f === 'packages/posts') continue;
   // @erp/posts-wire-meta imports @erp/posts and nothing else of the workspace (TPO10).
   if (f === 'packages/posts-wire-meta') continue;
+  // The two packages of LinkedIn's posting import what `allowed` names and nothing else (TPO11).
+  if (f === 'packages/linkedin-restli' || f === 'packages/posts-wire-linkedin') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -585,6 +593,16 @@ forbidden.push({
   comment: 'packages/posts-wire-meta/src is pure (TPO10): no Node built-in',
   severity: 'error',
   from: { path: '^packages/posts-wire-meta/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The wire for LinkedIn is as pure as the posts package (TPO11): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-linkedin-core',
+  comment:
+    'packages/posts-wire-linkedin/src and packages/linkedin-restli/src are pure (TPO11): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/(posts-wire-linkedin|linkedin-restli)/src/' },
   to: { dependencyTypes: ['core'] },
 });
 

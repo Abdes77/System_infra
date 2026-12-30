@@ -1,0 +1,42 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows an entry with another kind of id.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      },
+      "elements": [
+        {
+          "id": "urn:li:groupPost:1-7000000000000000002",
+          "author": "urn:li:organization:1000001",
+          "commentary": "Example text",
+          "visibility": "PUBLIC",
+          "lifecycleState": "PUBLISHED",
+          "createdAt": 1800000000000,
+          "lastModifiedAt": 1800000000000,
+          "publishedAt": 1800000000000,
+          "distribution": {
+            "feedDistribution": "MAIN_FEED",
+            "thirdPartyDistributionChannels": []
+          },
+          "lifecycleStateInfo": {
+            "isEditedByAuthor": false
+          },
+          "isReshareDisabledByAuthor": false
+        }
+      ]
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "unclear",
+    "retryAfterMs": null
+  }
+}

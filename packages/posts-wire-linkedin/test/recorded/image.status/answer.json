@@ -1,0 +1,50 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {
+        "urn:li:image:EXAMPLE1": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE1",
+          "status": "AVAILABLE"
+        },
+        "urn:li:image:EXAMPLE2": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE2",
+          "status": "AVAILABLE"
+        },
+        "urn:li:image:EXAMPLE3": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE3",
+          "status": "AVAILABLE"
+        }
+      },
+      "statuses": {
+        "urn:li:image:EXAMPLE1": 200,
+        "urn:li:image:EXAMPLE2": 200,
+        "urn:li:image:EXAMPLE3": 200
+      },
+      "errors": {}
+    }
+  },
+  "value": {
+    "kind": "prepared",
+    "values": {
+      "image.0": "urn:li:image:EXAMPLE1",
+      "sent.0": "1",
+      "image.1": "urn:li:image:EXAMPLE2",
+      "sent.1": "1",
+      "image.2": "urn:li:image:EXAMPLE3",
+      "sent.2": "1",
+      "ready": "1"
+    },
+    "draftId": null,
+    "addresses": {},
+    "keptUntil": null
+  }
+}

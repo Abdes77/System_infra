@@ -88,6 +88,24 @@ describe('readFakeInbox, again', () => {
   });
 });
 
+describe('the order of the inbox', () => {
+  it('is the order of the sends, also of twenty in one millisecond', async () => {
+    delete process.env.RESEND_API_KEY;
+    process.env.FAKE_INBOX_DIR = await mkdtemp(join(tmpdir(), 'inbox-order-'));
+    const to = 'order@example.test';
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const wanted = Array.from({ length: 20 }, (_, i) => `Message ${i}`);
+    try {
+      for (const subject of wanted) {
+        await sendEmail({ to, subject, html: '', text: '', platform: true });
+      }
+    } finally {
+      now.mockRestore();
+    }
+    expect((await readFakeInbox(to)).map((m) => m.subject)).toEqual(wanted);
+  });
+});
+
 describe('readFakeInboxSince', () => {
   it('opens only the messages written since the time given, and those that do not say when', async () => {
     delete process.env.RESEND_API_KEY;
