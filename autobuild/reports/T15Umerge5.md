@@ -5,7 +5,7 @@ STATUS: DONE
 - M1 `755752d7f`: parents `a2212271a` (T15U) and `faa02365d` (T15I). Two merge bases: `5067f0a71` (main) and `757f40282` (T15I as merge 3 took it).
 - M2 `daa95fc0f`: parents `755752d7f` and `13d894911` (main). Base `5067f0a71`. It also holds one repair that belongs to M1 (the catalog test, below), so **M1 alone is not a base to work on**.
 
-Made by reading, editing and comparing, in a worktree of its own. **Nothing was installed, typechecked, migrated or tested.** What did run: the checks that need no packages, and `biome check`
+The first half (M1, M2) was made by reading, editing and comparing, in a worktree of its own. **Nothing was installed, typechecked, migrated or tested in it; that was done in the second half, at the end of this file.** What did run: the checks that need no packages, and `biome check`
 on the changed files (the program of the main checkout, only reading). Both are listed at the end.
 
 ## M1: conflicts and resolution
@@ -70,6 +70,8 @@ Compared word by word with main: permissions.md adds three importers with their 
 - **Lines a side added that the result lacks**, by script for every file both sides changed (52 in M1, 53 in M2): the superseded texts, counts and titles named above, and readings of `kpi.json` and `suites.json`. Nothing had to be restored.
 
 ## What must still be run, in this order
+
+(Written by the first half. Points 1 to 5 are done, see "Second half"; 6 and 7 are open.)
 
 1. `pnpm install`; commit the lock file if it changes. It is main's with one entry of ours (`@erp/ledger` of packages/server).
 2. `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate` twice, `--target test`, `--target split`; `pnpm check:migrations`; `pnpm seed:templates`.
@@ -141,3 +143,66 @@ Tried on this tree with `git apply --3way` and undone; nothing of it was taken i
 | the proofs of `waits_for` in plan.json for T15US06, 07, 08, 09, 11, 12 | each holds; T15US15 and T15US16 still wait |
 
 Deviations: `t15i-checks.mjs` and `NEEDS.md` of T15I stayed out, so `checks retention` on this branch still names the step by its old number.
+
+## Second half: T15US05a and main 287ac68c80 (30 December 2026)
+
+- M3 `bfaf18254a`: the reviewed step T15US05a, `2283e0201f`, onto the branch that already held its code (`322bf4a2ca`, `e4038a52b9`).
+- M4 `52ea255bf8`: main `287ac68c80` (TIMPVG and TIMPVM, repairs 16, TUI05). Base `13d894911`, 816 files; both sides changed 19 of them.
+
+### M3
+
+- `docs/DECISIONS.md`: the lines of T15US05a stand once, then the line on the gates (order 1031). `autobuild/state.json` and `T15US05a.review.md` are 2283e0201f's; `T15US05a.md` was the same on both sides.
+- `packages/jobs` is byte for byte what git joins from M2 and 2283e0201f without a conflict. Beside the reviewed code it holds main's lines only: the account `settles`, the databases of a region, and the undo blocks of the tests.
+- `settles` and `gated` meet in `run.ts` and `gate.ts`: a closed tenant is a doubt for the gate, so its job is queued and the runner decides. `gated` needs the account `records`, so no job is both.
+
+### M4: conflicts and resolution
+
+| File | Resolution |
+| --- | --- |
+| autobuild/FABLE_OWED.md | both: T15I's rows, then the sections of TIMPVG and TIMPVM (behind them the rows would fall into TIMPVM's table) |
+| autobuild/FINDINGS.md, docs/KPI_LOG.md, docs/DECISIONS.md | main's lines, then this branch's |
+| api-contract contract.test.ts, config feature-keys.ts, features.ts | main's three `intake.*` keys, then `invoicing.core`, `finance.tax_provider`; the test's title names all |
+| i18n en.json, ar-XB.json, init.ts, i18n.test.ts | both groups: `invoicing`, then `views` |
+| runtime/src/data/cache.ts | main's `readAfterWrite`, and in it our line that reads the figures of an invoice again. So a write made offline refreshes them too when it lands; before the merge only `rereadType` did |
+| tools/seed/index.mjs | our sentence on document tables, then main's workspace `nordic`. It is seeded through `seedCrmTenant`, so it gets no records of document tables either |
+
+`kpi.json` and `suites.json` are main's. `pnpm-lock.yaml` is main's with our one entry; `pnpm install` changed nothing.
+
+### What broke without a conflict
+
+Nothing. Looked for by script: keys that stand twice in an object (all catalogs, kpi.json, suites.json, the frozen manifest: none); lines a side added that the result lacks, over the 19 files (only the lines rewritten in the
+test's title and in `cache.ts`); migration numbers (276 files; `0646` is there twice in main itself, `0646_limits_text` and `0646_limits_zero`). The typecheck, `pnpm check` and the hand-kept lists in the tests found nothing more.
+
+### Commands
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `pnpm install` | 0 | lock file unchanged |
+| `pnpm db:setup`; `db:migrate` twice; `--target test`; `--target split` | 0 | 8, 0, 8 and 9 files applied to the databases that were there; 276 to a new `erp_test` |
+| `pnpm check:migrations`, `pnpm seed:templates` | 0 | 276 files; template unchanged |
+| `pnpm contract:record`, `frozen.mjs`, `frozen.mjs --reviewed` | 0 | nothing to record; 54 files, reviewed |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check` | 0 | selftest 256 fixtures of 46 checks |
+
+Tests, by `vitest run` on a new `erp_test`, one run after the other. **No test was red, none was changed, no limit was raised.**
+
+| Run | Files | Tests |
+| --- | --- | --- |
+| packages/db, config, i18n, api-contract, api-contract-admin, permissions, jobs, records/test/documents, tax, ledger, country-packs, intake; tools/seed, test, checks | 537, 1 skipped | 42698, 3 skipped |
+| packages/runtime, blocks, builder | 343 | 7498 |
+| packages/server/test: invoicing, assistant, assistant-files, finance, billing-stage, billing, export, record-jobs, jobs, share, regions, permissions, money, crm-* | 175 | 4515, 1 skipped |
+| packages/server/test/isolation | 89 | 4710 |
+| packages/server/test/inbox | 62 | 925 |
+| packages/server/test: procedures, intake, connectors | 238 | 9612 |
+| packages/server-admin/test: invoicing-upgrade, crm-upgrade-*, restore, lifecycle, export-delete, boundary, contract | 62 | 773 |
+| apps/client, apps/admin, packages/ui, api-contract, intake-files, server/test/workflows/check-draft-rights | 138 | 3309 |
+
+- **KINB1: green.** 0 lost, 0 twice, 0 in a wrong tenant; to the stored record p95 1273 ms. Its tenants have `invoicing.core`, so its 150 runs of `invoicing.recalc` are right.
+- **KINB9: green.** p95 5349 ms (target 8 s), 0 missing, 0 double. One run on a quiet machine, so it does not close T15U-F2, which is about a test that is red now and then.
+
+**Count baseline.** `tools/test/count-baseline.json` is main's with the files of these runs written new (each by `count.mjs --write`, then joined by file): 3466 files, 152466 tests, 87 skipped. 132 files are new, 67 have other counts or titles,
+many of them TUI05's, which main's baseline lacked. Compared again with each run: beside the files that were not in the run, no difference. GitHub's full run has to confirm it for the folders not run here.
+
+### Still open
+
+- The full `pnpm verify` (on GitHub), with the packages and folders not named above.
+- K1, K2 and K4, the browser suites and `test:a11y`: not run here.
