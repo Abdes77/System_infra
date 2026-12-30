@@ -122,8 +122,12 @@ describe('what the portal report refuses', () => {
   });
 });
 
-it('the command refuses an app it does not know', () => {
-  const r = spawnSync('node', ['tools/bundle/report.mjs', '--app', 'admin'], { encoding: 'utf8' });
+it.each([
+  ['--app admin', ['--app', 'admin'], 'admin'],
+  ['--app=admin', ['--app=admin'], 'admin'],
+  ['--app without a name', ['--app'], ''],
+])('the command refuses an app it does not know: %s', (_what, args, named) => {
+  const r = spawnSync('node', ['tools/bundle/report.mjs', ...args], { encoding: 'utf8' });
   expect(r.status).toBe(1);
-  expect(r.stderr).toContain('--app is client or portal, not "admin"');
+  expect(r.stderr).toContain(`--app is client or portal, not "${named}"`);
 });

@@ -258,7 +258,9 @@ export async function runPortal({ build: doBuild = true } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const options = { build: !args.includes('--no-build') };
-  const app = args.includes('--app') ? args[args.indexOf('--app') + 1] : 'client';
+  // `--app=portal` is the same: read as nothing, it would measure the client and pass.
+  const at = args.findIndex((a) => a === '--app' || a.startsWith('--app='));
+  const app = at < 0 ? 'client' : args[at] === '--app' ? args[at + 1] : args[at].slice(6);
   if (app === 'portal') {
     const { problems } = await runPortal(options);
     for (const problem of problems) console.error(`bundle:report: ${problem}`);
