@@ -2,7 +2,7 @@
 // locked module, `/p/<id>` of one, the gate of the pages found by file. The real client router of
 // `src/router.tsx` with the real shell; the API is a fake that counts its calls, the host a flag.
 import { readFileSync } from 'node:fs';
-import { act, createElement } from 'react';
+import { createElement, act as reactAct } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compileAppFirst } from './compile-app.ts';
@@ -194,6 +194,32 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
 
 let mounted: { root: Root; host: HTMLElement } | null = null;
 
+/** Counts the tests of the file; one that ran out of time is over, though its code still waits. */
+let turn = 0;
+/**
+ * Waits for `work`, and throws when the test that asked is over by then: it would go on in the
+ * page of the next one, and two `act` at once leave React's `act` drawing nothing any more, so
+ * every later test would run out of time as well.
+ */
+async function ours<T>(work: Promise<T>): Promise<T> {
+  const asked = turn;
+  const got = await work;
+  if (asked !== turn) throw new Error('the test that waited for this is over');
+  return got;
+}
+
+/** The last `act`, for `afterEach`: the next one begins when it has ended. */
+let acting: Promise<unknown> = Promise.resolve();
+function act(work: () => unknown): Promise<void> {
+  const done = (async () => {
+    await reactAct(async () => {
+      await work();
+    });
+  })();
+  acting = done.catch(() => {});
+  return ours(done);
+}
+
 async function settle(n = 15): Promise<void> {
   for (let k = 0; k < n; k++) {
     await act(async () => {
@@ -204,13 +230,13 @@ async function settle(n = 15): Promise<void> {
 
 async function mountApp(path: string) {
   window.history.replaceState(null, '', path);
-  const { I18nextProvider, initI18n } = await import('@erp/i18n');
-  const { QueryClientProvider } = await import('@tanstack/react-query');
-  const { RouterProvider } = await import('@tanstack/react-router');
-  const { createRoot } = await import('react-dom/client');
-  const { queryClient } = await import('../src/api.ts');
-  const { router } = await import('../src/router.tsx');
-  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+  const { I18nextProvider, initI18n } = await ours(import('@erp/i18n'));
+  const { QueryClientProvider } = await ours(import('@tanstack/react-query'));
+  const { RouterProvider } = await ours(import('@tanstack/react-router'));
+  const { createRoot } = await ours(import('react-dom/client'));
+  const { queryClient } = await ours(import('../src/api.ts'));
+  const { router } = await ours(import('../src/router.tsx'));
+  const i18n = await ours(initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) }));
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -241,7 +267,7 @@ async function mountApp(path: string) {
 }
 
 /** Waits (the chunks are real and load when first asked for) until `check` holds. */
-const until = (check: () => void) => vi.waitFor(check, { timeout: 5000 });
+const until = (check: () => void) => ours(vi.waitFor(check, { timeout: 5000 }));
 
 /** Opens the user menu with the keyboard and returns the labels of its lines. */
 async function userMenu(host: HTMLElement): Promise<string[]> {
@@ -254,12 +280,13 @@ async function userMenu(host: HTMLElement): Promise<string[]> {
   return [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent ?? '');
 }
 
-// The app and the pages that are chunks.
+// The app, the pages that are chunks and the block of the page `deal`.
 compileAppFirst(
   () => import('../src/screens/settings.tsx'),
   () => import('../src/screens/settings.connections.tsx'),
   () => import('../src/screens/settings.staff-access.tsx'),
   () => import('../src/views/module.tsx'),
+  () => import('../../../packages/blocks/src/blocks/text/Component.tsx'),
 );
 
 beforeEach(() => {
@@ -284,6 +311,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  turn += 1;
+  await acting;
   if (mounted) {
     const { root, host } = mounted;
     await act(async () => root.unmount());
@@ -330,8 +359,17 @@ describe('the "Ask" button', () => {
   const panel = () => document.querySelector<HTMLElement>('[data-ask-panel]');
   const input = () => panel()?.querySelector('input') ?? null;
   const press = async (el: HTMLElement | null | undefined) => {
-    await act(async () => el?.click());
+    if (!el) throw new Error('there is nothing to press');
+    await act(async () => el.click());
     await settle();
+  };
+  /**
+   * Presses "Ask" once it is there: the shell is drawn when the code of the blocks of the page the
+   * user lands on has arrived, however long that takes.
+   */
+  const pressAsk = async (host: HTMLElement) => {
+    await until(() => expect(askButton(host)).not.toBeNull());
+    await press(askButton(host));
   };
   /** Watches the load of the chat block of the shell's registry. */
   async function chatLoads() {
@@ -362,7 +400,7 @@ describe('the "Ask" button', () => {
     expect(loads).not.toHaveBeenCalled();
     expect(panel()).toBeNull();
 
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() => expect(input()).not.toBeNull());
     expect(loads).toHaveBeenCalledOnce();
     expect(panel()?.querySelector('[data-slot="sheet-title"]')?.textContent).toBe('Ask');
@@ -404,7 +442,7 @@ describe('the "Ask" button', () => {
     // Another page of the shell, then open again: the same conversation, the input at once.
     await app.go('/settings');
     await until(() => expect(app.at()).toBe('/settings'));
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     expect(said()).toEqual(conversation);
     await until(() => expect(document.activeElement).toBe(input()));
     expect(fake.counts['ai.ask']).toBe(1);
@@ -413,7 +451,7 @@ describe('the "Ask" button', () => {
   it('leaves the focus in the input when the shell is drawn again', async () => {
     fake.me = withAsk();
     const app = await mountApp('/');
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() => expect(input()).not.toBeNull());
     await until(() => expect(document.activeElement).toBe(input()));
     const typing = input();
@@ -469,9 +507,9 @@ describe('the "Ask" button', () => {
       const buttons = [...(panel()?.querySelectorAll('button') ?? [])];
       await press(buttons.find((b) => b.textContent === 'Close'));
       expect(panel()).toBeNull();
-      await press(askButton(app.host));
+      await pressAsk(app.host);
     };
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() => expect(input()).not.toBeNull());
     await question('How many deals?');
     await until(() => expect(said()).toHaveLength(2));
@@ -535,7 +573,7 @@ describe('the "Ask" button', () => {
         shell: shellOf({ ask: true }),
       });
       const app = await mountApp('/');
-      await press(askButton(app.host));
+      await pressAsk(app.host);
       await until(() => expect(input()).not.toBeNull());
       await until(() => expect(document.activeElement).toBe(input()));
       return app;
@@ -598,10 +636,12 @@ describe('the "Ask" button', () => {
       await focusOn(from);
       await app.go('/settings?drawer=deal');
       const drawer = () => document.querySelector('[data-slot="drawer-page"]');
-      expect(drawer()).not.toBeNull();
+      // `/settings` is a chunk: the drawer comes and goes with its route.
+      await until(() => expect(drawer()).not.toBeNull());
+      await settle();
       expect(panel()?.contains(document.activeElement)).toBe(false);
       await pressEscape();
-      expect(drawer()).toBeNull();
+      await until(() => expect(drawer()).toBeNull());
       expect(panel()).not.toBeNull();
       expect(isListed()).toBe(true);
       await until(() => expect(document.activeElement).toBe(from));
@@ -658,7 +698,7 @@ describe('the "Ask" button', () => {
       await press(named('Close'));
       expect(panel()).toBeNull();
       fake.conversations = ['Asked later', 'Asked on the page', 'How many deals?'];
-      await press(askButton(app.host));
+      await pressAsk(app.host);
       expect(isListed()).toBe(true);
       expect(titles()).toEqual(['Asked later', 'Asked on the page', 'How many deals?']);
     });
@@ -670,13 +710,13 @@ describe('the "Ask" button', () => {
     const loads = await chatLoads();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     loads.mockRejectedValueOnce(new Error('away')).mockRejectedValueOnce(new Error('away'));
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() =>
       expect(panel()?.querySelector('[data-slot="block-placeholder"]')).not.toBeNull(),
     );
     await press(panel()?.querySelector<HTMLButtonElement>('button'));
     expect(panel()).toBeNull();
-    await press(askButton(app.host));
+    await pressAsk(app.host);
     await until(() => expect(input()).not.toBeNull());
     vi.restoreAllMocks();
   });

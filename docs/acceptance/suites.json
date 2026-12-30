@@ -30,16 +30,16 @@
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 458.5,
-    "at": "2026-12-30T10:06:23.799Z",
+    "seconds": 528.2,
+    "at": "2026-12-30T15:55:56.050Z",
     "counts": {
-      "passed": 62,
+      "passed": 67,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-7d21-719d-9726-594aa7e256a2\",\"key\":\"db.concurrent\"}\n  ✓  59 [chromium] › e2e/a11y/views.spec.ts:422:1 › QU05.65, .66 and .67: on a page the four blocks show what the API gives, and a viewer is told that the view with the hidden field is not available, and nothing of the field (3.5s)\n  ✓  60 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (10.2s)\n  ✓  61 [chromium] › e2e/a11y/channels.spec.ts:23:1 › channels, website chat drawer, AI replies, knowledge and the open chat (11.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-6478-77e9-898d-3ec233ecb4fc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-6478-77e9-898d-3ec233ecb4fc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-6478-77e9-898d-3ec233ecb4fc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-6478-77e9-898d-3ec233ecb4fc\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c663-6478-77e9-898d-3ec233ecb4fc\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  62 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (19.1s)\n\n  62 passed (7.4m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-802e-7480-9f0b-e36d9be3cc47\",\"key\":\"db.concurrent\"}\n  ✓  64 [chromium] › e2e/a11y/views.spec.ts:422:1 › QU05.65, .66 and .67: on a page the four blocks show what the API gives, and a viewer is told that the view with the hidden field is not available, and nothing of the field (3.7s)\n  ✓  65 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (11.1s)\n  ✓  66 [chromium] › e2e/a11y/channels.spec.ts:23:1 › channels, website chat drawer, AI replies, knowledge and the open chat (12.1s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-5bd0-77dc-83b2-2817b071df1b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-5bd0-77dc-83b2-2817b071df1b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-5bd0-77dc-83b2-2817b071df1b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-5bd0-77dc-83b2-2817b071df1b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c7a2-5bd0-77dc-83b2-2817b071df1b\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  67 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (20.0s)\n\n  67 passed (8.4m)"
   },
   {
     "id": "test:pwa",
@@ -65,9 +65,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 23.4,
-    "at": "2026-12-30T08:42:15.363Z",
-    "tail": "selftest: automations-registered/aliased-caller fails as expected\nselftest: automations-registered/missing-reason fails as expected\nselftest: automations-registered/stale-entry fails as expected\nselftest: automations-registered/unlisted-caller fails as expected\nselftest: automations-registered/unlisted-schedule fails as expected\nselftest: automations-registered/unreadable-schedule-name fails as expected\nselftest: automations-registered/unregistered-key fails as expected\nselftest: neutral-words/catalog fails as expected\nselftest: neutral-words/exception-count fails as expected\nselftest: neutral-words/exception-other-file fails as expected\nselftest: neutral-words/file-name fails as expected\nselftest: neutral-words/identifier fails as expected\nselftest: neutral-words/phrase fails as expected\nselftest: neutral-words/plural fails as expected\nselftest: neutral-words/string fails as expected\nselftest: neutral-words/swedish fails as expected\nselftest: neutral-words/table fails as expected\nselftest: neutral-words/template fails as expected\nselftest: neutral-words/unused-exception fails as expected\nselftest ok: 277 fixtures of 48 checks"
+    "seconds": 27.7,
+    "at": "2026-12-30T16:02:52.005Z",
+    "tail": "selftest: neutral-words/phrase fails as expected\nselftest: neutral-words/plural fails as expected\nselftest: neutral-words/string fails as expected\nselftest: neutral-words/swedish fails as expected\nselftest: neutral-words/table fails as expected\nselftest: neutral-words/template fails as expected\nselftest: neutral-words/unused-exception fails as expected\nselftest: personal-tables/access-folder fails as expected\nselftest: personal-tables/access-import fails as expected\nselftest: personal-tables/drizzle-name fails as expected\nselftest: personal-tables/list-differs fails as expected\nselftest: personal-tables/maker-import fails as expected\nselftest: personal-tables/naming-statement fails as expected\nselftest: personal-tables/other-table fails as expected\nselftest: personal-tables/personal-user-import fails as expected\nselftest: personal-tables/sql-file fails as expected\nselftest: personal-tables/sql-name fails as expected\nselftest: personal-tables/statement fails as expected\nselftest: personal-tables/webhook-topic fails as expected\nselftest ok: 292 fixtures of 49 checks"
   },
   {
     "id": "rehearse:restore",
@@ -94,10 +94,10 @@
     "command": "pnpm kpi:k2",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 84.8,
-    "at": "2026-12-30T12:43:25.805Z",
+    "seconds": 90,
+    "at": "2026-12-30T15:57:26.280Z",
     "kpi": "K2",
-    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.6 s (closed 0, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\nJSON report written to /tmp/kpi-suite-1NQBKf/report.json\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 117 timed, 2572 asked for, writing 4847.2 s, flushing 2.6 s; log of changes 215410 MB, writing 74.9 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nK2: 100% (26275 of 26275 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 17974))"
+    "tail": "> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 2.1 s (closed 1, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\nJSON report written to /tmp/kpi-suite-zCXvMa/report.json\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 131 timed, 3175 asked for, writing 6252.9 s, flushing 3.3 s; log of changes 293684 MB, writing 101.6 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nK2: 100% (26275 of 26275 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 17974))"
   },
   {
     "id": "kpi:k3",
@@ -124,30 +124,30 @@
     "command": "pnpm kpi:k5",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 44.5,
-    "at": "2026-12-30T12:44:10.628Z",
+    "seconds": 51.8,
+    "at": "2026-12-30T15:58:18.433Z",
     "kpi": "K5",
-    "tail": "  ✓  1 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (7.5s)\n  ✓  2 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (3.3s)\n  ✓  3 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (2.0s)\n  ✓  4 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (1.5s)\n\n  4 passed (26.1s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer]   - import \"../../packages/ui/tailwind\" without a file extension (tailwind.ts:4:29). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:8:26). Add the file extension\n[WebServer]   - import \"../../packages/ui/tailwind\" without a file extension (tailwind.ts:4:29). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK5: signup 7.09 s end to end, provisioning 1.35 s (mock payment, e2e/signup.spec.ts); target met"
+    "tail": "  ✓  1 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (8.6s)\n  ✓  2 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (3.4s)\n  ✓  3 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (2.1s)\n  ✓  4 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (1.5s)\n\n  4 passed (27.5s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer]   - import \"../../packages/ui/tailwind\" without a file extension (tailwind.ts:4:29). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:8:26). Add the file extension\n[WebServer]   - import \"../../packages/ui/tailwind\" without a file extension (tailwind.ts:4:29). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK5: signup 8.17 s end to end, provisioning 1.58 s (mock payment, e2e/signup.spec.ts); target met"
   },
   {
     "id": "kpi:k6",
     "command": "pnpm kpi:k6",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 160.2,
-    "at": "2026-12-30T12:46:51.238Z",
+    "seconds": 169.9,
+    "at": "2026-12-30T16:01:08.622Z",
     "kpi": "K6",
-    "tail": "       0.12 kB  assets/tableHead-Bdmk0D7S.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n       0.11 kB  assets/portal-DytI8AN7.js\n       0.07 kB  assets/boot-offline-oF59ghY1.js\n       0.05 kB  assets/dates-t2e08XRv.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:8:26). Add the file extension\n  - import \"../../packages/ui/tailwind\" without a file extension (tailwind.ts:4:29). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n[INEFFECTIVE_DYNAMIC_IMPORT] packages/runtime/src/device/boot-offline.ts is dynamically imported by packages/runtime/src/device/index.ts but also statically imported by packages/runtime/src/device/index.ts, dynamic import will not move module into another chunk.\n\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 87.4 ms (visited 70.7 ms over 60, hovered 87.4 ms over 20, 10 pages); shell 341.76 kB gzip (production build); target met"
+    "tail": "       0.12 kB  assets/tableHead-Bdmk0D7S.js\n       0.12 kB  assets/__vite-browser-external-Cfm9xW0J.js\n       0.11 kB  assets/portal-DytI8AN7.js\n       0.07 kB  assets/boot-offline-BYrqIHx8.js\n       0.05 kB  assets/dates-t2e08XRv.js\n(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n  - import \"./tailwind\" without a file extension (vite.config.ts:8:26). Add the file extension\n  - import \"../../packages/ui/tailwind\" without a file extension (tailwind.ts:4:29). Add the file extension\nSet `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[plugin builtin:vite-reporter] \n(!) Some chunks are larger than 500 kB after minification. Consider:\n- Using dynamic import() to code-split the application\n- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.\n[INEFFECTIVE_DYNAMIC_IMPORT] packages/runtime/src/device/boot-offline.ts is dynamically imported by packages/runtime/src/device/index.ts but also statically imported by packages/runtime/src/device/index.ts, dynamic import will not move module into another chunk.\n\n\n WARN  inlineDynamicImports option is deprecated, please use codeSplitting: false instead.\n\nK6: navigation p95 93.7 ms (visited 90 ms over 60, hovered 93.7 ms over 20, 10 pages); shell 342.12 kB gzip (production build); target met"
   },
   {
     "id": "kpi:k7",
     "command": "pnpm kpi:k7",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 13.5,
-    "at": "2026-12-30T12:47:04.990Z",
+    "seconds": 16.4,
+    "at": "2026-12-30T16:01:25.393Z",
     "kpi": "K7",
-    "tail": "> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.5 s (closed 138, deleted 0 stale test tenants, 0 old rows)\nKF9b: 13 fixtures, 13 overrides converted, 0 differing objects\nJSON report written to /tmp/kpi-suite-gsOJwq/report.json\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 117 timed, 2574 asked for, writing 4847.2 s, flushing 2.6 s; log of changes 215498 MB, writing 75.1 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nK7: 100% (70 of 70 fixture cases open, 0 fail)"
+    "tail": "> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.6 s (closed 4, deleted 0 stale test tenants, 0 old rows)\nKF9b: 13 fixtures, 13 overrides converted, 0 differing objects\nJSON report written to /tmp/kpi-suite-jguui8/report.json\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 131 timed, 3177 asked for, writing 6272.9 s, flushing 3.3 s; log of changes 293772 MB, writing 101.7 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\nK7: 100% (70 of 70 fixture cases open, 0 fail)"
   },
   {
     "id": "kpi:k1:selftest",
@@ -447,8 +447,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 4.2,
-    "at": "2026-12-30T12:47:57.179Z",
+    "seconds": 3.9,
+    "at": "2026-12-30T16:02:23.629Z",
     "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
@@ -457,7 +457,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-30T12:47:57.509Z",
+    "at": "2026-12-30T16:02:23.999Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
@@ -811,9 +811,9 @@
     "command": "pnpm test packages/server/test/ai/actions.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 18.6,
-    "at": "2026-12-30T12:47:38.332Z",
-    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.3 s (closed 9, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  74 passed (74)\n   Start at  12:47:22\n   Duration  15.96s (tests 66%, import 17%, transform 17%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 117 timed, 2574 asked for, writing 4847.2 s, flushing 2.6 s; log of changes 215500 MB, writing 75.1 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+    "seconds": 21.2,
+    "at": "2026-12-30T16:02:01.396Z",
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.4 s (closed 8, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  74 passed (74)\n   Start at  16:01:42\n   Duration  18.44s (tests 69%, transform 16%, import 15%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 131 timed, 3177 asked for, writing 6272.9 s, flushing 3.3 s; log of changes 293774 MB, writing 101.7 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   },
   {
     "id": "lifecycle:slow",
@@ -921,17 +921,17 @@
     "command": "pnpm test packages/blocks/test/chat",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 14.1,
-    "at": "2026-12-30T12:47:19.398Z",
-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  10 passed (10)\n      Tests  244 passed (244)\n   Start at  12:47:08\n   Duration  11.36s (tests 77%, import 13%, environment 6%, transform 4%)"
+    "seconds": 14.2,
+    "at": "2026-12-30T16:01:39.921Z",
+    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  10 passed (10)\n      Tests  244 passed (244)\n   Start at  16:01:28\n   Duration  11.45s (tests 76%, import 13%, environment 6%, transform 5%)"
   },
   {
     "id": "ai:conversations",
     "command": "pnpm test packages/server/test/ai/conversations.test.ts",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 14.1,
-    "at": "2026-12-30T12:47:52.696Z",
-    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.3 s (closed 3, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  37 passed (37)\n   Start at  12:47:41\n   Duration  11.61s (tests 56%, import 23%, transform 21%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 117 timed, 2574 asked for, writing 4847.2 s, flushing 2.6 s; log of changes 215501 MB, writing 75.1 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
+    "seconds": 17.7,
+    "at": "2026-12-30T16:02:19.426Z",
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\nglobal setup: ok in 1.5 s (closed 19, deleted 0 stale test tenants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  1 passed (1)\n      Tests  37 passed (37)\n   Start at  16:02:04\n   Duration  15.01s (tests 61%, transform 20%, import 19%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:19 UTC checkpoints 131 timed, 3177 asked for, writing 6272.9 s, flushing 3.3 s; log of changes 293774 MB, writing 101.7 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s"
   }
 ]
