@@ -29,4 +29,7 @@ defineRules('intake', {
   'plan.save': { class: 'never', why: WRITES },
   'preview.start': { class: 'never', why: WRITES },
   'preview.get': { class: 'never', why: PRIVATE },
+  'load.start': { class: 'never', why: WRITES },
+  'report.get': { class: 'never', why: PRIVATE },
+  'report.skipped': { class: 'never', why: PRIVATE },
 });

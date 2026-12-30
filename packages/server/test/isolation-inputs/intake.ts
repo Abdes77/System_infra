@@ -78,6 +78,32 @@ const previewed = async (call: PrepareCall, t: TenantIds): Promise<void> => {
     ],
   );
 };
+/** The preview of `previewed` is the seeded run, so that the run's id is one to swap. */
+const loadable = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await previewed(call, t);
+  await asTableOwner(
+    t.tenantId,
+    `with gone as (
+       delete from tenant.intake_runs where project_id = $1::uuid and id <> $2::uuid
+       returning plan_version, counts),
+     shown as (
+       update tenant.intake_runs r
+          set kind = 'preview', plan_version = gone.plan_version, counts = gone.counts
+         from gone where r.id = $2::uuid)
+     update tenant.intake_projects set preview_run_id = $2::uuid where id = $1::uuid`,
+    [t.intakeProjectId, t.intakeRunId],
+  );
+};
+/** The seeded run is a load that ended before it came to the one row, which is a skipped one then. */
+const loaded = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await withPlan(call, t);
+  await asTableOwner(
+    t.tenantId,
+    `update tenant.intake_runs set kind = 'load', plan_version = 1, plan = $2::jsonb
+      where id = $1::uuid`,
+    [t.intakeRunId, JSON.stringify(PLAN(t))],
+  );
+};
 
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
@@ -147,6 +173,25 @@ export const procedures: ProcedureInputs = {
     ...entry((t) => ({ projectId: t.intakeProjectId, object: t.intakeObjectKey }), PROJECT),
     prepare: previewed,
   },
+  // The row is an update, and nobody reads the column `Id`: both are agreed to.
+  'intake.load.start': {
+    ...entry(
+      (t) => ({
+        projectId: t.intakeProjectId,
+        previewRunId: t.intakeRunId,
+        confirm: {
+          updates: [t.intakeObjectKey],
+          leaveOut: false,
+          unusedColumns: [{ object: t.intakeObjectKey, column: 'Id' }],
+          unusedTables: [],
+        },
+      }),
+      RUN,
+    ),
+    prepare: loadable,
+  },
+  'intake.report.get': { ...entry(byRun, RUN), prepare: loaded },
+  'intake.report.skipped': { ...entry(byRun, RUN), prepare: loaded },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };
