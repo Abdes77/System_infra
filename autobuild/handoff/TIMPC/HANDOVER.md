@@ -1,7 +1,13 @@
-# TIMPC: where it stands (30 December 2026, 18:45 UTC)
+# TIMPC: where it stands (30 December 2026, 20:45 UTC, resting until Tuesday 5 January 21:03 UTC)
 
-- 7 of 12 steps are closed (S01 to S06 with S04a), each with a green whole run. Next: TIMPCS06a.
-- Main 4695771d6c is merged. On the merged tree: static, 432 focused tests, K1 with 0 leaks. No whole run on it yet; that of S06a covers it.
+- 8 of 12 steps are closed (S01 to S06a with S04a), each with a green whole run; that of S06a (4,573 s, no re-run) also covers the merge of main 4695771d6c.
+- Nothing is half built. TIMPCS07 was printed by the gate but NOT started. Open: S07, S07a, S08, S09, then the closing.
+- First, between the steps: merge main (at least 9a262aa7a4, with the repaired `ab.mjs`; the chain session names the newest id); then `python3 -I autobuild/handoff/TIMPC/brief07a.py` once from the root
+  (the reason `records_kept` and the form of the run rows for S07a's brief); then static, the focused tests, K1, commit, takeover.
+- The check-in trigger was switched off by the chain session (its word, not checked here): switch it on again when the work goes on.
+- `s08-notes.md` holds the points for S08; put them into its brief before S08 starts. Among them the guard ruled on 30 December: a new option whose label is only an id of the source is shown as open, not as a name.
+- Agreed with TIMPS: its S10b (`003d051cbb` on claude/final-build-timps) writes `counts.objects` for every table and `batch_import_id` null for each ended load whose rows are settled. By its own message; S08 compares it with our `isStanding`.
+- For the closing report (S06a): options added to existing fields and the look stay out of `made` when the round was proposed again before settling; kept records refuse with `records_kept`, and asking whether they still exist is a later point.
 - Go on with: `pg_ctlcluster 16 main start`, `pnpm install --frozen-lockfile`, `pnpm db:migrate`, `node autobuild/ab.mjs takeover --lean`,
   `node autobuild/ab.mjs watchdog trig_01GMj2dGKbaWUKkcwg8hSepx`, `node autobuild/ab.mjs start`; then the printed agent with the printed prompt.
 - The four scripts here are the session's helpers (copy them to the scratchpad, whose path they name): `gate.sh` runs the gate and gives GitHub's machines
