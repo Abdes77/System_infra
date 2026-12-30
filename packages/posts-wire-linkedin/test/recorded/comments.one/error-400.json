@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "status": 400,
+      "message": "Syntax exception in path variables"
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "invalid",
+    "retryAfterMs": null
+  }
+}

@@ -1388,6 +1388,8 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       trial_id: '00000000-0000-0000-0000-000000000000',
     },
   }),
+  // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
+  personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
   // A channel a company posts on (TPO1, migration 5802), with a connection as `active` needs one.
   post_channels: (tenantId) => {
     const id = newId();

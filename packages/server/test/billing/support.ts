@@ -30,6 +30,90 @@ export const WEBHOOK_URL = `https://${APP_HOST}/api/auth/stripe/webhook`;
 
 export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 
+/** The keys of the helper plan `standard`. */
+// A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
+// A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.links`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `finance.tax` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override; `automations.*` of part 44 and the four `personal.*` keys of part 47 too).
+// `ai.builder` (builder help) and `ai.actions` (proposed actions), both part 13, are granted by override.
+// `experiments.core` of part 43 and `payments.tenant` of part 45 too.
+// `assistant.*` (the assistant of part 46, its files, its voice, the screens it makes and shares) is granted by override too.
+// `totals.rollups` (stored totals, part 32) is granted by override.
+// `advertising.text` (ad texts, part 41) is granted by override.
+// `finance.periods` (period locks, part 15) likewise.
+// `intake.documents` (tables out of documents, TIMPU2) is granted by override.
+// The `posts.*` keys of part 58 are granted by override.
+export const PLAN_FEATURES = FEATURE_KEYS.filter(
+  (k) =>
+    k !== 'admin.core' &&
+    k !== 'editor.visual' &&
+    k !== 'records.csv' &&
+    k !== 'records.pdf' &&
+    k !== 'ai.chat' &&
+    k !== 'domains.custom' &&
+    k !== 'records.search' &&
+    k !== 'email.domains' &&
+    k !== 'builder.role_preview' &&
+    k !== 'builder.role_apps' &&
+    k !== 'builder.theme' &&
+    k !== 'design.packs' &&
+    k !== 'calendar.view' &&
+    k !== 'records.history' &&
+    k !== 'files.attachments' &&
+    k !== 'device.copy' &&
+    k !== 'offline.use' &&
+    k !== 'staff' &&
+    // Staff give it to one tenant at a time: it deletes a closed one by itself.
+    k !== 'lifecycle.auto_delete' &&
+    !k.startsWith('connectors.') &&
+    !k.startsWith('workflows.') &&
+    k !== 'org.units' &&
+    k !== 'access.rules' &&
+    k !== 'access.explain' &&
+    k !== 'notifications.inbox' &&
+    k !== 'notifications.email' &&
+    k !== 'notifications.push' &&
+    k !== 'records.comments' &&
+    k !== 'records.formulas' &&
+    !k.startsWith('print.') &&
+    !k.startsWith('inbox.') &&
+    k !== 'api.keys' &&
+    k !== 'tenant_restore' &&
+    k !== 'views.core' &&
+    k !== 'settings.module' &&
+    !k.startsWith('schedule.') &&
+    !k.startsWith('reports.') &&
+    !k.startsWith('knowledge.') &&
+    k !== 'billing.self_service' &&
+    !k.startsWith('signin.') &&
+    k !== 'changes.feed' &&
+    k !== 'portal' &&
+    k !== 'portal.links' &&
+    k !== 'portal.domains' &&
+    k !== 'ai.route_eu' &&
+    k !== 'money.entities' &&
+    k !== 'money.currencies' &&
+    k !== 'advertising.text' &&
+    k !== 'money.numbering' &&
+    k !== 'ai.builder' &&
+    k !== 'audit.log' &&
+    k !== 'ai.history' &&
+    k !== 'ai.actions' &&
+    k !== 'datasources.core' &&
+    k !== 'imports.scheduled' &&
+    k !== 'money.packs' &&
+    k !== 'experiments.core' &&
+    !k.startsWith('assistant.') &&
+    k !== 'payments.tenant' &&
+    k !== 'webhooks.core' &&
+    k !== 'totals.rollups' &&
+    !k.startsWith('intake.') &&
+    !k.startsWith('advertising.') &&
+    k !== 'finance.tax' &&
+    k !== 'finance.periods' &&
+    !k.startsWith('automations.') &&
+    !k.startsWith('personal.') &&
+    !k.startsWith('posts.'),
+);
+
 /** Plan `standard` with the tenant feature keys it has (never `admin.core` or `staff`), as provisioning expects it. */
 export async function ensureStandardPlan(): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
@@ -39,87 +123,7 @@ export async function ensureStandardPlan(): Promise<void> {
        on conflict (key) do update set public = true, status = 'active'
         where not p.public or p.status <> 'active'`,
     );
-    // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.links`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities`, `money.currencies`, `money.packs`, `money.numbering`, `finance.tax` and `webhooks.core` of part 9 are granted by override; `audit.log` too; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41 are granted by override; `automations.*` of part 44 too).
-    // `ai.builder` (builder help) and `ai.actions` (proposed actions), both part 13, are granted by override.
-    // `experiments.core` of part 43 and `payments.tenant` of part 45 too.
-    // `assistant.*` (the assistant of part 46, its files, its voice, the screens it makes and shares) is granted by override too.
-    // `totals.rollups` (stored totals, part 32) is granted by override.
-    // `advertising.text` (ad texts, part 41) is granted by override.
-    // `finance.periods` (period locks, part 15) likewise.
-    // `intake.documents` (tables out of documents, TIMPU2) is granted by override.
-    // The `posts.*` keys of part 58 are granted by override.
-    for (const key of FEATURE_KEYS.filter(
-      (k) =>
-        k !== 'admin.core' &&
-        k !== 'editor.visual' &&
-        k !== 'records.csv' &&
-        k !== 'records.pdf' &&
-        k !== 'ai.chat' &&
-        k !== 'domains.custom' &&
-        k !== 'records.search' &&
-        k !== 'email.domains' &&
-        k !== 'builder.role_preview' &&
-        k !== 'builder.role_apps' &&
-        k !== 'builder.theme' &&
-        k !== 'design.packs' &&
-        k !== 'calendar.view' &&
-        k !== 'records.history' &&
-        k !== 'files.attachments' &&
-        k !== 'device.copy' &&
-        k !== 'offline.use' &&
-        k !== 'staff' &&
-        // Staff give it to one tenant at a time: it deletes a closed one by itself.
-        k !== 'lifecycle.auto_delete' &&
-        !k.startsWith('connectors.') &&
-        !k.startsWith('workflows.') &&
-        k !== 'org.units' &&
-        k !== 'access.rules' &&
-        k !== 'access.explain' &&
-        k !== 'notifications.inbox' &&
-        k !== 'notifications.email' &&
-        k !== 'notifications.push' &&
-        k !== 'records.comments' &&
-        k !== 'records.formulas' &&
-        !k.startsWith('print.') &&
-        !k.startsWith('inbox.') &&
-        k !== 'api.keys' &&
-        k !== 'tenant_restore' &&
-        k !== 'views.core' &&
-        k !== 'settings.module' &&
-        !k.startsWith('schedule.') &&
-        !k.startsWith('reports.') &&
-        !k.startsWith('knowledge.') &&
-        k !== 'billing.self_service' &&
-        !k.startsWith('signin.') &&
-        k !== 'changes.feed' &&
-        k !== 'portal' &&
-        k !== 'portal.links' &&
-        k !== 'portal.domains' &&
-        k !== 'ai.route_eu' &&
-        k !== 'money.entities' &&
-        k !== 'money.currencies' &&
-        k !== 'advertising.text' &&
-        k !== 'money.numbering' &&
-        k !== 'ai.builder' &&
-        k !== 'audit.log' &&
-        k !== 'ai.history' &&
-        k !== 'ai.actions' &&
-        k !== 'datasources.core' &&
-        k !== 'imports.scheduled' &&
-        k !== 'money.packs' &&
-        k !== 'experiments.core' &&
-        !k.startsWith('assistant.') &&
-        k !== 'payments.tenant' &&
-        k !== 'webhooks.core' &&
-        k !== 'totals.rollups' &&
-        !k.startsWith('intake.') &&
-        !k.startsWith('advertising.') &&
-        k !== 'finance.tax' &&
-        k !== 'finance.periods' &&
-        !k.startsWith('automations.') &&
-        !k.startsWith('posts.'),
-    )) {
+    for (const key of PLAN_FEATURES) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,
       ]);

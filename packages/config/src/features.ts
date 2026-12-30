@@ -568,6 +568,26 @@ export const FEATURES = [
       'A new version of an automation is tried on past cases of this workspace before it is used, without any effect; off unless granted',
   },
   {
+    key: 'personal.layout',
+    description:
+      "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",
+  },
+  {
+    key: 'personal.fields',
+    description:
+      'Own fields: notes, dates and marks a user adds to records and alone sees; off unless granted',
+  },
+  {
+    key: 'personal.pages',
+    description:
+      "Own pages: screens a user makes from blocks, shown with the user's own rights; off unless granted",
+  },
+  {
+    key: 'personal.share',
+    description:
+      'Showing own pages to colleagues and teams, each of whom sees them with their own rights; needs personal.pages; off unless granted',
+  },
+  {
     key: 'posts.core',
     description:
       "Posting on a workspace's own channels: connect them, write, publish; works only with connectors.core and connectors.oauth; off unless granted",

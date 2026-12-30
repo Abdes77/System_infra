@@ -3810,7 +3810,7 @@ A failure of the independent proof is played again with
 
 ## Show a module's settings
 
-The pages `/settings/modules` and `/settings/modules/<module>` draw every registered module from its declarations. A new module needs no screen.
+The pages `/settings/modules` and `/settings/modules/<module>` draw every registered module from its declarations. A new module needs no screen. A module whose own page replaces the general form (today `personal`) names that page in `apps/client/src/views/settings/module-settings/own-pages.ts`: the list then leaves the module out, and `/settings/modules/<module>` leads to its page. Having a page is not enough: `assistant` (`/settings/voice`) and `shell` (`/settings/navigation`) have pages and are still listed.
 
 1. Declare the settings ("Declare a module setting", above) and add the module to `MODULE_SETTINGS`. A setting with the scope `tenant` and `tenantEditable: true` can be changed on the page.
 2. Catalog, in `packages/i18n/locales/en.json` (then `pnpm i18n:test-language`):
@@ -3924,6 +3924,7 @@ registerShellEntries({
 - `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`; the user menu draws the label alone, without an icon or a lock.
 - `labelKey` is a key of the catalog with its namespace, from any namespace, also a new one: the client loads it (`useShellTexts`). Add the text to `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
 - `feature` is a feature key, or a list of which one is enough. A new key starts off ("Add a feature key").
+- `needs` (optional) is a feature the workspace must have besides, for an entry that needs one of several parts and also the module they are set in (`personal`); an entry with `needs` cannot be `soldApart`.
 - `right` is one of: nothing (every member); a grant (`'customize'`); a list of grants, of which one is enough; `{ type: '<record type key>', action: 'read' }` (also `create`, `update`, `delete`); `'billingUser'`.
 - `order` sorts within a place, ascending; equal numbers by key.
 - `opens` is `{ route: '/...' }` for an address of the client (part 3), or `{ page: '<page key>' }` for a page of the company's app (place `menu` only). A `page` entry draws nothing itself: the company's own `nav_item` draws it, and the entry adds its number and its lock.
@@ -4493,6 +4494,75 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
   `packages/inbox-widget-client/src/wire.ts`; `client-contract.test.ts` compares the two.
 - The size of the script is checked by `pnpm build:widget`; its limit is not raised.
 
+
+## Add a part of the personal layer
+
+For TUP1 to TUP4. How the layer works: `docs/ARCHITECTURE.md`, "The personal layer (track TUP5)". A member's rows are
+separated from a colleague's by your code alone.
+
+### The table
+
+1. A migration in your number block, `tenant_id` first in the key, `tenant_fn.protect`. The names and owner columns
+   are closed: `personal_layouts`, `personal_fields`, `personal_values`, `personal_pages` (`user_id`) and
+   `personal_page_shares` (`owner_id`), in `OWNER_COLUMN` of `packages/db/src/personal.ts` and `SQL_TABLES` of the
+   check. Another name needs both.
+2. The lists of "Add a tenant table": `TENANT_TABLES`, the row factory, and its replay hook or `keep` (personal data);
+   also its definition in `packages/db/src/schema/tenant.ts` and its line in `packages/db/test/client-role.extras.json`.
+   `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) too once TS6D is in `main`; it is not there yet.
+3. The export is decided: the table goes into `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`), or
+   is named column by column in `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`; then add
+   that file to `NAMING_FILES` of `tools/checks/personal-tables.mjs`). A member's own fields are in the full export
+   by default (`docs/REQUIREMENTS.md` section 21, C47-4), and the screen that makes one says so.
+4. A whole-number column `version` outside the key is taken as a save counter and renumbered by a restore: such a
+   table goes into `VERSIONED` (`packages/server-admin/test/restore/swap-support.ts`), and into `REMOVALS`
+   (`packages/server-admin/src/restore/versions.ts`) when its rows are deleted for good. Call no other column
+   `version`. (`EMPTY_FORMS` and `HARMLESS_KEYS` there are for tables with a fixed key and a version.)
+
+### The code
+
+- Your part's file is `packages/server/src/personal/parts/<layout|fields|pages|share>.ts`, a `PersonalPartEntry`;
+  `PERSONAL_PARTS` (`parts.ts` beside that folder) lists it already. `load` answers its share of `personal` and `own` the
+  ids that are the user's; `load` of `share` is never called.
+- The first line of every procedure of the group `personal`:
+  `const who = await personalCaller(context, 'read' | 'change', '<part>')`. Never take a user id from the input.
+- Every statement on your table takes `ownRows(table, who)` or `ownColumns(table, who)`; their parameters are `$1`
+  and `$2`.
+- Every change that writes a row calls `markPersonal(tx, who, part, on)` as its **first** write, also when the mark
+  stands. Without it an erasure can miss rows; called later it can deadlock. `part` is `layout`, `fields` or `pages`:
+  `share` has no mark, so a change of a share marks `pages`, whose page it shows (`on` is true, the page is there).
+- A change leaves an audit row with the action `personal.changed` (the tenant's readers do not get it,
+  `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out. The batches of the
+  sweep and of an erasure send `personal.swept` (`personalBatch`, `packages/server/src/personal/batch.ts`). No webhook
+  topic `personal.*`. A job your change queues needs its `account`, and its topic added to the cut of a restore's row,
+  in TypeScript (`withoutPersonalCounts`, `procedures/audit.ts`) and in SQL (`restoreCut`, `export-columns.ts`).
+- `forget(tx, who)` deletes one batch of at most 500 rows and answers `{ read, deleted }`: the rows read `for update` and how many of
+  exactly those went; `read: 0` when nothing is left.
+- `sweep(input)` cleans up what the user can no longer reach. It writes only through `input.commit` with
+  `personalBatch`, at most 500 rows each, starts no batch after `input.until`, and answers `{ again: true }` only
+  when it wrote something and has more.
+- A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
+  table at the head of `makers.ts`, and an independent review.
+
+### A screen
+
+A part with a screen registers its entry with its own `personal.*` key, and `needs` for a second feature it cannot do
+without ("Add a screen to the shell", part 1). A test shows that the stop for all leaves no trace of it: no feature in
+`me`, no entry. It draws the part only when `me.features` holds the key. The screen takes `ownWork()`
+(`apps/client/src/own-api.ts`) once, as it opens, and sends and keeps everything through it: it may still be waiting
+when somebody else signs in in the same browser, and must then send nothing in their name (`docs/DECISIONS.md`,
+K10R1).
+
+### Tests and measures
+
+- A row for each procedure in `packages/server/test/personal/rows/<track id>.ts` (`rows`, typed `PersonalRows`); the
+  matrix takes the procedures from the contract, so one without a row fails.
+- A file that calls `usePersonalSwitch` has a top-level `afterEach(() => usePersonalSwitch(null))`.
+- Where a kill or a repeat of `personal.sweep` is tested, never start it with `enqueueJob`: a run started by an event
+  is recorded as done at its first commit. Send it with `ref: null`, as the schedule does
+  (`packages/server/test/personal/sweep-support.ts`).
+- A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.
+
+
 ## Work on advertising funds
 
 Read `docs/ARCHITECTURE.md`, "Advertising funds (track TADY)", first. The code is
@@ -4536,3 +4606,73 @@ control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, 
 `/mock/customers/<id>/next-payment` (refuse a card, or ask for the customer); `/mock/refunds` and `/mock/disputes`
 (made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
 `server.mjs` and in `money-back.mjs`.
+
+
+## Move the posting wire of LinkedIn to a new API version
+
+The package is `packages/posts-wire-linkedin` (what it does: `docs/ARCHITECTURE.md`, "Posts on channels: the wire for
+LinkedIn"). It is on version `202611`. The advertising wire, `packages/ads-wire-linkedin`, has a constant of its own and
+is moved apart ("Move the LinkedIn wire to a new monthly version"). `packages/posts/src/wire.ts` does not change.
+
+1. **Pages.** Read `https://learn.microsoft.com/en-us/linkedin/marketing/versioning` for the new version and the day the
+   old one ends, then the migration documentation it names, for every version from ours to the new one, and the pages of what
+   we call ("Pages read" of `docs/research/posting-linkedin.md`). Note what touches a request, an answer or an error.
+2. **Research page.** Update `docs/research/posting-linkedin.md` first: each changed fact with page, day and `Confirmed`.
+3. **Constant.** `API_VERSION` in `packages/posts-wire-linkedin/src/constants.ts`.
+4. **Recorded files first.** Change the version in the headers of the `request.json` files of
+   `packages/posts-wire-linkedin/test/recorded/`, and write each changed shape from the new page with the new `page`,
+   `read` day and `confirmed`; see it fail. Tests that name `202611` themselves change with it (among them the small
+   LinkedIn, `test/rest/asked.ts`). No recorded file is deleted.
+5. **Code**, until `pnpm test packages/posts-wire-linkedin` passes and prints `TPO11-K1 recorded answers: 30 of 30`; then
+   `pnpm verify`.
+6. **Live check.** `node tools/posts/live-linkedin.mjs` against a page of our own (`docs/HUMAN_TODO.md`, 12.TPO-8) before
+   the new version serves customers. Add a line to `docs/DECISIONS.md`.
+
+**To correct one fact after the live check** (a question answered other than the page assumed): the research page first
+(the fact, its `Confirmed`, the day, and that the live check showed it), then the recorded file of the request, then the
+code, then the tests. Where the fact is a number or a switch that `@erp/posts` holds (lengths, counts, hours),
+change `packages/posts/src/rules/linkedin.json` too, with its row under `sources`, and raise its `rev`.
+
+## Read a code with the camera
+
+(Track TIP10; `docs/ARCHITECTURE.md`, "The code reader (track TIP10)".) No setting is needed: `apps/client` already
+sends `camera=(self)`.
+
+1. **Import it lazily, by name**, since there is no default export, and never from the index of `@erp/ui`
+   (`pnpm bundle:report` fails when it is in the start):
+
+   ```tsx
+   const CodeReader = lazy(async () => ({ default: (await import('@erp/ui/code-reader')).CodeReader }));
+   ```
+
+2. **Give it its props**, inside a `Suspense`:
+
+   ```tsx
+   <CodeReader
+     label={t('serialNumber')}              // from your catalog
+     onCode={(text, format) => find(text, format)}  // yours; format: 'qr', ..., or 'typed'
+     formats={['code_128', 'qr']}           // optional; default all seven (SUPPORTED_FORMATS)
+     continuous                             // optional; default false
+   />
+   ```
+
+   Without `continuous` the first code closes the camera. With it the dialog stays open and each new code reaches
+   `onCode`, and the 60 s of the camera start anew at each code. A code that stays in view counts once, but a label shown
+   again later counts again, and with three or more codes in view one of them can too: where a second time would do harm
+   (a count, a booking), your screen has to notice it.
+3. **What to do with the text:** it is foreign. Look it up through a procedure. Never put it into an address, HTML or a
+   log. It can hold characters that nobody sees or that turn the direction of a line: your screen must show it safely.
+4. **GS1 codes:** the text is what is printed, with each separator as U+001D, without the `]C1` of a Code 128 and without a
+   leading U+001D; nothing in it says that it is a GS1 code. **Splitting at U+001D alone is not enough:** GS1 wants a separator
+   only behind a field of variable length. A field of fixed length, such as the article number (01) or the expiry date (17),
+   is followed by the next one at once: `0104012345678901` `17271231` `10ABC` come as one text without a U+001D. So read
+   the fields from the start by their numbers and lengths; the reader does not do it. A separator printed at the very end
+   of a Code 128 is left out, a QR code or a Data Matrix keeps it: ignore one at the end. What the browser's own reader
+   gives for GS1 codes is not known. A typed or hand-scanned text is handed on as it arrived, apart from white space at its
+   ends, so also with a `]C1` that the scanner sends.
+5. **A hand scanner must be set to end with Enter, not Tab**: Tab only leaves the field and no code is given. It may
+   send U+001D as Ctrl+], which the field takes as U+001D (not tried with a real scanner).
+6. **A browser test:** `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of
+   `e2e/camera.ts`, before `page.goto`; more in `e2e/README.md`, "A camera".
+7. **A frame in the client** of our own address or with `srcdoc` that shows foreign content needs `sandbox` without
+   `allow-same-origin`, or it has our origin and may use the camera.
