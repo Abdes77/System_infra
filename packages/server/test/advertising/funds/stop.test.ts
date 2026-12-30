@@ -73,7 +73,8 @@ const B100 = 31_000;
 const B200 = 62_000;
 const REST = 22_000;
 const DAY = 86_400;
-const STOP_DAY = '2026-12-10';
+/** The last day it was anywhere at the stop, 12:00 UTC on the 10th (`lastDayOfStop`). */
+const STOP_DAY = '2026-12-11';
 
 /** This many days after the stop, and some seconds. */
 const at = (days: number, seconds = 0) => new Date(START.getTime() + (days * DAY + seconds) * 1000);

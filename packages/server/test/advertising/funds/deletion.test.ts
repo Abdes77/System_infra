@@ -148,6 +148,7 @@ describe('funds deletion: comes to an end', () => {
       refundAfter: new Date(stoppedAt.getTime() + 7 * DAY * 1_000),
     });
     await spendDay(db, '2026-12-10', 10_000);
+    await spendDay(db, '2026-12-11', 0);
     await rig.advance(7 * DAY - 1);
     await refused(tenant, OPEN);
     // Asking again does not move the day.

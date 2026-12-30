@@ -479,10 +479,10 @@ raises `left` of a stopped tenant, `refund_after` = now + 30 days again.
 (S11b), pure, used by phase 4, staff and the deletion. False when the tenant never had a `received` row. Else true while
 
 - it is not stopped, or stopped less than 7 days ago; or
-- an account with a booked day in the last 35 days has its latest booked day before the UTC day of `stopped_at`: spending of its last days is still missing.
+- an account with a booked day in the last 35 days has its latest booked day before the last day of the stop (`lastDayOfStop`: the UTC day 14 hours after `stopped_at`, the latest day it can have been in any zone; since the merge review): spending of its last days is still missing.
 
-The 35 days bring every case to an end, also a closed tenant, for which no job of TADS runs any more. **TADS must book every day of every managed account up to and including the UTC day of the stop, 0
-included**; otherwise a refund waits up to 35 days.
+The 35 days bring every case to an end, also a closed tenant, for which no job of TADS runs any more. **TADS must book every day of every managed account up to and including `lastDayOfStop`, the UTC day 14 hours after the stop, 0
+included** (behind UTC these are one or two days after the account's own day of the stop; all are over within 3 days); otherwise a refund waits up to 35 days.
 
 ```ts
 // staff.ts: engine functions the staff handlers call; amounts and ids, no names

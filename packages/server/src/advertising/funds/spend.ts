@@ -39,6 +39,19 @@ export async function bookSpend(tx: TenantWriteTx, input: SpendInput): Promise<v
 
 // ---- Whether some may still come ----
 
+/**
+ * How far the clocks of an account can be ahead of UTC (Line Islands). A day of the ledger is a day
+ * in the account's own zone, which this track does not know.
+ */
+const FARTHEST_AHEAD_MS = 14 * 3_600_000;
+
+/**
+ * The latest day it can have been for an account at the stop, wherever it is. Once it is booked, no
+ * spending made before the stop is missing. Behind UTC it is a day after the stop, booked with 0.
+ */
+export const lastDayOfStop = (stoppedAt: Date): string =>
+  dayOf(new Date(stoppedAt.getTime() + FARTHEST_AHEAD_MS));
+
 /** Spending of a day is known at the earliest so long after a stop. */
 const SETTLING_DAYS = 7;
 
@@ -61,13 +74,13 @@ const oldestDay = (now: Date): string => addDays(dayOf(now), -SETTLED_AFTER_DAYS
 
 /**
  * Whether spending may still be booked, so that nothing may be paid back yet: the tenant is not
- * stopped, or not for 7 days, or a day up to the one of the stop is missing for one of its
- * accounts. Over at the latest 35 days after the stop; never so when no money was received.
+ * stopped, or not for 7 days, or a day up to the last one of the stop (`lastDayOfStop`) is
+ * missing for one of its accounts. Over at the latest 35 days after the stop; never so when no money was received.
  */
 export function spendOpen({ stoppedAt, everReceived, lastDays }: SpendFacts, now: Date): boolean {
   if (!everReceived) return false;
   if (!stoppedAt || now.getTime() - stoppedAt.getTime() < SETTLING_DAYS * DAY_MS) return true;
-  const stopDay = dayOf(stoppedAt);
+  const stopDay = lastDayOfStop(stoppedAt);
   return lastDays.some(({ day }) => day >= oldestDay(now) && day < stopDay);
 }
 

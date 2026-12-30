@@ -9,6 +9,7 @@ import {
   bookSpend,
   isSpendOpen,
   type LastDay,
+  lastDayOfStop,
   lastDays,
   type SpendFacts,
   spendOpen,
@@ -25,7 +26,8 @@ afterAll(async () => {
 
 const DAY_MS = 86_400_000;
 const STOP = new Date('2026-12-10T12:00:00Z');
-const STOP_DAY = '2026-12-10';
+/** The latest day it was anywhere at the stop: 02:00 on the 11th where clocks are 14 hours ahead. */
+const STOP_DAY = '2026-12-11';
 const after = (days: number, ms = 0) => new Date(STOP.getTime() + days * DAY_MS + ms);
 /** Accounts `act_1`, `act_2`, … with these last days. */
 const accounts = (...days: string[]): LastDay[] =>
@@ -50,9 +52,33 @@ describe('spending open', () => {
     }
   });
 
-  it('while an account is booked only to the day before the stop', () => {
-    expect(spendOpen(stopped(accounts('2026-12-09')), after(8))).toBe(true);
+  it('while an account is booked only to the day before the last one of the stop', () => {
+    expect(spendOpen(stopped(accounts('2026-12-10')), after(8))).toBe(true);
     expect(spendOpen(stopped(accounts('2026-12-12')), after(8))).toBe(false);
+  });
+
+  /** The day it is at a moment in a zone of the world. */
+  const localDay = (at: Date, timeZone: string) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' }).format(at);
+  it.each([
+    // Stopped at 23:00 UTC: the account in Tokyo has been spending on the 11th for 8 hours.
+    ['ahead of UTC', 'Asia/Tokyo', '2026-12-10T23:00:00Z', '2026-12-11'],
+    ['farthest ahead', 'Pacific/Kiritimati', '2026-12-10T10:00:00Z', '2026-12-11'],
+    // Stopped at 03:00 UTC: in Los Angeles it is still the 9th.
+    ['behind UTC', 'America/Los_Angeles', '2026-12-10T03:00:00Z', '2026-12-09'],
+    ['farthest behind', 'Etc/GMT+12', '2026-12-10T11:59:00Z', '2026-12-09'],
+  ])('until the own day of the stop is booked of an account %s (%s)', (_, zone, at, ownDay) => {
+    const stoppedAt = new Date(at);
+    const later = new Date(stoppedAt.getTime() + 8 * DAY_MS);
+    expect(localDay(stoppedAt, zone)).toBe(ownDay);
+    const isOpen = (day: string) => spendOpen(stopped(accounts(day), { stoppedAt }), later);
+    expect(isOpen(addDays(ownDay, -1))).toBe(true);
+    // What is waited for is never before the own day of the stop, and at most two days after it.
+    expect(lastDayOfStop(stoppedAt) >= ownDay).toBe(true);
+    expect(lastDayOfStop(stoppedAt) <= addDays(ownDay, 2)).toBe(true);
+    expect(isOpen(lastDayOfStop(stoppedAt))).toBe(false);
+    // And that day is over in every zone long before the 7 days are.
+    expect(localDay(later, 'Etc/GMT+12') > lastDayOfStop(stoppedAt)).toBe(true);
   });
 
   it('while one of two accounts is behind', () => {

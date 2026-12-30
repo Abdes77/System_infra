@@ -357,7 +357,7 @@ describe('funds closeout: the key stays away', () => {
     const spent = (day: string, spendMinor: number) =>
       change(db, (tx) => bookSpend(tx, { accountId: 'act_1', day, spendMinor, currency: 'EUR' }));
     await toDay(7);
-    // Collection ends on 17 December; that day is not booked yet.
+    // Collection ends on 17 December at 12:00 UTC, on the 18th far ahead; that is not booked yet.
     await spent('2026-12-16', 2_000);
     await run(tenant);
     await expectEnded(tenant);
@@ -365,6 +365,9 @@ describe('funds closeout: the key stays away', () => {
     await run(tenant);
     await expectEnded(tenant);
     await spent('2026-12-17', 0);
+    await run(tenant);
+    await expectEnded(tenant);
+    await spent('2026-12-18', 0);
     await run(tenant);
     await expectPaidBack(tenant, REST - 2_000);
   });

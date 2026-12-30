@@ -17,7 +17,7 @@ import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
 import { beginRefunds } from '../../../src/advertising/funds/refund.ts';
 import { openRefunds } from '../../../src/advertising/funds/refund-rows.ts';
 import { setBudget } from '../../../src/advertising/funds/set-budget.ts';
-import { bookSpend } from '../../../src/advertising/funds/spend.ts';
+import { bookSpend, lastDayOfStop } from '../../../src/advertising/funds/spend.ts';
 import {
   adjustFunds,
   checkInvoiced,
@@ -773,8 +773,10 @@ describe('funds staff: refund', () => {
     expect(await refund(never.db)).toEqual({ refundMinor: 60_000 });
     await expectSettled(never);
   });
-  const stopDayOf = async ({ db }: FundsTenant) =>
-    (await fundingOf(db)).stoppedAt?.toISOString().slice(0, 10);
+  const stopDayOf = async ({ db }: FundsTenant) => {
+    const { stoppedAt } = await fundingOf(db);
+    return stoppedAt && lastDayOfStop(stoppedAt);
+  };
 
   it('a failed refund again, by a refund of the payment; asked twice: paid once', async () => {
     const tenant = await stoppedFor(7);
@@ -849,7 +851,7 @@ describe('funds staff: refund', () => {
   it('money that came free after the refund: a day corrected downwards', async () => {
     const tenant = await stoppedFor(0, [MEDIA], { spent: 40_000 });
     const { db } = tenant;
-    await spendDay(db, '2026-12-10', 0);
+    await spendDay(db, '2026-12-11', 0);
     await rig.advance(7 * DAY);
     expect(await refund(db)).toEqual({ refundMinor: 60_000 });
     await spend(db, 10_000);
