@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-30T11:43:31Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "e313f805d97e210a9c5f85d685c3faea02e68c8f"
   },
   "steps": {
     "TIP8S01": {
