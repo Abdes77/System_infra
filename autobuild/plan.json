@@ -4,11 +4,12 @@
   "branch": "claude/final-build-tui16-e-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
-  "max_attempts": 3,
+  "max_attempts": 2,
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3pji4HERxwXibVezg",
   "requirements": {
@@ -1870,7 +1871,7 @@
         "packages/blocks/test/figures"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true
