@@ -1,0 +1,2333 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 481b4e38b1..84e7ec7d01 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -15889,6 +15889,15 @@ A person from whom a field is hidden could publish a default, a rule or a role c
+ - TIP8S02: the migration sets no `lock_timeout` itself: the runner sets 5 s for every file and tries again (`packages/db/src/migrate.ts`), and no neighbour sets one.
+ - TIP8S02: what the migration does to rows from before it is tested by running the file on tables of the old shape in a schema of the test's own, rolled back, since the test databases have no such row and altering the shared tables would make other files wait.
+ - TIP8S02: (review, 30 December 2026) the wrapper `layer_versions` sends an id that is no uuid as null, so the function refuses it with `INVALID_PINS`: a text with a zero character or half a surrogate pair failed in the cast to jsonb before the function ran, with an error of PostgreSQL that repeats the text.
++- TIP8S05: the memory of composed layers has, for a layer with `when`, a role's rule for a foreign type or a pack's field, the sorted module keys and also the sorted ids of the record types that are there: a later version of a module can bring a type, and with the modules alone a company would get the rules another company has.
++- TIP8S05: what `layersOf` hands out is frozen to the bottom, once, when it enters the memory: that costs a request nothing, and a reader that writes to a shared layer fails instead of changing the text of other companies.
++- TIP8S05: both memories (published versions, composed layers) hold 500 and stand per role and per environment object; the composed ones too, because another database may hold another text under the same version.
++- TIP8S05: `layersOf` throws `MissingLayerError` (name `MissingTemplate`, the text as before), so that the stores can still answer `unknown_template_version` and `typed-check` its own word, without a second function that gives null.
++- TIP8S05: the small memory of `loader.ts` (`recall`, `keepLatest`, `deepFreeze`) moved to `layers.ts` and `loader.ts` uses it from there: one memory with a limit, not two.
++- TIP8S05: whether a target of an upgrade or a rollout is published is asked with `layerRefsOf`, which gives kind, key and rank and no text; `rawLayersOf` is not exported from `@erp/config/server`.
++- TIP8S05: staff read the templates for `staff.intakeProfiles.publish` before the transaction that waits for the lock of the shelf: `layersOf` takes a connection of the same pool of four, and four staff publishing at once would have held all of them.
++- TIP8S05: the check `one-layer-door` refuses the three names of the functions wherever they stand, in a comment too, not only a call: so a call over two lines, in quotes or taken out of the object is found without a rule of its own.
++- TIP8S05: `backfillTenant` of `tools/search/backfill.ts` keeps its second argument, which it no longer reads, because existing tests call it so.
+ 
+ ## TIMPS1S12 (25 December 2026)
+ 
+diff --git a/packages/config/src/server/index.ts b/packages/config/src/server/index.ts
+index 9055b604e7..26420151db 100644
+--- a/packages/config/src/server/index.ts
++++ b/packages/config/src/server/index.ts
+@@ -23,6 +23,8 @@ export type {
+   RollbackInput,
+   VersionInfo,
+ } from './contract.ts';
++// The one door for the text of a layer; what is written in one is for the stores alone.
++export { type LayerSource, layerRefsOf, layersOf, MissingLayerError } from './layers.ts';
+ export type {
+   Access,
+   LoadAccessInput,
+@@ -70,5 +72,5 @@ export {
+   publish,
+   rollback,
+ } from './store.ts';
+-export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
++export { lastFieldTypesIn, roleIdsIn } from './tenant-store.ts';
+ export { holdPublishedVersion } from './turn.ts';
+diff --git a/packages/config/src/server/layers.ts b/packages/config/src/server/layers.ts
+new file mode 100644
+index 0000000000..d539324f98
+--- /dev/null
++++ b/packages/config/src/server/layers.ts
+@@ -0,0 +1,312 @@
++// The one door for the text of a layer (docs/design/part-48.md D3; configuration.md §3.7): whoever
++// needs the documents of a company's pins asks `layersOf`, which loads the published versions in one
++// call, composes them for the whole list and keeps the result. The check `one-layer-door` refuses
++// another reader. Only the platform database is read, never a tenant's. Server only.
++//
++// Two memories, both with a limit, per role and environment (a tool may read another database):
++// - the published versions as they are stored. They never change (§9.1);
++// - the composed layers, under what `composeLayers` reads to make them (`composedKeys`) and nothing
++//   else. There is no tenant in the key, because nothing of a tenant is in the content.
++// What is handed out is frozen to the bottom, once, when it is taken in: companies share the objects,
++// so a reader that wrote to one would change what another company sees.
++import { currentDbRole, type DbRole, type LayerVersion, platformApi } from '@erp/db';
++import { type ComposeFault, composeLayers } from '../compose.ts';
++import {
++  type ComposedLayer,
++  ID_PATTERN,
++  type LayerManifest,
++  type LayerRef,
++  type Pin,
++  type RawLayer,
++} from '../contract.ts';
++import { keepParsed } from '../format/document.ts';
++import { isPlain } from '../format/issues.ts';
++import { own } from '../module-file.ts';
++
++// ---------- a memory with a limit ----------
++
++/** What a memory holds under a key, which now counts as the one used last. */
++export function recall<K, V>(memory: Map<K, V>, key: K): V | undefined {
++  const value = memory.get(key);
++  if (value === undefined) return undefined;
++  memory.delete(key);
++  memory.set(key, value);
++  return value;
++}
++
++/** Keeps a value as the one used last; over `max` the one used longest ago goes. */
++export function keepLatest<K, V>(memory: Map<K, V>, key: K, value: V, max: number): void {
++  memory.delete(key);
++  memory.set(key, value);
++  while (memory.size > max) {
++    const oldest = memory.keys().next();
++    if (oldest.done) break;
++    memory.delete(oldest.value);
++  }
++}
++
++/** Freezes a value to the bottom; a part that is frozen already is taken as frozen below too. */
++export function deepFreeze<T>(value: T): T {
++  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
++    Object.freeze(value);
++    for (const child of Object.values(value)) deepFreeze(child);
++  }
++  return value;
++}
++
++// ---------- the memories ----------
++
++/** Where the published versions are read; without a role as the role of the process. */
++export interface LayerSource {
++  role?: 'client' | 'admin' | 'migrator';
++  env?: Record<string, string | undefined>;
++}
++
++/** A published version with what decides which others its composed document depends on. */
++interface Loaded {
++  layer: RawLayer;
++  /** `<template>:<version>`. */
++  id: string;
++  /** It has words of the active pack. */
++  words: boolean;
++  /** It has options that come from the packs. */
++  options: boolean;
++  /** Which modules and record types are there decides what is left out of it. */
++  parts: boolean;
++  /** The record types it brings, each with the modules that must be there for it (`when`). */
++  types: { id: string; needs: unknown[] }[];
++}
++
++/** The memories of one role in one environment. */
++interface Door {
++  role: DbRole;
++  env: LayerSource['env'];
++  raw: Map<string, Loaded>;
++  composed: Map<string, ComposedLayer>;
++  /** The queries that run now, by each version they ask for. */
++  asked: Map<string, Promise<Map<string, Loaded>>>;
++}
++
++/** The most composed layers kept, and the most published versions. */
++export const LAYERS_KEPT = 500;
++/** The most versions `layer_versions` gives in one call (migration 4800). */
++const QUERY_MAX = 40;
++/** The highest version the database can hold; a higher one names no version. */
++const VERSION_MAX = 2 ** 31 - 1;
++
++const doors = new WeakMap<object, Map<DbRole, Door>>();
++
++function doorOf({
++  role = currentDbRole(),
++  env,
++}: {
++  role?: DbRole;
++  env?: LayerSource['env'];
++}): Door {
++  const place = env ?? process.env;
++  const byRole = doors.get(place) ?? new Map<DbRole, Door>();
++  doors.set(place, byRole);
++  const door: Door = byRole.get(role) ?? {
++    role,
++    env,
++    raw: new Map(),
++    composed: new Map(),
++    asked: new Map(),
++  };
++  byRole.set(role, door);
++  return door;
++}
++
++// ---------- loading ----------
++
++/** A pin that names no published template version. */
++export class MissingLayerError extends Error {
++  constructor(pin: Pin) {
++    super(`template version ${pin?.templateId}@${pin?.version} is missing`);
++    this.name = 'MissingTemplate';
++  }
++}
++
++/** The key of a pin; null for one that can name no version, which is not asked for. */
++function keyOf(pin: Pin): string | null {
++  if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
++  if (!Number.isInteger(pin.version) || pin.version < 1 || pin.version > VERSION_MAX) return null;
++  return `${pin.templateId}:${pin.version}`;
++}
++
++const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
++const saysAnything = (value: unknown): boolean => isPlain(value) && Object.keys(value).length > 0;
++
++/** A version as it is kept: frozen, checked once by `parseConfigDoc`, and with what it depends on. */
++function loadedOf(found: LayerVersion): Loaded {
++  const layer: RawLayer = deepFreeze({
++    templateId: found.templateId,
++    version: found.version,
++    kind: found.kind,
++    key: found.key,
++    doc: found.doc,
++    // Checked when the version was published (§9.4).
++    manifest: found.manifest as unknown as RawLayer['manifest'],
++    pack: found.pack as unknown as RawLayer['pack'],
++  });
++  keepParsed(layer.doc);
++  const when = own(layer.manifest, 'when');
++  const objects = listOf(own(layer.doc, 'objects'));
++  const of = (kind: string) => objects.filter((object) => own(object, 'kind') === kind);
++  const types = of('record_type').map((object) => {
++    const id = String(own(object, 'id'));
++    return { id, needs: listOf(own(when, id)) };
++  });
++  const mine = new Set(types.map((type) => type.id));
++  /** A role with a rule for a type of another layer. */
++  const ruled = (role: unknown): boolean => {
++    const rules = own(own(role, 'body'), 'rules');
++    return isPlain(rules) && Object.keys(rules).some((id) => !mine.has(id));
++  };
++  return {
++    layer,
++    id: `${layer.templateId}:${layer.version}`,
++    words: own(layer.manifest, 'words') === true,
++    options: saysAnything(own(layer.manifest, 'options')),
++    parts:
++      saysAnything(when) ||
++      (layer.kind === 'pack'
++        ? of('field').length > 0
++        : isPlain(layer.manifest) && of('role').some(ruled)),
++    types,
++  };
++}
++
++/** One query for the versions named; what it finds is kept, a failure is not. */
++async function ask(door: Door, pins: ReadonlyMap<string, Pin>): Promise<Map<string, Loaded>> {
++  try {
++    const found = await platformApi(door.role, door.env).layer_versions([...pins.values()]);
++    const loaded = new Map(found.map(loadedOf).map((one) => [one.id, one]));
++    for (const [key, one] of loaded) keepLatest(door.raw, key, one, LAYERS_KEPT);
++    return loaded;
++  } finally {
++    for (const key of pins.keys()) door.asked.delete(key);
++  }
++}
++
++/** The published versions of the pins, in their order; throws when one is missing. */
++async function load(door: Door, pins: readonly Pin[]): Promise<Loaded[]> {
++  const keys = pins.map(keyOf);
++  const lacking = new Map<string, Pin>();
++  pins.forEach((pin, i) => {
++    const key = keys[i];
++    if (key && !door.raw.has(key) && !door.asked.has(key)) lacking.set(key, pin);
++  });
++  const list = [...lacking];
++  // One query, for any list a company can have; a longer list is no company's.
++  for (let from = 0; from < list.length; from += QUERY_MAX) {
++    const part = new Map(list.slice(from, from + QUERY_MAX));
++    const query = ask(door, part);
++    for (const key of part.keys()) door.asked.set(key, query);
++  }
++  const loaded = await Promise.all(
++    keys.map(async (key) =>
++      key ? (recall(door.raw, key) ?? (await door.asked.get(key))?.get(key)) : undefined,
++    ),
++  );
++  return loaded.map((one, i) => {
++    if (!one) throw new MissingLayerError(pins[i] as Pin);
++    return one;
++  });
++}
++
++// ---------- composing ----------
++
++/**
++ * What each layer is kept under: its own version and, only for a layer that has them, for words the
++ * active pack with its version; for options every pack with its version, in order; for what is left
++ * out the modules and the record types that are there. The types are not known from the modules: a
++ * later version of one may bring a type, and a role or a pack may name it.
++ */
++function composedKeys(loaded: readonly Loaded[]): string[] {
++  const packs = loaded.filter(({ layer }) => layer.kind === 'pack').map(({ id }) => id);
++  let there: [modules: string[], types: string[]] | undefined;
++  const parts = () => {
++    if (!there) {
++      const modules = new Set<unknown>(
++        loaded.filter(({ layer }) => layer.kind === 'module').map(({ layer }) => layer.key),
++      );
++      const types = loaded
++        .flatMap((one) => one.types)
++        .filter(({ needs }) => needs.every((module) => modules.has(module)))
++        .map(({ id }) => id);
++      there = [([...modules] as string[]).sort(), [...new Set(types)].sort()];
++    }
++    return there;
++  };
++  return loaded.map((one) =>
++    JSON.stringify([
++      one.id,
++      one.words ? (packs.at(-1) ?? '') : null,
++      one.options ? packs : null,
++      one.parts ? parts() : null,
++    ]),
++  );
++}
++
++/**
++ * The documents of a company's pins, composed (§3.7), in the order of the pins, frozen: what every
++ * reader of a company's layers works with. `pins` is the company's whole list, since which modules
++ * and packs are in it decides the text of each layer. Throws `MissingLayerError` for a pin that
++ * names no published version, which in a store is a broken one.
++ */
++export async function layersOf(
++  pins: readonly Pin[],
++  source: LayerSource = {},
++): Promise<ComposedLayer[]> {
++  const door = doorOf(source);
++  const loaded = await load(door, pins);
++  const keys = composedKeys(loaded);
++  const faults: ComposeFault[] = [];
++  const fresh = new Set<string>();
++  let made: ComposedLayer[] | undefined;
++  const layers = loaded.map(({ layer, id }, i) => {
++    const key = keys[i] as string;
++    const known = recall(door.composed, key);
++    if (known) return known;
++    // Told of a fault it only writes it down: one that throws would make composing throw.
++    made ??= composeLayers(
++      loaded.map((one) => one.layer),
++      (fault) => faults.push(fault),
++    );
++    const composed = deepFreeze(made[i] ?? layer);
++    keepParsed(composed.doc);
++    keepLatest(door.composed, key, composed, LAYERS_KEPT);
++    fresh.add(id);
++    return composed;
++  });
++  for (const { templateId, version } of faults) {
++    // Which version, never a text.
++    if (fresh.has(`${templateId}:${version}`)) {
++      console.error(JSON.stringify({ msg: 'config.layer_words', templateId, version }));
++    }
++  }
++  return layers;
++}
++
++/** The published versions of the pins as they are written, for the stores; frozen. */
++export async function rawLayersOf(
++  pins: readonly Pin[],
++  source: LayerSource = {},
++): Promise<RawLayer[]> {
++  return (await load(doorOf(source), pins)).map(({ layer }) => layer);
++}
++
++/** The pins with their kind, key and rank (§3.1), without any text. */
++export async function layerRefsOf(
++  pins: readonly Pin[],
++  source: LayerSource = {},
++): Promise<LayerRef[]> {
++  return (await rawLayersOf(pins, source)).map(({ templateId, version, kind, key, manifest }) => ({
++    templateId,
++    version,
++    kind,
++    key,
++    rank: kind === 'module' ? (manifest as LayerManifest).rank : null,
++  }));
++}
+diff --git a/packages/config/src/server/loader.ts b/packages/config/src/server/loader.ts
+index 038f0707bc..7ae9f12421 100644
+--- a/packages/config/src/server/loader.ts
++++ b/packages/config/src/server/loader.ts
+@@ -41,8 +41,8 @@ import { policyShape } from '../member-policy.ts';
+ import { isMemberRole, portalConfigFeatures, type RoleAudience } from '../portal.ts';
+ import { portalPolicy } from '../portal-policy.ts';
+ import { copyStoredPages, type LiveSide, resolvePreview, resolveWithin } from '../resolve.ts';
++import { deepFreeze, keepLatest, layersOf, recall } from './layers.ts';
+ import { getDraftShown, getPublished } from './store.ts';
+-import { layersOf } from './tenant-store.ts';
+ 
+ export { rolesOf, toSchemaView };
+ 
+@@ -95,13 +95,7 @@ export async function publishedVersionIn(tx: SqlRunner): Promise<number | null>
+ }
+ 
+ function remember(tenantId: string, loaded: LoadedConfig): void {
+-  published.delete(tenantId);
+-  published.set(tenantId, loaded);
+-  while (published.size > PUBLISHED_MAX) {
+-    const oldest = published.keys().next().value;
+-    if (oldest === undefined) break;
+-    published.delete(oldest);
+-  }
++  keepLatest(published, tenantId, loaded, PUBLISHED_MAX);
+ }
+ 
+ /** The published version of the tenant of `db`; throws `not_provisioned` without a configuration. */
+@@ -287,14 +281,6 @@ function resolvedKey(
+   return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
+ }
+ 
+-function deepFreeze<T>(value: T): T {
+-  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+-    Object.freeze(value);
+-    for (const child of Object.values(value)) deepFreeze(child);
+-  }
+-  return value;
+-}
+-
+ /**
+  * Keeps a result and returns what to hand out. A kept result is a deep copy, frozen: the result
+  * of `resolveConfig` shares parts (page trees, conditions) with the loaded documents, and nobody
+@@ -306,12 +292,7 @@ function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
+   const kept = deepFreeze(structuredClone(result));
+   // The print path's templates (`pagesAsStored`) of the kept copy, frozen as the copy is.
+   copyStoredPages(result, kept, (pages) => deepFreeze(structuredClone(pages)));
+-  resolvedCache.set(key, kept);
+-  while (resolvedCache.size > RESOLVED_MAX) {
+-    const oldest = resolvedCache.keys().next().value;
+-    if (oldest === undefined) break;
+-    resolvedCache.delete(oldest);
+-  }
++  keepLatest(resolvedCache, key, kept, RESOLVED_MAX);
+   return kept;
+ }
+ 
+@@ -350,10 +331,8 @@ export function heldRolesOf(
+     stackRoles.set(loaded, entry);
+   }
+   const key = JSON.stringify([audience, [...new Set(roleIds)].sort()]);
+-  const hit = entry.roles.get(key);
++  const hit = recall(entry.roles, key);
+   if (hit) {
+-    entry.roles.delete(key);
+-    entry.roles.set(key, hit);
+     expansionHits += 1;
+     return hit;
+   }
+@@ -366,12 +345,7 @@ export function heldRolesOf(
+   };
+   // A deep copy, frozen: an unexpanded role shares its rules with the loaded documents.
+   const roles = deepFreeze(structuredClone(rolesOf(effective, roleIds, schemaOf, audience)));
+-  entry.roles.set(key, roles);
+-  while (entry.roles.size > EXPANDED_MAX) {
+-    const oldest = entry.roles.keys().next().value;
+-    if (oldest === undefined) break;
+-    entry.roles.delete(oldest);
+-  }
++  keepLatest(entry.roles, key, roles, EXPANDED_MAX);
+   return roles;
+ }
+ 
+@@ -609,10 +583,8 @@ export function resolvedFor(
+     shape = reader === 'link' ? policyShape(policy) : ownShape(loaded, held, policy, audience);
+   }
+   const key = resolvedKey(tenantId, loaded.version, reader, features, ids, shape);
+-  const hit = resolvedCache.get(key);
++  const hit = recall(resolvedCache, key);
+   if (hit) {
+-    resolvedCache.delete(key);
+-    resolvedCache.set(key, hit);
+     resolvedHits += 1;
+     return hit;
+   }
+diff --git a/packages/config/src/server/object-store.ts b/packages/config/src/server/object-store.ts
+index dc51a56c51..a464d89381 100644
+--- a/packages/config/src/server/object-store.ts
++++ b/packages/config/src/server/object-store.ts
+@@ -67,8 +67,8 @@ import {
+   issuesOf,
+   type Locked,
+   lastHeldIn,
+-  layerOf,
+   layersOf,
++  layersToPin,
+   loadVersion,
+   noAuthorize,
+   noteOf,
+@@ -695,12 +695,7 @@ export function commitVersion(
+         throw conflict('stale_base');
+       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
+       if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
+-      const layers: ConfigLayer[] = [];
+-      for (const pin of pins) {
+-        const layer = await layerOf(pin);
+-        if (!layer) throw invalid('pins', 'unknown_template_version');
+-        layers.push(layer);
+-      }
++      const layers = await layersToPin(pins);
+       checkNote(input.note);
+       let doc: ConfigDoc;
+       try {
+diff --git a/packages/config/src/server/tenant-store.ts b/packages/config/src/server/tenant-store.ts
+index 78e177426f..d1b642bf10 100644
+--- a/packages/config/src/server/tenant-store.ts
++++ b/packages/config/src/server/tenant-store.ts
+@@ -6,13 +6,11 @@ import {
+   type Change,
+   commitChange,
+   type Json,
+-  platformApi,
+   type SqlRunner,
+   type TenantDb,
+   type TenantWriteTx,
+   ValidationError,
+ } from '@erp/db';
+-import { keepParsed } from '../format/document.ts';
+ import { patchedObject } from '../format/stack.ts';
+ import {
+   applyOps,
+@@ -51,6 +49,7 @@ import type {
+   VersionInfo,
+ } from './contract.ts';
+ import { lastFieldsIn } from './last-fields.ts';
++import { layersOf, MissingLayerError } from './layers.ts';
+ import { takeConfigTurn } from './turn.ts';
+ import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
+ 
+@@ -124,32 +123,14 @@ async function loadVersion(q: TenantTx, version: number): Promise<PublishedConfi
+ 
+ // ---------- template layers ----------
+ 
+-/** Published template versions never change (§9.1), so they are kept for the life of the process. */
+-const layerCache = new Map<string, ConfigLayer>();
+-
+-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
+-  if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
+-  if (!Number.isInteger(pin.version) || pin.version < 1) return null;
+-  const key = `${pin.templateId}:${pin.version}`;
+-  const cached = layerCache.get(key);
+-  if (cached) return cached;
+-  const found = await platformApi().template_version(pin.templateId, pin.version);
+-  if (!found) return null;
+-  const layer = { templateId: found.templateId, version: found.version, doc: found.doc };
+-  keepParsed(layer.doc);
+-  layerCache.set(key, layer);
+-  return layer;
+-}
+-
+-/** The documents of stored pins; a pin that names no template version is a broken store. */
+-export async function layersOf(pins: readonly Pin[]): Promise<ConfigLayer[]> {
+-  const layers: ConfigLayer[] = [];
+-  for (const pin of pins) {
+-    const layer = await layerOf(pin);
+-    if (!layer) throw new Error(`template version ${pin.templateId}@${pin.version} is missing`);
+-    layers.push(layer);
++/** The layers of the pins a version is written with: one that names no published version is refused. */
++export async function layersToPin(pins: readonly Pin[]): Promise<ConfigLayer[]> {
++  try {
++    return await layersOf(pins);
++  } catch (error) {
++    if (error instanceof MissingLayerError) throw invalid('pins', 'unknown_template_version');
++    throw error;
+   }
+-  return layers;
+ }
+ 
+ // ---------- the view ----------
+@@ -844,12 +825,7 @@ export function commitVersion(
+         throw conflict('stale_base');
+       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
+       if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
+-      const layers: ConfigLayer[] = [];
+-      for (const pin of pins) {
+-        const layer = await layerOf(pin);
+-        if (!layer) throw invalid('pins', 'unknown_template_version');
+-        layers.push(layer);
+-      }
++      const layers = await layersToPin(pins);
+       checkNote(input.note);
+       let doc: ConfigDoc;
+       try {
+@@ -927,7 +903,7 @@ export {
+   invalid,
+   issuesOf,
+   lastHeldIn,
+-  layerOf,
++  layersOf,
+   loadVersion,
+   noAuthorize,
+   noteOf,
+diff --git a/packages/config/test/layers/publish.ts b/packages/config/test/layers/publish.ts
+new file mode 100644
+index 0000000000..20df67fa8d
+--- /dev/null
++++ b/packages/config/test/layers/publish.ts
+@@ -0,0 +1,101 @@
++// Layers of every kind as published versions of the test database, for the tests of the one door
++// (`layersOf`) here and in packages/server and packages/server-admin.
++
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { type IndustryPack, type ModuleRef, packObjects } from '@erp/industry-packs';
++import { samplePack } from '@erp/industry-packs/testing';
++import type { ConfigDoc, LayerManifest, Pin, RawLayer } from '../../src/contract.ts';
++import { sampleRaw } from './support.ts';
++
++/** Publishes a layer as erp_admin with raw SQL; a version that is there already stays. */
++export async function publishLayer(raw: RawLayer): Promise<Pin> {
++  await withConn('admin', 'platform', async (conn) => {
++    await conn.query(
++      `insert into platform.templates (id, key, name, kind) values ($1::uuid, $2, $2, $3)
++       on conflict do nothing`,
++      [raw.templateId, raw.key, raw.kind],
++    );
++    await conn.query(
++      `insert into platform.template_versions
++         (template_id, version, status, doc, manifest, pack, published_at)
++       values ($1::uuid, $2, 'published', $3::text::jsonb, $4::text::jsonb, $5::text::jsonb, now())
++       on conflict do nothing`,
++      [
++        raw.templateId,
++        raw.version,
++        JSON.stringify(raw.doc),
++        raw.manifest && JSON.stringify(raw.manifest),
++        raw.pack && JSON.stringify(raw.pack),
++      ],
++    );
++  });
++  return pinOf(raw);
++}
++
++export const pinOf = ({ templateId, version }: Pin): Pin => ({ templateId, version });
++
++/** A copy with one thing changed: another version, unless `change` gives it another id and key. */
++export function changed(
++  raw: RawLayer,
++  version: number,
++  change: (copy: RawLayer) => void,
++): RawLayer {
++  const copy = { ...structuredClone(raw), version };
++  change(copy);
++  return copy;
++}
++
++/** The object of this key in a layer; a test may change it. */
++export function objectOf(raw: { doc: unknown }, key: string) {
++  const found = (raw.doc as ConfigDoc).objects.find((o) => o.key === key);
++  if (!found) throw new Error(`no object ${key}`);
++  // biome-ignore lint/suspicious/noExplicitAny: a test reaches into any JSON to change it.
++  return found as unknown as Record<string, any>;
++}
++
++export interface OwnSamples {
++  alpha: RawLayer;
++  beta: RawLayer;
++  pack: RawLayer;
++}
++
++const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
++
++/**
++ * The two sample modules and the sample pack, version 1, with ids and keys nobody else has: what one
++ * file publishes is never what another one finds under the same key. The keys of the objects stay.
++ */
++export function ownSamples(): OwnSamples {
++  const tail = newId().replaceAll('-', '').slice(-10);
++  const ids = new Map<string, string>();
++  const own = (name: 'alpha' | 'beta'): RawLayer =>
++    JSON.parse(
++      JSON.stringify(sampleRaw(name))
++        .replace(UUID, (id) => {
++          const mine = ids.get(id) ?? newId();
++          ids.set(id, mine);
++          return mine;
++        })
++        .replace(/"(alpha|beta)"/g, `"$1_${tail}"`),
++    );
++  const [alpha, beta] = [own('alpha'), own('beta')];
++  return { alpha, beta, pack: packLayer(samplePack(), `pack_${tail}`, [alpha, beta]) };
++}
++
++/** A pack as a layer under a key of its own, with its fields on the types of these modules. */
++export function packLayer(pack: IndustryPack, key: string, modules: readonly RawLayer[]): RawLayer {
++  const refs = modules.map((raw): ModuleRef => {
++    const { types, extensible } = raw.manifest as LayerManifest;
++    return { key: raw.key, types, extensible, roles: [] };
++  });
++  return {
++    templateId: newId(),
++    version: 1,
++    kind: 'pack',
++    key,
++    doc: { schemaVersion: 2, objects: packObjects(pack, refs) } as unknown as ConfigDoc,
++    manifest: null,
++    pack,
++  };
++}
+diff --git a/packages/config/test/server/layers.test.ts b/packages/config/test/server/layers.test.ts
+new file mode 100644
+index 0000000000..f1842e9894
+--- /dev/null
++++ b/packages/config/test/server/layers.test.ts
+@@ -0,0 +1,393 @@
++// `layersOf` (Q48.804; docs/design/part-48.md D3): the one door for the text of a layer. What it asks
++// the platform is counted at `platformApi` itself, and an environment object of its own gives a case
++// an empty memory.
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import * as fc from 'fast-check';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { composeLayers } from '../../src/compose.ts';
++import type { ConfigDoc, Pin, RawLayer } from '../../src/contract.ts';
++import { resolveConfig } from '../../src/index.ts';
++import {
++  loadAccess,
++  loadConfigInput,
++  MissingLayerError,
++  resetLoaderCaches,
++} from '../../src/server/index.ts';
++import { layerRefsOf, layersOf, rawLayersOf } from '../../src/server/layers.ts';
++import { composeStack } from '../../src/server/testing.ts';
++import { purgeTenants, tenantWith } from '../contract/helpers.ts';
++import {
++  changed,
++  type OwnSamples,
++  objectOf,
++  ownSamples,
++  packLayer,
++  pinOf,
++  publishLayer,
++} from '../layers/publish.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await purgeTenants();
++  await closeConnections();
++  vi.resetModules();
++});
++
++/** Every platform function called, by name; `fail`: what the next `layer_versions` ends with. */
++const platform = vi.hoisted(() => ({ calls: [] as string[], fail: null as Error | null }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  const platformApi: typeof real.platformApi = (...args) =>
++    new Proxy(real.platformApi(...args), {
++      get(api, name, self) {
++        const member: unknown = Reflect.get(api, name, self);
++        if (typeof member !== 'function') return member;
++        return (...given: unknown[]) => {
++          platform.calls.push(String(name));
++          const { fail } = platform;
++          if (fail && name === 'layer_versions') {
++            platform.fail = null;
++            return Promise.reject(fail);
++          }
++          return member.apply(api, given);
++        };
++      },
++    });
++  return { ...real, platformApi };
++});
++beforeEach(() => {
++  platform.calls.length = 0;
++});
++/** The calls since the last question. */
++const asked = (): string[] => platform.calls.splice(0);
++const QUERY = ['layer_versions'];
++
++/** An empty memory. */
++const place = () => ({ env: { ...process.env } });
++const text = (layer: unknown): string => JSON.stringify(layer);
++const EMPTY: ConfigDoc = { schemaVersion: 2, objects: [] };
++
++let own: OwnSamples;
++/** A base that says nothing of modules, and one with a role that has a rule for `EXTRA`. */
++let plain: RawLayer;
++let ruled: RawLayer;
++/** Beta with one more record type. */
++let beta2: RawLayer;
++/** Another text of the same pack, and another pack. */
++let pack2: RawLayer;
++let other: RawLayer;
++/** Alpha without what depends on others: words and options alone. */
++let calm: RawLayer;
++const EXTRA = newId();
++const allow = { read: { allow: true } };
++
++const baseWith = (rules: object, manifest: RawLayer['manifest']): RawLayer => ({
++  templateId: newId(),
++  version: 1,
++  kind: 'base',
++  key: `base_${newId().replaceAll('-', '').slice(-10)}`,
++  doc: {
++    schemaVersion: 2,
++    objects: [
++      {
++        id: newId(),
++        kind: 'role',
++        key: 'member',
++        rev: 1,
++        body: { name: { en: 'Member' }, grants: {}, rules },
++      },
++    ],
++  },
++  manifest,
++  pack: null,
++});
++
++beforeAll(async () => {
++  own = ownSamples();
++  plain = baseWith({}, null);
++  ruled = baseWith({ [EXTRA]: allow }, { when: {}, words: false });
++  beta2 = changed(own.beta, 2, (copy) => {
++    const type = structuredClone(objectOf(copy, 'beta_job'));
++    delete type.body.labelFieldId;
++    delete type.body.rules;
++    type.body.storage = 'json';
++    delete type.body.table;
++    (copy.doc as ConfigDoc).objects.push({ ...type, id: EXTRA, key: 'beta_extra' } as never);
++  });
++  const words = (word: string) => (copy: RawLayer) => {
++    const forms = (copy.pack as unknown as { words: { unit: { en: Record<string, string> } } })
++      .words.unit.en;
++    for (const form of Object.keys(forms)) forms[form] = `${word} ${form}`;
++  };
++  pack2 = changed(own.pack, 2, words('second'));
++  const third = changed(own.pack, 1, words('other'));
++  if (!third.pack) throw new Error('no pack');
++  other = packLayer(third.pack, `other_${own.pack.key}`, [own.alpha, own.beta]);
++  calm = changed(own.alpha, 1, (copy) => {
++    copy.templateId = newId();
++    copy.key = `calm_${own.alpha.key}`;
++    const { objects } = copy.doc as ConfigDoc;
++    const kept = objects.filter((o) => o.key === 'alpha_unit' || o.key === 'alpha_title');
++    // Ids of its own, so that it can stand beside alpha.
++    const ids = new Map(kept.map((o) => [o.id, newId()]));
++    copy.doc = JSON.parse(
++      [...ids].reduce(
++        (json, [old, mine]) => json.replaceAll(old, mine),
++        text({ schemaVersion: 2, objects: kept }),
++      ),
++    );
++    Object.assign(copy.manifest as object, { when: {}, options: {} });
++  });
++  for (const raw of [plain, ruled, own.alpha, own.beta, beta2, own.pack, pack2, other, calm]) {
++    await publishLayer(raw);
++  }
++});
++
++const pins = (...raws: RawLayer[]): Pin[] => raws.map(pinOf);
++
++describe('layersOf', () => {
++  it('memory: the same pins twice ask nothing and give the same objects, frozen', async () => {
++    const at = place();
++    const list = pins(plain, own.alpha, own.beta, own.pack);
++    const first = await layersOf(list, at);
++    expect(asked()).toEqual(QUERY);
++    const again = await layersOf(list, at);
++    expect(asked()).toEqual([]);
++    expect(first.map((l) => l.templateId)).toEqual(list.map((p) => p.templateId));
++    for (const [i, layer] of again.entries()) expect(layer).toBe(first[i]);
++    const page = objectOf(first[1] as RawLayer, 'alpha_units');
++    expect(page.body.title.en).toBe('Machines');
++    expect(() => {
++      page.body.title.en = 'Mine';
++    }).toThrow(TypeError);
++    // Another role reads for itself.
++    await layersOf(list, { ...at, role: 'admin' });
++    expect(asked()).toEqual(QUERY);
++  });
++
++  it('memory: two companies share one text', async () => {
++    const list = pins(own.alpha);
++    const [a, b] = [await tenantWith(EMPTY, list), await tenantWith(EMPTY, list, 2)];
++    asked();
++    const [mine, theirs] = [await loadConfigInput(a.tenantId), await loadConfigInput(b.tenantId)];
++    expect(asked()).toEqual([]);
++    expect(text(mine.layers[0])).toContain('All units');
++    expect(mine.layers[0]).toBe(theirs.layers[0]);
++  });
++
++  it('memory: another version of the pack gives another text', async () => {
++    const at = place();
++    const [first] = await layersOf(pins(own.alpha, own.pack), at);
++    const [second] = await layersOf(pins(own.alpha, pack2), at);
++    expect(text(first)).toContain('All machines');
++    expect(text(second)).toContain('All second many');
++    expect(text(second)).not.toContain('machine');
++    expect((await layersOf(pins(own.alpha, own.pack), at))[0]).toBe(first);
++  });
++
++  it('memory: another active pack gives another text', async () => {
++    const at = place();
++    const [first] = await layersOf(pins(own.alpha, own.pack, other), at);
++    const [second] = await layersOf(pins(own.alpha, other, own.pack), at);
++    expect(text(first)).toContain('All other many');
++    expect(text(second)).toContain('All machines');
++    expect(asked()).toEqual(QUERY);
++  });
++
++  it('memory: a module that is added changes only the layers with a when', async () => {
++    const at = place();
++    const [base, calmBefore, alphaBefore] = await layersOf(pins(plain, calm, own.alpha), at);
++    const [same, calmAfter, alphaAfter] = await layersOf(
++      pins(plain, calm, own.alpha, own.beta),
++      at,
++    );
++    expect(same).toBe(base);
++    expect(calmAfter).toBe(calmBefore);
++    expect(text(calmAfter)).toContain('Units');
++    expect(text(alphaBefore)).not.toContain('"button"');
++    expect(text(alphaAfter)).toContain('"button"');
++  });
++
++  it('memory: a new version of a module that brings a type opens the rules for it', async () => {
++    const at = place();
++    const [before] = await layersOf(pins(ruled, own.alpha, own.beta), at);
++    const [after] = await layersOf(pins(ruled, own.alpha, beta2), at);
++    expect(objectOf(before as RawLayer, 'member').body.rules).toEqual({});
++    expect(objectOf(after as RawLayer, 'member').body.rules).toEqual({ [EXTRA]: allow });
++  });
++
++  it('memory: of 501 layers it keeps 500, and the one used longest ago goes', async () => {
++    const at = place();
++    const many = { templateId: newId(), key: `many_${newId().replaceAll('-', '').slice(-10)}` };
++    await withConn('admin', 'platform', async (conn) => {
++      await conn.query(`insert into platform.templates (id, key, name) values ($1::uuid, $2, $2)`, [
++        many.templateId,
++        many.key,
++      ]);
++      await conn.query(
++        `insert into platform.template_versions (template_id, version, status, doc, published_at)
++         select $1::uuid, n, 'published', $2::text::jsonb, now() from generate_series(1, 501) n`,
++        [many.templateId, text(EMPTY)],
++      );
++    });
++    const version = (n: number): Pin => ({ templateId: many.templateId, version: n });
++    const [first] = await layersOf([version(1)], at);
++    const [second] = await layersOf([version(2)], at);
++    for (let from = 3; from <= 500; from += 40) {
++      const length = Math.min(40, 501 - from);
++      await layersOf(
++        Array.from({ length }, (_, i) => version(from + i)),
++        at,
++      );
++    }
++    asked();
++    // The first is used again, so the second is the one used longest ago.
++    expect((await layersOf([version(1)], at))[0]).toBe(first);
++    expect(asked()).toEqual([]);
++    await layersOf([version(501)], at);
++    expect(asked()).toEqual(QUERY);
++    expect((await layersOf([version(1)], at))[0]).toBe(first);
++    await layersOf([version(3)], at);
++    expect(asked()).toEqual([]);
++    const [again] = await layersOf([version(2)], at);
++    expect(asked()).toEqual(QUERY);
++    expect(again).not.toBe(second);
++    expect(again).toEqual(second);
++  });
++
++  it('memory: two calls at once for a missing layer make one query', async () => {
++    const at = place();
++    const [a, b] = await Promise.all([
++      layersOf(pins(plain, own.alpha), at),
++      layersOf(pins(own.alpha), at),
++    ]);
++    expect(asked()).toEqual(QUERY);
++    expect(b[0]).toBe(a[1]);
++    // What the running query does not ask for is asked beside it, alone.
++    const next = place();
++    await Promise.all([layersOf(pins(own.alpha), next), layersOf(pins(own.alpha, own.beta), next)]);
++    expect(asked()).toEqual([...QUERY, ...QUERY]);
++  });
++
++  it('memory: a failed load is asked again, also for a version that comes later', async () => {
++    const at = place();
++    platform.fail = new Error('the database is away');
++    const both = await Promise.allSettled([
++      layersOf(pins(own.alpha), at),
++      layersOf(pins(own.alpha), at),
++    ]);
++    expect(both.map((r) => r.status)).toEqual(['rejected', 'rejected']);
++    expect(asked()).toEqual(QUERY);
++    expect(await layersOf(pins(own.alpha), at)).toHaveLength(1);
++    expect(asked()).toEqual(QUERY);
++    const late = baseWith({}, null);
++    await expect(layersOf(pins(late), at)).rejects.toBeInstanceOf(MissingLayerError);
++    await publishLayer(late);
++    expect(await layersOf(pins(late), at)).toHaveLength(1);
++  });
++
++  it('one call: 12 layers are loaded with one statement', async () => {
++    const twelve = Array.from({ length: 9 }, () => baseWith({}, null));
++    for (const raw of twelve) await publishLayer(raw);
++    const list = pins(...twelve, own.alpha, own.beta, own.pack);
++    const at = place();
++    expect(await layersOf(list, at)).toHaveLength(12);
++    expect(asked()).toEqual(QUERY);
++    // A pin named twice is one version and stands at both places.
++    const [a, b, c] = await layersOf([...list.slice(0, 2), ...list.slice(0, 1)], at);
++    expect(c).toBe(a);
++    expect(b).not.toBe(a);
++    expect(await layerRefsOf(list.slice(8, 10), at)).toEqual([
++      { ...pinOf(twelve[8] as RawLayer), kind: 'base', key: twelve[8]?.key, rank: null },
++      { ...pinOf(own.alpha), kind: 'module', key: own.alpha.key, rank: 11 },
++    ]);
++    expect(asked()).toEqual([]);
++  });
++
++  it('one call: a missing version throws with its name', async () => {
++    const missing = { ...pinOf(own.alpha), version: 77 };
++    await expect(layersOf([pinOf(plain), missing, pinOf(own.beta)], place())).rejects.toThrow(
++      `template version ${missing.templateId}@77 is missing`,
++    );
++    // A pin that can name nothing is not asked for, and does not hide the others.
++    asked();
++    for (const pin of [
++      { templateId: 'no-id', version: 1 },
++      { ...missing, version: 2 ** 40 },
++    ]) {
++      await expect(layersOf([pin], place())).rejects.toBeInstanceOf(MissingLayerError);
++    }
++    expect(asked()).toEqual([]);
++  });
++
++  describe('a company with the base alone', () => {
++    let crm: RawLayer;
++    beforeAll(async () => {
++      const [base] = composeStack([]).layers as RawLayer[];
++      crm = { ...(base as RawLayer), templateId: newId(), key: `crm_${own.alpha.key}` };
++      await publishLayer(crm);
++    });
++
++    it('untouched: it gets the published object itself', async () => {
++      const at = place();
++      const [raw] = await rawLayersOf(pins(crm), at);
++      const [layer] = await layersOf(pins(crm), at);
++      expect(layer).toBe(raw);
++      expect(layer?.doc).toEqual(crm.doc);
++    });
++
++    it('untouched: it asks one statement for its layer, and none after it', async () => {
++      const t = await tenantWith(EMPTY, pins(crm));
++      expect(asked().filter((name) => /layer|template/.test(name))).toEqual(QUERY);
++      for (let i = 0; i < 2; i += 1) {
++        resetLoaderCaches();
++        await loadConfigInput(t.tenantId);
++      }
++      expect(asked()).toEqual([]);
++    });
++
++    it('untouched: its resolved configuration is the one of the published document', async () => {
++      const t = await tenantWith(EMPTY, pins(crm));
++      const roles = (crm.doc as ConfigDoc).objects.filter((o) => o.kind === 'role');
++      const held = roles.slice(0, 1).map((o) => o.id);
++      const user = { id: newId(), orgUnitIds: [], teamIds: [] } as never;
++      const { config } = await loadAccess({
++        tenantId: t.tenantId,
++        user,
++        features: ['core'],
++        roles: { get: async () => held, clear: () => undefined },
++      });
++      const layers = [{ ...pinOf(crm), doc: JSON.parse(text(crm.doc)) }];
++      const before = resolveConfig({ layers, doc: EMPTY, features: ['core'] }, held, user);
++      expect(config).toEqual(before);
++      expect(config.pages.length).toBeGreaterThan(0);
++    });
++  });
++
++  it('random pins: a warm memory answers as an empty one', async () => {
++    const pool = [
++      [plain, ruled],
++      [own.alpha],
++      [own.beta, beta2],
++      [calm],
++      [own.pack, pack2],
++      [other],
++    ];
++    const lists = fc.tuple(...pool.map((some) => fc.constantFrom(null, ...some))).chain((some) => {
++      const there = some.filter((raw) => raw !== null);
++      return fc.shuffledSubarray(there, { minLength: there.length });
++    });
++    const warm = place();
++    await fc.assert(
++      fc.asyncProperty(lists, async (raws) => {
++        const list = pins(...raws);
++        const answer = await layersOf(list, warm);
++        expect(answer).toEqual(await layersOf(list, place()));
++        expect(answer).toEqual(composeLayers(raws));
++      }),
++      { numRuns: 200 },
++    );
++  });
++});
+diff --git a/packages/server-admin/src/config/upgrade.ts b/packages/server-admin/src/config/upgrade.ts
+index 2f8a651785..a5113ca8f0 100644
+--- a/packages/server-admin/src/config/upgrade.ts
++++ b/packages/server-admin/src/config/upgrade.ts
+@@ -14,9 +14,7 @@ import {
+   ConfigConflictError,
+   type ConfigConflictReason,
+   type ConfigIssue,
+-  type ConfigLayer,
+   effectiveConfig,
+-  ID_PATTERN,
+   type Pin,
+   planUpgrade,
+   type UpgradeChoices,
+@@ -28,7 +26,11 @@ import {
+   getDraft,
+   getPublished,
+   getStoredDraft,
++  type LayerSource,
++  layerRefsOf,
++  layersOf,
+   listVersions,
++  MissingLayerError,
+   type PublishCheck,
+   rollback,
+   type VersionInfo,
+@@ -61,21 +63,15 @@ const KNOWN_CODES = new Set(['VALIDATION', 'CONFLICT', 'CONFIG_FORMAT', 'TENANT_
+ const invalid = (path: string, code: ConfigIssue['code']): ValidationError =>
+   new ValidationError([{ path, code }]);
+ 
+-/** Published template versions never change (§9.1), so they are kept for the life of the process. */
+-const layerCache = new Map<string, ConfigLayer>();
+-
+-/** The published template version a pin names, or null. */
+-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
+-  if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
+-  if (!Number.isInteger(pin.version) || pin.version < 1) return null;
+-  const key = `${pin.templateId}:${pin.version}`;
+-  const cached = layerCache.get(key);
+-  if (cached) return cached;
+-  const found = await platformApi().template_version(pin.templateId, pin.version);
+-  if (!found) return null;
+-  const layer = { templateId: found.templateId, version: found.version, doc: found.doc };
+-  layerCache.set(key, layer);
+-  return layer;
++/** Whether a pin names a published template version; judged without its text. */
++export async function isPublishedLayer(pin: Pin): Promise<boolean> {
++  try {
++    await layerRefsOf([pin]);
++    return true;
++  } catch (error) {
++    if (error instanceof MissingLayerError) return false;
++    throw error;
++  }
+ }
+ 
+ /** The outcome of an error: its code when it is one §10.7 names, its message and its issues. */
+@@ -99,11 +95,12 @@ function failed(tenantId: string, error: unknown): UpgradeOutcome {
+  * What `planUpgrade` takes for one tenant: its published version on its layers and, with an open
+  * draft, the draft as the store holds it (`getStoredDraft`: its patch entries as patches, so the
+  * plan's draft is the one the store will hold after the upgrade). Throws when the tenant has no
+- * configuration or its draft is not based on the published version.
++ * configuration or its draft is not based on the published version. `source`: where its layers are
++ * read; default the role of the process.
+  */
+ export async function upgradeCurrentOf(
+   db: TenantDb,
+-  layerOfPin: (pin: Pin) => Promise<ConfigLayer | null> = layerOf,
++  source: LayerSource = {},
+ ): Promise<{ current: UpgradeCurrent; version: number; hasDraft: boolean }> {
+   const published = await getPublished(db);
+   const draft = await getDraft(db);
+@@ -112,13 +109,10 @@ export async function upgradeCurrentOf(
+   if (draft.open && draft.baseVersion !== published.version) {
+     throw new ConfigConflictError('stale_base');
+   }
+-  const layers: ConfigLayer[] = [];
+-  for (const pin of published.pins) {
+-    const layer = await layerOfPin(pin);
+-    if (!layer) throw new Error(`template version ${pin.templateId}@${pin.version} is missing`);
+-    layers.push(layer);
+-  }
+-  const current: UpgradeCurrent = { layers, doc: published.doc };
++  const current: UpgradeCurrent = {
++    layers: await layersOf(published.pins, source),
++    doc: published.doc,
++  };
+   if (draft.open) {
+     const stored = await getStoredDraft(db);
+     if (!stored) throw new ConfigConflictError('stale_base');
+@@ -161,32 +155,39 @@ export interface TenantUpgradePlan {
+ export interface PlanTenantUpgradeOptions {
+   /** Staff's choices on merged patch overrides for this tenant (design part 4, 3.4). */
+   choices?: UpgradeChoices;
+-  /** How a pin becomes its template layer; default the process cache of published versions. */
+-  layerOfPin?: (pin: Pin) => Promise<ConfigLayer | null>;
++  /** Where the layers are read; default the role of the process. */
++  source?: LayerSource;
+   /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
+   open?: TenantOpener;
+ }
+ 
+ /**
+  * The read half of an upgrade of one tenant to `target`: its current stack, `planUpgrade`'s plan
+- * and the checks of that plan's workflows and fields. Writes nothing to the tenant; throws what `applyUpgrade`
++ * against the layers composed for the tenant's whole list of pins after the upgrade (§10.1), and
++ * the checks of that plan's workflows and fields. Writes nothing to the tenant; throws what `applyUpgrade`
+  * would fail the tenant with before writing (`not_provisioned`, `stale_base`, `not_pinned`,
+  * `not_newer`, a refused choice). Shared by `applyUpgrade`, `upgrades.plan` and rollout planning,
+  * each composing its own result.
+  */
+ export async function planTenantUpgrade(
+   tenantId: string,
+-  target: ConfigLayer,
++  target: Pin,
+   options: PlanTenantUpgradeOptions = {},
+ ): Promise<TenantUpgradePlan> {
+   const db = await (options.open ?? openTenant)(tenantId);
+-  const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
+-  const plan = planUpgrade(current, target, options.choices);
++  const { current, version, hasDraft } = await upgradeCurrentOf(db, options.source);
++  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
++  const pins = current.layers.map(({ templateId, version }) => ({ templateId, version }));
++  const layers = await layersOf(
++    pins.map((pin, n) => (n === pinned ? target : pin)),
++    options.source,
++  );
++  // A target that is not pinned has no text here: `planUpgrade` refuses it before it reads one.
++  const upgraded = layers[pinned] ?? { ...target, doc: null };
++  const plan = planUpgrade(current, upgraded, options.choices);
+   if (plan.issues.length > 0) {
+     return { current, version, hasDraft, plan, workflowIssues: [], fieldIssues: [] };
+   }
+-  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
+-  const layers = current.layers.map((l, n) => (n === pinned ? target : l));
+   const before = { layers: current.layers, doc: current.doc };
+   const after = { layers, doc: plan.doc };
+   const workflowIssues = workflowUpgradeIssues({
+@@ -206,7 +207,7 @@ export async function planTenantUpgrade(
+  */
+ async function upgradeOne(
+   tenantId: string,
+-  target: ConfigLayer,
++  target: Pin,
+   actor: Actor,
+   choices: UpgradeChoices | undefined,
+   open: TenantOpener,
+@@ -269,13 +270,12 @@ export async function applyUpgrade(
+       throw invalid('choices', 'invalid_shape');
+     }
+   }
+-  const layer = await layerOf(target);
+-  if (!layer) throw invalid('target', 'unknown_template_version');
++  if (!(await isPublishedLayer(target))) throw invalid('target', 'unknown_template_version');
+   const outcomes: UpgradeOutcome[] = [];
+   for (const tenantId of new Set(tenantIds)) {
+     const mine = choices && Object.hasOwn(choices, tenantId) ? choices[tenantId] : undefined;
+     try {
+-      outcomes.push(await upgradeOne(tenantId, layer, actor, mine, open));
++      outcomes.push(await upgradeOne(tenantId, target, actor, mine, open));
+     } catch (error) {
+       outcomes.push(failed(tenantId, error));
+     }
+diff --git a/packages/server-admin/src/fleet/rollouts/plan.ts b/packages/server-admin/src/fleet/rollouts/plan.ts
+index c82f0833b4..a18f7db7a5 100644
+--- a/packages/server-admin/src/fleet/rollouts/plan.ts
++++ b/packages/server-admin/src/fleet/rollouts/plan.ts
+@@ -17,9 +17,9 @@ import {
+   ConfigConflictError,
+   type ConfigConflictReason,
+   ConfigFormatError,
+-  type ConfigLayer,
++  type Pin,
+ } from '@erp/config';
+-import { getPublished } from '@erp/config/server';
++import { getPublished, layerRefsOf } from '@erp/config/server';
+ import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { STAFF_FEATURE } from '@erp/server';
+@@ -100,6 +100,8 @@ export interface Rollout {
+   finishedAt: string | null;
+ }
+ 
++/** The layers are read on the admin role, like every other platform read of a rollout. */
++const ADMIN = { role: 'admin' } as const;
+ /** Candidates per planning page. */
+ export const ROLLOUT_PLAN_PAGE = 50;
+ /** Tenants planned or applied at once. */
+@@ -423,11 +425,11 @@ async function runtimeOf(tenantId: string) {
+  * to the tenant. The read half refusing (no configuration, not pinned, at the target, a stale
+  * draft) is sorted by the tenant's published pins, read only then.
+  */
+-async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Outcome | null> {
++async function planCandidate(tenantId: string, target: Pin): Promise<Outcome | null> {
+   try {
+     let planned: TenantUpgradePlan;
+     try {
+-      planned = await planTenantUpgrade(tenantId, target);
++      planned = await planTenantUpgrade(tenantId, target, { source: ADMIN });
+     } catch (refusal) {
+       if (refusal instanceof ConfigConflictError && refusal.reason === 'not_provisioned') {
+         return null;
+@@ -610,13 +612,9 @@ export async function planRolloutPage(
+     return none(done !== undefined);
+   }
+ 
+-  const found = await platformApi('admin').template_version(templateId, version);
+-  if (!found) throw new Error(`template version ${templateId}@${version} is missing`);
+-  const target: ConfigLayer = {
+-    templateId: found.templateId,
+-    version: found.version,
+-    doc: found.doc,
+-  };
++  // Its text is composed per tenant, for that tenant's own pins (§3.7); a missing one throws here.
++  const target: Pin = { templateId, version };
++  await layerRefsOf([target], ADMIN);
+ 
+   // `undefined`: not started (no time left); `null`: no row; else the row to write.
+   const outcomes = await mapLimit(candidates, ROLLOUT_CONCURRENCY, async (tenantId) =>
+diff --git a/packages/server-admin/src/procedures/intake-profiles.ts b/packages/server-admin/src/procedures/intake-profiles.ts
+index 6958aaba88..2a8ce2a337 100644
+--- a/packages/server-admin/src/procedures/intake-profiles.ts
++++ b/packages/server-admin/src/procedures/intake-profiles.ts
+@@ -8,6 +8,7 @@
+ //     that it sees what a withdrawal committed before it, then locks the offer before the profile,
+ //     as `platform_api.intake_profile_withdraw` does, and writes its audit row: ids and codes only.
+ import { parseConfigDoc } from '@erp/config';
++import { layerRefsOf, layersOf } from '@erp/config/server';
+ import { authDb, type SqlRunner } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { headerIssue, type LearnedBody, readLearnedBody } from '@erp/server';
+@@ -128,20 +129,31 @@ const isId = (text: string): boolean => UUID.test(text);
+ 
+ // ---- templates ----
+ 
+-/** The newest published version of each template of the keys, by key; a draft is never read. */
+-async function publishedTemplates(
+-  db: SqlRunner,
+-  keys: string[],
+-): Promise<Map<string, PublishedTemplate>> {
++/**
++ * The newest published version of each template of the keys, by key, as people see it with no other
++ * layer beside it: in the neutral words. A draft is never read. Never called inside a transaction:
++ * the layers are read on a connection of the same small pool, and callers that each hold one while
++ * they wait for the lock of the shelf would leave none.
++ */
++async function publishedTemplates(keys: string[]): Promise<Map<string, PublishedTemplate>> {
+   if (keys.length === 0) return new Map();
+-  const rows = await db.query<{ key: string; doc: unknown }>(
+-    `select distinct on (t.key) t.key, v.doc
++  const newest = await authDb('admin').query<{ key: string; id: string; version: number }>(
++    `select t.key, t.id::text as id, max(v.version)::int as version
+        from platform.templates t join platform.template_versions v on v.template_id = t.id
+       where t.key = any($1::text[]) and v.status = 'published'
+-      order by t.key, v.version desc`,
++      group by t.key, t.id`,
+     [[...new Set(keys)]],
+   );
+-  return new Map(rows.map(({ key, doc }) => [key, { key, doc: parseConfigDoc(json(doc)) }]));
++  const pins = newest.map(({ id, version }) => ({ templateId: id, version }));
++  // One query for all of them; each is then composed by itself, since they are no company's list.
++  await layerRefsOf(pins, { role: 'admin' });
++  const found = new Map<string, PublishedTemplate>();
++  for (const [i, pin] of pins.entries()) {
++    const [layer] = await layersOf([pin], { role: 'admin' });
++    const key = newest[i]?.key;
++    if (layer && key !== undefined) found.set(key, { key, doc: parseConfigDoc(layer.doc) });
++  }
++  return found;
+ }
+ 
+ // ---- offers ----
+@@ -186,10 +198,9 @@ function readable(stored: unknown): LearnedBody | null {
+ }
+ 
+ /** What the rows show of themselves, in their order. */
+-async function offersOut(db: SqlRunner, rows: OfferRow[]) {
++async function offersOut(rows: OfferRow[]) {
+   const bodies = rows.map((row) => readable(row.body));
+   const templates = await publishedTemplates(
+-    db,
+     bodies.flatMap((body) => (body ? [body.template] : [])),
+   );
+   return rows.map((row, i) => {
+@@ -227,7 +238,7 @@ export const intakeProfilesOffers = impl.staff.intakeProfiles.offers.handler(
+     const page = rows.slice(0, PAGE);
+     const last = page.at(-1);
+     return {
+-      rows: (await offersOut(db, page)).map(({ out }) => out),
++      rows: (await offersOut(page)).map(({ out }) => out),
+       nextCursor: rows.length > PAGE && last ? cursorOf([last.offered_key, last.id]) : null,
+     };
+   },
+@@ -241,7 +252,7 @@ export const intakeProfilesOffer = impl.staff.intakeProfiles.offer.handler(
+       input.offerId,
+     ]);
+     const [row] = rows;
+-    const [offer] = await offersOut(db, rows);
++    const [offer] = await offersOut(rows);
+     if (!row || !offer) return notFound(errors);
+     // The same question a workspace asks, so staff see what it would be answered.
+     const profiles = await db.query<{ id: string; name: string; version: number; body: unknown }>(
+@@ -313,11 +324,19 @@ export const intakeProfilesPublish = impl.staff.intakeProfiles.publish.handler(
+     const name = joinsOnly && input.name.trim() === '' ? null : checkName(errors, input.name);
+     const { staffId } = context.staff;
+ 
++    // Before the transaction (`publishedTemplates`). The body of an open offer never changes, and
++    // one that is gone or decided is refused below.
++    const [named] = await authDb('admin').query<{ template: string | null }>(
++      `select body ->> 'template' as template from platform.intake_profile_offers
++        where id = $1::uuid`,
++      [input.offerId],
++    );
++    const templates = await publishedTemplates(named?.template ? [named.template] : []);
++
+     return changeShelf(async (tx) => {
+       const offer = await openOffer(tx, errors, input.offerId);
+       const stored = json(offer.body);
+       const key = (stored as { template?: unknown }).template;
+-      const templates = await publishedTemplates(tx, typeof key === 'string' ? [key] : []);
+       const checked = checkPublish({
+         offer: { body: stored, signatures: offer.signatures, unfamiliar: offer.unfamiliar },
+         template: templates.get(String(key)) ?? null,
+diff --git a/packages/server-admin/src/procedures/upgrades.ts b/packages/server-admin/src/procedures/upgrades.ts
+index 382aa026ab..fac599b25e 100644
+--- a/packages/server-admin/src/procedures/upgrades.ts
++++ b/packages/server-admin/src/procedures/upgrades.ts
+@@ -12,14 +12,14 @@ import {
+   ConfigConflictError,
+   ConfigFormatError,
+   type ConfigIssue,
+-  type ConfigLayer,
+   ID_PATTERN,
+   type Pin,
+ } from '@erp/config';
+ import { getPublished } from '@erp/config/server';
+-import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
++import { type Actor, authDb, getTenantDb, ValidationError } from '@erp/db';
+ import {
+   applyUpgrade,
++  isPublishedLayer,
+   planTenantUpgrade,
+   rollbackUpgrade,
+   type TenantOpener,
+@@ -86,26 +86,16 @@ function failure(tenantId: string, error: unknown): Failure {
+   return out;
+ }
+ 
+-/** The published template version a pin names, or null (versions never change, so no cache here). */
+-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
+-  if (typeof pin.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
+-  if (!Number.isInteger(pin.version) || pin.version < 1) return null;
+-  const found = await platformApi().template_version(pin.templateId, pin.version);
+-  return found ? { templateId: found.templateId, version: found.version, doc: found.doc } : null;
+-}
+-
+ /** The checks of the whole call: a list of one to 100 tenants and a published target. */
+ async function checkCall(
+   errors: unknown,
+   tenantIds: readonly string[],
+   target: Pin,
+-): Promise<ConfigLayer> {
++): Promise<void> {
+   if (tenantIds.length === 0 || tenantIds.length > UPGRADE_TENANTS_MAX) {
+     invalid(errors, 'tenantIds', 'out_of_range');
+   }
+-  const layer = await layerOf(target);
+-  if (!layer) invalid(errors, 'target', 'unknown_template_version');
+-  return layer as ConfigLayer;
++  if (!(await isPublishedLayer(target))) invalid(errors, 'target', 'unknown_template_version');
+ }
+ 
+ /**
+@@ -114,9 +104,8 @@ async function checkCall(
+  * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored). Planned by
+  * `planTenantUpgrade`, the read half `applyUpgrade` and rollout planning share.
+  */
+-async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener) {
++async function planOne(tenantId: string, target: Pin, open: TenantOpener) {
+   const { plan, hasDraft, fieldIssues } = await planTenantUpgrade(tenantId, target, {
+-    layerOfPin: layerOf,
+     open,
+   });
+   return {
+@@ -132,12 +121,12 @@ async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener
+ }
+ 
+ export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, context, errors }) => {
+-  const target = await checkCall(errors, input.tenantIds, input.target);
++  await checkCall(errors, input.tenantIds, input.target);
+   const results = [];
+   for (const tenantId of new Set(input.tenantIds)) {
+     try {
+       if (!UUID.test(tenantId)) throw new Error(`tenant id ${tenantId} is no UUID`);
+-      results.push(await planOne(tenantId, target, upgradeOpener(context)));
++      results.push(await planOne(tenantId, input.target, upgradeOpener(context)));
+     } catch (error) {
+       results.push(failure(tenantId, error));
+     }
+diff --git a/packages/server-admin/src/restore/roles.ts b/packages/server-admin/src/restore/roles.ts
+index 070ca8aa58..0de60e2a2d 100644
+--- a/packages/server-admin/src/restore/roles.ts
++++ b/packages/server-admin/src/restore/roles.ts
+@@ -7,7 +7,6 @@
+ // Ids and counts only, never a rule. The live side and the snapshot are read, nothing is written.
+ import {
+   ConfigFormatError,
+-  type ConfigLayer,
+   type EffectiveConfig,
+   effectiveConfig,
+   isPortalRole,
+@@ -15,8 +14,8 @@ import {
+   roleDefChanged,
+   toSchemaView,
+ } from '@erp/config';
+-import { getPublished } from '@erp/config/server';
+-import { type JsonObject, platformApi, type TenantDb } from '@erp/db';
++import { getPublished, layersOf } from '@erp/config/server';
++import type { JsonObject, TenantDb } from '@erp/db';
+ import type { SchemaView } from '@erp/records/model';
+ 
+ /** A table, schema or column the snapshot does not have yet: what its roles may do is not known. */
+@@ -32,12 +31,7 @@ export async function publishedObjects(db: TenantDb): Promise<EffectiveConfig |
+   try {
+     const published = await getPublished(db);
+     if (published === null) return { objects: [] };
+-    const layers: ConfigLayer[] = [];
+-    for (const { templateId, version } of published.pins) {
+-      const found = await platformApi('admin').template_version(templateId, version);
+-      if (!found) throw new Error(`template version ${templateId}@${version} is missing`);
+-      layers.push({ templateId: found.templateId, version: found.version, doc: found.doc });
+-    }
++    const layers = await layersOf(published.pins, { role: 'admin' });
+     return effectiveConfig({ layers, doc: parseConfigDoc(published.doc) });
+   } catch (error) {
+     if (error instanceof ConfigFormatError) return null;
+diff --git a/packages/server-admin/test/layers/readers.test.ts b/packages/server-admin/test/layers/readers.test.ts
+new file mode 100644
+index 0000000000..1fe2e90064
+--- /dev/null
++++ b/packages/server-admin/test/layers/readers.test.ts
+@@ -0,0 +1,136 @@
++// The readers of a company's layers in the staff app get the composed text (Q48.804; docs/design/
++// part-48.md D3): the plan of an upgrade in its three places, the roles a restore compares, and the
++// names an import profile is judged by. Each tenant is pinned to a sample module, whose texts hold
++// placeholders for words; a store takes one pin until TIP8S06, so the words are the neutral ones.
++// Version 2 changes one text: a plan against the raw version would list every object with a word.
++import type { ChangeItem, Pin } from '@erp/config';
++import { commitVersion } from '@erp/config/server';
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import {
++  changed,
++  objectOf,
++  ownSamples,
++  pinOf,
++  publishLayer,
++} from '../../../config/test/layers/publish.ts';
++import { planTenantUpgrade } from '../../src/config/upgrade.ts';
++import { createRollout, planRolloutPage } from '../../src/fleet/rollouts/index.ts';
++import { publishedObjects } from '../../src/restore/roles.ts';
++import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
++import { bodyWith, newSignature, plantOffer } from '../intake-profiles/support.ts';
++
++const app = staffApp();
++const actor = { userId: null, staffId: newId(), requestId: 'layers-readers-test' };
++const { alpha } = ownSamples();
++const next = changed(alpha, 2, (copy) => {
++  objectOf(copy, 'alpha_units').body.title.en = 'Every $t(words:unit.one)';
++});
++const target: Pin = pinOf(next);
++/** The one change between the two versions, as people see it. */
++const PAGE = { key: 'alpha_units', change: 'changed' };
++
++let owner: StaffTestSession;
++let tenantId = '';
++let rolloutId = '';
++let offerId = '';
++
++const platform = (text: string, params: unknown[]) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++
++beforeAll(async () => {
++  owner = await signInStaff('owner');
++  await publishLayer(alpha);
++  await publishLayer(next);
++  ({ tenantId } = await createTestTenant());
++  await commitVersion(getTenantDb(tenantId), actor, {
++    source: 'provision',
++    expectedVersion: null,
++    pins: [pinOf(alpha)],
++    doc: { schemaVersion: 2, objects: [] },
++  });
++});
++
++afterAll(async () => {
++  await platform('delete from platform.intake_profile_offers where id = $1::uuid', [
++    offerId || newId(),
++  ]);
++  await platform('delete from platform.rollout_targets where rollout_id = $1::uuid', [
++    rolloutId || newId(),
++  ]);
++  await platform('delete from platform.rollouts where id = $1::uuid', [rolloutId || newId()]);
++  await purgeTenant(tenantId);
++});
++
++describe('the readers of the staff app', () => {
++  it('reader: the plan of an upgrade compares composed texts', async () => {
++    const { current, plan } = await planTenantUpgrade(tenantId, target);
++    const shown = JSON.stringify([current.layers, plan.items]);
++    expect(shown).toContain('All units');
++    expect(shown).not.toContain('$t(words:');
++    expect(plan.items).toMatchObject([PAGE]);
++    expect(plan.pins).toEqual([target]);
++    expect(plan.issues).toEqual([]);
++  });
++
++  it('reader: upgrades.plan lists what people will see', async () => {
++    const answer = await app.call('upgrades.plan', { tenantIds: [tenantId], target }, owner.cookie);
++    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
++    const [result] = (answer.data as { results: { items: ChangeItem[] }[] }).results;
++    expect(result).toMatchObject({ ok: true, from: pinOf(alpha), to: target, issues: [] });
++    expect(result?.items).toMatchObject([PAGE]);
++  });
++
++  it('reader: the plan of a rollout is made of the layers of each company', async () => {
++    const made = await createRollout(
++      { ...target, selector: { tenantIds: [tenantId] } } as Parameters<typeof createRollout>[0],
++      actor,
++    );
++    rolloutId = made.id;
++    const page = await planRolloutPage(made.id, {
++      now: new Date(),
++      holder: null,
++      left: () => 1_000,
++    });
++    expect(page).toMatchObject({ planned: 1, blocked: 0, skipped: 0 });
++    const [row] = await platform(
++      'select state, summary from platform.rollout_targets where rollout_id = $1::uuid',
++      [made.id],
++    );
++    const summary = { added: 0, changed: 1, removed: 0, kept: 0, merged: 0 };
++    expect(row).toEqual({ state: 'planned', summary });
++  });
++
++  it('reader: a restore compares the roles as they are composed', async () => {
++    const side = await publishedObjects(getTenantDb(tenantId));
++    const clerk = side?.objects.find((o) => o.key === 'alpha_clerk');
++    expect(clerk?.body).toMatchObject({ name: { en: 'Units clerk' } });
++    // The rule for a type of a module that is not there is left out.
++    const own = side?.objects.filter((o) => o.kind === 'record_type').map((o) => o.id);
++    const { rules } = (clerk?.body ?? { rules: {} }) as { rules: object };
++    expect(Object.keys(rules)).toEqual(own);
++  });
++
++  it('reader: the names of an intake profile are the ones people see', async () => {
++    const signature = newSignature();
++    const body = JSON.parse(
++      JSON.stringify(bodyWith('name of the unit', signature, alpha.key))
++        .replace('"visitor"', '"alpha_unit"')
++        .replaceAll('"fieldKey":"name"', '"fieldKey":"alpha_title"')
++        .replaceAll('"fieldKey":"badge"', '"fieldKey":"alpha_class"'),
++    );
++    offerId = await plantOffer({
++      tenantId,
++      offeredBy: newId(),
++      signatures: [signature],
++      body,
++      unfamiliar: [],
++    });
++    const answer = await app.call('staff.intakeProfiles.offer', { offerId }, owner.cookie);
++    expect(answer.status, JSON.stringify(answer.data)).toBe(200);
++    // The header is the name of a field in the neutral words, so nobody has to confirm it.
++    expect(answer.data).toMatchObject({ template: alpha.key, readable: true, unfamiliar: [] });
++  });
++});
+diff --git a/packages/server/src/packs/schema.ts b/packages/server/src/packs/schema.ts
+index 2fd5e99186..ca769ae020 100644
+--- a/packages/server/src/packs/schema.ts
++++ b/packages/server/src/packs/schema.ts
+@@ -4,20 +4,15 @@
+ // waiting for that lock, they hold the whole pool, the applier never gets its connection, and
+ // every one of them ends on the transaction limit, other tenants of the process waiting with them.
+ import { effectiveConfig } from '@erp/config';
+-import { getPublished, toSchemaView } from '@erp/config/server';
+-import { platformApi, type TenantReadTx } from '@erp/db';
++import { getPublished, layersOf, toSchemaView } from '@erp/config/server';
++import type { TenantReadTx } from '@erp/db';
+ import type { SchemaView } from '@erp/records';
+ 
+ /** The record types of the published configuration, read through `tx`; none when there is none. */
+ export async function publishedSchemaIn(tx: TenantReadTx): Promise<SchemaView> {
+   const published = await getPublished({ tenantId: tx.tenantId, read: (fn) => fn(tx) });
+   if (!published) return { types: [] };
+-  const layers = await Promise.all(
+-    published.pins.map(async ({ templateId, version }) => {
+-      const found = await platformApi().template_version(templateId, version);
+-      if (!found) throw new Error(`template version ${templateId}@${version} is missing`);
+-      return { templateId: found.templateId, version: found.version, doc: found.doc };
+-    }),
+-  );
++  // The layers are platform data: no second connection of the tenant's database.
++  const layers = await layersOf(published.pins);
+   return toSchemaView(effectiveConfig({ layers, doc: published.doc }));
+ }
+diff --git a/packages/server/test/packs/layers.test.ts b/packages/server/test/packs/layers.test.ts
+new file mode 100644
+index 0000000000..185cc78d8d
+--- /dev/null
++++ b/packages/server/test/packs/layers.test.ts
+@@ -0,0 +1,51 @@
++// The record types an applier of a country pack reads inside its transaction (`publishedSchemaIn`)
++// come from the composed layers (Q48.804): the field for the class of a unit has the classes of the
++// industry pack beside the neutral one.
++import { commitVersion } from '@erp/config/server';
++import { getTenantDb, type TenantReadTx } from '@erp/db';
++import { createTestTenant, purgeTenant } from '@erp/db/testing';
++import { afterAll, beforeAll, expect, it } from 'vitest';
++import { ownSamples, pinOf, publishLayer } from '../../../config/test/layers/publish.ts';
++import { publishedSchemaIn } from '../../src/packs/index.ts';
++
++const { alpha, pack } = ownSamples();
++let tenantId = '';
++
++beforeAll(async () => {
++  await publishLayer(alpha);
++  await publishLayer(pack);
++  ({ tenantId } = await createTestTenant());
++  await commitVersion(
++    getTenantDb(tenantId),
++    { userId: null, staffId: null, requestId: 'packs-layers-test' },
++    {
++      source: 'provision',
++      expectedVersion: null,
++      pins: [pinOf(alpha)],
++      doc: { schemaVersion: 2, objects: [] },
++    },
++  );
++});
++afterAll(() => purgeTenant(tenantId));
++
++/** `tx` where the published version pins the pack too: a store takes one pin until TIP8S06. */
++const withPack = (tx: TenantReadTx): TenantReadTx =>
++  ({
++    tenantId: tx.tenantId,
++    query: async (text: string, params?: unknown[]) =>
++      (await tx.query(text, params)).map((row) =>
++        Object.hasOwn(row, 'pins') ? { ...row, pins: [pinOf(alpha), pinOf(pack)] } : row,
++      ),
++  }) as unknown as TenantReadTx;
++
++it('reader: the schema for a country pack has the options of the class', async () => {
++  const optionsIn = (schema: Awaited<ReturnType<typeof publishedSchemaIn>>) =>
++    schema.types
++      .find((type) => type.key === 'alpha_unit')
++      ?.fields.find((field) => field.key === 'alpha_class')
++      ?.options?.map((option) => option.id);
++  const db = getTenantDb(tenantId);
++  expect(optionsIn(await db.read(publishedSchemaIn))).toEqual(['other']);
++  const composed = await db.read((tx) => publishedSchemaIn(withPack(tx)));
++  expect(optionsIn(composed)).toEqual(['sam_transporter', 'sam_lift', 'other']);
++});
+diff --git a/tools/checks/fixtures/one-layer-door/allowed-beside-refused/expect.txt b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/expect.txt
+new file mode 100644
+index 0000000000..8cc61dc369
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/expect.txt
+@@ -0,0 +1,2 @@
++one-layer-door check failed:
++  packages/server/src/refused.ts:3: names template_version;
+\ No newline at end of file
+diff --git a/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/config/src/server/layers.ts b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/config/src/server/layers.ts
+new file mode 100644
+index 0000000000..2b30b597bd
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/config/src/server/layers.ts
+@@ -0,0 +1,3 @@
++import { type Pin, platformApi } from '@erp/db';
++
++export const ask = (pins: Pin[]) => platformApi().layer_versions(pins);
+diff --git a/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server-admin/src/config/template-store.ts b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server-admin/src/config/template-store.ts
+new file mode 100644
+index 0000000000..d5904480b2
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server-admin/src/config/template-store.ts
+@@ -0,0 +1 @@
++export const PUBLISHED = `select version, doc from platform.template_versions where template_id = $1`;
+diff --git a/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/src/good.ts b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/src/good.ts
+new file mode 100644
+index 0000000000..d122c84e00
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/src/good.ts
+@@ -0,0 +1,10 @@
++import { layersOf } from '@erp/config/server';
++import { platformApi, type SqlRunner } from '@erp/db';
++
++// platform.template_versions holds a doc for each version.
++export const layers = async () => {
++  const newest = await platformApi().latest_template('crm');
++  return newest ? layersOf([{ templateId: newest.templateId, version: newest.version }]) : [];
++};
++export const howMany = (db: SqlRunner) =>
++  db.query('select count(*) from platform.template_versions');
+diff --git a/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/src/refused.ts b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/src/refused.ts
+new file mode 100644
+index 0000000000..f1798f4b16
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/src/refused.ts
+@@ -0,0 +1,3 @@
++import { platformApi } from '@erp/db';
++
++export const raw = () => platformApi().template_version('00000000-0000-7000-8000-000000000000', 1);
+diff --git a/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/test/raw-reader.ts b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/test/raw-reader.ts
+new file mode 100644
+index 0000000000..f1798f4b16
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/allowed-beside-refused/packages/server/test/raw-reader.ts
+@@ -0,0 +1,3 @@
++import { platformApi } from '@erp/db';
++
++export const raw = () => platformApi().template_version('00000000-0000-7000-8000-000000000000', 1);
+diff --git a/tools/checks/fixtures/one-layer-door/line-break/expect.txt b/tools/checks/fixtures/one-layer-door/line-break/expect.txt
+new file mode 100644
+index 0000000000..5e7d7dd326
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/line-break/expect.txt
+@@ -0,0 +1,3 @@
++one-layer-door check failed:
++  packages/server/src/names.ts:5: names layer_versions; read layers with layersOf of @erp/config/server
++  packages/server/src/names.ts:8: names latest_layer; read layers with layersOf of @erp/config/server
+diff --git a/tools/checks/fixtures/one-layer-door/line-break/packages/server/src/names.ts b/tools/checks/fixtures/one-layer-door/line-break/packages/server/src/names.ts
+new file mode 100644
+index 0000000000..e1a87ceeac
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/line-break/packages/server/src/names.ts
+@@ -0,0 +1,10 @@
++import { platformApi, type Pin } from '@erp/db';
++
++export const layersFor = (pins: Pin[]) =>
++  platformApi('admin')
++    .layer_versions
++    (pins);
++export const newest = (key: string) => {
++  const { latest_layer: ask } = platformApi();
++  return ask(key);
++};
+diff --git a/tools/checks/fixtures/one-layer-door/new-reader/expect.txt b/tools/checks/fixtures/one-layer-door/new-reader/expect.txt
+new file mode 100644
+index 0000000000..c4c8a17bf5
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/new-reader/expect.txt
+@@ -0,0 +1,2 @@
++one-layer-door check failed:
++  packages/server/src/names.ts:4: names template_version;
+\ No newline at end of file
+diff --git a/tools/checks/fixtures/one-layer-door/new-reader/packages/server/src/names.ts b/tools/checks/fixtures/one-layer-door/new-reader/packages/server/src/names.ts
+new file mode 100644
+index 0000000000..94fccde2fb
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/new-reader/packages/server/src/names.ts
+@@ -0,0 +1,4 @@
++import { platformApi } from '@erp/db';
++
++export const layerOf = (templateId: string, version: number) =>
++  platformApi().template_version(templateId, version);
+diff --git a/tools/checks/fixtures/one-layer-door/table-read/expect.txt b/tools/checks/fixtures/one-layer-door/table-read/expect.txt
+new file mode 100644
+index 0000000000..77e7eeed17
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/table-read/expect.txt
+@@ -0,0 +1,4 @@
++one-layer-door check failed:
++  packages/server/src/names.ts:5: reads the documents of platform.template_versions; read layers with layersOf of @erp/config/server
++  packages/server/src/names.ts:10: reads the documents of platform.template_versions; read layers with layersOf of @erp/config/server
++  packages/server/src/names.ts:11: reads the documents of platform.template_versions; read layers with layersOf of @erp/config/server
+diff --git a/tools/checks/fixtures/one-layer-door/table-read/packages/server/src/names.ts b/tools/checks/fixtures/one-layer-door/table-read/packages/server/src/names.ts
+new file mode 100644
+index 0000000000..ea7f655e35
+--- /dev/null
++++ b/tools/checks/fixtures/one-layer-door/table-read/packages/server/src/names.ts
+@@ -0,0 +1,11 @@
++import type { SqlRunner } from '@erp/db';
++
++export const written = (db: SqlRunner, id: string) =>
++  db.query(
++    `select v.version, v.doc
++       from platform.template_versions v where v.template_id = $1::uuid`,
++    [id],
++  );
++export const joined = (db: SqlRunner) =>
++  db.query('select doc ' + 'from platform.template_versions');
++export const all = (db: SqlRunner) => db.query('select * from platform.template_versions');
+diff --git a/tools/checks/index.json b/tools/checks/index.json
+index d24dbc47e3..3ff45e926e 100644
+--- a/tools/checks/index.json
++++ b/tools/checks/index.json
+@@ -38,6 +38,7 @@
+   "knowledge-door",
+   "json-types",
+   "rollup-importers",
++  "one-layer-door",
+   "deploy-build",
+   "connector-call-sources",
+   "ai-tasks",
+diff --git a/tools/checks/one-layer-door.mjs b/tools/checks/one-layer-door.mjs
+new file mode 100644
+index 0000000000..8368a400d7
+--- /dev/null
++++ b/tools/checks/one-layer-door.mjs
+@@ -0,0 +1,133 @@
++// One door for the text of a layer (Q48.804; docs/design/part-48.md D3): `layersOf` of
++// `@erp/config/server`, which composes the layers for a company's whole list of pins. Whoever reads
++// a template version past it shows placeholders in place of words, lacks the options of a pack and
++// has parts of modules that are not there. In the code of packages, apps, tools and e2e (tests left
++// out) it fails on
++// - a name of the platform functions that give a layer's text (`NAMES`), in whatever way: a call,
++//   also over several lines, a name in quotes or taken out of the object, SQL, a comment;
++// - one SQL text (a string, a template or strings joined with `+`) that names
++//   `platform.template_versions` and `doc`, or takes every column of it.
++// `latest_template`, which finds the newest version by its key at provisioning, stays allowed.
++// The exceptions are `ALLOWED`, each with its reason.
++//
++// What a text check cannot see, so a review has to: a name put together (`api['template_' + x]`), a
++// list of columns that a constant puts into the SQL, SQL that relies on a search path, a read
++// through the Drizzle table of packages/db, and whether a caller of `layersOf` gives it the whole
++// list of pins.
++import { parseSync } from '@swc/core';
++import {
++  codeExtensions,
++  finish,
++  isTestPath,
++  lineOf,
++  read,
++  rootFromArgs,
++  sourceFiles,
++} from './lib.mjs';
++
++const root = rootFromArgs();
++const NAMES = /\b(template_version|layer_versions|latest_layer)\b/g;
++const TABLE = /\bplatform"?\s*\.\s*"?template_versions\b/i;
++/** The column itself, or all of them: `select *`, `v.*`; `count(*)` names none. */
++const DOC = /\bdoc\b|\bselect\s+(?:distinct\s+)?\*|\w"?\.\*/i;
++const HINT = 'read layers with layersOf of @erp/config/server';
++
++/** Who may read the raw document, by file (a folder ends with `/`), and why. */
++const ALLOWED = new Map([
++  ['packages/db/', 'the platform functions and the tables themselves'],
++  ['packages/config/src/server/layers.ts', 'the door'],
++  ['packages/server-admin/src/config/template-store.ts', 'edits a template as it is written'],
++  ['packages/server-admin/src/config/change-sets.ts', 'edits a template as it is written'],
++  ['tools/seed/templates.mjs', 'compares the published document with the one in the files'],
++  ['tools/perf/rollout-run.ts', 'makes and reads templates of its own'],
++]);
++const allowed = (rel) =>
++  [...ALLOWED.keys()].some((path) => (path.endsWith('/') ? rel.startsWith(path) : rel === path));
++
++const isTest = (rel) =>
++  isTestPath(rel) ||
++  (/^(tools|e2e)\//.test(rel) && /\/(test|fixtures)\/|\.(test|spec)\.[cm]?[jt]sx?$/.test(rel));
++
++// ---- the texts of a file ----
++
++// The first statement marks where the file starts: swc counts byte positions over all parses.
++const MARK = '0;\n';
++
++function parse(rel, text) {
++  const source = MARK + text.replace(/^\uFEFF?(#![^\n]*)?/, '');
++  const plain = /\.[cm]?jsx?$/.test(rel);
++  const tree = parseSync(source, {
++    ...(plain
++      ? { syntax: 'ecmascript', jsx: true }
++      : { syntax: 'typescript', tsx: rel.endsWith('.tsx') }),
++    decorators: true,
++    target: 'esnext',
++  });
++  const bytes = Buffer.from(source);
++  const base = tree.body[0].span.start;
++  // The mark is one line more than the file has; its line 1 keeps a shebang's line.
++  const lineAt = (span) =>
++    bytes
++      .subarray(0, span.start - base)
++      .toString()
++      .split('\n').length - 1;
++  return { tree, lineAt };
++}
++
++/** The text of an expression that is written out; what is put into it is a gap. */
++function textOf(node) {
++  if (node?.type === 'StringLiteral') return node.value;
++  if (node?.type === 'TemplateLiteral')
++    return node.quasis.map((q) => q.cooked ?? q.raw).join(' ? ');
++  if (node?.type === 'ParenthesisExpression') return textOf(node.expression);
++  if (node?.type === 'BinaryExpression' && node.operator === '+') {
++    return textOf(node.left) + textOf(node.right);
++  }
++  return ' ? ';
++}
++const TEXTS = new Set(['StringLiteral', 'TemplateLiteral', 'BinaryExpression']);
++
++/** Every text of the tree with its place; the parts of a joined one are not told again. */
++function* textsIn(value) {
++  const open = [value];
++  while (open.length > 0) {
++    const node = open.pop();
++    if (node === null || typeof node !== 'object') continue;
++    if (TEXTS.has(node.type) && (node.type !== 'BinaryExpression' || node.operator === '+')) {
++      yield { text: textOf(node), span: node.span };
++    }
++    open.push(...Object.values(node).reverse());
++  }
++}
++
++// ---- the files ----
++
++const errors = [];
++const files = sourceFiles(root, {
++  folders: ['packages', 'apps', 'tools', 'e2e'],
++  extensions: codeExtensions,
++  skip: (rel) => rel === 'tools/checks' || isTest(rel) || isTest(`${rel}/`),
++}).filter((rel) => !allowed(rel));
++for (const rel of files) {
++  const text = read(root, rel);
++  const lines = new Set();
++  const fail = (line, what) => {
++    const error = `${rel}:${line}: ${what}; ${HINT}`;
++    if (lines.has(error)) return;
++    lines.add(error);
++    errors.push(error);
++  };
++  for (const m of text.matchAll(NAMES)) fail(lineOf(text, m.index), `names ${m[1]}`);
++  if (!/template_versions/i.test(text)) continue;
++  try {
++    const { tree, lineAt } = parse(rel, text);
++    for (const found of textsIn(tree)) {
++      if (TABLE.test(found.text) && DOC.test(found.text)) {
++        fail(lineAt(found.span), 'reads the documents of platform.template_versions');
++      }
++    }
++  } catch (error) {
++    fail(1, `cannot be parsed (${String(error.message).split('\n')[0].trim()})`);
++  }
++}
++finish('one-layer-door', errors, `${files.length} files read layers through layersOf alone`);
+diff --git a/tools/documents/typed-check.mjs b/tools/documents/typed-check.mjs
+index 12072202a9..ac3f8e02ff 100644
+--- a/tools/documents/typed-check.mjs
++++ b/tools/documents/typed-check.mjs
+@@ -16,7 +16,7 @@
+ // error), or fewer than `--least` (default 0) were read. Exit 2: a wrong argument.
+ import { pathToFileURL } from 'node:url';
+ import { stackIssues } from '../../packages/config/src/index.ts';
+-import { getPublished } from '../../packages/config/src/server/index.ts';
++import { getPublished, layersOf } from '../../packages/config/src/server/index.ts';
+ import { commandEnv, isMigrateTarget, targetFromArgs } from '../../packages/db/src/env.ts';
+ import { platformApi } from '../../packages/db/src/platform-api.ts';
+ import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
+@@ -65,11 +65,10 @@ export async function* activeTenants(api) {
+ }
+ 
+ /** The published stack of a tenant; null without a configuration. */
+-async function publishedStack(env, tenantId, layerOf) {
++async function publishedStack(env, tenantId) {
+   const published = await getPublished(tenantDbFor(tenantId, 'migrator', env));
+   if (published === null) return null;
+-  const layers = [];
+-  for (const pin of published.pins) layers.push(await layerOf(pin));
++  const layers = await layersOf(published.pins, { role: 'migrator', env });
+   return { layers, doc: published.doc };
+ }
+ 
+@@ -83,21 +82,10 @@ export async function runCheck(
+ ) {
+   const env = commandEnv(target);
+   const api = platformApi('migrator', env);
+-  // A published template version never changes, so each is fetched once.
+-  const known = new Map();
+-  const layerOf = async ({ templateId, version }) => {
+-    const key = `${templateId}:${version}`;
+-    if (!known.has(key)) {
+-      const layer = await api.template_version(templateId, version);
+-      if (!layer) throw Object.assign(new Error('no such version'), { name: 'MissingTemplate' });
+-      known.set(key, { templateId, version, doc: layer.doc });
+-    }
+-    return known.get(key);
+-  };
+   const totals = { read: 0, refused: 0, unread: 0 };
+   for await (const tenantId of tenant === undefined ? tenants(api) : [tenant]) {
+     try {
+-      const stack = await publishedStack(env, tenantId, layerOf);
++      const stack = await publishedStack(env, tenantId);
+       if (stack === null) continue;
+       const issues = stackIssues(stack).filter((i) => CODES.has(i.code));
+       totals.read += 1;
+diff --git a/tools/perf/fleet-seed.ts b/tools/perf/fleet-seed.ts
+index d665af1814..437eb1db75 100644
+--- a/tools/perf/fleet-seed.ts
++++ b/tools/perf/fleet-seed.ts
+@@ -30,7 +30,12 @@ import { spawnSync } from 'node:child_process';
+ import { join } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ import { CONFIG_SCHEMA_VERSION } from '../../packages/config/src/index.ts';
+-import { commitVersion, getPublished } from '../../packages/config/src/server/index.ts';
++import {
++  commitVersion,
++  getPublished,
++  layerRefsOf,
++  MissingLayerError,
++} from '../../packages/config/src/server/index.ts';
+ import { loadDbEnv } from '../../packages/db/src/env.ts';
+ import { newId } from '../../packages/db/src/id.ts';
+ import { getTenantDb, platformApi } from '../../packages/db/src/index.ts';
+@@ -146,9 +151,12 @@ async function templatePin(option: { key: string; version: number | null }): Pro
+   const newest = await api.latest_template(option.key);
+   if (!newest) throw new Error(`the template ${option.key} is not published in erp_perf`);
+   if (option.version === null) return { templateId: newest.templateId, version: newest.version };
+-  const found = await api.template_version(newest.templateId, option.version);
+-  if (!found) throw new Error(`the template ${option.key} has no version ${option.version}`);
+-  return { templateId: found.templateId, version: found.version };
++  const pin = { templateId: newest.templateId, version: option.version };
++  await layerRefsOf([pin], { role: 'admin' }).catch((error: unknown) => {
++    if (!(error instanceof MissingLayerError)) throw error;
++    throw new Error(`the template ${option.key} has no version ${option.version}`);
++  });
++  return pin;
+ }
+ 
+ /**
+diff --git a/tools/records/backfill-links.ts b/tools/records/backfill-links.ts
+index 221adb03c3..92dfc9e794 100644
+--- a/tools/records/backfill-links.ts
++++ b/tools/records/backfill-links.ts
+@@ -13,6 +13,7 @@
+ // locked and gets nothing. A repeated or resumed run changes nothing: every row it would insert
+ // exists. No step state: a tenant stopped halfway is done again from its first page.
+ import { effectiveConfig, toSchemaView } from '../../packages/config/src/index.ts';
++import { type LayerSource, layersOf } from '../../packages/config/src/server/layers.ts';
+ import { getPublished } from '../../packages/config/src/server/tenant-store.ts';
+ import { newId } from '../../packages/db/src/id.ts';
+ import type { OnlineStepContext, TenantDb, TenantWriteTx } from '../../packages/db/src/index.ts';
+@@ -57,31 +58,12 @@ function readEverything(): AccessPolicy {
+   return { types: {}, all };
+ }
+ 
+-type Platform = OnlineStepContext['platform'];
+-
+ /** The record types of the published configuration of a tenant; none before it has one. */
+-async function typesOf(
+-  db: TenantDb,
+-  platform: Platform,
+-  layers: Map<string, unknown>,
+-): Promise<RecordTypeDef[]> {
++async function typesOf(db: TenantDb, source: LayerSource): Promise<RecordTypeDef[]> {
+   const published = await getPublished(db);
+   if (!published) return [];
+-  const stack = [];
+-  for (const pin of published.pins) {
+-    const key = `${pin.templateId}:${pin.version}`;
+-    let layer = layers.get(key) as
+-      | { templateId: string; version: number; doc: unknown }
+-      | undefined;
+-    if (!layer) {
+-      const found = await platform.template_version(pin.templateId, pin.version);
+-      if (!found) throw new Error(`template version ${key} is missing`);
+-      layer = { templateId: found.templateId, version: found.version, doc: found.doc };
+-      layers.set(key, layer);
+-    }
+-    stack.push(layer);
+-  }
+-  return toSchemaView(effectiveConfig({ layers: stack, doc: published.doc })).types;
++  const layers = await layersOf(published.pins, source);
++  return toSchemaView(effectiveConfig({ layers, doc: published.doc })).types;
+ }
+ 
+ /** The record ids of a stored link value, each once (the rule of `syncLinks`). */
+@@ -138,11 +120,10 @@ async function relinkPage(
+ /** Puts the missing link rows of the records of one tenant; returns how many it inserted. */
+ export async function backfillTenantLinks(
+   db: TenantDb,
+-  platform: Platform,
+-  layers: Map<string, unknown> = new Map(),
++  source: LayerSource,
+   options: BackfillLinksOptions = {},
+ ): Promise<number> {
+-  return backfillTypesLinks(db, await typesOf(db, platform, layers), options);
++  return backfillTypesLinks(db, await typesOf(db, source), options);
+ }
+ 
+ /** As `backfillTenantLinks`, for the record types `types` of the tenant's schema. */
+@@ -200,13 +181,12 @@ export async function backfillRecordLinks(
+   ctx: OnlineStepContext,
+   options: BackfillLinksOptions = {},
+ ): Promise<number> {
+-  const layers = new Map<string, unknown>();
++  const source: LayerSource = { role: 'migrator', env: ctx.env };
+   let written = 0;
+   await ctx.forEachTenant(async (_db, tenantId) => {
+     written += await backfillTenantLinks(
+       tenantDbFor(tenantId, 'migrator', ctx.env),
+-      ctx.platform,
+-      layers,
++      source,
+       options,
+     );
+   });
+diff --git a/tools/records/index-fill.ts b/tools/records/index-fill.ts
+index 04f3ca09f2..664398aba0 100644
+--- a/tools/records/index-fill.ts
++++ b/tools/records/index-fill.ts
+@@ -15,6 +15,7 @@
+ // handle of each tenant is opened here with `tenantDbFor(tenantId, 'migrator', ctx.env)`, in the
+ // copy of `packages/db` the step file was loaded with.
+ import { effectiveConfig, toSchemaView } from '../../packages/config/src/index.ts';
++import { type LayerSource, layersOf } from '../../packages/config/src/server/layers.ts';
+ import { getPublished } from '../../packages/config/src/server/tenant-store.ts';
+ import type { OnlineStepContext, TenantDb } from '../../packages/db/src/index.ts';
+ import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
+@@ -33,8 +34,6 @@ export interface FillStepOptions {
+   sleep?: (ms: number) => Promise<void>;
+ }
+ 
+-type Platform = OnlineStepContext['platform'];
+-
+ const UNLIMITED: FillBudget = {
+   remainingMs: () => Number.POSITIVE_INFINITY,
+   expired: () => false,
+@@ -42,28 +41,11 @@ const UNLIMITED: FillBudget = {
+ const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+ 
+ /** The record types of the published configuration of a tenant; null before it has one. */
+-async function schemaOf(
+-  db: TenantDb,
+-  platform: Platform,
+-  layers: Map<string, unknown>,
+-): Promise<SchemaView | null> {
++async function schemaOf(db: TenantDb, source: LayerSource): Promise<SchemaView | null> {
+   const published = await getPublished(db);
+   if (!published) return null;
+-  const stack = [];
+-  for (const pin of published.pins) {
+-    const key = `${pin.templateId}:${pin.version}`;
+-    let layer = layers.get(key) as
+-      | { templateId: string; version: number; doc: unknown }
+-      | undefined;
+-    if (!layer) {
+-      const found = await platform.template_version(pin.templateId, pin.version);
+-      if (!found) throw new Error(`template version ${key} is missing`);
+-      layer = { templateId: found.templateId, version: found.version, doc: found.doc };
+-      layers.set(key, layer);
+-    }
+-    stack.push(layer);
+-  }
+-  return toSchemaView(effectiveConfig({ layers: stack, doc: published.doc }));
++  const layers = await layersOf(published.pins, source);
++  return toSchemaView(effectiveConfig({ layers, doc: published.doc }));
+ }
+ 
+ /** The `created_at` (epoch milliseconds) of the newest or oldest not-ready state row; null when none. */
+@@ -110,14 +92,14 @@ export async function fillRecordIndexStep(
+ ): Promise<void> {
+   const now = options.now ?? (() => new Date());
+   const sleep = options.sleep ?? realSleep;
+-  const layers = new Map<string, unknown>();
++  const source: LayerSource = { role: 'migrator', env: ctx.env };
+   const dbOf = (tenantId: string) => tenantDbFor(tenantId, 'migrator', ctx.env);
+ 
+   if (!inPass2(ctx.state)) {
+     let newest: number | null = null;
+     await ctx.forEachTenant(async (_db, tenantId) => {
+       const db = dbOf(tenantId);
+-      const view = await schemaOf(db, ctx.platform, layers);
++      const view = await schemaOf(db, source);
+       if (!view) return;
+       await ensureRecordIndexFields(db, view);
+       const at = await openRowAt(db, 'max');
+@@ -132,7 +114,7 @@ export async function fillRecordIndexStep(
+ 
+   await ctx.forEachTenant(async (_db, tenantId) => {
+     const db = dbOf(tenantId);
+-    const view = await schemaOf(db, ctx.platform, layers);
++    const view = await schemaOf(db, source);
+     if (!view) return;
+     await fillTenant(db, view, options);
+   });
+diff --git a/tools/search/backfill.ts b/tools/search/backfill.ts
+index bc1a270005..97b72acafa 100644
+--- a/tools/search/backfill.ts
++++ b/tools/search/backfill.ts
+@@ -7,6 +7,7 @@
+ // repeated or resumed run changes nothing. Tools only: the packages cannot import each other
+ // this way, and the step file in packages/db/online only calls `backfillSearchIndex`.
+ import { effectiveConfig, toSchemaView } from '../../packages/config/src/index.ts';
++import { type LayerSource, layersOf } from '../../packages/config/src/server/layers.ts';
+ import { getPublished } from '../../packages/config/src/server/store.ts';
+ import { newId } from '../../packages/db/src/id.ts';
+ import type { OnlineStepContext, TenantDb } from '../../packages/db/src/index.ts';
+@@ -41,37 +42,23 @@ function readEverything(): AccessPolicy {
+ type Platform = OnlineStepContext['platform'];
+ 
+ /** The record types of the published configuration of a tenant; none before it has one. */
+-async function typesOf(
+-  db: TenantDb,
+-  platform: Platform,
+-  layers: Map<string, unknown>,
+-): Promise<RecordTypeDef[]> {
++async function typesOf(db: TenantDb, source: LayerSource): Promise<RecordTypeDef[]> {
+   const published = await getPublished(db);
+   if (!published) return [];
+-  const stack = [];
+-  for (const pin of published.pins) {
+-    const key = `${pin.templateId}:${pin.version}`;
+-    let layer = layers.get(key) as
+-      | { templateId: string; version: number; doc: unknown }
+-      | undefined;
+-    if (!layer) {
+-      const found = await platform.template_version(pin.templateId, pin.version);
+-      if (!found) throw new Error(`template version ${key} is missing`);
+-      layer = { templateId: found.templateId, version: found.version, doc: found.doc };
+-      layers.set(key, layer);
+-    }
+-    stack.push(layer);
+-  }
+-  return toSchemaView(effectiveConfig({ layers: stack, doc: published.doc })).types;
++  const layers = await layersOf(published.pins, source);
++  return toSchemaView(effectiveConfig({ layers, doc: published.doc })).types;
+ }
+ 
+-/** Indexes the records of one tenant; returns how many rows it looked at. */
++/**
++ * Indexes the records of one tenant; returns how many rows it looked at. `source` says where its
++ * layers are read (default the role of the process); `_platform` is of the older form of the call.
++ */
+ export async function backfillTenant(
+   db: TenantDb,
+-  platform: Platform,
+-  layers: Map<string, unknown> = new Map(),
++  _platform: Platform,
++  source: LayerSource = {},
+ ): Promise<number> {
+-  const types = await typesOf(db, platform, layers);
++  const types = await typesOf(db, source);
+   const store = createRecordStore({
+     db,
+     schema: { types },
+@@ -119,8 +106,8 @@ export async function backfillTenant(
+  * handle of each tenant is opened here, in this copy, on the runner's target.
+  */
+ export async function backfillSearchIndex(ctx: OnlineStepContext): Promise<void> {
+-  const layers = new Map<string, unknown>();
++  const source: LayerSource = { role: 'migrator', env: ctx.env };
+   await ctx.forEachTenant(async (_db, tenantId) => {
+-    await backfillTenant(tenantDbFor(tenantId, 'migrator', ctx.env), ctx.platform, layers);
++    await backfillTenant(tenantDbFor(tenantId, 'migrator', ctx.env), ctx.platform, source);
+   });
+ }
