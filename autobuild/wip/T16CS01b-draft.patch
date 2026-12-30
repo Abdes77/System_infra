@@ -1,0 +1,1713 @@
+WIP draft, never tested, not reviewed: T16CS01b on top of T16CS03. Read autobuild/reports/T16CS01b.draft.md inside it. Apply with: git apply autobuild/wip/T16CS01b-draft.patch
+
+diff --git a/autobuild/reports/T16CS01b.draft.md b/autobuild/reports/T16CS01b.draft.md
+new file mode 100644
+index 0000000000..40eca8e2b9
+--- /dev/null
++++ b/autobuild/reports/T16CS01b.draft.md
+@@ -0,0 +1,52 @@
++# T16CS01b · draft (written ahead of its turn, no test run)
++
++Nothing here was run against the database. Run so far: `npx tsc --noEmit` in `packages/records` (no error; it covers `src` only),
++one typecheck of `stock-keys.test.ts` with a temporary config (removed; the only error is an old one in `support.ts` line 469, which no
++command checks), `npx biome check` on the changed files (clean).
++
++## Written
++
++- `store/documents.ts`: `lockSystemRowByKey`, `readSystemRows`; the lock order gains rows by key as point 4 (the counter is 5);
++  `writeSystemColumns`, `writeSystemRows`, `replaceSystemRows`, `readChildren` refuse a `history: false` type (`InvalidChangeError`, "written once").
++- `store/numbering.ts`: the fill counts the rows of a `history: false` type without a number in `unnumbered`.
++- `src/system.ts`: the two exports.
++- Outside "Owns", needed to wire it: `store/write.ts` (`insertRows` takes an optional `liveKey` for `on conflict … do nothing`; without it the
++  statement is unchanged), `store/system-fields.ts` (`hasTableDefaults`/`tableDefaults` also for tables whose rows only the system makes, so a stored
++  formula on `on_hand` sees the 0 the table fills in), `test/documents/support.ts` (types of `hold`, `untilBlockedBy`, `asSystem` accept a smaller world).
++- Tests: `test/documents/stock-keys.test.ts` (new), `test/documents/stock-support.ts` (`stockWorld`, `entryOf`, `plantEntries`).
++- Docs: one paragraph in `docs/ARCHITECTURE.md` ("System writes"), seven lines in `docs/DECISIONS.md`. No contract text: `docs/contracts` is frozen for this step.
++
++## Per "Done when" item
++
++1. `pnpm test packages/records` and `ERP_CONTRACT=1 pnpm test packages/records/test/contract`: NOT RUN. Every case the brief names has a test, titles start with `stock keys:`:
++   create, lock and wait; insert race (two and six at once, first one rolled back); refused keys and `init`; two tenants; soft delete (before, during, and between
++   insert and second look); lists, limit, paging of 1,020 live and 10 deleted rows; `forUpdate`; links and `REFERENCED`; history; rollback; the four refused functions; the number fill.
++2. `node tools/checks/frozen.mjs`: NOT RUN. No frozen file was edited, so no `contract:record` is needed.
++3. typecheck of the whole repository, lint, check: NOT RUN (only the parts above).
++
++## Run next, one at a time
++
++1. `pg_ctlcluster 16 main start` when it is down, then `pnpm test packages/records/test/documents/stock-keys.test.ts` (twice)
++2. `pnpm test packages/records`, then `RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/documents`
++3. `ERP_CONTRACT=1 pnpm test packages/records/test/contract`
++4. `pnpm test packages/server/test/record-jobs` (the number fill job reads `unnumbered`)
++5. `node tools/checks/frozen.mjs`; `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
++6. Plant faults and see them caught: drop `on conflict`, drop the restart, drop `whole`, drop the `deleted_at` condition, drop `writtenOnce` in the fill.
++7. Write `autobuild/reports/T16CS01b.md` from the results and remove this draft.
++
++## Decisions (all in `docs/DECISIONS.md`)
++
++The maker of a row answers it from its own insert, without a second `for update`; the insert runs in a savepoint; at most 3 restarts;
++`readChildren` refuses rather than reads without a lock; an amount is compared with its currency; a field in `extra`, a list field and a null are refused in `where`.
++
++## Open doubts
++
++- Expected values in the tests come from reading the code, not from a run. Most likely to need a correction: the number of index entries (2 for a balance, 4 for an entry)
++  and the message patterns of the refusals.
++- The restart test counts on the look being the only statement that starts with `select` and contains `for update of r`.
++- `tableDefaults` now sends two short reads per insert call on a stock table when the type has a stored formula; none otherwise.
++- `docs/design/part-16.md` 4.2 still shows `readSystemRows` without `after` and `includeDeleted`, and says the function sends the event; the brief wins, the design was not edited.
++
++## Overlaps with the other drafts
++
++- `t16c-draft-06b`, `t16c-draft-15`: all three append at the end of `docs/DECISIONS.md` (keep every line) and add to `docs/ARCHITECTURE.md` in different places. No code or test file in common.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 00efcfe4ec..11fc8153c3 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -13163,6 +13163,8 @@ A sent value of a system column is dropped (`dropSystem`, like a computed value)
+ 
+ Lock order, everywhere: the document (`lockDocument`), then its lines, all in id order, then the company, then the number counter. The store takes the document before a line too. A change that writes several documents locks all of them first, in id order.
+ 
++Rows by key (T16CS01b): `lockSystemRowByKey` answers the one live row of a key the registry declares (`keys`; a stock balance by warehouse and product), locked, and makes it when there is none: an insert `on conflict do nothing` in a savepoint, then the lock again, so two changes at once get one row. `created` tells the caller to emit `record.created`. `readSystemRows` reads rows of any registered table by equal column values, without a policy, 1,000 at a time in id order (`after`). In the lock order rows by key stand after the company and before the number counter, several of them in the order of their key. A type whose rows are written once (`history: false`) is refused by `writeSystemColumns`, `writeSystemRows`, `replaceSystemRows`, `readChildren` and `forUpdate`: the app roles hold no `UPDATE` there, so even a lock would fail. The number fill leaves such rows too, and counts those without a number in `unnumbered`.
++
+ `countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table; `anyPostedDocuments(tx)` says whether there is one. The automatic deletion of an account asks the second (section 13, "Financial documents"). Every deletion writes the documents of all document tables to the ops store before it removes anything (`packages/server-admin/src/lifecycle/documents.ts`, by the registry), and compares their number and versions, and the number of stored files, in the transaction that ends the tenant's writes: unequal, that closing is undone and they are written anew. `RETAINED_ON_DELETION` needs no entry for them. `tenants.delete` tells staff the number and asks them to confirm it.
+ 
+ ### Numbers at posting
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8c18875446..1eb2dd50f6 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -16784,3 +16784,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - T16CS03: `packages/server/test/assistant/grounds.test.ts` read the records of the one record table and refused any type outside it; it now names the five stock types and reads their tables as well, so an answer that holds a stock row without naming it still fails.
+ - T16CS03: the CRM template has more than `DRAFT_OPS_MAX` (200) objects now, so three staff upgrade tests send their operations in slices, as `seedTemplate` and `crm-panels-upgrade.test.ts` do; the limit is unchanged.
+ - T16CS03: a plan of an import cannot name a `legalEntity` field (`PLAN_TYPES` of `packages/server/src/intake/targets.ts`), so the three `legal_entity` fields of stock are the only fields of the template that are no import target; `tools/seed/template-intake.test.ts` pins them.
++- T16CS01b: the call of `lockSystemRowByKey` that made the row answers it from its own insert, without the second `select … for update`: a transaction holds the rows it inserts. The second look runs when the insert found the key taken; when the row is gone again by then (made and deleted by others) everything starts again, at most `LOCK_RESTARTS_MAX` (3) times, then it is an error.
++- T16CS01b: the insert of `lockSystemRowByKey` runs in a savepoint (two statements more, for a new row only), so a refused row leaves nothing behind when the caller goes on. `key` and `init` are checked before the first statement, so a wrong `init` is refused although the row exists.
++- T16CS01b: `insertRows` (`store/write.ts`) got an optional `liveKey`, the columns of a declared key, for `on conflict (tenant_id, …) where deleted_at is null do nothing`; without it the statement is what it was. The conflict names its index, so a refusal by any other one is still an error.
++- T16CS01b: `tableDefaults` (`store/system-fields.ts`) now reads the defaults of every table whose rows only the system makes, not of documents and lines alone. Before, a stored formula over `on_hand` of a new balance was computed as if the column were empty while the table stored 0. T15D's one such table, `rt_invoice_tax`, is a line table and was read already.
++- T16CS01b: `readSystemRows` compares an amount with its currency, refuses a field in `extra` and one that holds a list (a list there would mean two things), a null and `undefined`, and answers no rows for an empty list. An empty `where` is every row of the type, paged. It does not say which rows are deleted (`RecordRow` has no such member).
++- T16CS01b: `readChildren` refuses a type registered `history: false` instead of reading it without a lock: its callers count on the lock, and `readSystemRows` reads such rows.
++- T16CS01b: the number fill counts in `unnumbered` the live rows without a number of a `history: false` type, whatever the pattern: `insertSystemRows` gives no number of a tenant's own field, so such rows are the rule there, not the exception.
+diff --git a/packages/records/src/store/documents.ts b/packages/records/src/store/documents.ts
+index d8ec59c75f..6d4571155c 100644
+--- a/packages/records/src/store/documents.ts
++++ b/packages/records/src/store/documents.ts
+@@ -8,7 +8,9 @@
+ //   1. the document (`lockDocument`);
+ //   2. its lines, all of them at once and in id order (`readChildren` takes them so);
+ //   3. the legal entity (`for key share`: `assertPeriodOpen`, and the guard when it posts);
+-//   4. the number counter.
++//   4. rows by key (`lockSystemRowByKey`: the balance of a product in a warehouse), several of them
++//      in ascending order of their key, its parts compared in the order the registry lists them;
++//   5. the number counter.
+ // A change that writes several documents (a credit note and the invoice it credits) locks ALL of
+ // them first, with `lockDocument` in ascending id order, before any line and before any write: the
+ // recalculation of a page (`recalcComputed`) holds up to 500 documents in that order. Any other
+@@ -35,6 +37,7 @@ import { type Actor, InvalidChangeError, type TenantWriteTx, ValidationError } f
+ import { newId } from '@erp/db/id';
+ import {
+   ConflictError,
++  FIELD_TYPES,
+   type FieldDef,
+   type FieldValue,
+   NotFoundError,
+@@ -50,6 +53,7 @@ import {
+   type TypedTableDef,
+   typedTableOf,
+   withDefaults,
++  writtenOnce,
+ } from '../model/typed-tables.ts';
+ import { normalizeValue } from '../model/values.ts';
+ import { fieldSql } from '../sql/field-sql.ts';
+@@ -62,7 +66,12 @@ import {
+   type WriteChanges,
+ } from './after-write.ts';
+ import { changedComputed, computeStored, hasStored, systemRow, txTime } from './computed.ts';
+-import { type LockedRow, lockParents, lockWithParents } from './document-locks.ts';
++import {
++  LOCK_RESTARTS_MAX,
++  type LockedRow,
++  lockParents,
++  lockWithParents,
++} from './document-locks.ts';
+ import { rowColumns, tableOf, toRow, UUID } from './get.ts';
+ import type { VersionRow } from './history.ts';
+ import { sameValue } from './merge.ts';
+@@ -83,7 +92,7 @@ export interface SystemCtx {
+ type StoredValues = Record<string, FieldValue | null>;
+ type RawRow = Parameters<typeof toRow>[1];
+ 
+-/** The most rows `readChildren` answers and `writeSystemRows` takes. */
++/** The most rows `readChildren` and `readSystemRows` answer and `writeSystemRows` takes. */
+ const CHILDREN_MAX = 1_000;
+ /** Rows of one insert: a statement takes at most 65,535 parameters, an invoice about 65. */
+ const INSERT_ROWS = 500;
+@@ -96,10 +105,16 @@ const fieldIn = (type: RecordTypeDef, id: string): FieldDef | undefined =>
+ const isComputed = (field: FieldDef): boolean =>
+   field.computed !== undefined && field.computed !== null;
+ 
+-/** The type and its table: a document table, a line table or a table whose rows the system makes. */
+-function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: TypedTableDef } {
++/** The type of `typeId` in the schema of the change. */
++function knownType(c: SystemCtx, typeId: string): RecordTypeDef {
+   const type = c.schema.types.find((t) => t.id === typeId);
+   if (!type) throw new NotFoundError('unknown record type');
++  return type;
++}
++
++/** The type and its table: a document table, a line table or a table whose rows the system makes. */
++function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: TypedTableDef } {
++  const type = knownType(c, typeId);
+   const table = typedTableOf(type);
+   if (!table || !(table.document || table.parent || table.rows === 'system')) {
+     throw invalid(`${type.key} is on no table of documents`);
+@@ -107,6 +122,14 @@ function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: Typ
+   return { type, table };
+ }
+ 
++/**
++ * Refuses to change or lock rows of a type whose rows are written once: the app roles hold no
++ * `UPDATE` on its table, so the database would refuse the lock itself (42501).
++ */
++function refuseWrittenOnce(type: RecordTypeDef): void {
++  if (writtenOnce(type)) throw invalid(`the rows of ${type.key} are written once, never changed`);
++}
++
+ /** The parent field of a line table, which `fieldId` must name. */
+ function parentFieldOf(type: RecordTypeDef, table: TypedTableDef, fieldId: string): FieldDef {
+   const field = table.parent ? fieldOfColumn(type, table.parent.column) : null;
+@@ -116,28 +139,70 @@ function parentFieldOf(type: RecordTypeDef, table: TypedTableDef, fieldId: strin
+ }
+ 
+ /**
+- * `values` in their stored form, checked as a sent value is: a key that is no field of the type, a
+- * computed field, `undefined` and a value of the wrong form are `InvalidChangeError`. The options of
+- * a choice are not asked: a tenant may have patched them away, and the table checks its own. No
+- * value for a column that is never empty is the table's default.
++ * `value` of the field `id` in its stored form, checked as a sent value is: a field the type has not,
++ * a computed field, `undefined` and a value of the wrong form are `InvalidChangeError`. The options
++ * of a choice are not asked: a tenant may have patched them away, and the table checks its own.
+  */
++function storedValue(
++  type: RecordTypeDef,
++  id: string,
++  value: FieldValue | null | undefined,
++): FieldValue | null {
++  const field = fieldIn(type, id);
++  if (!field) throw invalid(`${type.key} has no field ${id}`);
++  if (isComputed(field)) throw invalid(`${type.key}.${field.key} is computed`);
++  if (value === undefined) throw invalid(`${type.key}.${field.key} is undefined`);
++  const chosen = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string');
++  const options = [...new Set(chosen)].map((v) => ({ id: v }));
++  const choice = field.type === 'choice' || field.type === 'multiChoice';
++  const result = normalizeValue(choice ? { ...field, options } : field, value);
++  if (!result.ok) throw invalid(`${type.key}.${field.key}: ${result.code}`);
++  return result.value;
++}
++
++/** `values` as `storedValue` takes each; none for a column that is never empty is its default. */
+ function storedForm(type: RecordTypeDef, values: StoredValues): StoredValues {
+   const out: StoredValues = {};
+-  for (const [id, value] of Object.entries(values)) {
+-    const field = fieldIn(type, id);
+-    if (!field) throw invalid(`${type.key} has no field ${id}`);
+-    if (isComputed(field)) throw invalid(`${type.key}.${field.key} is computed`);
+-    if (value === undefined) throw invalid(`${type.key}.${field.key} is undefined`);
+-    const chosen = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string');
+-    const options = [...new Set(chosen)].map((v) => ({ id: v }));
+-    const choice = field.type === 'choice' || field.type === 'multiChoice';
+-    const result = normalizeValue(choice ? { ...field, options } : field, value);
+-    if (!result.ok) throw invalid(`${type.key}.${field.key}: ${result.code}`);
+-    out[id] = result.value;
+-  }
++  for (const [id, value] of Object.entries(values)) out[id] = storedValue(type, id, value);
+   return withDefaults(type, out);
+ }
+ 
++/**
++ * The SQL condition over `r` that the column of the field `id` has the value `wanted`, or one of a
++ * list of them; its parameter is added to `params`. A field in no column, one that holds a list, and
++ * no value: `InvalidChangeError`.
++ */
++function columnIs(
++  type: RecordTypeDef,
++  id: string,
++  wanted: FieldValue | readonly FieldValue[],
++  params: unknown[],
++): string {
++  const field = fieldIn(type, id);
++  if (!field) throw invalid(`${type.key} has no field ${id}`);
++  const { kind } = FIELD_TYPES[field.type];
++  if (field.column === undefined || kind === 'jsonb') {
++    throw invalid(`${type.key}.${field.key} is no column of one value`);
++  }
++  const many = Array.isArray(wanted);
++  const values = ((many ? wanted : [wanted]) as readonly FieldValue[]).map((v) =>
++    storedValue(type, id, v),
++  );
++  if (values.includes(null)) throw invalid(`${type.key}.${field.key} is compared with no value`);
++  const { sql, currencySql } = fieldSql(type, id);
++  const mark = (value: unknown): string => {
++    params.push(value);
++    return `$${params.length}`;
++  };
++  if (kind === 'money') {
++    return `(${sql}, ${currencySql}) in (select e.amount, e.currency
++        from jsonb_to_recordset(${mark(JSON.stringify(values))}::jsonb) as e(amount bigint, currency text))`;
++  }
++  if (!many) return `${sql} = ${mark(values[0])}::${kind}`;
++  return `${sql} = any(array(select e.v::${kind}
++        from jsonb_array_elements_text(${mark(JSON.stringify(values))}::jsonb) as e(v)))`;
++}
++
+ /** The documents each transaction took a number for (`takePostingNumber`). */
+ const numbered = new WeakMap<TenantWriteTx, Set<string>>();
+ 
+@@ -328,17 +393,21 @@ async function newRows(
+   return out;
+ }
+ 
+-/** Inserts `rows`, `INSERT_ROWS` in a statement. */
++/**
++ * Inserts `rows`, `INSERT_ROWS` in a statement. With `liveKey`, the columns of a declared key, a row
++ * whose key a live row has already is left out (`insertRows`).
++ */
+ async function insertAll(
+   c: SystemCtx,
+   type: RecordTypeDef,
+   rows: readonly NewRow[],
+   at: string | null,
++  liveKey: readonly string[] | null = null,
+ ): Promise<RawRow[]> {
+   const out: RawRow[] = [];
+   for (let from = 0; from < rows.length; from += INSERT_ROWS) {
+     const page = rows.slice(from, from + INSERT_ROWS);
+-    out.push(...(await insertRows(c.tx, type, c.actor.userId, page, at)));
++    out.push(...(await insertRows(c.tx, type, c.actor.userId, page, at, liveKey)));
+   }
+   return out;
+ }
+@@ -410,7 +479,8 @@ export async function lockDocument(
+  *
+  * All of them are locked `for update`, in id order and after their document, so the caller may write
+  * them in any order (the head of this file). Call `lockDocument` first: without it another change
+- * can add a line meanwhile. It writes nothing, so it asks no event of the caller.
++ * can add a line meanwhile. It writes nothing, so it asks no event of the caller. Rows that are
++ * written once cannot be locked: `InvalidChangeError`; `readSystemRows` reads them.
+  */
+ export async function readChildren(
+   c: SystemCtx,
+@@ -420,6 +490,7 @@ export async function readChildren(
+   limit: number = CHILDREN_MAX,
+ ): Promise<RecordRow[]> {
+   const { type, table } = typeOn(c, childTypeId);
++  refuseWrittenOnce(type);
+   const parent = parentFieldOf(type, table, parentFieldId);
+   if (!Number.isInteger(limit) || limit < 1 || limit > CHILDREN_MAX) {
+     throw invalid(`the limit is a whole number, 1 to ${CHILDREN_MAX}`);
+@@ -719,9 +790,9 @@ async function writeRows(
+  * null for none), the stored formulas of a row that is not fixed yet, `version` + 1 and the actor, in
+  * one statement and one history row; answers the row as it is then. Nothing changed: nothing is
+  * written, and the row comes back with the version it had. No live row: `NotFoundError`. Another
+- * version than `expectedVersion`: `ConflictError`. A field of a person, and another document for a
+- * system row: `InvalidChangeError`. What the guards refuse (a posted document, a closed period, a
+- * number that is taken): `ValidationError`.
++ * version than `expectedVersion`: `ConflictError`. A field of a person, another document for a
++ * system row, and a type whose rows are written once: `InvalidChangeError`. What the guards refuse
++ * (a posted document, a closed period, a number that is taken): `ValidationError`.
+  *
+  * `fillEmpty` is the one exception, for the posting: `values` may then name fields of a person too,
+  * as long as the row is a draft, or a line of one, and each such field is empty. Never the document's
+@@ -739,6 +810,7 @@ export async function writeSystemColumns(
+ ): Promise<RecordRow> {
+   return alone(c, async () => {
+     const { type, table } = typeOn(c, typeId);
++    refuseWrittenOnce(type);
+     const row = { id, values, expectedVersion: opts.expectedVersion };
+     const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
+     if (!written) throw new NotFoundError('record not found');
+@@ -755,7 +827,8 @@ export async function writeSystemColumns(
+  *
+  * One refused row refuses the call, and nothing of it is written, also when the caller goes on after
+  * the refusal; what the database itself refused fails the whole change at its commit. No rows: `[]`.
+- * More than 1,000 rows, an id named twice and rows of several documents: `InvalidChangeError`.
++ * More than 1,000 rows, an id named twice, rows of several documents and a type whose rows are written
++ * once: `InvalidChangeError`.
+  *
+  * WHICH ROW: the refusal of one row is the error of `writeSystemColumns` (the database's own for a
+  * number too large for its column, SQLSTATE 22003) with one property more, `rowId`, the id as the
+@@ -774,6 +847,7 @@ export async function writeSystemRows(
+ ): Promise<RecordRow[]> {
+   return alone(c, async () => {
+     const { type, table } = typeOn(c, typeId);
++    refuseWrittenOnce(type);
+     if (rows.length === 0) return [];
+     const most = table.document ? 1 : CHILDREN_MAX;
+     if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
+@@ -833,14 +907,176 @@ export async function insertSystemRows(
+   });
+ }
+ 
++/** What `key` gives of a declared key of the table: its columns, as the registry lists them. */
++function declaredKey(
++  type: RecordTypeDef,
++  table: TypedTableDef,
++  key: StoredValues,
++): readonly string[] {
++  const named = Object.entries(key).map(([id, value]) => {
++    const field = fieldIn(type, id);
++    // A unique index takes two empty values for different ones: it would let two such rows stand.
++    if (value === null) throw invalid(`the key of a ${type.key} has an empty ${field?.key}`);
++    return field?.column;
++  });
++  const columns = (table.keys ?? []).find(
++    (k) => k.length === named.length && k.every((column) => named.includes(column)),
++  );
++  if (columns === undefined) throw invalid(`these fields are no declared key of ${type.key}`);
++  return columns;
++}
++
++/** The live row whose declared key is `key`, locked `for update`. */
++async function lockedByKey(
++  c: SystemCtx,
++  type: RecordTypeDef,
++  key: StoredValues,
++): Promise<RawRow | undefined> {
++  const params: unknown[] = [c.tx.tenantId, type.id];
++  const where = Object.entries(key).map(([id, value]) =>
++    columnIs(type, id, value as FieldValue, params),
++  );
++  const [raw] = await c.tx.query<RawRow & Record<string, unknown>>(
++    `select ${rowColumns(type)} from ${tableOf(type)} r
++      where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.deleted_at is null
++        and ${where.join(' and ')}
++      for update of r`,
++    params,
++  );
++  return raw;
++}
++
++/**
++ * The one live row of a type with the key `key`, locked `for update` until the transaction ends; it
++ * is made first, from `init` and the key, when there is none. For a table whose rows only the system
++ * makes. `key` (field id to stored value) names exactly the fields of one entry of the table's
++ * `keys`; `init` names other fields only, and between them they give every column the registry marks
++ * `required`: else `InvalidChangeError`, before anything is read, also when the row exists. A row
++ * that exists comes back as it is stored: nothing of `init` is written to it.
++ *
++ * A new row is written as `insertSystemRows` writes one, with its stored formulas, search row, index
++ * entries, links and history row. Two changes that make the row of one key at once get one row: the
++ * second waits for the first, then locks the row the first one made; when the first is rolled back,
++ * it makes the row itself. A deleted row does not hold its key: the next call makes a new row.
++ *
++ * Several rows by key are locked in ascending order of their key, after the legal entity and before
++ * the number counter (the head of this file).
++ *
++ * `created` is true only for the call whose insert took hold. NO EVENT IS SENT HERE, as nowhere in
++ * this file: when `created` is true the caller must emit `record.created` with
++ * `{ typeId, id, version: 1 }` (the form of store/write.ts) in its `commitChange`, and audit the
++ * write as a record write; else stored rollups, workflows and the jobs on new rows never hear of it.
++ */
++export async function lockSystemRowByKey(
++  c: SystemCtx,
++  typeId: string,
++  key: Record<string, FieldValue>,
++  init: Record<string, FieldValue | null>,
++): Promise<{ row: RecordRow; created: boolean }> {
++  return alone(c, async () => {
++    const { type, table } = typeOn(c, typeId);
++    if (table.rows !== 'system' || table.parent) {
++      throw invalid(`the rows of ${type.key} are not the system's, or lines of a document`);
++    }
++    refuseWrittenOnce(type);
++    const held = storedForm(type, key);
++    const columns = declaredKey(type, table, held);
++    const rest = storedForm(type, init);
++    for (const id of Object.keys(rest)) {
++      if (Object.hasOwn(held, id)) {
++        throw invalid(`${type.key}.${fieldIn(type, id)?.key} is given by the key`);
++      }
++    }
++    const given = { ...rest, ...held };
++    for (const [column, { required }] of Object.entries(table.columns)) {
++      const field = fieldOfColumn(type, column);
++      if (required && (given[field?.id ?? ''] ?? null) === null) {
++        throw invalid(`a new ${type.key} needs a value of ${field?.key ?? column}`);
++      }
++    }
++    const at = timeOf(c);
++    for (let restarts = 0; ; restarts += 1) {
++      const found = await lockedByKey(c, type, held);
++      if (found) return { row: answer(type, found), created: false };
++      if (restarts === LOCK_RESTARTS_MAX) {
++        throw new Error(`the ${type.key} of a key came and went while it was being locked`);
++      }
++      const made = await newRows(c, type, [given], at);
++      // In a savepoint: a refused row leaves nothing behind when the caller goes on.
++      const inserted = await whole(c, async () => {
++        const [raw] = await asSystem(c, type, () => insertAll(c, type, made, at, columns));
++        if (!raw) return null;
++        refuseRounded(type, raw, given);
++        await afterRows(c, type, [insertedRow(c, type, raw)]);
++        return raw;
++      });
++      // Null: another change made the row and committed it while the insert waited. It is locked
++      // next, unless it was deleted again since.
++      if (inserted) return { row: answer(type, inserted), created: true };
++    }
++  });
++}
++
++/**
++ * The rows of any registered table that `where` finds, with every value and in ascending id order.
++ * `where` gives, by field id, the stored value its column equals or a list of values it is one of
++ * (an empty list finds nothing). At most `limit` rows (default and at most 1,000), without an error
++ * when there are more: a caller that wants all of them asks again with `after`, the id of the last
++ * row it got, until a page is shorter than the limit.
++ *
++ * Deleted rows come with `includeDeleted` only, and the answer does not mark them. `forUpdate` locks
++ * the rows of the answer until the transaction ends, in id order; lines of a document only after
++ * their document (the head of this file). A field in no column, one that holds a list, a comparison
++ * with no value, an `after` that is no id, and `forUpdate` on a type whose rows are written once (the
++ * app roles hold no `UPDATE` there) are `InvalidChangeError`.
++ *
++ * It asks no policy: what a person is shown of the rows is for the caller to decide. It writes
++ * nothing, so it asks no event of the caller.
++ */
++export async function readSystemRows(
++  c: SystemCtx,
++  typeId: string,
++  where: Record<string, FieldValue | readonly FieldValue[]>,
++  opts: { limit?: number; after?: string; includeDeleted?: boolean; forUpdate?: boolean } = {},
++): Promise<RecordRow[]> {
++  const type = knownType(c, typeId);
++  if (typedTableOf(type) === null) throw invalid(`${type.key} is on no registered table`);
++  const { limit = CHILDREN_MAX, after, includeDeleted = false, forUpdate = false } = opts;
++  if (!Number.isInteger(limit) || limit < 1 || limit > CHILDREN_MAX) {
++    throw invalid(`the limit is a whole number, 1 to ${CHILDREN_MAX}`);
++  }
++  if (forUpdate) refuseWrittenOnce(type);
++  const params: unknown[] = [c.tx.tenantId, type.id, limit];
++  const conditions = ['r.tenant_id = $1::uuid', 'r.type_id = $2::uuid'];
++  if (!includeDeleted) conditions.push('r.deleted_at is null');
++  if (after !== undefined) {
++    if (typeof after !== 'string' || !UUID.test(after)) throw invalid('`after` is the id of a row');
++    params.push(after);
++    conditions.push(`r.id > $${params.length}::uuid`);
++  }
++  for (const [id, wanted] of Object.entries(where)) {
++    conditions.push(columnIs(type, id, wanted, params));
++  }
++  if (Object.values(where).some((wanted) => Array.isArray(wanted) && wanted.length === 0))
++    return [];
++  const raws = await c.tx.query<RawRow & Record<string, unknown>>(
++    `select ${rowColumns(type)} from ${tableOf(type)} r
++      where ${conditions.join(' and ')}
++      order by r.id
++      limit $3::int${forUpdate ? '\n      for update of r' : ''}`,
++    params,
++  );
++  return raws.map((raw) => answer(type, raw));
++}
++
+ /**
+  * Makes the system rows of the document `parentId` exactly `rows`: a stored row whose key is gone is
+  * deleted (softly), a changed one updated, a new one inserted, an equal one not touched. The same
+  * rows sent again write nothing and answer `{ changed: false }`. No column holds a key, so `keyOf`
+  * reads the one of a stored row. A row says all of itself: a column its `values` leave out is empty;
+  * the parent field is set here. A tenant's own field on the type keeps its value unless it is named.
+- * For a table whose rows only the system makes; the document is locked `for update` first, then all
+- * its rows.
++ * For a table whose rows only the system makes, and may change (not `history: false`); the document is
++ * locked `for update` first, then all its rows.
+  *
+  * The caller must emit `record.created`, `record.updated` or `record.deleted` with
+  * `{ typeId, id, version }` for each row written, and audit the writes as record writes (the head of
+@@ -856,6 +1092,7 @@ export async function replaceSystemRows(
+ ): Promise<{ changed: boolean }> {
+   return alone(c, async () => {
+     const { type, table } = typeOn(c, typeId);
++    refuseWrittenOnce(type);
+     const parent = parentFieldOf(type, table, parentFieldId);
+     if (table.rows !== 'system') throw invalid(`the rows of ${type.key} are not the system's`);
+     const empty = Object.fromEntries(
+diff --git a/packages/records/src/store/numbering.ts b/packages/records/src/store/numbering.ts
+index 2f0621dca6..ced72134bb 100644
+--- a/packages/records/src/store/numbering.ts
++++ b/packages/records/src/store/numbering.ts
+@@ -38,7 +38,7 @@ import {
+   patternNeedsEntity,
+   patternPeriod,
+ } from '../model/pattern.ts';
+-import { isSystemField } from '../model/typed-tables.ts';
++import { isSystemField, writtenOnce } from '../model/typed-tables.ts';
+ import { fieldSql } from '../sql/field-sql.ts';
+ import { afterSave, type WriteChanges } from './after-write.ts';
+ import {
+@@ -338,7 +338,9 @@ export interface FillNumbersResult {
+   more: boolean;
+   /**
+    * On the last page (`more` false) of a field whose pattern needs a legal entity: the live records
+-   * left without a number, because they have no entity or a day a fiscal pattern refuses.
++   * left without a number, because they have no entity or a day a fiscal pattern refuses. For a type
++   * whose rows are written once (`history: false`), whatever the pattern: every live record without a
++   * number, because none of them can be changed.
+    */
+   unnumbered?: number;
+ }
+@@ -506,6 +508,25 @@ function numberChange(
+   };
+ }
+ 
++/** The live records of `type` without a value of `field`; `and` is one more condition over `r`. */
++function countWithout(
++  db: TenantDb,
++  type: RecordTypeDef,
++  field: FieldDef,
++  and = '',
++): Promise<number> {
++  return db.read(async (tx) => {
++    const value = fieldSql(type, field.id).sql;
++    const [row] = await tx.query<{ n: number }>(
++      `select count(*)::int as n from ${tableOf(type)} r
++       where r.type_id = $1::uuid and r.deleted_at is null
++         and (${value} is null or ${value} = '')${and}`,
++      [type.id],
++    );
++    return Number(row?.n ?? 0);
++  });
++}
++
+ /**
+  * One page of the fill of numbered field `fieldId` (design D11, 4.6), a system write without a
+  * policy: up to `limit` live records of the field's type without a value of it, oldest first
+@@ -521,6 +542,8 @@ function numberChange(
+  * page counts them in `unnumbered`. A later fill numbers them once they can be numbered.
+  * A document that is not a draft, and a line of one, is in no page and not counted; one posted after
+  * the page was read is left alone. A field with `at: 'post'` ends the fill at once.
++ * So does a type whose rows are written once, without a lock or a write; its live rows without a
++ * number (made by the system, or before the field was numbered) are counted in `unnumbered`.
+  */
+ export async function fillNumbers(
+   ctx: SystemWriteContext,
+@@ -536,6 +559,7 @@ export async function fillNumbers(
+   if (!target) return nothing;
+   const { type, field } = target;
+   const { db } = ctx;
++  if (writtenOnce(type)) return { ...nothing, unnumbered: await countWithout(db, type, field) };
+   const numberable = numberableSql(type, field);
+   const found = await db.read(async (tx) => {
+     const value = fieldSql(type, field.id).sql;
+@@ -562,15 +586,6 @@ export async function fillNumbers(
+   }
+   const more = found.length > limit;
+   if (more || numberable === null) return { handled, more };
+-  const unnumbered = await db.read(async (tx) => {
+-    const value = fieldSql(type, field.id).sql;
+-    const [row] = await tx.query<{ n: number }>(
+-      `select count(*)::int as n from ${tableOf(type)} r
+-       where r.type_id = $1::uuid and r.deleted_at is null
+-         and (${value} is null or ${value} = '') and ${numberable} is not true${notFixed(type)}`,
+-      [type.id],
+-    );
+-    return Number(row?.n ?? 0);
+-  });
+-  return { handled, more, unnumbered };
++  const left = ` and ${numberable} is not true${notFixed(type)}`;
++  return { handled, more, unnumbered: await countWithout(db, type, field, left) };
+ }
+diff --git a/packages/records/src/store/system-fields.ts b/packages/records/src/store/system-fields.ts
+index 42686573d7..cfe8d26860 100644
+--- a/packages/records/src/store/system-fields.ts
++++ b/packages/records/src/store/system-fields.ts
+@@ -140,17 +140,20 @@ export async function checkParents(
+   for (const row of rows) refusePosted(row.status, path);
+ }
+ 
+-/** True for a type whose table is a document or a line table: its guards leave columns to the table. */
++/**
++ * True for a type whose table is a document or a line table, whose guards leave columns to the table,
++ * or a table whose rows only the system makes: its columns have defaults of their own too.
++ */
+ export function hasTableDefaults(type: RecordTypeDef): boolean {
+   const table = typedTableOf(type);
+-  return table?.document !== undefined || table?.parent !== undefined;
++  return table?.document !== undefined || table?.parent !== undefined || table?.rows === 'system';
+ }
+ 
+ /**
+- * The values the columns of a document or line table take when an insert names none (a draft's
+- * `status`), by field id and in stored form: what the formulas and rules of a create must see of
+- * the row as it is inserted. Read from the catalog, as the guards of 1510 do; no statement for any
+- * other type.
++ * The values the columns of such a table (`hasTableDefaults`) take when an insert names none (a
++ * draft's `status`, the 0 on hand of a new balance), by field id and in stored form: what the
++ * formulas and rules of a create must see of the row as it is inserted. Read from the catalog, as
++ * the guards of 1510 do; no statement for any other type.
+  */
+ export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
+   if (!hasTableDefaults(type)) return {};
+diff --git a/packages/records/src/store/write.ts b/packages/records/src/store/write.ts
+index e753f5ca06..c584bd4936 100644
+--- a/packages/records/src/store/write.ts
++++ b/packages/records/src/store/write.ts
+@@ -180,6 +180,11 @@ export interface NewRow {
+  * made and owned by `userId`, version 1, at `at` (default: the time of the transaction). A column
+  * that only some of the rows name takes the table's own default in the others. It writes the rows
+  * alone: the caller goes on with `afterSave` for each.
++ *
++ * `liveKey` names the columns of a unique index of the table over its live rows
++ * (`TypedTableDef.keys`): a row whose values there another live row has is then left out, of the
++ * table and of the answer, instead of refusing the statement. While another transaction inserts such
++ * a row the statement waits for its end.
+  */
+ export async function insertRows(
+   tx: TenantWriteTx,
+@@ -187,6 +192,7 @@ export async function insertRows(
+   userId: string | null,
+   rows: readonly NewRow[],
+   at: string | null = null,
++  liveKey: readonly string[] | null = null,
+ ): Promise<RawRow[]> {
+   const [first] = rows;
+   if (!first) return [];
+@@ -217,16 +223,20 @@ export async function insertRows(
+   });
+   const names = [...new Set(marks.flatMap((row) => [...row.keys()]))];
+   const lists = marks.map((row) => `(${names.map((n) => row.get(n) ?? 'default').join(', ')})`);
++  if (liveKey?.some((column) => !IDENT.test(column))) throw new Error('no valid column name');
++  const unlessTaken = liveKey
++    ? ` on conflict (${['tenant_id', ...liveKey].join(', ')}) where deleted_at is null do nothing`
++    : '';
+   const stored = await tx.query<RawRow & Record<string, unknown>>(
+-    `insert into ${tableOf(type)} as r (${names.join(', ')}) values ${lists.join(', ')}
++    `insert into ${tableOf(type)} as r (${names.join(', ')}) values ${lists.join(', ')}${unlessTaken}
+            returning ${rowColumns(type)}`,
+     params,
+   );
+   const byId = new Map(stored.map((r) => [r.id, r]));
+-  return rows.map(({ id }) => {
++  return rows.flatMap(({ id }) => {
+     const raw = byId.get(id);
+-    if (!raw) throw new Error('record insert returned no row');
+-    return raw;
++    if (!raw && !liveKey) throw new Error('record insert returned no row');
++    return raw ? [raw] : [];
+   });
+ }
+ 
+diff --git a/packages/records/src/system.ts b/packages/records/src/system.ts
+index 112b5f1db4..aaf1560be9 100644
+--- a/packages/records/src/system.ts
++++ b/packages/records/src/system.ts
+@@ -6,7 +6,9 @@ export { allowsInChange } from './store/actions.ts';
+ export {
+   insertSystemRows,
+   lockDocument,
++  lockSystemRowByKey,
+   readChildren,
++  readSystemRows,
+   replaceSystemRows,
+   type SystemCtx,
+   takePostingNumber,
+diff --git a/packages/records/test/documents/stock-keys.test.ts b/packages/records/test/documents/stock-keys.test.ts
+new file mode 100644
+index 0000000000..a16d9124f8
+--- /dev/null
++++ b/packages/records/test/documents/stock-keys.test.ts
+@@ -0,0 +1,790 @@
++// System rows by key (step T16CS01b; docs/design/part-16.md 4.2; store/documents.ts):
++// `lockSystemRowByKey` locks the one live row of a declared key, making it when there is none, and
++// `readSystemRows` reads rows of a registered table in the caller's transaction. On the stock
++// balances, whose key is the warehouse with the product, and the stock entries, whose rows are written
++// once (`history: false`). Last, what else meets the rows of such a table: the other system writes and
++// the number fill. Each case has a tenant of its own.
++import { InvalidChangeError, type TenantWriteTx, type TestTenant } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { purgeTenant } from '@erp/db/testing';
++import { afterEach, describe, expect, it } from 'vitest';
++import { put } from '../../../db/test/documents/support.ts';
++import type { FieldValue, RecordRow, RecordTypeDef, SchemaView } from '../../src/contract.ts';
++import { fillNumbers, NotFoundError, ReferencedError } from '../../src/index.ts';
++import { schemaIssues } from '../../src/model/index.ts';
++import {
++  insertSystemRows,
++  lockSystemRowByKey,
++  readChildren,
++  readSystemRows,
++  replaceSystemRows,
++  type SystemCtx,
++  writeSystemColumns,
++  writeSystemRows,
++} from '../../src/system.ts';
++import {
++  ENTRY_DAY,
++  entryOf,
++  plantEntries,
++  type StockWorld,
++  stockRow,
++  stockWorld,
++} from './stock-support.ts';
++import {
++  actor,
++  asSystem,
++  byId,
++  fieldOf,
++  hold,
++  type Sent,
++  typeByKey,
++  untilBlockedBy,
++} from './support.ts';
++
++const tenants: TestTenant[] = [];
++afterEach(async () => {
++  for (const t of tenants.splice(0)) await purgeTenant(t.tenantId);
++});
++
++const world = (change?: (schema: SchemaView) => void) => stockWorld(tenants, change);
++const eur = (amount: number) => ({ amount, currency: 'EUR' });
++/** The key of a balance, by field key. */
++type Key = { warehouse: string; product: string };
++const newKey = (over: Partial<Key> = {}): Key => ({
++  warehouse: newId(),
++  product: newId(),
++  ...over,
++});
++const LEGAL_ENTITY = newId();
++/** What a new balance needs beside its key, by field key. */
++const FIRST: Sent = { legal_entity: LEGAL_ENTITY, value: eur(0) };
++const ctx = (w: StockWorld, tx: TenantWriteTx): SystemCtx => ({ tx, schema: w.schema, actor });
++/** `lockSystemRowByKey` on the balances, with values by field key. */
++const lock = (w: StockWorld, c: SystemCtx, key: Sent, init: Sent = FIRST) =>
++  lockSystemRowByKey(c, w.balance.id, byId(w.balance, key), byId(w.balance, init));
++/** The same in a change of its own. */
++const lockNow = (w: StockWorld, key: Sent, init?: Sent) =>
++  asSystem(w, (c) => lock(w, c, key, init));
++type Opts = Parameters<typeof readSystemRows>[3];
++/** `readSystemRows` in a change of its own, with the conditions by field key. */
++const read = (w: StockWorld, type: RecordTypeDef, where: Sent, opts?: Opts) =>
++  asSystem(w, (c) => readSystemRows(c, type.id, byId(type, where), opts));
++const insert = (w: StockWorld, type: RecordTypeDef, rows: Sent[]) =>
++  asSystem(w, (c) =>
++    insertSystemRows(
++      c,
++      type.id,
++      rows.map((values) => ({ values: byId(type, values) })),
++    ),
++  );
++const ids = (rows: readonly RecordRow[]) => rows.map((r) => r.id);
++/** Deletes a balance softly, on the connection of `query`. */
++const removeBalance = (query: (text: string, params: unknown[]) => Promise<unknown>, id: string) =>
++  query('update tenant.rt_stock_balance set deleted_at = now() where id = $1::uuid', [id]);
++
++describe('the row of a key', () => {
++  it('stock keys: made when it is missing, then found, whatever `init` says', async () => {
++    const w = await world();
++    const key = newKey();
++    const made = await lockNow(w, key, { ...FIRST, on_hand: 2.5, value: eur(250) });
++    expect(made.created).toBe(true);
++    expect(made.row).toMatchObject({
++      typeId: w.balance.id,
++      version: 1,
++      ownerId: actor.userId,
++      createdBy: actor.userId,
++      // What the table filled itself is in the answer too.
++      values: byId(w.balance, {
++        ...key,
++        legal_entity: LEGAL_ENTITY,
++        on_hand: 2.5,
++        value: eur(250),
++        below_minimum: false,
++      }),
++    });
++    const before = await w.traces(w.balance, made.row.id);
++    const found = await lockNow(w, key, { ...FIRST, on_hand: 99 });
++    expect(found).toEqual({ row: made.row, created: false });
++    expect(await w.traces(w.balance, made.row.id)).toEqual(before);
++    expect(before.history).toMatchObject([{ version: 1, action: 'create' }]);
++    // Twice in one change: the second call finds the row the first one made.
++    const other = newKey({ product: key.product });
++    const twice = await asSystem(w, async (c) => [
++      await lock(w, c, other),
++      await lock(w, c, other),
++    ]);
++    expect(twice.map((r) => r.created)).toEqual([true, false]);
++    expect(twice[1]?.row).toEqual(twice[0]?.row);
++    expect(await w.idsIn(w.balance)).toEqual([made.row.id, twice[0]?.row.id].sort());
++  });
++
++  it('stock keys: a new row leaves what `insertSystemRows` leaves, formulas on defaults too', async () => {
++    const TWICE = newId();
++    const w = await world((schema) => {
++      const type = typeByKey(schema, 'stock_balance');
++      const computed = { formula: 'on_hand + on_hand' };
++      type.fields.push({ id: TWICE, key: 'twice', type: 'number', computed });
++    });
++    expect(schemaIssues(w.schema)).toEqual([]);
++    const cost_rate = `7.${'0'.repeat(12)}`;
++    for (const [more, twice] of [
++      // The table starts `on_hand` at 0: the formula is computed on the row as it is stored.
++      [{ cost_rate }, 0],
++      [{ on_hand: 3, average_cost: null, last_entry_at: '2026-03-15T10:00:00.000Z' }, 6],
++    ] as const) {
++      const [a, b] = [newKey(), newKey()];
++      const { row } = await lockNow(w, a, { ...FIRST, ...more });
++      const [id] = (await insert(w, w.balance, [{ ...b, ...FIRST, ...more }])) as [string];
++      /** The traces without their times, and with names in the place of the ids. */
++      const named = async (key: Key, of: string) => {
++        let text = JSON.stringify(await w.traces(w.balance, of));
++        text = text.replace(/"(created|updated)_at":\s*"[^"]*"/g, '"$1":"-"');
++        for (const [value, name] of [
++          [of, 'row'],
++          [key.warehouse, 'warehouse'],
++          [key.product, 'product'],
++        ] as const) {
++          text = text.replaceAll(value, name);
++        }
++        return JSON.parse(text);
++      };
++      const got = await named(a, row.id);
++      expect(got).toEqual(await named(b, id));
++      expect(got.row.extra).toEqual({ [TWICE]: twice });
++      expect(got.links).toEqual([{ field: fieldOf(w.balance, 'product').id, target: 'product' }]);
++      // The warehouse and the product are kept in the index.
++      expect(got.index).toHaveLength(2);
++      expect(got.history).toMatchObject([
++        { version: 1, action: 'create', actor: actor.userId, changes: { [TWICE]: [null, twice] } },
++      ]);
++    }
++  });
++
++  it('stock keys: written at the time of the change, or at the one the caller gives', async () => {
++    const w = await world();
++    const now = () => new Date('2026-03-15T10:00:00.123Z');
++    const { row } = await asSystem(w, (c) => lock(w, c, newKey()), { now });
++    expect([row.createdAt, row.updatedAt]).toEqual(Array(2).fill('2026-03-15T10:00:00.123Z'));
++  });
++
++  it('stock keys: two tenants with the same key have a row each and see their own', async () => {
++    const [w, other] = [await world(), await world()];
++    const key = newKey();
++    const [mine, theirs] = [await lockNow(w, key), await lockNow(other, key)];
++    expect([mine.created, theirs.created]).toEqual([true, true]);
++    expect(mine.row.id).not.toBe(theirs.row.id);
++    for (const [of, { row }] of [
++      [w, mine],
++      [other, theirs],
++    ] as const) {
++      expect(await lockNow(of, key)).toEqual({ row, created: false });
++      expect(ids(await read(of, of.balance, key))).toEqual([row.id]);
++      expect(ids(await read(of, of.balance, {}, { includeDeleted: true }))).toEqual([row.id]);
++    }
++    // The id of another tenant's row is only a place in the order.
++    const [low, high] = [mine, theirs].map((r) => r.row.id).sort() as [string, string];
++    const [ofLow, ofHigh] = low === mine.row.id ? [w, other] : [other, w];
++    expect(ids(await read(ofHigh, w.balance, key, { after: low }))).toEqual([high]);
++    expect(await read(ofLow, w.balance, key, { after: low })).toEqual([]);
++  });
++
++  it('stock keys: a deleted row does not hold its key', async () => {
++    const w = await world();
++    const key = newKey();
++    const first = await lockNow(w, key);
++    await w.owner((c) => removeBalance(c.query.bind(c), first.row.id));
++    const second = await lockNow(w, key);
++    expect(second.created).toBe(true);
++    expect(second.row.id).not.toBe(first.row.id);
++    expect(await lockNow(w, key)).toEqual({ row: second.row, created: false });
++    expect(ids(await read(w, w.balance, key))).toEqual([second.row.id]);
++  });
++});
++
++describe('a key and `init` that do not fit', () => {
++  it('stock keys: refused before anything is read or written', async () => {
++    const w = await world();
++    const { balance } = w;
++    const key = newKey();
++    const full = byId(balance, key);
++    const init = byId(balance, FIRST) as Record<string, FieldValue | null>;
++    const keyOf = (values: Sent) => byId(balance, values);
++    const withInit = (values: Sent) => ({ ...init, ...(byId(balance, values) as object) });
++    const without = (field: string) => {
++      const { [fieldOf(balance, field).id]: _, ...rest } = init;
++      return rest;
++    };
++    const cases: [string, Record<string, FieldValue>, Record<string, FieldValue | null>, RegExp][] =
++      [
++        ['part of a key', keyOf({ warehouse: key.warehouse }), init, /no declared key/],
++        ['no field', {}, init, /no declared key/],
++        [
++          'an undeclared key',
++          keyOf({ warehouse: key.warehouse, legal_entity: newId() }),
++          byId(balance, { product: key.product, value: eur(0) }),
++          /no declared key/,
++        ],
++        ['a field too many', keyOf({ ...key, on_hand: 0 }), init, /no declared key/],
++        ['no value', keyOf({ ...key, product: null }), init, /an empty product/],
++        ['an empty text', keyOf({ ...key, product: ' ' }), init, /an empty product/],
++        ['undefined', keyOf({ ...key, product: undefined }), init, /product is undefined/],
++        ['no id', keyOf({ ...key, product: 'x' }), init, /product: invalid_format/],
++        [
++          'a field the type has not',
++          { ...(keyOf(key) as object), [newId()]: 'x' },
++          init,
++          /no field/,
++        ],
++        ['an unknown field in init', full, { ...init, [newId()]: 1 }, /no field/],
++        ['a field key in init', full, { ...init, on_hand: 1 }, /no field on_hand/],
++        ['the key in init again', full, withInit({ product: key.product }), /given by the key/],
++        ['a wrong form in init', full, withInit({ on_hand: '1' }), /on_hand: invalid_type/],
++        ['no legal entity', full, without('legal_entity'), /needs a value of legal_entity/],
++        ['no first value', full, without('value'), /needs a value of value/],
++        ['an emptied value', full, withInit({ value: null }), /needs a value of value/],
++      ];
++    for (const [name, k, i, message] of cases) {
++      const statements: string[] = [];
++      const run = asSystem(w, (c) => {
++        const tx = watched(c.tx, async (text) => {
++          statements.push(text);
++        });
++        return lockSystemRowByKey({ ...c, tx }, balance.id, k, i);
++      });
++      const error = await run.then(
++        () => null,
++        (e: unknown) => e,
++      );
++      expect(error, name).toBeInstanceOf(InvalidChangeError);
++      expect(String(error), name).toMatch(message);
++      expect(statements, name).toEqual([]);
++    }
++    // The refusals stand for a row that exists too.
++    await lockNow(w, key);
++    await expect(lockNow(w, key, {})).rejects.toBeInstanceOf(InvalidChangeError);
++    expect(await w.idsIn(balance)).toHaveLength(1);
++  });
++
++  it('stock keys: only a type whose rows the system makes and may change', async () => {
++    const w = await world();
++    const on = (typeId: string, type: RecordTypeDef, key: Sent) =>
++      asSystem(w, (c) => lockSystemRowByKey(c, typeId, byId(type, key), {}));
++    const key = { warehouse: newId(), product: newId() };
++    await expect(on(w.entry.id, w.entry, key)).rejects.toThrow(/written once/);
++    await expect(on(w.reorder.id, w.reorder, key)).rejects.toThrow(/no table of documents/);
++    await expect(on(w.move.id, w.move, { warehouse: newId() })).rejects.toThrow(/not the system/);
++    await expect(on(w.product.id, w.product, { name: 'x' })).rejects.toBeInstanceOf(
++      InvalidChangeError,
++    );
++    await expect(on(newId(), w.balance, key)).rejects.toBeInstanceOf(NotFoundError);
++  });
++
++  it('stock keys: a value its column does not hold leaves nothing when the caller goes on', async () => {
++    const w = await world();
++    const key = newKey();
++    // Seven decimals in a column of six.
++    const refused = await asSystem(w, async (c) => {
++      const error = await lock(w, c, key, { ...FIRST, on_hand: 0.1234567 }).catch(
++        (e: unknown) => e,
++      );
++      expect(await readSystemRows(c, w.balance.id, byId(w.balance, key))).toEqual([]);
++      const made = await lock(w, c, key, { ...FIRST, on_hand: 0.123456 });
++      return { error, made };
++    });
++    expect(refused.error).toBeInstanceOf(InvalidChangeError);
++    expect(refused.made.created).toBe(true);
++    expect(await w.idsIn(w.balance)).toEqual([refused.made.row.id]);
++  });
++});
++
++/** `tx`, with `before` run on the text of each statement and `after` once it has its rows. */
++function watched(
++  tx: TenantWriteTx,
++  before: (text: string) => Promise<void>,
++  after: (text: string, rows: readonly unknown[]) => Promise<void> = async () => {},
++): TenantWriteTx {
++  return {
++    tenantId: tx.tenantId,
++    storage: tx.storage,
++    query: (async (text: string, params?: unknown[]) => {
++      await before(text);
++      const rows = await tx.query(text, params as never);
++      await after(text, rows);
++      return rows;
++    }) as TenantWriteTx['query'],
++  };
++}
++
++describe('two changes at once', () => {
++  /** Adds `quantity` to what is on hand, as a posting does: the row of the key locked, then written. */
++  const add = async (w: StockWorld, c: SystemCtx, key: Key, quantity: number) => {
++    const { row, created } = await lock(w, c, key);
++    const on_hand = Number(row.values[fieldOf(w.balance, 'on_hand').id]) + quantity;
++    await writeSystemColumns(c, w.balance.id, row.id, byId(w.balance, { on_hand }));
++    return { id: row.id, created };
++  };
++
++  it('stock keys: a second change waits for the row, one of another key does not', async () => {
++    const w = await world();
++    const [key, free] = [newKey(), newKey()];
++    const { row } = await lockNow(w, key);
++    await lockNow(w, free);
++    const first = await hold(w, (tx) => add(w, ctx(w, tx), key, 5));
++    expect((await lockNow(w, free)).created).toBe(false);
++    let answered = false;
++    const second = lockNow(w, key).then((got) => {
++      answered = true;
++      return got;
++    });
++    await untilBlockedBy(w, first.pid);
++    expect(answered).toBe(false);
++    await first.commit();
++    // It has the row as the first change left it.
++    const got = await second;
++    expect(got).toMatchObject({ created: false, row: { id: row.id, version: 2 } });
++    expect(got.row.values[fieldOf(w.balance, 'on_hand').id]).toBe(5);
++  });
++
++  it('stock keys: two inserts of one key are one row, which both hold in turn', async () => {
++    const w = await world();
++    const key = newKey();
++    let made: Awaited<ReturnType<typeof add>> | undefined;
++    const first = await hold(w, async (tx) => {
++      made = await add(w, ctx(w, tx), key, 5);
++    });
++    // The row of the first is not committed: the second finds none and waits with its insert.
++    const second = asSystem(w, (c) => add(w, c, key, 7));
++    await untilBlockedBy(w, first.pid);
++    await first.commit();
++    expect(made?.created).toBe(true);
++    expect(await second).toEqual({ id: made?.id, created: false });
++    expect(await w.idsIn(w.balance)).toEqual([made?.id]);
++    const { row, history } = await w.traces(w.balance, made?.id ?? '');
++    expect(row).toMatchObject({ on_hand: 12, version: 3 });
++    expect(history.map((h) => [h.version, h.action])).toEqual([
++      [1, 'create'],
++      [2, 'update'],
++      [3, 'update'],
++    ]);
++  });
++
++  it('stock keys: many changes at once make one row and lose no quantity', async () => {
++    const w = await world();
++    const key = newKey();
++    const all = await Promise.all(
++      Array.from({ length: 6 }, () => asSystem(w, (c) => add(w, c, key, 1))),
++    );
++    expect(all.filter((r) => r.created)).toHaveLength(1);
++    expect(new Set(all.map((r) => r.id)).size).toBe(1);
++    const { row, history } = await w.traces(w.balance, all[0]?.id ?? '');
++    expect(row).toMatchObject({ on_hand: 6, version: 7 });
++    expect(history.filter((h) => h.action === 'create')).toHaveLength(1);
++    expect(await w.idsIn(w.balance)).toHaveLength(1);
++  });
++
++  it('stock keys: the second makes the row when the first is taken back', async () => {
++    const w = await world();
++    const key = newKey();
++    let gone = '';
++    const first = await hold(
++      w,
++      async (tx) => {
++        gone = (await lock(w, ctx(w, tx), key)).row.id;
++      },
++      () => Promise.reject(new Error('taken back')),
++    );
++    const second = lockNow(w, key);
++    await untilBlockedBy(w, first.pid);
++    await expect(first.commit()).rejects.toThrow('taken back');
++    const got = await second;
++    expect(got.created).toBe(true);
++    expect(await w.idsIn(w.balance)).toEqual([got.row.id]);
++    expect(got.row.id).not.toBe(gone);
++  });
++
++  it.each(['found', 'made'])(
++    'stock keys: a row the first change %s and deleted is not the row of the second',
++    async (how) => {
++      const w = await world();
++      const key = newKey();
++      if (how === 'found') await lockNow(w, key);
++      let gone = '';
++      const first = await hold(w, async (tx) => {
++        gone = (await lock(w, ctx(w, tx), key)).row.id;
++        await removeBalance(tx.query.bind(tx), gone);
++      });
++      const second = lockNow(w, key);
++      await untilBlockedBy(w, first.pid);
++      await first.commit();
++      const got = await second;
++      expect(got.created).toBe(true);
++      expect(got.row.id).not.toBe(gone);
++      expect(await w.idsIn(w.balance)).toEqual([gone, got.row.id].sort());
++    },
++  );
++
++  /**
++   * One call beside a row that another change makes between the look and the insert, and deletes
++   * between the insert and the next look, `times` times.
++   */
++  const between = async (w: StockWorld, key: Key, times: number) => {
++    let left = times;
++    let planted = '';
++    const looks = (text: string) => /^\s*select/.test(text) && text.includes('for update of r');
++    const inserts = (text: string) => text.includes('insert into tenant."rt_stock_balance"');
++    const run = asSystem(w, (c) =>
++      lock(
++        w,
++        {
++          ...c,
++          tx: watched(
++            c.tx,
++            async () => {},
++            async (text, rows) => {
++              if (looks(text) && rows.length === 0 && left > 0) {
++                left -= 1;
++                planted = newId();
++                await w.owner((o) =>
++                  o.query(
++                    `insert into tenant.rt_stock_balance (tenant_id, id, type_id, warehouse_id,
++                            legal_entity_id, product_id, value_currency)
++                     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, 'EUR')`,
++                    [
++                      ...[w.tenant.tenantId, planted, w.balance.id, key.warehouse, LEGAL_ENTITY],
++                      key.product,
++                    ],
++                  ),
++                );
++              } else if (inserts(text) && planted !== '') {
++                expect(rows).toEqual([]);
++                await w.owner((o) => removeBalance(o.query.bind(o), planted));
++                planted = '';
++              }
++            },
++          ),
++        },
++        key,
++      ),
++    );
++    return { got: await run.catch((e: unknown) => e as Error), left };
++  };
++
++  it('stock keys: a row that came and went while the insert waited is looked for again', async () => {
++    const w = await world();
++    const key = newKey();
++    const { got, left } = await between(w, key, 2);
++    expect(left).toBe(0);
++    expect(got).toMatchObject({ created: true, row: { version: 1 } });
++    expect(ids(await read(w, w.balance, key))).toHaveLength(1);
++    // It does not go on for ever.
++    const never = await between(w, newKey(), 100);
++    expect(String(never.got)).toMatch(/came and went/);
++    expect(never.left).toBeGreaterThan(90);
++  });
++});
++
++describe('rows of a table', () => {
++  const DAY = '2026-04-01';
++  const AT = '2026-03-15T10:00:00.000Z';
++
++  it('stock keys: by equal values and by lists, in id order', async () => {
++    const w = await world();
++    const [warehouse, product, second] = [newId(), newId(), newId()];
++    const [a, b, c, d] = (await insert(w, w.entry, [
++      entryOf(product, { warehouse, source_id: 'S1' }),
++      entryOf(product, { quantity: -2.5, entry_date: DAY, kind: 'issue', source_id: 'S2' }),
++      entryOf(second, { warehouse, value: eur(-3), entry_type: 'revaluation' }),
++      entryOf(second, { value: { amount: 500, currency: 'SEK' } }),
++    ])) as [string, string, string, string];
++    const cases: [Sent, string[]][] = [
++      [{}, [a, b, c, d]],
++      [{ product }, [a, b]],
++      [{ product: product.toUpperCase() }, [a, b]],
++      [{ product: [second, product, newId()] }, [a, b, c, d]],
++      [{ product: [second] }, [c, d]],
++      [{ product, warehouse }, [a]],
++      [{ product: [product, second], warehouse: [warehouse] }, [a, c]],
++      [{ product: [] }, []],
++      [{ product, warehouse: [] }, []],
++      [{ product: newId() }, []],
++      [{ source_id: 'S1' }, [a]],
++      [{ source_id: ['S2', 'S1', 'S"3'] }, [a, b]],
++      [{ quantity: -2.5 }, [b]],
++      [{ quantity: [5, 7] }, [a, c, d]],
++      [{ entry_date: DAY }, [b]],
++      [{ entry_date: [DAY, ENTRY_DAY] }, [a, b, c, d]],
++      [{ kind: 'issue' }, [b]],
++      [{ entry_type: ['revaluation'] }, [c]],
++      // An amount is equal in its currency only.
++      [{ value: eur(500) }, [a, b]],
++      [{ value: [eur(-3), { amount: 500, currency: 'SEK' }] }, [c, d]],
++    ];
++    for (const [where, wanted] of cases) {
++      const rows = await read(w, w.entry, where);
++      expect(ids(rows), JSON.stringify(where)).toEqual([...wanted].sort());
++    }
++    // Each row comes whole, as the store reads it.
++    const [row] = await read(w, w.entry, { source_id: 'S2' });
++    expect(row).toEqual(await w.store.get(w.entry.id, b));
++
++    const { row: low } = await lockNow(w, newKey(), {
++      ...FIRST,
++      below_minimum: true,
++      last_entry_at: AT,
++    });
++    const { row: full } = await lockNow(w, newKey());
++    for (const [where, wanted] of [
++      [{ below_minimum: true }, [low.id]],
++      [{ below_minimum: [false] }, [full.id]],
++      [{ last_entry_at: AT }, [low.id]],
++      [{ last_entry_at: ['2026-03-15T11:00:00+01:00'] }, [low.id]],
++    ] as [Sent, string[]][]) {
++      expect(ids(await read(w, w.balance, where)), JSON.stringify(where)).toEqual(wanted);
++    }
++    // A table whose rows a person makes.
++    const values = { warehouse_id: warehouse, product_id: product, min_quantity: 3 };
++    const rule = stockRow('rt_stock_reorder', w.tenant.tenantId, {
++      ...values,
++      type_id: w.reorder.id,
++    });
++    await w.owner((o) => put(o, 'rt_stock_reorder', rule));
++    expect(ids(await read(w, w.reorder, { warehouse, min_quantity: 3 }))).toEqual([rule.id]);
++  });
++
++  it('stock keys: a page of the limit, and every row by `after`', async () => {
++    const w = await world();
++    const product = newId();
++    const { live, deleted } = await plantEntries(w, product, 1_030, 100);
++    await plantEntries(w, newId(), 3);
++    expect([live.length, deleted.length]).toEqual([1_020, 10]);
++    // The default is the most: 1,000 rows, and no error for the rest.
++    const first = await read(w, w.entry, { product });
++    expect(ids(first)).toEqual(live.slice(0, 1_000));
++    const rest = await read(w, w.entry, { product }, { after: first.at(-1)?.id });
++    expect(ids(rest)).toEqual(live.slice(1_000));
++    expect(await read(w, w.entry, { product }, { after: live.at(-1) })).toEqual([]);
++    const page = await read(w, w.entry, { product }, { limit: 3, after: live[4] });
++    expect(ids(page)).toEqual(live.slice(5, 8));
++    // Deleted rows count and stand in the order like any other, when they are asked for.
++    const all = [...live, ...deleted].sort();
++    const withDeleted = { includeDeleted: true };
++    const one = await read(w, w.entry, { product }, withDeleted);
++    const two = await read(w, w.entry, { product }, { ...withDeleted, after: one.at(-1)?.id });
++    expect([...ids(one), ...ids(two)]).toEqual(all);
++    expect(one).toHaveLength(1_000);
++  });
++
++  it('stock keys: what cannot be compared, counted or locked is refused', async () => {
++    const LIST = newId();
++    const OWN = newId();
++    const w = await world((schema) => {
++      const own = typeByKey(schema, 'stock_entry').fields;
++      own.push({ id: OWN, key: 'own', type: 'text' });
++      own.push({ id: LIST, key: 'files', type: 'attachment' });
++    });
++    await insert(w, w.entry, [entryOf(newId())]);
++    const { entry } = w;
++    const wheres: [Record<string, unknown>, RegExp][] = [
++      [{ [newId()]: 'x' }, /no field/],
++      [{ product: newId() }, /no field product/],
++      [{ [OWN]: 'x' }, /no column/],
++      [{ [LIST]: [newId()] }, /no column/],
++      [byId(entry, { product: null }), /compared with no value/],
++      [byId(entry, { product: '' }), /compared with no value/],
++      [byId(entry, { product: undefined }), /undefined/],
++      [byId(entry, { product: [newId(), null] }), /compared with no value/],
++      [byId(entry, { product: 'x' }), /invalid_format/],
++      [byId(entry, { quantity: '5' }), /invalid_type/],
++      // An empty list beside it finds nothing, and does not hide the mistake.
++      [byId(entry, { warehouse: [], product: 'x' }), /invalid_format/],
++    ];
++    const asked = (typeId: string, where: unknown, opts?: Opts) =>
++      asSystem(w, (c) => readSystemRows(c, typeId, where as never, opts));
++    for (const [where, message] of wheres) {
++      const error = await asked(entry.id, where).catch((e: unknown) => e);
++      expect(error, String(message)).toBeInstanceOf(InvalidChangeError);
++      expect(String(error)).toMatch(message);
++    }
++    for (const limit of [0, -1, 1_001, 1.5, Number.NaN]) {
++      await expect(asked(entry.id, {}, { limit }), String(limit)).rejects.toThrow(/the limit/);
++    }
++    for (const after of ['', 'x', newId().toUpperCase()]) {
++      await expect(asked(entry.id, {}, { after }), after).rejects.toBeInstanceOf(
++        InvalidChangeError,
++      );
++    }
++    // The role holds no `UPDATE` on the entries: the database would refuse the lock itself.
++    const locked = asked(entry.id, {}, { forUpdate: true });
++    await expect(locked).rejects.toBeInstanceOf(InvalidChangeError);
++    await expect(asked(w.product.id, {})).rejects.toThrow(/no registered table/);
++    await expect(asked(newId(), {})).rejects.toBeInstanceOf(NotFoundError);
++    expect(await asked(entry.id, {}, { limit: 1_000 })).toHaveLength(1);
++  });
++
++  it('stock keys: `forUpdate` holds the rows of the answer until the change ends', async () => {
++    const w = await world();
++    const product = newId();
++    const [a, b] = [
++      (await lockNow(w, newKey({ product }))).row,
++      (await lockNow(w, newKey({ product }))).row,
++    ].sort((x, y) => (x.id < y.id ? -1 : 1)) as [RecordRow, RecordRow];
++    const where = byId(w.balance, { product });
++    const first = await hold(w, async (tx) => {
++      const rows = await readSystemRows(ctx(w, tx), w.balance.id, where, {
++        limit: 1,
++        forUpdate: true,
++      });
++      expect(ids(rows)).toEqual([a.id]);
++      await writeSystemColumns(ctx(w, tx), w.balance.id, a.id, byId(w.balance, { on_hand: 4 }));
++    });
++    // Without a lock nobody waits, and sees what is committed; the row beyond the limit is free.
++    expect((await read(w, w.balance, { product })).map((r) => r.version)).toEqual([1, 1]);
++    const free = await read(w, w.balance, { product }, { after: a.id, forUpdate: true });
++    expect(ids(free)).toEqual([b.id]);
++    const second = read(w, w.balance, { product }, { forUpdate: true });
++    await untilBlockedBy(w, first.pid);
++    await first.commit();
++    expect((await second).map((r) => [r.id, r.version])).toEqual([
++      [a.id, 2],
++      [b.id, 1],
++    ]);
++  });
++});
++
++describe('what the rows leave behind', () => {
++  it('stock keys: the links of an entry keep its product and its move', async () => {
++    const w = await world();
++    const product = await w.newProduct();
++    const free = await w.newProduct();
++    const move = newId();
++    const [id] = (await insert(w, w.entry, [entryOf(product, { move })])) as [string];
++    const { links, index, history } = await w.traces(w.entry, id);
++    const target = (key: string, to: string) => ({ field: fieldOf(w.entry, key).id, target: to });
++    expect(links).toEqual([target('move', move), target('product', product)]);
++    // The move, the warehouse, the product and the day are kept in the index.
++    expect(index).toHaveLength(4);
++    expect(history).toEqual([]);
++    const gone = w.store.remove(w.product.id, product, { expectedVersion: 1 });
++    await expect(gone).rejects.toBeInstanceOf(ReferencedError);
++    await expect(gone).rejects.toMatchObject({ code: 'REFERENCED' });
++    await w.store.remove(w.product.id, free, { expectedVersion: 1 });
++    // So does a balance.
++    const held = await w.newProduct();
++    await lockNow(w, newKey({ product: held }));
++    await expect(w.store.remove(w.product.id, held, { expectedVersion: 1 })).rejects.toBeInstanceOf(
++      ReferencedError,
++    );
++  });
++
++  it('stock keys: no history of an entry, one row per write of a balance', async () => {
++    const w = await world();
++    const entries = await insert(w, w.entry, [entryOf(newId()), entryOf(newId())]);
++    for (const id of entries) expect((await w.traces(w.entry, id)).history).toEqual([]);
++    const { row } = await lockNow(w, newKey());
++    for (const on_hand of [1, 1, 2]) {
++      await asSystem(w, (c) =>
++        writeSystemColumns(c, w.balance.id, row.id, byId(w.balance, { on_hand })),
++      );
++    }
++    // The second write changed nothing.
++    const { history } = await w.traces(w.balance, row.id);
++    expect(history.map((h) => [h.version, h.action])).toEqual([
++      [1, 'create'],
++      [2, 'update'],
++      [3, 'update'],
++    ]);
++  });
++
++  it('stock keys: all of it is in the transaction of the caller, and goes with it', async () => {
++    const w = await world();
++    const key = newKey();
++    const seen: string[] = [];
++    const change = asSystem(w, async (c) => {
++      const { row, created } = await lock(w, c, key);
++      expect(created).toBe(true);
++      const where = byId(w.balance, key);
++      seen.push(row.id, ...ids(await readSystemRows(c, w.balance.id, where, { forUpdate: true })));
++      // Another connection sees nothing of it yet.
++      expect(await w.idsIn(w.balance)).toEqual([]);
++      throw new Error('taken back');
++    });
++    await expect(change).rejects.toThrow('taken back');
++    const [id] = seen;
++    expect(seen).toEqual([id, id]);
++    expect(await w.traces(w.balance, id as string)).toEqual({
++      row: undefined,
++      history: [],
++      links: [],
++      search: [],
++      index: [],
++    });
++    expect((await lockNow(w, key)).created).toBe(true);
++  });
++});
++
++describe('rows that are written once', () => {
++  it('stock keys: no system write changes an entry, and none asks the database for a lock', async () => {
++    const w = await world();
++    const { entry } = w;
++    const move = newId();
++    const [id] = (await insert(w, entry, [entryOf(newId(), { move })])) as [string];
++    const before = await w.traces(entry, id);
++    const values = byId(entry, { quantity: 6 });
++    const parent = fieldOf(entry, 'move').id;
++    const writes: [string, (c: SystemCtx) => Promise<unknown>][] = [
++      ['one row', (c) => writeSystemColumns(c, entry.id, id, values)],
++      ['nothing changed', (c) => writeSystemColumns(c, entry.id, id, {})],
++      ['a list', (c) => writeSystemRows(c, entry.id, [{ id, values }])],
++      ['an empty list', (c) => writeSystemRows(c, entry.id, [])],
++      ['a whole set', (c) => replaceSystemRows(c, entry.id, parent, move, [], (r) => r.id)],
++      ['the rows of a move', (c) => readChildren(c, entry.id, parent, move)],
++    ];
++    for (const [name, write] of writes) {
++      // Caught inside the change: a refusal of the database would end the transaction.
++      const error = await asSystem(w, async (c) => {
++        const refused = await write(c).then(
++          () => null,
++          (e: unknown) => e,
++        );
++        expect(ids(await readSystemRows(c, entry.id, byId(entry, { move })))).toEqual([id]);
++        return refused;
++      });
++      expect(error, name).toBeInstanceOf(InvalidChangeError);
++      expect(String(error), name).toMatch(/written once/);
++    }
++    expect(await w.traces(entry, id)).toEqual(before);
++  });
++
++  it('stock keys: the number fill leaves the entries and says how many have no number', async () => {
++    const REF = { entry: newId(), balance: newId() };
++    const w = await world((schema) => {
++      for (const [key, id] of [
++        ['stock_entry', REF.entry],
++        ['stock_balance', REF.balance],
++      ] as const) {
++        const autoNumber = { prefix: 'R-' };
++        typeByKey(schema, key).fields.push({ id, key: 'ref', type: 'text', autoNumber });
++      }
++    });
++    expect(schemaIssues(w.schema)).toEqual([]);
++    const fill = (fieldId: string) =>
++      fillNumbers({ db: w.db, schema: w.schema }, { fieldId, limit: 1 });
++    expect(await fill(REF.entry)).toEqual({ handled: 0, more: false, unnumbered: 0 });
++    // The system gives no number to the rows it makes; one of these brings its own, one is deleted.
++    const made = await asSystem(w, (c) =>
++      insertSystemRows(c, w.entry.id, [
++        { values: byId(w.entry, entryOf(newId())) },
++        { values: byId(w.entry, entryOf(newId())) },
++        { values: { ...(byId(w.entry, entryOf(newId())) as object), [REF.entry]: 'R-7' } },
++      ]),
++    );
++    await plantEntries(w, newId(), 1, 1);
++    const before = await Promise.all(made.map((id) => w.traces(w.entry, id)));
++    expect(await fill(REF.entry)).toEqual({ handled: 0, more: false, unnumbered: 2 });
++    expect(await Promise.all(made.map((id) => w.traces(w.entry, id)))).toEqual(before);
++    // The rows of a table that may change are numbered as ever.
++    const { row } = await lockNow(w, newKey());
++    expect(await fill(REF.balance)).toEqual({ handled: 1, more: false });
++    expect((await w.store.get(w.balance.id, row.id))?.values[REF.balance]).toBe('R-00001');
++  });
++});
+diff --git a/packages/records/test/documents/stock-support.ts b/packages/records/test/documents/stock-support.ts
+index 4d0ede694e..ad88e1c4f1 100644
+--- a/packages/records/test/documents/stock-support.ts
++++ b/packages/records/test/documents/stock-support.ts
+@@ -1,9 +1,27 @@
+ // The stock types the tests of the stock tables use (docs/design/part-16.md 3.1), in the form of
+ // `invoiceSchema` in support.ts: a small `product` json type and one type on each of the five
+ // tables, every column mapped. Only a template may bring these types (configuration.md §4.2). The
+-// raw rows of the same tables come from the tests of `@erp/db`.
+-import type { SchemaView } from '../../src/contract.ts';
+-import { choice, fieldId, fieldOf, plain, type Spec, tableType } from './support.ts';
++// raw rows of the same tables come from the tests of `@erp/db`. Below them `stockWorld`, a tenant
++// with these types, as `documentWorld` is one with the invoice types.
++import { getTenantDb, type TestTenant } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant } from '@erp/db/testing';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import type { RecordTypeDef, SchemaView } from '../../src/contract.ts';
++import { createRecordStore } from '../../src/index.ts';
++import { systemPolicy } from '../../src/system.ts';
++import { recordTablesOf } from '../../src/testing.ts';
++import {
++  actor,
++  choice,
++  fieldId,
++  fieldOf,
++  plain,
++  type Sent,
++  type Spec,
++  tableType,
++  typeByKey,
++} from './support.ts';
+ 
+ export {
+   closedMove,
+@@ -161,3 +179,140 @@ export function stockSchema(over: Partial<StockTypeIds> = {}): SchemaView {
+     ],
+   };
+ }
++
++/** The day of the entries of `stockWorld`. */
++export const ENTRY_DAY = '2026-03-15';
++
++/**
++ * A new tenant, noted in `tenants` for the caller to purge, with the stock types, `change` applied to
++ * their schema. Its first product is made, so its row in `hosting.tenants` is there and two open
++ * writes do not wait for each other on it.
++ */
++export async function stockWorld(
++  tenants: TestTenant[],
++  change: (schema: SchemaView) => void = () => {},
++) {
++  const tenant = await createTestTenant();
++  tenants.push(tenant);
++  const db = getTenantDb(tenant.tenantId);
++  const schema = stockSchema();
++  change(schema);
++  const [product, move, entry, balance, reorder] = [
++    'product',
++    'stock_move',
++    'stock_entry',
++    'stock_balance',
++    'stock_reorder',
++  ].map((k) => typeByKey(schema, k)) as [
++    RecordTypeDef,
++    RecordTypeDef,
++    RecordTypeDef,
++    RecordTypeDef,
++    RecordTypeDef,
++  ];
++  /** As the role of the staff: a second connection, committed. */
++  const owner = <T>(fn: Parameters<typeof inTenant<T>>[3]) =>
++    inTenant('admin', tenant.target, tenant.tenantId, fn, true);
++  const store = createRecordStore({ db, schema, policy: systemPolicy(), actor });
++  const newProduct = async () => (await store.create(product.id, { values: {} })).id;
++  await newProduct();
++  const { index } = await recordTablesOf(db);
++  return {
++    tenant,
++    db,
++    schema,
++    product,
++    move,
++    entry,
++    balance,
++    reorder,
++    owner,
++    store,
++    newProduct,
++    /** What the database holds of a record: its row, its history and every copy of it. */
++    traces: (type: RecordTypeDef, id: string) =>
++      owner(async (c) => ({
++        row: (
++          await c.query<{ row: Sent }>(
++            `select to_jsonb(r) as row from tenant.${type.table} r where id = $1`,
++            [id],
++          )
++        )[0]?.row,
++        history: await c.query<{ version: number; action: string; changes: Sent; actor: string }>(
++          `select version, action, changes, actor_user_id::text as actor
++             from tenant.record_versions where record_id = $1 order by version`,
++          [id],
++        ),
++        links: await c.query<{ field: string; target: string }>(
++          `select field_id::text as field, to_record_id::text as target from tenant.record_links
++            where from_record_id = $1 order by 1`,
++          [id],
++        ),
++        search: await c.query(
++          'select type_id::text, tsv::text from tenant.search_index where record_id = $1',
++          [id],
++        ),
++        index: await c.query(
++          `select field_id::text as field, v_num, v_date, v_time, v_text, v_id::text from ${index}
++            where record_id = $1 order by 1`,
++          [id],
++        ),
++      })),
++    /** The ids of the rows of a table the tenant has, deleted ones too, in id order. */
++    idsIn: async (type: RecordTypeDef) =>
++      (
++        await owner((c) =>
++          c.query<{ id: string }>(`select id::text from tenant.${type.table} order by id`),
++        )
++      ).map((r) => r.id),
++  };
++}
++export type StockWorld = Awaited<ReturnType<typeof stockWorld>>;
++
++/** The values of an entry by field key: five pieces of `product` received, `over` on top. */
++export const entryOf = (product: string, over: Sent = {}): Sent => ({
++  move: newId(),
++  legal_entity: newId(),
++  warehouse: newId(),
++  product,
++  entry_date: ENTRY_DAY,
++  kind: 'receipt',
++  quantity: 5,
++  value: { amount: 500, currency: 'EUR' },
++  quantity_after: 5,
++  value_after: { amount: 500, currency: 'EUR' },
++  ...over,
++});
++
++/**
++ * `count` entries of one product, put in with one statement and without their copies: the start of a
++ * case about many rows. Every `deletedEach`-th of them is deleted. Answers the ids of the live and of
++ * the deleted ones, each in id order.
++ */
++export async function plantEntries(
++  w: StockWorld,
++  product: string,
++  count: number,
++  deletedEach = count + 1,
++): Promise<{ live: string[]; deleted: string[] }> {
++  const ids = Array.from({ length: count }, () => newId());
++  const gone = ids.map((_, i) => (i + 1) % deletedEach === 0);
++  await w.owner((c) =>
++    c.query(
++      `insert into tenant.rt_stock_entry (tenant_id, id, type_id, move_id, legal_entity_id,
++              warehouse_id, product_id, entry_date, kind, quantity, value, value_currency,
++              quantity_after, value_after, value_after_currency, deleted_at)
++       select $1::uuid, e.id, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::date, 'receipt',
++              1, 100, 'EUR', 1, 100, 'EUR', case when e.gone then now() end
++         from jsonb_to_recordset($8::jsonb) as e(id uuid, gone boolean)`,
++      [
++        ...[w.tenant.tenantId, w.entry.id, newId(), newId(), newId(), product, ENTRY_DAY],
++        JSON.stringify(ids.map((id, i) => ({ id, gone: gone[i] }))),
++      ],
++    ),
++  );
++  return {
++    live: ids.filter((_, i) => !gone[i]).sort(),
++    deleted: ids.filter((_, i) => gone[i]).sort(),
++  };
++}
+diff --git a/packages/records/test/documents/support.ts b/packages/records/test/documents/support.ts
+index b58f70fcb9..69c9fb7bb9 100644
+--- a/packages/records/test/documents/support.ts
++++ b/packages/records/test/documents/support.ts
+@@ -342,7 +342,7 @@ export async function plantLines(
+ 
+ /** A transaction of the system on a connection of its own, held open between two steps. */
+ export async function hold(
+-  w: DocumentWorld,
++  w: Pick<DocumentWorld, 'db'>,
+   first: (tx: TenantWriteTx) => Promise<unknown>,
+   second: (tx: TenantWriteTx) => Promise<unknown> = async () => {},
+ ) {
+@@ -382,7 +382,7 @@ export async function hold(
+ }
+ 
+ /** Waits until a backend of the app's role waits for a lock that backend `pid` holds. */
+-export async function untilBlockedBy(w: DocumentWorld, pid: number): Promise<void> {
++export async function untilBlockedBy(w: Pick<DocumentWorld, 'tenant'>, pid: number): Promise<void> {
+   const until = Date.now() + 4_000;
+   while (Date.now() < until) {
+     // As the role of the writes: `pg_stat_activity` shows a role its own backends only.
+@@ -401,7 +401,7 @@ export async function untilBlockedBy(w: DocumentWorld, pid: number): Promise<voi
+ 
+ /** One change of `w` whose `apply` is `fn`, with what a system write (store/documents.ts) takes. */
+ export const asSystem = <T>(
+-  w: DocumentWorld,
++  w: Pick<DocumentWorld, 'db' | 'schema'>,
+   fn: (c: SystemCtx) => Promise<T>,
+   over: Partial<SystemCtx> = {},
+ ): Promise<T> =>
