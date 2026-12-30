@@ -2149,6 +2149,9 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      that were moved, removed or changed since. `configAccessChanged`: the pages, data sources and
      other parts of the configuration whose access differs. `giveBack`: the memberships and roles
      that `restoreRemovedAccess` gives back. What is in none of these lists does not come back.
+   - `links`: `revoked`, how many public links of the portal the restore ends: all that are open or
+     suspended now. The command prints the number as `linksRevoked`. Tell the company before you
+     start: these addresses never open again, also not after an undo.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -2268,11 +2271,15 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    Files uploaded after the first `at` kept their bytes, so the second run finds them. The events
    the first restore had set aside and that `undoAt` holds as not yet sent are sent after the undo
    (`outbox.reopened` in the report). Not brought back by itself: members the first restore removed
-   (give `restoreRemovedAccess`) and invitations it deleted (invite again).
+   (give `restoreRemovedAccess`), invitations it deleted (invite again) and public links (make new ones).
 9. **What happens to people.** Everyone of the tenant is signed out (all their sessions are
    deleted) and signs in again; the new session has a new device key, so every device copy of the
    tenant is wiped at its next start (`## Device copies: AUTH_SECRET rotation and switching them
    off`). They see the workspace as it was at `at`. Invitations made after `at` stop working.
+   Every public link of the portal has ended, whoever made it (`links.revoked` in the report). When the
+   number is not 0, tell the company: each shared address must be made anew and sent again. Their
+   `portalLinks.list` with `includeEnded: true` shows which records were shared, by whom and with
+   which note; the links this restore ended have its time as `revokedAt`.
    A change that began before `at` and was saved after it is undone too: the restore point is what
    had been saved by then. Saves made during the swap wait for it, at most 5 seconds, then they
    are answered `TENANT_BUSY` (try again) and nothing of them is saved. A form that was open before the restore cannot be saved
@@ -2295,6 +2302,7 @@ What is restored and what is not (design 2.4, 2.8, 2.9):
   `running` or `waiting` at `at` and whose step, wait or escalation job ran after `at` comes back
   with no job left to move it on: list the open runs started before `at` with `workflows.runs`
   and end each one that does not move within a few minutes with `workflows.cancel` (`runId`).
+- Ended: every public link of the portal; a link revoked before stays revoked.
 - Never rewound (workflows): the signing secrets of workflow hooks, the receipts that refuse a
   replayed call, and the usage the limits count (`workflow_usage`).
 - Never rewound: the tenant's audit log (the restore adds its own entries
@@ -5455,7 +5463,7 @@ first if single links must be revoked.
 | `state` / `suspendedBy` | Cause | What brings it back |
 | --- | --- | --- |
 | `expired` | its date passed | nothing; make a new link |
-| `revoked` | revoked, or its creator was removed from the workspace | nothing; make a new link |
+| `revoked` | revoked, its creator was removed from the workspace, or staff restored the workspace to a past moment | nothing; make a new link |
 | `suspended` / `portal_off` | the portal is off or has no address | switch the portal on, set `PORTAL_DOMAIN` |
 | `suspended` / `not_portal_role` | the role was deleted or is no portal role | publish the role again |
 | `suspended` / `role_cannot_read` | the role no longer reads this record | restore the role's read rule |

@@ -2078,11 +2078,13 @@ Residual risks of public links, accepted:
   and opens again when that is back.
 - **The creator's roles are judged, not their membership.** A removal by the directory writes the
   membership first and the roles after, in two databases: between the two, and until the next try when
-  it is cut short, the person's links still open. A restore of the tenant by staff gives roles back
-  with the snapshot and revokes no link, so a link that was never revoked opens again, even when its
-  creator is no longer a member (T20D-F5). What bounds both: the link's end (`portal.linkMaxDays`, 90
-  days unless set); a holder of `manageMembers` sees and revokes every link; the next removal, or any
-  way back into the workspace, revokes them.
+  it is cut short, the person's links still open. What bounds it: the link's end
+  (`portal.linkMaxDays`, 90 days unless set); a holder of `manageMembers` sees and revokes every link;
+  the next removal, or any way back into the workspace, revokes them. A restore of the tenant by staff
+  gives roles back with the snapshot, and so ends every link of the tenant in the same transaction
+  (T20D-F5, closed 30 December 2026; `server-admin/test/restore/portal-links.test.ts`).
+- **A restore of a whole database brings links back.** It puts `portal_links` itself back, so a link
+  revoked since opens again until its end, as every other row of that time does (T20D-F10).
 - **Words that people wrote are shown.** The name or the id of a member that somebody typed, a workflow
   wrote or an earlier default left in an ordinary field is shown like any value. So is what the author
   of a page wrote in its texts and conditions as plain words, and an id that somebody typed into the

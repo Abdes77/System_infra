@@ -9274,7 +9274,9 @@ is not shown, and the resolved page alone no longer tells that a first value or 
 **What ends a link.** For good: its end (1 hour to `portal.linkMaxDays` days after it was made), `revoke`, and
 the removal of its creator from the workspace (`revokeLinksOf`, `auth/left-roles.ts`; a change of roles only
 suspends). Everything else suspends: the portal or a feature off, the role, page or record gone, the creator's
-rights reduced. A restore by staff is a residual risk (T20D-F5, `docs/THREAT_MODEL.md`).
+rights reduced. A restore of the tenant by staff ends every link of it for good (`endLinks`,
+`packages/server-admin/src/restore/links.ts`, the built-in step `portal.links.revoke` of the swap): it gives back
+what a link is judged by, the roles of somebody who is no member any more among it.
 
 **Caches.** Kept, by the loaded version object and never by a link: what the version says of its fields, the
 judgement of a creator (by role, linked type and set of roles, at most 500), and the configuration of a role and

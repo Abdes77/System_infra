@@ -664,6 +664,8 @@ describe('A real run of A', () => {
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
         // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
         if (table === 'totals_rollups') continue;
+        // The built-in step `portal.links.revoke` ends each open link: checked below.
+        if (table === 'portal_links') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
       for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
@@ -688,6 +690,20 @@ describe('A real run of A', () => {
         expect(state).toBe('building');
         expect(kept.filter(([, row]) => row.text.includes(String(hash)))).toHaveLength(1);
       }
+
+      // Every public link of the tenant is still there and is over.
+      const linksIn = (state: typeof after) =>
+        [...state.keys()].filter((key) => key.startsWith('portal_links|')).sort();
+      expect(linksIn(after)).toEqual(linksIn(keepBefore));
+      expect(config.links).toEqual({ revoked: linksIn(keepBefore).length });
+      const [open] = await onTenant(a.tenantId, (qa) =>
+        qa(
+          `select count(*)::int as n from tenant.portal_links
+            where tenant_id = $1::uuid and revoked_at is null`,
+          [a.tenantId],
+        ),
+      );
+      expect(open?.n).toBe(0);
 
       // One applied entry: per-table counts, the set-aside totals and the undo point.
       const applied = await appliedEntries(a.tenantId, run.id);
@@ -1095,6 +1111,7 @@ describe('the built-in import step', () => {
       'records.totals.rebuild',
       'notifications.sent.keep',
       'inbox.takeover.keep',
+      'portal.links.revoke',
       'intake.stop',
       'knowledge.audience',
     ]);
