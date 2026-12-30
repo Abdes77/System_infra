@@ -95,10 +95,10 @@ index 3480437a17..ef00f66953 100644
  
  ### Numbers at posting
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 3d4b72efc5..75659d75b8 100644
+index cfec7ab3e7..b0d3743e7b 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16801,3 +16801,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -16806,3 +16806,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - T16CS15: `warehouse` names `user.orgUnitsBelow`, so every tenant on the new template version reads a member's attributes once per 30 s and process, whichever roles they hold. The tests of a tenant without a variable role (`access-attributes.test.ts`) keep their statement lists and now hide that role in their tenant; a new case pins the one extra read on the template as it is.
  - T16CS15: beside the key `post` the oracle of named actions got one shape with `post` and `approve` on records that do not overlap, so an answer given for the wrong key fails.
  - T16CS15: least privilege wins over the wording of the brief on the lines of a move. The brief gives `warehouse` four line rules `via: [{ field: <move> }]`; `create`, `update` and `delete` have `action: 'update'` beside it (only `read` is as written), as `sales` has on `quote_line` and `docs/HOWTO.md` asks for lines of a parent that keeps a total. Reason: rules of several roles join, so with the brief's form a member who holds `warehouse` and also `viewer`, which reads every move, could add, change and remove the lines of any draft of any warehouse (measured). Now writing a line needs the right to change its move, so the wide read of another role opens nothing. Consequence: `warehouse` gets `FORBIDDEN`, not `document_posted`, for a change or removal of a line of a posted move; a new line on one still gets `document_posted`, and so does every role that may change the move.

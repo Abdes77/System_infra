@@ -111,10 +111,10 @@ index 59782aa090..3480437a17 100644
    passes `max` to refuse more. `members.setRoles` and `members.invite` check the limit `roles.perUser`
    (`ROLES_PER_USER_KEY`, default 200, `rolesPerUserLimit(limits)` in `packages/permissions/src/contract.ts`,
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 98da150253..3d4b72efc5 100644
+index 6415efa7f3..cfec7ab3e7 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16793,3 +16793,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -16798,3 +16798,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - T16CS06b: the reason `inventory_not_installed` is sent as the data of `NOT_FOUND`, which has no data schema in the shared error map; the map is unchanged. The grounds of the assistant's row are `overflow`: the answer has the ids of lines without their type.
  - T16CS06b: the preview of a posted move has no `totalValue` either when the lines' `value` is hidden, as a draft's; what a posted count shows as on hand is the line's own stored `expected_quantity`, so it follows the rights on the line and not those on the balance.
  - T16CS06b: `inventory.moves.preview` has "moves" in its path, so the assistant's `findActions` put it before `records.update` for "move a deal" (`find.test.ts` caught it), and later steps add three more such paths. The rows may hold no word of a template (`no-crm-code`), so the finder reads a word that is the one-word key of a record type the caller may read as the word `record`. A type they may not read changes no answer.

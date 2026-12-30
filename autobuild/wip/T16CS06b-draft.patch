@@ -1,5 +1,3 @@
-WIP, tested by its builder, not reviewed, no full verify: T16CS06b on top of T16CS03. Its report is inside. Apply with: git apply --3way autobuild/wip/T16CS06b-draft.patch
-
 diff --git a/autobuild/reports/T16CS06b.md b/autobuild/reports/T16CS06b.md
 new file mode 100644
 index 0000000000..1d659345de
@@ -94,13 +92,13 @@ index 00efcfe4ec..59782aa090 100644
    `{ ok: true, output, grounds }` or `{ ok: false, code, issues? }`. The codes are those of the
    request path (`TENANT_BUSY` comes from the same `busyRefusal`) and two of its own, `NOT_APPROVED`
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 8c18875446..98da150253 100644
+index be75df5339..6415efa7f3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16784,3 +16784,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - T16CS03: `packages/server/test/assistant/grounds.test.ts` read the records of the one record table and refused any type outside it; it now names the five stock types and reads their tables as well, so an answer that holds a stock row without naming it still fails.
- - T16CS03: the CRM template has more than `DRAFT_OPS_MAX` (200) objects now, so three staff upgrade tests send their operations in slices, as `seedTemplate` and `crm-panels-upgrade.test.ts` do; the limit is unchanged.
- - T16CS03: a plan of an import cannot name a `legalEntity` field (`PLAN_TYPES` of `packages/server/src/intake/targets.ts`), so the three `legal_entity` fields of stock are the only fields of the template that are no import target; `tools/seed/template-intake.test.ts` pins them.
+@@ -16789,3 +16789,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - T16CS17: `pnpm perf:stock --entries <60000 to 1000000>` tries the tool with fewer entries; under 1,000,000 it writes no row in `docs/KPI_LOG.md` and gives no verdict. `tools/perf/fleet-seed.ts` runs its `main` only when it is the command itself, so `ensureDatabase` can be imported from it.
+ - T16CS17: the tenant of the reading is in the split layout (its own `storage_state` row), whatever the default of `erp_perf` is, as K3 is read.
+ - T16CS17: the stock card is never read by `rt_stock_entry_card_idx`: `compileExpr` (`packages/records/src/sql/compile.ts` line 83) writes every comparison as `((...) is true)`, which PostgreSQL cannot match to an index. The target is met without it (p95 265.1 and 257.6 ms of 300), with little room; the orchestrator decided that the step is DONE at that and that `packages/records` is not changed here. The repair needs a step of its own.
 +- T16CS06b: `context.ts` finds the types by table and each field by its column; only the product's `kind` and `standard_cost` have no column and are found by key. `InventoryTypes` has `productCost` beside what the brief names, because posting needs the standard cost as its last cost too, and `context.ts` also holds what posting must read the same way: the line order, a balance's state, that fallback cost, and the rate as the move's number field gives it back.
 +- T16CS06b: a hidden field is absent from a row just as an empty one is, so the preview asks the caller's policy which of the two it is (`sightOf`): an empty field is an issue, a hidden one is none.
 +- T16CS06b: a pair without a readable balance counts as nothing on hand only when the caller's read rule names no other field than the warehouse, the product and the entity and holds for them. In every other case the quantity is null and unchecked, whether a balance exists or not, so the answer does not tell that one exists.
