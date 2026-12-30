@@ -1,4 +1,4 @@
-TWS1 S08b: unfinished, not reviewed. Saved 30 December, 13:21 UTC. Apply on ea44386cda55: git apply --index autobuild/handoff/TWS1/wip.patch
+TWS1 S08b: unfinished, not reviewed. Saved 30 December, 15:12 UTC. Apply on 299b6ccbed52: git apply --index autobuild/handoff/TWS1/wip.patch
 
 # STATUS: BLOCKED
 # 
@@ -517,10 +517,10 @@ index 0000000000..f5c17007b3
 +- Screens owed: none built, none owed by this step.
 diff --git a/autobuild/reports/TWS1S08b.review.md b/autobuild/reports/TWS1S08b.review.md
 new file mode 100644
-index 0000000000..bb48adff97
+index 0000000000..efbb93d528
 --- /dev/null
 +++ b/autobuild/reports/TWS1S08b.review.md
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,149 @@
 +# Review of TWS1S08b "The app apps/site: entry, build, health, local stack"
 +
 +Reviewed on 30 December 2026, the working tree against ef19f18a19. Three faults found and repaired in code, two of them in the list of foreign secrets. **No full verify covers this code yet**: I ran none, as ordered, and I changed code after the builder's fourth run. The step's status stays as the builder's report says until the verify after the merge of main.
@@ -593,11 +593,88 @@ index 0000000000..bb48adff97
 +- Nothing to report in the files of TWS7 or TWS18.
 +
 +Every server I started was stopped; port 3103 is free.
++
++## Second reading of health.ts
++
++30 December 2026, 14:51 to 15:14 UTC, by a reviewer who saw neither the building nor the first review. **Pages must wait for the role check. That is built now, with tests that are red without it.** One gap stays open and needs another file (`packages/db/src/role-safety.ts`): see "Open". No full verify covers this code, and there is no `Verify:` line.
++
++### Read
++
++`health.ts`, `secrets.json`, `app.ts`, `serve.ts`, `headers.ts`, `apps/site/server/*`, both test files, the step's diffs in `packages/db`, `domain.ts`, `routes/health.ts`; and `role-safety.ts`, `role-check.ts`, `db-limits.ts`, tenancy.md 4.3, `tools/dev/lib.mjs`, the site part of `deploy-build.mjs`.
++
++### The window: not acceptable
++
++Measured on the built function, in an empty folder under plain node, against `erp_test`, with the code as handed over:
++
++- **Not one answer but all of the first moment.** 40 pages and `robots.txt` asked at once under owner, admin and superuser: 41 answers of 200. One request every 5 ms, database 5 ms away in each direction: the first 15 got a 200, all asked within 75 ms.
++- **For each new process**, and a serverless function starts them often. A frozen process may stretch it: the check ran beside the answer, and nothing ran on once that was sent (reasoned, not tried).
++- **The network keeps it.** `robots.txt` went out with `max-age=60, stale-if-error=600`. The 503s that follow let the network show it for ten minutes more.
++
++What would have held: the website's queries name the tenant themselves, so I saw no answer with another tenant's data. All 171 tables of schema `tenant` have row security on and forced, so owner and admin still see no row of a tenant without its setting. A superuser sees every row (14 sites with a stranger's setting), and one with BYPASSRLS would by definition. All three could read `platform.tenants`, the client's role cannot. The finder's import refuses a superuser, BYPASSRLS, CREATEROLE, CREATEDB, REPLICATION, membership of another role and reading the tenants; it protects only itself. So for a superuser one layer is left, the text of our own queries, and that is why tenancy.md 4.3 refuses.
++
++### Changed
++
++1. **`health.ts`: a page waits for the first check, at most 1 s from its start** (`ROLE_WAIT_MS`). Requests that come together wait for one check, and the app does nothing for them before it ends. Once safe, no page asks or waits again.
++2. **A check that failed is tried again after 1 s** (`ROLE_RETRY_MS`), not after 60 s.
++3. **Secrets accepted silently, now refused:** `VERCEL_TOKEN` (named in a sentence of `.env.example`), `RENDER_API_KEY` (docs/ACCOUNTS.md), `GITHUB_TOKEN`, `LIVE_SLACK_WEBHOOK_PATH`, `OAUTH_FORTNOX_CLIENT_SECRET`, `OAUTH_VISMA_EACCOUNTING_CLIENT_SECRET`, `POSTS_LIVE_GOOGLE_TOKEN`, `POSTS_LIVE_META_APP_SECRET`, `POSTS_LIVE_META_PAGE_TOKEN`. In `foreignDbUrls`: every `SWITCH_*` and `FINDER_*` database address.
++4. **Tests:** two new cases in `health.test.ts` (41 requests at once under an unsafe and a safe role; a check that does not end). The case on an unsafe role now asks for a 503 on the very first page after the retry. The case on secrets also reads names in the sentences of `.env.example`. `env-urls.test.ts` has three more addresses. With the wait taken out, 3 of 23 cases of `health.test.ts` are red.
++5. Two lines at the end of `docs/DECISIONS.md`; the first corrects the step's line that nobody waits.
++
++### After the change, on the built function
++
++| Case | Answers |
++|---|---|
++| Owner, admin, superuser: 41 at once, then 5 | all 503 `no-store`, first after 50 to 101 ms, later 0 to 4 ms |
++| Owner, superuser: 100 requests, one each 5 ms | all 503 |
++| Safe role: 41 at once | all 200, usual headers |
++| First page of a process, database 0 / 5 / 20 ms away each way | about 305 / 650 / 1,840 ms; before 265 / 560 / 1,600 ms |
++| Database refuses connections, safe role, then back | 503 `no-store`; 200 again within a second |
++| Database accepts and says nothing | first pages 503 after 3.0 s (before 2.0 s), later ones 2.0 s; 200 when it is back |
++| Database refuses, superuser, then back | three 200 in the first second, then 503 |
++| Database hangs, superuser, then back | one 200, then 503 |
++| Another tenant database refuses or hangs, safe role | first page 1.2 s, then about 10 ms |
++| A process known safe, database away for 2.4 s | kept page 200 in 9 to 12 ms throughout |
++
++- **A check that fails leaves the pages open, on purpose.** Closed would turn off the websites of all tenants for one database that is away. No passing fault closes them for good: only a finished check says "unsafe", and it is asked again after 60 s.
++- **2 s is passed in one case:** a database that hangs, for the pages of the first second of each check. They end as a 503 either way.
++- **The door** cannot delay the first check: its requests wait for it too, and the role is read over a connection of its own.
++
++### Secrets
++
++- **Values:** none in an answer, header or log. Tried with all 77 refused names and three addresses set (80 of 80 named), a wrong password, an unreadable address, a closed port, a malformed `DATABASE_SECRET_KEYS`, a short signing key, wrong store keys. The names are public on `/api/health`, as the brief asks.
++- **Can the list take the websites down?** No. A refused name makes only health a 503; pages went on with all of them set. Nothing the bundle needs is refused. It reads `FILES_SIGNING_SECRET`, for the local stand-in's links only.
++- **Not refused, on purpose:** `SENTRY_DSN` (used here), `VANYRE_SENTRY_DSN` (the same address), `AWS_*` (the host may set those itself), `REPORTING_TENANT_DATABASE_URL`, `SCIM_TOKEN` (a test tool).
++- A new vendor's `OAUTH_<VENDOR>_CLIENT_SECRET` that stands nowhere in `.env.example` is still accepted silently.
++
++### Open
++
++1. **An unsafe role stays unnoticed while any named database is away** (medium, not changed). `check()` in `packages/db/src/role-safety.ts` stops at the first address that fails and drops what it found before. Tried: superuser everywhere and a dead `TENANT_DATABASE_URL_B`: `robots.txt` stayed 200 and kept by the network, health said only `database`, nothing in the log. Repair: catch per address, call `refuse(found)` after the loop, then throw the first error. All four apps and the worker use it and it is tenant isolation, so it needs its own step and review.
++2. **Up to a second of answers** can go out under an unsafe role when the process started while the database was away, and more when the check itself takes over 1 s.
++3. **`/api/health` took 30 s** to say 503 while the database hung: the check has no limit of its own. A monitor sees a timeout.
++4. This change touches tenant isolation, so someone who did not write it should read it, and the next full verify must cover it.
++
++### Commands
++
++| Command | Exit | Result |
++|---|---|---|
++| vitest `health.test.ts`, `env-urls.test.ts` | 0 | 2 files, 27 tests |
++| `health.test.ts` with the wait taken out (put back) | red | 3 failed, 20 passed |
++| vitest `packages/server/test/sites`, `tools/build/test`, `tools/dev`, the two `@erp/db` files | 0 | 48 files, 826 tests |
++| `verify.mjs --only typecheck` | 0 | 78.7 s |
++| `verify.mjs --only lint` | 0 | 62 warnings, 45 infos, no error |
++| `verify.mjs --only check`, twice, the second after the lines in DECISIONS.md | 0, 0 | deploy-build among it; 308 fixtures of 49 checks |
++| vitest: the four files of the step and `env-urls.test.ts`, at the end | 0 | 5 files, 61 tests |
++
++All vitest runs without `--project`. Every function I started was given the addresses of `erp_test`; the websites I made there are gone and every server is stopped. A `psql` of mine that waited for a password was ended by its process id.
++
++### Not reached
++
++The North American region with sealed addresses that open, a role with BYPASSRLS alone, real network distance, and what Vercel does with a frozen process: there is no project.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 39902a0718..338324f5b8 100644
+index 39902a0718..f65c36f34d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18876,3 +18876,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18876,3 +18876,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TWS1 merge 6: `settings.module.list` (TUI08S01) follows the rule of `staffOnly` (TWS1S08d): a setting only staff know of is not counted, and a module of nothing else is not named. TUI08's test compared the list with the whole registry and now leaves those modules out; its other test, that each listed module opens with `get`, was red without this.
  - TWS1 merge 6: the schedule `sites.clean` stands in `packages/server/src/automations/exceptions.json` as housekeeping: it removes versions nobody decided about, links that are over and addresses without a site, and no version of an automation is behind it.
  - TWS1 merge 6: the limit `sites.max` has a name and its default in the staff's list of limits (`apps/admin/src/routes/plans/limit-names.ts`), so plans, offers and the plan tab show it as a word.
@@ -612,17 +689,22 @@ index 39902a0718..338324f5b8 100644
 +- TWS1S08b: `pnpm dev:stack` builds the browser script of the websites before it starts them.
 +- TWS1S08b: the hosted function of the websites answers 503 on every address once its database role is found unsafe (tenancy.md 4.3), for it has no `start()` that would end. The first request of a process has the role checked and does not wait for it, so no visitor pays for the check: that one answer may still go out. One that could not be checked is asked again a minute later at the earliest.
 +- TWS1S08b: `secrets.json` also names the addresses of the operator's roles (`BACKUP_*`, `STANDBY_*`), which hold a password, and the secrets that `.env.example` has as comments only (`OAUTH_*_CLIENT_SECRET` of three connectors); `foreignDbUrls` also refuses `BACKUP_DATABASE_URL_<ID>`.
++- TWS1S08b: every page of the websites' function now waits until the database role is known, at most 1 s from the start of that check (corrects the line above on the first answer): without it all that came in the first moment of a process went out under an unsafe role, some of it kept by the network for a minute and ten more. It costs a new process some 50 to 90 ms once. A check that fails, or takes longer, lets pages go on, for one database that is away must not turn off the websites of all; it is tried again a second later.
++- TWS1S08b: `secrets.json` also names what only the operator's documents name (`RENDER_API_KEY`, `VERCEL_TOKEN`, `GITHUB_TOKEN`, the accounts of `POSTS_LIVE_*`, Fortnox and Visma), and `foreignDbUrls` every `FINDER_*` and `SWITCH_*` address.
 diff --git a/packages/db/src/env.ts b/packages/db/src/env.ts
-index 77da82a2a9..6984ab5c92 100644
+index 77da82a2a9..ad3b8a5056 100644
 --- a/packages/db/src/env.ts
 +++ b/packages/db/src/env.ts
-@@ -289,6 +289,20 @@ function holdsRegionalUrls(env: Env): boolean {
+@@ -289,6 +289,23 @@ function holdsRegionalUrls(env: Env): boolean {
    );
  }
  
-+/** The addresses of a role with more rights than the client's, and of the owner's import. */
++/**
++ * The addresses of a role with more rights than the client's, of the owner's finder, and those the
++ * operator's shell holds for a switch-over (`SWITCH_<TARGET>_<VARIABLE>`).
++ */
 +const FOREIGN_URL =
-+  /^(?:ADMIN|MIGRATOR|DISPATCH|BACKUP|FINDER_IMPORT)_(?:[A-Z]+_)?DATABASE_URL(?:_|$)/;
++  /^(?:ADMIN|MIGRATOR|DISPATCH|BACKUP|FINDER|SWITCH)_(?:[A-Z0-9]+_)*DATABASE_URL(?:_|$)/;
 +
 +/**
 + * The names of the database addresses set in `env` that a process of the role `client` has no use
@@ -651,7 +733,7 @@ index bfe3c9c24f..5be3220daf 100644
    type ApplyGeneratedOptions,
    type ApplyGeneratedResult,
 diff --git a/packages/db/test/env-urls.test.ts b/packages/db/test/env-urls.test.ts
-index 2f9b50ddc2..c2551fd8dc 100644
+index 2f9b50ddc2..afb594d866 100644
 --- a/packages/db/test/env-urls.test.ts
 +++ b/packages/db/test/env-urls.test.ts
 @@ -4,7 +4,7 @@
@@ -663,7 +745,7 @@ index 2f9b50ddc2..c2551fd8dc 100644
  import { tenantPool } from '../src/tenant-db.ts';
  
  afterEach(() => {
-@@ -139,3 +139,31 @@ describe('database URLs read by name', () => {
+@@ -139,3 +139,34 @@ describe('database URLs read by name', () => {
      expect(platformUrlOf('admin', env)).toBe(u('p2'));
    });
  });
@@ -677,8 +759,11 @@ index 2f9b50ddc2..c2551fd8dc 100644
 +      'BACKUP_DATABASE_URL_NA1',
 +      'DISPATCH_TENANT_DATABASE_URL',
 +      'FINDER_IMPORT_DATABASE_URL',
++      'FINDER_KPI_DATABASE_URL',
 +      'MIGRATOR_PLATFORM_DATABASE_URL',
 +      'MIGRATOR_TENANT_DATABASE_URL_NA1',
++      'SWITCH_ADMIN_TENANT_DATABASE_URL_B',
++      'SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL',
 +    ];
 +    const own = [
 +      'PLATFORM_DATABASE_URL',
@@ -834,10 +919,10 @@ index c650ff231d..a413bebe90 100644
    const ours = sites !== '' && domainOf(hostname).endsWith(`.${sites}`);
 diff --git a/packages/server/src/sites/health.ts b/packages/server/src/sites/health.ts
 new file mode 100644
-index 0000000000..94d9e2a00c
+index 0000000000..e8894204b0
 --- /dev/null
 +++ b/packages/server/src/sites/health.ts
-@@ -0,0 +1,205 @@
+@@ -0,0 +1,229 @@
 +// What stands before the website server in its process (track TWS1, apps/site; autobuild/SPEC.md
 +// Q45.106, Q45.112): `/api/health`, the 503 while the settings are unfit, and the plain refusal of a
 +// request whose address or host is written in a way no browser writes it.
@@ -871,6 +956,16 @@ index 0000000000..94d9e2a00c
 +
 +/** How long a database role found safe or unsafe is not asked again. */
 +const ROLE_TTL_MS = 60_000;
++
++/**
++ * How long a page waits, from its start, for the check that tells the role for the first time: it
++ * takes less time than the first page needs of the database. A database that does not answer is no
++ * reason to refuse: after this the page goes on, and most likely ends as a 503 of its own.
++ */
++export const ROLE_WAIT_MS = 1_000;
++
++/** How long after the start of a check that found nothing out a page starts the next one. */
++export const ROLE_RETRY_MS = 1_000;
 +
 +/** Every secret this process may hold; the last one comes with TWS15. */
 +export const SITE_SECRETS: readonly string[] = secrets.allowed;
@@ -915,17 +1010,19 @@ index 0000000000..94d9e2a00c
 +  /** Whether the database answers and the role is safe; many questions at once are one. */
 +  answers(): Promise<boolean>;
 +  /**
-+   * Whether the role was found unsafe. Nobody waits for that: the first request of a process has it
-+   * checked beside its own answer, and one that could not be checked is asked again a minute later.
++   * Whether the role was found unsafe, asked before each page. Until a check came to an end it is
++   * waited for, `ROLE_WAIT_MS` at most; a role once found safe costs a page nothing any more, and
++   * one found unsafe stays refused until a check says otherwise.
 +   */
-+  refused(): boolean;
++  refused(): Promise<boolean>;
 +}
 +
 +function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
 +  const roles = ttlCache<boolean>(ROLE_TTL_MS);
 +  /** What the last check that came to an end found. */
 +  let safe: boolean | undefined;
-+  let checking: Promise<boolean> | undefined;
++  /** The check that runs, and what ends with it or after `ROLE_WAIT_MS`; it never rejects. */
++  let checking: { done: Promise<boolean>; waited: Promise<void> } | undefined;
 +  let asking: Promise<boolean> | undefined;
 +  let requestsAskFrom = 0;
 +
@@ -944,10 +1041,20 @@ index 0000000000..94d9e2a00c
 +  const roleIsSafe = async (): Promise<boolean> => {
 +    const kept = roles.get('');
 +    if (kept !== undefined) return kept;
-+    checking ??= check().finally(() => {
-+      checking = undefined;
-+    });
-+    return checking;
++    if (checking === undefined) {
++      const done = check();
++      const waited = new Promise<void>((go) => {
++        const limit = setTimeout(go, ROLE_WAIT_MS);
++        const ended = () => {
++          clearTimeout(limit);
++          checking = undefined;
++          go();
++        };
++        done.then(ended, ended);
++      });
++      checking = { done, waited };
++    }
++    return checking.done;
 +  };
 +  const ask = async (): Promise<boolean> => {
 +    try {
@@ -965,12 +1072,14 @@ index 0000000000..94d9e2a00c
 +      });
 +      return asking;
 +    },
-+    refused() {
-+      if (safe !== true && Date.now() >= requestsAskFrom) {
-+        requestsAskFrom = Date.now() + ROLE_TTL_MS;
++    async refused() {
++      if (safe === true) return false;
++      if (Date.now() >= requestsAskFrom) {
++        requestsAskFrom = Date.now() + ROLE_RETRY_MS;
 +        // A database that is away is no reason to refuse: the app says so itself.
 +        roleIsSafe().catch(() => {});
 +      }
++      if (safe === undefined) await checking?.waited;
 +      return safe === false;
 +    },
 +  };
@@ -1037,7 +1146,7 @@ index 0000000000..94d9e2a00c
 +    }
 +    // An unsafe role is the one thing a hosted function refuses for, which has no `start()` that
 +    // would end (tenancy.md 4.3): from there row security would no longer keep the tenants apart.
-+    if (settingsProblems().length > 0 || refused()) {
++    if (settingsProblems().length > 0 || (await refused())) {
 +      return sealed(plainAnswer(503), path.startsWith(PREVIEW_PATH));
 +    }
 +    return app.fetch(request);
@@ -1076,10 +1185,10 @@ index fd8802cfbb..d2b4fc7e94 100644
    isActiveSiteAddress,
 diff --git a/packages/server/src/sites/secrets.json b/packages/server/src/sites/secrets.json
 new file mode 100644
-index 0000000000..a7a365bc76
+index 0000000000..0be9663a38
 --- /dev/null
 +++ b/packages/server/src/sites/secrets.json
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,104 @@
 +{
 +  "allowed": [
 +    "DATABASE_SECRET_KEYS",
@@ -1115,11 +1224,13 @@ index 0000000000..a7a365bc76
 +      "INTAKE_MONDAY_TOKEN",
 +      "INTAKE_NOTION_TOKEN",
 +      "INTAKE_PIPEDRIVE_TOKEN",
++      "LIVE_SLACK_WEBHOOK_PATH",
 +      "META_APP_SECRET",
 +      "META_LIVE_ACCESS_TOKEN",
 +      "META_WEBHOOK_VERIFY_TOKEN",
 +      "MICROSOFT_CALENDAR_LIVE_TOKEN",
 +      "OAUTH_AIRTABLE_CLIENT_SECRET",
++      "OAUTH_FORTNOX_CLIENT_SECRET",
 +      "OAUTH_GOOGLE_ADS_SECRET",
 +      "OAUTH_GOOGLE_CLIENT_SECRET",
 +      "OAUTH_JOBBER_CLIENT_SECRET",
@@ -1128,6 +1239,10 @@ index 0000000000..a7a365bc76
 +      "OAUTH_MICROSOFT_ADS_SECRET",
 +      "OAUTH_MICROSOFT_CLIENT_SECRET",
 +      "OAUTH_TIKTOK_ADS_SECRET",
++      "OAUTH_VISMA_EACCOUNTING_CLIENT_SECRET",
++      "POSTS_LIVE_GOOGLE_TOKEN",
++      "POSTS_LIVE_META_APP_SECRET",
++      "POSTS_LIVE_META_PAGE_TOKEN",
 +      "STORECOVE_API_KEY",
 +      "TENANT_SECRETS_KEYS"
 +    ],
@@ -1152,9 +1267,12 @@ index 0000000000..a7a365bc76
 +      "BETTERSTACK_API_TOKEN",
 +      "CF_API_TOKEN",
 +      "CRON_SECRET",
++      "GITHUB_TOKEN",
 +      "HOSTING_API_TOKEN",
 +      "NEON_API_KEY",
-+      "SCRIPT_DISPATCH_SECRET"
++      "RENDER_API_KEY",
++      "SCRIPT_DISPATCH_SECRET",
++      "VERCEL_TOKEN"
 +    ],
 +    "operators": [
 +      "BACKUP_DATABASES",
@@ -1241,10 +1359,10 @@ index 0000000000..4d56464054
 +});
 diff --git a/packages/server/test/sites/health.test.ts b/packages/server/test/sites/health.test.ts
 new file mode 100644
-index 0000000000..7a59080c4b
+index 0000000000..38b851006c
 --- /dev/null
 +++ b/packages/server/test/sites/health.test.ts
-@@ -0,0 +1,667 @@
+@@ -0,0 +1,728 @@
 +// The process of apps/site (step TWS1S08b, packages/server/src/sites/health.ts; autobuild/SPEC.md
 +// Q45.106, Q45.112): it starts whatever is missing and says in `/api/health` what is wrong, holds no
 +// secret that does not belong there, and answers a request nobody's browser sends without reading
@@ -1271,6 +1389,8 @@ index 0000000000..7a59080c4b
 +import {
 +  FOREIGN_SECRETS,
 +  foreignSecrets,
++  ROLE_RETRY_MS,
++  ROLE_WAIT_MS,
 +  SITE_HEALTH_PATH,
 +  SITE_SECRETS,
 +  type SiteDatabase,
@@ -1500,6 +1620,15 @@ index 0000000000..7a59080c4b
 +    const listed = [...SITE_SECRETS, ...FOREIGN_SECRETS];
 +    // A new secret: say in packages/server/src/sites/secrets.json whether the websites may hold it.
 +    expect(secret.filter((name) => !listed.includes(name))).toEqual([]);
++    // Nor is one left out that only its sentences name, or only the documents of the operator.
++    const named = (example.match(/(?<![\w<])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![\w<])/g) ?? []).filter(
++      (name) => /KEY|SECRET|TOKEN|PASSWORD/.test(name),
++    );
++    expect(named).toContain('VERCEL_TOKEN');
++    expect(named.filter((name) => !listed.includes(name))).toEqual([]);
++    for (const name of ['RENDER_API_KEY', 'GITHUB_TOKEN', 'OAUTH_FORTNOX_CLIENT_SECRET']) {
++      expect(FOREIGN_SECRETS).toContain(name);
++    }
 +    expect(new Set(listed).size).toBe(listed.length);
 +    for (const name of ['VISITOR_TOKEN_KEY', 'SITES_SIGNING_KEY', 'DATABASE_SECRET_KEYS']) {
 +      expect(SITE_SECRETS).toContain(name);
@@ -1557,23 +1686,22 @@ index 0000000000..7a59080c4b
 +        throw new Error('connect ECONNREFUSED 10.0.0.1');
 +      });
 +      const ask = entry({ role, ping });
-+      // Away: the websites answer for themselves, and it is asked once a minute, not by each visitor.
++      // Away: the websites answer for themselves, and it is asked once a second, not by each visitor.
 +      for (let i = 0; i < 3; i += 1) expect(await (await ask(get('/'))).text()).toBe('a page');
 +      expect(role).toHaveBeenCalledTimes(1);
 +
 +      role.mockImplementation(async () => {
 +        throw new UnsafeDbRoleError('bypassrls');
 +      });
-+      vi.setSystemTime(Date.now() + 60_000);
-+      await ask(get('/'));
-+      expect(role).toHaveBeenCalledTimes(2);
-+      await vi.waitFor(() => expect(said).toHaveBeenCalledTimes(1));
++      vi.setSystemTime(Date.now() + ROLE_RETRY_MS);
 +      served.mockClear();
 +      for (const path of ['/', '/legal', '/_s/style/x.css', `${PREVIEW_PATH}x`]) {
 +        const answer = await ask(get(path));
 +        expect([answer.status, await answer.text()], path).toEqual([503, '503']);
 +        expect(answer.headers.get('cache-control'), path).toBe('no-store');
 +      }
++      expect(role).toHaveBeenCalledTimes(2);
++      expect(said).toHaveBeenCalledTimes(1);
 +      expect(await problemsOf(await ask(get()))).toEqual(['database']);
 +      // Still refused while it is asked again, and until that says it is safe.
 +      role.mockImplementation(async () => {});
@@ -1588,6 +1716,57 @@ index 0000000000..7a59080c4b
 +    } finally {
 +      vi.useRealTimers();
 +    }
++  });
++
++  it('no page of a new process goes out before the role is known, however many ask at once', async () => {
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    for (const unsafe of [true, false]) {
++      let end = () => {};
++      const role = vi.fn(async () => {
++        await new Promise<void>((done) => (end = done));
++        if (unsafe) throw new UnsafeDbRoleError('superuser');
++      });
++      const ask = entry({ role, ping: async () => {} });
++      served.mockClear();
++      const paths = ['/', '/robots.txt', '/_s/style/x.css', `${PREVIEW_PATH}x`];
++      const first = Array.from({ length: 40 }, (_, i) => ask(get(paths[i % paths.length])));
++      first.push(ask(get('/_s/form', { method: 'POST' })));
++      await new Promise((done) => setTimeout(done, 50));
++      // Nor does the app do anything for them.
++      expect(served).not.toHaveBeenCalled();
++      end();
++      const answers = await Promise.all(first);
++      expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([unsafe ? 503 : 200]));
++      if (unsafe) {
++        for (const { headers } of answers) {
++          expect(headers.get('cache-control')).toBe('no-store');
++          expect(headers.has('vercel-cdn-cache-control')).toBe(false);
++        }
++      }
++      expect(served).toHaveBeenCalledTimes(unsafe ? 0 : first.length);
++      expect(role).toHaveBeenCalledTimes(1);
++    }
++  });
++
++  it('a check that does not end holds the pages of its first second only, and counts when it ends', async () => {
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    let end = () => {};
++    const role = vi.fn(async () => {
++      await new Promise<void>((done) => (end = done));
++      throw new UnsafeDbRoleError('bypassrls');
++    });
++    const ask = entry({ role, ping: async () => {} });
++    const from = performance.now();
++    expect(await (await ask(get('/'))).text()).toBe('a page');
++    const waited = performance.now() - from;
++    expect(waited).toBeGreaterThanOrEqual(ROLE_WAIT_MS - 20);
++    // Whoever comes later does not wait for the same check again.
++    const later = performance.now();
++    for (let i = 0; i < 20; i += 1) expect((await ask(get('/'))).status).toBe(200);
++    expect(performance.now() - later).toBeLessThan(ROLE_WAIT_MS / 2);
++    expect(role).toHaveBeenCalledTimes(1);
++    end();
++    await vi.waitFor(async () => expect((await ask(get('/'))).status).toBe(503));
 +  });
 +
 +  it('what names two hosts or an address with dots in its path is not read', async () => {
