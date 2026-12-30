@@ -7972,11 +7972,16 @@ server refuses whatever the role may not do.
 - **Reading again.** Alerts every 60 s; an open upgrade in waves every 5 s; an open restore run every 3 s.
 - **Restore switched off.** `tenantRestore.get`, `list` and `cancel` then answer `feature_off`; the tab says
   so and, for a reader with `audit.read`, shows the last entry of each run from the customer's audit log.
-- **What the restore tab lacks.** `tenantRestore.start` has the inputs `keepDeleted` and `confirmDeleted` and
-  the preview's report the parts `deleted`, `changedRecords`, `links` and `access.roleDefinitionsChanged`,
-  `.orgUnitsChanged`, `.configAccessChanged`; the tab sends and shows none of them. A preview that names
-  deleted records, comments or files cannot be started there (`docs/RUNBOOK.md`, "Restore one tenant to a past
-  moment", says how it is done until then).
+- **What the restore tab asks before a start.** `views/care/restore/report-read.ts` reads the run's report
+  (the contract hands it on as it is) and holds the two rules by which the server asks, each named with its
+  place there: `accessToReview` (`packages/server-admin/src/restore/review.ts`) and `deletedChoice`
+  (`deleted.ts`). Deleted records and comments: they stay (`keepDeleted: 'all'`) or come back
+  (`confirmDeleted: true`); nothing is chosen beforehand and nothing is sent without an answer. Files taken off
+  a record come back whatever is chosen and have a tick of their own (`confirmDeleted: true`). The tick for
+  access (`confirmAccessChanges`) is there only when the server asks for it. Single records by their ids are
+  the command's (`--keep-deleted <ids>`). `refusal.ts` has the words of a refused preview or start; a code
+  without words is shown with its code. `apps/admin/test/tenant-restore-start.test.tsx` reads the refusal codes,
+  the parts of the report and both rules from the server's files: a change there turns it red.
 
 **The staff workspace app.** `@erp/client/app` exports `mountClientApp({ root, register?, kind? })`, once
 per page: `register` adds block types to the app's one registry before the first render; `kind: 'workspace'`

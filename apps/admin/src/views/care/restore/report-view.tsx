@@ -1,42 +1,21 @@
 // The report of a restore run in plain words (QU19.7): counts and ids as the server sends them,
-// with names where the caller has them. A part that the server did not send is left out, never
-// shown as zero. Everything comes by props (QU19.20); the run page of S09 draws it too.
+// with names where the caller has them, first what a person must look at. A part that the server did
+// not send is left out, never shown as zero. Everything comes by props (QU19.20); the run page of
+// S09 draws it too.
 import { useTranslation } from '@erp/i18n';
-import type { ReactNode } from 'react';
-
-/** As many entries of a list as stand open; the others are folded with their number. */
-const SHOWN = 10;
-
-type Part = Record<string, unknown>;
-
-const objectOf = (value: unknown): Part | null =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Part) : null;
-const numberOf = (value: unknown): number | null => (typeof value === 'number' ? value : null);
-const listOf = (value: unknown): string[] | null =>
-  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : null;
-
-const ACCESS = [
-  'membersRemoved',
-  'membersNotRestored',
-  // Not the server's word: the start's question, for people whose return is not certain.
-  'membersMayReturn',
-  'membersRestored',
-  'rolesLowered',
-  'rolesRaised',
-  'rolesKeptLive',
-  'tenantRolesChanged',
-  'invitationsRemoved',
-  'sessionsEnded',
-] as const;
-
-/** The parts of `access` whose ids are not people to name. */
-const UNNAMED = new Set<string>(['invitationsRemoved', 'sessionsEnded']);
+import { AccessReport } from './access-view';
+import { DeletedReport } from './deleted-view';
+import { Folded, Ids, Section, shortId } from './report-parts';
+import { countsOf, deletedOf, listOf, numberOf, objectOf, type Part } from './report-read';
 
 export interface RestoreReportProps {
-  run: { report: unknown };
+  run: { report: unknown; dryRun?: boolean };
   /** The customer's members today. */
   members: readonly { userId: string; name: string }[];
-  /** The names of record types by id; a type without one is shown by its short id. */
+  /**
+   * The names of record types, and of roles, pages and other objects of the configuration, by id;
+   * one without a name is shown by its short id.
+   */
   typeNames: Readonly<Record<string, string>>;
 }
 
@@ -45,13 +24,14 @@ export function RestoreReport({ run, members, typeNames }: RestoreReportProps) {
   const report = objectOf(run.report) ?? {};
   const tables = objectOf(report.tables);
   const records = objectOf(report.records);
+  const changed = countsOf(report.changedRecords);
   const keepLive = objectOf(report.keepLive);
-  const setAside = numberOf(objectOf(report.outbox)?.setAside);
-  const access = objectOf(report.access);
+  const outbox = objectOf(report.outbox);
+  const setAside = numberOf(outbox?.setAside);
+  const topics = countsOf(outbox?.byTopic) ?? [];
+  const reopened = numberOf(outbox?.reopened) ?? 0;
   const objects = objectOf(report.objects);
   const schema = objectOf(report.schema);
-  const names = new Map(members.map((m) => [m.userId.toLowerCase(), m.name]));
-  const nameOf = (id: string) => names.get(id.toLowerCase()) ?? t('restore.report.formerMember');
 
   const count = (key: string, n: number) =>
     n === 0 ? t('restore.report.none') : t(`restore.report.${key}`, { count: n });
@@ -65,42 +45,18 @@ export function RestoreReport({ run, members, typeNames }: RestoreReportProps) {
 
   return (
     <div data-slot="restore-report" className="flex min-w-0 flex-col gap-4 text-sm">
-      {tables ? <Tables tables={tables} /> : null}
-      {records ? <Records records={records} typeNames={typeNames} /> : null}
-      {keepLive ? (
-        <Section title={t('restore.report.keptTitle')}>
-          <p className="m-0">{count('keepLive', Object.keys(keepLive).length)}</p>
-        </Section>
-      ) : null}
-      {setAside === null ? null : (
-        <Section title={t('restore.report.eventsTitle')}>
-          <p className="m-0">{count('setAside', setAside)}</p>
-        </Section>
-      )}
-      {access && ACCESS.some((key) => listOf(access[key]) !== null) ? (
-        <Section title={t('restore.report.accessTitle')}>
-          <dl className="m-0 flex flex-col gap-2">
-            {ACCESS.map((key) => {
-              const ids = listOf(access[key]);
-              if (ids === null) return null;
-              return (
-                <div key={key} data-access={key}>
-                  <dt className="font-semibold">{t(`restore.report.access.${key}`)}</dt>
-                  <dd className="m-0">
-                    <p className="m-0">{count(key, ids.length)}</p>
-                    {UNNAMED.has(key) || ids.length === 0 ? null : (
-                      <Folded
-                        items={ids.map((id) => ({ key: id, node: nameOf(id) }))}
-                        label={t(`restore.report.access.${key}`)}
-                      />
-                    )}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </Section>
-      ) : null}
+      <DeletedReport
+        deleted={deletedOf(report)}
+        report={report}
+        preview={run.dryRun === true}
+        typeNames={typeNames}
+      />
+      <AccessReport
+        access={objectOf(report.access)}
+        links={objectOf(report.links)}
+        members={members}
+        typeNames={typeNames}
+      />
       {objects ? (
         <Section title={t('restore.report.filesTitle')}>
           {objects.checked === false ? (
@@ -110,11 +66,54 @@ export function RestoreReport({ run, members, typeNames }: RestoreReportProps) {
               {count('missing', missing)}
             </p>
           )}
+          <Ids
+            ids={listOf(objects.missingIds) ?? []}
+            total={missing}
+            label={t('restore.report.missingIds')}
+          />
           {newer === null ? null : (
             <p className="m-0" data-slot="files-newer">
               {count('newerKept', newer)}
             </p>
           )}
+          <Ids
+            ids={listOf(objects.newerIds) ?? []}
+            total={newer}
+            label={t('restore.report.newerIds')}
+          />
+        </Section>
+      ) : null}
+      {report.snapshotLeft === true ? (
+        <Section title={t('restore.report.copyTitle')} slot="report-copy">
+          <p className="m-0">{t('restore.report.snapshotLeft')}</p>
+        </Section>
+      ) : null}
+      {changed === null ? null : <Changed changed={changed} typeNames={typeNames} />}
+      {records ? <Records records={records} typeNames={typeNames} /> : null}
+      {setAside === null && reopened === 0 ? null : (
+        <Section title={t('restore.report.eventsTitle')} slot="report-events">
+          {setAside === null ? null : <p className="m-0">{count('setAside', setAside)}</p>}
+          {reopened === 0 ? null : (
+            <p className="m-0">{t('restore.report.reopened', { count: reopened })}</p>
+          )}
+          {topics.length === 0 ? null : (
+            <details>
+              <summary className="cursor-pointer max-md:min-h-11 max-md:py-3">
+                {t('restore.report.topics')}
+              </summary>
+              <ul className="m-0 list-none p-0 wrap-anywhere">
+                {topics.map(([topic, n]) => (
+                  <li key={topic}>{t('restore.report.ofType', { name: topic, count: n })}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </Section>
+      )}
+      {tables ? <Tables tables={tables} /> : null}
+      {keepLive ? (
+        <Section title={t('restore.report.keptTitle')}>
+          <p className="m-0">{count('keepLive', Object.keys(keepLive).length)}</p>
         </Section>
       ) : null}
       {changes === null ? null : (
@@ -126,38 +125,34 @@ export function RestoreReport({ run, members, typeNames }: RestoreReportProps) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex min-w-0 flex-col gap-2">
-      <h3 className="m-0 text-sm font-bold">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-/** A list with its first entries open and the others folded behind their number. */
-function Folded({ items, label }: { items: { key: string; node: ReactNode }[]; label: string }) {
+/** The records that are still there and go back to an earlier content, per type. */
+function Changed({
+  changed,
+  typeNames,
+}: {
+  changed: [string, number][];
+  typeNames: RestoreReportProps['typeNames'];
+}) {
   const { t } = useTranslation('admin');
-  const rest = items.slice(SHOWN);
-  const list = (of: typeof items) => (
-    <ul aria-label={label} className="m-0 flex list-none flex-col gap-1 p-0 wrap-anywhere">
-      {of.map((item) => (
-        <li key={item.key}>{item.node}</li>
-      ))}
-    </ul>
-  );
+  const title = t('restore.report.changedTitle');
+  const total = changed.reduce((sum, [, n]) => sum + n, 0);
   return (
-    <>
-      {list(items.slice(0, SHOWN))}
-      {rest.length === 0 ? null : (
-        <details>
-          <summary className="cursor-pointer max-md:min-h-11 max-md:py-3">
-            {t('restore.report.more', { count: rest.length })}
-          </summary>
-          {list(rest)}
-        </details>
+    <Section title={title} slot="report-changed">
+      {total === 0 ? (
+        <p className="m-0">{t('restore.report.none')}</p>
+      ) : (
+        <>
+          <p className="m-0">{t('restore.report.changedRecords', { count: total })}</p>
+          <Folded
+            label={title}
+            items={changed.map(([id, n]) => ({
+              key: id,
+              node: t('restore.report.ofType', { name: typeNames[id] ?? shortId(id), count: n }),
+            }))}
+          />
+        </>
       )}
-    </>
+    </Section>
   );
 }
 
@@ -277,7 +272,7 @@ function Records({
         key: id,
         node: (
           <div data-type={id} className="min-w-0 rounded-xl border bg-card p-3">
-            <span className="font-semibold wrap-anywhere">{typeNames[id] ?? id.slice(-8)}</span>
+            <span className="font-semibold wrap-anywhere">{typeNames[id] ?? shortId(id)}</span>
             <Numbers
               removed={removed}
               added={numberOf(of.added)}

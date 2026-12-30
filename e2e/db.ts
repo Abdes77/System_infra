@@ -443,30 +443,50 @@ async function writeRestoreRun(
 }
 
 /** What the counting phase leaves in a report; `typeId` is a record type of the customer. */
-const countedReport = (typeId: string) => ({
-  tables: {
-    comments: { kind: 'restore', removed: 3, added: 1, kept: 58 },
-    record_counters: { kind: 'counter', removed: 0, added: 0, kept: 2 },
-    record_links: { kind: 'restore', removed: 0, added: 0, kept: 0 },
-    records: { kind: 'restore', removed: 12, added: 4, kept: 230 },
-  },
-  records: { [typeId]: { live: 242, snapshot: 234, removed: 12, added: 4 } },
-  keepLive: { audit_log: 1804, email_sends: 96 },
-  outbox: { setAside: 2, byTopic: {}, ids: [] },
-  access: {
-    membersRemoved: [],
-    membersNotRestored: [randomUUID(), randomUUID()],
-    membersRestored: [],
-    rolesLowered: [],
-    rolesRaised: [],
-    rolesKeptLive: [],
-    tenantRolesChanged: [randomUUID()],
-    invitationsRemoved: [],
-    sessionsEnded: [],
-  },
-  objects: { checked: true, missing: 0, missingIds: [], newerKept: 1, newerIds: [] },
-  schema: { migrationsSince: [], onlineStepsSince: [] },
-});
+const countedReport = (typeId: string) => {
+  const [gone, changed, role, page] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  return {
+    tables: {
+      comments: { kind: 'restore', removed: 3, added: 1, kept: 58 },
+      record_counters: { kind: 'counter', removed: 0, added: 0, kept: 2 },
+      record_links: { kind: 'restore', removed: 0, added: 0, kept: 0 },
+      records: { kind: 'restore', removed: 12, added: 4, kept: 230 },
+    },
+    records: { [typeId]: { live: 242, snapshot: 234, removed: 12, added: 4 } },
+    // Deleted since: the start asks what happens to them, and to the file that nothing keeps off.
+    deleted: {
+      total: 3,
+      byType: { [typeId]: 3 },
+      ids: [randomUUID(), randomUUID(), randomUUID()],
+      complete: true,
+      comments: { total: 1, ids: [randomUUID()], complete: true },
+      files: { total: 1, ids: [randomUUID()], complete: true },
+    },
+    changedRecords: { [typeId]: 6 },
+    keepLive: { audit_log: 1804, email_sends: 96 },
+    outbox: { setAside: 2, byTopic: {}, ids: [] },
+    access: {
+      membersRemoved: [],
+      membersNotRestored: [gone, randomUUID()],
+      membersGone: [],
+      membersRestored: [],
+      rolesLowered: [],
+      rolesRaised: [],
+      rolesKeptLive: [],
+      tenantRolesChanged: [changed],
+      roleDefinitionsChanged: [{ roleId: role, apiKeys: 1, portalUsers: 0, webhookEndpoints: 0 }],
+      orgUnitsChanged: [],
+      configAccessChanged: [{ kind: 'page', id: page }],
+      review: [`page:${page}:print`, `role:${role}:print`, `user:${changed}:print`],
+      giveBack: [`member:${gone}:member`],
+      invitationsRemoved: [],
+      sessionsEnded: [],
+    },
+    links: { revoked: 2 },
+    objects: { checked: true, missing: 0, missingIds: [], newerKept: 1, newerIds: [] },
+    schema: { migrationsSince: [], onlineStepsSince: [] },
+  };
+};
 
 /**
  * The restores of the customer `tenantId` as the staff worker would have left them, asked for by the
@@ -507,6 +527,9 @@ export async function seedRestores(
       report: {
         ...report,
         durations: spent(...before, 'staging', 'swapping', 'auth', 'finishing'),
+        keptDeleted: 3,
+        keptAlong: 0,
+        keptComments: 1,
         undoAt: undoAt.toISOString(),
       },
       createdAt: new Date(now - 48.1 * HOUR),

@@ -9,13 +9,14 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useRef, useState } from 'react';
 import { api, errorCode } from '../../../api';
 import { useStaffName } from '../../../routes/alerts/queries';
-import { issueText, PageState, useMay } from '../../page-parts';
+import { PageState, REFUSALS, useMay } from '../../page-parts';
 import { useSameStaff } from '../../same-staff';
 import { overridesQuery } from '../../tenants/overrides-query';
 import { useKeepFocus } from '../keep-focus';
 import { validateTenantSearch } from '../tenant-tabs';
 import { browserZone } from './moment';
 import { OffView } from './off-view';
+import { refusedOf } from './refusal';
 import { type PreviewRefusal, RestoreView } from './restore-view';
 import { PastRuns, RestoreRun } from './run';
 import { pastRunsKey } from './run/past';
@@ -204,6 +205,11 @@ function Allowed({
         const page = await api.tenantRestore.list({ tenantId, limit: 1 }).catch(() => null);
         setOpenRun(page?.rows[0]?.id);
       }
+      // After an answer that was lost the server may have begun it: the lists below say so.
+      if (!REFUSALS.has(errorCode(error) ?? '')) {
+        void client.invalidateQueries({ queryKey: newestRunKey(tenantId) });
+        void client.invalidateQueries({ queryKey: pastRunsKey(tenantId) });
+      }
     },
   });
 
@@ -212,7 +218,7 @@ function Allowed({
       tenantName={tenantName}
       zone={browserZone()}
       mayRestore={mayRestore}
-      refusal={refusalOf(preview.error, openRun && runHref(tenantId, openRun))}
+      refusal={refusalOf(preview.error, openRun && runHref(tenantId, openRun), t)}
       onEdit={() => {
         setBegun(true);
         if (preview.isError) preview.reset();
@@ -234,20 +240,16 @@ function reasonOf(error: unknown): unknown {
   return (error as { data?: { reason?: unknown } } | null)?.data?.reason;
 }
 
-/** A refused preview, each part at its field. */
-function refusalOf(error: unknown, openRunHref: string | undefined): PreviewRefusal {
+/** A refused preview: at its field when the form has it, else for the whole form. */
+function refusalOf(
+  error: unknown,
+  openRunHref: string | undefined,
+  t: ReturnType<typeof useTranslation<'admin'>>['t'],
+): PreviewRefusal {
   if (error === null) return {};
-  if (errorCode(error) === 'FORBIDDEN' && reasonOf(error) === 'feature_off') {
-    return { form: ['restore.issue.feature_off'] };
-  }
-  const { fields, problem } = issueText('restore', error);
-  const at = fields.at;
-  const reason = fields.reason;
-  if (at || reason) return { at, reason };
-  return {
-    form: problem ?? ['pageParts.issue.unknown'],
-    runHref: reasonOf(error) === 'run_open' ? openRunHref : undefined,
-  };
+  const { field, code, words } = refusedOf('restore', error, t);
+  if (field === 'at' || field === 'reason') return { [field]: words };
+  return { form: words, runHref: code === 'run_open' ? openRunHref : undefined };
 }
 
 function SwitchedOff({

@@ -8,10 +8,12 @@ import { Button } from '@erp/ui';
 import type { ReactNode } from 'react';
 import { useFormat } from '../../../../routes/operations/format';
 import { ConfirmCare } from '../../confirm';
+import { memberNames, objectWords } from '../access-view';
 import { momentWords } from '../moment';
+import { Folded, shortId } from '../report-parts';
 import { CANCELLABLE, phasesOfRestore } from './phases';
 import { StartView, type StartViewProps } from './start-view';
-import { otherRefusals, whyFailed } from './why';
+import { changedSince, otherRefusals, whyFailed } from './why';
 
 const ENDED: ReadonlySet<string> = new Set(['done', 'failed', 'cancelled']);
 
@@ -19,6 +21,9 @@ export interface RunViewProps {
   run: RestoreRunDetail;
   tenantName: string;
   zone: string;
+  members: StartViewProps['members'];
+  /** The names of configuration objects by id. */
+  typeNames: StartViewProps['typeNames'];
   /** Who asked for it, as the reader may know them. */
   asker: string;
   mayRestore: boolean;
@@ -40,7 +45,10 @@ export interface RunViewProps {
     onClose: () => void;
     onConfirm: () => void;
   };
-  start: Omit<StartViewProps, 'run' | 'tenantName' | 'zone' | 'mayRestore'>;
+  start: Omit<
+    StartViewProps,
+    'run' | 'tenantName' | 'zone' | 'mayRestore' | 'members' | 'typeNames'
+  >;
   /** Fills the form with the moment; null where no form stands. */
   onUndo: ((at: string) => void) | null;
   report: ReactNode;
@@ -101,6 +109,7 @@ export function RunView(props: RunViewProps) {
           </ul>
         </div>
       )}
+      <Changed run={run} members={props.members} typeNames={props.typeNames} />
       {run.state === 'needs_command' ? (
         <div data-slot="run-command" className="flex min-w-0 flex-col gap-1 text-sm">
           <p className="m-0">{t('restoreRun.command')}</p>
@@ -138,12 +147,40 @@ export function RunView(props: RunViewProps) {
           run={run}
           tenantName={tenantName}
           zone={zone}
+          members={props.members}
+          typeNames={props.typeNames}
           mayRestore={mayRestore}
         />
       ) : null}
       {undo === null ? null : <Undo at={undo} zone={zone} onUndo={off ? null : props.onUndo} />}
       {props.report}
     </>
+  );
+}
+
+/** What a failed run found that its preview had not shown, or that has to end first. */
+function Changed({ run, members, typeNames }: Pick<RunViewProps, 'run' | 'members' | 'typeNames'>) {
+  const { t } = useTranslation('admin');
+  const changed = changedSince(run);
+  if (changed.length === 0) return null;
+  const nameOf = memberNames(members, t);
+  const words = ({ kind, id }: (typeof changed)[number]) => {
+    if (kind === 'user' || kind === 'member' || kind === 'raise') {
+      return t(`restoreRun.changed.${kind}`, { name: nameOf(id) });
+    }
+    // Whole: it is looked for with it.
+    if (kind === 'record' || kind === 'file') return t(`restoreRun.changed.${kind}`, { id });
+    if (kind === 'unit') return t('restore.report.object.unit', { name: shortId(id) });
+    return objectWords(kind, id, typeNames, t);
+  };
+  return (
+    <div data-slot="run-changed" className="flex min-w-0 flex-col gap-1 text-sm">
+      <h3 className="m-0 text-sm font-bold">{t('restoreRun.changed.title')}</h3>
+      <Folded
+        label={t('restoreRun.changed.title')}
+        items={changed.map((one) => ({ key: one.entry, node: words(one) }))}
+      />
+    </div>
   );
 }
 

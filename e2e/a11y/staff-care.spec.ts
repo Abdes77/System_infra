@@ -321,7 +321,7 @@ test('staff look after customers', async ({ page }) => {
       await ask.getByRole('button', { name: 'Show what would change' }).click();
       // The stack has no source for copies: the server's own refusal, at the moment.
       await expect(page.locator('#restore-at-error')).toHaveText(
-        'No copy can be made at the moment. Nothing was changed.',
+        "No copy can be made at the moment. Nothing was changed. Try again later; if it stays so, tell the platform's operator.",
       );
       await expect(ask).toBeHidden();
     });
@@ -344,6 +344,8 @@ test('staff look after customers', async ({ page }) => {
       await expect(report.locator('[data-table="records"]')).toContainText(
         '12 rows made after this moment go.',
       );
+      await expect(report.locator('[data-deleted="records"]')).toContainText('Repairs: 3');
+      await expect(report.locator('[data-access="linksRevoked"]')).toContainText('2 public links');
       await scanned(page, 'restore');
       await picture(page, 'restore');
     });
@@ -351,9 +353,11 @@ test('staff look after customers', async ({ page }) => {
     const running = await test.step('restore: started', async () => {
       const sent: unknown[] = [];
       let started = '';
-      // Only this answer comes from the test: with it stands the run that the worker would work on.
+      // The server itself takes what is chosen and stops for want of a copy. Only the second answer
+      // comes from the test: with it stands the run that the worker would work on.
       await page.route('**/api/rpc/tenantRestore/start', async (route) => {
         sent.push(route.request().postDataJSON());
+        if (sent.length === 1) return route.continue();
         started = await seedRunningRestore(own.tenantId, runs.previewId, email);
         await route.fulfill({ json: { json: { runId: started } } });
       });
@@ -364,25 +368,36 @@ test('staff look after customers', async ({ page }) => {
       await expect(confirm).toBeDisabled();
       await ask.getByLabel(`Type the subdomain ${own.subdomain} to confirm`).fill(own.subdomain);
       await ask.getByRole('checkbox', { name: 'Give removed people their access back' }).click();
-      await ask.getByRole('checkbox', { name: 'I have read who loses or gets access' }).click();
-      await expect(ask.locator('[data-access="membersMayReturn"]')).toBeVisible();
+      await ask.getByRole('checkbox', { name: 'I have read whose access changes' }).click();
+      await expect(ask.locator('[data-access="membersRestored"]')).toBeVisible();
+      // Without an answer about what was deleted nothing is sent.
+      const stay = ask.getByRole('radio', { name: 'They stay deleted' });
+      await confirm.click();
+      await expect(stay).toBeFocused();
+      await expect(ask).toContainText('Choose one of the two.');
+      expect(sent).toEqual([]);
+      await stay.check();
+      await ask.getByRole('checkbox', { name: 'I have read that 1 file' }).click();
       await scanned(page, 'restore-start');
       await picture(page, 'restore-start');
+      await confirm.click();
+      await expect(ask.locator('[data-slot="start-preview"]')).toContainText(
+        'No copy can be made at the moment.',
+      );
       await confirm.click();
       await expect(said).toHaveText(
         `The restore of ${own.customer} was asked for. How far it is stands below.`,
       );
       await expect(ask).toBeHidden();
-      expect(sent).toEqual([
-        {
-          json: {
-            previewRunId: runs.previewId,
-            confirmSubdomain: own.subdomain,
-            restoreRemovedAccess: true,
-            confirmAccessChanges: true,
-          },
-        },
-      ]);
+      const body = {
+        previewRunId: runs.previewId,
+        confirmSubdomain: own.subdomain,
+        restoreRemovedAccess: true,
+        confirmAccessChanges: true,
+        keepDeleted: 'all',
+        confirmDeleted: true,
+      };
+      expect(sent).toEqual([{ json: body }, { json: body }]);
       expect(new URL(page.url()).searchParams.get('run')).toBe(started);
       return started;
     });

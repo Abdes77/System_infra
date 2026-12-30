@@ -13,11 +13,11 @@ import { bothZones, momentWords, type TypedMoment, typedMoment } from './moment'
 const REASON_MIN = 3;
 const REASON_MAX = 500;
 
-/** Why the server refused a preview, as catalog keys for `t()`. */
+/** Why the server refused a preview, in words. */
 export interface PreviewRefusal {
-  at?: string[] | undefined;
-  reason?: string[] | undefined;
-  form?: string[] | undefined;
+  at?: string | undefined;
+  reason?: string | undefined;
+  form?: string | undefined;
   /** The unfinished run that stands in the way. */
   runHref?: string | undefined;
 }
@@ -96,15 +96,8 @@ function PreviewForm({
       ? t('restore.form.skipped')
       : tried && moment.kind === 'invalid'
         ? t('restore.issue.invalid_time')
-        : refusal.at
-          ? t(refusal.at)
-          : undefined;
-  const reasonError =
-    tried && reasonWrong
-      ? t('restore.issue.reason_length')
-      : refusal.reason
-        ? t(refusal.reason)
-        : undefined;
+        : refusal.at;
+  const reasonError = tried && reasonWrong ? t('restore.issue.reason_length') : refusal.reason;
   const shown = moment.kind === 'ok' ? bothZones(moment.instant, zone) : null;
   const atProps = {
     'aria-invalid': atError ? true : undefined,
@@ -189,7 +182,7 @@ function PreviewForm({
       </Field>
       {refusal.form ? (
         <div role="alert" data-slot="form-problem" className="text-sm text-destructive">
-          <p className="m-0">{t(refusal.form)}</p>
+          <p className="m-0">{refusal.form}</p>
           {refusal.runHref ? (
             <Link href={refusal.runHref} onNavigate={onNavigate}>
               {t('restore.openRun')}

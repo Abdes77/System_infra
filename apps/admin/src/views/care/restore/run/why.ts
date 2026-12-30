@@ -36,6 +36,10 @@ const WHY: Readonly<Record<string, string>> = {
   wrong_tenant: 'fault',
   internal: 'fault',
   feature_off: 'feature_off',
+  deleted_review_required: 'deleted_review_required',
+  delete_rules_waiting: 'delete_rules_waiting',
+  lifecycle_operation_open: 'lifecycle_operation_open',
+  deletion_begun: 'deletion_begun',
 };
 
 /** A code in words, with what stands after its ":"; a code without words as it is. */
@@ -60,4 +64,17 @@ export function otherRefusals(run: RestoreRunDetail): string[] {
   const all = (run.report as { refusals?: unknown } | null)?.refusals;
   if (run.state !== 'failed' || !Array.isArray(all)) return [];
   return all.filter((c): c is string => typeof c === 'string' && c !== run.errorCode);
+}
+
+/**
+ * What a failed run names in `notConfirmed`: `<kind>:<id>`, some with a print behind it. The entry
+ * itself is the key, for one id can stand there twice.
+ */
+export function changedSince(run: RestoreRunDetail): { entry: string; kind: string; id: string }[] {
+  const all = (run.report as { notConfirmed?: unknown } | null)?.notConfirmed;
+  if (run.state !== 'failed' || !Array.isArray(all)) return [];
+  return [...new Set(all)].flatMap((entry) => {
+    const [kind, id] = typeof entry === 'string' ? entry.split(':') : [];
+    return kind && id ? [{ entry: entry as string, kind, id }] : [];
+  });
 }

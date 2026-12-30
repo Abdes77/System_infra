@@ -9914,14 +9914,14 @@ Named states the suites read in two of four combinations of size and language on
 `change-set`, `waves`, `waves-new`, `wave`, `tenants`, `health`, `restore`, `restore-start`, `restore-run`,
 `catalogue`; `alerts-close` and `wave-take-back` only in the full run (`CARE_FULL=1`).
 
+The restore tab (S17): before a start it says how many records, comments and files were deleted since the moment
+and would come back, asks whether they stay deleted, and has the files confirmed on their own; it names whose
+access changes and what (people, roles, org units, pages and the like, public links) and asks for the
+confirmation exactly when the server does. Its report shows every part that staff can act on. Single records
+are kept deleted by the command only.
+
 Open:
 
-- **The restore tab does not know the deleted records.** Since 25 December the server asks, before a restore
-  starts, what happens to records, comments and files deleted since that moment (`keepDeleted`,
-  `confirmDeleted`). The tab has no field for it and its report does not show them, nor the ended public links
-  and the roles, org units and pages whose rights change back. With anything deleted the start is refused there
-  and nothing is changed; `docs/RUNBOOK.md`, "Restore one tenant to a past moment", gives the way by command.
-  The browser test answers the start itself, so it does not see this.
 - `autobuild/FINDINGS.md` TUI19-13a-1, TUI19-14-1, TUI19-15a-1.
 - Server: `overrides.setFeature` can switch `tenant_restore` off while a restore runs, and while it is off
   nothing reads a run.

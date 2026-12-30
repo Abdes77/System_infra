@@ -961,7 +961,8 @@ describe('the report', () => {
     );
     await draw({ tables, access: { membersRemoved: ids(12) } });
     const summaries = [...document.querySelectorAll('summary')].map((s) => s.textContent);
-    expect(summaries).toEqual([report('more', 3), report('more', 2)]);
+    // People stand before tables: whose access changes is looked at first.
+    expect(summaries).toEqual([report('more', 2), report('more', 3)]);
     expect(document.querySelectorAll('[data-table]')).toHaveLength(13);
     expect(document.querySelectorAll('[data-access="membersRemoved"] li')).toHaveLength(12);
   });

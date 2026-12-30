@@ -133,8 +133,29 @@ const run = (more: Partial<RestoreRunDetail> = {}): RestoreRunDetail => ({
   finishedAt: null,
   ...more,
 });
-const preview = (more: Partial<RestoreRunDetail> = {}) =>
-  run({ dryRun: true, previewId: null, state: 'done', finishedAt: ago(HOUR), ...more });
+/** The parts by which the start asks: nothing was deleted since, nobody's access changes. */
+const COUNTED = {
+  deleted: {
+    total: 0,
+    byType: {},
+    ids: [],
+    complete: true,
+    comments: { total: 0, ids: [], complete: true },
+    files: { total: 0, ids: [], complete: true },
+  },
+  access: {},
+};
+const preview = ({ report, ...more }: Partial<RestoreRunDetail> = {}) =>
+  run({
+    dryRun: true,
+    previewId: null,
+    state: 'done',
+    finishedAt: ago(HOUR),
+    report: { ...COUNTED, ...(report as object | undefined) },
+    ...more,
+  });
+/** What the server wants confirmed (`accessToReview`), so that its box is there. */
+const REVIEW = { report: { access: { tenantRolesChanged: ['u2'], review: ['user:u2:print'] } } };
 
 const spent = (...states: State[]) => ({
   durations: Object.fromEntries(states.map((state) => [state, 12])),
@@ -366,6 +387,22 @@ describe('phasesOfRestore', () => {
     ['wrong_tenant', FAULT],
     ['internal', FAULT],
     ['feature_off', 'Restoring was switched off for this customer while it ran.'],
+    [
+      'deleted_review_required',
+      'A file was taken off its record after the preview and would come back. Make a new preview, read it and start again.',
+    ],
+    [
+      'delete_rules_waiting',
+      'Records are still being deleted together with one that stays deleted. Wait some minutes, make a new preview and start again. If it fails again, look under Operations at the failed jobs of this customer.',
+    ],
+    [
+      'lifecycle_operation_open',
+      'An export or the deletion of this customer is waiting or under way. Begin again when the export has ended.',
+    ],
+    [
+      'deletion_begun',
+      'A deletion of this customer has begun to remove its data, so nothing can be restored any more.',
+    ],
     ['brand_new:x', 'The restore stopped with the code brand_new:x.'],
     ['constructor', 'The restore stopped with the code constructor.'],
   ])('says why it failed: %s', (errorCode, sentence) => {
@@ -406,10 +443,12 @@ describe('the start', () => {
     ['a cancelled preview', preview({ state: 'cancelled' }), OWNER, 0],
     ['a finished restore', run({ state: 'done', finishedAt: ago(HOUR) }), OWNER, 0],
     ['a preview, to a reader', preview(), ['tenants.read'], 0],
+    ['a preview without the deleted things', preview({ report: { deleted: undefined } }), OWNER, 0],
   ])('is offered from %s', async (_, of, permissions, times) => {
     await open(answersOf(of), OF_RUN, permissions);
     expect(offered('restoreRun.start.open')).toBe(times);
     expect(text().includes(tx('restoreRun.start.expired'))).toBe(_.includes('25 hours'));
+    expect(text().includes(tx('restoreRun.start.notCounted'))).toBe(_.includes('deleted things'));
     expect(document.querySelector('[data-slot="start-who"]') !== null).toBe(permissions !== OWNER);
   });
 
@@ -460,7 +499,7 @@ describe('the start', () => {
   });
 
   it('sends the boxes that were ticked, and forgets them when the question closes', async () => {
-    const { staff } = await open(answersOf(preview()));
+    const { staff } = await open(answersOf(preview(REVIEW)));
     staff.answers['tenantRestore.start'] = () => new Promise(() => {});
     await askStart();
     await typeSubdomain('globex');
@@ -1293,7 +1332,7 @@ describe('on the real client', () => {
   it('starts a restore', async () => {
     const seen = await overFetch({
       ...answersOf((input: { runId: string }) =>
-        input.runId === 'run-1' ? preview() : run({ id: 'run-2', state: 'requested' }),
+        input.runId === 'run-1' ? preview(REVIEW) : run({ id: 'run-2', state: 'requested' }),
       ),
       'tenantRestore.start': { runId: 'run-2' },
     });
