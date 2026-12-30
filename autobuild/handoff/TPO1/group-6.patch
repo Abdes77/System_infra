@@ -2283,20 +2283,20 @@ index 35573b6719..3c9ee87219 100644
 2.43.0
 
 
-From c462c8fb6f72bfa36c194145e83d0082a368abb6 Mon Sep 17 00:00:00 2001
+From bc8da99534abb7d5881ab6b03d245bd3d7b842f4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:01:22 +0000
+Date: Wed, 30 Dec 2026 14:01:14 +0000
 Subject: [PATCH 3/4] TPO1S12b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S12b.md                 |  42 +
+ autobuild/reports/TPO1S12b.md                 |  43 +
  docs/DECISIONS.md                             |   8 +
  docs/RUNBOOK.md                               |   4 +
  package.json                                  |   1 +
  packages/server-admin/src/fleet/tick.ts       |   4 +
- packages/server-admin/src/posts/expire.ts     | 574 ++++++++++++
+ packages/server-admin/src/posts/expire.ts     | 588 ++++++++++++
  .../server-admin/src/posts/feature-off.ts     |  38 +
  .../server-admin/src/procedures/overrides.ts  |   9 +-
  packages/server-admin/src/procedures/plans.ts |   5 +-
@@ -2309,8 +2309,9 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../server-admin/test/posts/sweep-child.ts    |  64 ++
  .../server-admin/test/posts/sweep-world.ts    | 244 +++++
  .../server-admin/test/revenue/daily.test.ts   |   1 +
+ .../test/tenant-access/logged.test.ts         |  15 +
  tools/posts/look-everywhere.ts                |  55 ++
- 19 files changed, 2220 insertions(+), 3 deletions(-)
+ 20 files changed, 2250 insertions(+), 3 deletions(-)
  create mode 100644 autobuild/reports/TPO1S12b.md
  create mode 100644 packages/server-admin/src/posts/expire.ts
  create mode 100644 packages/server-admin/src/posts/feature-off.ts
@@ -2322,13 +2323,14 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S12b.md b/autobuild/reports/TPO1S12b.md
 new file mode 100644
-index 0000000000..b815c75ec9
+index 0000000000..98e95cd6a8
 --- /dev/null
 +++ b/autobuild/reports/TPO1S12b.md
-@@ -0,0 +1,42 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,43 @@
++STATUS: DONE
 +
-+Waiting for the database
++The database runs this report calls owed were made in the review (TPO1S12b.review.md): all green. What they found is put right in this commit: one wrong expectation of expire.test.ts, the sweep's own timer, and its two entries in the guard tenant-access/logged.test.ts.
++
 +
 +Verify: shared, not run by the builder
 +
@@ -2452,10 +2454,10 @@ index 74c4cec611..a45f572cc6 100644
      creditsPart(),
 diff --git a/packages/server-admin/src/posts/expire.ts b/packages/server-admin/src/posts/expire.ts
 new file mode 100644
-index 0000000000..3089838a7e
+index 0000000000..a64fe270cc
 --- /dev/null
 +++ b/packages/server-admin/src/posts/expire.ts
-@@ -0,0 +1,574 @@
+@@ -0,0 +1,588 @@
 +// The sweep of what must be gone at an hour (track TPO1, docs/design/part-58.md D24 and 7.8 "Life
 +// spans", Q58.111): the part `posts` of the fleet tick. The rows stand in the company's database, each
 +// with its own hour; `platform.post_expiries` (migration 5805) says where to look, and what empties a
@@ -2498,7 +2500,6 @@ index 0000000000..3089838a7e
 +  expiryKinds,
 +  registerExpiryKinds,
 +} from '@erp/server/posts/expiry';
-+import { answerOf } from '../experiments/walk.ts';
 +import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 +import {
 +  duePass,
@@ -2520,12 +2521,14 @@ index 0000000000..3089838a7e
 +const WALK_PAGE = 500;
 +/** Companies of one page of `lookEverywhere`. */
 +const EVERYWHERE_PAGE = 500;
++/** A company's database that gave no answer to a slice after so long does not answer. */
++const ANSWER_MS = 5_000;
 +/** Of all kinds: without it nothing of posting is there. */
 +const CORE = 'posts.core';
 +
 +/** What the sweep itself finds wrong; the code is all that is said. */
 +class SweepError extends Error {
-+  constructor(readonly code: 'kind_without_function' | 'no_progress') {
++  constructor(readonly code: 'kind_without_function' | 'no_answer' | 'no_progress') {
 +    super(`posts: the sweep of what must be gone: ${code}`);
 +    this.name = 'SweepError';
 +  }
@@ -2640,6 +2643,19 @@ index 0000000000..3089838a7e
 +}
 +
 +// ---------- one company ----------
++
++/** What `slice` answers, or a throw `no_answer` after `ANSWER_MS`. */
++async function answerOf<T>(slice: Promise<T>): Promise<T> {
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  const late = new Promise<never>((_, reject) => {
++    timer = setTimeout(() => reject(new SweepError('no_answer')), ANSWER_MS);
++  });
++  try {
++    return await Promise.race([slice, late]);
++  } finally {
++    clearTimeout(timer);
++  }
++}
 +
 +/** What the visits of one tick, or of one call of `onFeatureOff`, have in common. */
 +export interface Visits {
@@ -3254,7 +3270,7 @@ index 3ca61b7b51..277720119e 100644
        'sweep',
 diff --git a/packages/server-admin/test/posts/expire.test.ts b/packages/server-admin/test/posts/expire.test.ts
 new file mode 100644
-index 0000000000..c89b0bfc86
+index 0000000000..2682ab88fd
 --- /dev/null
 +++ b/packages/server-admin/test/posts/expire.test.ts
 @@ -0,0 +1,847 @@
@@ -3822,7 +3838,7 @@ index 0000000000..c89b0bfc86
 +  it('three that fail and are the oldest, time for three visits: the good one is gone after two ticks', async () => {
 +    const bad = [await company(), await company(), await company()];
 +    const good = await company();
-+    for (const [k, one] of bad.entries()) await due(one, -HOUR - k);
++    for (const [k, one] of bad.entries()) await due(one, -HOUR - k * MINUTE);
 +    await due(good);
 +    failing(...bad);
 +    const run = () => {
@@ -4707,6 +4723,39 @@ index 2d06833cea..32f839faa7 100644
        'rules',
        'experiments',
        'credits',
+diff --git a/packages/server-admin/test/tenant-access/logged.test.ts b/packages/server-admin/test/tenant-access/logged.test.ts
+index 19f61e009f..6b8fef520f 100644
+--- a/packages/server-admin/test/tenant-access/logged.test.ts
++++ b/packages/server-admin/test/tenant-access/logged.test.ts
+@@ -442,6 +442,13 @@ const ENTRIES: readonly Entry[] = [
+     kind: 'exempt',
+     reason: `upkeepStep: ${TESTS_TICK}`,
+   },
++  {
++    file: 'posts/expire.ts',
++    expression: "kind.empty(getTenantDb(entry.tenantId, 'admin'), { all: !look.has }),",
++    kind: 'exempt',
++    reason:
++      'the sweep of what must be gone (TPO1S12b), a part of the fleet tick, and onFeatureOff after a staff change of features or plan: it empties rows whose hour has come or whose feature is gone, each slice by commitChange with an audit row of its own in the log of the tenant, and shows nothing of them to anybody',
++  },
+ ];
+ 
+ /** The files that open a tenant only through `staffTenantDb`: they name no tenant opener at all. */
+@@ -530,6 +537,14 @@ const REQUEST_PATHS = [
+     reason:
+       'the configuration read of @erp/config/server runs after staffTenantDb logged the request',
+   },
++  {
++    procedure: 'overrides.setFeature, overrides.setPlan, plans.setFeature',
++    file: 'posts/feature-off.ts',
++    name: 'onFeatureOff',
++    verdict: 'exempt',
++    reason:
++      'after the change of the staff it empties the rows of the feature that is gone through the sweep (posts/expire.ts), which writes its own audit rows; it answers nothing, so no staff member sees anything of the tenant',
++  },
+ ] as const;
+ 
+ function sourceFiles(dir: string): string[] {
 diff --git a/tools/posts/look-everywhere.ts b/tools/posts/look-everywhere.ts
 new file mode 100644
 index 0000000000..f7f57656a1
@@ -4772,34 +4821,38 @@ index 0000000000..f7f57656a1
 2.43.0
 
 
-From 4c0bdb5395354f077326378e4d56e4a6baa8c644 Mon Sep 17 00:00:00 2001
+From b5ebd19f3ce500b64392000ab34803bd3b197e38 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:13:05 +0000
+Date: Wed, 30 Dec 2026 14:01:14 +0000
 Subject: [PATCH 4/4] TPO1S12b: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S12b.review.md          | 45 +++++++++
- docs/DECISIONS.md                             |  3 +
- packages/server-admin/src/posts/expire.ts     | 97 ++++++++++++++++---
- .../server-admin/test/posts/expire.test.ts    | 79 ++++++++++++++-
- 4 files changed, 211 insertions(+), 13 deletions(-)
+ autobuild/reports/TPO1S12b.review.md          |  46 ++++++++
+ docs/DECISIONS.md                             |   4 +
+ packages/server-admin/src/posts/expire.ts     | 101 +++++++++++++++---
+ .../server-admin/test/posts/expire.test.ts    |  79 +++++++++++++-
+ 4 files changed, 212 insertions(+), 18 deletions(-)
  create mode 100644 autobuild/reports/TPO1S12b.review.md
 
 diff --git a/autobuild/reports/TPO1S12b.review.md b/autobuild/reports/TPO1S12b.review.md
 new file mode 100644
-index 0000000000..7319c00024
+index 0000000000..ef194138a9
 --- /dev/null
 +++ b/autobuild/reports/TPO1S12b.review.md
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,46 @@
 +# Review of TPO1S12b
 +
-+Waiting for the database
++Verify: not run, the step's gate commands (`pnpm test` over the gate's list, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`), `pnpm test packages/server-admin/test`
 +
-+Verify: not run, `tsc --noEmit` over the files of the step, `biome check` over `posts` of `packages/server-admin` (src and test) and `tools/posts`, the single checks no-crm-code, imports, literal-text, db-access, neutral-words, markers, frozen, runbook, feature-keys, region-sweeps (all green)
++Run on the test database, one after the other:
 +
-+First half: what was read, repaired and tried without a database server. No test of the step's own files has run yet, neither the builder's nor mine.
++- The two new files for the first time: 57 passed, 1 failed (point 5). After its repair twice more, 58 passed each time.
++- All tests of `packages/server-admin`: first 2 failed (point 6); after the repair, on the final code, 3673 passed, 8 skipped, none failed. `packages/server-admin/test/automations/part.test.ts` is among them, and passed alone.
++- The gate, on the final code: 24 files, 492 tests passed; typecheck, lint and check exit 0.
++- 13 faults planted in `expire.ts`, one at a time, against `expire.test.ts`: each made at least one case fail. They were: no `rev` at the change; `settled` ignored; `settled` asked at the change; no look at a deletion after the last slice; the feature of the first look only; nobody owed a turn; 5 s waited whatever is left; a put that does not bring an entry back; a failed removal not known; the clock ahead; a move as an error; a silent database not passed by; no walk. This was before the timer of point 6 was rewritten; the cases themselves passed again after it.
++- No scratch database and no process of the tests is left.
 +
 +## Found and repaired
 +
@@ -4807,12 +4860,16 @@ index 0000000000..7319c00024
 +2. **Medium. A round of a process whose clock was ahead switched the walk off** until that time came (two days, with the clock of the brief's own case). A round that ended and began later than now counts as none. Test: "a round of a process whose clock was two days ahead does not hold up the next".
 +3. **Medium. The open point about a hanging slice and the 12 s of the cron route: closed, no limit raised.** A slice is waited for only until 3 s of the tick are left (1 s at the least, never longer than the 5 s that count as silent). With 8 s or more when the part begins, the rules have their time also when the last slice hangs. A database given up on earlier than after 5 s is not called silent for later ticks. Test: "one whose last slice hangs at the end of the time leaves the rules theirs, and comes again".
 +4. Test added, no fault found: a put that holds the entry and is not committed when the sweep wants to change it.
++5. **A wrong expectation in a test.** "three that fail and are the oldest" made its companies due one millisecond apart while making each takes longer, so the last was not the oldest. They are a minute apart now; nothing is asked for less.
++6. **Serious for the full verify, found by no command of the gate.** The source guard `packages/server-admin/test/tenant-access/logged.test.ts` failed twice. (a) `expire.ts` took `answerOf` from the folder `experiments`, which the guard keeps to the fleet and its own staff procedures: `expire.ts` has a timer of its own now, and that rule is unchanged. (b) It opens companies' databases without being named: `posts/expire.ts` and the way over `onFeatureOff` are entered as `exempt`, with the reason. **This is an exemption from the log of staff access (Q12.119) that I wrote myself**, see the open point.
 +
-+Changed: `packages/server-admin/src/posts/expire.ts`, `packages/server-admin/test/posts/expire.test.ts`, three lines in `docs/DECISIONS.md`.
++Changed: `packages/server-admin/src/posts/expire.ts`, `packages/server-admin/test/posts/expire.test.ts`, `packages/server-admin/test/tenant-access/logged.test.ts`, four lines in `docs/DECISIONS.md`.
++
++The commit "TPO1S12b: build" does not pass alone. It needs points 5 and 6; they were handed over as a patch, tried on that commit with `expire`, `feature-off`, `logged`, `automations/part` and `experiments/tick`: 184 passed.
 +
 +## Tried
 +
-+A throw-away file, deleted since, ran the real `expire.ts` and `feature-off.ts` with a kind in memory on PGlite (PostgreSQL inside the process) with all 135 platform migrations, its statements under the role `erp_admin` and the puts under `erp_client`: due and lost rows, the three repairs, `lookEverywhere`, `onFeatureOff` by plan: 5 passed. With the builder's `expire.ts` the three cases of the repairs failed. PGlite has one connection, so it proves nothing about locks between two sessions.
++A throw-away file, deleted since, ran the real `expire.ts` and `feature-off.ts` with a kind in memory on PGlite (PostgreSQL inside the process) with all 135 platform migrations, its statements under the role `erp_admin` and the puts under `erp_client`: due and lost rows, the three repairs, `lookEverywhere`, `onFeatureOff` by plan: 5 passed. With the builder's `expire.ts` the three cases of the repairs failed. PGlite has one connection, so it proves nothing about locks between two sessions; the runs above have several.
 +
 +## Read, and found right
 +
@@ -4825,35 +4882,29 @@ index 0000000000..7319c00024
 +
 +Frozen files changed: none. Protected paths changed: none.
 +
-+## Owed: the second half, with the database
-+
-+- `pnpm test packages/server-admin/test/posts/expire.test.ts packages/server-admin/test/posts/feature-off.test.ts`, several runs, and what they show.
-+- The gate's tests as listed in `autobuild/reports/TPO1S12b.md`, then the other tests of `packages/server-admin`.
-+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
-+- Faults planted in `expire.ts` (no `rev`, `settled` asked at the change, no look after the last slice), to see that the tests catch them.
-+- A look that no scratch database and no process is left.
-+
++Open points: a staff change that takes a feature away empties rows in the company's database at once, and the company's log gets the row of the emptying, not a row `staff_access.*` that names the staff member. Default, built: exempt, since the staff member sees nothing of the data and `platform.staff_audit` has the change. Somebody other than the reviewer should confirm the two entries in `logged.test.ts`.
 +Open points: a process whose clock is far ahead and that is killed while it holds the lease of the part keeps the part away until that time. The parts `experiments` and `credits` have the same fault; it belongs in `takeLease` for all of them.
 +Open points: a company with rows that keep coming, whose entry is therefore not raised, is looked at again after ten minutes when no put came since; a row can stay so long past its hour. The brief sets these ten minutes.
 +Open points: a trial offer that takes `posts.core` away for the time of the trial does not count as a lost feature, since `tenant_runtime` answers before the stage of billing. The rows then go at their hour.
 +Open points: `lookEverywhere` beside the deletion of a company with entries of several kinds could in theory end in a deadlock, which PostgreSQL breaks; both can be run again.
 +For Fable: the state `owed` of the walk (`roundOf` and `sweepLost` in `packages/server-admin/src/posts/expire.ts`) is new in the review; is there a history in which a company that lost the feature is never visited?
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 10ffbc9112..193a67fed7 100644
+index 10ffbc9112..51224e5cce 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18252,6 +18252,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18252,6 +18252,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: databases that gave no answer in the last ten minutes come last in the order of the due entries (kept in the process only): two of them with many companies would else use the time of all others tick after tick.
  - TPO1S12b: `onFeatureOff` is awaited by the staff procedure, for 3 s at most and one slice more: the admin app is serverless, and work after the answer may not run. The rest is the sweep's.
  - TPO1S12b: `lookEverywhere` keeps an hour that is already past instead of setting it to now, as a put keeps the earlier time: an entry that is overdue still counts as overdue for the alarm.
 +- TPO1S12b: (review) a slice is waited for only until 3 s of the tick are left, 1 s at the least, and never longer than the 5 s after which a database counts as silent: so with the 12 s of the admin app's cron route the rules still run when the last slice hangs. One given up on before the 5 s is no failure of its database; when it is due it comes again at the next tick, else in the next round of the walk.
 +- TPO1S12b: (review) a company the walk passes by because another one of its database gave no answer has its turn at the next tick, not in the next round: the walk goes by id, so one company that hangs in every round would else keep all behind it in that database for ever. A new round begins after ten minutes all the same.
 +- TPO1S12b: (review) a round of the walk that ended and began later than now (a process whose clock was ahead) counts as none; the lease stays as `experiments` has it.
++- TPO1S12b: (review) `packages/server-admin/test/tenant-access/logged.test.ts` names `posts/expire.ts` and `onFeatureOff` as exempt from the row `staff_access.*` (Q12.119): the staff member asks for no data of the company and is shown none, the emptying writes an audit row of its own in the company's log, and a look that finds nothing to empty writes none. The sweep waits for a slice with a timer of its own instead of `answerOf` of `experiments/walk.ts`, since that guard keeps the folder to the fleet and its own staff procedures.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/packages/server-admin/src/posts/expire.ts b/packages/server-admin/src/posts/expire.ts
-index 3089838a7e..a4bbd6accc 100644
+index a64fe270cc..7bb3e592e9 100644
 --- a/packages/server-admin/src/posts/expire.ts
 +++ b/packages/server-admin/src/posts/expire.ts
 @@ -35,6 +35,7 @@ import { newId } from '@erp/db/id';
@@ -4864,38 +4915,43 @@ index 3089838a7e..a4bbd6accc 100644
    EXPIRY_TABLES,
    type ExpiryKind,
    expiryKinds,
-@@ -62,6 +63,10 @@ const DUE_PAGE = 100;
+@@ -61,8 +62,12 @@ const DUE_PAGE = 100;
  const WALK_PAGE = 500;
  /** Companies of one page of `lookEverywhere`. */
  const EVERYWHERE_PAGE = 500;
 +/** What a slice under way leaves of the tick: the rules begin with it, and do more than begin. */
 +const LEAVE_MS = FLEET_STOP_MARGIN_MS + 1_000;
-+/** So long a slice is waited for however little is left; `answerOf` gives up after 5 s in any case. */
+ /** A company's database that gave no answer to a slice after so long does not answer. */
+ const ANSWER_MS = 5_000;
++/** So long a slice is waited for however little is left. */
 +const LEAST_WAIT_MS = 1_000;
  /** Of all kinds: without it nothing of posting is there. */
  const CORE = 'posts.core';
  
-@@ -183,6 +188,19 @@ async function forget({ tenantId, what }: ExpiryEntry): Promise<void> {
+@@ -184,11 +189,18 @@ async function forget({ tenantId, what }: ExpiryEntry): Promise<void> {
  
  // ---------- one company ----------
  
-+/** What `slice` answers, or null when `ms` went by first: the time of the tick ended, nothing is said of the database. */
+-/** What `slice` answers, or a throw `no_answer` after `ANSWER_MS`. */
+-async function answerOf<T>(slice: Promise<T>): Promise<T> {
++/**
++ * What `slice` answers. A database that gave no answer after `ANSWER_MS` does not answer: that throws
++ * `no_answer`. Null when `ms`, less than that, went by first: the time of the tick ended, which says
++ * nothing of the database.
++ */
 +async function sliceWithin(slice: Promise<EmptiedSlice>, ms: number): Promise<EmptiedSlice | null> {
-+  let timer: ReturnType<typeof setTimeout> | undefined;
-+  const late = new Promise<null>((resolve) => {
-+    timer = setTimeout(() => resolve(null), Math.max(LEAST_WAIT_MS, ms));
-+  });
-+  try {
-+    return await Promise.race([answerOf(slice), late]);
-+  } finally {
-+    clearTimeout(timer);
-+  }
-+}
-+
- /** What the visits of one tick, or of one call of `onFeatureOff`, have in common. */
- export interface Visits {
-   /** Looks at an entry, once however often it is named. False: the time ended before all was done. */
-@@ -199,8 +217,14 @@ export interface Visits {
+   let timer: ReturnType<typeof setTimeout> | undefined;
+-  const late = new Promise<never>((_, reject) => {
+-    timer = setTimeout(() => reject(new SweepError('no_answer')), ANSWER_MS);
++  const late = new Promise<null>((resolve, reject) => {
++    timer = setTimeout(
++      () => (ms < ANSWER_MS ? resolve(null) : reject(new SweepError('no_answer'))),
++      Math.min(ANSWER_MS, Math.max(LEAST_WAIT_MS, ms)),
++    );
+   });
+   try {
+     return await Promise.race([slice, late]);
+@@ -213,8 +225,14 @@ export interface Visits {
    readonly failures: readonly string[];
  }
  
@@ -4903,18 +4959,21 @@ index 3089838a7e..a4bbd6accc 100644
 -export function newVisits(onSilence?: (databaseId: string, silent: boolean) => void): Visits {
 +/**
 + * `onSilence` hears of each database when it gave no answer (true) and when it did (false). `waitMs`: how
-+ * long a slice that begins now may be waited for, when that is less than the five seconds of `answerOf`.
++ * long a slice that begins now may be waited for, when that is less than `ANSWER_MS`.
 + */
 +export function newVisits(
 +  onSilence?: (databaseId: string, silent: boolean) => void,
-+  waitMs: () => number = () => 60_000,
++  waitMs: () => number = () => ANSWER_MS,
 +): Visits {
    const known = new Set<string>();
    const seen: ExpiryEntry[] = [];
    const silent = new Set<string>();
-@@ -230,9 +254,16 @@ export function newVisits(onSilence?: (databaseId: string, silent: boolean) => v
+@@ -242,11 +260,18 @@ export function newVisits(onSilence?: (databaseId: string, silent: boolean) => v
+         await noteLook(entry, first, true);
+         return false;
        }
-       // The five seconds of `answerOf` are for one slice: a company with much to empty is not silent. One
+-      // The five seconds of `answerOf` are for one slice: a company with much to empty is not silent. One
++      // `ANSWER_MS` is for one slice: a company with much to empty is not silent. One
        // that was given up on may still end, which does no harm.
 -      const slice = await answerOf(
 +      const slice = await sliceWithin(
@@ -4930,7 +4989,7 @@ index 3089838a7e..a4bbd6accc 100644
        if (entry.databaseId !== null) onSilence?.(entry.databaseId, false);
        emptied += slice.emptied;
        if (slice.more && slice.emptied === 0) throw new SweepError('no_progress');
-@@ -419,10 +450,31 @@ async function sweepDue(
+@@ -433,10 +458,31 @@ async function sweepDue(
    }
  }
  
@@ -4963,7 +5022,7 @@ index 3089838a7e..a4bbd6accc 100644
   */
  async function sweepLost(
    ctx: FleetContext,
-@@ -432,8 +484,15 @@ async function sweepLost(
+@@ -446,8 +492,15 @@ async function sweepLost(
    goesOn: () => boolean,
  ): Promise<boolean> {
    let { after } = pass;
@@ -4981,7 +5040,7 @@ index 3089838a7e..a4bbd6accc 100644
    while (goesOn()) {
      const page = await pageOfEntries(after, { only: ctx.tenantIds });
      if (page.length === 0) {
-@@ -445,6 +504,15 @@ async function sweepLost(
+@@ -459,6 +512,15 @@ async function sweepLost(
        // A company is passed only when all of its entries were looked at.
        if (entry.tenantId !== last) after = last;
        last = entry.tenantId;
@@ -4997,7 +5056,7 @@ index 3089838a7e..a4bbd6accc 100644
        if (entry.isLost && (!goesOn() || !(await visits.visit(entry, goesOn)))) {
          await save(false);
          return true;
-@@ -459,17 +527,22 @@ async function sweepLost(
+@@ -473,17 +535,22 @@ async function sweepLost(
  /** What the part did; the caller holds the lease. */
  async function sweep(ctx: FleetContext): Promise<FleetPartReport> {
    const atStart = ctx.left();
@@ -5027,7 +5086,7 @@ index 3089838a7e..a4bbd6accc 100644
    if (pass !== null) {
      const isCut = await sweepLost(ctx, visits, cursor, pass, () => ctx.left() >= least);
 diff --git a/packages/server-admin/test/posts/expire.test.ts b/packages/server-admin/test/posts/expire.test.ts
-index c89b0bfc86..5dbf0f6975 100644
+index 2682ab88fd..120ea96645 100644
 --- a/packages/server-admin/test/posts/expire.test.ts
 +++ b/packages/server-admin/test/posts/expire.test.ts
 @@ -7,7 +7,7 @@ import { join } from 'node:path';

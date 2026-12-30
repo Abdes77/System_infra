@@ -1,4 +1,4 @@
-From 0adf13379128315267f34b583f0c6454ad82ccc6 Mon Sep 17 00:00:00 2001
+From cb9a2ca11a84e031bd4d40dcd5668792fadc5ea4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:33:16 +0000
 Subject: [PATCH 1/2] TPO1S17: build
@@ -1906,13 +1906,13 @@ index 0000000000..ca272e3df6
 +For the live check: none
 +Plan changes needed: none
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 193a67fed7..cce5b518d5 100644
+index 51224e5cce..2387e0f6d5 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18255,6 +18255,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S12b: (review) a slice is waited for only until 3 s of the tick are left, 1 s at the least, and never longer than the 5 s after which a database counts as silent: so with the 12 s of the admin app's cron route the rules still run when the last slice hangs. One given up on before the 5 s is no failure of its database; when it is due it comes again at the next tick, else in the next round of the walk.
+@@ -18256,6 +18256,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: (review) a company the walk passes by because another one of its database gave no answer has its turn at the next tick, not in the next round: the walk goes by id, so one company that hangs in every round would else keep all behind it in that database for ever. A new round begins after ten minutes all the same.
  - TPO1S12b: (review) a round of the walk that ended and began later than now (a process whose clock was ahead) counts as none; the lease stays as `experiments` has it.
+ - TPO1S12b: (review) `packages/server-admin/test/tenant-access/logged.test.ts` names `posts/expire.ts` and `onFeatureOff` as exempt from the row `staff_access.*` (Q12.119): the staff member asks for no data of the company and is shown none, the emptying writes an audit row of its own in the company's log, and a look that finds nothing to empty writes none. The sweep waits for a slice with a timer of its own instead of `answerOf` of `experiments/walk.ts`, since that guard keeps the folder to the fleet and its own staff procedures.
 +- TPO1S17: a ceiling is never taken away on the page: an empty field is refused and 0 is what stops everything. Why: the server takes null for "no ceiling", which has the same effect, and an empty field could be read as "no limit".
 +- TPO1S17: the sentence that everything stops now also stands when the ceiling equals what is used, not only below it: then no request that costs fits any more.
 +- TPO1S17: after `other_staff` the sentence is carried over to the page that `Root` draws for the next staff member (`useRefusedBefore`), until that one begins something. Why: reading `me` again takes the form away with the words in it, so the refusal would never be seen.
@@ -2449,7 +2449,7 @@ index 695e166579..c6c22db9af 100644
 2.43.0
 
 
-From 1ad1332330fada3d8def9d024d393f4c2b8046e9 Mon Sep 17 00:00:00 2001
+From 4d94554b31fd5ed89214e9a28a81c433ff6ce5ee Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:41:29 +0000
 Subject: [PATCH 2/2] TPO1S17: review
@@ -2908,10 +2908,10 @@ index 0000000000..8918a07148
 +Open points: two staff members who switch the same network off one after the other: the second reason replaces the first on the page (the staff audit keeps both). The server takes no `rev` for a switch, so the page cannot refuse it; a company that is off already is not switched off a second time.
 +For Fable: none
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index cce5b518d5..4ee9587f14 100644
+index 2387e0f6d5..921d794442 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18261,6 +18261,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18262,6 +18262,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S17: after `month_over` and `stale` the drawer says that the newest is shown only when the page could be read again; else it says that it could not. The month and `rev` sent are those the drawer shows, never what the page read meanwhile unseen.
  - TPO1S17: the question before a switch reads `posts.status` again as it opens, so that the number of companies in it is that of now.
  - TPO1S17: the list of found companies is the one of the automation pages (`TenantResults`, taken out of the picker there, same markup), with words of its own; not a second search.
