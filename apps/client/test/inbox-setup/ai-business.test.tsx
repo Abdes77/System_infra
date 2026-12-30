@@ -1,6 +1,7 @@
 // The tab "Your business" (TUI18S09): each field's limits, the trade and what is said about price
 // ranges, the prices and the money typed into them. The server of the tests refuses what the
 // server's own schema refuses.
+import { CURRENCY_CODES } from '@erp/money';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLACEHOLDER_PLAYBOOK_SLUGS } from '../../../../packages/knowledge/src/playbooks/placeholders.ts';
 import {
@@ -311,6 +312,13 @@ describe('what stands at the fields of this tab', () => {
     });
     await visit();
     expect([zoneSelect().value, currency(0).value]).toEqual(['Mars/Base', 'ZZZ']);
+    const offered = (i: number) => [...currency(i).options].map((o) => [o.value, o.text]);
+    const listed = CURRENCY_CODES.map((code) => [code, code]);
+    expect(offered(0)).toEqual([...listed, ['ZZZ', 'ZZZ']]);
+    // Once a listed one is chosen, the stored one is gone from the list.
+    await choose(currency(0), 'JPY');
+    expect(currency(0).value).toBe('JPY');
+    expect(offered(0)).toEqual(listed);
   });
 
   it('shows a refused time zone and a refused free trade at one input each', async () => {
