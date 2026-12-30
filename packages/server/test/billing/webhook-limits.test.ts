@@ -1,10 +1,13 @@
 // The Stripe webhook has no limit per client address (finding TADY-F8): Stripe sends every tenant's
 // events from few addresses, so a busy minute got 429 from the 101st event on. A signed event is
-// never refused for its number; an unsigned one is refused by its signature, before any statement.
+// never refused for its number; an unsigned one is refused by its signature, before any statement,
+// and only those are counted (test/request-path/signed-route-limits.test.ts).
 // The limits of every other sign-in route are as they were.
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createAuth } from '../../src/auth/index.ts';
+import { testApp } from '../../src/testing.ts';
 import { countStatements } from '../support/statements.ts';
 import {
   type BillingRig,
@@ -107,7 +110,7 @@ describe('the Stripe webhook in a busy minute', () => {
     expect(await recorded(events.at(-1)?.id as string)).toBe(true);
   }, 90_000);
 
-  it('refuses an unsigned flood by its signature, without a statement or a counter', async () => {
+  it('refuses an unsigned flood, without a statement, a counter or a log line each', async () => {
     const address = freshAddress();
     const event = paidEvent();
     const payload = JSON.stringify(event);
@@ -129,14 +132,46 @@ describe('the Stripe webhook in a busy minute', () => {
     const lines = said.mock.calls.length;
     said.mockRestore();
     expect(lines).toBe(0);
-    expect(seen).toEqual({ 400: BURST });
+    // Past 60 refused signatures 429 (`SIGNED_ROUTE_LIMITS`; its exact number, and the window, are in
+    // test/request-path/signed-route-limits.test.ts).
+    expect(Object.keys(seen)).toEqual(['400', '429']);
     expect(statements).toBe(0);
     expect(await recorded(event.id)).toBe(false);
     expect(await counterRowsOf(address)).toEqual([]);
-    // The flood does not stand in the way of a signed event from the same address.
-    const signed = await send(address, payload, signature(payload, rig.mock.secret));
-    expect(signed.status).toBe(200);
+    const elsewhere = await send(freshAddress(), payload, signature(payload, rig.mock.secret));
+    expect(elsewhere.status).toBe(200);
   }, 90_000);
+
+  it('without a secret answers 500 and says so once a minute, not once a request', async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_without_a_webhook_secret');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', '');
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // The line of the minute before is over.
+    const later = performance.now() + 61_000;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+    try {
+      const app = testApp({ auth: createAuth() });
+      const answers = [];
+      for (let i = 0; i < 5; i += 1) {
+        const res = await app.fetch(
+          new Request(WEBHOOK_URL, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'stripe-signature': 't=1,v1=00' },
+            body: '{}',
+          }),
+        );
+        answers.push([res.status, await res.json()]);
+      }
+      expect(answers).toEqual(Array(5).fill([500, { message: 'no webhook secret is set' }]));
+      expect(said.mock.calls).toEqual([
+        [expect.stringContaining('webhook_refused: no webhook secret is set')],
+      ]);
+    } finally {
+      clock.mockRestore();
+      said.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
 
   it('answers a refused signature as before and reads no body over 2 MB', async () => {
     const address = freshAddress();
@@ -166,6 +201,8 @@ describe('the other sign-in routes', () => {
     ['/passkey/verify-authentication', 20, 60],
     ['/sign-in/social', 20, 60],
     ['/sign-out', 100, 60],
+    // Beside the webhook: the exemption is its exact path, not `/stripe/*`.
+    ['/stripe/other', 100, 60],
   ])('%s takes %i requests of one address in %i s', async (path, max, window) => {
     const address = freshAddress();
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -200,7 +237,8 @@ describe('the other sign-in routes', () => {
         }),
       );
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    await statuses(BURST, () => send(address, '{}', null));
+    const busy = JSON.stringify(paidEvent());
+    await statuses(BURST, () => send(address, busy, signature(busy, rig.mock.secret)));
     // A route with a rule of its own, and one under the default.
     const signIn = await statuses(11, () => ask(address, 'POST', '/sign-in/email-otp'));
     expect(signIn[429]).toBe(1);

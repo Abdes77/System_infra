@@ -5,8 +5,9 @@
 // not be applied is answered with a 500, so that Stripe delivers it again. The signature
 // is always verified, with STRIPE_WEBHOOK_SECRET (or the stand-in's secret without a key);
 // without a secret every webhook is refused.
-// The route has no limit per client address (`customRules` of ../auth/instance.ts): Stripe sends the
-// events of every tenant from few addresses, and an event refused with 429 arrives late. So nothing
+// Signed events have no limit per client address (`customRules` of ../auth/instance.ts): Stripe sends
+// the events of every tenant from few addresses, and an event refused with 429 arrives late. Only
+// refused signatures are counted (`SIGNED_ROUTE_LIMITS` of ../middleware/route-limiter.ts). So nothing
 // may be read from or written to the database, or logged per request, before the signature is
 // verified; the body is at most 2 MB (`bodyLimitStage` of ../app.ts).
 import type Stripe from 'stripe';
@@ -30,12 +31,12 @@ export class WebhookError extends Error {
   }
 }
 
-/** When this process last said that a webhook request was refused for its signature. */
+/** When this process last said that a webhook request was refused before its event was known. */
 let saidAt = Number.NEGATIVE_INFINITY;
 const SAY_EVERY_MS = 60_000;
 
-/** Says in the log, at most once a minute, that webhook requests are refused for their signature. */
-export function sayUnsigned(reason: string): void {
+/** Says in the log, at most once a minute, that webhook requests are refused: signature or secret. */
+export function sayRefused(reason: string): void {
   const now = performance.now();
   if (now - saidAt < SAY_EVERY_MS) return;
   saidAt = now;

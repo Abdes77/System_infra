@@ -1415,7 +1415,9 @@ browser call) needs a limit in front of it. The listed prefixes are covered alre
 1. Add a row to `OPEN_ROUTE_LIMITS` in `packages/server/src/middleware/route-limiter.ts`: `route`
    (the Hono path), `windowSeconds` and `max`. Use 600 a minute for a provider that posts for every
    tenant; a low limit only for a browser call made once per visit, never for polling. Set
-   `keyByHost: true` when the route names its tenant by hostname.
+   `keyByHost: true` when the route names its tenant by hostname. When one sender posts there for
+   every tenant and the signature is checked before anything is read, count refused signatures
+   instead: a row in `SIGNED_ROUTE_LIMITS`, and the call in `except` of the prefix that covers it.
 2. Add a case in `packages/server/test/request-path/route-limiter.test.ts`: the limit passes, the
    next call answers `429` with `retry-after`.
 3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
