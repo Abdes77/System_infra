@@ -1,4 +1,6 @@
-# TUI04S09b · A refused publish or rollback is explained
+# TUI04S09b · A refused publish or rollback is explained, and what will be refused is said before publishing
+
+**Two briefs, one step** (order 1031, point 2). Build this brief first, then `autobuild/steps/TUI04S09c.md` whole, in the same step: its outcome, files, tests and "Done when" count here too. One report (`autobuild/reports/TUI04S09b.md`) and one review for both; where the second brief names a report or a check of TUI04S09c, it is the one of TUI04S09b.
 
 Read `autobuild/SPEC.md` section 6 first: how the gate, the one full verify, the report and the reviewer work. This step builds its screens in the design of `autobuild/designs/vanyre/`; the measures are in the spec's section 4, no builder opens the mock-ups.
 Paths: `B/` is `packages/builder/src/`, `W/` is `packages/builder/src/workflow-editor/`.

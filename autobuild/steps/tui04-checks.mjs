@@ -9,6 +9,9 @@
 //   verified <step> [--plain]      that verify is of the code as it is now. Exit 0, or (never with --plain) red only in tests
 //                                  that may be set aside: neither the test nor anything it imports was changed by the track,
 //                                  it passes alone now, and it stands in autobuild/FINDINGS.md and in the step's report.
+//                                  Or (order 1031) the report has "Verify: GitHub <sha>": that commit holds exactly the code as
+//                                  it is now and every job of its pull request's run is green, verify and e2e among them.
+//   github <sha>                   the same question for a commit, without a report.
 //   tests <path>... -- <file>=<min>...  runs the paths; each named file exists and has at least <min> passed tests.
 //   journeys <step> <max s> <spec>...   runs the browser specs, one worker; their wall time is at most <max>.
 //   editor                         one formula input: TUI05's editor used, or the stand-in and nothing beside it.
@@ -188,8 +191,36 @@ function setAside(id, log) {
     return file;
   });
 }
+/** Stops unless `sha` holds the code as it is now and every job that ran on it is green. */
+function onGithub(sha) {
+  if (!/^[0-9a-f]{40}$/.test(sha ?? '')) stop('name the whole commit id');
+  const theirs = Object.fromEntries(git(['ls-tree', '-r', '-z', sha, '--', ...PRODUCT.filter((p) => !p.startsWith(':('))]).split('\0')
+    .filter(Boolean).map((l) => /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(l)).filter(Boolean).map((m) => [m[2], m[1]])
+    .filter(([f]) => f !== 'tools/accept/suites.json' && !f.startsWith('e2e/pictures/') && f !== 'e2e/pictures'));
+  const now = filesNow();
+  const other = [...new Set([...Object.keys(theirs), ...Object.keys(now)])].filter((f) => theirs[f] !== now[f]);
+  if (other.length) stop(`${sha.slice(0, 10)} is not the code as it is now: ${other.slice(0, 8).join(', ')}`);
+  const repo = /github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?$/.exec(git(['remote', 'get-url', 'origin']).trim())?.[1] ?? 'Abdes77/System_infra';
+  const r = spawnSync('gh', ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=latest`], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+  if (r.status !== 0) stop(`GitHub gives no answer: ${`${r.stdout}${r.stderr}`.slice(-400)}`);
+  const { total_count: total, check_runs: runs } = JSON.parse(r.stdout);
+  if (total > runs.length) stop('more than one page of jobs');
+  const mine = runs.filter((c) => c.app?.slug === 'github-actions');
+  // `migrate` and `deploy` run on main only.
+  const bad = mine.filter((c) => c.status !== 'completed' || !(c.conclusion === 'success' || (c.conclusion === 'skipped' && ['migrate', 'deploy'].includes(c.name))));
+  if (bad.length) stop(`not green on ${sha.slice(0, 10)}: ${bad.map((c) => `${c.name} ${c.conclusion ?? c.status}`).join(', ')}`);
+  const has = (name) => mine.some((c) => c.name === name && c.conclusion === 'success');
+  const parts = mine.filter((c) => /^tests\b/.test(c.name)).length;
+  for (const name of ['static', 'verify', 'e2e']) if (!has(name)) stop(`${sha.slice(0, 10)} has no green job ${name}`);
+  if (parts < 8) stop(`only ${parts} parts of the tests ran`);
+  return `GitHub: ${mine.filter((c) => c.conclusion === 'success').length} jobs green on ${sha.slice(0, 10)}, of the code as it is now`;
+}
 function verified() {
   const [id, plain] = args;
+  const named = [`autobuild/reports/${stepId(id)}.review.md`, reportOf(id)]
+    .flatMap((f) => [...read(f).matchAll(/^Verify: GitHub ([0-9a-f]{40})$/gm)].map((m) => m[1]));
+  // The review's own line goes before the builder's.
+  if (named.length) return onGithub(named[0]);
   const log = current(id, 'verify');
   const lines = read(reportOf(id)).split('\n').concat(read(`autobuild/reports/${id}.review.md`).split('\n')).map((l) => l.trim());
   if (log.code === 0) {
@@ -345,6 +376,6 @@ function shots() {
   return `${files.length} pictures, ${Math.round(sum / 1000)} kB`;
 }
 
-const commands = { run, wait, verified, tests, journeys, editor, keys, fresh, floor, shell, shots };
+const commands = { run, wait, verified, github: () => onGithub(args[0]), tests, journeys, editor, keys, fresh, floor, shell, shots };
 if (!Object.hasOwn(commands, cmd ?? '')) stop(`usage: ${Object.keys(commands).join(' | ')}`);
 console.log(`tui04-checks ${cmd}: ${commands[cmd]()}`);
