@@ -3380,3 +3380,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TPO10S15 | TPO10-K1 | 38 of 38 (100 %) | target met; packages/posts-wire-meta/test/recorded.test.ts; Meta was not called |
 | 2026-12-30 | TAS1S10a | KAS7 | 0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 348 s | target met; 0 lost, 0 double: 200 turns with 60 saves, killed and sent twice |
 | 2026-12-30 | TAS1S10a | KAS7 | 0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 360 s | target met; 0 lost, 0 double: 200 turns with 60 saves, killed and sent twice |
+| 2026-12-30 | TAS1S10a | KAS7 | 0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 334 s | target met; 0 lost, 0 double: 200 turns with 60 saves, killed and sent twice |

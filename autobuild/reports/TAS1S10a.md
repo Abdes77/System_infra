@@ -81,4 +81,4 @@ NOT FROM BLOCKS: no screen in this step.
 
 ## The gate of this step (written by the track's session)
 
-Checked by hand beforehand: the build commit of this step touches none of its protected paths, nor the plan, the state, the briefs or the build tooling.
+Checked by hand beforehand: the build commit of this step touches none of its protected paths, nor the plan, the state, the briefs or the build tooling. The first gate, at 11:46 UTC, was red in `pnpm test tools/kpi/test ...`: one 5 s limit in each of two tries, in two files of other tracks (`experiment-rules.test.ts`, `industry-packs.test.ts`), while a reviewer worked on the same machine; none of this step's tests. It is run again on a quiet machine.
