@@ -178,6 +178,13 @@ A new column with `default now()`, `gen_random_uuid()` or an identity on a table
 The online step `0100_launch_tenant_domain_hosts` needs both `APP_DOMAIN` and `TENANT_DOMAIN` set in the operator's shell (`export APP_DOMAIN=<the app domain>` and `export TENANT_DOMAIN=<the workspace domain>`, the values the hosts have): on a hosted database it stops with `TENANT_DOMAIN is not set` and stays not done until they are.
 A run of that step that was stopped must be finished with the `TENANT_DOMAIN` it began with; with another value it stops with `an earlier run began with TENANT_DOMAIN=<value>` and stays not done. If the first value was wrong, start the step over as the migrator role, then run `pnpm db:online` with the right value: `delete from meta.online_steps where id = '0100_launch_tenant_domain_hosts';` and `select platform_api.job_cursor_set('online:meta:0100_launch_tenant_domain_hosts', '');`. The same two statements make a finished step run again (a step that finished with a wrong value is marked done). Rows it added under the wrong domain stay in `platform.tenant_domains`; each belongs to its own tenant, remove them by hand.
 
+If `platform/0646_limits_zero.sql` stops with `cannot call jsonb_each on a non-object`, an old server
+stored the limits of a trial offer as text after `0646_limits_text.sql` had run (a save that was open at
+that moment). Run that one file again by hand as the migrator role (`psql "$MIGRATOR_PLATFORM_DATABASE_URL"
+-1 -f packages/db/migrations/platform/0646_limits_text.sql`; it is safe to repeat), then `pnpm db:migrate`
+again. If the file itself stops with `limits that are no JSON object, to be set by hand first`, it names
+the rows: nobody can know what was meant there, set them to the right object and run it again.
+
 On a database where an earlier build ran the former example step, `pnpm db:online` prints one
 line such as `online: 1 recorded step(s) without a file, left as they are: 0001_example`. That
 step's file is gone on purpose; its row in `meta.online_steps` is left as it is. Nothing is to
@@ -337,6 +344,11 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    the tenants that have an internal fact or a setting other than `public` (the old extraction runs under
    `knowledge.crawl` alone), or archive the internal facts: the old code treats every fact as public. Archiving
    does not help a tenant whose setting is not `public`: the old code does not know the setting.
+11. Track TUI05 (formulas, saved views, AI help): the blocks `list`, `board`, `chart` and `figure`
+   are at version 2, and a page of an older build shows its placeholder for one stored in that
+   version. Its release sets `MIN_CLIENT_BUILD` to its own build id once (`docs/HUMAN_TODO.md` item
+   5.TUI05-1). Before a rollback to an older build set `MIN_CLIENT_BUILD` back to `0`, else that build
+   is refused with "refresh required" for everyone. The track has no migration and no new variable.
 
 ## Roll a release back
 
@@ -5379,3 +5391,27 @@ repairing (track TS9B)" says: "It plans totals only for figure and chart blocks 
 over record types with 40,000 live records or more." `totals.plan` now plans for `report.table`,
 `report.pivot`, `report.chart` and `report.compare` too. Report exports then answer from those totals,
 and say "Figures as of".
+
+## Switch an automation to the version of the code
+
+Use this when an automation does something wrong and a version other than the code's is in use, or you cannot tell.
+Where the list says "from the code" under "Version in use", it is as a rule the same text: the switch then repairs nothing, and the fault needs a deployment.
+
+**Where.** The admin app, `/automations`; you need the permission `automations.manage` (role `owner`). The switch is "Use the version of the code":
+- for every automation: on the card "All automations";
+- for one automation: in its row, "Switches", then "For this automation";
+- for one tenant: "For one tenant" (on the card, or in the row's menu), pick the tenant and the automation ("All automations" is every one of this tenant).
+
+It asks before it is turned on. In the drawers, save.
+(For one automation or one tenant a drawer opens: turn the switch, save, then answer the question.)
+
+**What it does.** Every run it covers uses the version built into the build that runs it, from the next run on; a run already under way finishes with its version.
+Stored versions and the version in use stay as they are, and nothing is recorded for these runs. It does not stop the automation. Switch it off to go back.
+The other switch, "Nothing new is tried", does not change which version does the work today.
+
+**How to see that it works.** For all or one automation the list shows "On the code's version", and the version page says that every run uses the version of the code.
+A tenant's switch does not show in the list: open "For one tenant" again. "Last events" shows that a switch was changed. After the next run of
+`knowledge.extract` the tenant's audit entry `knowledge.item.extract` reads `automation: 'knowledge.extract@0'`.
+
+**When the admin app cannot be opened.** Nothing about the automations changes by that: runs go on with the version in use. A process that cannot read the state from the
+platform database uses what it read in the last 5 minutes, else its own base, the code's version. There is no other switch: no variable and no command.

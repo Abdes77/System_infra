@@ -49,8 +49,11 @@ vi.mock('@orpc/client/fetch', () => ({
 
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
-/** A moment `days` from now, with milliseconds that a date field cannot show. */
-const inDays = (days: number) => iso(Math.floor(Date.now() / 1000) * 1000 + days * DAY + 123);
+/**
+ * A moment `days` from now, with milliseconds (123) that a date field cannot show. Up to two seconds
+ * early, never late: the days left are rounded up, so a moment too late would count as one more day.
+ */
+const inDays = (days: number) => iso(Math.floor(Date.now() / 1000) * 1000 + days * DAY - 877);
 
 const POLICIES = [
   { key: 'default', name: 'Standard terms', graceDays: 14, shutDays: 30, plans: ['basic'] },

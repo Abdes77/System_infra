@@ -9210,3 +9210,281 @@ K2 100 %, 24,545 of 24,545; K6 navigation p95 95 ms, shell 344.26 kB. The suites
 `pnpm accept:run` were stopped at their 240 s and 100 s (known: TUI17-close-21, TWS5-TWS5S15b-1), and
 `docs/acceptance/suites.json` says so; the readings are of `pnpm kpi:k1 --gate` (310 s) and `pnpm kpi:k2 --gate`
 (105 s), run to their end.
+
+## Final build, track TIMPVG
+
+Reading from Google: two connectors and two sources, `google_sheets` (the sheets a person links) and `google_contacts`
+(a person's address book and labels), behind the interface of track TIMPV1 (`docs/ARCHITECTURE.md`, "Reading from Google
+(track TIMPVG)"). The track also made the cleaning of secrets from what an operation read take every secret with one
+search per call (`connectors/call.ts`; joined on 29 December 2026 with main's own repair of the same: main's `secretRedactor` builds the
+search, and the export `replacer` is gone again; `autobuild/handoff/TIMPVG/JOIN2.md`). Nothing changes for people using
+the app: both features are off and nothing starts a read. No migration, no procedure, no job, no screen. No file was
+copied and no dependency added.
+
+**Nobody checked anything against the real Google.** Every proof is against a made-up vendor.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVGS01 | What exists, and the vendor facts | done | not run, no code |
+| TIMPVGS02 | The made-up Google Sheets | done | not run, covered by S03 |
+| TIMPVGS03 | The made-up Google Contacts | done | exit 0, 2171 s |
+| TIMPVGS04 | Connector `google_sheets` | done | exit 0, 1973 s |
+| TIMPVGS05 | Connector `google_contacts` | done | exit 0, 1698 s |
+| TIMPVGS05a | Four findings of a stronger reading of S04 and S05 (added) | done | not run |
+| TIMPVGS06 | Links, header, columns and cells of a sheet | done | no green run of its own: red only outside the track |
+| TIMPVGS07 | The source `google_sheets` | done | one run, at its first attempt: red (exit 1, 3743 s) in one timing test of the step, since changed to take the shortest of five runs, and one test outside the track |
+| TIMPVGS08 | The source `google_contacts` | done | one run, at its first attempt: red (exit 1, 3640 s) in one test outside the track |
+| TIMPVGS08a | The cleaning when its mark is cut (added) | done | not run |
+| TIMPVGS09 | Harden both sources | done | the second run exit 0, 3691 s (89,622 passed, 0 failed), after one with 1 failed test; holds the tests of S05a to S08a |
+| TIMPVGS10a | One search for all secrets (added) | done | not run, covered by S10 |
+| TIMPVGS10b | What a wrong looking sheet does is said; texts from the catalog (added) | done | not run, covered by S10 |
+| TIMPVGS10c | A cleaning keeps its placeholder (added) | done | not run, covered by S10 |
+| TIMPVGS10 | Acceptance, live test file, readings | done, at the second run | exit 0, 3269 s (111,300 passed, 65 skipped, 0 failed) |
+| TIMPVGS11 | Documents | this section | not run, documents only |
+
+No step was replaced; S05a, S08a and S10a to S10c were added after readings by a stronger model.
+
+TIMPVGS10 ran twice. Its first full run (24 December 2026, 4234 s) was red in three timing tests outside the track
+(`inbox/ai/kpi.test.ts`, `isolation/reports.test.ts`, `intake/decide/speed.test.ts`). The second, after TIMPVGS10a to
+10c and with `main` fccd63fb6 merged, is green. One green run does not show that those three will stay green.
+The full run stood on `main` fccd63fb6. `main` f4948a84c was merged after it (ae6c18b10); typecheck, lint and check exit 0
+after that merge, and no full run was made on it.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TIMPVGS10) | exit 0 in 3269 s: 2,529 test files (2,494 passed, 35 skipped, 0 failed), 111,365 tests (111,300 passed, 65 skipped, 0 failed) |
+| `pnpm test packages/server/test/intake/sources` (KIMP20 to KIMP22) | exit 0: 20 files, 1,447 tests |
+| `pnpm kpi:k6 --gate` | exit 0; three readings on 25 December: navigation p95 69.5, 95.5 and 89.1 ms (the last), shell 320.88 to 320.89 kB gzip; one on 24 December: 106.8 ms, 319.2 kB |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0, all three pass |
+| `pnpm test:live intake-google` | exit 0, both parts skipped: no token |
+| `node tools/verify.mjs --only check` | exit 0 (TIMPVGS11) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: Sheets 3,321 rows, Contacts 1,625 rows; 0 missing, 0 repeated; 12 and 10 pages, each stopped after | target met, made-up vendor only |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (821 requests for Sheets, 382 for Contacts) | target met, made-up vendor only |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 found, 2 planted for each source | target met, made-up vendor only |
+| K6 bundle | not worse than at the start | p95 106.8 ms (24 December), 69.5, 95.5 and 89.1 ms (25 December), shell 319.2, then 320.88 to 320.89 kB; no reading from the start of the track was taken | limits (150 ms, 350 kB) met; "not worse" not measured |
+| K1: tenant isolation | 0 leaks | 0 leaks (3,831 cases, 0 failed; tenant tables 130 of 130, procedures 306 of 306, jobs 69 of 69), `pnpm kpi:k1 --gate` after the merge of f4948a84c | target met |
+
+Not verified:
+
+- **No app is registered and Google was never called.** The connectors, the sources and the live test file are built from
+  the types of two npm packages, the vendor notes and memory. The live test skips without its variables (both parts); its
+  body was tried once against the made-up vendors through a temporary file, with the real gate replaced.
+- The open facts are the list "Not confirmed" of `autobuild/archive/TIMPVG/reports/TIMPVGS01.md`, among them: whether `check_access` of
+  Sheets gets a 404, what an answer leaves out, the signs and lengths of the tokens, the status of an expired sync token,
+  the id of a deleted person, the limits and how a refusal for overuse looks. With them: whether a stretch of 64,000 blank
+  rows is answered within 6 s and 4 MiB, and Google's terms (`docs/HUMAN_TODO.md`, 12.TIMPVG-3 to -8).
+- Nothing in the app calls these sources; TIMPVW does.
+
+Deploy: nothing to migrate, two optional variables; intake.google_sheets and intake.google_contacts stay off
+(`docs/HUMAN_TODO.md`, 12.TIMPVG-8).
+
+Frozen clauses changed: none.
+
+Open:
+
+- Notes of the stronger reading of TIMPVGS08a and TIMPVGS09:
+  - N1: rows swapped, moved or deleted during a read of a sheet can leave a row out and give another twice, without a
+    notice. `connectors:google_sheets.importNote` is the only protection.
+  - N2: members of a contact that are never read (`docs/ARCHITECTURE.md`, "What is left out").
+  - N3: of a sheet, merged cells, links behind a text, notes and images are not read, without a notice (from the field
+    masks; not tried at Google).
+  - N4: two page tokens of Google Contacts that take turns are followed until `too_many_rows`, about 250,000 calls and
+    two days. TIMPVW has to bound the calls or the time of a read.
+  - N5: see TIMPVG-F6.
+  - N6 (tests that did not see a secret left uncleaned): closed by TIMPVGS10a, with the test of a secret in an answer
+    header; TIMPVGS10c added the tests of the other holes.
+  - N7: not cleaned, by design: a secret split over two texts. A secret of digits only that comes back as a JSON number is
+    null since the join with main.
+  - N8: money is decimal text beside a currency column; a date with time in an unknown zone has no `Z`. Both are for the
+    importer (TIMPVW).
+  - N9: the gate's rules of an `import_*` call also allow the two sign-in hosts; the address is a constant, so no input
+    can use them.
+- TIMPVG-F1: an answer nested without end makes the cleaning throw `RangeError` out of `callConnector`, as on main before.
+- TIMPVG-F2: closed by TIMPVGS10a.
+- TIMPVG-F3 (medium): a call that changed something at the vendor and then throws while its answer is cleaned looks as if
+  it had failed, so a message could go out twice. Found by reading, not run.
+- TIMPVG-F4: a test of the inbox KPI, outside the track, stopped once in twelve runs; added to T09E-F2.
+- TIMPVG-F5 (low): the limit of 1,000 characters for a number format, blank rows left out and the written minus are to be
+  looked at with the first real sheet.
+- TIMPVG-F6 (low until the first real account): the signs of Google's page and sync tokens are not known. A page token
+  with others than the pattern takes stops every read of more than one page with `bad_answer`; such a sync token stops
+  every read of `contacts`, also one of a single page, since the last page carries it.
+- Cleaning what an operation read runs in one stretch on the server's thread. 1.25 MB of plain JSON takes 17 to 29 ms (207
+  to 6,777 ms on main before this track), 5 MiB 70 to 84 ms, both measured beside a running verify, and twice that
+  with `body.read` (which the Google connectors do not use). Seconds only for an answer made of the token itself: 5 MB of
+  one letter with that letter as the token, 2.7 to 2.8 s for the whole call, 3.4 to 4.0 s with `body.read`.
+  (TIMPVG-F7, low.)
+- A token sent back split, in base64 or in other forms than JSON escapes still reaches a page (TIMPV1-F2, open for those
+  forms; `docs/THREAT_MODEL.md`).
+- `google_calendar` uses the same Google app and has a `revokeUrl`: removing a calendar connection would, from memory of
+  how Google works, end that person's Sheets and Contacts connections too. For the owner of
+  `connectors/types/google-calendar.ts`.
+- Closed by TIMPVH: a workflow step could call an `import_*` operation of a colleague's connection (`docs/THREAT_MODEL.md`).
+
+## Final build, track TIMPVM
+
+Reading a person's Outlook contacts through Microsoft Graph: a connector with sign-in and a source on TIMPV1's
+interface and kit (`docs/ARCHITECTURE.md`, "Reading from Outlook contacts (track TIMPVM)"). For people using the app,
+nothing starts a read; `intake.microsoft_contacts` is off (a workspace that is granted it with `connectors.core` and
+`connectors.oauth` sees "Outlook contacts" among the connectors, and staff see it in their list of connectors). **No
+customer is to get the key yet** (`docs/HUMAN_TODO.md`, 12.TIMPVM-6; that workflow builders could read the signed-in
+person's contacts is closed by TIMPVH). No
+migration, no procedure, no job, no screen. No file was copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVMS01 | What exists already, and the facts of Outlook contacts | done | not run, documents only |
+| TIMPVMS02 | The made-up Outlook contacts | done | not run, test files only |
+| TIMPVMS03 | The connector, its feature key and labels | done | exit 0, 2963 s |
+| TIMPVMS04 | The source, pure part (second attempt; the first was refused for a commit of the orchestrator) | done | not run |
+| TIMPVMS05 | The source: the first, whole read | done | not run |
+| TIMPVMS06 | The source: what changed, lookups | done | exit 0, 2833 s |
+| TIMPVMS07 | Harden: six findings repaired, one left open at medium in `run.ts` (track TIMPV1, repaired there since) | done | exit 0, 2957 s |
+| TIMPVMS08 | Acceptance and the live test file | done | exit 0, 2890 s |
+| TIMPVMS09 | Documents | done | not run, documents only (`pnpm check`) |
+| TIMPVMS10 | Repairs after an outside reading: a 404 is believed only from a mailbox that answers; an empty answer is not "nothing changed"; 4 s a call | done | not run; check, typecheck, lint and the tests of the sources and connectors |
+| TIMPVMS11 | Texts for the eight notices and the two objects; one sign-in of the registered connector from start to finish | done | not run; the same, and the tests of `packages/i18n` |
+| TIMPVMS12 | These documents after the outside reading, and the feature's description | done | not run; check, typecheck and the tests of `packages/config` and `packages/api-contract` |
+| TIMPVMS13 | Nobody who answers is named as deleted once folders were left out | done | not run; check, typecheck, lint and the tests of the sources and connectors |
+| closing | Main f4948a84 merged in; head 57fbfe145 | done | exit 0, 3123 s: 111,175 passed, 0 failed, 64 skipped; `pnpm test:e2e` 209 passed; K1 red once on a preparation (TIMPVM-F4), then 0 leaks; K6 57.8 ms, 320.9 kB (0.08 kB from this track) |
+
+The review of TIMPVMS11 found that a person in a folder left out by `too_many_folders` was named deleted although
+alive. TIMPVMS13 repaired it: `autobuild/archive/TIMPVM/reports/TIMPVMS13.md`.
+
+| Command (TIMPVMS08, before its review changed the live test file) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 2890 s: 73,527 tests, 73,475 passed, 0 failed, 52 skipped |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 16 files, 1,218 tests |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0: navigation p95 71.6 ms, shell 321.34 kB gzip |
+| `pnpm test:live intake-microsoft` | exit 0, the test skipped: no token |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 428 rows, 0 missing, 0 repeated; 20 pages, 20 stops | target met (fake only) |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (679 requests) | target met (fake only) |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 2 planted | target met (fake only; see "Not verified") |
+| K6 bundle | not worse than at the start | p95 71.6 ms, shell 321.34 kB; the start of the branch was not measured; the reading kept in `autobuild/kpi.json` before TIMPVMS08 was 80.3 ms and 319.71 kB (row TADL of 22 December in `docs/KPI_LOG.md`, also the start of TIMPV1) | limits (150 ms, 350 kB) met; the shell is 1.63 kB larger than that reading. Of this track only lines of `features.ts` are in the shell; where the rest comes from was not measured |
+
+Screens owed (none is built): the platform in the picker with its sign-in, and the words when an administrator must
+allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects,
+folders as a choice of what to import, and private matters (birthday, spouse, children) left out until the person asks
+for them; the words for `cursor_expired` ("read again from the start") and for the other codes that end or delay a
+read (the notice codes have theirs since TIMPVMS11); and, when a connection is removed, where the person takes the app
+out of their account at Microsoft.
+
+Not verified:
+
+- **Nothing was checked against Microsoft.** Everything is proven against a made-up vendor. The open facts are
+  `docs/HUMAN_TODO.md`, 12.TIMPVM-4: among them whether the top list names the default folder, the form of
+  `parentFolderId`, whether a removed person is answered by id, the form of the links, the signs of ids and tokens,
+  two preferences in one header, birthdays without a year, and distribution lists.
+- The sign-in, the consent screen, publisher verification and the refusals of a company's rules were never seen.
+- A token sent back split, in base64 or in another form than JSON escapes reaches a page (as for TIMPV1; `docs/THREAT_MODEL.md`).
+- Nothing calls the read from the app; TIMPVW does. The app has no button for an OAuth sign-in yet.
+- `pnpm test:e2e` was run by no step of this track (no screen changed; K6 ran its one navigation test).
+- That a refresh refused for our own wrong or expired client secret marked the connection until somebody signed in on it
+  again is repaired in main (repairs 26); TIMPVM-F3 of `autobuild/FINDINGS.md` is closed.
+- Wrong deletions that remain possible: two outages of the mailbox just around its proof, and the other known limits of
+  `docs/ARCHITECTURE.md`.
+
+Deploy: nothing to migrate, two optional variables (`OAUTH_MICROSOFT_CLIENT_ID`, `OAUTH_MICROSOFT_CLIENT_SECRET`).
+
+Frozen clauses changed: none.
+
+## Final build, track TUI05
+
+The screens of part 59 for calculated values, saved views and AI help while building.
+`docs/ARCHITECTURE.md`, "The builder screens for formulas, views and AI help (track TUI05)", describes
+them. No migration, no online step, no new feature key, no new variable.
+
+- With `records.formulas`: computed value, default, "show when", number pattern and rules in the
+  builder; computed values, rule messages and defaults in the app's forms, lists, boards and record pages.
+- With `views.core`: the builder's section "Views", and a saved view in `list`, `board`, `chart` and
+  `figure` (version 2).
+- With `ai.builder`: "Describe it" in the builder, the proposal with its preview, "Apply to the draft".
+
+The three features stay off and are in no plan. At the release: `MIN_CLIENT_BUILD`
+(`docs/HUMAN_TODO.md` 5.TUI05-1). Not solved: the hosted function's time limit of 30 seconds can cut a
+long question to the AI; a view or a block over an unpublished record type has no preview.
+## Final build, track TVSP2
+
+The track set out to bring a whole `pnpm verify` back to 850 s. **It did not.** On 29 and 30 December 2026 one whole local run took 5,691 s and one 5,912 s, over the unchanged 1,000 s limit, and neither was green. The suite had grown from 34,822 tests to about 145,000 meanwhile. What the track did reach: fewer test files need a process of their own, GitHub's shards carry equal work, causes of tests that failed now and then are repaired, and the time of a whole run is measured. The last steps were adapted to that (`docs/DECISIONS.md`, TVSP2S08): GitHub's run takes the place of the whole local run.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| QVSP2.1 | Met: measured on the tree of 18 December, on the merged tree of 22 December and once more on 29 December | `autobuild/archive/TVSP2/reports/TVSP2S01.md`, `TVSP2S05b.md`, `TVSP2-local-time.md` |
+| QVSP2.2 | Met: each passes 20 of 20 under load within its own limit | KVSP3 below |
+| QVSP2.3 | Met as far as it goes: 22 repairs of slow files by cause; what is left is flat | `TVSP2S05.md`, `TVSP2S07.md`, `TVSP2-local-time.md` |
+| QVSP2.4 | Met: files with undo blocks share a worker (`node-fresh`), old rows are deleted by the setup. This track's compaction was replaced by main's rebuild of a grown database | `TVSP2S06.md`, `TVSP2-merge-main.md`, `TVSP2-merge-main-2.md` |
+| QVSP2.5 | **Not met**, here or on GitHub, where one of its two halves is reached. Here 5,691 s and 5,912 s against 850 s; three runs in a row were not taken. GitHub, pull request 196: the slowest of the eight shards 1,020 s, all together 6,176 s, against 1,285 s and 8,366 s on main's run before it (whole jobs), so not slower than main; the slowest job is over 1,000 s | `docs/KPI_LOG.md`, "Track TVSP2" |
+| QVSP2.6 | Met by name: no test of the baseline is missing. Cases removed by the track are listed with their reason (10 whose code went with a merge, one renamed). No limit was raised | the list in `TVSP2-merge-main-2.md`; `tools/test/count-baseline.json`: 3,338 files, 146,898 tests, 89 skipped |
+| QVSP2.7 | Met. Product files changed without a change of behaviour: `keepParsed` in `@erp/config`, `date-fns` by its own files in `@erp/intake`. Three more were changed by the track and are main's own versions now: the client's start, how `METAS` is filled in `packages/server/src/middleware/rpc.ts`, and the test option `scheduleEveryMs` in `packages/jobs/src/worker.ts` | `TVSP2-merge-main-2.md`, "Product code that differs from main"; `TVSP2S05.md`, `TVSP2S06c.md` |
+| QVSP2.8 | Met: this section, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/KPI_LOG.md`, `docs/DECISIONS.md` | |
+| QVSP2.9 | Met; for `sql-isolation` and `isolation/print` main's own repair stands | `TVSP2S05c.md`, `TVSP2S05d.md`, `TVSP2-merge-main.md` |
+| QVSP2.10 | **Not proven for today's tree.** `pnpm test:split` had no failure when it last ran in this track (24 December, 84,079 tests, 1,787 s of 960 s, so its limit was missed); it was not run again | `TVSP2-merge-main.md` |
+| QVSP2.11 | Partly: the named tests are repaired. Chain A's session looks after the time of `pnpm kpi:k1` (pull request 181): 284.8 s of 240 s, missed, with 0 leaks | `TVSP2S06c.md`, `TVSP2S06d.md`, `TVSP2S08.md` |
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KVSP1 | at most 850 s in each of 3 runs in a row here; on GitHub under 1,000 s and not slower than main | 5,691 s and 5,912 s here, two runs, neither green; GitHub's shards 658 to 1,020 s (whole jobs) | missed, over the 1,000 s limit; GitHub: not slower than main, slowest job 20 s over |
+| KVSP2 | no test lost | 3,338 files, 146,898 tests, none missing by name | met by name; not compared with the results of a green whole run |
+| KVSP3 | 20 of 20 under load, each | 20/20 in each of the six tests; slowest runs: 2,083, 10,100, 2,887, 2,800, 8,174 and 792 ms | met |
+
+| Suite | Result | Seconds |
+| --- | --- | --- |
+| views-resolve | pass | 4.9 |
+
+The suite `views-resolve` ran out of its 15 s at the first try (15.1 s) and passed at the second: the set-up of the test database had old rows to delete, and Vitest was slow to end. The file's own cases take about 4 s.
+
+Not verified: a green whole `pnpm verify` on this machine; `pnpm test:split` and `pnpm test:legacy` on today's tree (hours on this machine, and GitHub's shards run neither, so nothing says that they pass); whether the small repairs after pull request 196 make a run faster (their estimate, 3 of 95 minutes, is less than the difference between two runs); why two equal local runs differ by 4 %; why `ads-wire-linkedin/test/results-generated.test.ts` ran out of its 5 s once.
+
+For the chain session:
+
+- **The GitHub half of QVSP2.5 is settled** with the run of pull request 196, which holds the track's work on the layout: not slower than main (6,176 s against 8,366 s together), but its slowest job took 1,020 s, so "under 1,000 s" is missed. The run of the second, small pull request is a check of its tree, not a new reading.
+- **Number of workers.** Two test workers left about 2 of 4 CPUs idle. Done since by chain A (`workersFor`, 30 December 2026): all but one CPU outside GitHub, 4,243 s against 5,675 s.
+- **`pnpm test:split` and `pnpm test:legacy`** run nowhere by themselves now. Someone has to decide where they run, or whether they still have to.
+- **`pnpm kpi:k1`** takes 284.8 s of 240 s and its self-test 582.4 s of 300 s here. Both are green.
+- **Isolation tests** `packages/server/test/isolation/changes.test.ts` calls `feed.expire()` without a second try and can fail with 55P03 beside a capture (`pastFeedReaders` of `packages/db/test/feed-lock.ts` would serve it).
+- **Six digits beside random ids** are still searched for in 15 test files (`TVSP2S08.md` lists them): about one id in a million holds them.
+- **Failed once, cause not found:** `packages/server/test/email/events.test.ts`, `packages/server/test/email/cron-drain.test.ts`.
+- **Product, measured and left alone, each guarded for this track.** Every signed-in request asks nine platform statements (`authenticate`, `packages/server/src/middleware/session.ts`). `evaluate` of `packages/records/src/expr/evaluate.ts` checks the same rule again for every record (17 µs, 95 % of its cost). `revertTenantRecords` waits a fixed 10 s for a lock (`packages/db/src/records-split.ts`). The delete of old `tenant.jobs_done` rows compares every row with every row while the statistics are stale (`packages/db/src/logs.ts`, over 10 s for 2,500 rows). The dispatcher sends events one by one (`packages/db/src/queue.ts`). `contractToJson` runs three times at every start of the server (0.13 to 0.2 s each).
+- **Small security finding.** The first password reset for a known address in a new process takes about 20 ms longer than one for an unknown address (`packages/server/src/auth/after-answer.ts` starts the work at once).
+- **KINB9 does not count a worker's polling:** a customer can wait up to about 1.5 s more than it says.
+
+Owed reviews: S03: `apps/client/server/index.ts`; S03, S06: `packages/records/test/scope-index-review/implies.test.ts`; S05, S05e, S06, S07: `packages/db/src/testing.ts`; S05: `packages/jobs/src/worker.ts`, `packages/db/test/queue-dead.test.ts`, `packages/db/test/queue.test.ts`; S05c: `packages/config/src/format/document.ts`, `packages/config/src/server/tenant-store.ts`, `packages/server/test/request-path/request-path.test.ts`, `packages/server/test/request-path/remembered-sign-in.ts`; S05d: `packages/db/test/contract/sql-isolation.test.ts`; S05e, S06c: `packages/db/test/isolation-probe.test.ts`; S05e, S06: `packages/db/test/tenant/tenant-db.test.ts`; S05e: `packages/db/test/migrate/support.ts`; S06: `packages/db/test/dated/uuid7.test.ts`, `packages/db/test/id/id.test.ts`, `packages/db/test/jobs-roles.test.ts`, `packages/db/test/ping-cancel.test.ts`, `packages/db/test/resolve-tenant-domain.test.ts`, `packages/db/test/snapshot.test.ts`, `packages/db/test/storage-state.test.ts`, `packages/db/test/tenant-work.test.ts`, `packages/db/test/tx-limit.test.ts`, `packages/db/test/write-path/commit-change.test.ts`, `packages/db/test/write-path/exports.test.ts`, `packages/records/test/formula/classify.test.ts`, `packages/records/test/formula/to-expr-sql.test.ts`, `packages/records/test/guard/guard.test.ts`, `packages/records/test/index-plan-statements.test.ts`, `packages/records/test/index-plan.test.ts`, `packages/records/test/org-unit-field/index.test.ts`, `packages/records/test/org-unit-field/statements.test.ts`, `packages/records/test/scope-index-review/agreement.test.ts`, `packages/records/test/scope-index/agreement.test.ts`, `packages/records/test/scope-index/leak.test.ts`, `packages/records/test/scope-index/plan.test.ts`, `packages/records/test/store/computed-kpi.test.ts`, `packages/records/test/totals-then-by.kpi.test.ts`, `packages/server/test/auth/census.test.ts`, `packages/server/test/auth/email-meter.test.ts`, `packages/server/test/auth/secret.test.ts`, `packages/server/test/auth/signin-account.test.ts`, `packages/server/test/auth/signin-founder.test.ts`, `packages/server/test/auth/signin-handoff.test.ts`, `packages/server/test/auth/signin-methods.test.ts`, `packages/server/test/auth/signin-options.test.ts`, `packages/server/test/auth/signin-passkey.test.ts`, `packages/server/test/auth/signin-password.test.ts`, `packages/server/test/auth/signin-pending.test.ts`, `packages/server/test/auth/signin-reset-timing.test.ts`, `packages/server/test/auth/signin-routes.test.ts`, `packages/server/test/auth/signin-second-factor.test.ts`, `packages/server/test/auth/signin-session.test.ts`, `packages/server/test/auth/signin-social.test.ts`, `packages/server/test/auth/signin-switch-off.test.ts`, `packages/server/test/auth/signin-takeover.test.ts`, `packages/server/test/auth/signin-workspace.test.ts`, `packages/server/test/request-path/access-attributes.test.ts`, `packages/server/test/request-path/app-domain.test.ts`, `packages/server/test/request-path/one-reporter.test.ts`, `packages/server/test/request-path/route-limiter.test.ts`, `packages/db/test/close-connections.test.ts`; S06, S07: `packages/records/test/index-end-to-end.test.ts`; S06c: `packages/server/src/middleware/rpc.ts`, `packages/server/test/request-path/procedure-metas.test.ts`, `packages/db/test/feed-lock.ts`, `packages/db/test/feed-roles.test.ts`, `packages/db/test/change-feed-read.test.ts`; S06d: `packages/jobs/src/testing.ts`; S07: `packages/records/src/testing.ts`, `packages/db/test/kept-conn.test.ts`, `packages/records/test/raw-records.test.ts`, `packages/records/test/index-fill.test.ts`, `packages/records/test/formula/load.test.ts`
+
+The independent reviews of those steps are done (`autobuild/archive/TVSP2/reports/*.review.md`); the list stays for the later review of the owner's rule on sensitive files. New since: `packages/server/test/without-ids.ts` and the six hidden-field tests that use `withoutChance`: independently reviewed on 30 December, accepted.
+
+## Final build, track TIP1
+
+Built: `packages/industry-packs`, the format of an industry pack as a pure package: the ten words and their
+placeholders, sections with their helpers and `schemaRules`, the check `checkPack` with stable codes and the rules
+between versions, patterns matched without a regular expression, the fields of a pack as layer objects, the registry
+and three packs (`vehicles`, `boats`, `services`); the check `neutral-words`; the runner
+`tools/kpi/industry.mjs` with KIP1 and KIP2. Described in `docs/ARCHITECTURE.md`, "Industry packs: the format";
+how to add to it in `docs/HOWTO.md`. No app or package imports the package: there is no variable, migration, job,
+screen or start-up check, and nothing to deploy.
+
+| KPI | Target | Reading (TIP1S14) | Verdict |
+| --- | --- | --- | --- |
+| KIP1 broken packs accepted / good refused / other answer | 0 / 0 / 0 | 0 of 200 / 0 of 3 / 0 | met |
+| KIP2 industry words outside packs | 0 | 0 (3226 files, 19 exceptions) | met |
+
+At the closing, with main 79c123d8e merged: KIP1 0 / 0 / 0, KIP2 0 (3341 files, 19 exceptions), both met.
+
+Not confirmed (`docs/HUMAN_TODO.md`, TIP1-2): parts left out of the facts VEH-1, VEH-2, VEH-3, VEH-5, BT-1 and
+BT-2; the pack's steps did not read the standards ISO 3779 and ISO 10087. For BT-1 and BT-2, `docs/DECISIONS.md`
+(TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006 (14 characters, 2 + 3 + 5 + 4, no
+check digit); left is to confirm it at the source and enter it in pack-facts.md. The Swedish words still need one
+reading (TIP1-1).
+
+Left to other tracks: publishing and storing packs and the raising of `rev` (TIP8), the words in built-in texts and
+AI texts (TIP11), the unit's screens, which must ask the pack whether a field is retired (TIP12), the pack editor
+(TIP13), and the section `post_kinds`, which needs the pack's key in `PackRefs` and the import of `@erp/posts`
+(a step of its own). Known limits: what `looksLikeAddress` does not see (`docs/DECISIONS.md`, `TIP1S03` and
+`TIP1S11`), and what the format cannot say: equipment and options per class, words per class, names of headings,
+the Swedish mil.
