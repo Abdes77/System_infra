@@ -223,37 +223,52 @@ describe('never a throw', () => {
     );
   });
 
-  it('never throws: for a member removed, renamed or given another JSON value', async () => {
+  /** A member of a new sample, picked at random, changed by `change`: an answer and no throw. */
+  const changedMember = async <T>(
+    what: fc.Arbitrary<T>,
+    change: (holder: Holder, member: string | number, value: T) => void,
+  ) => {
     const count = membersOf(samplePack()).length;
-    const change = fc.oneof(
-      fc.constant({ kind: 'removed' as const }),
-      fc.record({ kind: fc.constant('renamed' as const), name: fc.string() }),
-      fc.record({ kind: fc.constant('given' as const), value: fc.jsonValue() }),
-    );
     await fc.assert(
-      fc.property(fc.nat(count - 1), change, (at, what) => {
+      fc.property(fc.nat(count - 1), what, (at, value) => {
         const pack = samplePack();
         const { holder, member } = membersOf(pack)[at] as { holder: Holder; member: string };
-        const old = holder[member];
-        if (what.kind === 'given') holder[member] = what.value;
-        else if (Array.isArray(holder)) holder.splice(Number(member), 1);
-        else {
-          delete holder[member];
-          if (what.kind === 'renamed') {
-            Object.defineProperty(holder, what.name, {
-              value: old,
-              enumerable: true,
-              configurable: true,
-              writable: true,
-            });
-          }
-        }
+        change(holder, member, value);
         const whole = JSON.stringify(pack);
         answers(pack, undefined, { modules: sampleModules() });
         expect(JSON.stringify(pack)).toBe(whole);
       }),
-      { numRuns: 1500 },
+      { numRuns: 500 },
     );
+  };
+  const remove = (holder: Holder, member: string | number) => {
+    if (Array.isArray(holder)) holder.splice(Number(member), 1);
+    else delete holder[member];
+  };
+
+  it('never throws: for a member removed', async () => {
+    await changedMember(fc.constant(null), remove);
+  });
+
+  it('never throws: for a member renamed', async () => {
+    await changedMember(fc.string(), (holder, member, name) => {
+      const old = holder[member];
+      remove(holder, member);
+      // A list has no names: its entry is only gone.
+      if (Array.isArray(holder)) return;
+      Object.defineProperty(holder, name, {
+        value: old,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    });
+  });
+
+  it('never throws: for a member given another JSON value', async () => {
+    await changedMember(fc.jsonValue(), (holder, member, value) => {
+      holder[member] = value;
+    });
   });
 
   it('never throws: for proxies that throw or are revoked', () => {

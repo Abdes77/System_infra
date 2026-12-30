@@ -1102,29 +1102,33 @@ describe('the limits', () => {
     expect(checkPack(times(PACK_LIMITS.nodes, () => 0))).toEqual(issues(['', 'too_large']));
   });
 
-  it('limits: 1,000 different issues, however large the broken part is', () => {
-    const zeros = times(120_000, () => 0);
-    const wrongNames = Object.fromEntries(times(60_000, (i) => [`A${i}`, 0]));
-    const broken: Edit[][] = [
-      [['modules', zeros]],
-      [['fields', zeros]],
-      [['roleSets[0].roles', zeros]],
-      [['fields[1].options', zeros]],
-      [['unit.states.forbidden', zeros]],
-      [['name', wrongNames]],
-      [['ai.avoid', { en: zeros }]],
-      [['words', wrongNames]],
-      [['sections', wrongNames]],
-      [['sections.market', times(5000, () => HOST)]],
-      [['sections.suppliers.gifts', times(5000, () => HOST)]],
-    ];
-    for (const edits of broken) {
-      const pack = sampleWith(...edits);
+  const zeros = () => times(120_000, () => 0);
+  const wrongNames = () => Object.fromEntries(times(60_000, (i) => [`A${i}`, 0]));
+  const hosts = () => times(5000, () => HOST);
+  const BROKEN: readonly (readonly [path: string, value: () => unknown])[] = [
+    ['modules', zeros],
+    ['fields', zeros],
+    ['roleSets[0].roles', zeros],
+    ['fields[1].options', zeros],
+    ['unit.states.forbidden', zeros],
+    ['name', wrongNames],
+    ['ai.avoid', () => ({ en: zeros() })],
+    ['words', wrongNames],
+    ['sections', wrongNames],
+    ['sections.market', hosts],
+    ['sections.suppliers.gifts', hosts],
+  ];
+  for (const [path, value] of BROKEN) {
+    it(`limits: 1,000 different issues, however large the broken part is: ${path}`, () => {
+      const pack = sampleWith([path, value()]);
       const said = checkPack(pack, 1n as never, { modules: 1 as never });
-      expect(said, edits[0]?.[0]).toHaveLength(PACK_LIMITS.issues);
+      expect(said).toHaveLength(PACK_LIMITS.issues);
       expect(said.slice(0, 2)).toEqual(issues(['@before', 'not_plain_data'], ['@refs', 'format']));
       expect(checkPack(pack, 1n as never, { modules: 1 as never })).toEqual(said);
-    }
+    });
+  }
+
+  it('limits: 999, 1,000 and 1,001 issues', () => {
     const exact = (n: number) => checked(['modules', times(n, () => 0)]);
     expect([999, 1000, 1001].map((n) => exact(n).length)).toEqual([999, 1000, 1000]);
   });

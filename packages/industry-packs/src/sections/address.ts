@@ -22,6 +22,12 @@ const SCHEME = /^(?:https?|ftp|wss?|blob|mailto|javascript|vbscript):/;
 /** Schemes that are also plain words: "Technical data: engine" is no address. */
 const WORD_SCHEME = /^(?:file|tel|sms|data):./su;
 const HOST_START = /^(?:[/\\]{2}|www\.)/;
+/**
+ * The same three inside a word, behind any sign that cannot belong to a name or a path: a bracket, a
+ * quotation mark of any language, `=`, `*`, or the `:` of `[x]:javascript:y`.
+ */
+const INSIDE =
+  /[^\p{L}\p{M}\p{N}/\\@._-][._-]*(?:(?:https?|ftp|wss?|blob|mailto|javascript|vbscript):|(?:file|tel|sms|data):[^\s\u0085]|[/\\]{2}|www\.)/u;
 
 const IPV4 =
   /(?<![0-9])(?<![0-9]\.)(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])(?!\.?[0-9])/;
@@ -108,15 +114,32 @@ function hasDottedName(text: string): boolean {
 const wordsOf = (text: string) => text.split(SPACE).map((word) => word.replace(LEADING, ''));
 const hasScheme = (word: string) => SCHEME.test(word) || WORD_SCHEME.test(word);
 
-/** Whether a reader or a browser could take something in the text for an address. */
+/** Printable ASCII with space, tab, line feed, vertical tab, form feed and carriage return. */
+const PLAIN_ASCII = /^[\t\n\v\f\r -~]*$/;
+/** Each rule below needs one of these four signs, or this word. */
+const ADDRESS_MARK = /[./:\\]|localhost/i;
+
+/**
+ * Whether a reader or a browser could take something in the text for an address. Most texts of a
+ * pack are plain ASCII with none of the marks and are answered at once: NFKC changes no ASCII.
+ */
 export function looksLikeAddress(text: string): boolean {
+  if (PLAIN_ASCII.test(text) && !ADDRESS_MARK.test(text)) return false;
+  return readsAsAddress(text);
+}
+
+/** `looksLikeAddress` without its shortcut; exported for its test only. */
+export function readsAsAddress(text: string): boolean {
   const read = readable(text);
+  const joined = read.replace(DROPPED, '');
   return (
     read.includes('://') ||
     read.includes('localhost') ||
     IPV4.test(read) ||
     wordsOf(read).some((word) => HOST_START.test(word) || hasScheme(word)) ||
-    wordsOf(read.replace(DROPPED, '')).some(hasScheme) ||
+    wordsOf(joined).some(hasScheme) ||
+    INSIDE.test(read) ||
+    INSIDE.test(joined) ||
     hasDottedName(read)
   );
 }

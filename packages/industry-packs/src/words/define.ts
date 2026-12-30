@@ -28,6 +28,8 @@ export function hasControlSign(text: string): boolean {
 /** Whether a form, or the form with a capital in any language, has too many characters. */
 function tooLong(form: string): boolean {
   const limit = PACK_LIMITS.wordForm;
+  // A capital first letter adds two UTF-16 units at most, so a short form needs no count.
+  if (form.length <= limit - 2) return false;
   // A character is at most two UTF-16 units, so a very long text is not counted through.
   if (form.length > 2 * limit || [...form].length > limit) return true;
   return CAPITAL_RULES.some((language) => [...capital(form, language)].length > limit);

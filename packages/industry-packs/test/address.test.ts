@@ -76,6 +76,27 @@ const ADDRESSES = [
   'www.reg.nr',
   'my.reg.nr',
   'pack.example.com',
+  '[x](javascript:alert(1))',
+  '[Ring](tel:+46701234567)',
+  '[x](data:text/html,hi)',
+  '[x](//intranet/x)',
+  '[x](mailto:info)',
+  'href=javascript:alert(1)',
+  'href="javascript:alert(1)"',
+  'x,javascript:alert(1)',
+  '[a](\\\\srv\\x)',
+  'data:,x',
+  'tel:(070)',
+  '[x]:javascript:alert(1)',
+  '[x]:data:text/html,hi',
+  'x“javascript:alert(1)”',
+  'x»tel:+46701234567',
+  'x*mailto:info*',
+  'x(data:,x)',
+  'x(_javascript:alert(1)_)',
+  'x!//intranet/x',
+  'x:\\\\srv\\x',
+  '[x](java\nscript:alert(1))',
 ];
 
 const NONE = [
@@ -130,6 +151,16 @@ const NONE = [
   'tel.nr:',
   'Ref.nr',
   'Tot.vikt',
+  'Mått (b x h): 3 x 4',
+  'Färg: röd, blå',
+  'pris=100',
+  'a, b; c | d',
+  'Bränsle (bensin/diesel)',
+  '1/2, 3/4',
+  'och/eller',
+  'Teknisk-data:5',
+  'Mått: 3 x 4 (data: se nedan)',
+  'Skala 1:50, vinkel 45°/90°',
 ];
 
 /** What one call takes, the least of several, so that other work on the machine does not count. */
@@ -182,6 +213,13 @@ describe('looksLikeAddress', () => {
       '1.1.',
       'a:',
       '\\',
+      '()[]{}<>"\'`=,;|',
+      'a=',
+      '(a:',
+      ',/',
+      '(_',
+      '*.-',
+      ':data',
     ];
     const texts = parts.map((part) => part.repeat(Math.ceil(120_000 / part.length)));
     // Marks that Unicode has to sort, half after half and in turn, with the two that become marks.

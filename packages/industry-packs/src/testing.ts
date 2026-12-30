@@ -1,9 +1,15 @@
 // @erp/industry-packs/testing: one invented good pack and the modules it fits, for the tests of this
 // package and of the tracks that read packs. Test code only; nothing else in `src` imports this file.
+import list from '../fixtures/attempts.json' with { type: 'json' };
+import { attemptsFrom, demo } from './attempts.ts';
 import type { IndustryPack, ModuleRef } from './types.ts';
 
 export { checkPackWith } from './check/index.ts';
 export { schemaRules } from './sections/schema-rules.ts';
+export { demo };
+
+/** The attempts of `fixtures/attempts.json`, each with the whole answer it has to get. */
+export const attempts = () => attemptsFrom(list, samplePack);
 
 /**
  * A good pack of an invented industry that lends machines, in English and Swedish; a new value on

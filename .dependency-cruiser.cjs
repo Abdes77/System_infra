@@ -244,6 +244,7 @@ const allowed = {
     T('units'),
     // Types only (`import type`): the package loads pdf.js and a canvas.
     T('intake-docs'),
+    T('automations'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -261,6 +262,7 @@ const allowed = {
     T('regions'),
     T('experiments'),
     T('knowledge'),
+    T('automations'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
