@@ -139,11 +139,16 @@ export async function waitForLock(
   }
 }
 
+const lost = (key: string) =>
+  new Error(`test lock ${key}: lost before its release, another file may have held it meanwhile`);
+
 /**
  * Takes the lock `key` for a whole test file, on a migrator connection of its own in the platform
  * database, and answers the release. `clean` runs on that connection right after the lock is taken
  * and right before it is given back. Whatever fails, the wait included, ends the connection and with
- * it the lock; so does the death of the process.
+ * it the lock; so does the death of the process. A lock lost on the way (its connection broke, and
+ * the next statement opened another) fails the release: by then the lock may be another file's, so
+ * `clean` does not run a second time.
  *
  * The release belongs in a `finally` after the file's cleanup: an after hook that fails keeps the
  * hooks that would run after it from running, and a reused worker would keep the lock.
@@ -175,14 +180,31 @@ export async function holdLock(
       // With the wait still under the hook's 120 s: past those nobody would release the lock.
       await conn.query(`set statement_timeout = '15s'`);
       await waitForLock(conn, key, waitMs);
+      const unlock = async () => {
+        const [row] = await conn.query<{ freed: boolean }>(
+          'select pg_advisory_unlock($1::int8) as freed',
+          [key],
+        );
+        return row?.freed === true;
+      };
       try {
         await clean(conn);
         ready();
         await finished;
+        const [held] = await conn.query(
+          `select from pg_locks
+            where locktype = 'advisory' and granted and objsubid = 1 and pid = pg_backend_pid()
+              and ((classid::int8 << 32) | objid::int8) = $1::int8`,
+          [key],
+        );
+        if (!held) throw lost(key);
         await clean(conn);
-      } finally {
-        await conn.query('select pg_advisory_unlock($1::int8)', [key]);
+      } catch (error) {
+        // What failed is what the caller hears of, not that the lock was gone with it.
+        await unlock().catch(() => {});
+        throw error;
       }
+      if (!(await unlock())) throw lost(key);
     });
     ended.catch(failed);
   });
