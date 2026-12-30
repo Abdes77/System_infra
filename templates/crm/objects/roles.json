@@ -199,25 +199,75 @@
           "01a2c4de-6ad6-7381-a285-9af3763a28ba": {
             "read": {
               "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            },
+            "actions": {
+              "post": {
+                "allow": true
+              }
             }
           },
           "01a2c4de-6ad6-7382-8b13-2cd99c418100": {
             "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
               "allow": true
             }
           },
           "01a2c4de-6ad6-7383-9f1c-a0fda254988f": {
             "read": {
               "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
             }
           },
           "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4": {
             "read": {
               "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
             }
           },
           "01a2c4de-6ad6-7385-be0a-27fe585a4d92": {
             "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
               "allow": true
             }
           }
@@ -716,6 +766,16 @@
             "fields": {
               "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa": "hidden"
             }
+          },
+          "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c4de-6ada-70e2-aa11-57079b653e73": "hidden",
+              "01a2c4de-6ada-70e3-9d66-4685d3a3d398": "hidden",
+              "01a2c4de-6ada-70e4-9da5-11e45ac4e37b": "hidden"
+            }
           }
         }
       }
@@ -808,6 +868,332 @@
             "fields": {
               "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden",
               "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7381-a285-9af3763a28ba": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c4de-6ad7-72dc-9241-445761a3fd9d": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7382-8b13-2cd99c418100": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c4de-6ad9-7352-a817-34408fe06e74": "hidden",
+              "01a2c4de-6ad9-7357-8893-8d75f843788f": "hidden",
+              "01a2c4de-6ad9-7359-9e8f-aee94418cc08": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7383-9f1c-a0fda254988f": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c4de-6ada-70d9-9f1b-38be05c0cb2d": "hidden",
+              "01a2c4de-6ada-70db-b791-9e7f8ad1a64f": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c4de-6ada-70e2-aa11-57079b653e73": "hidden",
+              "01a2c4de-6ada-70e3-9d66-4685d3a3d398": "hidden",
+              "01a2c4de-6ada-70e4-9da5-11e45ac4e37b": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7385-be0a-27fe585a4d92": {
+            "read": {
+              "allow": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "01a2c521-3c70-72b7-9b55-74bbb672427a",
+      "kind": "role",
+      "key": "warehouse",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Warehouse"
+        },
+        "grants": {},
+        "rules": {
+          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7381-a285-9af3763a28ba": {
+            "read": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2c4de-6ad7-72d4-90d2-4b9c6694a26f"
+                  },
+                  "right": [
+                    {
+                      "var": "user.orgUnitsBelow"
+                    }
+                  ]
+                }
+              }
+            },
+            "create": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2c4de-6ad7-72d4-90d2-4b9c6694a26f"
+                  },
+                  "right": [
+                    {
+                      "var": "user.orgUnitsBelow"
+                    }
+                  ]
+                }
+              }
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    {
+                      "op": "in",
+                      "left": {
+                        "field": "01a2c4de-6ad7-72d4-90d2-4b9c6694a26f"
+                      },
+                      "right": [
+                        {
+                          "var": "user.orgUnitsBelow"
+                        }
+                      ]
+                    },
+                    {
+                      "op": "eq",
+                      "left": {
+                        "field": "01a2c4de-6ad7-72d1-bc34-0ffc307c9b29"
+                      },
+                      "right": {
+                        "value": "draft"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    {
+                      "op": "in",
+                      "left": {
+                        "field": "01a2c4de-6ad7-72d4-90d2-4b9c6694a26f"
+                      },
+                      "right": [
+                        {
+                          "var": "user.orgUnitsBelow"
+                        }
+                      ]
+                    },
+                    {
+                      "op": "eq",
+                      "left": {
+                        "field": "01a2c4de-6ad7-72d1-bc34-0ffc307c9b29"
+                      },
+                      "right": {
+                        "value": "draft"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "fields": {
+              "01a2c4de-6ad7-72dc-9241-445761a3fd9d": "hidden"
+            },
+            "actions": {
+              "post": {
+                "allow": true,
+                "when": {
+                  "v": 1,
+                  "root": {
+                    "op": "in",
+                    "left": {
+                      "field": "01a2c4de-6ad7-72d4-90d2-4b9c6694a26f"
+                    },
+                    "right": [
+                      {
+                        "var": "user.orgUnitsBelow"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "01a2c4de-6ad6-7382-8b13-2cd99c418100": {
+            "read": {
+              "allow": true,
+              "via": [
+                {
+                  "field": "01a2c4de-6ad9-734d-9c29-bb5d18ae88d4"
+                }
+              ]
+            },
+            "create": {
+              "allow": true,
+              "via": [
+                {
+                  "field": "01a2c4de-6ad9-734d-9c29-bb5d18ae88d4",
+                  "action": "update"
+                }
+              ]
+            },
+            "update": {
+              "allow": true,
+              "via": [
+                {
+                  "field": "01a2c4de-6ad9-734d-9c29-bb5d18ae88d4",
+                  "action": "update"
+                }
+              ]
+            },
+            "delete": {
+              "allow": true,
+              "via": [
+                {
+                  "field": "01a2c4de-6ad9-734d-9c29-bb5d18ae88d4",
+                  "action": "update"
+                }
+              ]
+            },
+            "fields": {
+              "01a2c4de-6ad9-7352-a817-34408fe06e74": "hidden",
+              "01a2c4de-6ad9-7357-8893-8d75f843788f": "hidden",
+              "01a2c4de-6ad9-7359-9e8f-aee94418cc08": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7383-9f1c-a0fda254988f": {
+            "read": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2c4de-6ad9-735d-b37a-225442afb1ce"
+                  },
+                  "right": [
+                    {
+                      "var": "user.orgUnitsBelow"
+                    }
+                  ]
+                }
+              }
+            },
+            "fields": {
+              "01a2c4de-6ada-70d9-9f1b-38be05c0cb2d": "hidden",
+              "01a2c4de-6ada-70db-b791-9e7f8ad1a64f": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4": {
+            "read": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2c4de-6ada-70de-a0f4-5e716ca2bd35"
+                  },
+                  "right": [
+                    {
+                      "var": "user.orgUnitsBelow"
+                    }
+                  ]
+                }
+              }
+            },
+            "fields": {
+              "01a2c4de-6ada-70e2-aa11-57079b653e73": "hidden",
+              "01a2c4de-6ada-70e3-9d66-4685d3a3d398": "hidden",
+              "01a2c4de-6ada-70e4-9da5-11e45ac4e37b": "hidden"
+            }
+          },
+          "01a2c4de-6ad6-7385-be0a-27fe585a4d92": {
+            "read": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2c4de-6ada-70e8-a128-fd785dd77466"
+                  },
+                  "right": [
+                    {
+                      "var": "user.orgUnitsBelow"
+                    }
+                  ]
+                }
+              }
+            },
+            "create": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2c4de-6ada-70e8-a128-fd785dd77466"
+                  },
+                  "right": [
+                    {
+                      "var": "user.orgUnitsBelow"
+                    }
+                  ]
+                }
+              }
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2c4de-6ada-70e8-a128-fd785dd77466"
+                  },
+                  "right": [
+                    {
+                      "var": "user.orgUnitsBelow"
+                    }
+                  ]
+                }
+              }
             }
           }
         }

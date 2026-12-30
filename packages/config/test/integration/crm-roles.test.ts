@@ -1,5 +1,5 @@
 // The configuration milestone as one piece (step S036): the CRM template seeded the way
-// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its three roles
+// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its four roles
 // resolved through the loader. Runs in one database (`pnpm test`) and in three (`pnpm test:split`).
 import { join } from 'node:path';
 import { getTenantDb } from '@erp/db';
@@ -37,9 +37,15 @@ const ROLES = {
   admin: objectOf('role', 'admin').id,
   sales: objectOf('role', 'sales').id,
   viewer: objectOf('role', 'viewer').id,
+  warehouse: objectOf('role', 'warehouse').id,
 };
 type RoleKey = keyof typeof ROLES;
-const USERS: Record<RoleKey, string> = { admin: newId(), sales: newId(), viewer: newId() };
+const USERS: Record<RoleKey, string> = {
+  admin: newId(),
+  sales: newId(),
+  viewer: newId(),
+  warehouse: newId(),
+};
 const FEATURES = ['core'];
 const seedActor = { userId: null, staffId: null, requestId: 'config-integration-seed' };
 
@@ -141,6 +147,43 @@ describe('a tenant pinned to the seeded crm template', () => {
     // The schema the record store takes still has the field: hiding is the policy's job.
     const schemaDeal = schema.types.find((t) => t.id === DEAL);
     expect(schemaDeal?.fields.map((f) => f.id)).toContain(AMOUNT);
+  });
+
+  it('resolves for warehouse: products and stock alone, no cost, its units kept on the server', async () => {
+    const { config } = await accessOf('warehouse');
+    expect(config.heldRoleIds).toEqual([ROLES.warehouse]);
+    expect(Object.values(config.grants)).not.toContain(true);
+    const no = { allow: false };
+    // A rule of the member's own units, or of a line's move: the browser is told only that it is one.
+    const own = { allow: true, opaque: true };
+    const rights = (read: object, create: object, update: object, remove: object) => ({
+      read,
+      create,
+      update,
+      delete: remove,
+    });
+    expect(
+      Object.fromEntries(
+        config.recordTypes.map(({ key, access }) => [
+          key,
+          rights(access.read, access.create, access.update, access.delete),
+        ]),
+      ),
+    ).toEqual({
+      product: rights({ allow: true }, no, no, no),
+      stock_balance: rights(own, no, no, no),
+      stock_entry: rights(own, no, no, no),
+      stock_move: rights(own, own, own, own),
+      stock_move_line: rights(own, own, own, own),
+      stock_reorder: rights(own, own, own, no),
+    });
+    const costs = objects.filter(
+      (o) =>
+        o.kind === 'field' && (o.body as { tags?: string[] }).tags?.includes('financial') === true,
+    );
+    expect(costs).toHaveLength(10);
+    const text = JSON.stringify(config.recordTypes);
+    for (const cost of costs) expect(text, cost.key).not.toContain(cost.id);
   });
 
   it('keeps the amount out of what the viewer reads through the record store', async () => {

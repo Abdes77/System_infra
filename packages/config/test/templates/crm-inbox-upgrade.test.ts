@@ -125,7 +125,9 @@ describe('the CRM upgrade that brings the inbox types', () => {
     });
     for (const role of target.doc.objects.filter((o) => o.kind === 'role')) {
       const rules = (role.body as { rules: Record<string, unknown> }).rules;
-      for (const id of INBOX_IDS) expect(Object.keys(rules)).toContain(id);
+      // `warehouse` (T16CS15) works on stock alone: it has no rule on any inbox type.
+      const named = [...INBOX_IDS].filter((id) => id in rules);
+      expect(named, role.key).toEqual(role.key === 'warehouse' ? [] : [...INBOX_IDS]);
     }
   });
 });
@@ -220,8 +222,16 @@ describe('the inbox types of the CRM template', () => {
       Object.fromEntries(
         ['read', 'create', 'update', 'delete'].filter((a) => a in rule).map((a) => [a, rule[a]]),
       );
-    const roles = full.objects.filter((o) => o.kind === 'role');
-    expect(roles.length).toBe(3);
+    const every = full.objects.filter((o) => o.kind === 'role');
+    expect(every.map((o) => o.key).sort()).toEqual(['admin', 'sales', 'viewer', 'warehouse']);
+    // `warehouse` (T16CS15) has rights on none of these types.
+    const roles = every.filter((o) => o.key !== 'warehouse');
+    const stockOnly = every.find((o) => o.key === 'warehouse')?.body as {
+      rules: Record<string, unknown>;
+    };
+    for (const key of [...INBOX_KEYS, 'note', 'deal']) {
+      expect(Object.keys(stockOnly.rules), key).not.toContain(typeOf(key).id);
+    }
     for (const role of roles) {
       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;
       const [conversation, message, lead] = INBOX_KEYS.map((k) => rules[typeOf(k).id]);

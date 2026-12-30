@@ -15,6 +15,8 @@ const crm = readTemplate(join(templatesDir, 'crm')) as {
   key: string;
   doc: ConfigDoc;
 };
+/** The template's id: the `layer` of an entry of a tenant that changes or hides one of its objects. */
+export const CRM_TEMPLATE = crm.id;
 const objects = crm.doc.objects as ConfigObject[];
 export const objectOf = (
   kind: ConfigObject['kind'],

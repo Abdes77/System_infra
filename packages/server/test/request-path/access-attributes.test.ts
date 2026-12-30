@@ -33,10 +33,12 @@ import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
 import {
   answer,
+  CRM_TEMPLATE,
   crmWorkspace,
   DEAL,
   type Member,
   NAME,
+  objectOf,
   ROLE_IDS,
   STAGE,
   type Workspace,
@@ -263,6 +265,20 @@ const scopedRole = {
   },
 } as ConfigObject;
 
+/**
+ * The one role of the CRM template that names a role variable (`warehouse`, T16CS15), hidden by the
+ * tenant: a tenant that has no such role, as every CRM tenant was before that step.
+ */
+const WAREHOUSE = objectOf('role', 'warehouse');
+const withoutWarehouse = {
+  id: WAREHOUSE.id,
+  kind: 'role',
+  key: WAREHOUSE.key,
+  rev: 1,
+  base: { layer: CRM_TEMPLATE, rev: WAREHOUSE.rev },
+  removed: true,
+} as unknown as ConfigObject;
+
 interface Row {
   id: string;
   values: Record<string, unknown>;
@@ -323,7 +339,7 @@ const legacyVersion = (roleIds: readonly string[], configVersion: number): numbe
 describe('a tenant without a variable role pays nothing', () => {
   let ws: Workspace;
   beforeAll(async () => {
-    ws = await crmWorkspace();
+    ws = await crmWorkspace('standard', [withoutWarehouse]);
   }, 120_000);
 
   it('the configuration has no role with a variable', async () => {
@@ -387,6 +403,34 @@ describe('a tenant without a variable role pays nothing', () => {
       legacyVersion(held, me.configVersion),
     );
   });
+});
+
+describe('a tenant on the CRM template as it is', () => {
+  it('has the variable role `warehouse`: a member without it costs one attribute read per 30 s, and is told nothing else', async () => {
+    const ws = await crmWorkspace();
+    expect(roleVarsUsed(await loadConfigInput(ws.tenantId))).toBe(true);
+    const { cache, tick } = clocked();
+    resetLoaderCaches();
+    const client = testApp({ roles: createRoleCache(), attributes: cache }).as(
+      ws.members.sales.session,
+      ws.host,
+    );
+    const list = async () => {
+      const { result, sent } = await counted(() => client.call('records.list', { typeId: DEAL }));
+      expect(result.status).toBe(200);
+      return sent;
+    };
+    // What the request sends beside the attributes is what a tenant without the role sends.
+    const cold = await list();
+    expect(attributeReads(cold)).toBe(1);
+    expect(statementsOf(cold).filter((s) => !s.startsWith('with below as ('))).toEqual(
+      statementsOf(BEFORE['records.list cold'] ?? []),
+    );
+    tick(29_999);
+    expect(await list()).toEqual(BEFORE['records.list warm']);
+    tick(1);
+    expect(attributeReads(await list())).toBe(1);
+  }, 120_000);
 });
 
 describe('a tenant with a variable role', () => {
@@ -567,7 +611,7 @@ describe('a tenant with a variable role', () => {
 
 describe('records.create without loaded attributes', () => {
   it('fills the creator primary unit when no role names a variable (the store reads it)', async () => {
-    const ws = await crmWorkspace('standard', [branchField]);
+    const ws = await crmWorkspace('standard', [branchField, withoutWarehouse]);
     expect(roleVarsUsed(await loadConfigInput(ws.tenantId))).toBe(false);
     const x = await unit(ws.db, 'X');
     await placeIn(ws.db, ws.members.sales.userId, x);

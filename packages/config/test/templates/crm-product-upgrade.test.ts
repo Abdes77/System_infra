@@ -44,6 +44,10 @@ const STOCK_FIELDS = {
 const STOCK = Object.keys(STOCK_FIELDS).map((key) => find('record_type', key).id);
 const NEW_TYPES = [PRODUCT, ...STOCK];
 const VIEWER = find('role', 'viewer').id;
+/** The role of the stock types (T16CS15), which arrived after them: no CRM before had it. */
+const WAREHOUSE = find('role', 'warehouse');
+const MOVE = find('record_type', 'stock_move').id;
+const BALANCE = find('record_type', 'stock_balance').id;
 const PHONE = find('field', 'phone', COMPANY).id;
 const UNIT_PRICE = find('field', 'unit_price', PRODUCT).id;
 const STANDARD_COST = find('field', 'standard_cost', PRODUCT).id;
@@ -69,6 +73,7 @@ function withoutProduct(doc: ConfigDoc): ConfigDoc {
       (o) =>
         !NEW_TYPES.includes(o.id) &&
         !NEW_TYPES.includes(typeIdOf(o) ?? '') &&
+        o.id !== WAREHOUSE.id &&
         !NEW_FIELDS.includes(o.id),
     )
     .map((o) => {
@@ -160,8 +165,9 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
     expect(added.filter((i) => i.kind === 'field').map((i) => i.key)).toEqual(
       expect.arrayContaining(COMPANY_FIELDS),
     );
-    // Nine fields of `product`, seven of `company` and those of the five stock types.
-    expect(added).toHaveLength(1 + 9 + 7 + 5 + (10 + 15 + 18 + 13 + 5));
+    expect(added.filter((i) => i.kind === 'role').map((i) => i.key)).toEqual(['warehouse']);
+    // Nine fields of `product`, seven of `company`, those of the five stock types and their role.
+    expect(added).toHaveLength(1 + 9 + 7 + 5 + (10 + 15 + 18 + 13 + 5) + 1);
     expect(
       plan.items
         .filter((i) => i.change !== 'added')
@@ -195,17 +201,101 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
       read: { allow: true },
       fields: { [UNIT_PRICE]: 'hidden', [STANDARD_COST]: 'hidden' },
     });
-    // The cost of a product comes hidden for every role but `admin`, and the stock types for no one else.
+    // The cost of a product and every cost of stock come hidden for every role but `admin`.
     const rulesOf = (key: string) =>
       (live.find((o) => o.id === find('role', key).id) as ConfigObject).body as Rules;
     expect(rulesOf('sales').rules[PRODUCT]).toEqual({
       read: { allow: true },
       fields: { [STANDARD_COST]: 'hidden' },
     });
+    const allow = { allow: true };
+    const readOf = (id: string) => {
+      const costs = full.objects.filter(
+        (o) =>
+          typeIdOf(o) === id &&
+          (o.body as { tags?: string[] }).tags?.includes('financial') === true,
+      );
+      return {
+        read: allow,
+        ...(costs.length > 0
+          ? { fields: Object.fromEntries(costs.map((o) => [o.id, 'hidden'])) }
+          : {}),
+      };
+    };
     for (const id of STOCK) {
-      expect(rulesOf('admin').rules[id]).toEqual({ read: { allow: true } });
-      expect(rulesOf('sales').rules).not.toHaveProperty(id);
-      expect(rules).not.toHaveProperty(id);
+      expect(rulesOf('admin').rules[id]).toEqual({
+        ...{ read: allow, create: allow, update: allow, delete: allow },
+        ...(id === MOVE ? { actions: { post: allow } } : {}),
+      });
+      expect(rulesOf('sales').rules[id]).toEqual(id === BALANCE ? readOf(id) : undefined);
+      expect(rules[id]).toEqual(readOf(id));
+    }
+    expect(live.find((o) => o.id === WAREHOUSE.id)?.body).toEqual(WAREHOUSE.body);
+  });
+
+  it('brings the roles of stock to a tenant that changed its roles while admin only read the stock types', () => {
+    // The CRM of T16CS03: the stock types are there, `admin` reads them and no other role has a rule.
+    const ADMIN = find('role', 'admin').id;
+    const SALES = find('role', 'sales').id;
+    const read = { allow: true };
+    const rulesIn = (o: ConfigObject) => (o.body as Rules).rules;
+    const readOnly: ConfigDoc = {
+      ...full,
+      objects: full.objects
+        .filter((o) => o.id !== WAREHOUSE.id)
+        .map((o) => {
+          if (o.kind !== 'role') return o;
+          const rules = Object.fromEntries(
+            Object.entries(rulesIn(o)).flatMap(([id, rule]): [string, unknown][] => {
+              if (!STOCK.includes(id)) return [[id, rule]];
+              return o.id === ADMIN ? [[id, { read }]] : [];
+            }),
+          );
+          return { ...o, body: { ...o.body, rules } } as ConfigObject;
+        }),
+    };
+    const from: ConfigLayer = { templateId: crm.id, version: 1, doc: readOnly };
+    const roles = [ADMIN, SALES, VIEWER];
+    const to: ConfigLayer = {
+      templateId: crm.id,
+      version: 2,
+      doc: {
+        ...full,
+        objects: full.objects.map((o) => (roles.includes(o.id) ? { ...o, rev: o.rev + 1 } : o)),
+      },
+    };
+    // The tenant hides a phone number from each role, and let `sales` read balances with their costs.
+    const doc = applyOps(
+      { owner: 'tenant', layers: [from], base: empty, doc: empty, patches: true },
+      roles.map((id) => {
+        const { body } = readOnly.objects.find((o) => o.id === id) as ConfigObject;
+        const { rules } = body as Rules;
+        const own = {
+          ...rules,
+          [COMPANY]: { ...rules[COMPANY], fields: { [PHONE]: 'hidden' } },
+          ...(id === SALES ? { [BALANCE]: { read } } : {}),
+        };
+        return { op: 'update' as const, id, body: { ...body, rules: own } as never };
+      }),
+    );
+    const plan = planUpgrade({ layers: [from], doc }, to);
+    expect(plan.issues).toEqual([]);
+    const sales = plan.items.find((i) => i.id === SALES);
+    expect(sales?.units).toContainEqual(
+      expect.objectContaining({ unit: `/rules/${BALANCE}`, status: 'both', take: 'tenant' }),
+    );
+    const live = effectiveConfig({ layers: [to], doc: plan.doc }).objects;
+    expect(live.find((o) => o.id === WAREHOUSE.id)?.body).toEqual(WAREHOUSE.body);
+    for (const id of roles) {
+      const got = rulesIn(live.find((o) => o.id === id) as ConfigObject);
+      const template = rulesIn(full.objects.find((o) => o.id === id) as ConfigObject);
+      expect(got[COMPANY]?.fields).toEqual({ [PHONE]: 'hidden' });
+      // Exactly the template's rights on stock: `post` arrives, and every cost comes hidden.
+      for (const type of STOCK) {
+        // But for the one the tenant gave itself, which stays and is shown to staff as a choice.
+        const own = id === SALES && type === BALANCE;
+        expect(got[type], `${id} ${type}`).toEqual(own ? { read } : template[type]);
+      }
     }
   });
 

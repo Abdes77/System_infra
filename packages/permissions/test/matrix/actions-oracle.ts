@@ -2,7 +2,8 @@
 // `../contract/matrix.test.ts`) and the reference model that says what each of them must give.
 // Each reader (the four single roles of the frozen matrix, two that read through a link and one
 // that reads nothing) gets each form of the `export` rule: none, refused, for every record, on a
-// condition narrower or wider than what it reads, through a link; and a second key, `approve`.
+// condition narrower or wider than what it reads, through a link; and two more keys, `approve` and
+// `post` (the action of a stock move, design part 16, 4.6; T16CS15).
 // Each frozen role with a rule also stands beside each other frozen role without one.
 //
 // The model is independent of the code it judges: it reads the `RoleDef`s itself, evaluates the
@@ -118,8 +119,8 @@ const isOne = (field: string, ...values: string[]): Json => ({
 });
 const OWN: Json = { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } };
 
-/** The two keys looked at: `export`, which follows `read` when absent, and one that does not. */
-export const KEYS = ['export', 'approve'] as const;
+/** The keys looked at: `export`, which follows `read` when absent, and two that do not. */
+export const KEYS = ['export', 'approve', 'post'] as const;
 export type ActionKey = (typeof KEYS)[number];
 
 /** The forms of `TypeRule.actions`. */
@@ -144,6 +145,11 @@ function shapesOf({ contact }: ActionTypes): Record<string, TypeRule['actions'] 
     'approve via the account, export of own records': {
       approve: { allow: true, via },
       export: on(OWN),
+    },
+    // Two keys that share no record: neither answers for the other.
+    'post todo and doing, approve done': {
+      post: on(isOne(choice, 'todo', 'doing')),
+      approve: on(isOne(choice, 'done')),
     },
   };
 }

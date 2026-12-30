@@ -5,6 +5,8 @@
 // answers on `quote`, `quote_line` and `interaction` exactly as on `deal`, run for real through
 // the record store with `buildAccessPolicy`, and `viewer` sees no money field of the new types as
 // it sees no deal amount.
+// Below it: products (T15IS01a), the stock types (T16CS03) and what each role, `warehouse` among
+// them, may do with stock (T16CS15).
 import { join } from 'node:path';
 import {
   type ConfigDoc,
@@ -16,9 +18,16 @@ import {
   toSchemaView,
 } from '@erp/config';
 import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
-import { saveOrgUnit } from '@erp/permissions/server';
+import {
+  buildAccessPolicy,
+  covers,
+  grantsOf,
+  type RoleDef,
+  type UserAttributes,
+} from '@erp/permissions';
+import { getUserAttributes, saveOrgUnit, setMembership } from '@erp/permissions/server';
 import {
   buildUniqueKeys,
   createRecordStore,
@@ -34,6 +43,9 @@ import { typedTableOf } from '@erp/records/model';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
+import { insertSql, inTenant } from '../../db/test/contract/support.ts';
+import { postMoveOutcome, stockRow } from '../../db/test/documents/stock-support.ts';
+import { DAY, documentWrite, must, newEntity, OK } from '../../db/test/documents/support.ts';
 
 const P = '0190f200-0000-7000-8000-';
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
@@ -48,6 +60,9 @@ const NEW_TYPES = { quote: QUOTE, quote_line: QUOTE_LINE, interaction: INTERACTI
 type NewKey = keyof typeof NEW_TYPES;
 const ROLE_KEYS = ['admin', 'sales', 'viewer'] as const;
 type RoleKey = (typeof ROLE_KEYS)[number];
+/** Every role of the template: `warehouse` has rights on products and stock alone (T16CS15). */
+const EVERY_ROLE = [...ROLE_KEYS, 'warehouse'] as const;
+type AnyRole = (typeof EVERY_ROLE)[number];
 
 /** One parse of the template and its stack with the template as the only layer. */
 function opened() {
@@ -76,7 +91,7 @@ const fieldId = (typeId: string, key: string): string => {
   return found.id;
 };
 /** The CRM role of `key` as `buildAccessPolicy` takes it (the body embeds a `RoleDef`). */
-function roleOf(key: RoleKey): RoleDef {
+function roleOf(key: AnyRole): RoleDef {
   const found = doc.objects.find((o) => o.kind === 'role' && o.key === key);
   if (!found) throw new Error(`the CRM template has no role ${key}`);
   const body = found.body as { grants: RoleDef['grants']; rules: RoleDef['rules'] };
@@ -566,10 +581,11 @@ describe('product', () => {
   const UNIT_PRICE = fieldId(PRODUCT, 'unit_price');
   const STANDARD_COST = fieldId(PRODUCT, 'standard_cost');
   /** What a role that reads products does not see of them: no role but `admin` sees a cost. */
-  const HIDDEN: Record<RoleKey, string[]> = {
+  const HIDDEN: Record<AnyRole, string[]> = {
     admin: [],
     sales: [STANDARD_COST],
     viewer: [UNIT_PRICE, STANDARD_COST],
+    warehouse: [STANDARD_COST],
   };
   const CODE = fieldId(PRODUCT, 'code');
   const NAME = fieldId(PRODUCT, 'name');
@@ -582,7 +598,7 @@ describe('product', () => {
 
   const sys = (actor = OTHER): RecordStore =>
     createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(actor) });
-  const as = (role: RoleKey): RecordStore =>
+  const as = (role: AnyRole): RecordStore =>
     createRecordStore({
       db,
       schema,
@@ -675,8 +691,8 @@ describe('product', () => {
     ]);
   });
 
-  it('lets admin do all, sales and viewer only read; viewer gets no unit price, neither a cost', async () => {
-    for (const role of ROLE_KEYS) {
+  it('lets admin do all, every other role only read; viewer gets no unit price, none of them a cost', async () => {
+    for (const role of EVERY_ROLE) {
       const may = role === 'admin';
       const attempt = async (work: () => Promise<unknown>) => {
         try {
@@ -956,26 +972,14 @@ describe('the stock types', () => {
     ).toEqual([]);
   });
 
-  it('are read by admin alone, who writes none of them', () => {
-    for (const role of ROLE_KEYS) {
-      const { rules } = roleOf(role);
-      for (const key of STOCK_KEYS) {
-        expect(rules[idOf(key)], `${role} ${key}`).toEqual(
-          role === 'admin' ? { read: { allow: true } } : undefined,
-        );
-      }
-    }
-  });
-
   describe('a draft move', () => {
     const MOVE = idOf('stock_move');
     const f = (key: string) => fieldId(MOVE, key);
     let tenant: TestTenant;
     let db: TenantDb;
     let warehouse: string;
-    const storeOf = (policy = systemPolicy(), userId = OTHER) =>
-      createRecordStore({ db, schema, policy, actor: actorOf(userId) });
-    const as = (role: RoleKey) => storeOf(buildAccessPolicy([roleOf(role)], { id: USER }), USER);
+    const storeOf = () =>
+      createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
 
     beforeAll(async () => {
       tenant = await createTestTenant();
@@ -1007,17 +1011,702 @@ describe('the stock types', () => {
         issues: [{ path: f('warehouse'), code: 'required' }],
       });
     });
+  });
+});
 
-    it('is shown to admin, who may not write one, and to no other role', async () => {
-      const made = await storeOf().create(MOVE, { values: { [f('warehouse')]: warehouse } });
-      expect((await as('admin').get(MOVE, made.id)).id).toBe(made.id);
-      for (const role of ROLE_KEYS) {
-        const create = as(role).create(MOVE, { values: { [f('warehouse')]: warehouse } });
-        await expect(create, role).rejects.toBeInstanceOf(ForbiddenError);
-        if (role === 'admin') continue;
-        await expect(as(role).list({ typeId: MOVE }), role).rejects.toBeInstanceOf(ForbiddenError);
-        await expect(as(role).get(MOVE, made.id), role).rejects.toThrow();
-      }
+// ---------- what each role may do with stock (step T16CS15; docs/design/part-16.md 4.6) ----------
+
+describe('the roles on stock', () => {
+  const typeId = (key: string): string => {
+    const found = schema.types.find((t) => t.key === key);
+    if (!found) throw new Error(`the schema has no type ${key}`);
+    return found.id;
+  };
+  const TYPE = {
+    stock_move: typeId('stock_move'),
+    stock_move_line: typeId('stock_move_line'),
+    stock_entry: typeId('stock_entry'),
+    stock_balance: typeId('stock_balance'),
+    stock_reorder: typeId('stock_reorder'),
+  } as const;
+  type StockKey = keyof typeof TYPE;
+  const STOCK = Object.keys(TYPE) as StockKey[];
+  const PRODUCT = typeId('product');
+  const MOVE = TYPE.stock_move;
+  const LINE = TYPE.stock_move_line;
+  const f = (key: StockKey, field: string) => fieldId(TYPE[key], field);
+
+  /** `inside`: a warehouse below the unit of the member; `outside`: one beside it. */
+  const PLACES = ['inside', 'outside'] as const;
+  type Place = (typeof PLACES)[number];
+  const ACTIONS = ['read', 'create', 'update', 'delete'] as const;
+  type Action = (typeof ACTIONS)[number];
+  type Answers = Record<Action, string>;
+
+  const answers = (read: string, create: string, update: string, remove: string): Answers => ({
+    read,
+    create,
+    update,
+    delete: remove,
+  });
+  const everywhere = (same: Answers): Record<Place, Answers> => ({ inside: same, outside: same });
+  const ALL = everywhere(answers('shown', 'done', 'done', 'done'));
+  /** Reads and writes nothing. */
+  const READS = everywhere(answers('shown', 'forbidden', 'forbidden', 'forbidden'));
+  /** No right: a record that is not shown does not exist for the member who would change it. */
+  const NOTHING = everywhere(answers('forbidden', 'forbidden', 'not_found', 'not_found'));
+  /** The same on a type whose rows only the system makes: a write is refused before the record. */
+  const NOTHING_OF_THE_SYSTEM = everywhere(
+    answers('forbidden', 'forbidden', 'forbidden', 'forbidden'),
+  );
+  /** Entries and balances: read, by `warehouse` of its own units; written by nobody. */
+  const READS_ITS_OWN: Record<Place, Answers> = {
+    inside: answers('shown', 'forbidden', 'forbidden', 'forbidden'),
+    outside: answers('not_found', 'forbidden', 'forbidden', 'forbidden'),
+  };
+  /** Each role on a draft move, a line of one, an entry, a balance and a reorder rule. */
+  const EXPECTED: Record<AnyRole, Record<StockKey, Record<Place, Answers>>> = {
+    // The rule of `admin` allows every write; of entries and balances the store itself makes none.
+    admin: {
+      stock_move: ALL,
+      stock_move_line: ALL,
+      stock_entry: READS,
+      stock_balance: READS,
+      stock_reorder: ALL,
+    },
+    sales: {
+      stock_move: NOTHING,
+      stock_move_line: NOTHING,
+      stock_entry: NOTHING_OF_THE_SYSTEM,
+      stock_balance: READS,
+      stock_reorder: NOTHING,
+    },
+    viewer: {
+      stock_move: READS,
+      stock_move_line: READS,
+      stock_entry: READS,
+      stock_balance: READS,
+      stock_reorder: READS,
+    },
+    warehouse: {
+      stock_move: {
+        inside: answers('shown', 'done', 'done', 'done'),
+        outside: answers('not_found', 'forbidden', 'not_found', 'not_found'),
+      },
+      // A line outside is refused as one of a move that is not there.
+      stock_move_line: {
+        inside: answers('shown', 'done', 'done', 'done'),
+        outside: answers('not_found', 'document_parent', 'not_found', 'not_found'),
+      },
+      stock_entry: READS_ITS_OWN,
+      stock_balance: READS_ITS_OWN,
+      // Made and changed, never deleted: the design gives the role no such right.
+      stock_reorder: {
+        inside: answers('shown', 'done', 'done', 'forbidden'),
+        outside: answers('not_found', 'forbidden', 'not_found', 'not_found'),
+      },
+    },
+  };
+
+  let tenant: TestTenant;
+  let db: TenantDb;
+  let attributes: UserAttributes;
+  let product = '';
+  const warehouse: Record<Place, string> = { inside: '', outside: '' };
+  /** In each warehouse: a draft and a posted move with a line each, an entry and a balance. */
+  const draft: Record<Place, string> = { inside: '', outside: '' };
+  const posted: Record<Place, string> = { inside: '', outside: '' };
+  const draftLine: Record<Place, string> = { inside: '', outside: '' };
+  const postedLine: Record<Place, string> = { inside: '', outside: '' };
+  const entry: Record<Place, string> = { inside: '', outside: '' };
+  const balance: Record<Place, string> = { inside: '', outside: '' };
+
+  const sys = (): RecordStore =>
+    createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
+  /** The member with the role, with the units `within` (default those the member was given). */
+  const as = (role: AnyRole, within: UserAttributes | null = attributes): RecordStore =>
+    createRecordStore({
+      db,
+      schema,
+      policy: buildAccessPolicy([roleOf(role)], { ...within, id: USER }),
+      actor: actorOf(USER),
     });
+  const EUR = (amount: number) => ({ amount, currency: 'EUR' });
+  /** One transaction on the tables themselves, for what only the system writes. */
+  const raw = <T>(fn: Parameters<typeof inTenant<T>>[3]) =>
+    inTenant('admin', 'tenant', tenant.tenantId, fn, true);
+
+  /** What a person sends for a new record of the type in the warehouse of `place`. */
+  function valuesOf(key: StockKey, place: Place): Values {
+    if (key === 'stock_move_line') {
+      return {
+        [f(key, 'move')]: draft[place],
+        [f(key, 'product')]: product,
+        [f(key, 'quantity')]: 2,
+        [f(key, 'note')]: 'made',
+      };
+    }
+    const values = { [f(key, 'warehouse')]: warehouse[place] };
+    if (key === 'stock_move') return { ...values, [f(key, 'note')]: 'made' };
+    if (key === 'stock_reorder') {
+      return {
+        ...values,
+        [f(key, 'product')]: product,
+        [f(key, 'min_quantity')]: 5,
+        [f(key, 'note')]: 'made',
+      };
+    }
+    return { ...values, [f(key, 'product')]: product };
+  }
+  /** A record of the type in the warehouse of `place`: a new one, but for what the system makes. */
+  async function recordIn(key: StockKey, place: Place): Promise<{ id: string; version: number }> {
+    if (key === 'stock_entry') return { id: entry[place], version: 1 };
+    if (key === 'stock_balance') return { id: balance[place], version: 1 };
+    const { id, version } = await sys().create(TYPE[key], { values: valuesOf(key, place) });
+    return { id, version };
+  }
+  const refusalOf = (e: unknown): string =>
+    e instanceof ValidationError ? (e.issues[0]?.code ?? 'no issue') : refusal(e);
+  async function attempt(work: () => Promise<string>): Promise<string> {
+    try {
+      return await work();
+    } catch (e) {
+      return refusalOf(e);
+    }
+  }
+  const byId = (id: string) => ({
+    v: 1 as const,
+    root: { op: 'eq' as const, left: { field: 'id' }, right: { value: id } },
+  });
+  /** What `get` and `list` answer of one record; they always agree. */
+  async function readsOf(store: RecordStore, type: string, id: string): Promise<string> {
+    const got = await attempt(async () => ((await store.get(type, id)) ? 'shown' : 'not_found'));
+    const listed = await attempt(async () => {
+      const { rows } = await store.list({ typeId: type, filter: byId(id) });
+      return rows.some((r) => r.id === id) ? 'shown' : 'not_found';
+    });
+    return got === listed ? got : `get ${got}, list ${listed}`;
+  }
+  /** Runs the action as the role on a record of its own and answers what came of it. */
+  async function observe(
+    role: AnyRole,
+    key: StockKey,
+    place: Place,
+    action: Action,
+  ): Promise<string> {
+    const store = as(role);
+    const type = TYPE[key];
+    if (action === 'create') {
+      return attempt(async () => {
+        const made = await store.create(type, { values: valuesOf(key, place) });
+        return (await sys().get(type, made.id))?.ownerId === USER ? 'done' : 'not stored';
+      });
+    }
+    const { id, version } = await recordIn(key, place);
+    if (action === 'read') return readsOf(store, type, id);
+    const before = JSON.stringify(await sys().get(type, id));
+    const outcome = await attempt(async () => {
+      if (action === 'delete') {
+        await store.remove(type, id, { expectedVersion: version });
+        return (await sys().get(type, id)) === null ? 'done' : 'still there';
+      }
+      const system = key === 'stock_entry' || key === 'stock_balance';
+      const field = f(key, system ? 'product' : 'note');
+      await store.update(type, id, {
+        expectedVersion: version,
+        values: { [field]: system ? product : 'changed' },
+      });
+      return (await sys().get(type, id))?.values[field] === 'changed' ? 'done' : 'not stored';
+    });
+    if (outcome === 'done') return outcome;
+    const after = JSON.stringify(await sys().get(type, id));
+    return after === before ? outcome : `${outcome}, yet changed`;
+  }
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    const unit = async (parentId: string | null, kind: 'branch' | 'warehouse', name: string) =>
+      (await saveOrgUnit(db, actorOf(OTHER), { parentId, kind, name: { en: name } })).id;
+    const branch = await unit(null, 'branch', 'North');
+    warehouse.inside = await unit(branch, 'warehouse', 'North store');
+    warehouse.outside = await unit(null, 'warehouse', 'South store');
+    // The member belongs to the branch, so the warehouse below it is theirs too.
+    await setMembership(db, actorOf(OTHER), USER, [{ orgUnitId: branch, includeBelow: true }]);
+    attributes = await getUserAttributes(db, USER);
+    product = (await sys().create(PRODUCT, { values: { [fieldId(PRODUCT, 'name')]: 'Bolt' } })).id;
+
+    for (const place of PLACES) {
+      const move = async () =>
+        (await sys().create(MOVE, { values: valuesOf('stock_move', place) })).id;
+      const line = async (of: string) =>
+        (
+          await sys().create(LINE, {
+            values: {
+              ...valuesOf('stock_move_line', place),
+              [f('stock_move_line', 'move')]: of,
+              [f('stock_move_line', 'unit_cost')]: EUR(1250),
+            },
+          })
+        ).id;
+      draft[place] = await move();
+      draftLine[place] = await line(draft[place]);
+      posted[place] = await move();
+      postedLine[place] = await line(posted[place]);
+      await raw(async (c) => {
+        const entityId = await newEntity(c, tenant.tenantId);
+        const at = { warehouse_id: warehouse[place], product_id: product };
+        const put = async (table: string, over: Parameters<typeof stockRow>[2]) => {
+          const row = stockRow(table, tenant.tenantId, {
+            ...at,
+            legal_entity_id: entityId,
+            ...over,
+          });
+          const { text, params } = insertSql(table, row);
+          await c.query(text, params);
+          return String(row.id);
+        };
+        // A value in every field that tells a cost, as the posting writes them.
+        await documentWrite(c, true);
+        await must(
+          c,
+          `update tenant.rt_stock_move_line
+              set value = 2500, value_currency = 'EUR', given_value = 2500, given_value_currency = 'EUR'
+            where id = $1::uuid`,
+          [postedLine[place]],
+        );
+        await must(
+          c,
+          `update tenant.rt_stock_move set total_value = 2500, total_value_currency = 'EUR'
+            where id = $1::uuid`,
+          [posted[place]],
+        );
+        expect(await postMoveOutcome(c, posted[place], entityId)).toBe(OK);
+        entry[place] = await put('rt_stock_entry', {
+          type_id: TYPE.stock_entry,
+          move_id: posted[place],
+          line_id: postedLine[place],
+          entry_date: DAY,
+        });
+        balance[place] = await put('rt_stock_balance', {
+          type_id: TYPE.stock_balance,
+          on_hand: '2',
+          value: 2500,
+          average_cost: 1250,
+          average_cost_currency: 'USD',
+          cost_rate: '1250.000000000000',
+        });
+      });
+    }
+  }, 60_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('gives the role `warehouse` products and stock, no other type and no grant', () => {
+    expect(EVERY_ROLE).toEqual(
+      doc.objects
+        .filter((o) => o.kind === 'role')
+        .map((o) => o.key)
+        .sort(),
+    );
+    const role = roleOf('warehouse');
+    expect(Object.keys(role.rules).sort()).toEqual([PRODUCT, ...Object.values(TYPE)].sort());
+    expect(role.grants).toEqual({});
+    expect(Object.values(grantsOf([role]))).not.toContain(true);
+    // Beside `admin` no role gained or lost a grant with stock.
+    for (const other of ['sales', 'viewer'] as const) {
+      expect(roleOf(other).grants, other).toEqual({});
+    }
+  });
+
+  it('knows the warehouses of a member from the unit above them', () => {
+    expect(attributes.orgUnitsBelow).toContain(warehouse.inside);
+    expect(attributes.orgUnitsBelow).not.toContain(warehouse.outside);
+  });
+
+  it.each(EVERY_ROLE)(
+    '%s: reads, makes, changes and deletes of each stock type what the design gives it',
+    async (role) => {
+      const seen: Record<string, Record<string, Record<string, string>>> = {};
+      for (const key of STOCK) {
+        const places: Record<string, Record<string, string>> = {};
+        for (const place of PLACES) {
+          const got: Record<string, string> = {};
+          for (const action of ACTIONS) got[action] = await observe(role, key, place, action);
+          places[place] = got;
+        }
+        seen[key] = places;
+      }
+      expect(seen).toEqual(EXPECTED[role]);
+    },
+    60_000,
+  );
+
+  it('a posted move and its lines: read as a draft is, changed by no role', async () => {
+    const outcomes: Record<string, string[]> = {};
+    // A role of this test: `warehouse` with its rules on a move kept past the draft, so no rule
+    // refuses and what the store itself says of a posted document is seen through the link rules.
+    const own = roleOf('warehouse');
+    const ownMove = own.rules[MOVE];
+    const pastDraft: RoleDef = {
+      ...own,
+      rules: { ...own.rules, [MOVE]: { ...ownMove, update: ownMove?.read, delete: ownMove?.read } },
+    };
+    const holders = { admin: roleOf('admin'), pastDraft, warehouse: own };
+    for (const [role, held] of Object.entries(holders)) {
+      const policy = buildAccessPolicy([held], { ...attributes, id: USER });
+      const store = createRecordStore({ db, schema, policy, actor: actorOf(USER) });
+      const at = { move: posted.inside, line: postedLine.inside };
+      const [move, line] = [await sys().get(MOVE, at.move), await sys().get(LINE, at.line)];
+      const note = (key: StockKey) => ({ [f(key, 'note')]: 'late' });
+      const expected = { expectedVersion: move?.version ?? 0 };
+      const ofLine = { expectedVersion: line?.version ?? 0 };
+      const tried = (work: () => Promise<unknown>) =>
+        attempt(async () => {
+          await work();
+          return 'done';
+        });
+      outcomes[role] = [
+        await readsOf(store, MOVE, at.move),
+        await readsOf(store, LINE, at.line),
+        await tried(() => store.update(MOVE, at.move, { ...expected, values: note('stock_move') })),
+        await tried(() => store.remove(MOVE, at.move, expected)),
+        await tried(() =>
+          store.create(LINE, {
+            values: {
+              ...valuesOf('stock_move_line', 'inside'),
+              [f('stock_move_line', 'move')]: at.move,
+            },
+          }),
+        ),
+        await tried(() =>
+          store.update(LINE, at.line, { ...ofLine, values: note('stock_move_line') }),
+        ),
+        await tried(() => store.remove(LINE, at.line, ofLine)),
+      ];
+      expect(await sys().get(MOVE, at.move), role).toEqual(move);
+      expect(await sys().get(LINE, at.line), role).toEqual(line);
+    }
+    const fixed = 'document_posted';
+    const no = 'forbidden';
+    expect(outcomes).toEqual({
+      admin: ['shown', 'shown', fixed, fixed, fixed, fixed, fixed],
+      pastDraft: ['shown', 'shown', fixed, fixed, fixed, fixed, fixed],
+      // Its rule on a move ends with the draft and a line asks for the right to change its move, so
+      // the rule refuses a move and its lines (FORBIDDEN) before the store does. A new line is
+      // judged by its move first, by the rule after.
+      warehouse: ['shown', 'shown', no, no, fixed, no, no],
+    });
+  });
+
+  it('warehouse moves nothing out of its warehouses, and a member without a unit reaches nothing', async () => {
+    const store = as('warehouse');
+    const outside = { [f('stock_move', 'warehouse')]: warehouse.outside };
+    const move = await recordIn('stock_move', 'inside');
+    const reorder = await recordIn('stock_reorder', 'inside');
+    const line = await recordIn('stock_move_line', 'inside');
+    const update = (key: StockKey, of: { id: string; version: number }, values: Values) =>
+      attempt(async () => {
+        await store.update(TYPE[key], of.id, { expectedVersion: of.version, values });
+        return 'done';
+      });
+    expect(await update('stock_move', move, outside)).toBe('forbidden');
+    expect(
+      await update('stock_reorder', reorder, {
+        [f('stock_reorder', 'warehouse')]: warehouse.outside,
+      }),
+    ).toBe('forbidden');
+    expect(
+      await update('stock_move_line', line, { [f('stock_move_line', 'move')]: draft.outside }),
+    ).toBe('document_parent');
+    const kept = async (key: StockKey, id: string, field: string) =>
+      (await sys().get(TYPE[key], id))?.values[f(key, field)];
+    expect(await kept('stock_move', move.id, 'warehouse')).toBe(warehouse.inside);
+    expect(await kept('stock_reorder', reorder.id, 'warehouse')).toBe(warehouse.inside);
+    expect(await kept('stock_move_line', line.id, 'move')).toBe(draft.inside);
+
+    const nowhere = as('warehouse', null);
+    for (const key of STOCK) {
+      expect((await nowhere.list({ typeId: TYPE[key] })).rows, key).toEqual([]);
+    }
+    for (const place of PLACES) {
+      const made = nowhere.create(MOVE, { values: valuesOf('stock_move', place) });
+      await expect(made, place).rejects.toBeInstanceOf(ForbiddenError);
+      expect(await nowhere.allows(MOVE, 'post', draft[place]), place).toBe(false);
+    }
+  });
+
+  it.each(['viewer', 'sales'] as const)(
+    'a member who holds warehouse and %s changes and posts what is in their units alone, lines among it',
+    async (other) => {
+      const policy = buildAccessPolicy([roleOf('warehouse'), roleOf(other)], {
+        ...attributes,
+        id: USER,
+      });
+      const store = createRecordStore({ db, schema, policy, actor: actorOf(USER) });
+      const tried = (work: () => Promise<unknown>) =>
+        attempt(async () => {
+          await work();
+          return 'done';
+        });
+      /** Read, create, update, delete of a new record of the type, tried in this order. */
+      const triedOn = async (key: StockKey, place: Place) => {
+        const { id } = await recordIn(key, place);
+        const now = async () => ({
+          expectedVersion: (await sys().get(TYPE[key], id))?.version ?? 0,
+        });
+        const values = { [f(key, 'note')]: 'changed' };
+        return [
+          await readsOf(store, TYPE[key], id),
+          await tried(() => store.create(TYPE[key], { values: valuesOf(key, place) })),
+          await tried(async () => store.update(TYPE[key], id, { ...(await now()), values })),
+          await tried(async () => store.remove(TYPE[key], id, await now())),
+        ];
+      };
+      const seen: Record<string, Record<string, string[]>> = {};
+      for (const place of PLACES) {
+        seen[place] = {
+          move: await triedOn('stock_move', place),
+          line: await triedOn('stock_move_line', place),
+          reorder: await triedOn('stock_reorder', place),
+          post: [String(await store.allows(MOVE, 'post', draft[place]))],
+        };
+      }
+      // `viewer` brings its wide read and nothing else: no write rule of `warehouse` leans on it.
+      // `sales` reads no move, so what is outside does not exist for this member.
+      const no = 'forbidden';
+      const gone = 'not_found';
+      const wide = other === 'viewer';
+      const outside = wide ? ['shown', no, no, no] : [gone, no, gone, gone];
+      expect(seen).toEqual({
+        inside: {
+          move: ['shown', 'done', 'done', 'done'],
+          line: ['shown', 'done', 'done', 'done'],
+          reorder: ['shown', 'done', 'done', no],
+          post: ['true'],
+        },
+        outside: {
+          move: outside,
+          line: wide ? outside : [gone, 'document_parent', gone, gone],
+          reorder: outside,
+          post: ['false'],
+        },
+      });
+      // Nor is a line put on a draft outside, or taken from one.
+      const move = f('stock_move_line', 'move');
+      const mine = await recordIn('stock_move_line', 'inside');
+      const theirs = await recordIn('stock_move_line', 'outside');
+      const moved = (line: { id: string; version: number }, to: Place) =>
+        tried(() =>
+          store.update(LINE, line.id, {
+            expectedVersion: line.version,
+            values: { [move]: draft[to] },
+          }),
+        );
+      expect([await moved(mine, 'outside'), await moved(theirs, 'inside')]).toEqual(
+        wide ? [no, no] : ['document_parent', gone],
+      );
+      expect((await sys().get(LINE, mine.id))?.values[move]).toBe(draft.inside);
+      expect((await sys().get(LINE, theirs.id))?.values[move]).toBe(draft.outside);
+      // Two roles that both hide the costs show none.
+      for (const key of STOCK) {
+        const costs = typeOf(TYPE[key]).fields.filter((field) => field.tags?.includes('financial'));
+        const hidden = policy.types[TYPE[key]]?.hidden ?? [];
+        expect([...hidden].sort(), key).toEqual(costs.map((field) => field.id).sort());
+      }
+    },
+  );
+
+  it('a transfer belongs to the warehouse it leaves: the one it enters does not see it', async () => {
+    const transfer = async (from: Place, to: Place) =>
+      (
+        await sys().create(MOVE, {
+          values: {
+            [f('stock_move', 'kind')]: 'transfer',
+            [f('stock_move', 'warehouse')]: warehouse[from],
+            [f('stock_move', 'to_warehouse')]: warehouse[to],
+          },
+        })
+      ).id;
+    const store = as('warehouse');
+    const [leaving, entering] = [
+      await transfer('inside', 'outside'),
+      await transfer('outside', 'inside'),
+    ];
+    expect(await readsOf(store, MOVE, leaving)).toBe('shown');
+    expect(await store.allows(MOVE, 'post', leaving)).toBe(true);
+    // The known limit of the design (4.6): the rule looks at `warehouse` alone.
+    expect(await readsOf(store, MOVE, entering)).toBe('not_found');
+    expect(await store.allows(MOVE, 'post', entering)).toBe(false);
+  });
+
+  it('`post` is a right on moves of admin everywhere and of warehouse in its units; no role has another', async () => {
+    const recordsOf: Record<StockKey, Record<Place, string[]>> = {
+      stock_move: {
+        inside: [draft.inside, posted.inside],
+        outside: [draft.outside, posted.outside],
+      },
+      stock_move_line: { inside: [draftLine.inside], outside: [draftLine.outside] },
+      stock_entry: { inside: [entry.inside], outside: [entry.outside] },
+      stock_balance: { inside: [balance.inside], outside: [balance.outside] },
+      stock_reorder: {
+        inside: [(await recordIn('stock_reorder', 'inside')).id],
+        outside: [(await recordIn('stock_reorder', 'outside')).id],
+      },
+    };
+    for (const role of EVERY_ROLE) {
+      const store = as(role);
+      const named = Object.entries(roleOf(role).rules).filter(([, rule]) => rule.actions);
+      const posts = role === 'admin' || role === 'warehouse';
+      expect(
+        named.map(([id, rule]) => [id, Object.keys(rule.actions ?? {})]),
+        role,
+      ).toEqual(posts ? [[MOVE, ['post']]] : []);
+      for (const key of STOCK) {
+        const onType = key === 'stock_move' && posts;
+        expect(await store.allows(TYPE[key], 'post'), `${role} posts ${key}`).toBe(onType);
+        expect(await store.allows(TYPE[key], 'approve'), `${role} approves ${key}`).toBe(false);
+        for (const place of PLACES) {
+          const here = onType && (role === 'admin' || place === 'inside');
+          for (const id of recordsOf[key][place]) {
+            const at = `${role} ${key} ${place}`;
+            expect(await store.allows(TYPE[key], 'post', id), `${at}: post`).toBe(here);
+            // An action no role names is refused, also where the role posts.
+            expect(await store.allows(TYPE[key], 'approve', id), `${at}: approve`).toBe(false);
+            // No role names `export`: a file holds what the role reads.
+            expect(await store.allows(TYPE[key], 'export', id), `${at}: export`).toBe(
+              EXPECTED[role][key][place].read === 'shown',
+            );
+          }
+        }
+      }
+      expect(await store.allows(PRODUCT, 'post'), `${role} posts products`).toBe(false);
+      expect(await store.allows(PRODUCT, 'approve'), `${role} approves products`).toBe(false);
+    }
+  }, 60_000);
+
+  it('hides every cost of stock from every role but admin, in the rules and in the rows', async () => {
+    const shown: Record<StockKey, string> = {
+      stock_move: posted.inside,
+      stock_move_line: postedLine.inside,
+      stock_entry: entry.inside,
+      stock_balance: balance.inside,
+      stock_reorder: (await recordIn('stock_reorder', 'inside')).id,
+    };
+    const costs = Object.fromEntries(
+      STOCK.map((key) => [
+        key,
+        typeOf(TYPE[key])
+          .fields.filter((field) => field.tags?.includes('financial'))
+          .map((field) => field.id)
+          .sort(),
+      ]),
+    ) as Record<StockKey, string[]>;
+    expect(costs.stock_move_line).toContain(f('stock_move_line', 'given_value'));
+    expect(Object.values(costs).flat()).toHaveLength(9);
+    for (const role of EVERY_ROLE) {
+      const policy = buildAccessPolicy([roleOf(role)], { ...attributes, id: USER });
+      for (const key of STOCK) {
+        if (EXPECTED[role][key].inside.read !== 'shown') continue;
+        const at = `${role} ${key}`;
+        // Exactly the costs: nothing else of stock is kept from a role that reads it.
+        expect([...(policy.types[TYPE[key]]?.hidden ?? [])].sort(), at).toEqual(
+          role === 'admin' ? [] : costs[key],
+        );
+        const row = await as(role).get(TYPE[key], shown[key]);
+        const page = await as(role).list({ typeId: TYPE[key], filter: byId(shown[key]) });
+        for (const values of [row?.values, page.rows[0]?.values]) {
+          expect(values, at).toBeDefined();
+          const told = costs[key].filter((id) => id in (values ?? {}));
+          expect(told, at).toEqual(role === 'admin' ? costs[key] : []);
+        }
+      }
+    }
+  });
+
+  it('roles held together, whichever, show no cost, bring no `post` and write nothing they would not alone', () => {
+    const others = EVERY_ROLE.filter((role) => role !== 'admin');
+    const sets: AnyRole[][] = [[]];
+    for (const role of others) sets.push(...sets.map((held) => [...held, role]));
+    expect(sets).toHaveLength(8);
+    const policyOf = (held: readonly AnyRole[]) =>
+      buildAccessPolicy(held.map(roleOf), { ...attributes, id: USER }).types;
+    const alone = policyOf(['warehouse']);
+    for (const held of sets.filter((roles) => roles.length > 0)) {
+      const types = policyOf(held);
+      for (const typeId of [PRODUCT, ...Object.values(TYPE)]) {
+        const got = types[typeId];
+        if (!got?.read.allow) continue;
+        const at = `${held.join(' and ')}: ${typeOf(typeId).key}`;
+        for (const field of typeOf(typeId).fields) {
+          if (field.tags?.includes('financial')) expect(got.hidden, at).toContain(field.id);
+        }
+        const writes = held.includes('warehouse') ? alone[typeId] : undefined;
+        for (const action of ['create', 'update', 'delete'] as const) {
+          expect(got[action], `${at}.${action}`).toEqual(writes?.[action] ?? { allow: false });
+        }
+        const post = typeId === MOVE ? writes?.actions?.post : undefined;
+        expect(got.actions?.post, `${at}.post`).toEqual(post);
+      }
+    }
+  });
+
+  it('a new line on a move outside is refused as on one that is not there, posted or not', async () => {
+    const refused = async (move: string) => {
+      const values = {
+        ...valuesOf('stock_move_line', 'inside'),
+        [f('stock_move_line', 'move')]: move,
+      };
+      const error = await as('warehouse')
+        .create(LINE, { values })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ValidationError);
+      return (error as ValidationError).issues;
+    };
+    const none = await refused(newId());
+    expect(await refused(draft.outside)).toEqual(none);
+    expect(await refused(posted.outside)).toEqual(none);
+  });
+
+  it('a cost that warehouse sends is dropped, and one another member entered stays', async () => {
+    const COST = f('stock_move_line', 'unit_cost');
+    const store = as('warehouse');
+    const made = await store.create(LINE, {
+      values: { ...valuesOf('stock_move_line', 'inside'), [COST]: EUR(1) },
+    });
+    expect(made.values).not.toHaveProperty(COST);
+    // The known limit of the design: a receipt of this role has no cost until another enters it.
+    expect((await sys().get(LINE, made.id))?.values[COST] ?? null).toBeNull();
+    const priced = await as('admin').update(LINE, made.id, {
+      expectedVersion: made.version,
+      values: { [COST]: EUR(900) },
+    });
+    const saved = await store.update(LINE, made.id, {
+      expectedVersion: priced.version,
+      values: { [COST]: EUR(1), [f('stock_move_line', 'quantity')]: 3 },
+    });
+    expect(saved.values).not.toHaveProperty(COST);
+    const kept = (await sys().get(LINE, made.id))?.values;
+    expect(kept?.[COST]).toEqual(EUR(900));
+    expect(kept?.[f('stock_move_line', 'quantity')]).toBe(3);
+  });
+
+  it('admin can give every role away; without `post` it could not give `warehouse`', () => {
+    const admin = roleOf('admin');
+    for (const role of EVERY_ROLE)
+      expect(covers([admin], roleOf(role)), role).toEqual({ ok: true });
+    const rules = structuredClone(admin.rules);
+    const { actions: _post, ...withoutPost } = rules[MOVE] ?? {};
+    rules[MOVE] = withoutPost;
+    expect(covers([{ ...admin, rules }], roleOf('warehouse'))).toEqual({
+      ok: false,
+      reasons: [{ path: `rules.${MOVE}.actions.post`, code: 'exceeds_own_rights' }],
+    });
+    for (const role of ['sales', 'viewer'] as const) {
+      expect(covers([roleOf(role)], roleOf('warehouse')).ok, role).toBe(false);
+    }
+    // Nor may whoever works in a warehouse hand out the right to see a cost.
+    expect(covers([roleOf('warehouse')], admin).ok).toBe(false);
   });
 });

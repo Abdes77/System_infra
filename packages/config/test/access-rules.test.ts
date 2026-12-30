@@ -572,6 +572,15 @@ const BEFORE_USER = '0190f12c-0000-7000-8000-0000000000aa';
 /** The role `sales` and the record type `quote_line` of the CRM template. */
 const CRM_SALES = '0190f200-0000-7000-8000-000000002002';
 const CRM_QUOTE_LINE = '0190f200-0000-7000-8000-000000000107';
+/** The role `warehouse` of the CRM template (T16CS15) and the stock types it works on. */
+const CRM_WAREHOUSE = '01a2c521-3c70-72b7-9b55-74bbb672427a';
+const CRM_STOCK = {
+  move: '01a2c4de-6ad6-7381-a285-9af3763a28ba',
+  line: '01a2c4de-6ad6-7382-8b13-2cd99c418100',
+  entry: '01a2c4de-6ad6-7383-9f1c-a0fda254988f',
+  balance: '01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4',
+  reorder: '01a2c4de-6ad6-7385-be0a-27fe585a4d92',
+};
 
 /** §5.8 as it read before T12CS06: opaque only for a condition that reads a hidden field. */
 function accessBefore(rule: AccessRule, hidden: ReadonlySet<string>): ResolvedAccess {
@@ -602,15 +611,25 @@ describe('every fixture and the CRM template resolve exactly as before', () => {
       const effective = effectiveConfig(stack);
       /** The link rules met, as `<role ids>:<type id>.<action>`. */
       const linked: string[] = [];
+      /** The rules met that name the units of the member, in the same form. */
+      const scoped: string[] = [];
       for (const roles of roleSets(stack)) {
-        const policy = buildAccessPolicy(rolesOf(effective, roles), { id: USER });
+        const held = rolesOf(effective, roles);
+        const policy = buildAccessPolicy(held, { id: USER });
         const result = resolveConfig({ ...stack, features: [] }, roles, { id: USER });
         for (const type of result.recordTypes) {
           const p = policy.types[type.id];
           if (!p) throw new Error(`no policy for ${type.id}`);
           const hidden = new Set(p.hidden);
           for (const action of ['read', 'create', 'update', 'delete'] as const) {
-            if (p[action].via === undefined) {
+            const ofUnits = held.some((r) =>
+              JSON.stringify(r.rules[type.id]?.[action]?.when ?? null).includes('"user.orgUnits'),
+            );
+            if (ofUnits && p[action].when !== undefined) {
+              // Nor did a role variable; what it stands for never reaches the browser (§5.8).
+              expect(type.access[action]).toEqual({ allow: true, opaque: true });
+              scoped.push(`${roles.join('+')}:${type.id}.${action}`);
+            } else if (p[action].via === undefined) {
               expect(type.access[action]).toEqual(accessBefore(p[action], hidden));
             } else {
               // A link rule did not exist before T12CS06; the browser cannot decide it (§5.8).
@@ -621,13 +640,29 @@ describe('every fixture and the CRM template resolve exactly as before', () => {
         }
       }
       // Every rule but these reads as before. The only link rules of a fixture or of the CRM
-      // template are those of the role `sales` on the lines of a quote (chain F repair F3): a line
-      // follows the quote it belongs to. With the administrator's role beside it they are absorbed.
-      expect(linked).toEqual(
-        _name === 'crm template'
-          ? ['create', 'update', 'delete'].map(
-              (action) => `${CRM_SALES}:${CRM_QUOTE_LINE}.${action}`,
-            )
+      // template are those of the role `sales` on the lines of a quote (chain F repair F3) and of
+      // `warehouse` on the lines of a stock move (T16CS15): a line follows the quote or the move it
+      // belongs to. With the administrator's role beside them they are absorbed.
+      const isCrm = _name === 'crm template';
+      const rulesOn = (role: string, typeId: string, ...actions: string[]) =>
+        actions.map((action) => `${role}:${typeId}.${action}`);
+      expect(linked.sort()).toEqual(
+        isCrm
+          ? [
+              ...rulesOn(CRM_SALES, CRM_QUOTE_LINE, 'create', 'update', 'delete'),
+              ...rulesOn(CRM_WAREHOUSE, CRM_STOCK.line, 'read', 'create', 'update', 'delete'),
+            ].sort()
+          : [],
+      );
+      // The only rules by unit are those of `warehouse` on stock (T16CS15).
+      expect(scoped.sort()).toEqual(
+        isCrm
+          ? [
+              ...rulesOn(CRM_WAREHOUSE, CRM_STOCK.move, 'read', 'create', 'update', 'delete'),
+              ...rulesOn(CRM_WAREHOUSE, CRM_STOCK.entry, 'read'),
+              ...rulesOn(CRM_WAREHOUSE, CRM_STOCK.balance, 'read'),
+              ...rulesOn(CRM_WAREHOUSE, CRM_STOCK.reorder, 'read', 'create', 'update'),
+            ].sort()
           : [],
       );
     },

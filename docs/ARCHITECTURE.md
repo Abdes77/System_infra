@@ -2607,6 +2607,12 @@ short form of this subsection.
   empty, so a tenant without variable roles keeps its number and a change of someone's units reaches
   their answers and their client within 30 s. `withAccess` also passes the primary unit to the store as
   `actorOrgUnitId`.
+- The CRM template names a role variable since T16CS15: its role `warehouse` (`templates/crm/objects/roles.json`)
+  reads and writes stock where `warehouse in [user.orgUnitsBelow]`, and its lines follow their move: read
+  where the move is read, written only where the move may be changed (`via` with `action: 'update'`). So `roleVarsUsed` is true for every tenant on that template version: a member costs
+  one attribute read per 30 s and process, and their `permissionsVersion` holds the attributes, whichever
+  roles they hold. The named action `post` (`TypeRule.actions` of `stock_move`) is held by `admin` and, in
+  its units, by `warehouse`.
 - Roles per user. `setUserRoles(db, actor, userId, roleIds, { max? })` has no cap of its own; a caller
   passes `max` to refuse more. `members.setRoles` and `members.invite` check the limit `roles.perUser`
   (`ROLES_PER_USER_KEY`, default 200, `rolesPerUserLimit(limits)` in `packages/permissions/src/contract.ts`,

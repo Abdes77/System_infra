@@ -82,8 +82,14 @@ describe('the CRM upgrade that brings the booking type', () => {
   });
 
   it('gives each role on bookings exactly its rights on tasks, without a fields map', () => {
-    const roles = full.objects.filter((o) => o.kind === 'role');
-    expect(roles.length).toBe(3);
+    const every = full.objects.filter((o) => o.kind === 'role');
+    expect(every.map((o) => o.key).sort()).toEqual(['admin', 'sales', 'viewer', 'warehouse']);
+    // `warehouse` (T16CS15) works on stock alone: no rule on tasks, so none on bookings.
+    const roles = every.filter((o) => o.key !== 'warehouse');
+    const stockOnly = every.find((o) => o.key === 'warehouse')?.body as {
+      rules: Record<string, unknown>;
+    };
+    for (const id of [TASK, BOOKING]) expect(Object.keys(stockOnly.rules)).not.toContain(id);
     for (const role of roles) {
       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;
       expect(rules[BOOKING], role.key).toEqual(rules[TASK]);
