@@ -728,5 +728,11 @@
     "target": "<= 60 s",
     "pass": true,
     "detail": "e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts"
+  },
+  "TPO11-K1": {
+    "value": 100,
+    "target": "100 %",
+    "pass": true,
+    "detail": "30 of 30 requests and notices of packages/posts-wire-linkedin against recorded answers; LinkedIn was not called"
   }
 }
