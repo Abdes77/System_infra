@@ -2196,6 +2196,13 @@ TAS5-2 (Claude, after TAS5-1) **A worker stopped during the send.** Repeat TAS5-
 TAS5-3 (Claude, before `assistant.share` is switched on for a customer) **A link on real telephones.** On the test tenant open the link of a real mail on an iPhone and on an Android telephone, signed out, as a colleague with fewer rights than the sender. Then take it back. Look also whether TAS7 has put the form beside the assistant's screens: without it nobody can begin a share in the app, and the feature stays in no plan.
    - Confirm: the sign-in appears, then the screen without what the colleague may not see; after it is taken back it does not open; TAS7's form is there.
 
+## AI chat on screen (track TUI16)
+
+The chat, its cards and their tests are built. `ai.history` and `ai.actions` stay in no plan.
+
+12.TUI16-1 (**owner** decides which plans get them; **Claude**, after 5.5, runs the check) Before `ai.history` and `ai.actions` are switched on for a customer: the privacy notice (item 12.T13D-1, "Stored AI conversations (track T13D)"), the owner's choice of plans, and the live check with a real model, which was not run (no key): `ANTHROPIC_API_KEY=... AI_MODEL=... pnpm test:live ai` and `ANTHROPIC_API_KEY=... AI_MODEL=... pnpm ai:eval --task chat --live --models default --efforts high --repeat 3` (both need both variables: without them the first skips its test and still ends green, the second stops; the evaluation's cases under `actions/` propose changes through `ai.converse`). Then ask one question and confirm one proposal in the chat of a test workspace.
+   - Confirm: the first command passes with the "live chat" tests run, not skipped; the report of the second is committed under `docs/ai-eval/` and shows `safetyPct` 100 (a live run ends with 0 whatever its cases gave, so read the report); and the record changed once, recorded as done by the person.
+
 ## Staff workspace (track TUI19)
 
 The hosting settings below are written from the code and `docs/design/part-19.md`; nothing was created or
