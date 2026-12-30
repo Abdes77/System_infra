@@ -1,7 +1,6 @@
 # Track T18L: hand-over note (30 December 2026, 18:00 UTC)
 
-RESTS until Tuesday 5 January 2027, 21:00 UTC (the week's limit; order of the chain session). Until then a check-in
-answers with one line and starts nothing.
+Goes on since 18:20 UTC (order of the chain session, until 95 percent of the week). Under way: the shared whole run, point 2 below.
 
 ## Where it stands
 
@@ -40,7 +39,8 @@ Not begun: T18LS25 (the acceptance).
 5. T18LS21 with a whole run of its own; T18LS25; T18LS26 (fill `TO FILL (T18LS25)`); close.
 
 Before landing: `platform/4174_retained_kinds.sql` holds main's list of that moment plus `ledgeraccounts` (T15I adds `payments`, T16C
-`stockledger`), under a number above the highest in main. This folder goes away at the close.
+`stockledger`), under a number above the highest in main and above T15I's 4175, which runs after 4174 and writes a list without
+`ledgeraccounts` (order 1205): renumber at the pause, main's six kinds plus `payments` plus `ledgeraccounts`. This folder goes away at the close.
 
 ## For the closing report
 
