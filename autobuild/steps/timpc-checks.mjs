@@ -11,7 +11,7 @@
 //   cases <n>...                 without the switch the cases run and pass
 //   owed                         autobuild/FABLE_OWED.md has the row of the review
 //   report <id> <text>...        the step report holds each text
-//   whole <id>                   the whole `pnpm verify` into /tmp/<id>-verify.log, which ends in `exit <n>`
+//   whole <id>                   the whole `pnpm verify` in GitHub's parts into /tmp/<id>-verify.log, which ends in `exit <n>`
 //   verify <id>                  that log ends in `exit 0` and began after the last change of code, and the report says
 //                                `Verify: exit 0`; of a review that changed code, what the reviewer ran and changed.
 //                                With `Verify: github` in the report (board order 1031) the review's gate wants every job
@@ -179,14 +179,33 @@ if (cmd === 'paths') {
   const text = read(join(root, 'autobuild/reports', `${id}.md`));
   for (const w of want) if (!text.includes(w)) bad.push(`the report of ${id} lacks "${w}"`);
 } else if (cmd === 'whole') {
+  // The parts of ci.yml, one after another: typecheck, lint and check side by side, then the tests in the same 8 shards. Of
+  // these a red one is run once more when none of its failing files is of this track's ground (COORDINATION section 3, point 4);
+  // the log names it either way, for the report.
   const [id] = args;
   const began = Date.now();
   const fd = openSync(logOf(id), 'w');
-  writeSync(fd, `start ${new Date(began).toISOString()}\n`);
-  const { status } = spawnSync('pnpm', ['verify'], { cwd: root, stdio: ['ignore', fd, fd] });
-  writeSync(fd, `\nseconds ${Math.round((Date.now() - began) / 1000)}\nexit ${status ?? 1}\n`);
+  const say = (text) => writeSync(fd, `${text}\n`);
+  say(`start ${new Date(began).toISOString()}`);
+  const report = join(root, '.tmp', 'verify', 'vitest.json');
+  const own = new Set(git('diff', '--name-only', 'origin/main...HEAD').split('\n').concat(changed()));
+  const ours = (file) => own.has(file) || /^packages\/(db|intake[^/]*|api-contract)\/|^packages\/server\/test\/(intake|isolation)/.test(file);
+  let exit = spawnSync(process.execPath, [import.meta.filename, 'static'], { cwd: root, stdio: ['ignore', fd, fd] }).status ?? 1;
+  say(`part static: exit ${exit}`);
+  for (let n = 1; n <= 8 && exit === 0; n += 1) {
+    const part = () => spawnSync('node', ['tools/verify.mjs', '--only', 'test', '--shard', `${n}/8`], { cwd: root, stdio: ['ignore', fd, fd] }).status ?? 1;
+    exit = part();
+    say(`part tests (${n}): exit ${exit}`);
+    if (exit === 0 || !existsSync(report)) continue;
+    const red = JSON.parse(readFileSync(report, 'utf8')).testResults.filter((f) => f.status !== 'passed').map((f) => f.name.replace(`${root}/`, ''));
+    say(`RED: ${red.join(', ')}`);
+    if (red.length === 0 || red.some(ours)) continue;
+    exit = part();
+    say(`part tests (${n}), run again once: exit ${exit}`);
+  }
+  say(`\nseconds ${Math.round((Date.now() - began) / 1000)}\nexit ${exit}`);
   closeSync(fd);
-  if (status !== 0) bad.push(`pnpm verify ended with ${status}: ${logOf(id)}`);
+  if (exit !== 0) bad.push(`the whole verify ended with ${exit}: ${logOf(id)}`);
 } else if (cmd === 'verify') {
   const [id] = args;
   const has = (text, line) => text.split('\n').some((l) => l.trim() === line);
@@ -220,7 +239,11 @@ if (cmd === 'paths') {
     if (at > start) bad.push('a commit changed code after the whole verify began: run it again');
   }
   if (inReview && onGithub) {
-    const lacks = githubLacks(now.built);
+    // The head that was run may hold a merge of main on top of the build.
+    const head = git('rev-parse', 'HEAD').trim();
+    execFileSync('git', ['merge-base', '--is-ancestor', now.built, head], { cwd: root });
+    const onHead = head === now.built ? ['the same commit'] : githubLacks(head);
+    const lacks = onHead.length === 0 ? [] : githubLacks(now.built);
     // Or a local whole run that began after the commit and after everything changed since.
     const since = Math.max(
       Number(git('log', '-1', '--format=%ct', now.built).trim()) * 1000,
