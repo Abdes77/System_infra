@@ -1,0 +1,14 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/organizationsLookup?ids=List(1000001,1000002)",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0"
+    }
+  }
+}
