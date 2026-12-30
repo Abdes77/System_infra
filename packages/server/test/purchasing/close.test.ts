@@ -29,6 +29,7 @@ import { errorOf, refusal } from '../invoicing/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
   adminWithout,
+  asOwner,
   type DocumentMaker,
   documentMaker,
   expectConsistentOrders,
@@ -353,6 +354,45 @@ describe('closing and cancelling', () => {
     }
     await run('close', id, {}, await as(templateRole('purchasing')));
     expect((await orderOf(id)).closed_at).not.toBeNull();
+  });
+
+  it('ask for the right `post` of the locked order again', async () => {
+    const reference = fieldId(w.types.order, 'supplier_reference');
+    const role = adminWithout(w.types, {});
+    const rule = role.rules[w.types.order.id];
+    if (!rule) throw new Error('no rule');
+    const root = { op: 'eq', left: { field: reference }, right: { value: 'mine' } };
+    rule.actions = { post: { allow: true, when: { v: 1, root } } } as typeof rule.actions;
+    const ctx = await as(role);
+    const { store } = ctx;
+    for (const command of EACH) {
+      const { id } = await to.order({ supplier_reference: 'mine' });
+      await place(w.admin, id);
+      const refer = (to: string) =>
+        asOwner(
+          tenantId,
+          (c) =>
+            c.query(
+              'update tenant.rt_purchase_order set supplier_reference = $2 where id = $1::uuid',
+              [id, to],
+            ),
+          true,
+        );
+      // The order is taken from the caller right after they were let in.
+      const allows: typeof store.allows = async (...asked) => {
+        const answer = await store.allows(...asked);
+        await refer('theirs');
+        return answer;
+      };
+      const error = await errorOf(() =>
+        run(command, id, {}, { ...ctx, store: { ...store, allows } }),
+      );
+      expect(refusal(error), command).toBe('FORBIDDEN');
+      expect(await orderOf(id), command).toMatchObject({ status: 'posted', closed_at: null });
+      await refer('mine');
+      await run(command, id, {}, ctx);
+      expect((await orderOf(id)).closed_at, command).not.toBeNull();
+    }
   });
 
   it('tell no reason that rests on what is hidden from the caller', async () => {

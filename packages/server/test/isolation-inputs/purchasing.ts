@@ -32,7 +32,13 @@ async function answered<T>(call: PrepareCall, path: string, input: unknown): Pro
   return res.data as T;
 }
 
-/** A new draft order with one line, with what a person set on A's. */
+/**
+ * The day of a spare order. Not that of A's: a test of the same world may have closed its periods by
+ * then (assistant/card.test.ts closes them all through February).
+ */
+const DAY = '2026-06-15';
+
+/** A new draft order of `DAY` with one line, with what else a person set on A's. */
 async function draftLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
   const copied = async (type: string, id: string, keys: string[], more = {}) => {
     const typeId = objectOf('record_type', type).id;
@@ -47,12 +53,13 @@ async function draftLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
       values: { ...values, ...more },
     });
   };
-  const order = await copied('purchase_order', t.purchaseOrderId, [
-    'legal_entity',
-    'supplier',
-    'order_date',
-    'currency',
-  ]);
+  const orderType = objectOf('record_type', 'purchase_order').id;
+  const order = await copied(
+    'purchase_order',
+    t.purchaseOrderId,
+    ['legal_entity', 'supplier', 'currency'],
+    { [objectOf('field', 'order_date', orderType).id]: DAY },
+  );
   const lineType = objectOf('record_type', 'purchase_order_line').id;
   const line = await copied(
     'purchase_order_line',
