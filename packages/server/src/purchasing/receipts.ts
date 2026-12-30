@@ -47,6 +47,7 @@ import {
   lockOrders,
   MAX_LINES,
   moved,
+  NO_NUMBER,
   NOTHING,
   numberIssues,
   type OrderCommand,
@@ -118,18 +119,23 @@ const READ = {
   orderLine: [...OPEN.orderLine, 'invoiced_quantity'],
 } as const;
 
+/**
+ * A refusal that only a receipt or an order in one state gets as far as tells that state, whatever it
+ * says. So everything after `not_draft` rests on the state of the receipt too, and everything after
+ * `order_not_open` on that of the order.
+ */
 const restsOn = (issue: Parameters<Told['restsOn']>[0]): Rests | null => {
-  const { code } = issue;
-  if (isBeside(issue) || issue.path === 'expectedLines') return null;
-  if (code === 'not_draft' || code === 'not_posted' || code === 'already_reversed') {
-    return { receipt: ['status'] };
-  }
+  const { code, path } = issue;
+  if (isBeside(issue)) return null;
+  const ofState = ['not_draft', 'not_posted', 'already_reversed'].includes(code);
+  if (ofState || path === 'expectedLines') return { receipt: ['status'] };
   if (code === 'unknown_order') return { receipt: ['status', 'order_id'] };
-  if (code === 'order_not_open') return { receipt: ['status', 'order_id'], order: OPEN.order };
-  // `showsHidden`: it says what the caller's own role is, and that the receipt has an order.
-  if (code === 'hidden_field' && issue.path === 'order') return { receipt: ['order_id'] };
+  const open: Rests = { receipt: ['status', 'order_id'], order: OPEN.order };
+  // `showsHidden` and the configuration: nothing of a value.
+  if (code === 'order_not_open' || code === NO_NUMBER) return open;
+  if (code === 'hidden_field' && path === 'order') return open;
   // `hiddenGoods`: it names a line of the receipt and says that its goods are hidden, no more.
-  if (code === 'hidden_field') return { receiptLine: ['receipt_id', 'order_line_id'] };
+  if (code === 'hidden_field') return { ...open, receiptLine: ['receipt_id', 'order_line_id'] };
   const column = columnAt(issue);
   // Whether a period is closed is a matter of the order's company.
   const entity = code === 'period_locked' || code === 'unknown_entity' ? ['legal_entity_id'] : [];
@@ -170,10 +176,8 @@ const RECEIPT: Subject = {
 
 /** Making a receipt: the caller reads the order, and what it takes over is judged by `seesOpen`. */
 const FROM_ORDER: Told = {
-  restsOn: (issue) => {
-    if (isBeside(issue)) return null;
-    return issue.code === 'order_not_open' ? { order: OPEN.order } : {};
-  },
+  // Only an open order gets as far as any other refusal.
+  restsOn: (issue) => (isBeside(issue) ? null : { order: OPEN.order }),
   rowsHidden: async () => false,
 };
 
@@ -291,7 +295,8 @@ async function draft(
  * its id; the same command again answers the same id, whatever became of the draft.
  * `InvoicingNotFound` for an order the caller may not read; `ForbiddenError` without the right to
  * create the receipt or one of its lines, or to see all it takes over; `ValidationError` at `orderId`
- * for an order that is `order_not_open` or has `nothing_open`.
+ * for an order that is `order_not_open` or has `nothing_open`, and `hidden_field` in place of all that
+ * only an open order gets as far as, for who may not see its state.
  */
 export async function receiptFromOrder(
   ctx: PurchasingContext,
@@ -311,7 +316,11 @@ export async function receiptFromOrder(
     );
     return { id: made };
   } catch (error) {
-    throw await forMember(ctx, types, FROM_ORDER, id, error, 'orderId');
+    // `draft` asks for rights after the order's state: a refusal of them would tell that it is open.
+    const blind = hides(effectivePolicy(ctx.policy, ctx.schema), types.order, OPEN.order);
+    const told =
+      blind && error instanceof ForbiddenError ? refused('orderId', 'hidden_field') : error;
+    throw await forMember(ctx, types, FROM_ORDER, id, told, 'orderId');
   }
 }
 
