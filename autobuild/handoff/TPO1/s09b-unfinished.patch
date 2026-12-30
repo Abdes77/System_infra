@@ -91,11 +91,87 @@ index 0000000000..e74164a6a6
 +Deviations: KPO11 was written before KPO15 was measured, as the task for this half said. A later change of `lib.mjs` or `child.ts` means KPO15 is measured again.
 +Deviations: KPO11 registers the two jobs it needs, not all of `registerServerJobs`; healthy renewals at Google are passed at once, not run; 200 of 201 people are asked for, as many as a notice goes to.
 +Skipped: none for an account or a key; everything open waits for the local database.
+diff --git a/autobuild/reports/TPO1S09b.review.md b/autobuild/reports/TPO1S09b.review.md
+new file mode 100644
+index 0000000000..ec59e74643
+--- /dev/null
++++ b/autobuild/reports/TPO1S09b.review.md
+@@ -0,0 +1,70 @@
++# Review of TPO1S09b, first half (without the database)
++
++Waiting for the database
++
++Verify: not run, only what needs no database, each by itself: vitest with a throw-away configuration whose database addresses lead nowhere on `posts-signin.test.ts` and `posts-costs.test.ts` (134 passed), `posts.test.ts` (99 passed) and `vitest-projects.test.ts` (93 passed); `node tools/kpi/posts.mjs --only KPO3 --gate` (0 accepted and refused, 0 exceptions, 45 of 45, 27 s); `biome check` on `tools/kpi/posts` and `tools/kpi/test` (clean); the 21 single checks named at the end (all ok); both child processes bundled, started and killed at a dead database address
++
++## Verdict
++
++- **KPO15: no reading yet.** The bill comes from the network, never from the ledger, and the number is what the brief defines. As built the gate would very probably have been red for a fault of the measure (finding 1), and a step that broke would have read as 0 (finding 2). Both are repaired. Not measured.
++- **KPO11: no reading yet.** Both numbers are what the brief defines, but four faults of a product would have read 0 (findings 3 to 6). They are repaired, and the model proves that each now turns the gate red. Not measured. It will probably be red for `missing_right` (Instagram, `pages_show_list`): that belongs to the reviewer of TPO1S09. The measure still sees it: five false notices, histories 174, 294, 374, 694 and 814.
++- **No SQL of this step has met PostgreSQL**, neither the builder's nor mine. I compared it with the migrations by reading.
++- Frozen files changed: none. Product code changed: none.
++
++## Findings
++
++| # | Weight | Found | Done |
++|---|---|---|---|
++| 1 | MUST | KPO15 counted who waits by `wait_event_type`, which PostgreSQL hides for sessions of another role. It would have counted 0, waited a second each time and missed its floors `waitedForLock` and `waitedForRow`. | asked by `pg_blocking_pids`, which every role may read; not yet run |
++| 2 | MUST | What a step of KPO15 threw was looked at by nobody. A step that breaks asks for nothing, so it read as 0. The same for a failed run of a job in KPO11. | both counted, shown, and red in the gate; tests |
++| 3 | MUST | KPO11 called a silent channel once, right after its signal. A door that opens again at a later round was not seen. | all silent channels are called again after each round; planted in the model: late |
++| 4 | MUST | Meta's word to a call that one page is lost was no signal until somebody was told. A product that ignores it read 0. | it is the signal of the channel somebody posts to; floor `signal:page`; planted in the model: late |
++| 5 | MUST | A sign-in the product had itself marked as dead and that lived again within a day was excused when nobody was told. | it has to be told (`isSaid`); test |
++| 6 | MUST | A false notice about a whole connection (`connections.oauth.failed`) was not read. | read, and counted as told for nothing while the sign-in lives; planted in the model: wrong |
++| 7 | MUST | Only 27 of the 30 killed runs asked for were certain. | all 50 are certain, see below |
++| 8 | SHOULD | KPO15 held a history to the higher ceiling to its end after a ceiling was lowered amid requests. | said again once the round is quiet; test |
++| 9 | SHOULD | The server may still finish what a killed process sent, after the state was read. | waits until no other session of the lane is in a transaction |
++| 10 | SHOULD | Clean-up: a history that outlived the deadline could start children nobody ends; a signal during `create database` left that database; SIGHUP and an uncaught error left all. | all four closed; the statements have a test, the signal itself needs the database |
++| 11 | SHOULD | Floors of KPO15 far below what the histories ask for: a whole channel could fall out unseen. | raised to about half; that of `callsAfter` in KPO11 from 1,000 to 2,000 |
++| 12 | SHOULD | Channels that come back without a person were guarded by 15 of 25. | every sign-in taken back has to have all its channels again |
++| 13 | SHOULD | A lost claim that lost nothing, and a notice naming an unknown channel, passed in silence. | the first is an error, the second counts as wrong |
++| 14 | SHOULD | Found by 3: a channel that lives again kept its old signal, so a right call would have counted as late. | cleared when it lives again; test |
++| 15 | time | The mail of each notice came back for up to ten more moments, though no job here listens. | deleted from the queue of the lane |
++
++## The two points of the builder
++
++- **Floor of 30 killed runs.** Not lowered. A process that is to die behind an answer and is done sooner now waits at its very end to be killed. In the model 50 of 50 kills happen, and the test asks the gate itself instead of filling in the number.
++- **`dropStep`.** Right, and now narrower. The brief counts from the first signal the product heard, and a process that died before it was done may not have read it. It hides no call that left after the product knew: calls already counted as late stay, and a notice or a mark that was written is a signal all the same. The 24 hours are untouched. A process that was done has heard everything and no longer falls under it.
++
++## Planted faults
++
++On the model, each turns its reading for its own reason: the five of KPO15, the four of KPO11, and in the test alone those of findings 3, 4 and 6 beside the builder's four. `door-ignores-status` is seen only by the 50 histories with a sign-in that dies amid a call; that is enough, but it is the narrowest. With the real product none was run.
++
++## Second half, in this order, nothing beside it
++
++The times are the builder's estimates; none is measured. `pg_ctlcluster 16 main start` first, `pnpm db:setup` where roles are missing.
++
++1. `pnpm test tools/kpi/test/posts-costs.test.ts tools/kpi/test/posts.test.ts tools/kpi/test/posts-signin.test.ts tools/test/vitest-projects.test.ts`: about 1 min
++2. `node tools/kpi/posts.mjs --only KPO15 --gate`: about 1.5 min. Watch `waitedForLock` and `waitedForRow` (finding 1) and any line `ERROR`.
++3. `node tools/kpi/posts.mjs --only KPO15 --plant all --gate`: below 5 min
++4. `node tools/kpi/posts.mjs --only KPO11 --gate`: 3 to 5 min, gives up at 14. Watch `prepare`, `quiet()` ("still at work in the database"), `FAILED` lines, `killed` (50 expected) and "it lives" for a `connection N`: that last one is new, so look first whether the product or the measure is wrong.
++5. `node tools/kpi/posts.mjs --only KPO11 --plant all --gate`: below 5 min
++6. Clean-up: start 2, once send SIGINT while the databases are made and once amid the histories, the same with SIGTERM. Then no database `erp_posts_kpi_*` and no child process may be left.
++7. Plant by hand, and take back each: in `channels/down.ts` only the one channel (late); in `channels/tell.ts` one person left out (missed); `listProves: false` for LinkedIn in `channels/networks.ts` (missed); `lookForLost` takes every unlisted channel for lost (told for nothing); in the copy of `post_cost_begin` add nothing to `used` for one purpose (KPO15).
++8. Only when the gates pass: `--only KPO15 --record --step TPO1S09b` and `node tools/checks/kpi-log.mjs KPO15`; the same for KPO11.
++9. `node tools/kpi/posts.mjs --gate` (all three), then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, one after the other.
++
++Time: the minute the brief wishes for is not to be had without fewer histories. If KPO11 takes more than 3 min, try 6 lanes in place of 4; I have not measured whether that helps.
++
++## Lines for the orchestrator
++
++Open points: KPO15 and KPO11 are not measured and not recorded; `pg_blocking_pids`, `quiet()`, the new part of `kpi_state` and the clean-up on a signal have not run against PostgreSQL.
++Open points: KPO11 will probably stay red for `missing_right` until the finding on `pages_show_list` is settled in TPO1S09; it must not be recorded as met before.
++Open points: `posts-signin.test.ts` has type errors from the untyped `.mjs` files; `tools/` is in no typecheck of the repository, so no check reads them.
++For Fable: is it right that a refusal said to a process that died before it was done is no first signal (`dropStep`)? I say yes, for the reasons above.
++For Fable: a notice about a whole connection while the sign-in lives now counts as told for nothing. The brief names only the channels; I read "told of a sign-in that lives" as covering both.
++Plan changes needed: none beyond the builder's (a repair for `pages_show_list` before KPO11 can be recorded).
++Deviations: the floor `cameBack` (15) is replaced by `takenBack` (20) and the rule that all of them come back, which is stricter; no other floor went down.
++Deviations: `docs/DECISIONS.md` has five lines more in the section of track TPO1.
++
++Single checks run: db-access, json-types, imports, no-eval, markers, licences, egress-only, log-tables, record-tables, notify-only, literal-text, neutral-words, url-can-parse, layout, no-crm-code, frozen, pins, env-example, feature-keys, claude-md, owner-docs.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 54ac8c77d6..03c6130332 100644
+index 54ac8c77d6..98910fe295 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18372,6 +18372,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18372,6 +18372,18 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S11: the table of rows is empty until X has a wire (TPO15), so no read of X could leave today, whatever the ceiling is.
  - TPO1S11: `post_cost_excess` is a warning about the platform, looked for once an hour: `used` is right and the ceiling holds all the same, only a price of ours is wrong. It names the month now and the one before (UTC), for settled rows stay and the alert would never end.
  - TPO1S11: `post_expiry_overdue` counts from 6 hours after `due_at`, and only without a put in the last hour. Six hours leave a database time to come back and the sweep some thirty tries; the hour keeps out a busy company, whose `due_at` the sweep leaves alone although its rows are gone. A company that is put all the time and whose emptying fails is therefore not covered. Both times are ours, no rule of a network names them.
@@ -106,6 +182,11 @@ index 54ac8c77d6..03c6130332 100644
 +- TPO1S09b: where a Google sign-in is healthy, KPO11 passes its renewals every 30 minutes at once, with the times the last would have left. Every renewal that is refused, unanswered or paused runs in the product.
 +- TPO1S09b: KPO11 asks for 200 people of 201, as many as one notice goes to.
 +- TPO1S09b: in KPO11 a refusal said to a process that was killed before it finished that run is no first signal, since nobody may have read it; the next refusal is. They are counted and shown. When the sign-in died, and the 24 hours from there, are untouched by it.
++- TPO1S09b (review): a process of KPO11 that is to die behind an answer and is done sooner waits to be killed (`last` in `kpo11-child.ts`). So every planned kill happens (50 in the model; the floor stays 30), and only a run that was not done falls under the rule above: one that was done has heard every refusal.
++- TPO1S09b (review): KPO11 calls every silent channel again after each round of the check, takes Meta's word that one page is lost for the signal of the channel somebody posts to, and lets a channel that lives again be called again. Before, a door that opened again or did not hear that word would have read 0.
++- TPO1S09b (review): a sign-in the product itself has marked as dead has to be told of, however soon it lives again; and a notice about a whole connection (`connections.oauth.failed`) while the sign-in lives counts as told for nothing. It never stands in for the notice of the channels.
++- TPO1S09b (review): a step of KPO15 that throws and a run of a job of KPO11 that fails turn the gate red, because what broke asked for nothing and would read 0. The floors of KPO15 were raised to about half of what its histories ask for.
++- TPO1S09b (review): in KPO15 a ceiling lowered amid requests is said again once the round is quiet, so the later rounds are held to it alone.
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
@@ -493,10 +574,10 @@ index 0000000000..9f63859c7a
 +}
 diff --git a/tools/kpi/posts/kpo11-child.ts b/tools/kpi/posts/kpo11-child.ts
 new file mode 100644
-index 0000000000..ebf611665b
+index 0000000000..f645fbeb2d
 --- /dev/null
 +++ b/tools/kpi/posts/kpo11-child.ts
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,207 @@
 +// The process of a company in KPO11 (`kpo11.mjs`): its people sign in, post, press "Test" and add channels,
 +// and the two jobs about sign-ins run here on the product's own queue, through its own runner. The networks
 +// and the time are the process that measures: every request goes there (`child.ts`), and between two calls that
@@ -527,6 +608,7 @@ index 0000000000..ebf611665b
 +import { type PostSeams, setPostSeamsForTests } from '../../../packages/server/src/posts/seams.ts';
 +import { sendForChannel } from '../../../packages/server/src/posts/transport.ts';
 +import {
++  ask,
 +  companyOf,
 +  connect,
 +  gateToNetwork,
@@ -557,7 +639,10 @@ index 0000000000..ebf611665b
 +const QUEUES = ['bulk', 'automation'] as const;
 +
 +let slots = 0;
-+/** Every request has a rate of its own: what a vendor allows in a second is no part of these hours. */
++/**
++ * Every request has a rate of its own, and every call begins without the stops that a vendor's 429 left: they
++ * are over in seconds, and between two calls of a history lie minutes or hours that no real clock counts.
++ */
 +const newSlot = (): void => {
 +  slots += 1;
 +  setPaceScopeForTests(`kpi-${process.pid}-${slots}:`);
@@ -630,8 +715,20 @@ index 0000000000..ebf611665b
 +  async lose({ names }: { names: string[] }) {
 +    return (await opened().claimSchedules(names)).length;
 +  },
-+  /** What a worker does at this moment: due schedules, due events, expired runs, ready jobs. */
-+  async run({ tenantId, names }: { tenantId: string; names: string[] }) {
++  /**
++   * What a worker does at this moment: due schedules, due events, expired runs, ready jobs. `isWatched`: it
++   * is killed in this run, at the latest when all is done and its last word is not said.
++   */
++  async run({
++    tenantId,
++    names,
++    isWatched,
++  }: {
++    tenantId: string;
++    names: string[];
++    isWatched: boolean;
++  }) {
++    newSlot();
 +    const own = opened();
 +    const tenantIds = [tenantId];
 +    await own.supervise({ tenantIds });
@@ -648,6 +745,7 @@ index 0000000000..ebf611665b
 +        }
 +      }
 +    }
++    if (isWatched) await ask('last', {});
 +    return ran;
 +  },
 +
@@ -658,6 +756,7 @@ index 0000000000..ebf611665b
 +    network,
 +    externalId,
 +  }: OfChannel & { network: Network; externalId: string }) {
++    newSlot();
 +    const { db, actor } = companyOf(tenantId);
 +    // Instagram has no list to look through without a post; its day's limit is a call for it all the same.
 +    const ask =
@@ -668,6 +767,7 @@ index 0000000000..ebf611665b
 +    return said.kind === 'not_sent' ? said.reason : said.kind;
 +  },
 +  async test({ tenantId, channelId }: OfChannel) {
++    newSlot();
 +    const { db, actor } = companyOf(tenantId);
 +    await test(db, { actor, channelId });
 +  },
@@ -680,6 +780,7 @@ index 0000000000..ebf611665b
 +    network: Network;
 +    externalId: string;
 +  }) {
++    newSlot();
 +    const { db, actor } = companyOf(tenantId);
 +    return (await add(db, { actor, ...account })).kind;
 +  },
@@ -1094,10 +1195,10 @@ index 0000000000..1165e7fb6b
 +}
 diff --git a/tools/kpi/posts/kpo11-network.mjs b/tools/kpi/posts/kpo11-network.mjs
 new file mode 100644
-index 0000000000..e35d712685
+index 0000000000..a0e9349610
 --- /dev/null
 +++ b/tools/kpi/posts/kpo11-network.mjs
-@@ -0,0 +1,472 @@
+@@ -0,0 +1,491 @@
 +// The pretended Facebook, Instagram, LinkedIn and Google of KPO11 (`kpo11.mjs`), as they answer with their
 +// own words (docs/research/posts-sign-in.md, "Dead sign-in, lost page, missing right"). What stands here is
 +// the truth of the measurement: which sign-in is dead since when, which page is lost, who was asked what
@@ -1177,6 +1278,8 @@ index 0000000000..e35d712685
 +  #fresh = [];
 +  /** Which part of the company asks: `check`, `renewal`, `call`, `test` or `add`. */
 +  asker = null;
++  /** The channel somebody posts to now, by its id there; null: nobody does. */
++  subject = null;
 +  /** Every death of a sign-in and loss of a page: `{ connection, channels, at, from, … }`. */
 +  deaths = [];
 +  /** What left for a channel although its sign-in had said that it is dead. */
@@ -1240,7 +1343,8 @@ index 0000000000..e35d712685
 +
 +  /**
 +   * Its channels, or those of these pages, reach nobody from now on. One that is dead already does not die
-+   * again. `early`: so many seconds before it is right already to say so.
++   * again. `early`: so many seconds before it is right already to say so. `isSaid`: the product itself has
++   * called it dead, so it has to be told however soon it lives again.
 +   */
 +  die(number, pages, more = {}) {
 +    const isOpen = (channel) =>
@@ -1251,23 +1355,28 @@ index 0000000000..e35d712685
 +      .map(({ externalId }) => externalId);
 +    if (channels.length === 0) return;
 +    const { early = 0, isApart = false, isOptional = false, isWhole = pages === 'all' } = more;
++    const { isSaid = false } = more;
 +    this.deaths.push({
 +      ...{ connection: number, channels, at: this.now, from: this.now - early },
-+      ...{ isWhole, isApart, isOptional, endedAt: null },
++      ...{ isWhole, isApart, isOptional, isSaid, endedAt: null },
 +    });
 +  }
 +
-+  /** It lives again, by a new sign-in or because the network takes it back. */
++  /** It lives again, by a new sign-in or because the network takes it back; what died may be called again. */
 +  heal(number) {
 +    for (const death of this.deaths) {
-+      if (death.connection === number) death.endedAt ??= this.now;
++      if (death.connection !== number || death.endedAt !== null) continue;
++      death.endedAt = this.now;
++      for (const channel of this.#of(number)) {
++        if (death.channels.includes(channel.externalId)) channel.signalAt = null;
++      }
 +    }
 +  }
 +
 +  /** The product has marked the connection: its vendor refuses it for good. */
 +  marked(number) {
 +    const one = this.connections[number];
-+    if (one.diesWhenMarked) this.die(number, 'all');
++    if (one.diesWhenMarked) this.die(number, 'all', { isSaid: true });
 +    this.#signal(one, 'renewal');
 +  }
 +
@@ -1295,6 +1404,14 @@ index 0000000000..e35d712685
 +    if (this.asker !== null) this.#fresh.push({ one, name });
 +  }
 +
++  /** The network has told somebody who posts to a channel that the page is lost: the signal of that one. */
++  #signalPage() {
++    const channel = this.channels.find(({ externalId }) => externalId === this.subject);
++    if (channel === undefined || channel.signalAt !== null) return;
++    channel.signalAt = this.now;
++    count(this.seen, 'signal:page');
++  }
++
 +  /** The channels that no call may leave for, and whose sign-in, or page, says so since this step. */
 +  silent = () =>
 +    this.channels.filter(
@@ -1312,8 +1429,10 @@ index 0000000000..e35d712685
 +  }
 +
 +  /**
-+   * In place of `endStep` when the process died in it: nobody may have read what was said in this step, so the
-+   * next refusal is the first signal. When the sign-in died stays, and with it the 24 hours to tell of it.
++   * In place of `endStep` when the process died in it before it was done: nobody may have read what was said in
++   * this step, so the next refusal is the first signal. What it did write down is no secret: a notice (`told`)
++   * and a mark (`marked`) are signals all the same, and a call that left after the refusal stays in `late`. When
++   * the sign-in died stays, and with it the 24 hours to tell of it.
 +   */
 +  dropStep() {
 +    for (const { one, name } of this.#fresh) {
@@ -1518,6 +1637,7 @@ index 0000000000..e35d712685
 +      if (one.says === 'role') {
 +        // It speaks of this one page, and says so to whoever asks for the page.
 +        count(this.seen, 'roleMissing');
++        this.#signalPage();
 +        return meta(190, 492);
 +      }
 +      return one.says === 'right' ? meta(200) : meta(100, 33);
@@ -1572,10 +1692,10 @@ index 0000000000..e35d712685
 +}
 diff --git a/tools/kpi/posts/kpo11.mjs b/tools/kpi/posts/kpo11.mjs
 new file mode 100644
-index 0000000000..4cc9658cd2
+index 0000000000..590cfffd7a
 --- /dev/null
 +++ b/tools/kpi/posts/kpo11.mjs
-@@ -0,0 +1,816 @@
+@@ -0,0 +1,888 @@
 +// KPO11 (docs/design/part-58.md, section 11): when a sign-in dies, everybody who can repair it hears so within
 +// 24 hours, nobody hears it of one that lives, and nothing leaves for its channels any more. 1,000 histories of
 +// some days, in which sign-ins die, pages are lost and networks fail (`kpo11-histories.mjs`), through the real
@@ -1583,7 +1703,8 @@ index 0000000000..4cc9658cd2
 +//
 +// The truth is the networks' (`kpo11-network.mjs`): when a sign-in died or a page was lost, and what they were
 +// asked for afterwards. The product's own rows are read for three things alone: which notices it wrote, whom it
-+// marked, and when its next run is due. What it thinks of a channel is never asked.
++// marked, and when its next run is due. What it thinks of a channel is asked once, at the end, of a sign-in that
++// its vendor took back: whether its channels are there again.
 +//
 +// Time. `now()` of Postgres cannot be moved, so the hours pass by taking them off every stored time of the
 +// history: the channels, the sign-in, the notices, what waits in the queue, the schedules. It goes from one
@@ -1593,7 +1714,8 @@ index 0000000000..4cc9658cd2
 +// the moment on that anything goes wrong, every run of the job is there.
 +//
 +// The posts that people plan come with TPO2; until then calls through the door stand for them. After each
-+// signal one is made for every channel of the sign-in.
++// signal one is made for every channel of the sign-in, and one more after each round of the check: the door has
++// to stay shut.
 +import {
 +  BOLD,
 +  CHECK_EVERY,
@@ -1649,10 +1771,12 @@ index 0000000000..4cc9658cd2
 +  'signal:check': 100,
 +  'signal:call': 60,
 +  'signal:renewal': 100,
++  /** A call for a page heard that this one page is lost. */
++  'signal:page': 10,
 +  /** Looked at, by a check, a test or an add, while the renewal was refused and the token still lived. */
 +  looksWhileAlive: 20,
 +  /** Calls for channels whose sign-in, or page, had said that it is dead. */
-+  callsAfter: 1_000,
++  callsAfter: 2_000,
 +  amidCall: 40,
 +  roleMissing: 40,
 +  shortList: 40,
@@ -1666,8 +1790,8 @@ index 0000000000..4cc9658cd2
 +  'refused:unlisted': 250,
 +  refusedAgain: 40,
 +  marked: 100,
-+  /** Taken back by the network after a mark, and active again without a person. */
-+  cameBack: 15,
++  /** Taken back by the network after a mark; the channels of all of them have to come back (`cameBack`). */
++  takenBack: 20,
 +  signedInAnew: 60,
 +  signedInDuringCheck: 15,
 +  lostClaims: 120,
@@ -1686,19 +1810,19 @@ index 0000000000..4cc9658cd2
 + * channel somebody was told of although it lives, and each person who was told of the same loss twice or has
 + * nothing to do with it; `took`, the seconds until the last had heard, for each channel. `apart`: lost pages
 + * of which nothing could be known. `deaths` and `late` are the networks', `notices` what was found with the
-+ * people: `{ at, channels, people }`; `told`: who has to hear.
++ * people: `{ at, channels, people }`; `alarms`, the notices about a whole connection, `{ at, connection }`,
++ * which stand in for no other one but may not come while the sign-in lives; `told`: who has to hear.
 + */
-+export function judge({ deaths, notices, late, told }) {
++export function judge({ deaths, notices, late, told, alarms = [] }) {
 +  const missed = [];
 +  const wrong = [];
 +  const took = [];
 +  const apart = [];
 +  let excused = 0;
-+  const isFor = (notice, channel, { from, endedAt }) =>
-+    notice.channels.includes(channel) &&
-+    notice.at >= from &&
-+    // At the very moment of its end it lives again.
-+    (endedAt === null || notice.at < endedAt);
++  // At the very moment of its end it lives again.
++  const isIn = ({ at }, { from, endedAt }) => at >= from && (endedAt === null || at < endedAt);
++  const isFor = (notice, channel, death) =>
++    notice.channels.includes(channel) && isIn(notice, death);
 +
 +  for (const notice of notices) {
 +    for (const channel of notice.channels) {
@@ -1708,6 +1832,11 @@ index 0000000000..4cc9658cd2
 +    const strangers = notice.people.filter((person) => !told.includes(person));
 +    if (strangers.length > 0)
 +      wrong.push({ why: 'a stranger', at: notice.at, count: strangers.length });
++  }
++  for (const alarm of alarms) {
++    const { at, connection } = alarm;
++    const isRight = deaths.some((d) => d.isWhole && d.connection === connection && isIn(alarm, d));
++    if (!isRight) wrong.push({ why: 'it lives', channel: `connection ${connection}`, at });
 +  }
 +  const enough = Math.min(told.length, MOST_TOLD);
 +  for (const death of deaths) {
@@ -1726,8 +1855,10 @@ index 0000000000..4cc9658cd2
 +      if (death.isApart || death.isOptional) {
 +        apart.push({ channel, at, isTold: heard.size > 0, isOptional: death.isOptional });
 +      } else if (inTime >= enough) took.push(all);
-+      // It lived again before the time was over, and nobody needs to hear of it.
-+      else if (death.endedAt !== null && death.endedAt - at < TOLD_WITHIN) excused += 1;
++      // It lived again before the time was over, and nobody needs to hear of it; unless the product has
++      // called it dead itself.
++      else if (!death.isSaid && death.endedAt !== null && death.endedAt - at < TOLD_WITHIN)
++        excused += 1;
 +      else missed.push({ channel, at, isWhole, people: enough - inTime, after: all });
 +    }
 +  }
@@ -1826,8 +1957,10 @@ index 0000000000..4cc9658cd2
 +    language plpgsql as $fn$
 +    begin
 +      perform set_config('app.tenant_id', p_tenant::text, true);
-+      -- Events that no job of this measurement listens to.
-+      delete from jobs.due where tenant_id = p_tenant and topic not like 'job.%';
++      -- What no job of this measurement listens to, such as the mail of each notice: the dispatcher would
++      -- come back for it ten times.
++      delete from jobs.due
++       where tenant_id = p_tenant and topic not in ('job.${CHECK_JOB}', 'job.${REFRESH_JOB}');
 +      return jsonb_build_object(
 +        'check', (select extract(epoch from next_run_at - now()) from jobs.schedules
 +                   where name = '${CHECK_JOB}'),
@@ -1855,6 +1988,12 @@ index 0000000000..4cc9658cd2
 +                   where o.tenant_id = p_tenant and o.refresh_failed_at is not null),
 +        'active', (select coalesce(jsonb_agg(p.id), '[]') from tenant.post_channels p
 +                    where p.tenant_id = p_tenant and p.status = 'active'),
++        'alarms', (select coalesce(jsonb_agg(jsonb_build_object('key', one.dedupe_key,
++                     'connection', one.about)), '[]')
++            from (select distinct n.dedupe_key, n.subject->>'connectionId' as about
++                    from tenant.notifications n
++                   where n.tenant_id = p_tenant and n.kind = 'connections.oauth.failed'
++                     and not (n.dedupe_key = any(p_known))) one),
 +        'notices', (select coalesce(jsonb_agg(jsonb_build_object('key', one.dedupe_key,
 +                      'channels', one.channels, 'people', one.people)), '[]')
 +            from (select n.dedupe_key, n.subject->'channelIds' as channels, jsonb_agg(n.user_id) as people
@@ -1868,6 +2007,21 @@ index 0000000000..4cc9658cd2
 +
 +/** The time in a lane's database. */
 +const clockIn = (sql) => ({
++  /**
++   * Until no session but this one is inside a transaction: the server may still end what a killed process has
++   * sent. Seen by the locks, for the state of another role's session is hidden from this one.
++   */
++  async quiet() {
++    for (let i = 0; i < 400; i += 1) {
++      const [{ n }] = await sql`select count(*)::int as n
++        from pg_locks l join pg_stat_activity a on a.pid = l.pid
++       where l.locktype = 'virtualxid' and l.mode = 'ExclusiveLock' and a.usesysid is not null
++         and a.datname = current_database() and a.pid <> pg_backend_pid()`;
++      if (n === 0) return;
++      await sleep(5);
++    }
++    throw new Error('a killed process is still at work in the database');
++  },
 +  begin: ({ check, refresh }) =>
 +    sql`select platform.kpi_begin(${check}::float8, ${refresh}::float8)`,
 +  async pass(tenantId, { seconds, renewed, keepsTick }) {
@@ -1899,9 +2053,11 @@ index 0000000000..4cc9658cd2
 +  held = null;
 +  /** Done when a job asks for a list, before the answer. */
 +  onList = null;
-+  /** How the process dies in the run of a job that comes next: `arrives` or `answered`; null: it does not. */
++  /** How the process dies in the run of a job that comes next (`historyAt`); null: it does not. */
 +  kill = null;
 +  #dying = null;
++  /** The process that dies had done all its work, and heard everything. */
++  #isDone = false;
 +
 +  constructor(room, networks, plan, fault) {
 +    Object.assign(this, { room, networks, plan, fault });
@@ -1916,6 +2072,12 @@ index 0000000000..4cc9658cd2
 +
 +  async #answer(what, body) {
 +    const { networks } = this;
++    if (what === 'last') {
++      // Nothing was asked in this run, so nothing kills it.
++      if (this.#dying === null) return {};
++      this.#isDone = true;
++      return new Promise(() => {});
++    }
 +    if (what !== 'send') throw new Error(`no question "${what}"`);
 +    if (this.onList !== null && LIST.test(body.url)) {
 +      const act = this.onList;
@@ -1940,7 +2102,7 @@ index 0000000000..4cc9658cd2
 +      return new Promise(() => {});
 +    }
 +    const answer = networks.answer(body);
-+    // Somewhere in what the process does with the answer.
++    // Somewhere in what the process does with the answer; when it is done sooner it waits to be killed.
 +    this.#dying = sleep(this.plan.index % 25).then(() => this.child.kill());
 +    return answer;
 +  }
@@ -1954,15 +2116,18 @@ index 0000000000..4cc9658cd2
 +  async does(asker, op, body) {
 +    const { networks, room } = this;
 +    networks.asker = asker;
++    networks.subject = op === 'call' ? body.externalId : null;
++    this.#isDone = false;
 +    const answer = await this.ask(op, body);
 +    await this.#dying;
 +    this.#dying = null;
-+    // One that was killed behind its last word had heard everything.
-+    if (this.child.killed && answer === null) networks.dropStep();
++    if (this.child.killed && !this.#isDone) networks.dropStep();
 +    else networks.endStep();
 +    networks.asker = null;
++    networks.subject = null;
 +    if (this.child.killed) {
 +      await this.child.closed;
++      await room.clock.quiet();
 +      room.give(this.child);
 +      await this.open();
 +    }
@@ -2020,6 +2185,10 @@ index 0000000000..4cc9658cd2
 +
 +  const events = plan.events.map((event) => ({ ...event }));
 +  const notices = [];
++  /** Notices about a whole connection. */
++  const alarms = [];
++  /** Runs of a job that ended with an error. */
++  const failed = [];
 +  /** The notices that were read. */
 +  const known = [];
 +  const marked = new Set();
@@ -2060,10 +2229,15 @@ index 0000000000..4cc9658cd2
 +    active = state.active;
 +    for (const { key, channels: about, people } of state.notices) {
 +      known.push(key);
-+      const named = channels.filter(({ id }) => about.includes(id));
-+      const notice = { at: now, channels: named.map(({ externalId }) => externalId), people };
++      // One that names no channel of ours is a notice for nothing.
++      const named = about.map((id) => channels.find((one) => one.id === id)?.externalId ?? id);
++      const notice = { at: now, channels: named, people };
 +      notices.push(notice);
 +      networks.told(notice.channels);
++    }
++    for (const { key, connection } of state.alarms) {
++      known.push(key);
++      alarms.push({ at: now, connection: ids.indexOf(connection) });
 +    }
 +    for (const [number, id] of ids.entries()) {
 +      if (!state.marks.includes(id)) marked.delete(id);
@@ -2197,7 +2371,8 @@ index 0000000000..4cc9658cd2
 +      if (hasDied) claims += 1;
 +      if (isLost) {
 +        count('lostClaims');
-+        await company.ask('lose', { names: [CHECK_JOB] });
++        const lost = await company.ask('lose', { names: [CHECK_JOB] });
++        if (lost !== 1) throw new Error(`${lost} claims were lost, not 1`);
 +      } else {
 +        names.push(CHECK_JOB);
 +        rounds += 1;
@@ -2216,7 +2391,10 @@ index 0000000000..4cc9658cd2
 +    if (names.length > 0 || isWork) {
 +      if (hasDied && !isKilled) company.kill = plan.kill;
 +      const isMarked = networks.isAskedToHeal();
-+      if ((await company.does('check', 'run', { names })) === null) count('killed');
++      const isWatched = company.kill === 'answered';
++      const ran = await company.does('check', 'run', { names, isWatched });
++      if (ran === null) count('killed');
++      for (const what of ran ?? []) if (what.endsWith(' failed')) failed.push({ at: now, what });
 +      // It lives again, and the rounds that bring its channels back begin now.
 +      if (isMarked && !networks.isAskedToHeal()) rounds = 0;
 +      // A run that asked nothing leaves it to the next one.
@@ -2224,19 +2402,22 @@ index 0000000000..4cc9658cd2
 +      company.kill = null;
 +    }
 +    await look();
++    // A round may have opened the door again.
++    if (isRound) called.clear();
 +    await callTheSilent();
 +  }
 +  room.give(company.child);
 +
 +  const { deaths, late } = networks;
-+  if (plan.kind === 'unlisted_code' && channels.every(({ id }) => active.includes(id))) {
-+    count('cameBack');
++  if (deaths.some(({ isSaid }) => isSaid) && deaths.every(({ endedAt }) => endedAt !== null)) {
++    count('takenBack');
++    if (channels.every(({ id }) => active.includes(id))) count('cameBack');
 +  }
 +  for (const [name, kinds] of Object.entries(BOLD)) {
 +    const isMet = name !== 'refusedWhileAlive' || networks.hasRefusedAlive;
 +    if (kinds.includes(plan.kind) && deaths.length > 0 && isMet) count(name);
 +  }
-+  return { deaths, late, notices, told, moments, days: now / DAY };
++  return { deaths, late, notices, alarms, failed, told, moments, days: now / DAY };
 +}
 +
 +// ---------------------------------------------------------------------------------------------
@@ -2257,7 +2438,7 @@ index 0000000000..4cc9658cd2
 +
 +/** An empty result; `add` puts a judged history into it. */
 +export const nothingFound = (seed) => ({
-+  ...{ seed, seen: nothingSeen(), missed: [], wrong: [], late: [], apart: [] },
++  ...{ seed, seen: nothingSeen(), missed: [], wrong: [], late: [], apart: [], failed: [] },
 +  ...{ longest: 0, excused: 0, days: 0, deaths: 0, moments: 0 },
 +});
 +export function add(result, plan, history) {
@@ -2266,6 +2447,7 @@ index 0000000000..4cc9658cd2
 +  for (const name of ['missed', 'wrong', 'late', 'apart']) {
 +    result[name].push(...found[name].map((one) => ({ ...about, ...one })));
 +  }
++  result.failed.push(...history.failed.map((one) => ({ ...about, ...one })));
 +  result.longest = Math.max(result.longest, ...found.took);
 +  result.excused += found.excused;
 +  result.deaths += history.deaths.length;
@@ -2307,11 +2489,17 @@ index 0000000000..4cc9658cd2
 +const hours = (seconds) => `${(seconds / HOUR).toFixed(1)} h`;
 +
 +/** What stands against the gate, a line each; none: it is passed. */
-+export function gateProblems({ seen, missed, wrong, late }) {
++export function gateProblems({ seen, missed, wrong, late, failed }) {
 +  const problems = [];
 +  if (missed.length > 0) problems.push(`not told within 24 h: ${whole(missed.length)} channels`);
 +  if (wrong.length > 0) problems.push(`told for nothing: ${whole(wrong.length)}`);
 +  if (late.length > 0) problems.push(`left after the first signal: ${whole(late.length)} calls`);
++  if (failed.length > 0) problems.push(`${whole(failed.length)} runs of a job failed`);
++  if ((seen.cameBack ?? 0) < (seen.takenBack ?? 0)) {
++    problems.push(
++      `cameBack: ${whole(seen.cameBack ?? 0)} of ${whole(seen.takenBack ?? 0)} taken back`,
++    );
++  }
 +  for (const [name, least] of Object.entries(LEAST)) {
 +    if (!(seen[name] >= least)) {
 +      problems.push(`${name}: ${whole(seen[name] ?? 0)}, at least ${whole(least)} expected`);
@@ -2320,9 +2508,10 @@ index 0000000000..4cc9658cd2
 +  return problems;
 +}
 +
-+const apartOf = ({ apart }) => {
++const apartOf = ({ apart, excused }) => {
 +  const all = apart.filter(({ isOptional }) => !isOptional);
-+  return `${all.length} lost pages of which nothing can be known (${all.filter((one) => one.isTold).length} told)`;
++  const known = `${all.length} lost pages of which nothing can be known (${all.filter((one) => one.isTold).length} told)`;
++  return `${known}, ${excused} channels that lived again within a day`;
 +};
 +
 +function print(result, say) {
@@ -2337,6 +2526,9 @@ index 0000000000..4cc9658cd2
 +  for (const one of wrong.slice(0, 10)) say(`WRONG ${of(one)}: ${one.why}, at ${hours(one.at)}`);
 +  for (const one of late.slice(0, 10)) {
 +    say(`LATE ${of(one)}: ${one.what} by ${one.by}, at ${hours(one.at)}`);
++  }
++  for (const one of result.failed.slice(0, 10)) {
++    say(`FAILED history ${one.index}, ${one.kind}: ${one.what}, at ${hours(one.at)}`);
 +  }
 +  say(`KPO11: counted apart: ${apartOf(result)}`);
 +  say(
@@ -2530,10 +2722,10 @@ index 0000000000..0b6da09cc5
 +});
 diff --git a/tools/kpi/posts/kpo15.mjs b/tools/kpi/posts/kpo15.mjs
 new file mode 100644
-index 0000000000..5dd74dea3d
+index 0000000000..50acbf3d26
 --- /dev/null
 +++ b/tools/kpi/posts/kpo15.mjs
-@@ -0,0 +1,763 @@
+@@ -0,0 +1,783 @@
 +// KPO15 (docs/design/part-58.md, section 11): the owner's company never pays X more than staff allowed. 1,000
 +// histories of two or three processes that post and read for some companies at once, through the door of
 +// posting and the ledger of migration 5804, with a pretended X that has X's prices. The reading is the bill
@@ -2603,24 +2795,27 @@ index 0000000000..5dd74dea3d
 +  'plain',
 +];
 +
-+/** What must have happened in a run, or a reading of 0 says nothing. Counted as it happened, not as planned. */
++/**
++ * What must have happened in a run, or a reading of 0 says nothing. Counted as it happened, not as planned.
++ * About half of what the histories of the seed ask for: a channel that went down unseen would ask for less.
++ */
 +export const LEAST = {
 +  histories: HISTORIES,
 +  /** Two or more reservations let go at the same moment. */
 +  raced: 1_000,
-+  posts: 500,
-+  links: 200,
-+  reads: 500,
-+  'read:found': 100,
-+  'read:add': 100,
-+  'read:check': 100,
-+  'read:look': 100,
++  posts: 900,
++  links: 500,
++  reads: 2_000,
++  'read:found': 500,
++  'read:add': 500,
++  'read:check': 500,
++  'read:look': 500,
 +  /** Rows given back by reads that were allowed a hundred. */
-+  rows: 5_000,
++  rows: 40_000,
 +  /** Reservations refused under a ceiling that was used up. */
-+  refused: 500,
-+  lost: 100,
-+  repeated: 100,
++  refused: 1_500,
++  lost: 250,
++  repeated: 300,
 +  renewalsRefused: 40,
 +  killed_begun: 80,
 +  killed_arrived: 80,
@@ -2720,6 +2915,7 @@ index 0000000000..5dd74dea3d
 + * What the network billed over the ceiling, from what happened in its order: `ceiling` (staff set it while
 + * nothing was on its way, or `amid`), `month` and `bill`. A ceiling set below what is billed already takes
 + * nothing back; one set amid requests counts from the higher of the two, because some were reserved before.
++ * Once they are over it is said again, and from there it alone holds.
 + */
 +export function overOf(events) {
 +  const months = new Map();
@@ -2908,11 +3104,14 @@ index 0000000000..5dd74dea3d
 +/** What happened in a run, by the names of `LEAST`. */
 +export const nothingSeen = () => Object.fromEntries(Object.keys(LEAST).map((name) => [name, 0]));
 +
-+/** Until so many wait for a lock in this database; false after a second. */
++/**
++ * Until so many wait for a lock in this database; false after a second. Asked by who blocks whom: what a
++ * session of another role waits for (`wait_event_type`) is not shown to this one.
++ */
 +async function waitForWaiters(sql, count) {
 +  for (let i = 0; i < 200; i += 1) {
 +    const [{ n }] = await sql`select count(*)::int as n from pg_stat_activity
-+      where datname = current_database() and wait_event_type = 'Lock'`;
++      where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0`;
 +    if (n >= count) return true;
 +    await sleep(5);
 +  }
@@ -2932,6 +3131,8 @@ index 0000000000..5dd74dea3d
 +  /** The company that a kind of history deletes: the one the victim works for in that round. */
 +  const doomed = rounds[at][victim].company;
 +  const answers = [];
++  /** What the door threw, but for the company that is gone. */
++  const threw = [];
 +
 +  const toMonth = async (name) => {
 +    await sql`update platform.kpi_month set month = ${name}::date`;
@@ -3104,11 +3305,15 @@ index 0000000000..5dd74dea3d
 +        const said = await child.call('step', {
 +          ...{ op: step.op, text: step.text, link: step.link, ...company },
 +          ...{ rows: fault === 'read-as-one-row' ? 1 : plan.rows, fault },
-+          scope: `kpi-${plan.index}-${number}:`,
++          // Of its own, or a fifth request of a company would wait for the next second and not for the others.
++          scope: `kpi-${plan.index}-${number}-${side}:`,
 +        });
 +        barrier.leave();
 +        flight.leave();
 +        answers.push(Promise.resolve(said));
++        if (said?.threw !== undefined && !(isDeleted && step.company === doomed)) {
++          threw.push(`${step.op}: ${said.threw}`);
++        }
 +        if (step.signIn === 'refused' && state.renewals > 0) forget(company.tenantId);
 +        if (said === null) {
 +          room.give(child);
@@ -3124,6 +3329,8 @@ index 0000000000..5dd74dea3d
 +    await turned;
 +    await held;
 +    await Promise.all(answers);
++    // Nothing is on its way any more, so what was reserved before the change is billed.
++    if (hasChanged) events.push({ kind: 'ceiling', microUsd: plan.next });
 +  }
 +
 +  for (const child of sides) room.give(child);
@@ -3132,7 +3339,7 @@ index 0000000000..5dd74dea3d
 +  const costs = await sql`select id::text, month::text, reserved_micro_usd::float8 as reserved,
 +                                 cost_micro_usd::float8 as cost from platform.post_costs`;
 +  return {
-+    ...{ events, began, isDeleted, limits: [...limits], costs: [...costs] },
++    ...{ events, began, isDeleted, threw, limits: [...limits], costs: [...costs] },
 +    answers: await Promise.all(answers),
 +  };
 +}
@@ -3187,6 +3394,7 @@ index 0000000000..5dd74dea3d
 +  const seen = nothingSeen();
 +  const over = [];
 +  const books = [];
++  const threw = [];
 +  let billed = 0;
 +  let broken = 0;
 +  const options = {
@@ -3205,14 +3413,15 @@ index 0000000000..5dd74dea3d
 +      for (const event of history.events) if (event.kind === 'bill') billed += event.microUsd;
 +      if (found.over > 0) over.push({ index, kind: plan.kind, microUsd: found.over });
 +      for (const what of found.books) books.push({ index, kind: plan.kind, what });
-+      if ((found.over > 0 || found.books.length > 0) && broken < KEPT) {
++      for (const what of history.threw) threw.push({ index, kind: plan.kind, what });
++      if (found.over + found.books.length + history.threw.length > 0 && broken < KEPT) {
 +        broken += 1;
 +        keep(`kpo15-${fault ?? 'history'}-${index}`, { seed, plan, found, ...history });
 +      }
 +    });
 +  });
 +  return {
-+    ...{ seed, seen, over, books, billed },
++    ...{ seed, seen, over, books, threw, billed },
 +    seconds: secondsSince(start),
 +    perHistoryMs: (performance.now() - began) / Math.max(1, seen.histories),
 +  };
@@ -3222,12 +3431,14 @@ index 0000000000..5dd74dea3d
 +const dollars = (microUsd) => `US$ ${(microUsd / 1_000_000).toFixed(3)}`;
 +
 +/** What stands against the gate, a line each; none: it is passed. */
-+export function gateProblems({ seen, over, books }) {
++export function gateProblems({ seen, over, books, threw }) {
 +  const problems = [];
 +  if (over.length > 0) {
 +    problems.push(`billed over the ceiling: ${dollars(sum(over))} in ${over.length} histories`);
 +  }
 +  if (books.length > 0) problems.push(`the ledger is wrong in ${books.length} places`);
++  // A step that broke asked for nothing, and a network that is not asked bills nothing.
++  if (threw.length > 0) problems.push(`${threw.length} steps ended with an error`);
 +  for (const [name, least] of Object.entries(LEAST)) {
 +    if (!(seen[name] >= least)) {
 +      problems.push(`${name}: ${whole(seen[name] ?? 0)}, at least ${whole(least)} expected`);
@@ -3236,7 +3447,7 @@ index 0000000000..5dd74dea3d
 +  return problems;
 +}
 +
-+function print({ seed, seen, over, books, billed, seconds, perHistoryMs }, say) {
++function print({ seed, seen, over, books, threw, billed, seconds, perHistoryMs }, say) {
 +  say(`KPO15: seed ${seed}, ${whole(seen.histories)} histories, ${dollars(billed)} billed`);
 +  for (const [name, n] of Object.entries(seen)) say(`  ${name}: ${whole(n)}`);
 +  for (const one of over.slice(0, 10)) {
@@ -3244,6 +3455,7 @@ index 0000000000..5dd74dea3d
 +  }
 +  for (const one of books.slice(0, 10))
 +    say(`LEDGER history ${one.index}, ${one.kind}: ${one.what}`);
++  for (const one of threw.slice(0, 10)) say(`ERROR history ${one.index}, ${one.kind}: ${one.what}`);
 +  say(
 +    `KPO15: ${dollars(sum(over))} over the ceiling, ${seconds.toFixed(1)} s (${perHistoryMs.toFixed(0)} ms a history)`,
 +  );
@@ -3299,10 +3511,10 @@ index 0000000000..5dd74dea3d
 +}
 diff --git a/tools/kpi/posts/lib.mjs b/tools/kpi/posts/lib.mjs
 new file mode 100644
-index 0000000000..0b3ad95365
+index 0000000000..2d67a9ec38
 --- /dev/null
 +++ b/tools/kpi/posts/lib.mjs
-@@ -0,0 +1,427 @@
+@@ -0,0 +1,460 @@
 +// What the measurements of posting with a database share (KPO11, KPO15): databases of their own, child
 +// processes that this one can kill, and the run of the planted faults.
 +//
@@ -3311,8 +3523,8 @@ index 0000000000..0b3ad95365
 +// (`child.ts`), so a kill falls exactly between two steps and not "some milliseconds later".
 +//
 +// The databases are `erp_posts_kpi_<kpi>_<n>`, one a lane, copied from a migrated one. They are dropped and
-+// made at the start (so those of a killed run go too), and dropped at the end, after a failure, on SIGINT and
-+// on SIGTERM. The children run with NODE_ENV and APP_ENV `test`, as the seams of posting ask for.
++// made at the start (so those of a killed run go too), and dropped at the end, after a failure, on SIGINT,
++// SIGTERM and SIGHUP, and when this process breaks. The children run with NODE_ENV and APP_ENV `test`, as the seams of posting ask for.
 +import { spawn } from 'node:child_process';
 +import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 +import { readFile } from 'node:fs/promises';
@@ -3524,16 +3736,22 @@ index 0000000000..0b3ad95365
 +class Pool {
 +  #ready = [];
 +  #make;
++  #isClosed = false;
 +  constructor(size, make) {
 +    this.#make = make;
 +    for (let i = 0; i < size; i += 1) this.#ready.push(make());
 +  }
++  /** A history that outlives the measurement gets no other child: nobody would end that one. */
++  close() {
++    this.#isClosed = true;
++  }
 +  /** `child` back for the next history, or another one in its place. */
 +  give(child) {
 +    child.onAsk = async () => ({});
-+    this.#ready.push(child.killed ? this.#make() : child);
++    if (!this.#isClosed) this.#ready.push(child.killed ? this.#make() : child);
 +  }
 +  take() {
++    if (this.#isClosed) return Promise.reject(new Error('the measurement is over'));
 +    return this.#ready.shift().ready;
 +  }
 +}
@@ -3565,21 +3783,45 @@ index 0000000000..0b3ad95365
 +}
 +
 +const DROP = (name) => `drop database if exists ${name} with (force)`;
++/**
++ * What takes these databases away whatever is going on. One that is being made is not there yet for `drop`
++ * and would stand a moment later, for its server process does not end with ours: that one is ended first.
++ */
++export const clearing = (names) => [
++  `select pg_terminate_backend(pid, 5000) from pg_stat_activity
++    where pid <> pg_backend_pid() and (${names
++      .map((name) => `starts_with(query, 'create database ${name} ')`)
++      .join(' or ')})`,
++  ...names.map(DROP),
++];
 +let isHeard = false;
-+/** On a signal nothing of this run may stay: neither a child nor a database. */
++/** On a signal, and when this process breaks, nothing of this run may stay: neither a child nor a database. */
 +function hearSignals() {
 +  if (isHeard) return;
 +  isHeard = true;
++  const clear = () => {
++    for (const proc of crew) proc.kill('SIGKILL');
++    const names = [...standing];
++    standing.clear();
++    if (names.length > 0) psql(clearing(names));
++  };
 +  for (const [signal, code] of [
 +    ['SIGINT', 130],
 +    ['SIGTERM', 143],
++    ['SIGHUP', 129],
 +  ]) {
 +    process.once(signal, () => {
-+      for (const proc of crew) proc.kill('SIGKILL');
-+      if (standing.size > 0) psql([...standing].map(DROP));
-+      process.exit(code);
++      try {
++        clear();
++      } catch (error) {
++        console.error('the databases of this run may still stand:', error);
++      } finally {
++        process.exit(code);
++      }
 +    });
 +  }
++  // An error that nobody caught passes every `finally` by.
++  process.once('uncaughtExceptionMonitor', clear);
 +}
 +
 +/**
@@ -3598,6 +3840,7 @@ index 0000000000..0b3ad95365
 +  const all = [model, ...names];
 +  const folder = join(repoRoot, '.tmp', 'kpi-posts', `${kpi.toLowerCase()}-${process.pid}`);
 +  const connected = [];
++  const pools = [];
 +  let timer;
 +  const open = (database) => {
 +    const { MIGRATOR_PLATFORM_DATABASE_URL: url } = childEnv(database);
@@ -3623,6 +3866,7 @@ index 0000000000..0b3ad95365
 +    const rooms = names.map((database) => {
 +      const make = () => new Child(program, childEnv(database), crew);
 +      const pool = new Pool(children, make);
++      pools.push(pool);
 +      return {
 +        database,
 +        sql: open(database),
@@ -3637,6 +3881,7 @@ index 0000000000..0b3ad95365
 +    return await Promise.race([work(rooms), late]);
 +  } finally {
 +    clearTimeout(timer);
++    for (const pool of pools) pool.close();
 +    for (const proc of crew) proc.kill('SIGKILL');
 +    await Promise.all(connected.map((sql) => sql.end({ timeout: 1 }).catch(() => {})));
 +    await psqlAsync(all.map(DROP));
@@ -3732,10 +3977,10 @@ index 0000000000..0b3ad95365
 +}
 diff --git a/tools/kpi/test/posts-costs.test.ts b/tools/kpi/test/posts-costs.test.ts
 new file mode 100644
-index 0000000000..6959000d21
+index 0000000000..8af5527312
 --- /dev/null
 +++ b/tools/kpi/test/posts-costs.test.ts
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,561 @@
 +// KPO15 without a database: its histories, its judge, its gate and its record, and a whole run of the
 +// harness on a door and a ledger of a few lines, right ones and ones with each planted fault. What the real
 +// door and the real ledger do is the measurement itself: `node tools/kpi/posts.mjs --only KPO15`.
@@ -3763,7 +4008,7 @@ index 0000000000..6959000d21
 +  SEED,
 +  writeRecord,
 +} from '../posts/kpo15.mjs';
-+import { childEnv, databaseOf, rewritten } from '../posts/lib.mjs';
++import { childEnv, clearing, databaseOf, rewritten } from '../posts/lib.mjs';
 +import { runAll } from '../posts.mjs';
 +
 +// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -3837,6 +4082,11 @@ index 0000000000..6959000d21
 +    expect(over(month(DECEMBER), ceiling(10), bill(4), ceiling(5, true), bill(6))).toBe(0);
 +    expect(over(month(DECEMBER), ceiling(10), bill(4), ceiling(5, true), bill(7))).toBe(1);
 +    expect(over(month(DECEMBER), ceiling(5), ceiling(9, true), bill(9))).toBe(0);
++  });
++  it('said once more when all is quiet, the lower one alone holds', () => {
++    const start = [month(DECEMBER), ceiling(10), bill(4), ceiling(5, true), bill(3), ceiling(5)];
++    expect(over(...start)).toBe(0);
++    expect(over(...start, bill(1))).toBe(1);
 +  });
 +  it('each month has its own, and the new one begins with the same ceiling', () => {
 +    const start = [month(DECEMBER), ceiling(10), bill(10), month(JANUARY), bill(10, JANUARY)];
@@ -3921,7 +4171,7 @@ index 0000000000..6959000d21
 +}
 +
 +/** The ledger of 5804 and a door in front of it, in short; `fault`: one of the five. */
-+function modelRoom(fault: string | null) {
++function modelRoom(fault: string | null, breaks: string | null = null) {
 +  const purpose = new Lock();
 +  const row = new Lock();
 +  let now = DECEMBER;
@@ -4044,6 +4294,7 @@ index 0000000000..6959000d21
 +      },
 +    };
 +    const step = async (one: Record<string, unknown>) => {
++      if (one.op === breaks) return { threw: 'it broke' };
 +      const [tenantId, op, rows] = [String(one.tenantId), String(one.op), Number(one.rows)];
 +      const isPost = op === 'publish';
 +      const attempt = async (
@@ -4132,6 +4383,17 @@ index 0000000000..6959000d21
 +    }
 +  }, 60_000);
 +
++  it('hands on what a step threw, but for a company that is gone', async () => {
++    const room = modelRoom(null, 'look');
++    const threw: string[] = [];
++    const seen = nothingSeen();
++    for (let i = 0; i < 20; i += 1) {
++      threw.push(...(await runHistory(room, historyAt(SEED, i), seen, null)).threw);
++    }
++    expect(threw.length).toBeGreaterThan(10);
++    expect(new Set(threw)).toEqual(new Set(['look: it broke']));
++  });
++
 +  it.each(plantNames())(
 +    '%s turns the number red',
 +    async (fault) => {
@@ -4164,6 +4426,7 @@ index 0000000000..6959000d21
 +
 +const passing = () => ({
 +  ...{ seed: 1, seen: { ...LEAST }, over: [] as object[], books: [] as object[] },
++  threw: [] as object[],
 +  ...{ billed: 1_000_000, seconds: 80, perHistoryMs: 300 },
 +});
 +
@@ -4184,6 +4447,10 @@ index 0000000000..6959000d21
 +    expect(readingOf(dear)).toMatchObject({ value: 1, pass: false });
 +    const wrong = { ...passing(), books: [{ index: 3, kind: 'plain', what: 'a: no row' }] };
 +    expect(gateProblems(wrong)).toHaveLength(1);
++  });
++  it('refuses a step that ended with an error', () => {
++    const broken = { ...passing(), threw: [{ index: 3, kind: 'plain', what: 'look: no' }] };
++    expect(gateProblems(broken)).toEqual(['1 steps ended with an error']);
 +  });
 +  it('names its five planted faults', () => {
 +    expect(plantNames()).toHaveLength(5);
@@ -4255,6 +4522,16 @@ index 0000000000..6959000d21
 +  });
 +});
 +
++describe('what a signal leaves', () => {
++  it('is nothing: a database that is being made is stopped first, then all are dropped', () => {
++    const said = clearing(['erp_posts_kpi_a_0', 'erp_posts_kpi_a_1']);
++    expect(said).toHaveLength(3);
++    expect(said[0]).toContain('pg_terminate_backend');
++    expect(said[0]).toContain("starts_with(query, 'create database erp_posts_kpi_a_1 ')");
++    expect(said.slice(1).join()).toMatch(/drop .*_a_0 with \(force\),drop .*_a_1 with \(force\)/);
++  });
++});
++
 +describe('the environment of a child', () => {
 +  it('names the database of the measurement and no other', () => {
 +    const name = databaseOf('KPO15', 2);
@@ -4267,10 +4544,10 @@ index 0000000000..6959000d21
 +});
 diff --git a/tools/kpi/test/posts-signin-model.ts b/tools/kpi/test/posts-signin-model.ts
 new file mode 100644
-index 0000000000..d72b543623
+index 0000000000..eb871025ed
 --- /dev/null
 +++ b/tools/kpi/test/posts-signin-model.ts
-@@ -0,0 +1,499 @@
+@@ -0,0 +1,510 @@
 +// A company of a few lines for `posts-signin.test.ts`: the rules of posting about its sign-ins, without a
 +// database, so that the harness of KPO11 can be run whole. The requests are built and the answers read by the
 +// real wires of the three networks. It shows that the measurement can be right and can turn red, and nothing
@@ -4340,6 +4617,7 @@ index 0000000000..d72b543623
 +  externalId: string;
 +  parentExternalId: string | null;
 +  names: string[];
++  isWatched: boolean;
 +}
 +/** All three have both questions about an account; `granted` is Meta's alone. */
 +type Wire = PostWire & Required<Pick<PostWire, 'facts' | 'readFacts'>>;
@@ -4362,6 +4640,7 @@ index 0000000000..d72b543623
 +  connections: Connection[] = [];
 +  channels: Channel[] = [];
 +  notices: { key: string; channels: string[]; people: string[] }[] = [];
++  alarms: { key: string; connection: string }[] = [];
 +  schedules: Record<string, number> = {};
 +  /** When the run that goes on, or one that died, comes again. */
 +  jobAt = NEVER;
@@ -4376,6 +4655,7 @@ index 0000000000..d72b543623
 +  }
 +  give() {}
 +  clock = {
++    quiet: async () => {},
 +    begin: async ({ check, refresh }: { check: number; refresh: number }) => {
 +      Object.assign(this, {
 +        schedules: { [CHECK]: this.now + check, [REFRESH]: this.now + refresh },
@@ -4420,6 +4700,7 @@ index 0000000000..d72b543623
 +        marks: this.connections.filter((one) => one.failed !== null).map(({ id }) => id),
 +        active: this.channels.filter(({ status }) => status === 'active').map(({ id }) => id),
 +        notices: this.notices.filter(({ key }) => !known.includes(key)),
++        alarms: this.alarms.filter(({ key }) => !known.includes(key)),
 +      };
 +    },
 +  };
@@ -4497,6 +4778,8 @@ index 0000000000..d72b543623
 +    one.retryAt = this.now + Math.min(MINUTE * 2 ** (one.tries - 1), 1_800);
 +    if (one.failed !== null) one.retryAt = this.now + 6 * HOUR;
 +    const isOurs = error === 'invalid_client';
++    if (isOurs && this.fault === 'our-fault-is-told')
++      this.alarms.push({ key: this.newId(), connection: one.id });
 +    if (!isOurs && one.tries >= 10 && this.now - one.refusedSince >= DAY) {
 +      this.mark(one, 'refused');
 +      one.retryAt = this.now + 6 * HOUR;
@@ -4559,7 +4842,9 @@ index 0000000000..d72b543623
 +  /** `since`: the token the answer is about; one that is replaced meanwhile says nothing. */
 +  heard(one: Connection, channel: Channel | null, error: WireError | null, since: string): void {
 +    if (error?.class === 'sign_in' && one.access === since) this.dead(one, channel);
-+    else if (error?.code === ROLE_MISSING && channel !== null) this.turn([channel]);
++    else if (error?.code === ROLE_MISSING && channel !== null) {
++      if (this.fault !== 'lost-page-is-not-heard') this.turn([channel]);
++    }
 +  }
 +
 +  // ---------- the look at one network ----------
@@ -4666,6 +4951,8 @@ index 0000000000..d72b543623
 +    const soon = Math.min(NEVER, ...missed.map(({ dueAt }) => dueAt as number));
 +    this.jobAt =
 +      soon === NEVER ? NEVER : this.now + Math.min(Math.max(0, soon - this.now) + 1, 600);
++    // A later round takes every channel for good again: a fault that only who calls once more can see.
++    if (this.fault === 'door-opens-again') for (const one of this.channels) one.status = 'active';
 +  }
 +  nextRound(): void {
 +    this.schedules[CHECK] =
@@ -4716,7 +5003,7 @@ index 0000000000..d72b543623
 +      case 'begin':
 +        return null;
 +      case 'company': {
-+        Object.assign(room, { connections: [], channels: [], notices: [] });
++        Object.assign(room, { connections: [], channels: [], notices: [], alarms: [] });
 +        room.told = Array.from({ length: Math.max(1, body.admins) }, room.newId);
 +        return { tenantId: room.newId(), told: room.told };
 +      }
@@ -4752,7 +5039,8 @@ index 0000000000..d72b543623
 +        return 1;
 +      case 'run':
 +        await room.run(this, body.names);
-+        return [];
++        if (body.isWatched) await this.onAsk('last', {});
++        return this.killed ? new Promise(() => {}) : [];
 +      case 'call': {
 +        const { network, externalId } = channel;
 +        const wire = wireFor(network);
@@ -4772,10 +5060,10 @@ index 0000000000..d72b543623
 +}
 diff --git a/tools/kpi/test/posts-signin.test.ts b/tools/kpi/test/posts-signin.test.ts
 new file mode 100644
-index 0000000000..0a7f1c57db
+index 0000000000..d426c377b7
 --- /dev/null
 +++ b/tools/kpi/test/posts-signin.test.ts
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,377 @@
 +// KPO11 without a database: its histories, its judge, its gate and its record, and whole runs of the harness
 +// on a product of a few lines (`posts-signin-model.ts`), a right one and ones with a fault. What the real jobs,
 +// queue, door and store do is the measurement itself: `node tools/kpi/posts.mjs --only KPO11`.
@@ -4899,6 +5187,29 @@ index 0000000000..0a7f1c57db
 +    expect(judged([death({ endedAt: 1_000 + DAY })], [])).toEqual([2, 0, 0, 0, 0]);
 +  });
 +
++  it('asks for all where the product itself has called it dead, however soon it lived again', () => {
++    const death5 = death({ endedAt: 5_000, isSaid: true });
++    expect(judged([death5], [])).toEqual([2, 0, 0, 0, 0]);
++    expect(judged([death5], [notice(1_000)])).toEqual([0, 0, 2, 0, 0]);
++  });
++
++  it('finds a notice about a whole sign-in that lives, and takes none for a notice of its channels', () => {
++    const alarms = (at: number, connection = 0) => {
++      const { missed, wrong } = judge({
++        ...{ deaths: [death({ endedAt: 5_000 })], notices: [notice(2_000)], late: [] },
++        ...{ told: ['a', 'b'], alarms: [{ at, connection }] },
++      });
++      return [missed.length, wrong.length];
++    };
++    expect(alarms(1_000)).toEqual([0, 0]);
++    expect(alarms(999)).toEqual([0, 1]);
++    expect(alarms(5_000)).toEqual([0, 1]);
++    expect(alarms(2_000, 1)).toEqual([0, 1]);
++    const page = { deaths: [death({ isWhole: false })], notices: [], late: [], told: ['a'] };
++    const { missed, wrong } = judge({ ...page, alarms: [{ at: 2_000, connection: 0 }] });
++    expect([missed.length, wrong.length]).toEqual([2, 1]);
++  });
++
 +  it('counts apart what nobody can know of', () => {
 +    expect(judged([death({ isApart: true })], [])).toEqual([0, 0, 0, 2, 0]);
 +    expect(judged([death({ isOptional: true })], [notice(2_000)])).toEqual([0, 0, 0, 2, 0]);
@@ -4954,6 +5265,34 @@ index 0000000000..0a7f1c57db
 +    expect(networks.deaths).toMatchObject([{ at: 0, endedAt: null }]);
 +  });
 +
++  it('take the word that one page is lost for the signal of the channel somebody posts to', () => {
++    const { networks, seen, token } = made();
++    const read = { url: asked('1000?fields=access_token'), body: null, token };
++    networks.set(0, { lost: [0], says: 'role' });
++    networks.die(0, [0]);
++    // Nobody posts: which of the channels of the page the question was for is not known.
++    networks.answer(read);
++    expect(networks.silent()).toEqual([]);
++    networks.subject = '1000' as never;
++    networks.answer(read);
++    expect(networks.silent()).toHaveLength(1);
++    expect(seen['signal:page']).toBe(1);
++    expect(networks.late).toEqual([]);
++    networks.answer(read);
++    expect(networks.late).toMatchObject([{ what: 'token', channel: '1000' }]);
++  });
++
++  it('let a page be called again that is there again', () => {
++    const { networks, token } = made();
++    networks.die(0, [0]);
++    networks.told(['1000']);
++    expect(networks.silent()).toHaveLength(1);
++    networks.heal(0);
++    expect(networks.silent()).toEqual([]);
++    networks.answer({ url: asked('1000/feed'), body: null, token });
++    expect(networks.late).toEqual([]);
++  });
++
 +  it('refuse a token whose end has come, and one of the sign-in before', () => {
 +    const { networks, token } = made();
 +    const list = { url: asked('me/accounts?fields=id'), body: null, token };
@@ -4998,13 +5337,13 @@ index 0000000000..0a7f1c57db
 +    expect(right.missed).toEqual([]);
 +    expect(right.late).toEqual([]);
 +    expect(right.wrong.filter(({ kind }) => sure.includes(kind))).toEqual([]);
-+    // The model is done at once, so a kill some milliseconds behind an answer never meets it: what dies here
-+    // are the runs whose kill is certain. The gate asks the real processes for the whole number.
++    // Every kill is certain, also that some milliseconds behind an answer: a run that is done sooner waits.
 +    const plans = Array.from({ length: HISTORIES }, (_, i) => historyAt(SEED, i));
-+    const certain = plans.filter(({ kill }) => kill !== null && kill !== 'answered').length;
-+    expect((right.seen as Record<string, number>).killed).toBe(certain);
-+    const seen = { ...right.seen, killed: LEAST.killed };
-+    expect(gateProblems({ ...right, wrong: [], seen })).toEqual([]);
++    const { killed, takenBack, cameBack } = right.seen as Record<string, number>;
++    expect(killed).toBe(plans.filter(({ kill }) => kill !== null).length);
++    expect(killed).toBeGreaterThanOrEqual(LEAST.killed);
++    expect([takenBack, cameBack]).toEqual([25, 25]);
++    expect(gateProblems({ ...right, wrong: [] })).toEqual([]);
 +    expect(right.longest).toBeGreaterThan(12 * HOUR);
 +    expect(right.longest).toBeLessThanOrEqual(24 * HOUR);
 +  });
@@ -5034,6 +5373,9 @@ index 0000000000..0a7f1c57db
 +    ['one-is-forgotten', 'missed'],
 +    ['list-proves-nothing', 'missed'],
 +    ['list-is-believed', 'wrong'],
++    ['our-fault-is-told', 'wrong'],
++    ['door-opens-again', 'late'],
++    ['lost-page-is-not-heard', 'late'],
 +  ] as const)('finds a fault that no point can plant: %s', async (fault, reading) => {
 +    const result = await measured(fault, 120, sure);
 +    expect(result[reading].length).toBeGreaterThan(0);
@@ -5043,7 +5385,12 @@ index 0000000000..0a7f1c57db
 +describe('the gate and the record', () => {
 +  const good = () => ({
 +    ...nothingFound(SEED),
-+    ...{ seen: { ...LEAST }, seconds: 200, longest: 23.2 * HOUR, deaths: 900 },
++    ...{
++      seen: { ...LEAST, cameBack: LEAST.takenBack },
++      seconds: 200,
++      longest: 23.2 * HOUR,
++      deaths: 900,
++    },
 +  });
 +  const about = { index: 1, kind: 'meta_dies', channel: '1000', at: 1 };
 +
@@ -5053,9 +5400,10 @@ index 0000000000..0a7f1c57db
 +  });
 +
 +  it.each(Object.keys(LEAST))('fails when there is one %s too few', (name) => {
-+    const seen = { ...LEAST, [name]: LEAST[name as keyof typeof LEAST] - 1 };
++    const all = good().seen;
++    const seen = { ...all, [name]: LEAST[name as keyof typeof LEAST] - 1 };
 +    expect(gateProblems({ ...good(), seen })).toHaveLength(1);
-+    const { [name as 'marked']: _, ...rest } = LEAST;
++    const { [name as 'marked']: _, ...rest } = all;
 +    expect(gateProblems({ ...good(), seen: rest as typeof LEAST })).toHaveLength(1);
 +  });
 +
@@ -5063,6 +5411,13 @@ index 0000000000..0a7f1c57db
 +    const result = { ...good(), [name]: [about] };
 +    expect(gateProblems(result as never)).toHaveLength(1);
 +    expect(readingOf(result as never)).toMatchObject({ value: 1, pass: false });
++  });
++
++  it('fails for a run of a job that ended with an error, and for channels that did not come back', () => {
++    const failed = [{ ...about, what: 'posts.channels.check failed' }];
++    expect(gateProblems({ ...good(), failed } as never)).toHaveLength(1);
++    const seen = { ...good().seen, takenBack: 21 };
++    expect(gateProblems({ ...good(), seen })).toEqual(['cameBack: 20 of 21 taken back']);
 +  });
 +
 +  it('plants the four faults the design names', () => {
