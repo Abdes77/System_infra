@@ -16,6 +16,10 @@ steps are and `node autobuild/ab.mjs start` gives the next action; this file hol
     the review; then delete the folder). Neither step is gated: five whole local runs were red in tests of `main` only (finding TIP10-V1), all repaired in bundle 12
     (pull request 304). Take `main` when it holds 304, then ONE whole run on the content of S07, S06 and S08 together, then the gates one after the other.
     `ab.mjs next` deletes the review report of a step when it issues the review: keep a copy and put it back.
+  - **30 December 2026, 05:30 UTC.** `main` e7da8fba1 is joined and the keeper's 15 finished test-only repairs of bundle 12 are cherry-picked (the files are the
+    same as there; DECISIONS lines left to the bundle, except the contract record). S06, its review and the documents of S08 stand on that head in a side worktree
+    (typecheck, lint, check green); one whole local run covers all three steps, S08's documents are in review. After a green run: the gates in order.
+    When bundle 12 lands and conflicts in `tools/test/count-baseline.json`: take main's, then write our tests in anew.
   - A builder starts its full `pnpm verify` detached in a worktree of its commit and ends; the session waits for it and writes `Verify: exit <n>`.
   - `main` has another track's `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`; here ours are kept. After ours went to the archive, take
     main's back (`git checkout origin/main -- <the four>`), so that the reading of deleted files prints nothing.
