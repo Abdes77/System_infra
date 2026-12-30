@@ -4,7 +4,16 @@
   "started_at": "2026-12-18T19:20:46Z",
   "runner": "016VpDmmZ5JSCZiuRmGyRnsB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TINB4S08j",
+    "phase": "review",
+    "attempt": 1,
+    "base": "00cee650f81f32722d6db4640973f96ca80b16bc",
+    "issued": false,
+    "issued_at": "2026-12-30T14:45:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TINB4S01": {
       "status": "done",
@@ -186,7 +195,7 @@
     },
     "TINB4S08j": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     }
   },
   "known": [
