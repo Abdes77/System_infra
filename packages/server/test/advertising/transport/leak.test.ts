@@ -260,11 +260,14 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllEnvs());
 afterAll(async () => {
-  setEgressForTests(null);
-  setPaceScopeForTests(null);
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-  await release?.();
+  try {
+    setEgressForTests(null);
+    setPaceScopeForTests(null);
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  } finally {
+    await release?.();
+  }
   await world?.close();
 });
 
