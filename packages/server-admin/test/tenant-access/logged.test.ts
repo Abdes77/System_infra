@@ -407,6 +407,13 @@ const ENTRIES: readonly Entry[] = [
       'noteStaffRead of experiments.list, get, events, report and forecast (the daily record of a look and its notification), called by lookInto after staffTenantDb committed the log row (tests_read) of the same tenant: on a later look of the day it writes nothing, and it reads the configuration and the roles of the tenant for its notification',
   },
   {
+    file: 'automations/queue-results.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason:
+      'queueJob of the automations part of the fleet tick (worker or cron, no staff request): asks whether an event of the job automations.results waits, and writes one, a change that logs itself',
+  },
+  {
     file: 'experiments/close.ts',
     expression:
       "await stopTenantTest(getTenantDb(tenantId, 'admin'), SYSTEM, testId, why, { now });",
