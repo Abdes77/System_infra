@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "6f4b1e0af8d1b381ddd454c634d2567305851155",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-29T22:14:27Z"
   },
   "steps": {
@@ -258,8 +258,7 @@
     "T15IS19",
     "T15IS20"
   ],
-  "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-29T12:17:44Z",
-  "reason": "merge 9 inside T15IS16 (merge point 3)"
+  "taken_over_at": "2026-12-30T06:42:13Z"
 }
