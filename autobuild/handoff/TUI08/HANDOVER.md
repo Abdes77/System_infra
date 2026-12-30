@@ -8,9 +8,9 @@ of it (a name ending -b, -e or -f) holds commits that are not this session's: do
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
 
-## Where it stands (30 December 2026, 00:30 UTC)
-- S01 to S05 are closed by their gates. S06 to S16, S16b and S16c (pictures, 6266d89d95) are built; S18 (documents) is written; **not done: S17 (acceptance).** Their gates have not run and the
-  run is PAUSED (plan: 5 of 28). The branch lands AS ONE pull request, 232; its text is `PR_BODY.md` beside this file. Reports to chain D's chain session session_01Mqro99bdfY6PbkSeyZdbo5.
+## Where it stands (30 December 2026, 04:50 UTC)
+- **In main**: pull request 232, e7da8fba17, head f31e1ecc05, all of GitHub's jobs green, K1 0 leaks in 4,732 cases. The run is archived:
+  `autobuild/archive/TUI08/`; what its state file does not say: `NOTES.md` there. After it: one pull request for the first load (docs/DECISIONS.md, "TUI08, first load").
 - Merged with main 4117a99956 (93286a7dd0) and ddccbcf63d (f0cb8465d5). What was decided: docs/DECISIONS.md, last section.
 - The two reviews of the merge are closed, both by agents of the chain session: sign-in, permissions and isolation (repairs e87bde4a4f), money (repairs 5283e669c8, 00823a1270).
   **From now on any change in `packages/server/src/billing/events.ts` or migrations 5980 to 5989 needs a new look: tell the chain session.**
@@ -18,13 +18,21 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - `--project node` alone runs less than half of the server's tests: always pass `node`, `node-fresh`, `node-isolated` and `node-alone`.
 - The last whole verify was on main 8a8fd3a7b (71c6bda77, 25 December): exit 1 in 5,886 s, 116,140 passed, 1 failed: `packages/server/test/procedures/publish-delegation-rows.test.ts`,
   its 5 s limit, a file this track does not touch. Before it: 1b81aec79 three time limits, 33c48b7f0 one.
-- Reviews of the steps: `autobuild/reports/TUI08*.review.md`; S06: `S06-review-report.md` here.
+- Reviews of the steps: `autobuild/archive/TUI08/reports/TUI08*.review.md`; S06: `S06-review-report.md` here.
 
-## Owed, in this order
-1 to 3: main 79c123d8e2 merged as ad649035e0, K1 `--gate` 0 leaks in 4,732 cases; then main 287ac68c80 (295) merged, K1 to run again on it. First load 349.98 kB of 350.
-4. The whole verify, exit 0, started detached; no exception for known reds of main.
-5. The count of tests: `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`; cases were renamed in the join, so the baseline is written anew.
-6. The browser suites (last whole on 33c48b7f0: 213 of 213; a11y 30 of 30) and `kpi:billing`, K2, K6 (figures in `PR_BODY.md`). 7. GitHub's nine jobs, green on a head that holds main.
+## Owed and known
+- The complete local verify of 5cc3702deb (30 December 2026): exit 0 in 4,537 s, 153,986 passed, 0 failed, 89 skipped. PostgreSQL was down when it was started, so the
+  test databases were those of the runs before, not made anew. It counted 154,075 tests in 3,548 files. The baseline in main then (148,053 in 3,367) had 226 names
+  that this run had not, all accounted for: 179 isolation cases stand in the other of the two `procedures` files, 47 were renamed or replaced by cases that check the same or more.
+  `tools/test/count-baseline.json` itself is still main's: it is made anew from a complete run on the tree that holds pull request 312 and the repair of the change of user.
+  **Never merge `tools/test/count-baseline.json` by hand.** At a conflict take main's (in a merge of main: `git checkout --theirs tools/test/count-baseline.json`), then make it anew from one
+  complete run on the merged tree, committed and clean: `pnpm verify` (exit 0; its report is `.tmp/verify/vitest.json`);
+  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` (account for every "test lost" first);
+  `node tools/test/count.mjs --write tools/test/count-baseline.json .tmp/verify`.
+- Another user who became known right behind the drawing was drawn one task late; repaired, and read by two agents: `autobuild/archive/TUI08/reports/TUI08-owner-gap.review.md`.
+- "Days left" is the same formula in three places (server `billing/grace.ts` daysLeft, staff `billing-facts.tsx` daysLeftOf, customer `trial.tsx` daysLeftOf); the two pages
+  count by the reader's own clock, so a clock behind the server's shows one day more. For TUI26.
+
 Known, not repaired: the badge of a customer says "Active" also while the workspace is read-only; signup does not name the plan of a link (the client has its key only); a cancellation to a day other than the period's end still reads as paid (needs a migration). Nothing was checked against the real Stripe.
 
 ## The owner's answers of 26 December: a track of their own, after 232 (chain D)

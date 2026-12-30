@@ -1,8 +1,8 @@
 // The shapes of the portal API's request path (docs/design/part-20.md 4.2): what its stages keep on
 // the Hono context (`PortalEnv`) and the context every portal procedure handler receives
 // (`PortalContext`). `config`, `schema`, `policy`, `store` and `configVersion` are filled by
-// `withPortalAccess` for a signed-in portal user; `link` stays null until T20D. Types only: nothing
-// here loads the sign-in library or the member procedures.
+// `withPortalAccess` for a signed-in portal user and by `withLinkAccess` for a public link. Types
+// only: nothing here loads the sign-in library or the member procedures.
 import type { ResolvedConfig } from '@erp/config';
 import type { Actor, BillingStageName, TenantDb } from '@erp/db';
 import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
@@ -28,10 +28,20 @@ export interface PortalUserInfo {
   expiresAt: Date;
 }
 
-/** The public link a request came with (T20D). */
+/** The public link a request came with: the columns `readPortalLink` reads, never its token. */
 export interface PortalLinkInfo {
+  /** The link's id (`portal_links.id`). */
   id: string;
+  /** When the link ends (UTC). */
   expiresAt: Date;
+  /** The one record it shows. */
+  typeId: string;
+  recordId: string;
+  /** The portal role it is viewed with. */
+  roleId: string;
+  /** The page it opens, and the page's `id` parameter that takes the record. */
+  pageId: string;
+  paramName: string;
 }
 
 /** Who acts: a portal user or a link. */
@@ -51,16 +61,18 @@ export interface PortalContext {
   features: readonly string[];
   limits: Readonly<Record<string, number>>;
   db: TenantDb;
+  /** The signed-in portal user; null for a link request, whatever cookie it carries. */
   portalUser: PortalUserInfo | null;
+  /** The link of a link request; null for everyone else. */
   link: PortalLinkInfo | null;
   subject: PortalSubject | null;
   actor: Actor;
-  /** This and the next three: null without a portal user (`withPortalAccess`). */
+  /** This and the next three: null without a portal user or a link. */
   config: ResolvedConfig | null;
   schema: SchemaView | null;
   policy: AccessPolicy | null;
   store: RecordStore | null;
-  /** The published version the access was built from; 0 without a portal user or without one. */
+  /** The published version the access was built from; 0 without an access or without a version. */
   configVersion: number;
   /** The usage counters of the request; a handler adds its metrics. */
   usage: UsageCounters | undefined;

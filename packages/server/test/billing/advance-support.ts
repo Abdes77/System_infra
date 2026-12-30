@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { type BillingNotice, getTenantDb, type PlatformApi, platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { holdLock, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { BILLING_ADVANCE_CURSOR, BILLING_ADVANCE_EVERY_MS } from '../../src/billing/advance-job.ts';
@@ -44,40 +44,14 @@ export const FULL_BUDGET: Budget = { remainingMs: () => 20_000, expired: () => f
 export const platformSql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 
-/** The key of the session advisory lock (`pg_advisory_lock`, int8). */
+/** The key of the lock of the sweep (`holdLock`). */
 const SWEEP_LOCK_KEY = '6440000001';
 
 /**
- * Waits until no other file sweeps, on a connection of its own; answers the release. A process that
- * dies loses its connection, and with it the lock. Taken as late and let go as early as the file
- * can: the others wait in their hook meanwhile.
- *
- *     let release: (() => Promise<void>) | undefined;
- *     beforeAll(async () => {
- *       release = await holdSweep();
- *     }, 120_000);
- *     afterAll(() => release?.());
+ * Waits until no other file sweeps; answers the release (`holdLock`: how to call both). Taken as
+ * late and let go as early as the file can: the others wait in their hook meanwhile.
  */
-export async function holdSweep(): Promise<() => Promise<void>> {
-  let finish!: () => void;
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  let ended!: Promise<void>;
-  await new Promise<void>((ready, failed) => {
-    ended = withConn('migrator', 'platform', async (c) => {
-      await c.query('select pg_advisory_lock($1::int8)', [SWEEP_LOCK_KEY]);
-      ready();
-      await finished;
-      await c.query('select pg_advisory_unlock($1::int8)', [SWEEP_LOCK_KEY]);
-    });
-    ended.catch(failed);
-  });
-  return () => {
-    finish();
-    return ended;
-  };
-}
+export const holdSweep = (): Promise<() => Promise<void>> => holdLock(SWEEP_LOCK_KEY);
 
 /** How long the hold looks for a moment in which no other file writes one of its tenants. */
 const HOLD_WAIT_MS = 15_000;

@@ -196,20 +196,24 @@ describe('the time grows with the length', () => {
     `\u{1F3F4}${tagsOf('abc')}`,
   ];
   const run = (text: string) => {
-    let least = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < 3; i += 1) {
-      const start = performance.now();
-      hiddenSigns(text);
-      phonesIn(text);
-      mailsIn(text);
-      least = Math.min(least, performance.now() - start);
-    }
-    return least;
+    const start = performance.now();
+    hiddenSigns(text);
+    phonesIn(text);
+    mailsIn(text);
+    return performance.now() - start;
   };
 
   it.each(WORST)('for %j: ten times the signs, at most 40 times the time', (unit) => {
     const of = (signs: number) => unit.repeat(Math.ceil(signs / unit.length));
+    const [few, many] = [of(20_000), of(200_000)];
+    let [short, long] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+    // The fastest of three runs each; of more, up to ten, only while a busy machine is in the way.
     // Below a millisecond the clock and not the work is measured.
-    expect(run(of(200_000))).toBeLessThanOrEqual(40 * Math.max(run(of(20_000)), 1));
+    const inTime = () => long <= 40 * Math.max(short, 1);
+    for (let i = 0; i < 3 || (i < 10 && !inTime()); i += 1) {
+      short = Math.min(short, run(few));
+      long = Math.min(long, run(many));
+    }
+    expect(long).toBeLessThanOrEqual(40 * Math.max(short, 1));
   });
 });

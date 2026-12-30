@@ -1,9 +1,9 @@
 // The pictures of the plan, trial, billing, limit and module-setting pages (track TUI08): the ten
-// screens of autobuild/specs/TUI08/SPEC.md section 3 in their main states, desktop and phone, and
+// screens of autobuild/archive/TUI08/SPEC.md section 3 in their main states, desktop and phone, and
 // each once in `ar-XB`. The staff pages show rows this file makes through the staff API; a state
 // that needs a payment, a role or a failure is made by answering the call in the browser. Every
 // name on them is made up. The PNGs go to `.tmp/pictures/TUI08` as for every track; the JPEGs that
-// are committed beside the report of TUI08S16c go to `autobuild/reports/TUI08-screens`.
+// are committed beside the report of TUI08S16c go to `autobuild/archive/TUI08/reports/TUI08-screens`.
 // Each picture prints what is wider than the phone or cut off, for whoever looks at it.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +16,7 @@ import { picture, pictureFolder, SIZES, type Size } from './pictures';
 const APP = 'app.localhost:3000';
 const GALLERY = tenantHost('gallery');
 const BOTH: Size[] = ['desktop', 'phone'];
-const COMMITTED = join(import.meta.dirname, '../../autobuild/reports/TUI08-screens');
+const COMMITTED = join(import.meta.dirname, '../../autobuild/archive/TUI08/reports/TUI08-screens');
 const DAY = 86_400_000;
 const db = { db: 'erp_e2e' };
 

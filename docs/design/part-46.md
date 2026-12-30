@@ -609,7 +609,8 @@ tenant until a live report with KAS4, KAS11 and KAS16 at their targets exists** 
 | all | a personal change does **not** change `accessDigest` (T13D) nor `permissionsVersion`; otherwise each change would close the user's conversations and throw away their files | TAS1, TAS5, TAS6 |
 
 **Assumed.** T13B and T13D as their specs say; where the code differs, the code is right and the planner maps the name. T13D's branch
-has clause 5.5. TIMPU1 reads in its own process only when the owner answered question D12; until then TAS12's reader says `reading_off`.
+has clause 5.5. Documents are read on a machine outside the server (`docs/design/part-40.md`, section 15; the owner's yes to D12 of 26 December 2026 is a yes to build and test it).
+Until its trial (15.8) has passed and reading is switched on as a step of its own, TAS12's reader says `reading_off`; TIMPU1's own process is used by no running server.
 
 **Shared files.** `packages/server/src/adapters/model.ts` (TAS1: the option `stepTimeoutMs`, passed to the AI SDK's `timeout.stepMs`, its callers unchanged; TIMPU3 edits the same file), `knowledge/model.ts` (the word `export`), `packages/config/src/features.ts`, `docs/DECISIONS.md`, `ai/tasks.ts`, `quota.ts`, `api-contract/src/contract/index.ts`,
 `packages/i18n/locales/*.json`, `apps/client/vercel.json` (TAS3), `docs/contracts/permissions.md` (TAS8, TAS5): added lines only.

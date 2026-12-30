@@ -33,7 +33,8 @@ const WRITE = 'packages/records/src/store/write.ts';
  * inserts copies of a row with its owner; `lifecycle/export-columns.ts` names the
  * columns an archive holds; in `sources/pipedrive.ts` it is a field of Pipedrive's API,
  * not the column; in `4640_shared_screens.sql` and `share/store.ts` it is a column of
- * `tenant.shared_screens`, who shared a screen, and of no record; the other files read it, declare it
+ * `tenant.shared_screens`, who shared a screen, in `personal.ts` of another table, who shared a page of
+ * their own, both of no record; the other files read it, declare it
  * or insert it with a new row (`documents.ts` the rows only the system makes).
  */
 const NAMES_OWNER_ID: readonly string[] = [
@@ -42,6 +43,7 @@ const NAMES_OWNER_ID: readonly string[] = [
   'packages/db/migrations/tenant/1512_invoicing_tables.sql',
   'packages/db/migrations/tenant/4640_shared_screens.sql',
   'packages/db/src/generated/render.ts',
+  'packages/db/src/personal.ts',
   'packages/db/src/records-split.ts',
   'packages/db/src/schema/tenant.ts',
   'packages/records/src/contract.ts',

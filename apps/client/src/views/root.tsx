@@ -5,6 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import {
   type AppliedDesign,
   directionOf,
+  loadMessages,
   ThemeProvider,
   Toaster,
   type ToasterProps,
@@ -17,6 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   brandingQuery,
   designDefaultQuery,
+  emitAppEvent,
   forgetSignup,
   type LimitsRefusal,
   limitsTextKey,
@@ -88,6 +90,26 @@ export function designOfKey(
 ): AppliedDesign | undefined {
   const pack = (key ? designPack(key) : undefined) ?? designPack(DEFAULT_DESIGN_PACK_KEY);
   return pack ? appliedDesign(pack, mode ?? undefined) : undefined;
+}
+
+let checking = false;
+/**
+ * A message waits and the file that draws it did not come. The refresh prompt comes only when the
+ * server answers and still has no such file, as after a release: a reload without a network would
+ * take the page away. The message is read either way (`Toaster`).
+ */
+async function fileMissing(): Promise<void> {
+  if (checking) return;
+  checking = true;
+  try {
+    // A captive portal answers everything with a page of its own, which is no JSON.
+    const signal = AbortSignal.timeout(10_000);
+    const { ok } = await (await fetch('/api/health', { cache: 'no-store', signal })).json();
+    if (ok && !(await loadMessages())) emitAppEvent('refresh-required');
+  } catch {
+    // No network.
+  }
+  checking = false;
 }
 
 export function Root() {
@@ -175,7 +197,7 @@ export function Root() {
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
-      <Toaster {...toastPlacement(i18n.language, phone)} />
+      <Toaster {...toastPlacement(i18n.language, phone)} onMissing={fileMissing} />
       <Outlet />
     </ThemeProvider>
   );
