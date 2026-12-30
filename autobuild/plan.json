@@ -2491,11 +2491,11 @@
       ],
       "checks": [
         {
-          "cmd": "test -f packages/server/test/posts/leak.test.ts",
+          "cmd": "test -f packages/server/test/posts/leak.test.ts && test -f packages/server/test/posts/leak-door.test.ts && test -f packages/server/test/posts/leak-renewal.test.ts && test -f packages/server/test/posts/leak-procedures.test.ts && test -f packages/server/test/posts/leak-procedures-meta.test.ts && test -f packages/server/test/posts/leak-rows-facebook.test.ts && test -f packages/server/test/posts/leak-rows-instagram.test.ts && test -f packages/server/test/posts/leak-rows-linkedin.test.ts && test -f packages/server/test/posts/leak-rows-google.test.ts",
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/leak.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/advertising/transport/leak.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/posts/leak.test.ts packages/server/test/posts/leak-door.test.ts packages/server/test/posts/leak-renewal.test.ts packages/server/test/posts/leak-procedures.test.ts packages/server/test/posts/leak-procedures-meta.test.ts packages/server/test/posts/leak-rows-facebook.test.ts packages/server/test/posts/leak-rows-instagram.test.ts packages/server/test/posts/leak-rows-linkedin.test.ts packages/server/test/posts/leak-rows-google.test.ts packages/server/test/connectors/leak.test.ts packages/server/test/advertising/transport/leak.test.ts",
           "timeout_s": 900
         },
         {
