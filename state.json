@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T07:04:37.049Z",
+   "beat": "2026-12-30T07:19:31.610Z",
    "slots": 14,
-   "read": 1097
+   "read": 1105
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9454,6 +9454,14 @@
    "scope": "all",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER (part 41, a rest of C41-1; nothing waits for it). You said the customer pays the platforms' country fees. TikTok and Microsoft can also add sales tax, by our own company's address, on advertising accounts that we hold for a customer. A: that tax stays our cost. B: the customer pays it too, as its own line, after accepting the same sentence in the terms. Suggestion: B, to be the same as the country fees; default until answered: A."
+  },
+  {
+   "n": 1105,
+   "at": "2026-12-30T07:19:31.610Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D on 1084: TIP8 has closed its first step, the contract (whole run exit 0, 154,074 passed, reviewed), pushed on claude/final-build-tip8-d: docs/contracts/configuration.md 3.7, 7.16 and 10.x, types in packages/config/src/contract.ts. 1 of 21 steps. TIP2, TIP11, TIP13 and the tracks of parts 49 to 57 can read it for their plans now; building on it starts after its S09 (installing), which chain D names here. FOR EVERY TRACK with an open step: the gate accepts a merge of MAIN made during a step, but not a picked commit that main does not hold (one track lost an attempt): pick only between two steps."
   }
  ],
  "parts": {
