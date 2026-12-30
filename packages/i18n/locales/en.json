@@ -5677,7 +5677,11 @@
       "ai_off": "The website was read. Its text was not turned into facts, because the setting \"What the AI may be sent\" is off.",
       "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
       "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered.",
-      "knowledge_picture_limit": "The workspace shows its most pictures of the website (60). Hide or remove another one first."
+      "knowledge_picture_limit": "The workspace shows its most pictures of the website (60). Hide or remove another one first.",
+      "knowledge_network_refused": "Pages of social networks, search and review sites, registers of people and link shorteners are not read.",
+      "knowledge_own_website": "This page is on your own website, which is read by itself.",
+      "knowledge_public_page_limit": "The workspace already has its most public pages. Remove another one first.",
+      "disallowed": "The page may not be read (robots.txt)."
     },
     "settings": {
       "aiSends": "What the AI may be sent",
@@ -6275,6 +6279,12 @@
           "archive": "Archive or restore a knowledge fact",
           "pin": "Pin or unpin a knowledge fact"
         },
+        "publicPages": {
+          "list": "List public pages about the business",
+          "add": "Add a public page about the business",
+          "confirm": "Confirm and read a public page",
+          "remove": "Remove a public page about the business"
+        },
         "search": "Search the knowledge base",
         "playbook": {
           "get": "Show the trade playbook",
@@ -6504,6 +6514,7 @@
       "comment": "Comment",
       "fact": "Fact",
       "source": "Website",
+      "publicPage": "Public page",
       "entity": "Legal entity",
       "notification": "Notification",
       "device": "Device",

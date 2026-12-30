@@ -1,16 +1,16 @@
 // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
-// source, `knowledge.playbooks` for the playbook, `knowledge.profile` for the pictures,
+// source, `knowledge.playbooks` for the playbook, `knowledge.profile` for the public pages and pictures,
 // `knowledge.core` for the facts, the profile and
 // the search) and, for every procedure but `knowledge.search`, the grant `customize` before a
 // handler runs. The handlers are thin: the source store (`../knowledge/sources.ts`), the fact store
-// (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`), the picture store
-// (`../knowledge/pictures.ts`) and the one way to read
+// (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`), the public pages
+// (`../knowledge/public-pages.ts`), the picture store (`../knowledge/pictures.ts`) and the one way to read
 // (`../knowledge/read.ts`) do the work in the caller's tenant only, so an id of another tenant is
 // `NOT_FOUND` and changes nothing.
 //
 // The daily crawl cap: at most `CRAWLS_PER_DAY` crawls of one site per UTC day, the first crawl
-// of `add` included, counted with the shared request counter (`countRequest` of
+// of `add` and the readings of public pages on that site included, counted with the shared request counter (`countRequest` of
 // `../auth/rate-limit.ts`, as `countDaily` of `ai.ts`). The key names the tenant, the site's bare
 // host (`siteHosts`: `www.` and its twin are one site) and the day, never the source id, so
 // removing and adding the source again does not reset it. It is counted after the checks that
@@ -32,6 +32,7 @@
 // setting `ai.sends`: at `off` a list and the profile are `FORBIDDEN` and the search finds
 // nothing, at `public` an internal fact is left out of the list. A change is made as for anyone
 // (the user confirmed it), and what may not leave is empty in its answer.
+import { fairUseOf } from '@erp/config';
 import { authDb, ForbiddenError, ValidationError } from '@erp/db';
 import { siteHosts } from '@erp/knowledge';
 import { applyOverrides, placeholderPlaybook, tradeSegment } from '@erp/knowledge/playbooks';
@@ -56,6 +57,14 @@ import {
   setOverride,
 } from '../knowledge/playbooks.ts';
 import { type ProfileInput, readProfile, saveProfile } from '../knowledge/profile.ts';
+import {
+  addPublicPage,
+  confirmablePage,
+  confirmPublicPage,
+  listPublicPages,
+  type PublicPage,
+  removePublicPage,
+} from '../knowledge/public-pages.ts';
 import { readKnowledge } from '../knowledge/read.ts';
 import { assistantReader, searchReader } from '../knowledge/readers.ts';
 import type { KnowledgeFact } from '../knowledge/retrieve.ts';
@@ -171,6 +180,25 @@ async function readable(t: TenantContext): Promise<MayLeave> {
 /** The source a change answers with. */
 async function changedSource(t: TenantContext, s: KnowledgeSource) {
   const out = sourceOut(s);
+  return (await givenTo(t)) === 'nothing' ? { ...out, url: '', host: '' } : out;
+}
+
+/** A public page as the contract answers it: no person. */
+const pageOut = (p: PublicPage) => ({
+  id: p.id,
+  url: p.url,
+  host: p.host,
+  foundBy: p.foundBy,
+  state: p.state,
+  confirmedAt: iso(p.confirmedAt),
+  lastReadAt: iso(p.lastReadAt),
+  lastErrorCode: p.lastErrorCode,
+  version: p.version,
+});
+
+/** The public page a change answers with. */
+async function changedPage(t: TenantContext, p: PublicPage) {
+  const out = pageOut(p);
   return (await givenTo(t)) === 'nothing' ? { ...out, url: '', host: '' } : out;
 }
 
@@ -309,6 +337,42 @@ export const knowledge = {
           throw underFields(error);
         });
         return { version, fields: (await givenTo(t)) === 'nothing' ? {} : profile };
+      });
+    }),
+  },
+
+  publicPages: {
+    list: impl.knowledge.publicPages.list.handler(async ({ context, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await readable(t);
+        return { pages: (await listPublicPages(t.db)).map(pageOut) };
+      });
+    }),
+
+    add: impl.knowledge.publicPages.add.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const max = fairUseOf(t.limits).knowledgePublicPages;
+        return changedPage(t, await addPublicPage(t.db, t.actor, { url: input.url, max }));
+      });
+    }),
+
+    confirm: impl.knowledge.publicPages.confirm.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        // What `confirmPublicPage` would refuse costs no reading of the day.
+        const { host } = await confirmablePage(t.db, input);
+        await countCrawl(t.db.tenantId, host, 'id');
+        return changedPage(t, await confirmPublicPage(t.db, t.actor, input));
+      });
+    }),
+
+    remove: impl.knowledge.publicPages.remove.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await removePublicPage(t.db, t.actor, input);
+        return { removed: true as const };
       });
     }),
   },

@@ -84,6 +84,36 @@ defineRules('knowledge', {
     repeat: 'safe',
     ids: { 'fields.logoId': 'picture' },
   },
+  'publicPages.list': {
+    class: 'read',
+    about:
+      'Lists public pages about the business on other websites: those read for facts and those waiting to be confirmed.',
+    words: ['directory', 'public page', 'website', 'knowledge base'],
+    grounds: 'none',
+  },
+  'publicPages.add': {
+    class: 'always',
+    about:
+      'Lists the address of a public page about the business. Nothing is read before it is confirmed. Only an address the user gave.',
+    words: ['directory', 'public page', 'website'],
+    repeat: 'safe',
+  },
+  'publicPages.confirm': {
+    class: 'always',
+    about:
+      'Confirms that a public page is about this business and reads facts from it. It costs money and is limited per day. Only when the user says so.',
+    words: ['directory', 'public page', 'confirm'],
+    repeat: 'safe',
+    ids: { id: 'publicPage' },
+  },
+  'publicPages.remove': {
+    class: 'always',
+    about:
+      'Takes a public page that is not about this business off the list for good and archives its facts that nobody edited.',
+    words: ['directory', 'public page', 'delete'],
+    repeat: 'safe',
+    ids: { id: 'publicPage' },
+  },
   // Its links work by themselves, and a picture has no name a card could tell.
   'images.list': {
     class: 'never',

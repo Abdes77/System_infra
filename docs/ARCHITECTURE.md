@@ -3184,6 +3184,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming` (track TSCH, `docs/design/part-37.md` §4: `limit?` 1 to 100, default 20; `{ rows }`, the held and confirmed bookings the caller may read from now on, by start) |
 | `knowledge.sources` (feature `knowledge.crawl`, grant `customize`) | `list`, `add`, `remove`, `crawl` (track TKNW, design part 37 §4, `packages/server/src/procedures/knowledge.ts`: one website source per workspace, its address checked by the gate on `add`; `add` and `crawl` are `spend` and queue the job `knowledge.crawl`, at most 3 crawls of one site per UTC day counted with `countRequest` keyed by tenant, bare host and day, so `remove` and `add` again do not reset it; `remove` deletes the pages and archives the website facts no person edited; a source answers no person id and no page text) |
 | `knowledge.profile` (feature `knowledge.core`, grant `customize`) | `get`, `update` (track TWS5, design part 45 §6: the business profile field by field, each as `{ value, from, url, at }`, with its `version` (null before the first write); an update gives values only, null clears a field, and the server records them as a person's; a wrong value is `VALIDATION` at `fields.<name>`, a stale `expectedVersion` `CONFLICT`; no answer names a person) |
+| `knowledge.publicPages` (feature `knowledge.profile`, grant `customize`) | `list`, `add`, `confirm`, `remove` (track TWS11, design part 45 §6: public pages about the business, at most the fair-use limit `knowledge.public_pages` (5); `add` lists an address and asks for nothing; `confirm` ("This is us") is `spend`, queues the reading of that one page and counts against the 3 readings of a site a UTC day; `remove` takes back what was read and keeps the address from being proposed again; refusals `knowledge_url_refused`, `knowledge_network_refused`, `knowledge_own_website`, `knowledge_public_page_limit`, `knowledge_crawl_running`, `knowledge_crawl_limit`; an unknown or removed page `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`; no answer names who confirmed) |
 | `knowledge.images` (feature `knowledge.profile`, grant `customize`) | `list`, `hide`, `remove` (track TWS11, design part 45 §6: the pictures of the own website, shown ones first, at most 200, each with a link that ends after a minute and never its key or hash; `hide` also shows one again, `VALIDATION` `knowledge_picture_limit` at `hidden` when 60 of the website are shown; `remove` is final; an unknown or removed one `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`) |
 | `knowledge.items` (feature `knowledge.core`, grant `customize`) | `list`, `create`, `update`, `archive`, `pin` (TKNW: the facts in display order, at most 500 not archived (`knowledge_item_limit`), a person's change marks the fact `edited`, a boolean, never who) |
 | `knowledge.playbook` (feature `knowledge.playbooks`, grant `customize`) | `get`, `override`, `reset` (track TKNW2, design part 37 §4: the published playbook of the workspace's trade, the AI setting `playbook.trade`, with the sections the workspace replaced; no input names a segment, a version or a tenant; `override` checks the section's content and refuses by path and code; the inbox's reply reads the same playbook with `playbookFor`) |
@@ -8555,6 +8556,10 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
 | `knowledge.sources.add` | `knowledge.crawl` | `customize` | spend (queues the first crawl) |
 | `knowledge.sources.remove` | `knowledge.crawl` | `customize` | change (deletes the pages, archives the website facts no person edited) |
 | `knowledge.sources.crawl` | `knowledge.crawl` | `customize` | spend (3 crawls of a site per UTC day, counted with `countRequest` by tenant, bare host and day) |
+| `knowledge.publicPages.list` | `knowledge.profile` | `customize` | read |
+| `knowledge.publicPages.add` | `knowledge.profile` | `customize` | change (asks for nothing) |
+| `knowledge.publicPages.confirm` | `knowledge.profile` | `customize` | spend (queues the reading; counted with the crawls of the site) |
+| `knowledge.publicPages.remove` | `knowledge.profile` | `customize` | change (deletes the page rows, archives the facts no person edited, keeps the row as declined) |
 | `knowledge.images.list` | `knowledge.profile` | `customize` | read |
 | `knowledge.images.hide` | `knowledge.profile` | `customize` | change |
 | `knowledge.images.remove` | `knowledge.profile` | `customize` | change (the file goes by a job) |
@@ -8566,6 +8571,20 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
 | `knowledge.search` | `knowledge.core` | any member | read |
 
 An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`. No answer holds a person's id, a job payload or a page's text. Both feature keys start off.
+
+**Public pages about the business** (track TWS11; `packages/server/src/knowledge/public-pages.ts`). A public page is a row of `tenant.knowledge_sources` of the kind `public_page`. Its state stands in two columns:
+
+| State | `confirmed_at` | `declined_at` | Listed, one of the places | Is asked for |
+| --- | --- | --- | --- | --- |
+| proposal | null | null | yes | never |
+| confirmed | set | null | yes | when a reading is queued |
+| declined | null | set | no | never, and no website or search proposes it again |
+
+Proposals come from the end of a website's reading (`suggestPublicPages`: the addresses elsewhere that its pages name, those of `sameAs` first, then by how many pages name them), from the tenant (`add`), and from a search once a provider is chosen (`packages/server/src/adapters/public-search.ts`, null today). They fill free places only; an address the tenant gives takes that of the youngest page nobody confirmed. The places are counted in the change, under the tenant's source lock.
+
+`publicPageAllowed` says which addresses are never taken: what the gate refuses, the networks of `public-pages-networks.ts` with every host under them, and the own website. It is asked when an address is given, when it is confirmed, and by the job before the first request. The job reads the confirmation again before each request, and every write of a run wants it to stand still, so a page removed meanwhile is neither asked for nor written. A run asks for robots.txt and that one page (`maxPages` 1, `maxDepth` 0; no sitemap, style sheet or picture), follows a redirect inside the site only, and ends `failed` with the page's own code when it was not read. The page's text goes to `knowledge.extract` as origin and audience `public`; its values go into the profile only where neither the website, an answer nor a person gave one.
+
+`pnpm knowledge:drop-public-pages [--tenant <id>] [--apply]` deletes all these rows (a build from before this track takes one for the tenant's website). It is needed before such a build goes live again, with the feature `knowledge.profile` off.
 
 **Pictures of the website** (track TWS11; `packages/server/src/knowledge/brand-pictures.ts` brings them in, `pictures.ts` hides, removes and clears them). A picture is a row of `tenant.knowledge_images` and, with the same id, a file of kind `knowledge_image` in the object store with its row of `tenant.file_objects`; so the stored bytes (`storage_bytes`, the quota `storage.bytes`), the staff export and the tenant's deletion cover it. No reader of files gives one out by its id.
 

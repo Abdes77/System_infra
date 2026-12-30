@@ -1044,6 +1044,8 @@ async function buildTenant(
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+  const knowledgePublicPageId = newId();
+  await seedKnowledgePublicPage(seeded.tenantId, sentinel, knowledgePublicPageId);
   const knowledgePictureId = newId();
   await seedKnowledgePicture(seeded.tenantId, sentinel, knowledgePictureId);
   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
@@ -1840,6 +1842,7 @@ async function buildTenant(
     knowledgeSourceVersion: 1,
     knowledgeItemId: knowledge.itemId,
     knowledgeItemVersion: 1,
+    knowledgePublicPageId,
     knowledgePictureId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
@@ -1954,6 +1957,7 @@ async function buildTenant(
       ids.inboxFailedMessageId,
       ids.knowledgeSourceId,
       ids.knowledgeItemId,
+      ids.knowledgePublicPageId,
       ids.knowledgePictureId,
       draftType.id,
       ids.orgUnitId,
@@ -2330,6 +2334,31 @@ export async function seedIntake(
     intakeFileId: file,
     intakeObjectKey: objectKey,
   };
+}
+
+/**
+ * A public page about the tenant (TWS11S07): one its website named and nobody confirmed, so nothing
+ * asks for it, at version 1. Called again it is as it was before a call confirmed or removed it.
+ */
+export async function seedKnowledgePublicPage(
+  tenantId: string,
+  sentinel: string,
+  pageId: string,
+): Promise<void> {
+  const host = `${sentinel}.directory.example.org`;
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, found_by)
+       values ($1::uuid, $2::uuid, 'public_page', $3, $4, 'website')
+       on conflict (tenant_id, id) do update
+         set status = 'idle', confirmed_at = null, confirmed_by = null, declined_at = null,
+             crawl_started_at = null, version = 1`,
+      [tenantId, pageId, `https://${host}/firm`, host],
+    );
+    await c.query('commit');
+  });
 }
 
 /**

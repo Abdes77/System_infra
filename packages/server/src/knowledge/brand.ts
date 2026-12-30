@@ -63,6 +63,8 @@ export interface PageFinds {
   found: PageFound;
   /** Addresses on other hosts the page names: those of its `sameAs` first, then its links. */
   outside: string[];
+  /** How many of them, from the first on, stand in its `sameAs`; left out when none does. */
+  sameAs?: number;
   pictures: PictureCandidate[];
 }
 
@@ -126,19 +128,24 @@ function sameAsOf(structured: readonly unknown[]): unknown[] {
     .flatMap((node) => valuesOf(node, 'sameAs').slice(0, MAX_SAME_AS));
 }
 
-function outsideOf(page: ProfilePage): string[] {
+function outsideOf(page: ProfilePage): Pick<PageFinds, 'outside' | 'sameAs'> {
   const out = new Set<string>();
-  for (const raw of [...sameAsOf(page.structured), ...page.links]) {
-    if (out.size >= MAX_OUTSIDE) break;
-    if (typeof raw !== 'string' || raw.length > MAX_PAGE_URL) continue;
-    const url = parseUrl(raw);
-    if (url === null) continue;
-    url.hash = '';
-    if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') continue;
-    const address = url.toString();
-    if (address.length <= MAX_PAGE_URL && !sameSite(address, page.url)) out.add(address);
-  }
-  return [...out];
+  const add = (raws: readonly unknown[]) => {
+    for (const raw of raws) {
+      if (out.size >= MAX_OUTSIDE) break;
+      if (typeof raw !== 'string' || raw.length > MAX_PAGE_URL) continue;
+      const url = parseUrl(raw);
+      if (url === null) continue;
+      url.hash = '';
+      if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') continue;
+      const address = url.toString();
+      if (address.length <= MAX_PAGE_URL && !sameSite(address, page.url)) out.add(address);
+    }
+    return out.size;
+  };
+  const sameAs = add(sameAsOf(page.structured));
+  add(page.links);
+  return { outside: [...out], ...(sameAs === 0 ? {} : { sameAs }) };
 }
 
 function picturesFrom(page: PageRead, logos: readonly LogoCandidate[]): PictureCandidate[] {
@@ -162,7 +169,11 @@ function fit(finds: PageFinds): PageFinds {
   };
   const outside = [...finds.outside];
   const found = { ...finds.found, fields: fields as FoundFields };
-  while (storedBytes(storedFound({ found, outside })) > MAX_FOUND_BYTES) {
+  const given = () => {
+    const sameAs = Math.min(finds.sameAs ?? 0, outside.length);
+    return { found, outside, ...(sameAs === 0 ? {} : { sameAs }) };
+  };
+  while (storedBytes(storedFound(given())) > MAX_FOUND_BYTES) {
     if (outside.pop() !== undefined) continue;
     const [longest] = (Object.keys(fields) as FoundFieldName[]).sort(
       (a, b) => (fields[b]?.length ?? 0) - (fields[a]?.length ?? 0),
@@ -171,7 +182,7 @@ function fit(finds: PageFinds): PageFinds {
     fields[longest] = fields[longest]?.slice(0, -1);
     if (fields[longest]?.length === 0) delete fields[longest];
   }
-  return { found, outside, pictures: finds.pictures };
+  return { ...given(), pictures: finds.pictures };
 }
 
 /** The text without what stands after its first `MAX_LINES` lines. */
@@ -185,8 +196,8 @@ function cutLines(text: string): string {
 }
 
 /** What stands in the column `found` of a page's row. */
-export function storedFound({ found, outside }: Pick<PageFinds, 'found' | 'outside'>): Json {
-  return { ...found, outside } as unknown as Json;
+export function storedFound({ found, outside, sameAs }: Omit<PageFinds, 'pictures'>): Json {
+  return { ...found, outside, ...(sameAs === undefined ? {} : { sameAs }) } as unknown as Json;
 }
 
 /**
@@ -219,7 +230,7 @@ export function onPageRead(page: PageRead, from: 'website' | 'public'): PageFind
   }
   return fit({
     found: { url: address, from, fields: fields as FoundFields },
-    outside: outsideOf(read),
+    ...outsideOf(read),
     pictures: own ? picturesFrom(page, brand.logos) : [],
   });
 }
@@ -234,7 +245,7 @@ const sourceUrl = z.url({ protocol: /^https?$/, normalize: true }).max(MAX_PAGE_
 async function readFinds(db: TenantDb): Promise<PageFound[]> {
   const rows = await db.read((tx) =>
     tx.query<{ found: PageFound }>(
-      `select p.found - 'outside' as found
+      `select p.found - 'outside' - 'sameAs' as found
          from tenant.knowledge_crawl_pages p
          join tenant.knowledge_sources s on s.tenant_id = p.tenant_id and s.id = p.source_id
         where p.tenant_id = $1::uuid and p.state in ('read', 'unchanged') and p.found is not null

@@ -20,9 +20,18 @@
 // change that ends the run `saveFinds` joins them into the profile. Neither may fail a reading: an
 // error leaves the page without finds, or the audit row of the finish with `finds: "failed"`, and
 // one line in the log. That last change also queues `knowledge.pictures` when a page of a website
-// names a picture nobody tried yet.
+// names a picture nobody tried yet. Before it, the pages about the business that the website names
+// are listed as proposals (./public-pages.ts), which asks for none of them.
+//
+// A public page is one page: no link of it is followed, no sitemap, style sheet or picture asked
+// for. It is read only with the feature on, while a person's confirmation stands and while its
+// address is allowed: all three are looked at before the first request, the confirmation again
+// before every request, and a page that was removed takes no write. When it cannot be read, its
+// source is `failed` with the page's code.
+import { fairUseOf } from '@erp/config';
 import type { Change, Json, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
 import { commitChange } from '@erp/db';
+import type { Egress } from '@erp/egress';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import { styleSheetsOf } from '@erp/knowledge';
 import { egress } from '../adapters/egress.ts';
@@ -47,6 +56,7 @@ import {
 import { KnowledgeNotFoundError } from './errors.ts';
 import { AI_OFF } from './extract-gate.ts';
 import { mayLeave } from './may-leave.ts';
+import { publicPageAllowed, suggestPublicPages } from './public-pages.ts';
 import { extractReader } from './readers.ts';
 import { siteOf, sitePolicy } from './site.ts';
 import { CONFIRM_OWN, KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
@@ -70,6 +80,9 @@ export const CRAWL_FAILED = 'knowledge_crawl_failed';
 
 /** The feature that reads the business profile off the website, and wants it confirmed. */
 export const PROFILE_FEATURE = 'knowledge.profile';
+
+/** A public page is read alone. */
+const ONE_PAGE = { maxPages: 1, maxDepth: 0 } as const;
 
 const sharedRuntime = runtimeReader();
 
@@ -105,7 +118,7 @@ export async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow
     tx.query<SourceRow>(
       `select id::text, kind, url, status, confirmed_at is not null as confirmed
          from tenant.knowledge_sources
-        where tenant_id = $1::uuid and id = $2::uuid`,
+        where tenant_id = $1::uuid and id = $2::uuid and declined_at is null`,
       [tx.tenantId, id],
     ),
   );
@@ -120,11 +133,15 @@ export function commitOf(ctx: JobContext) {
   };
 }
 
-/** Holds the source row for the rest of the change; not found once it was removed. */
+/**
+ * Holds the source row for the rest of the change; not found once it was removed. The row of a
+ * removed public page stays, without its confirmation: also when it was listed again since.
+ */
 export async function holdSource(tx: TenantWriteTx, id: string): Promise<void> {
   const [row] = await tx.query<{ id: string }>(
     `select id::text from tenant.knowledge_sources
-      where tenant_id = $1::uuid and id = $2::uuid for share`,
+      where tenant_id = $1::uuid and id = $2::uuid
+        and (kind = 'website' or confirmed_at is not null) for share`,
     [tx.tenantId, id],
   );
   if (row === undefined) throw new KnowledgeNotFoundError();
@@ -184,10 +201,41 @@ function refuseUnconfirmed(ctx: JobContext, sourceId: string): Change<void> {
   };
 }
 
-/** Whether the tenant has the feature: its sources need a confirmation and give the profile. */
-async function hasProfile(ctx: JobContext): Promise<boolean> {
-  const state = await sharedRuntime.get(ctx.tenantId);
-  return state?.features.includes(PROFILE_FEATURE) === true;
+/** Ends a run as failed with a code. */
+const failWith = (ctx: JobContext, sourceId: string, code: string): Change<void> =>
+  sourceChange(
+    ctx,
+    sourceId,
+    'knowledge.crawl.fail',
+    `status = 'failed', last_error_code = $3`,
+    [code],
+    { status: 'failed', code },
+  );
+
+/** The gate for a public page: before every request the confirmation has to stand still. */
+function whileConfirmed(ctx: JobContext, sourceId: string, gate: Egress): Egress {
+  return {
+    check: (url, policy) => gate.check(url, policy),
+    async request(req, policy) {
+      const source = await readSourceRow(ctx.db, sourceId);
+      if (source?.confirmed !== true) throw new KnowledgeNotFoundError();
+      return gate.request(req, policy);
+    },
+  };
+}
+
+/** Why the one page of a public page was not read; null: it was. */
+async function missedCode(db: TenantDb, sourceId: string): Promise<string | null> {
+  const [page] = await db.read((tx) =>
+    tx.query<{ state: string; error_code: string | null }>(
+      `select state, error_code from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and source_id = $2::uuid order by fetched_at desc nulls last limit 1`,
+      [tx.tenantId, sourceId],
+    ),
+  );
+  if (page?.state === 'read' || page?.state === 'unchanged') return null;
+  if (page?.state === 'disallowed' || page?.state === 'off_site') return page.state;
+  return page?.error_code ?? CRAWL_FAILED;
 }
 
 /** One line for an error the reading goes on after: its name, never its text. */
@@ -465,12 +513,24 @@ async function profileOfRun(ctx: JobContext, sourceId: string): Promise<Json> {
   }
 }
 
+/** Lists the pages elsewhere that the website names; an error of it is one line in the log. */
+async function suggestAfter(ctx: JobContext, sourceId: string, max: number): Promise<void> {
+  if (ctx.signal.aborted) throw new Error('knowledge.crawl: run cut off');
+  try {
+    await suggestPublicPages(ctx.db, ctx.actor, max);
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    logFailed('public_pages', ctx, sourceId, error);
+  }
+}
+
 /**
  * The handler of `knowledge.crawl` for the event `job.knowledge.crawl { sourceId }`: one slice,
  * then `{ again: {} }` while pages remain. The end sets the source `ready` (with `pages_found`,
  * `last_crawl_at`, and no error, or `ai_off` while the setting `ai.sends` lets no page go to the
  * extraction); a blocked run sets it `failed` with the code of its robots.txt, a run of a source
- * nobody confirmed, with the feature `knowledge.profile`, with `knowledge_confirm_own`.
+ * nobody confirmed, with the feature `knowledge.profile`, with `knowledge_confirm_own`. A public page
+ * nobody confirmed ends so whatever the features say, one whose address is refused with that code.
  */
 export async function runKnowledgeCrawl(
   ctx: JobContext,
@@ -481,21 +541,28 @@ export async function runKnowledgeCrawl(
   const source = await readSourceRow(ctx.db, sourceId);
   if (source === null || (source.status !== 'queued' && source.status !== 'crawling')) return;
   const commit = commitOf(ctx);
+  const isPublic = source.kind === 'public_page';
 
   try {
-    if (ctx.lastAttempt) {
-      await commit(
-        sourceChange(
-          ctx,
-          sourceId,
-          'knowledge.crawl.fail',
-          `status = 'failed', last_error_code = $3`,
-          [CRAWL_FAILED],
-          { status: 'failed', code: CRAWL_FAILED },
-        ),
-      );
+    if (isPublic) {
+      if (!source.confirmed) {
+        await commit(refuseUnconfirmed(ctx, sourceId));
+        return;
+      }
+      const allowed = publicPageAllowed(source.url);
+      if (!allowed.ok) {
+        await commit(failWith(ctx, sourceId, allowed.code));
+        return;
+      }
     }
-    const profile = await hasProfile(ctx);
+    if (ctx.lastAttempt) await commit(failWith(ctx, sourceId, CRAWL_FAILED));
+    const state = await sharedRuntime.get(ctx.tenantId);
+    // With the feature a source needs a confirmation and gives the profile.
+    const profile = state?.features.includes(PROFILE_FEATURE) === true;
+    if (isPublic && !profile) {
+      if (!ctx.lastAttempt) await commit(failWith(ctx, sourceId, CRAWL_FAILED));
+      return;
+    }
     if (profile && !source.confirmed) {
       await commit(refuseUnconfirmed(ctx, sourceId));
       return;
@@ -513,14 +580,12 @@ export async function runKnowledgeCrawl(
       site === null
         ? { finished: true, fetched: 0, blocked: 'knowledge_url_refused' }
         : await crawlSlice(site, pageStore(ctx, source, profile), {
-            gate: egress(),
+            gate: isPublic ? whileConfirmed(ctx, sourceId, egress()) : egress(),
             policy: sitePolicy(site),
             userAgent: crawlUserAgent(),
             signal: ctx.signal,
-            ...(options.limits === undefined ? {} : { limits: options.limits }),
-            ...(profile && source.kind === 'website'
-              ? { styles: styleSheetsOf, sitemap: true }
-              : {}),
+            limits: { ...options.limits, ...(isPublic ? ONE_PAGE : {}) },
+            ...(profile && !isPublic ? { styles: styleSheetsOf, sitemap: true } : {}),
           });
 
     if (result.blocked !== undefined) {
@@ -536,13 +601,30 @@ export async function runKnowledgeCrawl(
       );
       return;
     }
+    const missed = result.finished && isPublic ? await missedCode(ctx.db, sourceId) : null;
+    if (missed !== null) {
+      await commit(
+        sourceChange(
+          ctx,
+          sourceId,
+          'knowledge.crawl.finish',
+          `status = 'failed', last_error_code = $3, last_crawl_at = now(), pages_found = 0`,
+          [missed.slice(0, 64)],
+          { status: 'failed', code: missed },
+        ),
+      );
+      return;
+    }
     if (result.finished) {
       // Before the change that ends the run, so a run cut off between the two does it again.
       const finds = profile ? await profileOfRun(ctx, sourceId) : undefined;
+      if (profile && !isPublic) {
+        const { knowledgePublicPages } = fairUseOf(state.limits);
+        await suggestAfter(ctx, sourceId, knowledgePublicPages);
+      }
       const found = await pagesFound(ctx.db, sourceId);
       const code = (await mayLeave(ctx.db, extractReader)) === 'nothing' ? AI_OFF : null;
-      const pictures =
-        profile && source.kind === 'website' && (await hasNewPictures(ctx.db, sourceId));
+      const pictures = profile && !isPublic && (await hasNewPictures(ctx.db, sourceId));
       const finish = sourceChange(
         ctx,
         sourceId,

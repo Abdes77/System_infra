@@ -57,6 +57,7 @@ export type IdKind =
   | 'mentions'
   | 'fact'
   | 'source'
+  | 'publicPage'
   /** A picture of the knowledge base: it has no name, so a card with one is hidden. */
   | 'picture'
   | 'entity'

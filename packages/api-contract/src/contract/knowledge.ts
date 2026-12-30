@@ -1,8 +1,8 @@
 // `knowledge`: the knowledge base of a workspace (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). Administrators (grant `customize`) keep its facts (`knowledge.items.*`, feature
 // `knowledge.core`), its business profile (`knowledge.profile.*`, docs/design/part-45.md section 6)
-// with the pictures of its website (`knowledge.images.*`, feature `knowledge.profile`)
-// and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
+// with the public pages about the business (`knowledge.publicPages.*`) and the pictures of its website
+// (`knowledge.images.*`), both feature `knowledge.profile`, and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
 // workspace with `knowledge.core` may try what the AI would find (`knowledge.search`).
 // They also replace sections of the playbook of their trade (`knowledge.playbook.*`, feature
 // `knowledge.playbooks`, Q37.24); the trade is the AI setting `playbook.trade` (`inbox.ai.settings.*`).
@@ -17,8 +17,8 @@ import { procedure } from '../meta.ts';
 const sourceAdmin = { feature: 'knowledge.crawl', scope: 'tenant', grant: 'customize' } as const;
 /** The facts and the profile: feature `knowledge.core`, administrators only. */
 const itemAdmin = { feature: 'knowledge.core', scope: 'tenant', grant: 'customize' } as const;
-/** The pictures of the website: feature `knowledge.profile`, administrators only. */
-const imageAdmin = { feature: 'knowledge.profile', scope: 'tenant', grant: 'customize' } as const;
+/** The public pages and the pictures of the website: `knowledge.profile`, administrators only. */
+const profileAdmin = { feature: 'knowledge.profile', scope: 'tenant', grant: 'customize' } as const;
 /** The playbook of the workspace's trade: feature `knowledge.playbooks`, administrators only. */
 const playbookAdmin = {
   feature: 'knowledge.playbooks',
@@ -203,6 +203,24 @@ export const knowledgeProfileUpdateSchema = z.object({
   }),
 });
 
+/** A public page about the business as an administrator sees it: never who confirmed it. */
+export const knowledgePublicPageSchema = z.object({
+  id: z.string(),
+  /** `https:`, the host in lower case. */
+  url: z.string(),
+  host: z.string(),
+  /** Who named it: the business's own website, the workspace, or a search. */
+  foundBy: z.enum(['website', 'tenant', 'search']),
+  /** `suggested`: nobody confirmed it, so nothing was asked for. */
+  state: z.enum(['suggested', 'reading', 'read', 'failed']),
+  /** When an administrator said that the page is about this business. */
+  confirmedAt: z.string().nullable(),
+  lastReadAt: z.string().nullable(),
+  /** The code of the last reading; `ai_off` beside the state `read` when no text goes to the AI. */
+  lastErrorCode: z.string().nullable(),
+  version: z.number().int(),
+});
+
 /** A picture of the business as an administrator sees it: never where its file lies. */
 export const knowledgeImageSchema = z.object({
   id: z.string(),
@@ -307,20 +325,51 @@ export const knowledge = {
       .input(knowledgeProfileUpdateSchema)
       .output(knowledgeProfileSchema),
   },
+  publicPages: {
+    /** The public pages, oldest first: those that are read and those that wait for "Is this you?". */
+    list: procedure({ ...profileAdmin, effect: 'read' }).output(
+      z.object({ pages: z.array(knowledgePublicPageSchema) }),
+    ),
+    /**
+     * Lists an address, which is asked for only once it is confirmed; one that is listed already is
+     * answered as it is. With every place taken it gets that of the youngest page nobody confirmed.
+     * `VALIDATION` (path `url`): `knowledge_url_refused` (the gate's code in `message`),
+     * `knowledge_network_refused` (a social network, a search or review site, a register of people,
+     * a link shortener), `knowledge_own_website`, `knowledge_public_page_limit`.
+     */
+    add: procedure({ ...profileAdmin, effect: 'change' })
+      .input(z.object({ url: z.string() }))
+      .output(knowledgePublicPageSchema),
+    /**
+     * "This is us": confirms the page and queues its reading; of a confirmed page it asks for a new
+     * reading. `VALIDATION` (path `id`): `knowledge_crawl_running`, `knowledge_crawl_limit` after 3
+     * readings of a site this UTC day, or a code of `add` when the address is no longer allowed.
+     */
+    confirm: procedure({ ...profileAdmin, effect: 'spend' })
+      .input(idVersion)
+      .output(knowledgePublicPageSchema),
+    /**
+     * "This is not us": takes the page off the list for good (nothing proposes it again; the
+     * workspace may add it), and archives its facts that no person edited.
+     */
+    remove: procedure({ ...profileAdmin, effect: 'change' })
+      .input(idVersion)
+      .output(z.object({ removed: z.literal(true) })),
+  },
   images: {
     /** The pictures, those shown first, then the hidden ones, oldest first; at most 200. */
-    list: procedure({ ...imageAdmin, effect: 'read' }).output(
+    list: procedure({ ...profileAdmin, effect: 'read' }).output(
       z.object({ images: z.array(knowledgeImageSchema) }),
     ),
     /**
      * Hides a picture from every reader, or shows it again. `VALIDATION` (path `hidden`):
      * `knowledge_picture_limit` when 60 pictures of the website are shown already.
      */
-    hide: procedure({ ...imageAdmin, effect: 'change' })
+    hide: procedure({ ...profileAdmin, effect: 'change' })
       .input(idVersion.extend({ hidden: z.boolean() }))
       .output(z.object({ id: z.string(), hidden: z.boolean(), version: z.number().int() })),
     /** Removes a picture and its file for good, the logo too; no reading brings it back. */
-    remove: procedure({ ...imageAdmin, effect: 'change' })
+    remove: procedure({ ...profileAdmin, effect: 'change' })
       .input(idVersion)
       .output(z.object({ removed: z.literal(true) })),
   },

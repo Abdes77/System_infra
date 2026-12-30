@@ -125,8 +125,11 @@ function refuseUnconfirmed(): never {
   throw new ValidationError([{ path: 'own', code: CONFIRM_OWN }]);
 }
 
-/** Takes the tenant's source lock for the rest of the write transaction (one source per tenant). */
-async function lockSources(tx: TenantWriteTx): Promise<void> {
+/**
+ * Takes the tenant's source lock for the rest of the write transaction: one website per tenant, and
+ * the limit of public pages (./public-pages.ts).
+ */
+export async function lockSources(tx: TenantWriteTx): Promise<void> {
   await tx.query(`select pg_advisory_xact_lock(hashtext($1::uuid::text || ':knowledge_sources'))`, [
     tx.tenantId,
   ]);
@@ -255,7 +258,8 @@ export async function addSource(
  * Refused with `knowledge_crawl_running` while a crawl is queued or under way and started less
  * than `CRAWL_STALE_MINUTES` ago; an older one is taken for dead. With `mustConfirm` a source nobody
  * confirmed yet is refused with `knowledge_confirm_own` without `own`, and with it confirmed in the
- * same change; one that is confirmed is not asked again.
+ * same change; one that is confirmed is not asked again. With `expectedVersion` a source that changed
+ * since it was read is `KnowledgeConflictError`.
  */
 export async function requestCrawl(
   db: TenantDb,
@@ -265,6 +269,7 @@ export async function requestCrawl(
     own?: boolean | undefined;
     mustConfirm?: boolean;
     kind?: KnowledgeSourceKind;
+    expectedVersion?: number;
   },
 ): Promise<KnowledgeSource> {
   const id = idOf(input?.id);
@@ -276,6 +281,9 @@ export async function requestCrawl(
     authorize: async () => {},
     validate: async (tx) => {
       const source = await lockSource(tx, id, input.kind ?? 'website');
+      if (input.expectedVersion !== undefined && Number(source.version) !== input.expectedVersion) {
+        throw new KnowledgeConflictError();
+      }
       const [row] = await tx.query<{ running: boolean }>(
         `select status in ('queued', 'crawling')
             and coalesce(crawl_started_at, '-infinity'::timestamptz)
@@ -319,6 +327,38 @@ export async function requestCrawl(
 
 // ---------- remove ----------
 
+/** Deletes the pages of a source; before the knowledge lock, as every extraction takes the two. */
+async function deletePages(tx: TenantWriteTx, id: string): Promise<void> {
+  await tx.query(
+    `delete from tenant.knowledge_crawl_pages where tenant_id = $1::uuid and source_id = $2::uuid`,
+    [tx.tenantId, id],
+  );
+}
+
+/** Archives the facts read at a source that no person edited; answers their ids. */
+async function archiveFacts(
+  tx: TenantWriteTx,
+  id: string,
+  kind: KnowledgeSourceKind,
+): Promise<string[]> {
+  const items = await tx.query<{ id: string }>(
+    `update tenant.knowledge_items
+        set archived_at = now(), version = version + 1, updated_at = now()
+      where tenant_id = $1::uuid and source_id = $2::uuid and origin = $3
+        and edited_by is null and archived_at is null
+      returning id::text`,
+    [tx.tenantId, id, kind === 'public_page' ? 'public' : 'website'],
+  );
+  return items.map((r) => r.id);
+}
+
+/** Takes back what was read at a public page, inside the change that removes it (./public-pages.ts). */
+export async function dropPublicReading(tx: TenantWriteTx, id: string): Promise<string[]> {
+  await deletePages(tx, id);
+  await lockActiveItems(tx);
+  return archiveFacts(tx, id, 'public_page');
+}
+
 /**
  * Removes the source at its expected version: its pages are deleted and the facts read there that
  * no person edited (`edited_by is null`) are archived; facts a person edited stay as they are. The
@@ -345,24 +385,11 @@ export async function removeSource(
       if (Number(row.version) !== input.expectedVersion) throw new KnowledgeConflictError();
     },
     apply: async (tx) => {
-      await tx.query(
-        `delete from tenant.knowledge_crawl_pages where tenant_id = $1::uuid and source_id = $2::uuid`,
-        [tx.tenantId, id],
-      );
+      await deletePages(tx, id);
       // Under the knowledge lock, which is taken before a fact's row (./items.ts).
-      if (kind === 'website') {
-        await lockActiveItems(tx);
-        pictures = await dropWebsitePictures(tx);
-      }
-      const items = await tx.query<{ id: string }>(
-        `update tenant.knowledge_items
-            set archived_at = now(), version = version + 1, updated_at = now()
-          where tenant_id = $1::uuid and source_id = $2::uuid and origin = $3
-            and edited_by is null and archived_at is null
-          returning id::text`,
-        [tx.tenantId, id, kind === 'public_page' ? 'public' : 'website'],
-      );
-      archived = items.map((r) => r.id);
+      await lockActiveItems(tx);
+      if (kind === 'website') pictures = await dropWebsitePictures(tx);
+      archived = await archiveFacts(tx, id, kind);
       await tx.query(
         `delete from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, id],

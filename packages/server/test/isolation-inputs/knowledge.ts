@@ -15,10 +15,16 @@
 // segment: the valid `override` writes A's own section, which the valid `reset` removes.
 // `knowledge.images.*` (TWS11S06b) works on a picture of the world (`knowledgePictureId`), which the
 // `prepare` of `hide` and `remove` puts back as it was seeded.
+// `knowledge.publicPages.*` (TWS11S07) works on a proposal of the world (`knowledgePublicPageId`), put
+// back in the same way by `confirm` and `remove`; `add` lists an address of its own.
 //
 // The world has every feature on, `knowledge.profile` too: `add` and `crawl` confirm that the website
 // is the business's own (`own`), without which a valid call is refused `knowledge_confirm_own`.
-import { seedKnowledge, seedKnowledgePicture } from '../isolation/world.ts';
+import {
+  seedKnowledge,
+  seedKnowledgePicture,
+  seedKnowledgePublicPage,
+} from '../isolation/world.ts';
 import type { PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
 /** A's world source back in place (`ready`, same id, same fact) when a call removed it. */
@@ -36,6 +42,13 @@ const bySource = (
   swap: { knowledgeSourceId: 'knowledgeSourceId' },
   prepare: ensureSource,
 });
+
+/** A's world proposal as it was seeded: the version of a call and its swap to B's is 1. */
+const byPublicPage: ProcedureEntry = {
+  input: (t) => ({ id: t.knowledgePublicPageId, expectedVersion: 1 }),
+  swap: { knowledgePublicPageId: 'knowledgePublicPageId' },
+  prepare: (_call, t) => seedKnowledgePublicPage(t.tenantId, t.subdomain, t.knowledgePublicPageId),
+};
 
 /** A's world picture as it was seeded: the version of a call and its swap to B's is 1. */
 const byPicture = (extra: Record<string, unknown> = {}): ProcedureEntry => ({
@@ -66,6 +79,13 @@ export const procedures: ProcedureInputs = {
     input: (t) => ({ expectedVersion: null, fields: { names: [`${t.subdomain} Roofing`] } }),
     swap: {},
   },
+  'knowledge.publicPages.list': { input: () => undefined, swap: {} },
+  'knowledge.publicPages.add': {
+    input: (t) => ({ url: `https://${t.subdomain}.places.example.net/firm` }),
+    swap: {},
+  },
+  'knowledge.publicPages.confirm': byPublicPage,
+  'knowledge.publicPages.remove': byPublicPage,
   'knowledge.images.list': { input: () => undefined, swap: {} },
   'knowledge.images.hide': byPicture({ hidden: true }),
   'knowledge.images.remove': byPicture(),

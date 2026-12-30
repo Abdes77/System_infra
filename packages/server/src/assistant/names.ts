@@ -329,6 +329,8 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     },
     source: async (id) =>
       nameOf(byId((await call<{ sources: Listed[] }>('knowledge.sources.list')).sources, id)?.url),
+    publicPage: async (id) =>
+      nameOf(byId((await call<{ pages: Listed[] }>('knowledge.publicPages.list')).pages, id)?.url),
     // Nothing tells a person which picture an id is, and a card draws none.
     picture: async () => null,
     // From what every member reads: a member may check a VAT number for an entity.

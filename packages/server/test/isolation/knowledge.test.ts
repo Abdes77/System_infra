@@ -454,7 +454,7 @@ async function crawlUntilDone(sourceId: string): Promise<void> {
   throw new Error('the crawl did not end in 20 slices');
 }
 
-/** A's sources, as the table holds them. */
+/** A's sources of both kinds, as the table holds them, without the one public page of the world. */
 const sourcesOfA = () =>
   rowsIn<{
     id: string;
@@ -465,7 +465,8 @@ const sourcesOfA = () =>
   }>(
     w.a.ids.tenantId,
     `select id::text, host, status, last_error_code, version from tenant.knowledge_sources
-      where tenant_id = $1::uuid order by created_at`,
+      where tenant_id = $1::uuid and id <> $2::uuid order by created_at`,
+    [w.a.ids.knowledgePublicPageId],
   );
 /** The crawl jobs queued in A so far. */
 const crawlJobsOfA = async () =>
@@ -1056,6 +1057,10 @@ describe('K1 knowledge: attacks of tenant A', () => {
       'knowledge.sources.crawl': { id: sourceId },
       'knowledge.profile.get': undefined,
       'knowledge.profile.update': { expectedVersion: null, fields: { phone: '+1 555 010 0199' } },
+      'knowledge.publicPages.list': undefined,
+      'knowledge.publicPages.add': { url: `https://k1page${run}.example.org/` },
+      'knowledge.publicPages.confirm': { id: a.ids.knowledgePublicPageId, expectedVersion: 1 },
+      'knowledge.publicPages.remove': { id: a.ids.knowledgePublicPageId, expectedVersion: 1 },
       'knowledge.images.list': undefined,
       'knowledge.images.hide': { id: a.ids.knowledgePictureId, expectedVersion: 1, hidden: true },
       'knowledge.images.remove': { id: a.ids.knowledgePictureId, expectedVersion: 1 },
