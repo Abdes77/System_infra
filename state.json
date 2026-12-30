@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T08:21:07.091Z",
+   "beat": "2026-12-30T08:21:21.660Z",
    "slots": 14,
    "read": 1120
   },
@@ -461,6 +461,12 @@
    "at": "2026-12-30T08:04:51.043Z",
    "session": "session_01Mqro99JDQmjVuR8Bdjs5Vh",
    "branch": "claude/final-build-timpsc"
+  },
+  "TUI26": {
+   "chain": "d",
+   "at": "2026-12-30T08:21:21.660Z",
+   "session": "session_01Mqro98wq4veWER5seYkyRG",
+   "branch": "claude/final-build-tui26"
   }
  },
  "holds": {
@@ -9560,13 +9566,7 @@
    "at": "2026-12-21T15:59:49.000Z"
   }
  },
- "handed": {
-  "TUI26": {
-   "from": "a",
-   "branch": "claude/final-build-tui26",
-   "at": "2026-12-30T08:11:10.097Z"
-  }
- },
+ "handed": {},
  "accounts": {
   "first": {
    "chains": [
