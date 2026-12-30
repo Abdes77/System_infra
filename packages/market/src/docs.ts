@@ -4,7 +4,7 @@
 // record or file id or a note; a new member name needs an independently reviewed change.
 import { isCurrency } from '@erp/money';
 import { z } from 'zod';
-import { cleanText, compose, normName, type Text, visible } from './form.ts';
+import { cleanText, compose, measure, normName, type Text, visible } from './form.ts';
 
 export type PriceTax = 'without' | 'with' | 'on_margin';
 
@@ -89,10 +89,36 @@ const MAX_TIME = 8_640_000_000_000_000;
 /** The most code points that NFC can make one of; a longer text is too long whatever it holds. */
 const MAX_COMPOSED = 4;
 
+/**
+ * The longest row of marks behind a letter: that of Unicode's stream-safe form, more than any
+ * language writes. NFC costs the square of a row, so a text with a longer one is refused before.
+ */
+const MAX_MARKS = 30;
+
+/** The most bytes a document has. */
+export const MAX_BYTES = 65_536;
+/** The most issues that are told of one document. */
+export const MAX_ISSUES = 100;
+
+/**
+ * Of the document being read: the bytes of its texts and the issues so far. Over either limit it is
+ * refused whatever follows, so no more of its texts is read. `readWith` sets both back; a schema calls
+ * no foreign code, so two reads never mix.
+ */
+let bytesRead = 0;
+let issuesFound = 0;
+
+export function readWith<T>(schema: z.ZodType<T>, copy: unknown) {
+  bytesRead = 0;
+  issuesFound = 0;
+  return schema.safeParse(copy);
+}
+
 type Ctx = z.core.$RefinementCtx;
 
 function fail(ctx: Ctx, code: string, path: (string | number)[] = []): never {
-  ctx.addIssue({ code: 'custom', message: code, path });
+  issuesFound += 1;
+  if (issuesFound <= MAX_ISSUES) ctx.addIssue({ code: 'custom', message: code, path });
   return z.NEVER;
 }
 
@@ -116,13 +142,20 @@ function freeText(
     fail(ctx, code, path);
     return undefined;
   };
+  if (issuesFound >= MAX_ISSUES) return undefined;
   if (typeof v !== 'string') return refuse(v === undefined ? 'missing' : 'wrong_type');
+  if (bytesRead > MAX_BYTES) return refuse('too_large');
   if (v.length > 10 * max) return refuse('too_long');
   if (/\p{Surrogate}/u.test(v)) return refuse('not_text');
   const seen = visible(v, lines);
-  if ([...seen].length > MAX_COMPOSED * max) return refuse('too_long');
+  const before = measure(seen);
+  if (before.length > MAX_COMPOSED * max) return refuse('too_long');
+  if (before.marks > MAX_MARKS) return refuse('not_text');
   const clean = compose(seen);
-  const length = [...clean].length;
+  const { length, marks, bytes } = clean === seen ? before : measure(clean);
+  bytesRead += bytes;
+  // NFC takes a few marks apart, and what is given back must be read again as it is.
+  if (marks > MAX_MARKS) return refuse('not_text');
   if (length === 0) return refuse('empty');
   if (length < min) return refuse('too_short');
   if (length > max) return refuse('too_long');
@@ -134,7 +167,11 @@ const block = (max: number) => z.transform((v, ctx) => freeText(v, ctx, max, 1, 
 
 /** A name that is searched for: something must be left of it in the form of `normName`. */
 const searchName = (max: number) =>
-  line(max).pipe(z.transform((s, ctx) => (normName(s) === '' ? fail(ctx, 'empty') : s)));
+  z.transform((v, ctx) => {
+    const s = freeText(v, ctx, max, 1, false);
+    if (s === undefined) return z.NEVER;
+    return normName(s) === '' ? fail(ctx, 'empty') : s;
+  });
 
 /**
  * A string that must be written exactly: nothing of it is cleaned away. `max` is for a string whose
@@ -146,7 +183,7 @@ const exact = (pattern: RegExp, max = Number.POSITIVE_INFINITY) =>
     if (s === undefined) return z.NEVER;
     if (s.length > 10 * max) return fail(ctx, 'too_long');
     if (/\p{Surrogate}/u.test(s)) return fail(ctx, 'not_text');
-    if ([...s].length > max) return fail(ctx, 'too_long');
+    if (measure(s).length > max) return fail(ctx, 'too_long');
     // The pattern first: it bounds the length of what is then cleaned.
     return pattern.test(s) && cleanText(s, false) === s ? s : fail(ctx, 'bad_form');
   });
@@ -219,13 +256,21 @@ const countryCode = exact(/^[A-Z]{2}$/);
 const year = whole(1850, 2100);
 const tax = oneOf(['without', 'with', 'on_margin']);
 
-const usage = z.strictObject({
+/** The name of every member of the documents, at any depth. */
+export const MEMBER_NAMES = new Set<string>();
+
+function members<S extends z.ZodRawShape>(shape: S) {
+  for (const name of Object.keys(shape)) MEMBER_NAMES.add(name);
+  return z.strictObject(shape);
+}
+
+const usage = members({
   amount: exact(/^(0|[1-9]\d{0,8})(\.\d{1,2})?$/),
   measure: oneOf(['distance', 'hours', 'count']),
   unit: line(10),
 });
 
-export const listingSchema = z.strictObject({
+export const listingSchema = members({
   format,
   words: texts(120, 3),
   classWord: texts(60),
@@ -235,45 +280,43 @@ export const listingSchema = z.strictObject({
   year: year.nullable(),
   usage: usage.nullable(),
   colour: line(80).nullable(),
-  facts: list(z.strictObject({ label: texts(60), value: texts(200) }), 40),
+  facts: list(members({ label: texts(60), value: texts(200) }), 40),
   equipment: list(line(120), 200),
   condition: block(4000).nullable(),
-  price: z.strictObject({ amount: whole(1, MAX_AMOUNT), currency, tax }).nullable(),
-  place: z.strictObject({ country: countryCode, region: line(80) }),
+  price: members({ amount: whole(1, MAX_AMOUNT), currency, tax }).nullable(),
+  place: members({ country: countryCode, region: line(80) }),
   availableFrom: day.nullable(),
   pictures: whole(0, 20),
 }) satisfies z.ZodType<ListingDoc>;
 
-export const wantedSchema = z
-  .strictObject({
-    format,
-    words: texts(120, 3),
-    text: block(1000).nullable(),
-    classKeys: list(exact(/^[\s\S]+$/, 60), 10),
-    maker: searchName(80).nullable(),
-    models: list(searchName(80), 10),
-    yearFrom: year.nullable(),
-    yearTo: year.nullable(),
-    usageMax: usage.nullable(),
-    priceMax: z.strictObject({ amount: whole(1, MAX_AMOUNT), currency }).nullable(),
-    countries: list(countryCode, 30),
-  })
-  .superRefine((doc, ctx) => {
-    if (doc.classKeys.length === 0 && doc.maker === null && doc.models.length === 0) {
-      ctx.addIssue({ code: 'custom', message: 'names_nothing', path: [] });
-    }
-    if (doc.yearFrom !== null && doc.yearTo !== null && doc.yearFrom > doc.yearTo) {
-      ctx.addIssue({ code: 'custom', message: 'years_reversed', path: ['yearTo'] });
-    }
-  }) satisfies z.ZodType<WantedDoc>;
+export const wantedSchema = members({
+  format,
+  words: texts(120, 3),
+  text: block(1000).nullable(),
+  classKeys: list(exact(/^[\s\S]+$/, 60), 10),
+  maker: searchName(80).nullable(),
+  models: list(searchName(80), 10),
+  yearFrom: year.nullable(),
+  yearTo: year.nullable(),
+  usageMax: usage.nullable(),
+  priceMax: members({ amount: whole(1, MAX_AMOUNT), currency }).nullable(),
+  countries: list(countryCode, 30),
+}).superRefine((doc, ctx) => {
+  if (doc.classKeys.length === 0 && doc.maker === null && doc.models.length === 0) {
+    ctx.addIssue({ code: 'custom', message: 'names_nothing', path: [] });
+  }
+  if (doc.yearFrom !== null && doc.yearTo !== null && doc.yearFrom > doc.yearTo) {
+    ctx.addIssue({ code: 'custom', message: 'years_reversed', path: ['yearTo'] });
+  }
+}) satisfies z.ZodType<WantedDoc>;
 
-export const profileSchema = z.strictObject({
+export const profileSchema = members({
   format,
   name: line(120),
   legalName: line(120),
   registrationNumber: line(120),
   taxNumber: line(120).nullable(),
-  address: z.strictObject({
+  address: members({
     lines: list(line(120), 3, 1),
     postalCode: line(120),
     city: line(120),
@@ -284,7 +327,7 @@ export const profileSchema = z.strictObject({
   phone: line(120).nullable(),
 }) satisfies z.ZodType<MarketProfile>;
 
-export const dealTermsSchema = z.strictObject({
+export const dealTermsSchema = members({
   format,
   how: oneOf(['offer', 'auction']),
   listingSha256: exact(/^[0-9a-f]{64}$/),
@@ -296,7 +339,7 @@ export const dealTermsSchema = z.strictObject({
   buyer: profileSchema,
   termsVersion: whole(1, Number.MAX_SAFE_INTEGER),
   agreedAt: whole(0, MAX_TIME),
-  fee: z.strictObject({ amount: whole(0, MAX_AMOUNT), currency }),
+  fee: members({ amount: whole(0, MAX_AMOUNT), currency }),
 }) satisfies z.ZodType<DealTerms>;
 
 export function shownProfile(p: MarketProfile): ShownProfile {

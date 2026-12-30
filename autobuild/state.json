@@ -39,8 +39,12 @@
       "review": "applied"
     },
     "TSHO18S05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T07:02:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TSHO18S06": {
       "status": "todo",

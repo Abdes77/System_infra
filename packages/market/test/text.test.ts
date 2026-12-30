@@ -88,6 +88,8 @@ const table: Record<TextIssueKind, readonly string[]> = {
     'length 4,5. «08 - 123 456 78»',
     'from 1 050 000 - 1 250 000 kr',
     'used 2015-05 - 2016-07',
+    'berth 9 «0701234» and berth 9 «0701 234», then berth 9 «0 7 0 1 2 3 4»',
+    'from 1 050 - 1 250 kr and 9 050 000 kr',
     '«070-12-12-1999» «0701234567»',
     'tel«0701234567» telefonnummer«0701234567» tlf«0701234567» tfn«0701234567» ph«0701234567»',
     'phone«0701234567» fon«0701234567» mob«0701234567» mobil«0701234567» mobile«0701234567»',

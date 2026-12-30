@@ -1,5 +1,6 @@
 // What free text may not hold (Q56.1808).
 import type { ListingDoc, MarketProfile } from './docs.ts';
+import { lettersOf } from './form.ts';
 import { emails, spelledOut, webs } from './text-address.ts';
 import { type Folded, fold, type Span } from './text-fold.ts';
 import { phones } from './text-phone.ts';
@@ -13,7 +14,6 @@ type Look = Readonly<{ identifiers: readonly string[]; names?: readonly string[]
 
 const KINDS: readonly TextIssueKind[] = ['identifier', 'phone', 'email', 'web', 'name'];
 
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/gu;
 const BEFORE = /[\p{L}\p{N}]$/u;
 const AFTER = /^[\p{L}\p{N}]/u;
 
@@ -22,20 +22,9 @@ type Needle = Readonly<{ kind: 'identifier' | 'name'; key: string; wholeWord: bo
 
 function needles(kind: Needle['kind'], values: readonly string[]): Needle[] {
   return values.flatMap((value) => {
-    const key = fold(value).text.match(LETTER_OR_DIGIT)?.join('') ?? '';
+    const key = lettersOf(fold(value).text).key;
     return key === '' ? [] : [{ kind, key, wholeWord: [...key].length < 5 }];
   });
-}
-
-/** The letters and digits of a searched form, and where each of their units stands in it. */
-function lettersOf(text: string): { key: string; place: number[] } {
-  let key = '';
-  const place: number[] = [];
-  for (const found of text.matchAll(LETTER_OR_DIGIT)) {
-    key += found[0];
-    for (let i = 0; i < found[0].length; i += 1) place.push(found.index + i);
-  }
-  return { key, place };
 }
 
 function prepare(look: Look): (given: string) => TextIssue[] {
@@ -53,8 +42,8 @@ function prepare(look: Look): (given: string) => TextIssue[] {
     for (const { kind, key, wholeWord } of wanted) {
       let next = letters.key.indexOf(key);
       while (next >= 0) {
-        const start = letters.place[next] as number;
-        const end = (letters.place[next + key.length - 1] as number) + 1;
+        const start = letters.placeOf(next);
+        const end = letters.placeOf(next + key.length - 1) + 1;
         const fits =
           !wholeWord ||
           (!BEFORE.test(text.slice(Math.max(0, start - 2), start)) &&

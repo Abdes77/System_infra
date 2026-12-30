@@ -97,15 +97,19 @@ function whole(text: string, run: Group[], min: number): Span[] {
 /**
  * A run of 15 digits or fewer that does not itself begin with `+`, `00` or `0`, from the first group
  * that does and is no part of what stands before it: two signs or more lie between them, as after
- * the end of a sentence (`2015. 070 - 123 45 67`), or it has three digits or more and follows a group
- * too long for a price (`2015 070 - 123 45 67`, not `1 050 000 - 1 250 000`).
+ * the end of a sentence (`2015. 070 - 123 45 67`), or it is no thousands of a price: it has three
+ * digits or more and follows a group too long for a price (`2015 070 - 123 45 67`, not
+ * `1 050 000 - 1 250 000`), it has more than three (`9 0701234`), or the digits stand one by one
+ * (`9 0 7 0 1 2 3 4`).
  */
 function later(text: string, run: Group[]): Span[] {
   const i = run.findIndex((group, at) => {
     const before = run[at - 1];
     if (!before || !dials(group)) return false;
     const apart = [...text.slice(before.end, group.first)].length > 1;
-    return apart || (group.digits.length >= 3 && before.digits.length > 3);
+    const { length } = group.digits;
+    const single = length === 1 && run[at + 1]?.digits.length === 1;
+    return apart || length > 3 || single || (length === 3 && before.digits.length > 3);
   });
   return i < 0 ? [] : whole(text, run.slice(i), Number.POSITIVE_INFINITY);
 }

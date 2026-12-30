@@ -539,6 +539,73 @@ describe('the size of what is read', () => {
     );
   });
 
+  it('takes 30 marks in a row and refuses more, which no language writes', () => {
+    const marks = (n: number) => `a${'\u0301\u0323'.repeat(n)}`.slice(0, n + 1);
+    expect(codeAt(LISTING, ['condition'], `${marks(30)} ${marks(30)}`)).toBe('ok');
+    expect(codeAt(LISTING, ['condition'], `x ${marks(31)}`)).toBe('not_text condition');
+    expect(codeAt(LISTING, ['words', 'en'], marks(31))).toBe('not_text words.en');
+    // What cannot be seen does not part a row, and marks of two units count as one.
+    const hidden = `a${'\u0301\u200b\u0323\u200b'.repeat(16)}`;
+    expect(codeAt(LISTING, ['condition'], hidden)).toBe('not_text condition');
+    expect(codeAt(LISTING, ['condition'], `a${'\u{1d165}'.repeat(30)}`)).toBe('ok');
+    expect(codeAt(LISTING, ['condition'], `a${'\u{1d165}'.repeat(31)}`)).toBe('not_text condition');
+    // NFC writes this mark as two, so that 16 make a row that would be refused when read again.
+    expect(codeAt(LISTING, ['condition'], `b${'\u0344'.repeat(15)}`)).toBe('ok');
+    expect(codeAt(LISTING, ['condition'], `b${'\u0344'.repeat(16)}`)).toBe('not_text condition');
+  });
+
+  it('cuts a path after 20 names, which no document has', () => {
+    const chain = (depth: number, end: unknown) => {
+      let value = end;
+      for (let i = 0; i < depth; i += 1) value = { a: value };
+      return value;
+    };
+    const symbol = { [Symbol('s')]: 1 };
+    const path = (depth: number) => {
+      const [first] = issuesOf(parseListing(chain(depth, symbol)));
+      return first;
+    };
+    expect(path(19)).toEqual({
+      path: [...Array(19).fill('a'), 'Symbol(s)'],
+      code: 'unknown_member',
+    });
+    expect(path(20)).toEqual({ path: Array(20).fill('a'), code: 'unknown_member' });
+    expect(path(4_000)).toEqual(path(20));
+  });
+
+  it('tells 100 issues at most, in the order of the document', () => {
+    const equipment = Array.from({ length: 200 }, () => ' ');
+    const issues = issuesOf(parseListing({ ...LISTING.base(), equipment, pictures: 99 }));
+    expect(issues).toEqual(
+      Array.from({ length: 100 }, (_, i) => ({ path: ['equipment', i], code: 'empty' })),
+    );
+    // The next document starts from nothing.
+    expect(parseListing(LISTING.base()).ok).toBe(true);
+  });
+
+  it('finds the members of a document behind a crowd of unknown ones', () => {
+    const crowd = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`m${i}`, i]));
+    const unknown = Array.from({ length: 100 }, (_, i) => ({
+      path: [`m${i}`],
+      code: 'unknown_member',
+    }));
+    // Nothing is said to be missing, and what is wrong with a member is still told first.
+    expect(issuesOf(parseListing({ ...crowd, ...LISTING.base() }))).toEqual(unknown);
+    expect(issuesOf(parseListing({ ...crowd, ...LISTING.base(), pictures: 99 }))).toEqual([
+      { path: ['pictures'], code: 'out_of_range' },
+      ...unknown.slice(0, 99),
+    ]);
+    expect(codeAt(LISTING, ['words'], crowd)).toBe('too_many words');
+  });
+
+  it('says of a document that is far too large only that', () => {
+    const value = Object.fromEntries([...'abcdefghij'].map((l) => [`x${l}`, 'é'.repeat(200)]));
+    const facts = Array.from({ length: 40 }, () => ({ label: { en: 'a' }, value }));
+    const large = { ...LISTING.base(), facts, pictures: 99 };
+    expect(issuesOf(parseListing(large))).toEqual(tooLarge);
+    expect(parseListing(LISTING.base()).ok).toBe(true);
+  });
+
   it('knows how many code points can become one', () => {
     let most = 0;
     for (let code = 0; code <= 0x10ffff; code += 1) {
