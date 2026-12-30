@@ -4,6 +4,8 @@
 
 A tenant's admin can make, look at, approve, pause and take back a website through the API, and only a signed-in person of the tenant with the grant `customize` can say yes. A tenant that is not paying can still do what only ends something.
 
+**Corrected on 30 December 2026, after the merge of main 4117a99956 (autobuild/reports/TWS1-merge-4.md); this wins over everything else here:** Every procedure needs its row in packages/server/src/assistant/rules/<group>.ts with its texts: `sites.previewLink` (a link that works by itself) and `sites.approve` (a person says yes) are `never`, everything else that changes something at least `always`; those files and their tests are owned here. Without `FILES_SCAN` no upload is ever `clean`: tests of `siteImages.add` use the stand-in `eicar`. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). A reviewer never runs a full verify (order 1007).
+
 ## Needs from TWS7 and TWS18
 
 All in the branch: `checkSite`'s problems as they come, `safePicture` and `PictureError`, `SITE_IMAGE_WIDTHS`. Pass on whatever code `safePicture` gives, `picture_busy` (worth another try) and `picture_unavailable` (the server lacks a file) among them.

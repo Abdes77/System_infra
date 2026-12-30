@@ -6,6 +6,8 @@ The next tracks can build on the website server from the documents alone; what t
 
 **Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** TWS18 goes on at `origin/claude/final-build-tws18-e`; its head ef5a4e4d43 is in the branch and only its acceptance TWS18S16c was open there. `report.mjs --extras` was red on main 9d38f8b310 itself with one line (kpi:k1), not eight. The `Deploy:` line also names platform migrations 4578 and 4579 if TWS18 is not deployed before.
 
+**Corrected on 30 December 2026, after the merge of main 4117a99956 (autobuild/reports/TWS1-merge-4.md); this wins over everything else here:** `report.mjs --extras` is green on this branch, so no line may be left. `Deploy:` names platform 4500 to 4502 and tenant 4502 to 4508 (4578 and 4579 are main's). TWS18 has landed, its papers are under autobuild/archive/TWS18; KWS9 is its work, not claimed here. The payments' address question was filled by S08d. The staff setting of order 977 (S08d) is documented. The website domain is `vanyresites.com`. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). A reviewer never runs a full verify (order 1007).
+
 ## Needs from TWS7 and TWS18
 
 Nothing new. TWS7 is complete in `main`. The report says which commit of TWS18 is in the branch and which of its steps were still open then (at 18d94bb5c: TWS18S13b, S13c, S14, S14b, S15, S16), so that the chain session knows what has to come before this track lands.

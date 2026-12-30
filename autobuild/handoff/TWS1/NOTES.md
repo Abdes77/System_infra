@@ -1,5 +1,13 @@
 # TWS1: notes for whoever goes on
 
+**For other tracks, from 30 December 2026 (S13b passes them on):**
+- TWS2, TWS8, TWS10: `siteMode` gets a third value `pages` with S08d (online after the shut, by the staff setting `keep`). Take something new only in `open`, forms not in `pages`; `goesOn` on a `POST` that only ends or gives back.
+- TUI08: its staff page of presets is where the setting of S08d gets a screen; its `settings.module.list` for customers leaves `staffOnly` settings out.
+- TWS6: a version shown in its picker must be among the 20 newest with a yes, or its pictures are a 404 (S08c).
+- TWS7: `docs/ARCHITECTURE.md` and the comment in `packages/site/src/part.ts` still say that any picture width is answered; only 480, 960, 1440 and 1920 are.
+- TWS18: `sites/door/review-order41.test.ts` can be red after `door/rules.test.ts` in one worker (`for=constructor` stays in `support.ts`).
+- Migrations of TWS1 are platform 4500 to 4502 and tenant 4502 to 4508.
+
 **Two new steps, agreed by the chain session on 25 December 2026, 06:51 UTC; they are in the plan now.** Order: TWS1S08a3 (style, robots.txt, widths), TWS1S08c (pictures only of versions that may be shown, finding TWS1-F1), TWS1S08b. S08b depends on S08a3 and S03b; S10 also on S08c. S08c keeps the picture ids 20 s, not the 60 s of the ruling: 60 s and the network's 60 s would break the 90 s of Q45.107. S08b's prompt: its 503 for a missing `SITES_DOMAIN` is answered before the app, so below `/_s/preview/` it needs `no-store` and `X-Robots-Tag: noindex, nofollow` too. For TWS6: a version under test can fall out of the 20 newest versions with a yes; its pictures would then be a 404.
 
 The hand-over is HANDOVER.md; facts for every builder and reviewer are FACTS.md. This file holds what the coming steps and other tracks must be told, and the lines of the closing.

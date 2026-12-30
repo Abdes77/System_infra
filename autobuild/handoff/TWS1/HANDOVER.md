@@ -2,15 +2,17 @@
 
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for this session at its first wake after any stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed TWS1, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from this file, first merging main (8bd90d915 or later) between two steps.
 
-**Now (25 December, 07:20 UTC):** main 9d38f8b310 (428274813) and TWS18's final head ef5a4e4d43 (8c74dbd5c) are merged; checks and 24,756 chosen tests green, no full verify yet (`autobuild/reports/TWS1-merge-3.md`; the next review reads the merge). What this file says below about merging them is over. The plan has 20 steps now: S08a3 runs, then S08c, S08b (`NOTES.md`, top).
+**Now (30 December, 00:15 UTC): this wins over everything below that says otherwise.** The account was stopped from 25 to 29 December; the board still shows TWS1 as chain D's and nobody touched the branch. **The chain session is now `session_01Mqro99bdfY6PbkSeyZdbo5`** (board order 1012). Eleven of 21 steps are closed, the last is S08a3. Main 4117a99956 is merged (0e755460c4 and seven repairs after it, `autobuild/reports/TWS1-merge-4.md`; TWS18 and TWS9 are in main, so TWS1 waits for no other track). The merged tree had no full verify of its own: S08c's builder runs it, and S08c's reviewer reads the merge (migration 4502, the region line, the line in `NEVER_REACTS`). New step S08d: the staff setting of order 977 and the payments' address question. Order: S08c, S08d, S08b, S09, S10, S11a, S11b, S12, S13a, S13b. Each brief has a paragraph "Corrected on 30 December 2026". Main is 13d894911d or newer: merge it at a later boundary.
+
+**The whole verify (ruling 1031, 29 December):** stays required at exit 0; GitHub's run with every job green on the pushed head of a DRAFT pull request of this track (title with TWS1, not in the lane) may replace the local one. One run at a time, own older ones cancelled, no push for a run while a pull request of the lane waits for a machine, after 20 minutes of waiting cancel and run it here. A reviewer never runs a full verify (order 1007).
 
 **KWS9 (e) in `autobuild/kpi.json` came with TWS18 and counts for nothing until its S13c: the closing of TWS1 must not count it.**
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (25 December 2026, 06:08 UTC)
+## Where it stands (30 December 2026, 00:04 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, S08a2, 10 of 18. The last full run, on the final code of S08a2: exit 0 in 3,260 s, 107,068 passed. Nothing is half done. Next: main, then the small step of the rulings, then S08b.
+11 of 21 closed; main 4117a99956 merged; next S08c
 
 ## What comes next
 
@@ -62,4 +64,4 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 
 ## To go on
 
-`pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`, then `node autobuild/ab.mjs takeover`, then the loop of `autobuild/ORCHESTRATOR.md`. Chain session: `session_01Mqro95Ett8VU4D2ZEMwCTN`. Check-in of this session: `trig_01J1i1Dav3FfqHP6aX54D4ZC`.
+`pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`, then `node autobuild/ab.mjs takeover`, then the loop of `autobuild/ORCHESTRATOR.md`. Chain session: `session_01Mqro99bdfY6PbkSeyZdbo5`. Check-in of this session: `trig_01J1i1Dav3FfqHP6aX54D4ZC`.

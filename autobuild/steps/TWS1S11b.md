@@ -6,6 +6,8 @@ Proof that the website server carries 5,000 tenants, and that the business app d
 
 **Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** A connection that a script under `tools/kpi` opens needs `types: JSON_TYPES`, last in the options written in the call (check `json-types`). KWS9 (e) has a new method: `kws9-ratio.mjs` and `kws9-awake.mjs` beside `kws9-load.ts` are the pattern for quiet stretches.
 
+**Corrected on 30 December 2026, after the merge of main 4117a99956 (autobuild/reports/TWS1-merge-4.md); this wins over everything else here:** Pictures obey S08c, as in S11a. The style sheets of both apps no longer read the server packages (packages/ui/tailwind.ts): the comparison of the first load is the place where a mistake there would show. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). A reviewer never runs a full verify (order 1007).
+
 ## Needs from TWS7 and TWS18
 
 All in the branch: `tools/kpi/sites.mjs` and `sites/lib.mjs`, `EXAMPLE_SITES` of `@erp/site/examples`. tools/kpi/sites/kws9-load.ts and kws9-load-plan.mjs (TWS18) show cores by `taskset` and quiet stretches: a pattern to read, never changed; TWS18S13c measures the load part of KWS9 anew, so do not lean on its reading.

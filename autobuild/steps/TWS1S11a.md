@@ -6,6 +6,8 @@ Two numbers that anybody can repeat: how often a page is served that nobody agre
 
 **Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** A connection that a script under `tools/kpi` opens needs `types: JSON_TYPES`, last in the options written in the call (check `json-types`).
 
+**Corrected on 30 December 2026, after the merge of main 4117a99956 (autobuild/reports/TWS1-merge-4.md); this wins over everything else here:** Pictures obey S08c (a picture no version with a yes names is a 404; an address of a file with a query is a 404), so the world of the measurement names its pictures in versions with a yes. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). A reviewer never runs a full verify (order 1007).
+
 ## Needs from TWS7 and TWS18
 
 All in the branch: `tools/kpi/sites.mjs` and `sites/lib.mjs`, `canonicalSite` of `@erp/site`, `EXAMPLE_SITES` of `@erp/site/examples` (`loadSite` of lib.mjs gives both). tools/kpi/sites/kws1 to kws3 and kws9* are of TWS7 and TWS18: patterns to read, never changed.

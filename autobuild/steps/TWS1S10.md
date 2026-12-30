@@ -6,6 +6,8 @@ One browser test drives a website from the first procedure to the last switch ag
 
 **Corrected on 25 December 2026, after the merge of main 9d38f8b310 and TWS18 ef5a4e4d43; this wins over what stands below:** `minPassed` of `test:e2e` is 199 in main, so read "199 to 200" for "191 to 192"; the last recorded run took 1,960.8 s, so about 439 s are free, not 310. Read both again before you begin.
 
+**Corrected on 30 December 2026, after the merge of main 4117a99956 (autobuild/reports/TWS1-merge-4.md); this wins over everything else here:** `minPassed` of `test:e2e` is 217 now: read "217 to 218". Its last recorded run was stopped at its limit of 2,400 s, so no room is proven: measure the suite before and after, and report both; the limit is not raised. `testIgnore` has `second-factor/**` too. S08d is part of what is read as one: `siteMode` has the value `pages`, and the payments' address question asks the gate. A new test file that changes process-wide things needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). A reviewer never runs a full verify (order 1007).
+
 ## Needs from TWS7 and TWS18
 
 In the branch: `EXAMPLE_SITES` of `@erp/site/examples` as the document. Its picture ids are made-up words, which `sites.saveVersion` refuses (`image_unknown`): take the consultancy (languages en and sv) or put ids of pictures added by `siteImages.add` in their place. Nothing else.
