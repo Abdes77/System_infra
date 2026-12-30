@@ -18,6 +18,7 @@
 import {
   type Actor,
   commitChange,
+  type OutboxEvent,
   type TenantDb,
   type TenantWriteTx,
   ValidationError,
@@ -28,6 +29,7 @@ import { egress } from '../adapters/egress.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
 import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems } from './items.ts';
 import { clearEvents, dropWebsitePictures } from './pictures.ts';
+import { withdrawValues } from './public-pages-values.ts';
 import { siteOf, sitePolicy } from './site.ts';
 
 /** The topic of every change of a source; its payload is `{ id }` only. */
@@ -352,17 +354,26 @@ async function archiveFacts(
   return items.map((r) => r.id);
 }
 
-/** Takes back what was read at a public page, inside the change that removes it (./public-pages.ts). */
-export async function dropPublicReading(tx: TenantWriteTx, id: string): Promise<string[]> {
-  await deletePages(tx, id);
+/**
+ * Takes back what was read at a public page, inside the change that removes it (./public-pages.ts)
+ * and holds the source lock: what it gave the profile, its page rows, and its facts.
+ */
+export async function dropPublicReading(
+  tx: TenantWriteTx,
+  actor: Actor,
+  page: { id: string; url: string; confirmed: boolean },
+): Promise<{ archived: string[]; events: OutboxEvent[] }> {
+  const events = await withdrawValues(tx, actor, page);
+  await deletePages(tx, page.id);
   await lockActiveItems(tx);
-  return archiveFacts(tx, id, 'public_page');
+  return { archived: await archiveFacts(tx, page.id, 'public_page'), events };
 }
 
 /**
  * Removes the source at its expected version: its pages are deleted and the facts read there that
  * no person edited (`edited_by is null`) are archived; facts a person edited stay as they are. The
- * pictures of a website are hidden, but for the one a person chose as the logo. An
+ * pictures of a website are hidden, but for the one a person chose as the logo; what a public page
+ * gave the business profile goes. An
  * unknown id is `KnowledgeNotFoundError`, a stale version `KnowledgeConflictError`. A crawl still
  * under way finds the source gone and ends without a write.
  */
@@ -375,21 +386,29 @@ export async function removeSource(
   const kind = input.kind ?? 'website';
   let archived: string[] = [];
   let pictures: { cleared: string[]; removed: string[] } = { cleared: [], removed: [] };
+  let source: SourceSqlRow;
+  let profile: OutboxEvent[] = [];
   return commitChange(db, {
     actor,
     action: 'knowledge.source.remove',
     object: { kind: 'knowledge_source', id },
     authorize: async () => {},
     validate: async (tx) => {
-      const row = await lockSource(tx, id, kind);
-      if (Number(row.version) !== input.expectedVersion) throw new KnowledgeConflictError();
+      if (kind === 'public_page') await lockSources(tx);
+      source = await lockSource(tx, id, kind);
+      if (Number(source.version) !== input.expectedVersion) throw new KnowledgeConflictError();
     },
     apply: async (tx) => {
-      await deletePages(tx, id);
-      // Under the knowledge lock, which is taken before a fact's row (./items.ts).
-      await lockActiveItems(tx);
-      if (kind === 'website') pictures = await dropWebsitePictures(tx);
-      archived = await archiveFacts(tx, id, kind);
+      if (kind === 'public_page') {
+        const page = { id, url: source.url, confirmed: source.confirmed_at !== null };
+        ({ archived, events: profile } = await dropPublicReading(tx, actor, page));
+      } else {
+        await deletePages(tx, id);
+        // Under the knowledge lock, which is taken before a fact's row (./items.ts).
+        await lockActiveItems(tx);
+        pictures = await dropWebsitePictures(tx);
+        archived = await archiveFacts(tx, id, kind);
+      }
       await tx.query(
         `delete from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, id],
@@ -408,6 +427,7 @@ export async function removeSource(
       { topic: KNOWLEDGE_SOURCE_UPDATED, payload: { id } },
       ...archived.map((itemId) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id: itemId } })),
       ...clearEvents([...pictures.cleared, ...pictures.removed]),
+      ...profile,
     ],
   });
 }

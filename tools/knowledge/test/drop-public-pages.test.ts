@@ -1,6 +1,6 @@
 // The way back of the public pages (TWS11S07, item 6b): `pnpm knowledge:drop-public-pages` says what
 // it would do, and does it with `--apply`: no row of the kind `public_page` is left, in every state a
-// row can have, the website and its facts stay, and so does a fact a person edited.
+// row can have, the values it gave the profile are gone, the website and its facts stay, and so does a fact a person edited.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
@@ -82,7 +82,28 @@ async function seedSource(
   }
 }
 
+/** A profile with a value read at a confirmed public page, one of the website and a person's. */
+const seedProfile = (tenantId: string) => {
+  const field = (value: unknown, from: string, url: string | null) => ({
+    value,
+    from,
+    url,
+    at: '2026-12-01T08:00:00.000Z',
+  });
+  const fields = {
+    phone: field('+46 8 465 00 43', 'public', `https://${HOST}/p2`),
+    email: field('hej@exempeltak.example.com', 'website', 'https://exempeltak.example.com/'),
+    legalName: field('Exempel Tak AB', 'person', null),
+  };
+  return sql(
+    tenantId,
+    `insert into tenant.knowledge_profile (tenant_id, fields) values ($1::uuid, $2::jsonb)`,
+    [JSON.stringify(fields)],
+  );
+};
+
 const seedAll = async (tenantId: string) => {
+  await seedProfile(tenantId);
   await seedSource(tenantId, 'website', 'https://exempeltak.example.com/', `status = 'ready'`);
   const states = [
     `status = 'idle', found_by = 'website'`,
@@ -96,7 +117,7 @@ const seedAll = async (tenantId: string) => {
 };
 
 const left = async (tenantId: string) => {
-  const [sources, pages, facts] = await Promise.all([
+  const [sources, pages, facts, profile] = await Promise.all([
     sql<{ kind: string; n: number }>(
       tenantId,
       `select kind, count(*)::int as n from tenant.knowledge_sources
@@ -111,22 +132,30 @@ const left = async (tenantId: string) => {
       `select title, count(*)::int as n from tenant.knowledge_items
         where tenant_id = $1::uuid and archived_at is null group by title order by title`,
     ),
+    sql<{ name: string }>(
+      tenantId,
+      `select jsonb_object_keys(fields) as name from tenant.knowledge_profile
+        where tenant_id = $1::uuid order by name`,
+    ),
   ]);
   return {
     sources: Object.fromEntries(sources.map(({ kind, n }) => [kind, n])),
     pages: pages[0]?.n,
     facts: Object.fromEntries(facts.map(({ title, n }) => [title, n])),
+    profile: profile.map(({ name }) => name),
   };
 };
 const BEFORE = {
   sources: { public_page: 4, website: 1 },
   pages: 5,
   facts: { 'public_page edited': 4, 'public_page read': 4, 'website edited': 1, 'website read': 1 },
+  profile: ['email', 'legalName', 'phone'],
 };
 const AFTER = {
   sources: { website: 1 },
   pages: 1,
   facts: { 'public_page edited': 4, 'website edited': 1, 'website read': 1 },
+  profile: ['email', 'legalName'],
 };
 
 async function command(...argv: string[]) {

@@ -11,6 +11,7 @@ import type { JobContext } from '@erp/jobs';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { type PublicSearch, setPublicSearchForTests } from '../../src/adapters/public-search.ts';
+import { saveFinds } from '../../src/knowledge/brand.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from '../../src/knowledge/errors.ts';
 import { readProfile, saveProfile } from '../../src/knowledge/profile.ts';
@@ -730,6 +731,36 @@ describe('the reading', () => {
     }
   });
 
+  it('of a page removed and confirmed again leaves the new reading to its own run', async () => {
+    const t = await tenant();
+    const { id } = await confirm(t, await add(t, PAGE));
+    const again = async () => {
+      await remove(t, await now(t, id));
+      await confirm(t, await add(t, PAGE));
+    };
+    // After robots.txt the old run asks for nothing more.
+    replies[`${PLACES}/robots.txt`] = async () => {
+      delete replies[`${PLACES}/robots.txt`];
+      await again();
+      return { status: 404 };
+    };
+    await run(t, id);
+    expect(asked()).toEqual([`${PLACES}/robots.txt`]);
+    expect(await now(t, id)).toMatchObject({ state: 'reading' });
+    // While it reads the page, it writes nothing of it.
+    replies[`${PLACES}/exempel-tak`] = async () => {
+      replies[`${PLACES}/exempel-tak`] = DIRECTORY;
+      await again();
+      return DIRECTORY;
+    };
+    await run(t, id);
+    expect(await pageRows(t)).toBe(0);
+    expect(await now(t, id)).toMatchObject({ state: 'reading' });
+    await run(t, id);
+    expect(await now(t, id)).toMatchObject({ state: 'read' });
+    expect(await pageRows(t)).toBe(1);
+  });
+
   it('follows a redirect inside the site, and none to a network or another host', async () => {
     const t = await tenant();
     replies[`${PLACES}/old`] = moved(`https://www.${PLACES}/exempel-tak`);
@@ -824,6 +855,205 @@ describe('a value of a public page', () => {
     expect(profile.phone).toEqual(before.phone);
     expect(profile.email).toEqual(before.email);
     expect(profile.legalName).toEqual(before.legalName);
+  });
+});
+
+// ---------- what goes with it ----------
+
+describe('the values of a page that is removed', () => {
+  const says = (name: string, more: Record<string, unknown> = {}) =>
+    html(
+      `<p>${name} ${TEXT}</p>`,
+      ld({ '@type': 'LocalBusiness', name, telephone: '+46 8 465 00 43', ...more }),
+    );
+  /** Confirms and reads a page. */
+  async function read(t: KnowledgeTenant, path: string, reply: Reply) {
+    replies[`${PLACES}${path}`] = reply;
+    const { id } = await confirm(t, await add(t, `https://${PLACES}${path}`));
+    await run(t, id);
+    expect(await now(t, id)).toMatchObject({ state: 'read' });
+    return id;
+  }
+  const profile = async (t: KnowledgeTenant) => (await readProfile(t.db)).profile;
+  const take = async (t: KnowledgeTenant, id: string) => remove(t, await now(t, id));
+
+  it('go in the same change, with an audit row that names the fields and one event', async () => {
+    const [t, other] = [await tenant(), await tenant()];
+    const id = await read(t, '/a', says('Exempel Tak'));
+    await read(other, '/a', says('Exempel Tak'));
+    const { version, profile: before } = await readProfile(t.db);
+    expect(before.phone).toMatchObject({ from: 'public', url: `https://${PLACES}/a` });
+    const theirs = await readProfile(other.db);
+    const events = (await topics(t, 'knowledge.profile.changed')).length;
+
+    await take(t, id);
+    expect(await readProfile(t.db)).toEqual({ version: (version as number) + 1, profile: {} });
+    expect((await topics(t, 'knowledge.profile.changed')).slice(events)).toEqual([
+      { payload: { version: (version as number) + 1 } },
+    ]);
+    const audit = await asMigrator<{ detail: { cleared: string[] } }>(
+      t,
+      `select detail from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'knowledge.profile.update' order by at desc, id desc
+        limit 1`,
+    );
+    expect(audit[0]?.detail).toEqual({
+      changed: Object.keys(before),
+      kept: [],
+      from: {},
+      cleared: Object.keys(before),
+    });
+    // A second removal finds no page, and another workspace keeps what it has.
+    await expect(remove(t, { id, version: 1 })).rejects.toThrow(KnowledgeNotFoundError);
+    expect((await readProfile(t.db)).version).toBe((version as number) + 1);
+    expect(await readProfile(other.db)).toEqual(theirs);
+  });
+
+  it('stay as far as another confirmed page says them, and go with the last one', async () => {
+    const t = await tenant();
+    const a = await read(t, '/a', says('Exempel Tak', { email: 'tak@places.example.org' }));
+    const b = await read(t, '/a-longer-address', says('Exempel Tak'));
+    // A proposal says nothing, and taking one off the list changes nothing.
+    const proposal = await add(t, `https://${PLACES}/proposal`);
+    const { version, profile: both } = await readProfile(t.db);
+    await remove(t, proposal);
+    expect(await readProfile(t.db)).toEqual({ version, profile: both });
+
+    await take(t, a);
+    const left = await profile(t);
+    expect(left.phone).toMatchObject({
+      value: both.phone?.value,
+      from: 'public',
+      url: `https://${PLACES}/a-longer-address`,
+    });
+    expect(left.names?.value).toEqual(['Exempel Tak']);
+    expect(both.email).toBeDefined();
+    expect(left.email).toBeUndefined();
+    await take(t, b);
+    expect(await profile(t)).toEqual({});
+  });
+
+  it('go when the page was read under another address and can no longer be read', async () => {
+    const t = await tenant();
+    replies[`www.${PLACES}/moved-to`] = says('Exempel Tak');
+    const id = await read(t, '/a', moved(`https://www.${PLACES}/moved-to`));
+    expect((await profile(t)).phone?.url).toBe(`https://www.${PLACES}/moved-to`);
+    replies[`${PLACES}/a`] = { status: 404 };
+    await confirm(t, await now(t, id));
+    await run(t, id);
+    expect(await now(t, id)).toMatchObject({ state: 'failed' });
+    // A proposal of the same site was never read: it takes nothing with it.
+    await remove(t, await add(t, `https://${PLACES}/proposal`));
+    expect((await profile(t)).phone).toBeDefined();
+    await take(t, id);
+    expect(await profile(t)).toEqual({});
+  });
+
+  it('of another page of the site stay, also when that one can no longer be read', async () => {
+    const t = await tenant();
+    const kept = await read(t, '/a', says('Exempel Tak'));
+    const id = await read(t, '/b', html(`<p>${TEXT.repeat(3)}</p>`));
+    replies[`${PLACES}/a`] = { status: 404 };
+    await confirm(t, await now(t, kept));
+    await run(t, kept);
+    const before = await profile(t);
+    expect(before.phone?.url).toBe(`https://${PLACES}/a`);
+    await take(t, id);
+    expect((await profile(t)).phone).toEqual(before.phone);
+  });
+
+  it('leave those of the website, an answer and a person, a cleared one too', async () => {
+    const t = await tenant();
+    const id = await read(t, '/a', says('Exempel Tak', { email: 'tak@places.example.org' }));
+    await saveProfile(t.db, t.actor(), {
+      names: { value: ['Exempel Tak'], from: 'website', url: `https://${PLACES}/a` },
+      email: { value: 'tak@places.example.org', from: 'answer', url: `https://${PLACES}/a` },
+      phone: { value: null, from: 'person' },
+      legalName: { value: 'Exempel Tak AB', from: 'person', url: `https://${PLACES}/a` },
+    });
+    const [before] = await rows<{ fields: Record<string, unknown>; version: number }>(
+      t,
+      'select fields, version from tenant.knowledge_profile where tenant_id = $1::uuid',
+    );
+    // The language of the page is the one value left that only the page gave.
+    const { languages, ...others } = before?.fields ?? {};
+    expect(languages).toMatchObject({ from: 'public' });
+    await take(t, id);
+    expect(
+      await rows(
+        t,
+        'select fields, version from tenant.knowledge_profile where tenant_id = $1::uuid',
+      ),
+    ).toEqual([{ fields: others, version: Number(before?.version) + 1 }]);
+  });
+
+  it('do not come back by a run that stood before the joining, also when the page is confirmed again', async () => {
+    for (const again of [false, true]) {
+      const t = await tenant();
+      replies[`${PLACES}/a`] = says('Exempel Tak');
+      const { id } = await confirm(t, await add(t, `https://${PLACES}/a`));
+      // The first read of the profile comes after the finds were read, just before the writing.
+      const readFirst = t.db.read.bind(t.db);
+      let removed = false;
+      const read = vi.spyOn(t.db, 'read').mockImplementation(async (fn) => {
+        const [page] = await readFirst((tx) =>
+          tx.query<{ found: unknown }>(
+            `select found from tenant.knowledge_crawl_pages
+              where tenant_id = $1::uuid and source_id = $2::uuid and state = 'read'`,
+            [tx.tenantId, id],
+          ),
+        );
+        const out = await readFirst(fn);
+        const isProfile = Array.isArray(out) && page !== undefined && out[0]?.found !== undefined;
+        if (isProfile && !removed) {
+          removed = true;
+          read.mockImplementation(readFirst);
+          await remove(t, await now(t, id));
+          if (again) await confirm(t, await add(t, `https://${PLACES}/a`));
+        }
+        return out;
+      });
+      await once(t, id);
+      expect(removed).toBe(true);
+      expect(await readProfile(t.db)).toEqual({ version: null, profile: {} });
+      expect(await now(t, id).catch(() => null)).toEqual(
+        again ? expect.objectContaining({ state: 'reading' }) : null,
+      );
+      if (!again) continue;
+      // The old run did not end the new reading: its own run makes it.
+      const before = asked().length;
+      await run(t, id);
+      expect(asked().slice(before)).toEqual([`${PLACES}/robots.txt`, `${PLACES}/a`]);
+      expect(await now(t, id)).toMatchObject({ state: 'read' });
+      expect((await profile(t)).phone).toMatchObject({ from: 'public' });
+    }
+  });
+
+  it('do not come back by the website’s own reading that ends meanwhile', async () => {
+    const t = await tenant();
+    const id = await read(t, '/a', says('Exempel Tak'));
+    const { version } = await readProfile(t.db);
+    // Joined anew, the finds of both are read before either is written.
+    await Promise.all([saveFinds(t.db, t.actor()), take(t, id), saveFinds(t.db, t.actor())]);
+    expect(await readProfile(t.db)).toEqual({ version: (version as number) + 1, profile: {} });
+  });
+});
+
+describe('a reading that nothing goes on with', () => {
+  it('is failed after half an hour, and may be asked for again', async () => {
+    const t = await tenant();
+    const { id } = await confirm(t, await add(t, PAGE));
+    expect(await now(t, id)).toMatchObject({ state: 'reading', lastErrorCode: null });
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_sources set crawl_started_at = now() - interval '31 minutes'
+          where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      ),
+    );
+    const dead = await now(t, id);
+    expect(dead).toMatchObject({ state: 'failed', lastErrorCode: 'knowledge_crawl_failed' });
+    expect(await confirm(t, dead)).toMatchObject({ state: 'reading', lastErrorCode: null });
   });
 });
 

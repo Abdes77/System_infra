@@ -5644,6 +5644,7 @@
       "knowledge_crawl_running": "The website is being read already. Wait until it is done.",
       "knowledge_crawl_limit": "The website was read too often today. Try again tomorrow.",
       "knowledge_crawl_failed": "The website could not be read.",
+      "feature_off": "Reading websites is switched off for the workspace.",
       "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first.",
       "knowledge_ai_limit": "The workspace has used today's AI requests.",
       "knowledge_ai_month_limit": "The workspace has used this month's AI allowance.",

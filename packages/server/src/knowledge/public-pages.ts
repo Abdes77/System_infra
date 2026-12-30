@@ -15,6 +15,7 @@
 import {
   type Actor,
   commitChange,
+  type OutboxEvent,
   type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
@@ -44,6 +45,8 @@ import {
 const KIND = 'public_page';
 /** The refusal of an address when every place is taken by a confirmed page. */
 export const PUBLIC_PAGE_LIMIT = 'knowledge_public_page_limit';
+/** The code of a reading that nothing goes on with, as the job's own (./crawl-job.ts). */
+export const READING_FAILED = 'knowledge_crawl_failed';
 /** A proposal is a start page or a path of at most this many parts. */
 const MAX_PATH_PARTS = 3;
 /** Results of a search that are looked at. */
@@ -120,13 +123,16 @@ const COLUMNS = `id::text, url, host, status, found_by, confirmed_at, declined_a
   status in ('queued', 'crawling') and coalesce(crawl_started_at, '-infinity'::timestamptz)
     > now() - make_interval(mins => ${CRAWL_STALE_MINUTES}) as running`;
 
-function stateOf(row: Pick<Row, 'confirmed_at' | 'status'>): PublicPage['state'] {
+const isQueued = (row: Pick<Row, 'status'>) => row.status === 'queued' || row.status === 'crawling';
+
+/** A reading that is taken for dead has failed: nothing goes on with it. */
+function stateOf(row: Pick<Row, 'confirmed_at' | 'status' | 'running'>): PublicPage['state'] {
   if (row.confirmed_at === null) return 'suggested';
-  if (row.status === 'queued' || row.status === 'crawling') return 'reading';
+  if (isQueued(row)) return row.running ? 'reading' : 'failed';
   return row.status === 'ready' ? 'read' : 'failed';
 }
 
-const toPage = (row: Omit<Row, 'running' | 'declined_at'>): PublicPage => ({
+const toPage = (row: Omit<Row, 'declined_at'>): PublicPage => ({
   id: row.id,
   url: row.url,
   host: row.host,
@@ -134,7 +140,8 @@ const toPage = (row: Omit<Row, 'running' | 'declined_at'>): PublicPage => ({
   state: stateOf(row),
   confirmedAt: row.confirmed_at,
   lastReadAt: row.last_crawl_at,
-  lastErrorCode: row.last_error_code,
+  lastErrorCode:
+    row.last_error_code ?? (isQueued(row) && stateOf(row) === 'failed' ? READING_FAILED : null),
   version: Number(row.version),
 });
 
@@ -338,13 +345,14 @@ export async function confirmPublicPage(
     last_crawl_at: source.lastCrawlAt,
     last_error_code: source.lastErrorCode,
     version: source.version,
+    running: true,
   });
 }
 
 /**
  * "This is not us": the page is no longer confirmed nor listed, and nothing proposes it again. What
- * was read there goes: its page rows, and its facts that no person edited (archived). A run under
- * way finds no source and ends.
+ * was read there goes: what it gave the business profile (./public-pages-values.ts), its page rows,
+ * and its facts that no person edited (archived). A run under way finds no source and ends.
  */
 export async function removePublicPage(
   db: TenantDb,
@@ -352,7 +360,9 @@ export async function removePublicPage(
   input: { id: string; expectedVersion: number },
 ): Promise<{ id: string; archivedItems: number }> {
   const id = String(input.id).toLowerCase();
+  let page: Row;
   let archived: string[] = [];
+  let profile: OutboxEvent[] = [];
   return commitChange(db, {
     actor,
     action: 'knowledge.public_page.remove',
@@ -360,10 +370,12 @@ export async function removePublicPage(
     authorize: async () => {},
     validate: async (tx) => {
       await lockSources(tx);
-      listedAt(await readRows(tx, 'for update'), input);
+      page = listedAt(await readRows(tx, 'for update'), input);
     },
     apply: async (tx) => {
-      archived = await dropPublicReading(tx, id);
+      const { url, confirmed_at } = page;
+      const read = { id, url, confirmed: confirmed_at !== null };
+      ({ archived, events: profile } = await dropPublicReading(tx, actor, read));
       await tx.query(
         `update tenant.knowledge_sources
             set declined_at = now(), confirmed_at = null, confirmed_by = null, status = 'idle',
@@ -378,6 +390,7 @@ export async function removePublicPage(
     events: () => [
       updated(id),
       ...archived.map((itemId) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id: itemId } })),
+      ...profile,
     ],
   });
 }
@@ -527,8 +540,8 @@ export async function countPublicPages(db: TenantDb): Promise<number> {
 }
 
 /**
- * Deletes every public page of the tenant, the declined ones too, with its page rows, and archives
- * its facts as `removePublicPage` does: before a build runs that knows websites only. Each row goes
+ * Deletes every public page of the tenant, the declined ones too, and takes back what
+ * was read there as `removePublicPage` does: before a build runs that knows websites only. Each row goes
  * in a change of its own, so a run that was cut off is finished by another one.
  */
 export async function dropPublicPages(

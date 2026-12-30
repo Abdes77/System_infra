@@ -10,7 +10,12 @@ import type {
   PageFound,
   Sure,
 } from '../../src/profile/found.ts';
-import { type KnownProfile, type MergedProfile, mergeProfile } from '../../src/profile/merge.ts';
+import {
+  type KnownProfile,
+  type MergedProfile,
+  mergeProfile,
+  withoutPage,
+} from '../../src/profile/merge.ts';
 
 const SITE = 'https://bakery.example';
 const DIRECTORY = 'https://directory.example.net';
@@ -587,5 +592,80 @@ describe('time', () => {
       return (used.user + used.system) / 1000;
     });
     expect(Math.min(...times)).toBeLessThan(200);
+  });
+});
+
+describe('a public page taken back', () => {
+  const A = `${DIRECTORY}/a`;
+  const B = `${DIRECTORY}/b`;
+  const from = (url: string | null, value: unknown) => ({ ...stored(value, 'public'), url });
+  const taken = (spec: Spec = {}) => ({
+    found: [open('/a', spec)],
+    isOwn: (url: string | null) => url === null || url === A,
+  });
+
+  it('takes its value, and leaves those of the website, an answer, a person and another page', () => {
+    const old: KnownProfile = {
+      phone: from(A, '08-465 00 41'),
+      email: from(B, 'b@bakery.example'),
+      legalName: { ...stored('Bakery AB', 'website'), url: A },
+      registerNumber: { ...stored('556000-0001', 'answer'), url: A },
+      vatNumber: { ...stored(null, 'person'), url: A },
+    };
+    const spec: Spec = { phone: ['08-465 00 41'], email: ['b@bakery.example'] };
+    expect(withoutPage(old, taken(spec), [])).toEqual({ phone: null });
+    // Also when the page's last reading gave nothing, and when no address is kept.
+    expect(withoutPage(old, taken(), [])).toEqual({ phone: null });
+    expect(withoutPage({ phone: from(null, '08-465 00 41') }, taken(), [])).toEqual({
+      phone: null,
+    });
+  });
+
+  it('keeps a value another page gives too, with the address and whatever else pages say', () => {
+    const old = { phone: from(A, '08-465 00 41') };
+    const rest = [
+      open('/b', {
+        phone: [
+          ['0846500 41', 1],
+          ['08-465 00 49', 3],
+        ],
+      }),
+      open('/c', { phone: ['08-465 00 49'] }),
+    ];
+    expect(withoutPage(old, taken(), rest)).toEqual({
+      phone: { value: '08-465 00 41', from: 'public', url: B },
+    });
+  });
+
+  it('gives a field nothing is left of what the others say, the own website first', () => {
+    const old = { phone: from(A, '08-465 00 41') };
+    const other = open('/b', { phone: ['08-465 00 42'] });
+    expect(withoutPage(old, taken(), [other])).toEqual({
+      phone: { value: '08-465 00 42', from: 'public', url: B },
+    });
+    const website = own('/', { phone: ['08-465 00 43'] });
+    expect(withoutPage(old, taken(), [other, website])).toEqual({
+      phone: { value: '08-465 00 43', from: 'website', url: `${SITE}/` },
+    });
+  });
+
+  it('takes only its own entries out of a list, whichever page the list names', () => {
+    const names = ['Bakery', 'The Other Bakery', 'Bakery Ltd'];
+    const page = taken({ names: ['BAKERY', 'The Other Bakery'] });
+    const rest = [open('/b', { names: ['Bakery', 'Bakery Ltd'] })];
+    const left = { value: ['Bakery', 'Bakery Ltd'], from: 'public', url: B };
+    expect(withoutPage({ names: from(A, names) }, page, rest)).toEqual({ names: left });
+    expect(withoutPage({ names: from(B, names) }, page, rest)).toEqual({ names: left });
+    // The other page's last reading failed: what this page did not say stays.
+    expect(withoutPage({ names: from(B, names) }, page, [])).toEqual({
+      names: { ...left, value: ['Bakery Ltd'] },
+    });
+    expect(withoutPage({ names: from(B, ['Bakery Ltd']) }, page, rest)).toEqual({});
+    expect(withoutPage({ names: from(A, names) }, page, [])).toEqual({ names: null });
+  });
+
+  it('a value of another shape than its field’s goes with its page', () => {
+    const old = { phone: from(A, 7), names: from(A, 'x'), hours: from(A, null) };
+    expect(withoutPage(old, taken(), [])).toEqual({ phone: null, names: null, hours: null });
   });
 });

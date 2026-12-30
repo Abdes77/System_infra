@@ -103,6 +103,8 @@ export type SourceRow = {
   url: string;
   status: string;
   confirmed: boolean;
+  /** When it was confirmed, as the database writes it: which confirmation a run is for. */
+  confirmed_at: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -116,7 +118,8 @@ export function sourceIdOf(payload: Json | undefined): string | null {
 export async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow | null> {
   const [row] = await db.read((tx) =>
     tx.query<SourceRow>(
-      `select id::text, kind, url, status, confirmed_at is not null as confirmed
+      `select id::text, kind, url, status, confirmed_at is not null as confirmed,
+              confirmed_at::text
          from tenant.knowledge_sources
         where tenant_id = $1::uuid and id = $2::uuid and declined_at is null`,
       [tx.tenantId, id],
@@ -145,6 +148,30 @@ export async function holdSource(tx: TenantWriteTx, id: string): Promise<void> {
     [tx.tenantId, id],
   );
   if (row === undefined) throw new KnowledgeNotFoundError();
+}
+
+/**
+ * `commitOf` for the run of one source. A public page is read for the confirmation the run found: a
+ * page that was removed and confirmed again meanwhile has a run of its own, and this one ends
+ * without a write (`KnowledgeNotFoundError`), as when the page is gone.
+ */
+function commitFor(ctx: JobContext, source: SourceRow) {
+  const commit = commitOf(ctx);
+  if (source.kind !== 'public_page') return commit;
+  return <T>(change: Change<T>): Promise<T> =>
+    commit({
+      ...change,
+      validate: async (tx) => {
+        await change.validate(tx);
+        const same = await tx.query(
+          `select 1 as same from tenant.knowledge_sources
+            where tenant_id = $1::uuid and id = $2::uuid
+              and confirmed_at is not distinct from $3::timestamptz`,
+          [tx.tenantId, source.id, source.confirmed_at],
+        );
+        if (same.length === 0) throw new KnowledgeNotFoundError();
+      },
+    });
 }
 
 /** One change of the source row; `set` is SQL over the row's own columns, `$3` and on. */
@@ -212,13 +239,15 @@ const failWith = (ctx: JobContext, sourceId: string, code: string): Change<void>
     { status: 'failed', code },
   );
 
-/** The gate for a public page: before every request the confirmation has to stand still. */
-function whileConfirmed(ctx: JobContext, sourceId: string, gate: Egress): Egress {
+/** The gate for a public page: before every request the run's confirmation has to stand still. */
+function whileConfirmed(ctx: JobContext, source: SourceRow, gate: Egress): Egress {
   return {
     check: (url, policy) => gate.check(url, policy),
     async request(req, policy) {
-      const source = await readSourceRow(ctx.db, sourceId);
-      if (source?.confirmed !== true) throw new KnowledgeNotFoundError();
+      const now = await readSourceRow(ctx.db, source.id);
+      if (now?.confirmed !== true || now.confirmed_at !== source.confirmed_at) {
+        throw new KnowledgeNotFoundError();
+      }
       return gate.request(req, policy);
     },
   };
@@ -322,7 +351,7 @@ async function writeFinds(
 /** The store of one source's run: rows of `tenant.knowledge_crawl_pages`. */
 function pageStore(ctx: JobContext, source: SourceRow, profile: boolean): CrawlPageStore {
   const sourceId = source.id;
-  const commit = commitOf(ctx);
+  const commit = commitFor(ctx, source);
   const count = async (where: string) => {
     const [row] = await ctx.db.read((tx) =>
       tx.query<{ n: number }>(
@@ -540,7 +569,7 @@ export async function runKnowledgeCrawl(
   if (sourceId === null) return;
   const source = await readSourceRow(ctx.db, sourceId);
   if (source === null || (source.status !== 'queued' && source.status !== 'crawling')) return;
-  const commit = commitOf(ctx);
+  const commit = commitFor(ctx, source);
   const isPublic = source.kind === 'public_page';
 
   try {
@@ -580,7 +609,7 @@ export async function runKnowledgeCrawl(
       site === null
         ? { finished: true, fetched: 0, blocked: 'knowledge_url_refused' }
         : await crawlSlice(site, pageStore(ctx, source, profile), {
-            gate: isPublic ? whileConfirmed(ctx, sourceId, egress()) : egress(),
+            gate: isPublic ? whileConfirmed(ctx, source, egress()) : egress(),
             policy: sitePolicy(site),
             userAgent: crawlUserAgent(),
             signal: ctx.signal,

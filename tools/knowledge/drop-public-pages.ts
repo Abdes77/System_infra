@@ -2,8 +2,8 @@
 //
 // Takes the public pages about the business (track TWS11; packages/server/src/knowledge/
 // public-pages.ts) out of the knowledge sources of all tenants, whatever their status, or of one:
-// their rows, declined ones too, with their page rows, and archives their facts that no person
-// edited. It is run before a build from before that track goes live again: such a build takes a
+// their rows, declined ones too, with their page rows and the values they gave the business profile,
+// and archives their facts that no person edited. It is run before a build from before that track goes live again: such a build takes a
 // public page for the tenant's website and reads the whole site it stands on. Switch the feature
 // `knowledge.profile` off first, or the next reading of a website proposes pages anew.
 //

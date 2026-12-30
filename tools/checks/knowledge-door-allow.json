@@ -35,6 +35,10 @@
       "reason": "The store of the public pages: lists, adds, confirms and removes them, and reads the addresses elsewhere that the website's pages name; selects no fact."
     },
     {
+      "file": "packages/server/src/knowledge/public-pages-values.ts",
+      "reason": "What a public page gave the profile, taken back when the page is: reads the finds of the confirmed pages and hands the values to changePublicValues; selects no fact."
+    },
+    {
       "file": "packages/server/src/knowledge/crawl-job.ts",
       "reason": "The crawl job: moves the source's status and keeps the pages it has read."
     },

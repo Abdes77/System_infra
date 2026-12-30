@@ -7,7 +7,7 @@
 // checked with `parseProfileValue` before it is kept, and neither the page's text nor its links to
 // people stay behind. `saveProfile` would let a public page replace the own website's value; that
 // it does not is a rule of `mergeProfile`, so finds are never saved another way.
-import type { Actor, Json, TenantDb } from '@erp/db';
+import type { Actor, Json, TenantDb, TenantWriteTx } from '@erp/db';
 import { parseUrl } from '@erp/egress';
 import {
   brandFrom,
@@ -241,11 +241,18 @@ const MAX_JOINS = 3;
 /** What `saveProfile` takes as the address of a value. */
 const sourceUrl = z.url({ protocol: /^https?$/, normalize: true }).max(MAX_PAGE_URL);
 
-/** What the pages of the tenant's confirmed sources gave, as their rows hold it. */
-async function readFinds(db: TenantDb): Promise<PageFound[]> {
+/** A public page whose finds were read: its confirmation as it stood then. */
+type ConfirmedPage = { id: string; at: string };
+
+/**
+ * What the pages of the tenant's confirmed sources gave, as their rows hold it, and the public
+ * pages among those sources.
+ */
+async function readFinds(db: TenantDb): Promise<{ found: PageFound[]; pages: ConfirmedPage[] }> {
   const rows = await db.read((tx) =>
-    tx.query<{ found: PageFound }>(
-      `select p.found - 'outside' - 'sameAs' as found
+    tx.query<{ found: PageFound; kind: string } & ConfirmedPage>(
+      `select p.found - 'outside' - 'sameAs' as found, s.kind, s.id::text,
+              s.confirmed_at::text as at
          from tenant.knowledge_crawl_pages p
          join tenant.knowledge_sources s on s.tenant_id = p.tenant_id and s.id = p.source_id
         where p.tenant_id = $1::uuid and p.state in ('read', 'unchanged') and p.found is not null
@@ -253,7 +260,27 @@ async function readFinds(db: TenantDb): Promise<PageFound[]> {
       [tx.tenantId],
     ),
   );
-  return rows.map((row) => row.found);
+  const pages = rows.filter(({ kind }) => kind === 'public_page');
+  return {
+    found: rows.map((row) => row.found),
+    pages: [...new Map(pages.map(({ id, at }) => [id, { id, at }])).values()],
+  };
+}
+
+/**
+ * Holds the public pages the finds came from for the rest of the change; `KnowledgeConflictError`
+ * when one was removed since, also when it was listed and confirmed again: what it gave was taken
+ * out of the profile and must not come back.
+ */
+async function holdPages(tx: TenantWriteTx, pages: readonly ConfirmedPage[]): Promise<void> {
+  if (pages.length === 0) return;
+  const now = await tx.query<ConfirmedPage>(
+    `select id::text, confirmed_at::text as at from tenant.knowledge_sources
+      where tenant_id = $1::uuid and id = any($2::uuid[]) order by created_at, id for share`,
+    [tx.tenantId, pages.map(({ id }) => id)],
+  );
+  const at = new Map(now.map((page) => [page.id, page.at]));
+  if (pages.some((page) => at.get(page.id) !== page.at)) throw new KnowledgeConflictError();
 }
 
 /**
@@ -261,7 +288,7 @@ async function readFinds(db: TenantDb): Promise<PageFound[]> {
  * fields that were written and to the questions pages that differ raise. Safe to run twice: the
  * same finds again write nothing. A profile that changed while they were joined is joined anew:
  * two readings of a tenant may end at once, and the public page's must not replace what the own
- * website's has just written.
+ * website's has just written. So are the finds of a public page that was removed meanwhile.
  */
 export async function saveFinds(
   db: TenantDb,
@@ -276,14 +303,14 @@ export async function saveFinds(
   }
 }
 
-/** One joining, into the profile as it was read here; `KnowledgeConflictError` when it has changed. */
+/** One joining, of what is read here; `KnowledgeConflictError` when it has changed. */
 async function joinFinds(
   db: TenantDb,
   actor: Actor,
 ): Promise<{ changed: string[]; questions: readonly MergeQuestion[] }> {
-  const finds = await readFinds(db);
+  const { found, pages } = await readFinds(db);
   const before = await readProfile(db);
-  const { fields, questions } = mergeProfile(before.profile, finds);
+  const { fields, questions } = mergeProfile(before.profile, found);
   // One wrong field would make `saveProfile` refuse all, and a joined value was never checked whole.
   const input = Object.fromEntries(
     Object.entries(fields).filter(
@@ -295,6 +322,7 @@ async function joinFinds(
   if (names.length === 0) return { changed: [], questions };
   const { version, kept } = await saveProfile(db, actor, input as ProfileInput, {
     expectedVersion: before.version,
+    first: (tx) => holdPages(tx, pages),
   });
   return {
     changed: version === before.version ? [] : names.filter((name) => !kept.includes(name)),

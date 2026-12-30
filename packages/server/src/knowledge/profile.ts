@@ -1,6 +1,7 @@
 // The business profile of a tenant (docs/design/part-45.md section 6, Q45.502): the one row of
 // `tenant.knowledge_profile`, and the pictures of `tenant.knowledge_images` as readers get them.
-// `saveProfile` is the only writer of the profile, through `commitChange`.
+// `saveProfile` is the only writer of the profile, through `commitChange`, but for one: inside the
+// change that takes a public page back, `changePublicValues` changes the values it gave.
 //
 // Each field is stored as `{ value, from, url, at }`. Which origin may replace which is decided
 // here and nowhere else (`mayReplace`): what a person wrote is never overwritten by an answer or
@@ -12,11 +13,13 @@ import {
   type Actor,
   commitChange,
   type Json,
+  type OutboxEvent,
   type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
   type ValidationIssue,
+  writeAuditEntry,
 } from '@erp/db';
 import {
   type BusinessProfile,
@@ -249,7 +252,11 @@ export async function saveProfile(
   db: TenantDb,
   actor: Actor,
   fields: ProfileInput,
-  options: { expectedVersion?: number | null | undefined } = {},
+  options: {
+    expectedVersion?: number | null | undefined;
+    /** Runs in the change before the profile is locked; what it throws ends the change. */
+    first?: ((tx: TenantWriteTx) => Promise<void>) | undefined;
+  } = {},
 ): Promise<SaveProfileResult> {
   const given = checkedFields(fields, new Date().toISOString());
   const expected = options.expectedVersion;
@@ -278,7 +285,10 @@ export async function saveProfile(
       action: 'knowledge.profile.update',
       object: { kind: 'knowledge_profile', id: db.tenantId },
       authorize: async () => {},
-      validate: async (tx) => mergeInto(await lockedRow(tx)),
+      validate: async (tx) => {
+        await options.first?.(tx);
+        mergeInto(await lockedRow(tx));
+      },
       apply: async (tx) => {
         if (current === undefined) {
           const inserted = await tx.query(
@@ -327,4 +337,54 @@ export async function saveProfile(
     if (error instanceof NothingToWrite) return error.result;
     throw error;
   }
+}
+
+/**
+ * Changes values that came from a public page, inside the caller's change: `decide` gets the stored
+ * fields and answers what becomes of some (null clears one). A field of any other origin is left as
+ * it is, whatever it answers, and a value the profile does not take clears the field. Resolves to
+ * the event the caller's change has to give out; none when nothing changed. The audit row names the
+ * fields, as that of `saveProfile`.
+ */
+export async function changePublicValues(
+  tx: TenantWriteTx,
+  actor: Actor,
+  decide: (
+    stored: StoredFields,
+  ) => Readonly<Record<string, { value: unknown; from: ProfileFrom; url: string } | null>>,
+): Promise<OutboxEvent[]> {
+  const row = await lockedRow(tx);
+  if (row === undefined) return [];
+  const fields = { ...row.fields };
+  const from: Record<string, ProfileFrom> = {};
+  const cleared: string[] = [];
+  const at = new Date().toISOString();
+  for (const [name, given] of Object.entries(decide(row.fields))) {
+    if (!isFieldName(name) || storedOrigin(fields[name]) !== 'public') continue;
+    const parsed = given === null ? null : parseProfileValue(name, given.value);
+    const url = sourceSchema.safeParse(given?.url);
+    if (given !== null && parsed?.ok === true && url.success) {
+      fields[name] = { value: parsed.value, from: given.from, url: url.data, at };
+      from[name] = given.from;
+    } else {
+      delete fields[name];
+      cleared.push(name);
+    }
+  }
+  const changed = [...Object.keys(from), ...cleared];
+  if (changed.length === 0) return [];
+  const version = row.version + 1;
+  await tx.query(
+    `update tenant.knowledge_profile
+        set fields = $2::jsonb, version = $3::int, updated_by = $4::uuid, updated_at = now()
+      where tenant_id = $1::uuid`,
+    [tx.tenantId, JSON.stringify(fields), version, actor.userId],
+  );
+  await writeAuditEntry(tx, {
+    actor,
+    action: 'knowledge.profile.update',
+    object: { kind: 'knowledge_profile', id: tx.tenantId },
+    detail: { changed, kept: [], from, cleared },
+  });
+  return [{ topic: KNOWLEDGE_PROFILE_CHANGED, payload: { version } }];
 }

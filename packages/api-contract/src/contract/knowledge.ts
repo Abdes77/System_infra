@@ -343,14 +343,16 @@ export const knowledge = {
     /**
      * "This is us": confirms the page and queues its reading; of a confirmed page it asks for a new
      * reading. `VALIDATION` (path `id`): `knowledge_crawl_running`, `knowledge_crawl_limit` after 3
-     * readings of a site this UTC day, or a code of `add` when the address is no longer allowed.
+     * readings of a site this UTC day, `feature_off` without `knowledge.crawl` (nothing would read
+     * it), or a code of `add` when the address is no longer allowed.
      */
     confirm: procedure({ ...profileAdmin, effect: 'spend' })
       .input(idVersion)
       .output(knowledgePublicPageSchema),
     /**
      * "This is not us": takes the page off the list for good (nothing proposes it again; the
-     * workspace may add it), and archives its facts that no person edited.
+     * workspace may add it), archives its facts that no person edited, and clears what it gave the
+     * business profile unless another confirmed page says the same.
      */
     remove: procedure({ ...profileAdmin, effect: 'change' })
       .input(idVersion)

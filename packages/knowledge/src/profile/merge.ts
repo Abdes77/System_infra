@@ -220,11 +220,8 @@ function readPages(found: readonly unknown[]): Page[] {
     .slice(0, PAGE_LIMIT);
 }
 
-/** The finds of one field that count: the website's before public ones, sure ones before unsure. */
-function counting(
-  pages: readonly Page[],
-  field: FoundFieldName,
-): { from: 'website' | 'public'; finds: Find[] } {
+/** The finds of one field, those of the website and of public pages apart. */
+function findsIn(pages: readonly Page[], field: FoundFieldName): { website: Find[]; open: Find[] } {
   const { parse, read } = RULES[field];
   const website: Find[] = [];
   const open: Find[] = [];
@@ -248,6 +245,15 @@ function counting(
       });
     }
   }
+  return { website, open };
+}
+
+/** The finds of one field that count: the website's before public ones, sure ones before unsure. */
+function counting(
+  pages: readonly Page[],
+  field: FoundFieldName,
+): { from: 'website' | 'public'; finds: Find[] } {
+  const { website, open } = findsIn(pages, field);
   const all = website.length > 0 ? website : open;
   const sureOnes = all.filter((find) => find.sure > 1);
   return {
@@ -438,4 +444,59 @@ export function mergeProfile(old: KnownProfile, found: readonly PageFound[]): Me
     fields[field] = { value, from, url: winner.url };
   }
   return { fields: fields as MergedProfile['fields'], questions };
+}
+
+/** A public page that the tenant took back. */
+export interface TakenBack {
+  readonly found: readonly PageFound[];
+  /** Whether the address kept with a value is one of the page's (null: none is kept). */
+  isOwn(url: string | null): boolean;
+}
+
+/**
+ * The fields of the stored profile to change when a public page is taken back ("this is not us"):
+ * what they hold then, or null to clear one. Only a value from a public page is looked at. `rest`
+ * is what the other confirmed pages gave: a value one of them gives too stays, with that page's
+ * address; of a list only the entries of the page taken back go. A field nothing is left of gets
+ * what the others say, as `mergeProfile` joins it, so that a reading would not change it again.
+ */
+export function withoutPage(
+  old: KnownProfile,
+  page: TakenBack,
+  rest: readonly PageFound[],
+): { [K in FoundFieldName]?: MergedField<unknown> | null } {
+  const out: { [K in FoundFieldName]?: MergedField<unknown> | null } = {};
+  const others = readPages(rest);
+  const joined: { [K in FoundFieldName]?: MergedField<unknown> } = mergeProfile({}, rest).fields;
+
+  for (const field of FIELDS) {
+    const stored = own(old, field);
+    if (own(stored, 'from') !== 'public') continue;
+    const { parse, list } = RULES[field];
+    const url = own(stored, 'url');
+    const named = page.isOwn(typeof url === 'string' ? url : null);
+    // A value alone came from the page it names; a list may hold entries of several.
+    if (list === 0 && !named) continue;
+
+    const value = own(stored, 'value');
+    const entries = list === 0 ? [value] : Array.isArray(value) ? (value as unknown[]) : [];
+    const given = new Map(grouped(field, findsIn(others, field).open).map((g) => [g.key, g]));
+    const taken = new Set(findsIn(readPages(page.found), field).open.map(({ key }) => key));
+    const kept = entries.flatMap((entry) => {
+      const key = parse(entry)?.key;
+      if (key === undefined) return [];
+      const group = given.get(key);
+      return group !== undefined || (!named && !taken.has(key)) ? [{ entry, group }] : [];
+    });
+    if (!named && kept.length === entries.length) continue;
+
+    const [first] = kept;
+    const at = named ? first?.group && chosen(first.group).url : url;
+    // The own website goes before a public page, as in `mergeProfile`.
+    if (joined[field]?.from !== 'website' && first !== undefined && typeof at === 'string') {
+      const left = kept.map(({ entry }) => entry);
+      out[field] = { value: list === 0 ? left[0] : left, from: 'public', url: at };
+    } else out[field] = joined[field] ?? null;
+  }
+  return out;
 }

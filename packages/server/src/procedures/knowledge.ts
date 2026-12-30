@@ -63,6 +63,7 @@ import {
   confirmPublicPage,
   listPublicPages,
   type PublicPage,
+  READING_FAILED,
   removePublicPage,
 } from '../knowledge/public-pages.ts';
 import { readKnowledge } from '../knowledge/read.ts';
@@ -183,8 +184,15 @@ async function changedSource(t: TenantContext, s: KnowledgeSource) {
   return (await givenTo(t)) === 'nothing' ? { ...out, url: '', host: '' } : out;
 }
 
-/** A public page as the contract answers it: no person. */
-const pageOut = (p: PublicPage) => ({
+/** The feature of the job that reads a website and a public page. */
+const READING_FEATURE = 'knowledge.crawl';
+const reads = (t: TenantContext): boolean => t.features.includes(READING_FEATURE);
+
+/**
+ * A public page as the contract answers it: no person. With the reading switched off nothing goes on
+ * with one that is queued, so it is not given out as read just now.
+ */
+const pageOut = (t: TenantContext, p: PublicPage) => ({
   id: p.id,
   url: p.url,
   host: p.host,
@@ -194,11 +202,14 @@ const pageOut = (p: PublicPage) => ({
   lastReadAt: iso(p.lastReadAt),
   lastErrorCode: p.lastErrorCode,
   version: p.version,
+  ...(p.state === 'reading' && !reads(t)
+    ? { state: 'failed' as const, lastErrorCode: READING_FAILED }
+    : {}),
 });
 
 /** The public page a change answers with. */
 async function changedPage(t: TenantContext, p: PublicPage) {
-  const out = pageOut(p);
+  const out = pageOut(t, p);
   return (await givenTo(t)) === 'nothing' ? { ...out, url: '', host: '' } : out;
 }
 
@@ -346,7 +357,7 @@ export const knowledge = {
       const t = tenantContext(context);
       return guarded(errors, async () => {
         await readable(t);
-        return { pages: (await listPublicPages(t.db)).map(pageOut) };
+        return { pages: (await listPublicPages(t.db)).map((page) => pageOut(t, page)) };
       });
     }),
 
@@ -363,6 +374,8 @@ export const knowledge = {
       return guarded(errors, async () => {
         // What `confirmPublicPage` would refuse costs no reading of the day.
         const { host } = await confirmablePage(t.db, input);
+        // Nothing would read it: the page stays as it is.
+        if (!reads(t)) throw new ValidationError([{ path: 'id', code: 'feature_off' }]);
         await countCrawl(t.db.tenantId, host, 'id');
         return changedPage(t, await confirmPublicPage(t.db, t.actor, input));
       });
