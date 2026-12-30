@@ -330,5 +330,7 @@
   "EXECUTE on platform_api.ads_route_remove",
   "EXECUTE on platform_api.ads_route_find",
   "EXECUTE on platform_api.ads_routes_of",
-  "EXECUTE on platform_api.ads_routes_clear"
+  "EXECUTE on platform_api.ads_routes_clear",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+  "EXECUTE on platform_api.personal_switch"
 ]
