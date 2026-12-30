@@ -21,7 +21,9 @@ async function newTenant(page: Page): Promise<{ id: string; subdomain: string; n
   return { id: made.data.id as string, subdomain, name };
 }
 
-test('the owner exports a tenant, closes it and deletes it', async ({ page }) => {
+test('the owner exports a tenant, closes it, opens it again, and closes and deletes it', async ({
+  page,
+}) => {
   await signInStaff(page, 'owner');
   const tenant = await newTenant(page);
   await page.goto(`http://${ADMIN}/tenants/${tenant.id}`);
@@ -39,9 +41,24 @@ test('the owner exports a tenant, closes it and deletes it', async ({ page }) =>
   expect(archive).toContain('manifest.json');
   expect(archive).toContain(tenant.id);
 
+  const close = async () => {
+    await page.getByRole('button', { name: 'Close tenant' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close tenant' }).click();
+  };
+
+  // Closed, it can be opened again with a reason; then it can be closed again.
+  await close();
+  await page.getByRole('button', { name: 'Open tenant again' }).click();
+  const again = page.getByRole('dialog');
+  await expect(again.getByRole('button', { name: 'Open tenant again' })).toBeDisabled();
+  await again.getByLabel('Reason').fill('They want to go on');
+  await again.getByRole('button', { name: 'Open tenant again' }).click();
+  await expect(page.locator('[data-slot="overview-said"]')).toContainText('open again');
+  const opened = await call(page, ADMIN, 'tenants.get', { tenantId: tenant.id });
+  expect(opened.data).toMatchObject({ status: 'active', closedAt: null });
+
   // Closing it offers the deletion.
-  await page.getByRole('button', { name: 'Close tenant' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Close tenant' }).click();
+  await close();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const confirm = dialog.getByRole('button', { name: 'Delete tenant' });
