@@ -812,6 +812,19 @@ export interface PlatformApi {
    */
   record_type_move_report(tenantId: string, items: RecordTypeMoveReport[]): Promise<void>;
   /**
+   * Mirrors the tenant's published configuration into `platform.tenant_config_state`, which the
+   * staff pages read (docs/design/part-12.md 3.1); version 0 without pins: read, and nothing is
+   * published. A report of the client role replaces a lower version only, one of the staff side
+   * whatever is there. `INVALID_CONFIG_REPORT` for a version below 0, more than 64 pins or 16,384
+   * bytes of them, and a time that is not finite. An unknown tenant: nothing is written.
+   */
+  tenant_config_report(
+    tenantId: string,
+    version: number,
+    pins: readonly { templateId: string; version: number }[],
+    publishedAt: Date | null,
+  ): Promise<void>;
+  /**
    * The move settings, the generated tables counted on the tenant's database, and the staff
    * requests of this tenant's types (by type id).
    */
@@ -1626,7 +1639,8 @@ export type PlatformErrorCode =
   | 'TOO_MANY_OFFERS'
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
-  | 'SHELF_BUSY';
+  | 'SHELF_BUSY'
+  | 'INVALID_CONFIG_REPORT';
 
 // ---------- write path (tenancy.md §5) ----------
 

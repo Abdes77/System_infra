@@ -568,9 +568,17 @@ describe('the client role’s function surface (CF-1)', () => {
     expect(wrong, 'set search_path = pg_catalog, <schema>, pg_temp (migration 0121)').toEqual([]);
     const names = catalog.map((f) => `${f.schema}.${f.name}`);
     expect(new Set(names).size, 'never overloaded').toBe(names.length);
-    const dynamic = catalog
-      .filter((f) => /\bexecute\b|\bformat\s*\(|dblink|query_to_xml/i.test(f.body))
-      .map((f) => f.name);
+    // The privilege name that `has_function_privilege` takes is the string 'EXECUTE' and runs
+    // nothing: a function that builds SQL needs the keyword itself, outside that string.
+    const buildsSql = (body: string) =>
+      /\bexecute\b|\bformat\s*\(|dblink|query_to_xml/i.test(body.replace(/'execute'/gi, "''"));
+    expect(buildsSql(`has_function_privilege(session_user, 'platform.f()', 'EXECUTE')`)).toBe(
+      false,
+    );
+    for (const body of [`execute 'EXECUTE'`, `EXECUTE v_sql`, `execute'select 1'`]) {
+      expect(buildsSql(body), body).toBe(true);
+    }
+    const dynamic = catalog.filter((f) => buildsSql(f.body)).map((f) => f.name);
     expect(dynamic, 'no dynamic SQL').toEqual([]);
   });
 

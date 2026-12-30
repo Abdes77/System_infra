@@ -21,7 +21,7 @@ import {
   loadConfigInput,
   publish,
 } from '@erp/config/server';
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { createRecordStore } from '@erp/records';
@@ -188,7 +188,9 @@ describe('upgrades', () => {
     const before = await getPublished(db);
     expect(before).toMatchObject({ version: 2, pins: [{ templateId, version: 1 }] });
 
-    // The tenant is offered as one that runs an older version.
+    // The tenant is offered as one that runs an older version, once the job of its publish has
+    // reported it (T12HS06, packages/server/test/background/config-state.test.ts).
+    await platformApi('client').tenant_config_report(tenantId, 2, before?.pins ?? [], null);
     const offered = await call('candidates', { templateId, version: 2 });
     expect(offered.status, JSON.stringify(offered.data)).toBe(200);
     expect(

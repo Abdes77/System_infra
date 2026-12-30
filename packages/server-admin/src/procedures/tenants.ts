@@ -1,15 +1,14 @@
 // `tenants.*` (docs/ARCHITECTURE.md sections 12 and 13): the staff view of every tenant. `list`,
 // `get` and `plans` read the platform tables on the admin role; `get` adds the members (through the
 // sign-in functions of `@erp/server/auth`, never the `auth` tables) and the pinned template
-// versions of the published configuration. `create` is a paid signup made by staff: it finds or
-// creates the owner user, makes the signup with `signup_create_staff` (`erp_admin` only, status
-// `paid` at once), stores its region and runs the same `provision` as a paid signup. `close` ends a
-// tenant.
-import { getPublished } from '@erp/config/server';
+// versions of the published configuration, as the tenant last reported them
+// (`../config/reported.ts`; null for a tenant that never did): no tenant database is opened.
+// `create` is a paid signup made by staff: it finds or creates the owner user, makes the signup with
+// `signup_create_staff` (`erp_admin` only, status `paid` at once), stores its region and runs the
+// same `provision` as a paid signup. `close` ends a tenant.
 import {
   authDb,
   CONTROL_PLANE_REGION,
-  getTenantDb,
   isReservedSubdomain,
   PlatformApiError,
   platformApi,
@@ -17,6 +16,7 @@ import {
 import { newId } from '@erp/db/id';
 import { isPlatformSubdomain, ProvisionError, provision, regionsOffered } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
+import { reportedConfig } from '../config/index.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
@@ -257,7 +257,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     shutDays: row.shut_days,
   });
   const members = await listTenantMembers(id);
-  const published = await getPublished(getTenantDb(id, 'admin'));
+  const published = await reportedConfig(db, id);
   const templates = published?.pins.length
     ? await db.query<{ id: string; key: string }>(
         'select id::text as id, key from platform.templates where id = any($1::uuid[])',

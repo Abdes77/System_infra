@@ -12,6 +12,11 @@
 // the limits through `platformApi('admin').tenant_runtime(id)`, exactly as `tenants.get` reads
 // them, up to 8 tenants at once; the keys of the pinned templates in one query; then one upsert.
 //
+// What it read of the configurations it also reports to `platform.tenant_config_state` (T12HS06), in
+// one statement for the page: that puts right what a lost event, a stop between an upgrade and its
+// report, or a wrong report of a client left there. A row reported since the page's reads began
+// stays, and a tenant that could not be read reports nothing.
+//
 // No record is read and nothing is written to a tenant database: the tenant reads are the config
 // store's read transaction (`app.tenant_id` is set for that transaction only, so no pooled
 // connection keeps a tenant) and the queue's count. A tenant whose reads throw gets `watch` with
@@ -19,7 +24,16 @@
 // query measured. A tenant whose database this process does not reach (T12H) keeps the row it has: one
 // without pins would tell a rollout that it does not use the template.
 import { getPublished } from '@erp/config/server';
-import { authDb, getTenantDb, platformApi, type TenantDb, TenantReachOffError } from '@erp/db';
+import {
+  authDb,
+  type ConfigStateReport,
+  configStateOf,
+  getTenantDb,
+  platformApi,
+  reportConfigStates,
+  type TenantDb,
+  TenantReachOffError,
+} from '@erp/db';
 import { dispatchConfigured, type Queue } from '@erp/db/queue';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import { claimPage, databaseCursor } from './cursors.ts';
@@ -69,6 +83,8 @@ export interface HealthDeps {
 /** The facts of one tenant the platform query gives. */
 type UsageRow = {
   id: string;
+  /** The platform's time of this query, which runs before any tenant of the page is read. */
+  asked_at: string;
   database_id: string;
   created_day: string;
   last_active_day: string | null;
@@ -83,7 +99,7 @@ type UsageRow = {
 // `usage_daily` (tenant_id, day, metric) for the page's tenants only, within the last 30 days
 // (`latest` included: a metric not written for 30 days has no latest value).
 const USAGE_SQL = `
-select t.id::text as id, t.database_id,
+select t.id::text as id, now()::text as asked_at, t.database_id,
        to_char(t.created_at at time zone 'UTC', 'YYYY-MM-DD') as created_day,
        (select to_char(max(u.day), 'YYYY-MM-DD') from platform.usage_daily u
          where u.tenant_id = t.id and u.metric = 'api_calls' and u.day <= $2::date) as last_active_day,
@@ -158,8 +174,7 @@ export async function mapLimit<T, R>(
 /** What the tenant reads gave. */
 interface TenantReads {
   limits: Record<string, number>;
-  configVersion: number | null;
-  pins: { templateId: string; version: number }[];
+  config: ConfigStateReport;
 }
 
 /** The tenant's reads: null when they threw, `off` when its database is not reached from here. */
@@ -177,13 +192,7 @@ async function readTenant(
       const n = Number(value);
       if (Number.isFinite(n)) limits[key] = n;
     }
-    return {
-      limits,
-      configVersion: published ? published.version : null,
-      pins: published
-        ? published.pins.map((p) => ({ templateId: p.templateId, version: p.version }))
-        : [],
-    };
+    return { limits, config: configStateOf(tenantId, published) };
   } catch (error) {
     if (!(error instanceof TenantReachOffError)) return null;
     leftOut?.(error.databaseId);
@@ -250,7 +259,7 @@ export async function refreshHealthPage(
   if (rows.length === 0) return { refreshed: 0, unreadable: 0 };
 
   const templateIds = [
-    ...new Set(reads.flatMap((r) => (r ? r.pins.map((p) => p.templateId) : []))),
+    ...new Set(reads.flatMap((r) => (r ? r.config.pins.map((p) => p.templateId) : []))),
   ];
   const templates = templateIds.length
     ? await db.query<{ id: string; key: string }>(
@@ -302,9 +311,9 @@ export async function refreshHealthPage(
       seats: metric('seats'),
       storage_bytes: metric('storage_bytes'),
       open_job_failures: openJobFailures,
-      config_version: readable ? (read?.configVersion ?? null) : null,
+      config_version: readable ? read.config.version || null : null,
       pins: readable
-        ? (read?.pins ?? []).map((p) => ({
+        ? read.config.pins.map((p) => ({
             templateId: p.templateId,
             key: keyOf.get(p.templateId) ?? '',
             version: p.version,
@@ -314,6 +323,11 @@ export async function refreshHealthPage(
   });
 
   await db.query(UPSERT_SQL, [JSON.stringify(out)]);
+  await reportConfigStates(
+    db,
+    reads.flatMap((read) => (read ? [read.config] : [])),
+    (found[0] as UsageRow).asked_at,
+  );
   return { refreshed: out.length, unreadable };
 }
 

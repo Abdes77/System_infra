@@ -115,24 +115,6 @@ const PHASE = 'a job phase of a tenant restore (worker, no staff request); the r
 /** Every place of `src/` that may name a tenant opener, one expression each. */
 const ENTRIES: readonly Entry[] = [
   {
-    file: 'procedures/tenants.ts',
-    expression: "getPublished(getTenantDb(id, 'admin'))",
-    kind: 'exempt',
-    reason: `tenants.get summary: ${T12H}`,
-  },
-  {
-    file: 'procedures/templates.ts',
-    expression: "getPublished(getTenantDb(t.id, 'admin'))",
-    kind: 'exempt',
-    reason: `template usage of templates.*: ${T12H}`,
-  },
-  {
-    file: 'procedures/upgrades.ts',
-    expression: "getPublished(getTenantDb(t.id, 'admin'))",
-    kind: 'exempt',
-    reason: `upgrades.candidates: ${T12H}`,
-  },
-  {
     file: 'lifecycle/delete.ts',
     expression: 'await purgeTenantData(tenantId);',
     kind: 'exempt',
@@ -711,6 +693,15 @@ describe('the source guard', () => {
       expect(file?.text, rel).toContain('staffTenantDb');
     }
     expect(files.find((f) => f.rel === 'tenant-access.ts')?.text).toContain('getTenantDb(');
+  });
+
+  it('tenants.ts and templates.ts open no tenant database, not through staffTenantDb either (T12HS06)', () => {
+    for (const rel of ['procedures/tenants.ts', 'procedures/templates.ts', 'config/reported.ts']) {
+      const file = files.find((f) => f.rel === rel);
+      expect(file, rel).toBeDefined();
+      expect(OPENER.test(file?.text ?? ''), rel).toBe(false);
+      expect(file?.text, rel).not.toMatch(/staffTenantDb|getPublished|tenantReach/);
+    }
   });
 
   it('a procedure that calls a function with a default opener passes staffTenantDb', () => {

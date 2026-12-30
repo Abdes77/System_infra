@@ -30,7 +30,10 @@ export interface MoveSummary {
 }
 
 /** The failures (or with `key` `skipped`, the skipped tenants) saved by an earlier run, if any. */
-function failedOf(state: Json | null, key: 'failed' | 'skipped' = 'failed'): Map<string, string> {
+export function failedOf(
+  state: Json | null,
+  key: 'failed' | 'skipped' = 'failed',
+): Map<string, string> {
   const list = (state as Record<string, unknown> | null)?.[key];
   const failed = new Map<string, string>();
   if (!Array.isArray(list)) return failed;

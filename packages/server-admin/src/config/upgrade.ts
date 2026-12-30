@@ -10,6 +10,8 @@
 // a removed field's id with another type is refused while the tenant's records hold old values.
 // `rollbackUpgrade` undoes the newest upgrade of one tenant (shared by `upgrades.rollback` and the
 // rollback of a rollout, T11ES02b).
+// Both report the version they wrote to `platform.tenant_config_state` before they answer (T12HS06),
+// so the staff pages show it without a worker.
 import {
   ConfigConflictError,
   type ConfigConflictReason,
@@ -33,8 +35,19 @@ import {
   rollback,
   type VersionInfo,
 } from '@erp/config/server';
-import { type Actor, getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  authDb,
+  configStateMoment,
+  configStateOf,
+  getTenantDb,
+  platformApi,
+  reportConfigStates,
+  type TenantDb,
+  ValidationError,
+} from '@erp/db';
 import { reusedFieldIssues, workflowsActiveOf } from '@erp/server';
+import { scrubError } from '@erp/server/adapters';
 import { workflowUpgradeIssues } from './upgrade-check.ts';
 
 /** The result for one tenant; a failed tenant wrote nothing. */
@@ -136,6 +149,24 @@ export async function workflowsActiveOfTenant(tenantId: string): Promise<number>
   return workflowsActiveOf(runtime?.limits ?? {});
 }
 
+/**
+ * Runs `write`, which publishes a version of the tenant in its own transaction, and reports that
+ * version to the platform; one a tenant published and reported meanwhile stays. The version is
+ * written whether or not the platform takes the report: a failure is logged, and the tenant's own
+ * job and the next health refresh report it again.
+ */
+async function reported(tenantId: string, write: () => Promise<VersionInfo>): Promise<VersionInfo> {
+  const platform = authDb('admin');
+  const before = await configStateMoment(platform);
+  const info = await write();
+  try {
+    await reportConfigStates(platform, [configStateOf(tenantId, info)], before);
+  } catch (error) {
+    console.error(`upgrade: reporting tenant ${tenantId} failed`, scrubError(error));
+  }
+  return info;
+}
+
 /** What `planTenantUpgrade` found for one tenant; nothing of it is written. */
 export interface TenantUpgradePlan {
   /** The tenant's current stack (its published version on its layers, its stored draft). */
@@ -226,12 +257,14 @@ async function upgradeOne(
   if (fieldIssues.length > 0) {
     throw new ValidationError(fieldIssues, 'fields of the upgrade have old values of another type');
   }
-  const info = await commitVersion(db, actor, {
-    source: 'upgrade',
-    expectedVersion: version,
-    pins: plan.pins,
-    doc: plan.doc,
-  });
+  const info = await reported(tenantId, () =>
+    commitVersion(db, actor, {
+      source: 'upgrade',
+      expectedVersion: version,
+      pins: plan.pins,
+      doc: plan.doc,
+    }),
+  );
   return { tenantId, ok: true, version: info.version, plan };
 }
 
@@ -339,16 +372,18 @@ export async function rollbackUpgrade(
   }
   const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId));
   try {
-    return await rollback(
-      db,
-      actor,
-      {
-        toVersion: newest.version - 1,
-        // Read before the lock: under it the store refuses when anything was written since.
-        expectedVersion: newest.version,
-        note: UPGRADE_ROLLBACK_NOTE,
-      },
-      check,
+    return await reported(tenantId, () =>
+      rollback(
+        db,
+        actor,
+        {
+          toVersion: newest.version - 1,
+          // Read before the lock: under it the store refuses when anything was written since.
+          expectedVersion: newest.version,
+          note: UPGRADE_ROLLBACK_NOTE,
+        },
+        check,
+      ),
     );
   } catch (error) {
     if (error instanceof ConfigConflictError && error.reason === 'stale_base') throw notUpgraded();

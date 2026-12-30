@@ -108,6 +108,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'TOO_MANY_OFFERS',
   'INVALID_OFFER',
   'SHELF_BUSY',
+  'INVALID_CONFIG_REPORT',
 ]);
 
 /**
@@ -1209,6 +1210,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
         jsonText(items.map(moveReportJson)),
       ]);
+    },
+    async tenant_config_report(tenantId, version, pins, publishedAt) {
+      await rows(
+        `select platform_api.tenant_config_report($1::uuid, $2::int, $3::text::jsonb,
+                                                  $4::timestamptz)`,
+        [tenantId, version, jsonText(pins), publishedAt === null ? null : iso(publishedAt)],
+      );
     },
     async record_type_moves_for(tenantId) {
       const r = (await first('select platform_api.record_type_moves_for($1::uuid) as moves', [

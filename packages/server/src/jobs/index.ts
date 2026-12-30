@@ -25,6 +25,7 @@ import { registerApiKeysAuditJob } from './api-keys-audit.ts';
 import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
+import { registerConfigStateReportJob } from './config-state-report.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
 import { registerFileJobs } from './file-jobs.ts';
 import { registerFormulaRecalcJob } from './formula-recalc.ts';
@@ -107,6 +108,7 @@ export function registerServerJobs(): void {
   registerScheduleJobs();
   registerKnowledgeJobs();
   registerCommentsNotifyJob();
+  registerConfigStateReportJob();
   registerFormulaReconcileJob();
   registerFormulaRecalcJob();
   registerFormulaRecomputeJob();

@@ -83,6 +83,10 @@ const ENTRY_FUNCTIONS = [
   'closeTenantUnless',
   'commitChange',
   'completeCommand',
+  // T12HS06: the platform's time, and a tenant's published version as a report of it: one fixed
+  // read on the connection the caller gives, and a pure mapping.
+  'configStateMoment',
+  'configStateOf',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
   'configuredDatabaseIds',
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
@@ -194,6 +198,9 @@ const ENTRY_FUNCTIONS = [
   // another database, as the migrator (URLs or variables given by the caller); DDL and ledger
   // rows only, no tenant data and no handle leaves it.
   'replayGeneratedMigrations',
+  // T12HS06: one fixed statement on the platform connection the caller gives, which calls
+  // `platform_api.tenant_config_report`; no tenant database.
+  'reportConfigStates',
   // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
   // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
   'reportingState',

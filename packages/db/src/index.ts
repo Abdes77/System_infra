@@ -27,6 +27,12 @@ export {
   completeCommand,
   sweepCommands,
 } from './command-log.ts';
+export {
+  type ConfigStateReport,
+  configStateMoment,
+  configStateOf,
+  reportConfigStates,
+} from './config-state.ts';
 export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
 export * from './contract.ts';
 // The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
