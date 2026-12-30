@@ -2,7 +2,8 @@
 // an `attachment` field is the list of its file ids; every save claims the ids newly added to it in
 // its own transaction, and an id that cannot be claimed is refused with one code, `unknown_file`,
 // whatever the reason. An id that leaves the value, every file of a deleted record and every file
-// of a record a `cascade` rule deletes is detached. On both storage settings.
+// of a record a `cascade` rule deletes is detached. A file that was ever attached outside a record
+// (a module holds it, or let it go) is claimed by nobody. On both storage settings.
 import {
   type Actor,
   commitChange,
@@ -75,6 +76,8 @@ interface FileSpec {
   deleted?: boolean;
   /** Held by some record already. */
   held?: boolean;
+  /** Held by a module outside any record (`attached_at` alone), or let go by it. */
+  module?: 'held' | 'let go';
 }
 interface FileState {
   type_id: string | null;
@@ -91,10 +94,10 @@ async function fileIn(t: TestTenant, user: string, spec: FileSpec = {}): Promise
     t,
     `insert into tenant.file_objects
        (tenant_id, id, kind, name, content_type, size, status, uploaded_by,
-        type_id, record_id, field_id, attached_at, deleted_at)
+        type_id, record_id, field_id, attached_at, deleted_at, detached_at)
      values ($1::uuid, $2::uuid, $3, $4, 'text/plain', 10, $5, $6::uuid,
              $7::uuid, $8::uuid, $9::uuid, case when $10 then now() end,
-             case when $11 then now() end)`,
+             case when $11 then now() end, case when $12 then now() end)`,
     [
       t.tenantId,
       id,
@@ -105,8 +108,9 @@ async function fileIn(t: TestTenant, user: string, spec: FileSpec = {}): Promise
       spec.held ? TARGET_ID : null,
       spec.held ? newId() : null,
       spec.held ? newId() : null,
-      spec.held === true,
+      spec.held === true || spec.module !== undefined,
       spec.deleted === true,
+      spec.module === 'let go',
     ],
   );
   return id;
@@ -400,6 +404,23 @@ describe.each(STORAGES)('attachments on %s storage', (storage) => {
     const staff = { userId: null, staffId: newId() };
     expect(isUnknownFile(await claimAs(staff, system), [FILES])).toBe(true);
     expect(await state(system)).toMatchObject(unattached);
+  });
+
+  it('a file a module holds or let go is unknown_file to a save by a person and by the system', async () => {
+    for (const module of ['held', 'let go'] as const) {
+      // With an uploader and without one, so `attached_at` alone refuses each save.
+      const ofUser = await file({ module });
+      const ofNobody = await file({ module, system: true });
+      const before = [await state(ofUser), await state(ofNobody)];
+      expect(before[1]).toEqual({ ...unattached, attached: true, detached: module === 'let go' });
+      const byUser = await errorOf(() => create({ [FILES]: [ofUser] }));
+      expect(isUnknownFile(byUser, [FILES]), `${module}: ${String(byUser)}`).toBe(true);
+      const bySystem = await errorOf(() =>
+        storeOf({ userId: null }).create(type.id, { values: { [FILES]: [ofNobody] } as never }),
+      );
+      expect(isUnknownFile(bySystem, [FILES]), `${module}: ${String(bySystem)}`).toBe(true);
+      expect([await state(ofUser), await state(ofNobody)]).toEqual(before);
+    }
   });
 
   it('a system file claimed once is refused to a second claim', async () => {

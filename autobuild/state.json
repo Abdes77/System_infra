@@ -4,7 +4,16 @@
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "01Mqro95wTv83u2RCH5zTywY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPREP1S07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3b39a29e41ea44b98f83d2529d38c688057ae2c0",
+    "issued": false,
+    "issued_at": "2026-12-30T18:21:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPREP1S01": {
       "status": "done",
@@ -41,7 +50,7 @@
     },
     "TPREP1S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPREP1S07b": {
       "status": "todo",
@@ -138,5 +147,5 @@
   ],
   "watchdog": "trig_01C2rX9gfjY9kabjuxYyrVnr",
   "runner_started_at": "2026-12-29T22:06:12Z",
-  "reason": "Step 4 closes; merge of main and the rest until Tuesday 21:00 UTC"
+  "reason": "Usage of the week at 94 percent: rest until 5 January 21:03 UTC; next is the review of S07"
 }

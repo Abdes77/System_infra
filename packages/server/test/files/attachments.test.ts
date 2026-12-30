@@ -7,12 +7,14 @@
 // and PDF; a read-only field still downloads.
 
 import type { ConfigObject } from '@erp/config';
+import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { testRecordTable } from '@erp/records/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_DOWNLOAD_PATH, readLocalToken } from '../../src/adapters/object-store.ts';
+import { takeFiles } from '../../src/files/take.ts';
 import { DOWNLOAD_LINK_SECONDS } from '../../src/procedures/files.ts';
 import { testApp } from '../../src/testing.ts';
 import {
@@ -358,6 +360,39 @@ describe('files.download', () => {
       expect(res.status, what).toBe(404);
       expect(JSON.stringify(res.data), what).not.toContain('/api/files/');
     }
+  });
+
+  it('a file a module holds is as unknown as an id of nothing, to files.info, files.download and files.pending', async () => {
+    const taken = await fileOf(admin, 'taken.txt', 'text/plain');
+    const mine = async () =>
+      (await call<Info>(admin, 'files.pending', { fileIds: [taken] })).data.files.map((f) => f.id);
+    expect(await mine()).toEqual([taken]);
+    await commitChange(ws.db, {
+      actor: { userId: admin.userId, staffId: null, requestId: 'files-attachments-take' },
+      action: 'test.take',
+      object: { kind: 'file', id: taken },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) => takeFiles({ tx }, { fileIds: [taken], by: admin.userId }),
+      audit: () => ({}),
+      events: () => [{ topic: 'test.taken', payload: {} }],
+    });
+    expect(await mine()).toEqual([]);
+    expect((await info(admin, held.id, FILES)).data.files.map((f) => f.id)).not.toContain(taken);
+    const [ofModule, unknown] = [
+      await download(admin, held.id, FILES, taken),
+      await download(admin, held.id, FILES, newId()),
+    ];
+    expect([ofModule.status, ofModule.data.code]).toEqual([404, 'NOT_FOUND']);
+    expect([unknown.status, unknown.data.code]).toEqual([404, 'NOT_FOUND']);
+    expect(ofModule.data.data).toEqual(unknown.data.data);
+    // Nor does a save bring it into a record.
+    const saved = await call<Failure>(admin, 'records.create', {
+      typeId: DEAL,
+      values: { [NAME]: 'Taken', [STAGE]: 'lead', [FILES]: [taken] },
+    });
+    expect(saved.status).toBe(422);
+    expect(saved.data.data?.issues?.map((i) => i.code)).toEqual(['unknown_file']);
   });
 
   it('a read-only field still downloads', async () => {

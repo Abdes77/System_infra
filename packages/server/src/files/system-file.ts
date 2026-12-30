@@ -16,9 +16,9 @@
 //   (`fileForDownload`), and the daily `files.sweep` removes it 24 hours after it was written when
 //   no record claimed it, like any attachment.
 //
-// Nothing else writes a file with `uploaded_by` null: the inbox's media job and email poll
-// (TINB2S08b) call this function, and signed widget uploads (TINB2S18) end in the same state
-// through the checks of `files.uploadComplete`.
+// Nothing else writes a file with `uploaded_by` null that a record may claim: the inbox's media job
+// and email poll (TINB2S08b) call this function, and signed widget uploads (TINB2S18) end in the
+// same state through the checks of `files.uploadComplete`.
 import { createHash } from 'node:crypto';
 import { type Actor, commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';

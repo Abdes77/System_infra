@@ -1,8 +1,8 @@
 {
- "taken": "2026-12-30T18:18:36.991Z",
- "commit": "60159e49f4",
+ "taken": "2026-12-30T20:26:52.801Z",
+ "commit": "3b39a29e41",
  "sources": [
-  ".tmp/TPREP1S04m-verify.json"
+  ".tmp/TPREP1S07-verify.json"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -406088,7 +406088,7 @@
    }
   },
   "packages/records/test/attachments/attachments.test.ts": {
-   "tests": 28,
+   "tests": 30,
    "skipped": 0,
    "names": {
     "attachments on json storage > a create claims each new file for its field of the record, in the transaction of the save": [
@@ -406132,6 +406132,10 @@
      0
     ],
     "attachments on json storage > a user's write cannot claim a system file, and a system write cannot claim a user's": [
+     1,
+     0
+    ],
+    "attachments on json storage > a file a module holds or let go is unknown_file to a save by a person and by the system": [
      1,
      0
     ],
@@ -406188,6 +406192,10 @@
      0
     ],
     "attachments on table storage > a user's write cannot claim a system file, and a system write cannot claim a user's": [
+     1,
+     0
+    ],
+    "attachments on table storage > a file a module holds or let go is unknown_file to a save by a person and by the system": [
      1,
      0
     ],
@@ -508262,7 +508270,7 @@
    }
   },
   "packages/server/test/files/attachments.test.ts": {
-   "tests": 7,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "files.info > lists the files of a field the caller sees, in the order of the value": [
@@ -508278,6 +508286,10 @@
      0
     ],
     "files.download > is NOT_FOUND for an unreadable record, a hidden field and an id not in the value": [
+     1,
+     0
+    ],
+    "files.download > a file a module holds is as unknown as an id of nothing, to files.info, files.download and files.pending": [
      1,
      0
     ],
@@ -508594,7 +508606,7 @@
    }
   },
   "packages/server/test/files/scan-job.test.ts": {
-   "tests": 12,
+   "tests": 14,
    "skipped": 0,
    "names": {
     "the file jobs > are defined once: files.scan on interactive, files.sweep on bulk every day, feature core": [
@@ -508622,6 +508634,14 @@
      0
     ],
     "the handler of files.scan > a file the scanner can never judge ends as failed in words, kept with its record": [
+     1,
+     0
+    ],
+    "the handler of files.scan > a file a module holds is kept without a verdict like one of a record, also when it was taken meanwhile": [
+     1,
+     0
+    ],
+    "the handler of files.scan > a file of a module the scanner can never judge ends as failed with its bytes; one let go meanwhile gets no verdict": [
      1,
      0
     ],
@@ -509226,7 +509246,7 @@
    }
   },
   "packages/server/test/files/sweep-job.test.ts": {
-   "tests": 7,
+   "tests": 11,
    "skipped": 0,
    "names": {
     "the handler of files.sweep > applies every rule once; logos, attached and young files are left alone; a second run changes nothing": [
@@ -509245,6 +509265,22 @@
      1,
      0
     ],
+    "the handler of files.sweep > a file a module holds is left alone: clean, without a verdict for a day, and one nobody can judge": [
+     1,
+     0
+    ],
+    "the handler of files.sweep > a file a module let go loses its bytes at the next run, whatever its status; a record keeps its 30 days": [
+     1,
+     0
+    ],
+    "the handler of files.sweep > a file let go whose object the store cannot remove stays for the next run": [
+     1,
+     0
+    ],
+    "the handler of files.sweep > bytes an upload link put back after they were removed go once the link has ended, and it looks once": [
+     1,
+     0
+    ],
     "the handler of files.sweep > a run that is cut off writes nothing more": [
      1,
      0
@@ -509254,6 +509290,76 @@
      0
     ],
     "the handler of files.sweep > without an object store it ends at once": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/files/take.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "takeFiles > takes the person's own uploads, clean or still scanning, and answers them in the order asked": [
+     1,
+     0
+    ],
+    "takeFiles > refuses every other file with one code, and takes nothing of the call": [
+     1,
+     0
+    ],
+    "takeFiles > two at once: the second waits and finds it held": [
+     1,
+     0
+    ],
+    "takeFiles > two at once that name the same files in another order do not block each other": [
+     1,
+     0
+    ],
+    "takeFiles > takes a file the person handed to the assistant, whose sweep then leaves the file alone": [
+     1,
+     0
+    ],
+    "a file of a module and the records > no save claims it, by the person who uploaded it or by the system, held or let go": [
+     1,
+     0
+    ],
+    "a file of a module and the records > a take and a save of one file at the same moment: the first has it, the second is refused": [
+     1,
+     0
+    ],
+    "releaseFiles > lets go once, keeps attached_at, and leaves the files of others as they are": [
+     1,
+     0
+    ],
+    "releaseFiles > the next sweep removes the bytes, and leaves a file that is still held": [
+     1,
+     0
+    ],
+    "heldFile > writes the row before the bytes, held from the start, and makes it clean once they are stored": [
+     1,
+     0
+    ],
+    "heldFile > is not made clean when it was let go meanwhile, is stored already or is an upload of a person": [
+     1,
+     0
+    ],
+    "heldFile > a run killed before or after the bytes leaves nothing the sweep does not find": [
+     1,
+     0
+    ],
+    "registerFileHolder > its files go to the module that takes them from that thing, and to no other": [
+     1,
+     0
+    ],
+    "registerFileHolder > cannot give up what no module holds: an upload, a file of a record, one let go": [
+     1,
+     0
+    ],
+    "registerFileHolder > a holder that is not there, a key twice and a key of no form are errors of the code": [
+     1,
+     0
+    ],
+    "the module files/take.ts > bundles without better-auth, auth/, billing/ or procedures/": [
      1,
      0
     ]
@@ -515592,7 +515698,7 @@
    }
   },
   "packages/server/test/inbox/media.test.ts": {
-   "tests": 9,
+   "tests": 10,
    "skipped": 0,
    "names": {
     "inbox.media.fetch > stores, scans and attaches a WhatsApp media id: media_info, then media_download, through the connection": [
@@ -515608,6 +515714,10 @@
      0
     ],
     "inbox.media.fetch > attaches a message's clean files when the scan found another of its files infected first: that one is a note": [
+     1,
+     0
+    ],
+    "inbox.media.fetch > attaches the clean file at the first try when a module took another file of the message: that one is a note": [
      1,
      0
     ],
@@ -579520,7 +579630,7 @@
    }
   },
   "packages/server/test/print/cleanup.test.ts": {
-   "tests": 9,
+   "tests": 10,
    "skipped": 0,
    "names": {
     "print.outputs.cleanup: expired outputs > removes the bytes before the row changes, then deletes the file row and expires the output": [
@@ -579548,6 +579658,10 @@
      0
     ],
     "print.outputs.cleanup: an attach that stopped between its steps > puts the kind back after the first step more than an hour ago, and leaves a younger attach": [
+     1,
+     0
+    ],
+    "print.outputs.cleanup: an attach that stopped between its steps > leaves a file alone that a module took while an attach had stopped": [
      1,
      0
     ],
@@ -696856,6 +696970,6 @@
    }
   }
  },
- "tests": 173045,
+ "tests": 173072,
  "skipped": 92
 }

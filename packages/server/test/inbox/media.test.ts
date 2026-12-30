@@ -464,6 +464,47 @@ describe('inbox.media.fetch', () => {
     );
   });
 
+  it('attaches the clean file at the first try when a module took another file of the message: that one is a note', async () => {
+    const raw = rawEmail({
+      messageId: `<${unique('taken')}@example.com>`,
+      attachments: [
+        { fileName: 'roof.png', mimeType: 'image/png', bytes: PNG },
+        { fileName: 'quote.pdf', mimeType: 'application/pdf', bytes: PDF },
+      ],
+    });
+    const parsed = await parseEmail(new TextEncoder().encode(raw));
+    const kept = await keepAttachments(t.db, actor, selectAttachments(parsed));
+    const [free, taken] = kept.attachments.map(
+      (a) => (a.source as { type: 'storage'; fileId: string }).fileId,
+    );
+    await asMigrator(
+      `update tenant.file_objects set attached_at = now()
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [t.tenantId, taken],
+    );
+    const messageId = await receive(email, {
+      ...emailMessageOf(parsed.messageId as string),
+      attachments: [...kept.attachments],
+    });
+    expect(await drainMedia(messageId)).toBe(1);
+    // Were the taken file asked of the record, five refused saves would end with two notes and no
+    // attachment.
+    expect(await attachmentsOf(messageId)).toEqual([free]);
+    expect(await bodyOf(messageId)).toBe(`The photo and the quote\n\n${NOTE()}`);
+    const [held] = await rows<{ record_id: string | null }>(
+      t,
+      `select record_id::text as record_id from tenant.file_objects
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [taken],
+    );
+    expect(held?.record_id).toBeNull();
+    // The other tests count the tenant's unclaimed system files.
+    await asMigrator(
+      'delete from tenant.file_objects where tenant_id = $1::uuid and id = $2::uuid',
+      [t.tenantId, taken],
+    );
+  });
+
   it('refuses a declared oversize file before downloading it, and stops a streamed one at the limit: each a note', async () => {
     const big = uniqueGraphId();
     whatsappMedia.set(big, { bytes: PNG, type: 'image/png', declared: MAX_ATTACHMENT_BYTES + 1 });

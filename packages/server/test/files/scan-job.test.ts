@@ -252,6 +252,61 @@ describe('the handler of files.scan', () => {
     expect(await fileState(tenant, free)).toMatchObject({ status: 'scanning', deleted: false });
   });
 
+  it('a file a module holds is kept without a verdict like one of a record, also when it was taken meanwhile', async () => {
+    const silent = async (): Promise<ScanResult> => ({ verdict: 'pending' });
+    const old = { status: 'scanning', age: '25 hours' } as const;
+    const held = await fileRow(tenant, store, { ...old, module: true });
+    const writes = await writesOf(tenant);
+    expect(
+      await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: held }), { scan: silent }),
+    ).toBeUndefined();
+    const taken = await fileRow(tenant, store, old);
+    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: taken }), {
+      scan: async () => {
+        await inTenant(
+          tenant,
+          `update tenant.file_objects set uploaded_by = null, attached_at = now()
+            where id = $1::uuid`,
+          [taken],
+        );
+        return silent();
+      },
+    });
+    expect(await writesOf(tenant)).toEqual(writes);
+    for (const id of [held, taken]) {
+      expect(await fileState(tenant, id)).toMatchObject({ status: 'scanning', deleted: false });
+      expect(await hasBytes(store, tenant, id)).toBe(true);
+    }
+    // Let go of, it is a file of nobody: without a verdict it fails, and its bytes go.
+    const letGo = await fileRow(tenant, store, { ...old, module: true, detachedAgo: '1 minute' });
+    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: letGo }), { scan: silent });
+    expect(await fileState(tenant, letGo)).toMatchObject({ status: 'failed', deleted: true });
+  });
+
+  it('a file of a module the scanner can never judge ends as failed with its bytes; one let go meanwhile gets no verdict', async () => {
+    const never = async (): Promise<ScanResult> => ({ verdict: 'pending', detail: 'UNSUPPORTED' });
+    const held = await fileRow(tenant, store, { status: 'scanning', module: true });
+    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: held }), { scan: never });
+    expect(await fileState(tenant, held)).toMatchObject({
+      status: 'failed',
+      deleted: false,
+      scan_detail: 'cannot be scanned',
+    });
+    expect(await hasBytes(store, tenant, held)).toBe(true);
+    const letGo = await fileRow(tenant, store, { status: 'scanning', module: true });
+    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: letGo }), {
+      scan: async () => {
+        await inTenant(
+          tenant,
+          'update tenant.file_objects set detached_at = now() where id = $1::uuid',
+          [letGo],
+        );
+        return never();
+      },
+    });
+    expect(await fileState(tenant, letGo)).toMatchObject({ status: 'scanning', deleted: false });
+  });
+
   it('never asks the scanner inside a transaction', async () => {
     const fileId = await fileRow(tenant, store, { status: 'scanning' });
     let open = 0;

@@ -15,9 +15,10 @@
 // Attached outputs are left alone: their file is an ordinary attachment of the record (2.21).
 // `print.outputAttach` (T10AS07) runs in three steps (`print/outputs.ts`); a crash between them is
 // repaired here, before the rules above see the row:
-// - a `done`, unattached output whose file is kind `attachment` held by no record (a crash after
+// - a `done`, unattached output whose file is kind `attachment` held by nobody (a crash after
 //   the first step) gets the kind `print_output` back, once that step is more than an hour old
-//   (an attach still under way is never undone under it), and is an ordinary output again;
+//   (an attach still under way is never undone under it), and is an ordinary output again. A file
+//   a module took meanwhile (`files/take.ts`) is the module's and stays as it is;
 // - an unattached output whose file a record claimed (a crash after the second step) gets
 //   `attached_at`: it is attached, never expired or removed.
 // The expired and failed rules never take an output whose file is kind `attachment`.
@@ -89,7 +90,7 @@ async function candidatesIn(tx: TenantReadTx, now: Date): Promise<Candidates> {
       `select o.id::text as id, o.file_id::text as file_id from tenant.print_outputs o
          join tenant.file_objects f on f.tenant_id = o.tenant_id and f.id = o.file_id
         where o.tenant_id = $1::uuid and o.state = 'done' and o.attached_at is null
-          and f.kind = $2 and f.record_id is null
+          and f.kind = $2 and f.record_id is null and f.attached_at is null
           and f.created_at < $3::timestamptz - make_interval(secs => $4::int)
         order by o.created_at, o.id
         limit $5`,
@@ -206,7 +207,7 @@ async function applySlice(
       `update tenant.file_objects f set kind = $3
          from tenant.print_outputs o
         where f.tenant_id = $1::uuid and f.id = any($2::uuid[]) and f.kind = $4
-          and f.record_id is null
+          and f.record_id is null and f.attached_at is null
           and f.created_at < $5::timestamptz - make_interval(secs => $6::int)
           and o.tenant_id = f.tenant_id and o.file_id = f.id and o.state = 'done'
           and o.attached_at is null

@@ -309,9 +309,10 @@ function idsOf(value: unknown): string[] {
 
 /**
  * The ids of `fileIds` the message's system write can claim now: a system file (`uploaded_by`
- * null) of the tenant of `db` that is an attachment, held by no record, not deleted, and
- * `scanning` or `clean` (the claim's conditions, records.md §6.8). A file the scan found
- * `infected` (or `failed`) before the record's update is not among them.
+ * null) of the tenant of `db` that is an attachment, held by no record and never attached (a module
+ * may have taken it), not deleted, and `scanning` or `clean` (the claim's conditions, records.md
+ * §6.8). A file the scan found `infected` (or `failed`) before the record's update is not among
+ * them.
  */
 async function claimable(db: TenantDb, fileIds: readonly string[]): Promise<Set<string>> {
   if (fileIds.length === 0) return new Set();
@@ -319,8 +320,8 @@ async function claimable(db: TenantDb, fileIds: readonly string[]): Promise<Set<
     tx.query<{ id: string }>(
       `select id::text as id from tenant.file_objects
         where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
-          and uploaded_by is null and record_id is null and deleted_at is null
-          and status in ('scanning', 'clean')`,
+          and uploaded_by is null and record_id is null and attached_at is null
+          and deleted_at is null and status in ('scanning', 'clean')`,
       [tx.tenantId, [...fileIds]],
     ),
   );

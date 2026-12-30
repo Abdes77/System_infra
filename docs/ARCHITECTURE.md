@@ -5709,23 +5709,28 @@ ends the run. `scanFile` is asked outside any transaction. `clean` or `infected`
 the update asks for `status = 'scanning'`, so a verdict already written rolls the change back and
 the run ends. `pending`: nothing is written and the run ends with `again`, after 5, 15, 60, then
 300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
-after `created_at` that no record ever held becomes `failed` the same way. A file a record holds never
+after `created_at` that nobody holds becomes `failed` the same way. A file a record or a module holds never
 loses its bytes for want of a verdict, whether there is no scanner or a silent one: it stays
 `scanning` (shown as such, never served) and the run ends. When GuardDuty answers `UNSUPPORTED` (it can
 never judge the file: password-protected, too large), a held file ends as `failed` with `scan_detail`
-`cannot be scanned`: it keeps its record and its bytes, is not asked for again, `files.info` says
+`cannot be scanned`: it keeps its holder and its bytes, is not asked for again, `files.info` says
 `uncheckable` and a download is refused with `file_not_checkable`. For `infected` and `failed` the status is
 written first (it already blocks claims and links), then the object is removed, then a second
 change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
 `files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of
 200, each page one `commitChange(ctx.db, …)` behind a `ctx.signal` check, with `again` after a
-slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
-(`scanning` over 24 hours and never held by a record to `failed`, event `files.scanned`), `bytes_left` (`infected` or
+slice of 15 seconds: `released` (a module let the file go, `releaseFiles` of
+`packages/server/src/files/take.ts`, whatever its status and age: bytes removed, then `deleted_at`),
+`expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
+(`scanning` over 24 hours and held by nobody to `failed`, event `files.scanned`), `bytes_left` (`infected` or
 `failed`, older than an hour, `deleted_at` null: bytes removed, then `deleted_at`), `unattached`
-(no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
-then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
+(neither a record nor a module within 24 hours) and `detached` (a record let go of it over 30 days ago): `deleted_at` first,
+then the bytes; `last_look` (bytes removed within an hour of `created_at`, and that hour is over: the
+object removed once more, then `deleted_at` moved to now, so each file is looked at once), because an
+upload link works for 10 minutes and could have put the bytes back; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
 `files.scan`, and `scanned_at` set as the time it was asked again; so a held file is asked for once a
-day). A sweep that finds attached files without a verdict for 24 hours fails at its end with their
+day). A file is held by a record, or by a module that took it and did not let it go (`HELD` in
+`file-jobs.ts`, one expression for the scan and the sweep). A sweep that finds held files without a verdict for 24 hours fails at its end with their
 number and `FILES_SCAN`, so staff see it among the failed jobs. Every rule asks for
 `kind = 'attachment'`, so logos are never touched; `unattached` and `detached` take only
 `scanning` and `clean` files (`infected` and `failed` ones are `bytes_left`'s). An object the store
@@ -5776,7 +5781,7 @@ grants in `packages/db/test/client-role.extras.json`.
 | `tenant.record_unique_keys` | one row per held value: the SHA-256 of the value's canonical form, never the value; its primary key `(tenant_id, field_id, value_hash)` is what makes a value unique | the record store on every save (`store/unique.ts`), the build job |
 | `tenant.record_counters` | `next_value` per tenant and automatic-number field | the record store on `create` (`store/numbering.ts`) |
 | `tenant.command_log` | commands already carried out, with identifiers only as result | `claimCommand`, `completeCommand`, `sweepCommands` of `@erp/db` (`packages/db/src/command-log.ts`); `commitChange` is unchanged |
-| `tenant.file_objects` | one row per stored file: `kind` (`attachment` or `logo`), name, type, size, SHA-256, `status`, scan detail, the claiming type, record and field, `attached_at`, `detached_at`, `deleted_at`. The app roles cannot `delete` | the file procedures (the upload columns), the record store (the record columns: `claimFiles`, `detachFiles`), the jobs `files.scan` and `files.sweep`, `storeFile` (logos), `pnpm files:move-logos` |
+| `tenant.file_objects` | one row per stored file: `kind` (`attachment` or `logo`), name, type, size, SHA-256, `status`, scan detail, the claiming type, record and field, `attached_at`, `detached_at`, `deleted_at`. `attached_at` without a record: a module holds the file. The app roles cannot `delete` | the file procedures (the upload columns), the record store (the record columns: `claimFiles`, `detachFiles`), `files/take.ts` (files a module holds outside any record), the jobs `files.scan` and `files.sweep`, `storeFile` (logos), `pnpm files:move-logos` |
 
 `writeVersion` lives in `store/history.ts`; `store/after-write.ts` calls it.
 
@@ -5957,7 +5962,7 @@ any transaction; wrong bytes make the file `failed`, remove the object and answe
 `uploading`, `scanning`, `clean`, `infected`, `failed`; only `clean` is ever served. A record save
 claims every newly added id of an `attachment` field in its transaction (`claimFiles` in
 `packages/records/src/store/attachments.ts`): the file must be an attachment of this tenant,
-uploaded by the saving user, held by no record, not deleted, `scanning` or `clean`; anything else is
+uploaded by the saving user, held by no record and no module (`attached_at` empty), not deleted, `scanning` or `clean`; anything else is
 `ValidationError`, path the field id, code `unknown_file`, whatever the reason. An id that leaves
 the value and every file of a deleted record is detached (`detached_at`). Files are read only
 through the record: `attachedFiles` and `fileForDownload` in the same file read the record through
@@ -5975,7 +5980,9 @@ infected, failed or deleted one `file_blocked`. Tests: `packages/server/test/fil
 **Cleaning up.** The job `files.sweep` runs daily per tenant (24.10): uploads and scans not finished
 within 24 hours become `failed`, files not attached within 24 hours and files detached more than 30
 days ago lose their bytes (`deleted_at` is set first, then the object; the row stays), and
-`infected` or `failed` files older than an hour whose bytes are still there lose them. Rows are
+`infected` or `failed` files older than an hour whose bytes are still there lose them. A file a
+module holds outside any record is left alone; one it let go loses its bytes at the next run. Bytes
+that an upload link put back after they were removed go at the first run after the link has ended. Rows are
 never deleted. Every rule asks for `kind = 'attachment'`, so logos are never touched.
 
 **Logos.** `storeFile` and `readFile` (`adapters/files.ts`) keep their signatures. Where an object
@@ -6128,8 +6135,9 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
   22 December 2026), so a builder's own saves in the preview judge `unique`, `onDelete: 'block'`
   and `autoNumber` as published, and what the draft changes of them shows only after publishing.
 - If removing the bytes of an unattached or detached file fails after `deleted_at` is set, the bytes
-  stay in the private bucket and no later sweep removes them; an upload link lasts 10 minutes, so
-  the uploader could put the bytes of a just-removed infected file back (nobody can download them).
+  stay in the private bucket and no later sweep removes them. An upload link lasts 10 minutes, so
+  the uploader can put the bytes of a just-removed file back (nobody can download them); they stay
+  until the first daily sweep more than an hour after the upload began (`last_look`).
 - Download links point at the bucket's own host until the owner decides on a CDN (design D16).
 - The three side tables of F1 are plain tables, not in hash parts; `record_versions` is not
   partitioned (design section 10).

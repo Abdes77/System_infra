@@ -5,17 +5,20 @@
 // what is left is to keep the file rows in line with the values, in the write's own transaction:
 //
 // - a save claims every id newly added to an attachment value: the id must name an attachment of
-//   this tenant uploaded by the saving user, held by no record, whose bytes are not deleted and whose
-//   status is `scanning` or `clean`. A system write (neither a user nor a staff member) claims only
-//   a file no user uploaded (`uploaded_by` null: written by the server's system-file writer, such
-//   as an inbox picture), so a user never claims such a file and a system write never a user's; a
-//   staff write without a user claims nothing. Every other id is refused with one code,
-//   `unknown_file`, so the refusal tells nothing about why (another user's or tenant's file, a
-//   held, deleted, infected or failed file, a logo). The claim is an
-//   `update … where record_id is null returning`: of two saves that claim one file at once, the
-//   second waits for the first and then finds it held.
+//   this tenant uploaded by the saving user, held by no record and never attached (a module that
+//   keeps a file outside any record sets `attached_at` alone, `packages/server/src/files/take.ts`),
+//   whose bytes are not deleted and whose status is `scanning` or `clean`. A system write (neither
+//   a user nor a staff member) claims only a file no user uploaded (`uploaded_by` null: written by
+//   the server's system-file writer, such as an inbox picture), so a user never claims such a file
+//   and a system write never a user's; a staff write without a user claims nothing. Every other id
+//   is refused with one code, `unknown_file`, so the refusal tells nothing about why (another
+//   user's or tenant's file, a held, deleted, infected or failed file, a logo). The claim is an
+//   `update … where record_id is null and attached_at is null returning`: of two saves that claim
+//   one file at once, or a save and a module that takes it, the second waits for the first and then
+//   finds it held.
 // - an id that leaves a value, and every file of a deleted record, gets `detached_at`; the daily
-//   sweep removes the bytes 30 days later. A record id is unique only within its type's table, so
+//   sweep removes the bytes 30 days later. The row keeps its `record_id`: that tells it from a file a
+//   module let go, whose bytes go at once. A record id is unique only within its type's table, so
 //   the type is part of every match, as in `removeLinks` and `freeUniqueKeys`.
 // - a file is read only through the record that holds it (`attachedFiles`, `fileForDownload`;
 //   permissions.md §5.4): the record through the caller's own store, the field an `attachment`
@@ -95,7 +98,7 @@ export async function claimFiles(
               attached_at = now(), detached_at = null
         where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
           and uploaded_by is not distinct from $6::uuid and record_id is null
-          and deleted_at is null and status in ('scanning', 'clean')
+          and attached_at is null and deleted_at is null and status in ('scanning', 'clean')
         returning id::text as id`,
       [tx.tenantId, added, type.id, id, field.id, system ? null : actor.userId],
     );

@@ -5,11 +5,19 @@
 // row stays); a file `scanning` for more than an hour gets a new `files.scan`. Logos, attached
 // files and young files are left alone, and a second run changes nothing. In pages with a time
 // slice it continues with `again` and ends in the same state; another tenant is never touched.
+// A file a module holds outside any record (`files/take.ts`) is left alone like a record's, and one
+// it let go loses its bytes at the next run, whatever its status. Bytes that an upload link put back
+// after that go at the first run after the link has ended.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
-import { FILES_SWEEP_JOB, sweepFiles } from '../../src/jobs/file-jobs.ts';
+import {
+  FILES_SCAN_JOB,
+  FILES_SWEEP_JOB,
+  scanUpload,
+  sweepFiles,
+} from '../../src/jobs/file-jobs.ts';
 import {
   contextOf,
   type FileSpec,
@@ -281,6 +289,188 @@ describe('the handler of files.sweep', () => {
       }
       expect(await fileState(t, longAgo)).toMatchObject({ deleted: true });
       expect(await rescans(t)).toEqual([]);
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
+  it('a file a module holds is left alone: clean, without a verdict for a day, and one nobody can judge', async () => {
+    const t = await createTestTenant();
+    try {
+      const clean = await fileRow(t, store, { status: 'clean', age: '40 days', module: true });
+      const scanning = await fileRow(t, store, {
+        status: 'scanning',
+        age: '25 hours',
+        module: true,
+      });
+      const uncheckable = await fileRow(t, store, {
+        status: 'failed',
+        age: '40 days',
+        module: true,
+      });
+      await inTenant(
+        t,
+        `update tenant.file_objects set scan_detail = 'cannot be scanned' where id = $1::uuid`,
+        [uncheckable],
+      );
+      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
+      // Staff are told of the one without a verdict, as for a file of a record.
+      await expect(sweepFiles(ctx)).rejects.toThrow(
+        /^files\.sweep: 1 attached file\(s\) without a verdict .* FILES_SCAN$/,
+      );
+      for (const [id, status] of [
+        [clean, 'clean'],
+        [scanning, 'scanning'],
+        [uncheckable, 'failed'],
+      ] as const) {
+        expect(await fileState(t, id)).toMatchObject({ status, deleted: false });
+        expect(await hasBytes(store, t, id)).toBe(true);
+      }
+      expect(await rescans(t)).toEqual([scanning]);
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
+  it('a file a module let go loses its bytes at the next run, whatever its status; a record keeps its 30 days', async () => {
+    const t = await createTestTenant();
+    try {
+      const letGo = { module: true, detachedAgo: '1 minute' } as const;
+      const released = [
+        await fileRow(t, store, { ...letGo, status: 'clean' }),
+        await fileRow(t, store, { ...letGo, status: 'scanning' }),
+        await fileRow(t, store, { ...letGo, status: 'failed' }),
+        await fileRow(t, store, { ...letGo, status: 'infected' }),
+        // Its bytes were never written.
+        await fileRow(t, store, { ...letGo, status: 'uploading', bytes: null }),
+      ];
+      const uncheckable = await fileRow(t, store, { ...letGo, status: 'failed', age: '2 days' });
+      await inTenant(
+        t,
+        `update tenant.file_objects set scan_detail = 'cannot be scanned' where id = $1::uuid`,
+        [uncheckable],
+      );
+      released.push(uncheckable);
+      const ofRecord = await fileRow(t, store, { status: 'clean', detachedAgo: '1 minute' });
+      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      for (const id of released) {
+        expect(await fileState(t, id)).toMatchObject({ deleted: true });
+        expect(await hasBytes(store, t, id)).toBe(false);
+      }
+      expect(await fileState(t, ofRecord)).toMatchObject({ status: 'clean', deleted: false });
+      expect(await hasBytes(store, t, ofRecord)).toBe(true);
+      const swept = await inTenant<{ rule: string; fileIds: string[] }>(
+        t,
+        `select payload->>'rule' as rule, payload->'fileIds' as "fileIds" from tenant.outbox
+          where topic = 'files.swept'`,
+      );
+      expect(swept.map((r) => [r.rule, [...r.fileIds].sort()])).toEqual([
+        ['released', [...released].sort()],
+      ]);
+      // A day later nothing is said of them again: an unfinished one does not expire once more.
+      await inTenant(t, `update tenant.file_objects set created_at = now() - interval '25 hours'`);
+      const writes = await writesOf(t);
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      expect(await writesOf(t)).toEqual(writes);
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
+  it('a file let go whose object the store cannot remove stays for the next run', async () => {
+    const t = await createTestTenant();
+    try {
+      const spec: FileSpec = { status: 'clean', module: true, detachedAgo: '1 minute' };
+      const stuck = await fileRow(t, store, { ...spec, age: '2 hours' });
+      const other = await fileRow(t, store, spec);
+      const refusing: ObjectStore = Object.create(store);
+      refusing.remove = async (ref) => {
+        if (ref.fileId === stuck) throw new Error('remove refused');
+        return store.remove(ref);
+      };
+      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
+      await expect(sweepFiles(ctx, { store: () => refusing, page: 1 })).rejects.toThrow(
+        'remove refused',
+      );
+      expect(await fileState(t, stuck)).toMatchObject({ status: 'clean', deleted: false });
+      expect(await fileState(t, other)).toMatchObject({ deleted: true });
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      expect(await fileState(t, stuck)).toMatchObject({ deleted: true });
+      expect(await hasBytes(store, t, stuck)).toBe(false);
+    } finally {
+      await purgeTenant(t.tenantId);
+    }
+  });
+
+  it('bytes an upload link put back after they were removed go once the link has ended, and it looks once', async () => {
+    const t = await createTestTenant();
+    try {
+      const db = getTenantDb(t.tenantId);
+      const ctx = contextOf(FILES_SWEEP_JOB, db, undefined);
+      /** What the holder of a link that still works does: the key is free, so the store takes it. */
+      const putBack = async (id: string) => {
+        expect(await hasBytes(store, t, id)).toBe(false);
+        const bytes = new TextEncoder().encode('the same bytes again');
+        await store.write({ tenantId: t.tenantId, fileId: id, contentType: 'text/plain', bytes });
+      };
+      const letGo = await fileRow(t, store, {
+        status: 'clean',
+        module: true,
+        detachedAgo: '1 minute',
+      });
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      const infected = await fileRow(t, store, { status: 'scanning', module: true });
+      await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: infected }), {
+        scan: async () => ({ verdict: 'infected' }),
+      });
+      const both = [letGo, infected].sort();
+      for (const id of both) {
+        expect(await fileState(t, id)).toMatchObject({ deleted: true });
+        await putBack(id);
+      }
+      // Their link may still work: the look waits for its end.
+      const young = await writesOf(t);
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      expect(await writesOf(t)).toEqual(young);
+
+      // Two hours pass.
+      await inTenant(
+        t,
+        `update tenant.file_objects set created_at = created_at - interval '2 hours',
+           deleted_at = deleted_at - interval '2 hours'`,
+      );
+      // An object the store cannot remove stays for the next run.
+      const refusing: ObjectStore = Object.create(store);
+      refusing.remove = async (ref) => {
+        if (ref.fileId === letGo) throw new Error('remove refused');
+        return store.remove(ref);
+      };
+      await expect(sweepFiles(ctx, { store: () => refusing, page: 1 })).rejects.toThrow(
+        'remove refused',
+      );
+      expect([await hasBytes(store, t, letGo), await hasBytes(store, t, infected)]).toEqual([
+        true,
+        false,
+      ]);
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      expect(await hasBytes(store, t, letGo)).toBe(false);
+      const looks = await inTenant<{ fileIds: string[] }>(
+        t,
+        `select payload->'fileIds' as "fileIds" from tenant.outbox
+          where topic = 'files.swept' and payload->>'rule' = 'last_look' order by created_at`,
+      );
+      expect(looks.map((r) => r.fileIds)).toEqual([[infected], [letGo]]);
+
+      // Looked at once: later runs say nothing of them.
+      await inTenant(
+        t,
+        `update tenant.file_objects set created_at = created_at - interval '1 day',
+           deleted_at = deleted_at - interval '1 day'`,
+      );
+      const writes = await writesOf(t);
+      expect(await sweepFiles(ctx)).toBeUndefined();
+      expect(await writesOf(t)).toEqual(writes);
     } finally {
       await purgeTenant(t.tenantId);
     }

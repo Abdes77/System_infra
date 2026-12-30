@@ -444,6 +444,31 @@ describe('print.outputs.cleanup: an attach that stopped between its steps', () =
     expect(audit[0]?.detail.attachUndone).toBe(1);
   });
 
+  it('leaves a file alone that a module took while an attach had stopped', async () => {
+    const out = await seed(ws.tenantId, {
+      state: 'done',
+      file: true,
+      createdHoursAgo: 200,
+      expiresInHours: -1,
+    });
+    await started(ws.tenantId, out.fileId as string, 120);
+    // As `takeFiles` of `files/take.ts` leaves it.
+    await inTenant(
+      ws.tenantId,
+      `update tenant.file_objects set uploaded_by = null, attached_at = now()
+        where tenant_id = current_setting('app.tenant_id')::uuid and id = $1::uuid`,
+      [out.fileId],
+    );
+    await run();
+    await run();
+    expect(await fileOf(ws.tenantId, out.fileId as string)).toEqual({
+      kind: 'attachment',
+      deleted: false,
+    });
+    expect(await stored(ws.tenantId, out.fileId as string)).toBe(true);
+    expect(removals.seen).not.toContain(out.fileId);
+  });
+
   it('never expires or removes an output under an attach, and marks one whose file a record claimed attached', async () => {
     const underWay = await seed(ws.tenantId, {
       state: 'done',

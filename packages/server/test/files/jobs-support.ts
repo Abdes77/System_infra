@@ -36,13 +36,17 @@ export async function corePlan(prefix: string): Promise<string> {
 }
 
 export interface FileSpec {
-  kind?: 'attachment' | 'logo';
+  kind?: 'attachment' | 'logo' | 'intake_file';
+  /** The uploader; default somebody new, and nobody for a file of a module. */
+  by?: string | null;
   status: 'uploading' | 'scanning' | 'clean' | 'infected' | 'failed';
   /** Age of `created_at`, as an SQL interval (`'25 hours'`); default now. */
   age?: string;
   /** Held by a record (type, record and field ids set, `attached_at` = `created_at`). */
   attached?: boolean;
-  /** `detached_at` this long ago (implies `attached`). */
+  /** A module holds it outside any record: `attached_at` set, no record and no uploader. */
+  module?: boolean;
+  /** `detached_at` this long ago (implies `attached`, unless a module held it). */
   detachedAgo?: string;
   /** `scanned_at` this long ago. */
   scannedAgo?: string;
@@ -53,7 +57,8 @@ export interface FileSpec {
 /** Writes one file row (and its bytes, unless `bytes: null`) into tenant `t`; answers its id. */
 export async function fileRow(t: TestTenant, store: ObjectStore, spec: FileSpec): Promise<string> {
   const id = newId();
-  const attached = spec.attached === true || spec.detachedAgo !== undefined;
+  const module = spec.module === true;
+  const attached = !module && (spec.attached === true || spec.detachedAgo !== undefined);
   await inTenant(
     t,
     `insert into tenant.file_objects
@@ -69,11 +74,11 @@ export async function fileRow(t: TestTenant, store: ObjectStore, spec: FileSpec)
       id,
       spec.kind ?? 'attachment',
       spec.status,
-      newId(),
+      spec.by === undefined ? (module ? null : newId()) : spec.by,
       attached ? newId() : null,
       attached ? newId() : null,
       attached ? newId() : null,
-      attached,
+      attached || module,
       spec.age ?? '0 seconds',
       spec.detachedAgo ?? null,
       spec.scannedAgo ?? null,

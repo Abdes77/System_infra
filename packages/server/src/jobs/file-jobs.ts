@@ -3,24 +3,33 @@
 //
 // - The scanner is never called inside a transaction: `files.scan` reads the row in one short
 //   read, asks `scanFile` outside any transaction, and writes the verdict in one change.
-// - Only a verdict of the scanner makes a file `clean`; `pending` writes nothing and asks again
-//   later with a growing, capped delay; a file still `scanning` 24 hours after `created_at` that no
-//   record ever held is `failed`.
-// - A file a record holds never loses its bytes for want of a verdict (review R6, S1): with no
-//   scanner, or one that says nothing, it stays `scanning`, so nobody is served it, the sweep asks
-//   again once a day, and the sweep's run fails with the number of such files, so staff see them
-//   among the failed jobs. When the scanner says it can never judge the file (`cannotBeScanned`), it
-//   ends as `failed` with `UNCHECKABLE_DETAIL`: kept, not served, not asked for again. Only a verdict against it, or its record letting go, removes it.
+// - Only a verdict of the scanner makes an uploaded file `clean`; `pending` writes nothing and asks
+//   again later with a growing, capped delay; a file still `scanning` 24 hours after `created_at`
+//   that nobody holds is `failed`.
+// - A file is held by a record, or by a module that took it (`files/take.ts`) and did not let it
+//   go: `HELD` is the one place that says so. A held file never loses its bytes for want of a
+//   verdict (review R6, S1): with no scanner, or one that says nothing, it stays `scanning`, so
+//   nobody is served it, the sweep asks again once a day, and the sweep's run fails with the number
+//   of such files, so staff see them among the failed jobs. When the scanner says it can never judge
+//   the file (`cannotBeScanned`), it ends as `failed` with `UNCHECKABLE_DETAIL`: kept, not served,
+//   not asked for again. Only a verdict against it, or its holder letting go, removes it.
 // - Bytes leave the store in two orders, each safe against a record save that claims the file at
 //   the same moment (a claim needs `deleted_at is null` and a status other than `infected` and
 //   `failed`, T03S17):
 //   - an `infected` or `failed` file can no longer be claimed or served, so its status is written
 //     first, then the object is removed, then `deleted_at` is set. A run that stops in between
-//     leaves a row the daily sweep finds again (`infected` or `failed`, `deleted_at is null`);
+//     leaves a row the daily sweep finds again (`infected` or `failed`, `deleted_at is null`). A
+//     file a module let go can be claimed, taken and served by nobody either, whatever its status,
+//     and goes the same way;
 //   - an unattached or long-detached file is still claimable, so `deleted_at` is set first (the
 //     claim and the link are refused from then on), then the object is removed.
-// - The sweep never touches a logo (`kind = 'attachment'` only) nor a file a record holds (its
-//   rules ask for no record, or for `detached_at` 30 days ago).
+// - An upload link still works for 10 minutes, whatever became of its file: once the bytes are
+//   removed it takes them again. So a file whose bytes went within an hour of `created_at`
+//   (infected, or let go by a module) is looked at once more after that hour, when no link of it
+//   works any more: the rule `last_look` removes the object again and moves `deleted_at` to now.
+//   From then on nothing can put bytes under that id.
+// - The sweep never touches a logo (`kind = 'attachment'` only) nor removes a held file (its rules
+//   ask for no holder, or for `detached_at`: 30 days ago for a record's, at once for a module's).
 //
 // Both jobs keep stored bytes in order whatever the plan says, so they name the feature `core`.
 import {
@@ -60,6 +69,12 @@ export const FILES_SWEEP_SLICE_MS = 15_000;
 const REMOVE_CONCURRENCY = 8;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * SQL, true or false for every row: a record holds the file, or held it (its 30 days are the rule
+ * `DETACHED`), or a module holds it outside any record and did not let it go (`files/take.ts`).
+ */
+const HELD = '(record_id is not null or (attached_at is not null and detached_at is null))';
 
 /** The scanner a job asks; default `scanFile` with the active store. */
 export type Scanner = (ref: ObjectRef) => Promise<ScanResult>;
@@ -220,7 +235,7 @@ function bytesRemovedChange(
  *   then removed and `deleted_at` set.
  * - `pending`: nothing is written and the run ends with `again` after `scanDelaySeconds`; a file
  *   still `scanning` 24 hours after `created_at` becomes `failed` the same way as `infected` when
- *   no record ever held it, and else stays as it is until the sweep asks for it again.
+ *   nobody holds it, and else stays as it is until the sweep asks for it again.
  * A run that writes a verdict ends without `again` (`ctx.commit` records the event done). A
  * second run of the same delivery finds the file no longer `scanning` and writes nothing.
  */
@@ -232,7 +247,7 @@ export async function scanUpload(
   if (!fileId) return;
   const [row] = await ctx.db.read((tx) =>
     tx.query<{ created_at: Date | string; held: boolean }>(
-      `select created_at, record_id is not null as held from tenant.file_objects
+      `select created_at, ${HELD} as held from tenant.file_objects
         where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
           and status = 'scanning' and deleted_at is null`,
       [tx.tenantId, fileId],
@@ -244,7 +259,7 @@ export async function scanUpload(
   const result = await (options.scan ?? ((r: ObjectRef) => scanFile(r)))(ref);
   let status: 'clean' | 'infected' | 'failed';
   let detail: string | null = result.detail ?? null;
-  // Final for a file of a record. One no record holds yet waits as before: it can still be claimed.
+  // Final for a held file. One nobody holds yet waits as before: it can still be claimed or taken.
   const uncheckable = row.held && cannotBeScanned(result);
   if (uncheckable) {
     status = 'failed';
@@ -257,7 +272,7 @@ export async function scanUpload(
       const since = ctx.event ? ctx.event.createdAt.getTime() : created;
       return { again: { afterSeconds: scanDelaySeconds(Math.max(0, now - since) / 1000) } };
     }
-    // Kept for its record: the sweep asks for it again, once a day.
+    // Kept for its holder: the sweep asks for it again, once a day.
     if (row.held) return;
     status = 'failed';
     detail = detail ? `no verdict within 24 hours (${detail})` : 'no verdict within 24 hours';
@@ -275,11 +290,11 @@ export async function scanUpload(
                 set status = $3, scanned_at = now(), scan_detail = $4
               where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
                 and status = 'scanning' and deleted_at is null
-                and ($3 <> 'failed' or (record_id is not null) = $5::boolean)
+                and ($3 <> 'failed' or ${HELD} = $5::boolean)
               returning id`,
             [tx.tenantId, fileId, status, detail, uncheckable],
           );
-          // Settled by another run, or claimed by a record, meanwhile: this change is rolled back.
+          // Settled by another run, claimed, taken or let go meanwhile: this change is rolled back.
           if (rows.length === 0) throw new NotScanning();
           return status;
         },
@@ -322,30 +337,42 @@ async function pageOf(
   return rows.map((r) => r.id);
 }
 
+/** SQL, true once no upload link of the file works: 10 minutes from `created_at`, and room to spare. */
+const LINK_ENDED = `created_at < now() - interval '1 hour'`;
+
 // The rules of the sweep, in the order they run. Each `where` is fixed text of this file.
 /** Uploads never completed within 24 hours (their link ended after 10 minutes). */
-const EXPIRED = `status = 'uploading' and created_at < now() - interval '24 hours'`;
-/**
- * Files without a verdict 24 hours after `created_at` that no record ever held. One a record holds
- * stays `scanning` (`UNSCANNED`), one it let go of waits out the 30 days of `DETACHED`.
- */
-const SCAN_TIMED_OUT = `status = 'scanning' and record_id is null
+const EXPIRED = `status = 'uploading' and deleted_at is null
   and created_at < now() - interval '24 hours'`;
-/** Files a record holds that have had no verdict for 24 hours: staff are told. */
-const UNSCANNED = `status = 'scanning' and deleted_at is null and record_id is not null
+/**
+ * Files without a verdict 24 hours after `created_at` that nobody holds. A held one stays
+ * `scanning` (`UNSCANNED`), one a record let go of waits out the 30 days of `DETACHED`.
+ */
+const SCAN_TIMED_OUT = `status = 'scanning' and deleted_at is null and not ${HELD}
+  and created_at < now() - interval '24 hours'`;
+/** Held files that have had no verdict for 24 hours: staff are told. */
+const UNSCANNED = `status = 'scanning' and deleted_at is null and ${HELD}
   and detached_at is null and created_at < now() - interval '24 hours'`;
 /**
- * `infected` or `failed` files whose bytes may still be stored. The hour keeps clear of an upload
- * link that still works (10 minutes from `created_at`), which could put bytes back. A file its
- * record keeps because nobody can judge it is left out until 30 days after the record let it go.
+ * `infected` or `failed` files whose bytes may still be stored. `LINK_ENDED` keeps clear of an
+ * upload link that still works, which could put bytes back. A file its
+ * holder keeps because nobody can judge it is left out until the holder let it go, a record's until
+ * 30 days after.
  */
 const BYTES_LEFT = `status in ('infected', 'failed') and deleted_at is null
   and not (status = 'failed' and coalesce(scan_detail, '') = '${UNCHECKABLE_DETAIL}'
-    and record_id is not null
+    and ${HELD}
     and (detached_at is null or detached_at >= now() - interval '30 days'))
-  and created_at < now() - interval '1 hour'`;
+  and ${LINK_ENDED}`;
 /**
- * Files no record claimed within 24 hours of `created_at`. `infected` and `failed` files are
+ * Files a module let go (`releaseFiles`), whatever their status: nobody can claim, take or serve
+ * them again. A record's file never matches: a record that lets go of one stays named on its row.
+ * They do not wait for the end of their upload link; `LAST_LOOK` comes back to those it may refill.
+ */
+const RELEASED = `deleted_at is null and record_id is null and attached_at is not null
+  and detached_at is not null`;
+/**
+ * Files nobody claimed or took within 24 hours of `created_at`. `infected` and `failed` files are
  * left to `bytes_left` (bytes first, then `deleted_at`), so a store that fails to remove their
  * bytes never leaves `deleted_at` set on bytes that are still stored.
  */
@@ -354,6 +381,12 @@ const UNATTACHED = `status in ('scanning', 'clean') and deleted_at is null and r
 /** Files a record let go of more than 30 days ago (`infected` and `failed`: see above). */
 const DETACHED = `status in ('scanning', 'clean') and deleted_at is null
   and detached_at is not null and detached_at < now() - interval '30 days'`;
+/**
+ * Files whose bytes were removed while an upload link of theirs may still have worked, once it has
+ * ended. The look moves `deleted_at` past the hour, so each file is looked at once.
+ */
+const LAST_LOOK = `deleted_at is not null and deleted_at < created_at + interval '1 hour'
+  and ${LINK_ENDED}`;
 /**
  * Files `scanning` for more than an hour whose scan was not asked again within the hour (a lost
  * delivery). On a `scanning` row `scanned_at` is the time the sweep last asked again.
@@ -382,7 +415,7 @@ const pageResult = (read: number, changed: number, limit: number): SweepPage => 
  */
 async function sweepPage(
   ctx: JobContext,
-  rule: 'expired' | 'scan_timed_out' | 'bytes_left' | 'unattached' | 'detached' | 'scan_lost',
+  rule: (typeof FILES_SWEEP_RULES)[number],
   store: ObjectStore,
   limit: number,
   failures: RemoveFailures,
@@ -409,6 +442,27 @@ async function sweepPage(
       )
       .then((rows) => rows.map((r) => r.id));
   switch (rule) {
+    case 'released':
+    case 'last_look': {
+      // Nobody can claim, take or serve these files: bytes first, then the row, as `bytes_left`.
+      const where = rule === 'released' ? RELEASED : LAST_LOOK;
+      const ids = await pageOf(ctx, where, limit, failures.failed);
+      if (ids.length === 0) return { changed: 0, more: false };
+      const removed = await removeAll(ids);
+      const changed =
+        removed.length === 0
+          ? []
+          : await commit(
+              filesChange(
+                ctx,
+                'file.sweep.remove',
+                update(where, 'deleted_at = now()', removed),
+                (done) => ({ rule, fileIds: done }),
+                swept,
+              ),
+            );
+      return { changed: changed.length, more: ids.length >= limit };
+    }
     case 'expired': {
       const ids = await pageOf(ctx, EXPIRED, limit);
       if (ids.length === 0) return { changed: 0, more: false };
@@ -493,28 +547,35 @@ async function sweepPage(
   }
 }
 
-/** The rules of the sweep, in order: statuses first, so the byte rules see them. */
+/**
+ * The rules of the sweep, in order: what a module let go first, so no other rule meets it, then
+ * the statuses, so the byte rules see them.
+ */
 export const FILES_SWEEP_RULES = [
+  'released',
   'expired',
   'scan_timed_out',
   'bytes_left',
   'unattached',
   'detached',
+  'last_look',
   'scan_lost',
 ] as const;
 
 /**
  * The handler of `files.sweep` (design part 03, 4.6), daily per tenant: uploads `uploading` for
- * more than 24 hours become `failed`; files still `scanning` 24 hours after `created_at` that no
- * record ever held become `failed` (event `files.scanned`); `infected` and `failed` files lose their bytes; attachment
- * files no record claimed within 24 hours and files detached more than 30 days ago lose their
- * bytes (`deleted_at` set, the row stays); files `scanning` for more than an hour get a new
+ * more than 24 hours become `failed`; files still `scanning` 24 hours after `created_at` that
+ * nobody holds become `failed` (event `files.scanned`); `infected` and `failed` files lose their
+ * bytes, files a module let go at once whatever their status; attachment files nobody claimed or
+ * took within 24 hours and files a record detached more than 30 days ago lose their
+ * bytes (`deleted_at` set, the row stays); files that lost them within an hour of `created_at` lose
+ * once more what their upload link may have put back; files `scanning` for more than an hour get a new
  * `files.scan` (at most once an hour each). Pages of 200, each one change with the event
  * `files.swept { rule, fileIds }`, committed with `commitChange(ctx.db, …)` for the reason given
  * at `applyLinkRules` (`record-jobs.ts`): after about 15 seconds of work, or once the run is cut
  * off, it ends with `again` and the next run goes on where the rows say. A second run finds
  * nothing left to do. Without an object store nothing was ever uploaded, and it ends at once.
- * Attached files without a verdict for 24 hours are kept, asked for again (`scan_lost`), and fail
+ * Held files without a verdict for 24 hours are kept, asked for again (`scan_lost`), and fail
  * the run at its end with their number, so staff find them among the failed jobs.
  * An object the store fails to remove does not stop the sweep: every rule still runs, and the
  * run then fails with the store's error (an `infected` or `failed` file keeps `deleted_at` null,
@@ -549,7 +610,7 @@ export async function sweepFiles(
   }
   // Every rule had its turn; an object the store failed to remove fails the run, so it is seen.
   if (failures.failed.length > 0) throw failures.error;
-  // Files of records that nobody has judged for a day: nothing is wrong with them that a run could
+  // Held files that nobody has judged for a day: nothing is wrong with them that a run could
   // put right, so the run fails with what staff have to do.
   const [waiting] = await ctx.db.read((tx) =>
     tx.query<{ files: string }>(
