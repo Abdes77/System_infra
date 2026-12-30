@@ -2752,7 +2752,8 @@
     "shell": {
       "brand": "Staff",
       "signOut": "Sign out",
-      "toggleSidebar": "Toggle sidebar"
+      "toggleSidebar": "Toggle sidebar",
+      "passkeys": "Your passkeys"
     },
     "roles": {
       "owner": "Owner",
@@ -2781,7 +2782,9 @@
       "sendFailed": "The code could not be sent. Try again.",
       "codeRefused": "That code was not accepted. Check it or ask for a new one.",
       "authenticatorRefused": "That code was not accepted. Wait for the next code and try again.",
-      "enrolFailed": "The authenticator could not be set up with that code. Try again."
+      "enrolFailed": "The authenticator could not be set up with that code. Try again.",
+      "passkey": "Sign in with a passkey",
+      "passkeyRefused": "The sign-in with a passkey did not work. Try again, or use your email."
     },
     "tenantsList": {
       "search": "Search tenants",
@@ -2913,7 +2916,14 @@
       "signInDescription": "Opens the workspace as this user. Your reason is kept in the audit log.",
       "reason": "Reason",
       "signInSubmit": "Open workspace",
-      "signInFailed": "The session could not be started."
+      "signInFailed": "The session could not be started.",
+      "removeAuth": "Remove authenticator",
+      "removeAuthFor": "Remove authenticator of {{name}}",
+      "removeAuthTitle": "Remove the authenticator of {{name}}?",
+      "removeAuthText": "{{name}} ({{email}}) is a member of {{workspace}}. Their sign-ins end, and they set a new authenticator up where a workspace requires one. Check first that it is really this person.",
+      "removeAuthDone": "Removed. The authenticator of {{name}} is gone and their sign-ins have ended.",
+      "removeAuthNone": "Had none. {{name}} has no authenticator, so nothing was changed.",
+      "removeAuthUnsure": "It is not certain whether it was removed. Try again."
     },
     "empty": {
       "templates": "No templates to show yet.",
@@ -4492,6 +4502,36 @@
         "needs_confirm": "This version was sent back before, so it has to be confirmed.",
         "other_format": "This build of the platform cannot run this version."
       }
+    },
+    "passkeysPage": {
+      "title": "Your passkeys",
+      "intro": "A passkey signs you in without the emailed code and the authenticator.",
+      "loading": "Loading your passkeys…",
+      "failed": "Your passkeys could not be loaded.",
+      "emptyTitle": "No passkeys yet",
+      "emptyText": "You sign in with the emailed code and your authenticator.",
+      "add": "Add a passkey",
+      "addTitle": "Add a passkey",
+      "name": "Name",
+      "nameHelp": "For example the device it is on.",
+      "unnamed": "Passkey without a name",
+      "addedOn": "Added {{date}}",
+      "synced": "On several devices",
+      "local": "On one device",
+      "remove": "Remove",
+      "removeNamed": "Remove {{name}}",
+      "removeTitle": "Remove this passkey?",
+      "removeText": "{{name}} no longer signs you in. The emailed code with your authenticator always remains.",
+      "added": "The passkey was added.",
+      "removed": "The passkey was removed.",
+      "closed": "No passkey was added.",
+      "exists": "This device already has a passkey for your account.",
+      "addFailed": "The passkey could not be added. Try again.",
+      "removeFailed": "The passkey could not be removed. Try again.",
+      "unsupported": "This browser cannot use passkeys.",
+      "again": "Sign in again to do this. Adding and removing a passkey needs a sign-in from the last 15 minutes.",
+      "againButton": "Sign in again",
+      "againFailed": "You could not be signed out. Try again."
     }
   },
   "emails": {
