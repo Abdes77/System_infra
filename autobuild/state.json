@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "016VpDmn2FvkGBbGRfhoNY2v",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI04S11",
+    "phase": "build",
+    "attempt": 1,
+    "base": "dcbfd4d278204a7dfa646840dd674f3b5877a5d6",
+    "issued": true,
+    "issued_at": "2026-12-30T10:41:41Z"
+  },
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -107,7 +114,7 @@
     },
     "TUI04S11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI04S12": {
       "status": "todo",
