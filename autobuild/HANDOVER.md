@@ -66,5 +66,9 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
 - `verify-TAS12S01b-20261230T052643131`, exit 1 in 5,732 s, 2 failed of 146,980; both outside the track:
   1. `packages/ads-wire-google/test/media.test.ts` (stack overflow under load in the test's own helper): main's, orders 1040, 1043; repaired in main b7b7de539b, merged here since.
   2. `packages/server/test/security/C-1-client-address.test.ts`, "an address the library refuses" (429 for one of six requests from new addresses): the test draws its addresses at random from 65,536 (`fresh()`), so one can be
-     an address the file has already used up. Probable, not replayed. Written in `autobuild/FINDINGS.md`.
+     an address the file has already used up. Written in `autobuild/FINDINGS.md`; the next run shows the same cause proven.
   The next run is on new content: main b7b7de539b and the six repairs of order 1092 (cherry-picked unchanged).
+- `verify-TAS12S01b-20261230T070428066` (main b7b7de539b, the six repairs, S01b after its review), exit 1 in 4,426 s, 1 failed of 154,174; outside the track:
+  1. `packages/server/test/security/F-03-rate-limit.test.ts`, "the 6th code requested from one address": the test drew an address `C-1-client-address.test.ts` had used four minutes and 39 seconds before. Proven by the
+     row of that address in `auth.verification` (count 7, not 6). The limiter is right, the random draw of the tests is at fault. In `autobuild/FINDINGS.md` with the repair; not repaired here (not the track's files).
+  The next run is on new content: main 5656e4d24a or later.
