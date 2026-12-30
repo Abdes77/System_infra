@@ -15,6 +15,8 @@ export type ChartQuery = ChartPart['query'];
 
 /** Longest name in the drawing; the figures say it whole. */
 const DRAWN_NAME = 16;
+/** Longest name of a measure in the legend, which has the width of the drawing; its currency stays. */
+const DRAWN_MEASURE = 28;
 
 export interface FigureTexts {
   count: string;
@@ -167,9 +169,9 @@ export interface FiguresInput {
   texts: FigureTexts;
 }
 
-const cut = (name: string) => {
+const cut = (name: string, most = DRAWN_NAME) => {
   const points = [...name];
-  return points.length > DRAWN_NAME ? `${points.slice(0, DRAWN_NAME - 1).join('')}…` : name;
+  return points.length > most ? `${points.slice(0, most - 1).join('')}…` : name;
 };
 
 export function chartFigures(input: FiguresInput): Figures {
@@ -224,7 +226,7 @@ export function chartFigures(input: FiguresInput): Figures {
         kind: input.chart === 'pie' && noPie ? 'bar' : input.chart,
         series: first.series,
         rows: drawnRows(first),
-        seriesName: (s) => cut(headed(measures[0] ?? '', s)),
+        seriesName: (s) => headed(cut(measures[0] ?? '', DRAWN_MEASURE), s),
       };
     }
   }

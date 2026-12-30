@@ -23,6 +23,15 @@ import { useValueWords } from './value-words.ts';
 const MOST_IDS = 20;
 /** Rows drawn before "Show all". */
 const FIRST_ROWS = 10;
+/** Values that stay on one line; the others wrap, so that a narrow table hides fewer columns. */
+const ONE_LINE: ReadonlySet<ResolvedField['type']> = new Set([
+  'number',
+  'money',
+  'date',
+  'dateTime',
+  'phone',
+  'boolean',
+]);
 
 export interface PartTableProps {
   typeId: string;
@@ -117,7 +126,10 @@ function KnownTable({ type, ids, fieldIds }: PartTableProps & { type: ResolvedRe
                   <TableRow key={id}>
                     {row ? (
                       columns.map((field, i) => (
-                        <TableCell key={field.id}>
+                        <TableCell
+                          key={field.id}
+                          className={ONE_LINE.has(field.type) ? undefined : 'whitespace-normal'}
+                        >
                           {i === 0 ? (
                             <OpenCell type={type} field={field} row={row} />
                           ) : (

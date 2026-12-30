@@ -59,6 +59,9 @@ const sideways = (page: Page) =>
     return el.scrollWidth - el.clientWidth;
   });
 
+/** How much of what a frame holds is out of sight at its side. */
+const hiddenIn = (frame: Locator) => frame.evaluate((el) => el.scrollWidth - el.clientWidth);
+
 /** All the conversation says; the drawing of a chart says nothing its figures do not. */
 const saidIn = (log: Locator) =>
   log.evaluate((el) => {
@@ -297,6 +300,7 @@ test('a person keeps, opens again and deletes a conversation, and reads its answ
       // With the record, both tables and the chart on the page.
       await expect(answer.locator(`${chart} tbody tr`).first()).toBeVisible();
       expect(await sideways(page)).toBe(0);
+      expect(await hiddenIn(answer.locator(`${table} section`))).toBe(0);
       expect(await axisIsBeside(answer.locator('[data-slot="chart-drawing"]'))).toBe(true);
     }
     await language.selectOption('en');

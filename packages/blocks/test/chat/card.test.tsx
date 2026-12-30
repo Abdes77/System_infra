@@ -3,8 +3,8 @@
 import { FIELD_TYPES } from '@erp/records/model';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cardOf, type ProposalPart } from '../../src/blocks/chat/proposal.ts';
-import { formatDateTime } from '../../src/fields/format.ts';
-import { type Mounted, mount } from '../contract/helpers.tsx';
+import { formatDate, formatDateTime, formatMoney } from '../../src/fields/format.ts';
+import { i18n, type Mounted, mount } from '../contract/helpers.tsx';
 import { click, itemType, QTY, row, STATUS, TITLE, TYPE } from '../list/helpers.tsx';
 import {
   button,
@@ -109,6 +109,19 @@ describe('the card of a proposal', () => {
     await show(page, [proposal()], w);
     expect(text()).toContain(INCOMPLETE);
     expect(buttons()).toEqual(['Dismiss']);
+  });
+
+  it('one that cannot be confirmed here does not wait for it', async () => {
+    const part = proposal({ values: { [TITLE]: 'New name', [OTHER]: 'x' } });
+    await show(page, [part]);
+    const line = page.host.querySelector('[data-slot="proposal-state"] p');
+    expect(line?.textContent).toBe('Not confirmed. Nothing was changed.');
+    expect(text()).not.toMatch(/Waiting for you|Can be confirmed until|until you confirm/);
+    // While the record is read nobody knows yet.
+    const w = world();
+    w.status = 'pending';
+    await show(page, [part], w);
+    expect(text()).toContain('Waiting for you to confirm.');
   });
 
   it('cannot be confirmed before the record was read', async () => {
@@ -305,6 +318,26 @@ describe('the card of a proposal', () => {
     expect(page.host.querySelector('h3')?.textContent).toBe('Start Pay[U+202E]roll');
     expect(text()).toContain('This starts the workflow Pay[U+202E]roll.');
     expect(text()).not.toContain('\u202E');
+  });
+
+  it('names no mark that the language puts into a date or an amount', async () => {
+    const date = extraField(1, 'date', 'Due');
+    const price = extraField(2, 'money', 'Price');
+    const w = world({ type: typeWith(date, price) });
+    const amount = { amount: -5000, currency: 'EUR' };
+    await i18n.changeLanguage('ar');
+    try {
+      const values = { [date.id]: '2027-01-15', [price.id]: amount };
+      await show(page, [proposal({ values })], w);
+      const said = [formatDate('2027-01-15', 'ar'), formatMoney(amount, 'ar')];
+      expect(said.every((words) => /\p{Cf}/u.test(words))).toBe(true);
+      expect(cells(page).map((line) => line[2])).toEqual(said);
+      // One that is no date is said as it is stored, so its hidden characters are named.
+      await show(page, [proposal({ values: { [date.id]: '2027\u202E' } })], w);
+      expect(cells(page)[0]?.[2]).toBe('2027[U+202E]');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('a link stays text', async () => {

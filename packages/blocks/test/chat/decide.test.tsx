@@ -613,6 +613,7 @@ describe('changed meanwhile', () => {
   it('changed meanwhile offers to ask again', async () => {
     await start();
     expect(main()).toBe('Confirm');
+    expect(cardText()).toContain('Can be confirmed until');
     // Another field of the record is no reason: the server merges it.
     await change({ [OTHER]: 'x' });
     expect(cardText()).not.toContain(CHANGED);
@@ -623,6 +624,7 @@ describe('changed meanwhile', () => {
     expect(cells(page)[0]).toEqual(['Title', 'Item 1', 'New name']);
     expect(buttons()).toEqual(['Dismiss', 'Confirm', 'Ask again']);
     expect(main()).toBe('Ask again');
+    expect(cardText()).not.toContain('Can be confirmed until');
     // The server decides: Confirm is still there and is sent.
     await click(button('Confirm'));
     expect(fake.confirmed).toHaveLength(1);
@@ -641,6 +643,7 @@ describe('changed meanwhile', () => {
     await start();
     await change({ [TITLE]: 'New name' });
     expect(cardText()).toContain(CHANGED);
+    expect(cardText()).toContain('Can be confirmed until');
     expect(buttons()).toEqual(['Dismiss', 'Confirm']);
     expect(main()).toBeUndefined();
     await change({ [TITLE]: 'New name', [QTY]: 7 });

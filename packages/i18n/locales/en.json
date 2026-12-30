@@ -991,6 +991,7 @@
         "proposed": "Proposed value",
         "state": {
           "proposed": "Waiting for you to confirm.",
+          "notConfirmed": "Not confirmed. Nothing was changed.",
           "confirmed": "Confirmed.",
           "dismissed": "Dismissed. Nothing was changed.",
           "failed": "Failed.",

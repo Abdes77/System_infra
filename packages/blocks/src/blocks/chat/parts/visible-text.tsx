@@ -3,7 +3,7 @@
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { useRef } from 'react';
-import { formatNumber } from '../../../fields/format.ts';
+import { formatNumber, type WidgetField } from '../../../fields/format.ts';
 
 /** A text longer than this shows its beginning first. */
 export const LONG_TEXT = 300;
@@ -17,6 +17,25 @@ export const visibleText = (text: string): string =>
     UNSEEN,
     (c) => `[U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}]`,
   );
+
+const FORMATTED: ReadonlySet<WidgetField['type']> = new Set([
+  'number',
+  'money',
+  'date',
+  'dateTime',
+]);
+
+/**
+ * Whether the words of a value are the platform's own (a number, an amount, a time): the marks in
+ * them belong to the language, as in every date in Arabic, and are not named. Where the value holds
+ * a character that cannot be seen itself, the words may be that value, so they are read as a text.
+ */
+export function isFormatted(type: WidgetField['type'], value: unknown): boolean {
+  if (!FORMATTED.has(type)) return false;
+  const stored =
+    typeof value === 'object' && value !== null && 'currency' in value ? value.currency : value;
+  return typeof stored !== 'string' || visibleText(stored) === stored;
+}
 
 /** The beginning of a text, cut between characters; the whole of a short one. */
 export const beginningOf = (text: string): string => {

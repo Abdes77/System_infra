@@ -1,6 +1,7 @@
 // The messages of the conversation: questions at the end side, answers at the start side. The list
 // is no live region: an answer that arrives is said once by the block's own (`useSaid`).
 import { useTranslation } from '@erp/i18n';
+import { cn } from '@erp/ui';
 import { useEffect, useRef } from 'react';
 import { AnswerParts } from './AnswerParts.tsx';
 import { type Decisions, UNKNOWN_KEY } from './decisions.ts';
@@ -30,21 +31,25 @@ export function Messages({ view, decisions }: MessagesProps) {
     newest.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
   }, [arrived]);
 
+  const empty = messages.length === 0;
+  const invites = status === 'ready' && state === 'open' && empty;
   let question: string | null = null;
   return (
     <div
       role="log"
       aria-live="off"
       aria-label={t('chat.messages')}
-      className="flex min-h-24 flex-col gap-2.5"
+      // Room for what is coming, so that the input stays where it is; none where nothing comes.
+      className={cn(
+        'flex flex-col gap-2.5',
+        (invites || pending || status === 'loading') && 'min-h-24',
+      )}
     >
       {status === 'loading' ? (
         <p className="text-muted-foreground text-sm">{t('chat.history.loading')}</p>
       ) : null}
-      {status === 'ready' && state === 'open' && messages.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t('chat.empty')}</p>
-      ) : null}
-      {messages.length > 0 ? (
+      {invites ? <p className="text-muted-foreground text-sm">{t('chat.empty')}</p> : null}
+      {empty ? null : (
         <ol className="flex flex-col gap-2.5">
           {messages.map((m) => {
             if (m.role === 'user') {
@@ -82,7 +87,7 @@ export function Messages({ view, decisions }: MessagesProps) {
             );
           })}
         </ol>
-      ) : null}
+      )}
       {pending ? <p className="text-muted-foreground text-sm">{t('chat.thinking')}</p> : null}
     </div>
   );

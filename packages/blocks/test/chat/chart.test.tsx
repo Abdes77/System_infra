@@ -313,6 +313,11 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
       texts,
     });
     expect(figures.columns[0]?.cells).toEqual(['€150.50', '-€9.00']);
+    // The legend says the currency too.
+    expect(figures.drawn?.series.map(figures.drawn.seriesName)).toEqual([
+      'Sum of Price (EUR)',
+      'Sum of Price (JPY)',
+    ]);
     expect(figures.drawn?.rows).toEqual([
       { name: 'Open', 'c:EUR': 150.5, 'c:JPY': 200 },
       { name: 'Closed', 'c:EUR': -9 },

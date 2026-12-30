@@ -35,7 +35,7 @@ import { PlainValue } from './PlainValue.tsx';
 import { ProposalButtons, useCardFocus } from './ProposalButtons.tsx';
 import { RecordChip } from './RecordChip.tsx';
 import { useValueWords, type ValueWords } from './value-words.ts';
-import { beginningOf, LongText, visibleText } from './visible-text.tsx';
+import { beginningOf, isFormatted, LongText, visibleText } from './visible-text.tsx';
 
 /** Stands where a name goes into a catalog text, so that the name gets its own element. */
 const SLOT = '\u0001';
@@ -220,11 +220,15 @@ function Shown({
   const ask = askAgain && question && mayAsk ? () => askAgain(question) : null;
   const main = conflict || clashes ? 'ask' : changed ? null : 'confirm';
 
+  // Nobody can confirm it here, so the card neither waits for that nor says until when it could be.
+  const barred = known && !confirmable;
   const stateKey =
     instead ??
     (busy
       ? 'proposal.state.sent'
-      : stateKeyOf(part, decisions !== null && confirmable && !reading));
+      : open && !begun && barred && !decision?.unknown
+        ? 'proposal.state.notConfirmed'
+        : stateKeyOf(part, decisions !== null && confirmable && !reading));
   const says =
     part.state === 'failed' && instead === null
       ? `${t(`chat.${stateKey}`)} ${t(`chat.${reasonKey(part.code)}`)}`
@@ -326,14 +330,15 @@ function Shown({
           {note ? <p className="text-sm">{t(`chat.${note}`)}</p> : null}
           {changed ? <p className="text-sm">{t('chat.proposal.changedSince')}</p> : null}
 
-          {open && instead === null ? (
+          {open && instead === null && !barred ? (
             <div className="text-muted-foreground flex flex-col gap-1 text-sm">
-              {/* A begun one says itself that it cannot be confirmed again here. */}
-              {begun && known && !confirmable ? null : (
+              {/* The server refuses it before that where a value it would set was changed since. */}
+              {clashes ? null : (
                 <p>
-                  {t('chat.proposal.until', {
-                    time: formatDateTime(part.expiresAt, i18n.language),
-                  })}
+                  {around(
+                    t('chat.proposal.until', { time: SLOT }),
+                    <bdi>{formatDateTime(part.expiresAt, i18n.language)}</bdi>,
+                  )}
                 </p>
               )}
               {/* Untrue once Confirm was pressed and nobody knows what came of it. */}
@@ -391,7 +396,7 @@ function Fields({
       return (
         <>
           <PlainValue field={line.field} value={line.now.value}>
-            {long(`now:${line.fieldId}`)}
+            {isFormatted(line.field.type, line.now.value) ? undefined : long(`now:${line.fieldId}`)}
           </PlainValue>
           {changed.includes(line.fieldId) ? (
             <span className="text-muted-foreground block text-xs font-normal">
@@ -410,7 +415,7 @@ function Fields({
   const proposed = (line: CardLine) => (
     <>
       <PlainValue field={line.field} value={line.proposed}>
-        {long(`proposed:${line.fieldId}`)}
+        {isFormatted(line.field.type, line.proposed) ? undefined : long(`proposed:${line.fieldId}`)}
       </PlainValue>
       {line.same ? (
         <span className="text-muted-foreground block text-xs font-normal">

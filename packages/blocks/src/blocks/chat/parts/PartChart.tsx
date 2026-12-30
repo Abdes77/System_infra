@@ -141,7 +141,8 @@ function Answered({ type, fields, query, chart, totals }: KnownProps & { totals:
   return (
     <>
       {figures.drawn ? (
-        <div className="w-full min-w-0 overflow-hidden">
+        // The drawing's own greys are no tokens: here its words and lines take those of the page.
+        <div className="[&_.recharts-cartesian-grid_line]:stroke-border [&_.recharts-text]:fill-muted-foreground w-full min-w-0 overflow-hidden text-xs">
           <ChartDrawing {...figures.drawn} />
         </div>
       ) : null}
