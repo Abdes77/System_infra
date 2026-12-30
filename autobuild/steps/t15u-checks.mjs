@@ -4,7 +4,8 @@
 //   waits <id>              the orchestrator's proof that what a waiting step needs is in the branch
 //   verify <id> [review]    rebuilds erp_test, then a full `pnpm verify`, detached; the log is .tmp/<id>[-review]-verify.log
 //   wait <id> [review]      waits up to 8.5 minutes for that run and prints its last line
-//   verified <id>           a full verify of the code as it is now exited 0 and is in the report
+//   verified <id>           a full verify of the code as it is now exited 0 and is in the report, or (board order
+//                           1031) every GitHub job is green on a pushed commit that holds exactly this code
 //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
 //   k1                      the last K1 reading passes and covers every table, procedure and job
 //   time-only <suite>       the last accept:run stopped that suite (kpi:k1, kpi:k2) on time, no failed case
@@ -101,7 +102,65 @@ function verified() {
     else if (said[1] !== end[1]) why.push(`${report} says ${said[1]} s, ${log} ${end[1]} s`);
     else return ok(`full pnpm verify of this code exited 0 in ${end[1]} s (${log})`);
   }
+  if (onGitHub(id, why)) return;
   stop(why.join('; '));
+}
+
+/** The tree of a commit, or of the disk (null), without `autobuild`: only that folder may differ (order 1031). */
+function treeWithoutRun(sha) {
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  const index = join(root, `.tmp/t15u-gh-index-${process.pid}`);
+  const git = (...a) => {
+    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8' });
+    if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  try {
+    git('read-tree', sha ?? 'HEAD');
+    if (sha === null) git('add', '-A');
+    git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild');
+    return git('write-tree');
+  } finally {
+    rmSync(index, { force: true });
+  }
+}
+
+/**
+ * Board order 1031: every job green on the pushed head of the track's draft pull request takes the place of
+ * the local run. That head is pushed by the gate of the build, so the build's gate only takes the
+ * builder's word that the run is owed, and the review's gate, which alone ends a step, wants it green.
+ */
+function onGitHub(id, why) {
+  const { current } = JSON.parse(text('autobuild/state.json'));
+  if (current?.id !== id) return false;
+  if (current.phase === 'build') {
+    if (!/^Full verify: on GitHub, owed at the review$/m.test(read(`autobuild/reports/${id}.md`) ?? '')) return false;
+    ok('the full verify runs on GitHub and is owed at the gate of the review');
+    return true;
+  }
+  const sha = /^Verify: GitHub, every job green on ([0-9a-f]{40})$/m.exec(read(`autobuild/reports/${id}.review.md`) ?? '')?.[1];
+  if (!sha) return false;
+  if (treeWithoutRun(sha) !== treeWithoutRun(null)) {
+    why.push(`files outside autobuild/ differ from ${sha}, the commit GitHub ran`);
+    return false;
+  }
+  const r = spawnSync('gh', ['api', `repos/Abdes77/System_infra/commits/${sha}/check-runs?per_page=100`], { cwd: root, encoding: 'utf8' });
+  if (r.status !== 0) {
+    why.push(`GitHub could not be asked: ${r.stderr.slice(0, 200)}`);
+    return false;
+  }
+  // A job that was started again counts by its newest run.
+  const newest = new Map();
+  for (const c of JSON.parse(r.stdout).check_runs) if (!newest.has(c.name) || newest.get(c.name).id < c.id) newest.set(c.name, c);
+  const jobs = [...newest.values()];
+  const bad = jobs.filter((c) => c.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(c.conclusion));
+  for (const name of ['static', 'verify', 'e2e']) {
+    if (!jobs.some((c) => c.name.startsWith(name) && c.conclusion === 'success')) why.push(`GitHub has no green job ${name} on ${sha}`);
+  }
+  if (bad.length) why.push(`not green on GitHub: ${bad.map((c) => c.name).join(', ')}`);
+  if (why.some((w) => w.includes('GitHub'))) return false;
+  ok(`every GitHub job is green on ${sha}, which holds this code`);
+  return true;
 }
 
 // ---------- the static checks beside tests ----------

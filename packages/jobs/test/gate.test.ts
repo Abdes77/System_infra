@@ -2,7 +2,14 @@
 // no job of it and is closed all the same; the decision is made once, at dispatch, and travels with
 // the event's other jobs; every doubt queues the job. Through the real dispatcher, runner and queue,
 // on this file's own tenants; only `tenant_runtime` can be made to hang or fail for one of them.
-import { commitChange, getTenantDb, type Json, OUTBOX_SOURCE } from '@erp/db';
+import {
+  commitChange,
+  getTenantDb,
+  type Json,
+  OUTBOX_SOURCE,
+  updateOutboxRow,
+  writePointer,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type Queue, type QueueJob, type QueueJobData, WORK_QUEUES } from '@erp/db/queue';
 import {
@@ -370,6 +377,53 @@ describe('the feature is switched', () => {
     expect(ran).toContain(`${GATED} a`);
     expect(ran).toContain(`${PLAIN} a`);
     expect(await open(a)).toBe(0);
+  });
+});
+
+describe('a failed job that staff retry', () => {
+  /** As `jobs.retry` of the staff API: the event is reset and a pointer names the one job. */
+  const retry = (t: TestTenant, outboxId: string, job: string) =>
+    commitChange(getTenantDb(t.tenantId), {
+      actor: { userId: null, staffId: newId(), requestId: newId() },
+      action: 'job.retry',
+      object: { kind: 'job', id: outboxId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        expect(await updateOutboxRow(tx, outboxId, { attempts: 0, availableAt: 'now' })).toBe(true);
+        await writePointer(tx, { outboxId, topic: `job.${job}` });
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'jobs.failure.retried', payload: {} }],
+    });
+
+  it.each([
+    [false, 'skipped'],
+    [true, 'done'],
+  ])('closes the event the gated job was left out of; the feature by then: %s', async (on, end) => {
+    let broken = true;
+    plain(async () => {
+      if (broken) throw new Error('broken');
+    });
+    expect(
+      await leftOpen(a, async () => {
+        await save(a);
+        await dispatch();
+        const data = (await fetched()).get(PLAIN)?.data as QueueJobData;
+        expect(data.without).toEqual([GATED]);
+        // The last attempt failed: the job is gone from the queue and the event has given up.
+        for (const job of held.splice(0)) await queue.complete(job.queue, job.id);
+        broken = false;
+        await feature(a, on);
+        await retry(a, data.ref as string, PLAIN);
+        await dispatch();
+        const outcomes = await drain();
+        expect(outcomes).toContain(`${PLAIN} a done`);
+        expect(outcomes).toContain(`${GATED} a ${end}`);
+        // The event of the retry itself has no subscriber and is settled in the same passes.
+        expect(outcomes).toContain('@settle a done');
+      }),
+    ).toBe(0);
   });
 });
 
