@@ -86,6 +86,12 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'finder.removals.list',
   'advertisingManagers.list',
   'payments.refunds.open',
+  'automations.list',
+  'automations.tenantSwitches',
+  'automations.get',
+  'automations.versions',
+  'automations.differences',
+  'automations.events',
   'advertising.tasks.list',
   'advertising.managedSettings.get',
 ]);
@@ -188,8 +194,9 @@ export const REDACTED = '[redacted]';
  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
  * per procedure: a preset value of module settings may hold anything a setting declares, a request
  * to the builder help or to a playbook's research anything a person writes, a playbook document
- * stays in its own table, a manager credential of an advertising platform is a secret, and a setting of
- * managed accounts can be our own address or name (the handler notes the others in `detail`).
+ * or the content of an automation's version stays in its own table, a manager credential of an
+ * advertising platform is a secret, and a setting of managed accounts can be our own address or name
+ * (the handler notes the others in `detail`).
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
@@ -203,6 +210,7 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.playbooks.generate': ['description'],
   'staff.playbooks.edit': ['document'],
   'advertisingManagers.setCredential': ['refreshToken'],
+  'automations.write': ['content'],
   'advertising.managedSettings.set': ['value'],
 };
 

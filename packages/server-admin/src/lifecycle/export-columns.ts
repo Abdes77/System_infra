@@ -44,6 +44,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
   audit_log_v2:
     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
+  automation_units:
+    'tenant_id key unit number trial_id arm stage share began_at runs failures touches mosts quiet tokens figures last_run updated_at',
   change_feed_epoch: 'tenant_id epoch bumped_at',
   change_log: 'tenant_id slot id txid type_id record_id subject user_id kind version at',
   command_log:

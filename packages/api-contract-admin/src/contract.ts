@@ -8,6 +8,7 @@ import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
 import { managedAdvertising } from './advertising/managed.ts';
 import { advertisingManagers } from './advertising/managers.ts';
+import { automations } from './automations.ts';
 import { finder } from './finder.ts';
 import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
@@ -2630,6 +2631,7 @@ export const adminContract = {
   finder,
   advertisingManagers,
   payments,
+  automations,
   /** Each track that has staff procedures of advertising spreads its own members here. */
   advertising: { ...managedAdvertising },
 };

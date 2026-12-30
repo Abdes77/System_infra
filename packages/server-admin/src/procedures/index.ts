@@ -16,6 +16,17 @@ import {
 } from './advertising/managers.ts';
 import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
 import { auditList } from './audit.ts';
+import {
+  automationsDifferences,
+  automationsEvents,
+  automationsGet,
+  automationsList,
+  automationsPutBack,
+  automationsSwitch,
+  automationsTenantSwitches,
+  automationsVersions,
+  automationsWrite,
+} from './automations.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
 import {
@@ -386,6 +397,17 @@ export const implemented: Tree = {
   advertising: {
     tasks: { list: advertisingTasksList, add: advertisingTasksAdd },
     managedSettings: { get: advertisingManagedSettingsGet, set: advertisingManagedSettingsSet },
+  },
+  automations: {
+    list: automationsList,
+    tenantSwitches: automationsTenantSwitches,
+    get: automationsGet,
+    versions: automationsVersions,
+    differences: automationsDifferences,
+    events: automationsEvents,
+    write: automationsWrite,
+    putBack: automationsPutBack,
+    switch: automationsSwitch,
   },
 };
 

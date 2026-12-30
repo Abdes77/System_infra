@@ -143,6 +143,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // guard, one transient.
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
+  // TSI1S04 adds `automation_units` as `keep`: evidence of what each version did.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TADMS03: accounts opened and money sent at the advertising platforms are never rewound.
   const ADS_KEEP = ['ads_advertisers', 'ads_account_requests', 'ads_balances', 'ads_deposits'];
@@ -154,7 +155,7 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 78 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TADM)', () => {
+  it('keeps the change log and the feed epoch, 79 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADM)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
     expect(ADS_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual([
       'keep',
@@ -162,14 +163,14 @@ describe('the kinds of design part 38, 2.4', () => {
       'keep',
       'keep',
     ]);
-    expect(of('keep')).toHaveLength(78);
+    expect(of('keep')).toHaveLength(79);
   });
 
-  it('has 65 restore, 69 keep, two counters, nine transient and seven guard', () => {
+  it('has 65 restore, 70 keep, two counters, nine transient and seven guard', () => {
     expect(of('restore')).toHaveLength(65);
     // T06A's two tables, TWS9's three and TADM's four are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP, ...ADS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(69);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(70);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -194,6 +195,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(TENANT_TABLES.automation_units?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_widget_sessions?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_wa_templates?.restore).toBe('keep');
     expect(TENANT_TABLES.period_locks?.restore).toBe('keep');
