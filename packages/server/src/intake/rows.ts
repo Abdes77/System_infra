@@ -764,6 +764,9 @@ const skipped = (code: string, more: Partial<PreparedRow> = {}): PreparedRow => 
  * - Empty cells (C10): a new record gets no column for an empty or dropped value of a field with a
  *   default, so that the default is given. An update empties the field, and keeps it when the value
  *   was dropped. In pass 2 a new record holds nothing there but its default: no cells, nothing to write.
+ * - No hash, no lost default: while the link has no hash nobody knows whether the cell was empty when
+ *   the record got its default, so an update leaves such a field as it is. Not in pass 2: there the
+ *   link is the one pass 1 has just written, and its hash says nothing of the file before.
  * - Pass 2 needs the right to update the type; without it each reference is dropped as `forbidden`.
  * - Of several issues of fields with `skip_row` the first one is the reason.
  */
@@ -782,6 +785,7 @@ export function prepareRow(
   }
   const { link } = linkedOf(ctx, object, row);
   if (link && link.typeId !== table.type.id) return skipped('linked_other_type');
+  const isUnknown = link !== null && link.contentHash === null;
 
   const cells: Record<string, string> = {};
   const leftOut: string[] = [];
@@ -818,10 +822,11 @@ export function prepareRow(
       for (const [i, column] of columns.entries()) cells[column] = texts[i] ?? '';
       continue;
     }
+    const hasDefault = def.defaultValue !== undefined;
     const isLeftOut =
       action === 'create'
-        ? pass === 2 || def.defaultValue !== undefined
-        : code !== undefined || (pass === 2 && !table.mayUpdate);
+        ? pass === 2 || hasDefault
+        : code !== undefined || (pass === 1 ? isUnknown && hasDefault : !table.mayUpdate);
     if (isLeftOut) {
       leftOut.push(...columns);
       continue;

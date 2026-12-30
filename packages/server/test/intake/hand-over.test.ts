@@ -569,6 +569,13 @@ describe('a batch', () => {
       ],
       { 1: cleared, 2: kept },
     );
+    // What was written last is known; without a hash the field with a default would stay.
+    await sql(
+      ws,
+      `update tenant.intake_links set content_hash = 'of the file before'
+        where tenant_id = $1::uuid and project_id = $2::uuid`,
+      [load.projectId],
+    );
     const done = await loadAll(load);
     expect(done.map(({ batch, made }) => [batch.mode, batch.header, made.updated])).toEqual([
       ['upsert', ['id', 'x_name', 'x_note', 'x_score', 'x_vip'], 1],

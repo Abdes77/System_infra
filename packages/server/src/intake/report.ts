@@ -4,6 +4,8 @@
 //
 //   verifySlice   the phase `verify`: the sums of money, read back from the records as the person
 //   reportOf      the counts the run keeps from its last commit on; every staged row is in one of them
+//   closeLoad     writes them on a load that ends or has ended, once its rows are settled
+//   unclosedLoads the loads somebody still has to close
 //   loadNotice    the notice to the person, in the commit that ends the run
 //   skippedPage   the rows that became no record, as a CSV file to correct and send again
 //
@@ -28,7 +30,13 @@ import {
 import { PROBLEM_COLUMN } from './collect.ts';
 import { moneyOf } from './preview.ts';
 import { cursorOf, positionOf, READS_ALL, readKeyOf, type StoredTotal } from './preview-read.ts';
-import { IntakeConflictError, type IntakeRun, ownRun, type RunCounts } from './store.ts';
+import {
+  IntakeConflictError,
+  type IntakeRun,
+  ownRun,
+  type RunCounts,
+  type RunState,
+} from './store.ts';
 
 /** A load by its ids. */
 export interface LoadRun {
@@ -289,6 +297,113 @@ export async function reportOf(
     noHome: { objects: [], columns: [], options: [], ...run?.noHome },
   };
 }
+
+/** What the ledger alone says of a table: the rows that were written, each once, by its first pass. */
+const ledgerCounts = (
+  tx: TenantReadTx,
+  runId: string,
+): Promise<{ key: string; created: number; updated: number }[]> =>
+  tx.query<{ key: string; created: number; updated: number }>(
+    `select f.source_object as key, count(*) filter (where f.action = 'create')::int as created,
+            count(*) filter (where f.action = 'update')::int as updated
+       from (select distinct on (w.source_object, w.source_key) w.source_object, w.action
+               from tenant.intake_writes w
+              where w.tenant_id = $1::uuid and w.run_id = $2::uuid
+                and w.state in ('written', 'undone', 'kept')
+              order by w.source_object, w.source_key, w.pass, w.seq) f
+      group by 1`,
+    [tx.tenantId, runId],
+  );
+
+/** Whether the staged rows are still the load's (`ownTables`). */
+const isStaged = (tx: TenantReadTx, run: LoadRun): Promise<boolean> =>
+  ownTables(tx, run).then(
+    () => true,
+    (error) => {
+      if (error instanceof IntakeConflictError) return false;
+      throw error;
+    },
+  );
+
+/** The run `r` has a row whose end nobody knows yet. */
+const HAS_OPEN = `exists (select 1 from tenant.intake_writes w
+  where w.tenant_id = r.tenant_id and w.run_id = r.id and w.state in ('open', 'handed'))`;
+
+/**
+ * Closes the books of a load that ends or has ended, in the caller's transaction, which holds the
+ * project: its counts, with every table of its plan, and no batch any more, both in one update. Not
+ * while a row is without its end: then nothing is written and the answer is false. A second call
+ * writes the same. Once the staged rows are not the load's any more, its tables tell only what the
+ * ledger knows, `created` and `updated`. `verified` as for `reportOf`; left out, it is the run's own.
+ */
+export async function closeLoad(
+  tx: TenantWriteTx,
+  { projectId, runId }: LoadRun,
+  verified?: VerifyCursor | null,
+): Promise<boolean> {
+  const at = [tx.tenantId, runId];
+  const [run] = await tx.query<{
+    plan: IntakePlan | null;
+    cursor: JsonObject;
+    counts: Partial<RunCounts>;
+    open: boolean;
+  }>(
+    `select r.plan, r.cursor, r.counts, ${HAS_OPEN} as open from tenant.intake_runs r
+      where r.tenant_id = $1::uuid and r.id = $2::uuid and r.kind = 'load' for update`,
+    at,
+  );
+  if (!run || run.open) return false;
+  const plan = run.plan ?? { objects: [] };
+  const sums = verified === undefined ? verifyCursorOf(run.cursor) : verified;
+  let counts: Partial<RunCounts>;
+  if (run.plan && (await isStaged(tx, { projectId, runId }))) {
+    counts = await reportOf(tx, { projectId, runId, plan: run.plan }, sums);
+  } else {
+    const written = new Map((await ledgerCounts(tx, runId)).map((table) => [table.key, table]));
+    const objects = plan.objects.map(({ source }): [string, Table] => {
+      const { created = 0, updated = 0 } = written.get(source) ?? {};
+      return [
+        source,
+        {
+          ...{ rows: created + updated, create: created, update: updated, unchanged: 0, skip: 0 },
+          ...{ created, updated, skipped: 0, reasons: {}, issues: {}, identicalRows: 0 },
+        },
+      ];
+    });
+    counts = { ...run.counts, objects: Object.fromEntries(objects) };
+  }
+  await tx.query(
+    `update tenant.intake_runs set counts = $3::jsonb, batch_import_id = null
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [...at, JSON.stringify(counts)],
+  );
+  return true;
+}
+
+/**
+ * Loads that are over and settled and whose books are open: a restore ended them, or an import that
+ * wrote on after a cancel, or whoever settled their last row died before `closeLoad`. In the order of
+ * their ids, after `after`; of one project, or of all.
+ */
+export const unclosedLoads = (
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
+  { projectId = null, after = null, limit }: Unclosed,
+): Promise<UnclosedLoad[]> =>
+  tx.query<UnclosedLoad>(
+    `select r.id::text as id, r.project_id::text as "projectId", r.state from tenant.intake_runs r
+      where r.tenant_id = $1::uuid and r.kind = 'load'
+        and r.state in ('done', 'failed', 'cancelled')
+        and (r.batch_import_id is not null or not r.counts ? 'objects') and not ${HAS_OPEN}
+        and ($2::uuid is null or r.project_id = $2::uuid) and ($3::uuid is null or r.id > $3::uuid)
+      order by r.id limit $4::int`,
+    [tx.tenantId, projectId, after, limit],
+  );
+interface Unclosed {
+  projectId?: string | null;
+  after?: string | null;
+  limit: number;
+}
+export type UnclosedLoad = { id: string; projectId: string; state: RunState };
 
 // ---------- the notice ----------
 

@@ -85,7 +85,8 @@ const errors: string[] = [];
 beforeAll(async () => {
   useLocalStore();
   vi.spyOn(console, 'error').mockImplementation((...args) => void errors.push(args.join(' ')));
-  ws = await intakeWorkspace();
+  // With the import of records: without it no import is at work for long, see load.test.ts.
+  ws = await intakeWorkspace(['records.csv']);
   db = getTenantDb(ws.tenantId);
   await withConn('migrator', 'platform', (c) =>
     c.query(
@@ -280,6 +281,8 @@ async function hand(
     [runId, importId, DEAL, state, rows],
   );
   if (state !== 'written') return;
+  // A load that is over and settled was closed by whoever ended it (`closeLoad`).
+  await set('runs', runId, `counts = '{"objects": {}}'`);
   await sql(
     ws,
     `insert into tenant.intake_links
@@ -495,8 +498,8 @@ describe('what ended runs wrote', () => {
     // Its import is at work: nobody waits for that.
     const { last, runs } = await sweep(1 * HOURS, 0);
     expect(last).toBeUndefined();
-    // A commit of 1 row, and two of the 1,001.
-    expect(runs).toBe(3);
+    // A commit of 1 row, two of the 1,001, and one that closes that load.
+    expect(runs).toBe(4);
     expect(await ledgerStates(none)).toEqual(['refused']);
     expect(new Set(await ledgerStates(many))).toEqual(new Set(['refused']));
     expect(await ledgerStates(load)).toEqual(['handed', 'handed', 'handed']);

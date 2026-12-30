@@ -1014,6 +1014,44 @@ describe('between two batches', () => {
     expect(await namesOf(load)).toEqual([]);
   }, 60_000);
 
+  it('the CSV import is switched off and nothing wakes the load: the sweep of the day does', async () => {
+    const load = await begun(TWO);
+    await turn(load);
+    const { runId } = load;
+    /** The daily sweep, `hours` from now, and what its events bring about. */
+    const sweep = async (hours: number) => {
+      const at = Date.now() + hours * 3_600_000;
+      await runIntakeSweep(contextOf('intake.sweep', ws.db, {}), { clock: () => at });
+      await idle();
+    };
+    // With the import on, the load of a waiting import is left alone, however long.
+    await hold();
+    for (const hours of [2, 9 * 24]) await sweep(hours);
+    expect(await runOf(runId)).toMatchObject({ state: 'running', asked: false });
+
+    await setCsv(false);
+    await idle();
+    expect(await runOf(runId), 'nothing wakes it').toMatchObject({ state: 'running' });
+    await sweep(9 * 24);
+    // The import it cancelled may write for some seconds; its own job comes back.
+    expect((await importsOf(load)).map(({ status }) => status)).toEqual(['cancelled']);
+    await age(load);
+    await turn(load);
+    expect(await endOf(load)).toEqual(['failed', 'imports_off']);
+    expect((await ledgerOf(ws.db, runId)).map(({ state }) => state)).toEqual([
+      'refused',
+      'refused',
+    ]);
+    expect(await toldOf(load)).toEqual([['intake.failed', ws.me]]);
+    expect(await namesOf(load)).toEqual([]);
+
+    // The project is free: with the import back, a new preview brings every row, once.
+    await setCsv(true);
+    const next = await startLoad(load);
+    await toEnd(next);
+    await expectTwo(next);
+  }, 60_000);
+
   it('the account is not open any more: nothing is written until it is again', async () => {
     const load = await betweenBatches();
     const billing = (text: string) =>
@@ -1145,8 +1183,8 @@ describe('every end leaves what a new preview goes on from', () => {
       await expectOnce(load);
       expect(await linksOf(load)).toHaveLength((await namesOf(load)).length);
       expect(await namesOf(load)).not.toContain('Person one');
-      // A cancel tells nobody, and the ends the sweep makes are not this job's.
-      const tells = end[0] === 'failed' && end[1] !== 'stalled';
+      // A cancel tells nobody; the end the sweep makes is told as every other one.
+      const tells = end[0] === 'failed';
       expect(await toldOf(load)).toEqual(tells ? [['intake.failed', ws.me]] : []);
 
       await back();
@@ -1154,6 +1192,281 @@ describe('every end leaves what a new preview goes on from', () => {
       await toEnd(next);
       await expectTwo(next);
       expect(await namesOf(next)).toEqual(NAMES);
+    },
+    60_000,
+  );
+});
+
+const sweepNow = () => runIntakeSweep(contextOf('intake.sweep', ws.db, {}));
+/** The project has not moved for 9 days and its load was asked in vain: the sweep ends that. */
+async function stall({ projectId, runId }: Load): Promise<void> {
+  await sql(
+    ws,
+    `update tenant.intake_runs
+        set created_at = created_at - interval '9 days', started_at = started_at - interval '9 days',
+            progress_at = progress_at - interval '9 days',
+            asked_at = case when id = $3::uuid then now() - interval '1 day' end
+      where tenant_id = $1::uuid and project_id = $2::uuid`,
+    [projectId, runId],
+  );
+  // The commit that ends a load closes it: no later one is needed.
+  commits.refuse = 'intake.run.close';
+  await sweepNow();
+  commits.refuse = null;
+}
+const cancelled = ({ projectId, runId }: Load) => cancelRun(ws.db, actor, ws.me, projectId, runId);
+
+describe('a load that is over and settled', () => {
+  /** Counts for every table, no batch, and no row of the ledger without its end. */
+  async function expectClosed(load: Load, firms: object, people: object = {}): Promise<void> {
+    const none = { created: 0, updated: 0 };
+    const { counts, importId } = await runOf(load.runId);
+    expect(Object.keys(counts.objects).sort()).toEqual(['firms', 'people']);
+    expect(counts.objects).toMatchObject({
+      firms: { ...none, ...firms },
+      people: { ...none, ...people },
+    });
+    expect(importId).toBeNull();
+    const states = (await ledgerOf(ws.db, load.runId)).map(({ state }) => state);
+    expect(states.filter((state) => state === 'open' || state === 'handed')).toEqual([]);
+  }
+  /** The import wrote, and the turn that settles it dies first. */
+  async function cutOff(load: Load): Promise<void> {
+    await turn(load);
+    await write(load);
+    commits.refuse = 'intake.run.settle';
+    await expect(turn(load)).rejects.toThrow('refused');
+    commits.refuse = null;
+  }
+  /** The first of two rows is written, and the import cancelled from outside. */
+  async function halfWay(load: Load): Promise<void> {
+    await turn(load);
+    const importId = await write(load, 1);
+    await inChange(ws, (tx) => cancelImport(tx, importId));
+    await age(load);
+  }
+  /** As a restore leaves a load at work (`stopIntake` of server-admin). */
+  async function restored({ projectId, runId }: Load): Promise<void> {
+    await sql(
+      ws,
+      `update tenant.intake_runs set state = 'failed', error_code = 'restored', finished_at = now(),
+              asked_at = null where tenant_id = $1::uuid and id = $2::uuid`,
+      [runId],
+    );
+    await sql(
+      ws,
+      `update tenant.intake_objects set state = 'stale'
+        where tenant_id = $1::uuid and project_id = $2::uuid`,
+      [projectId],
+    );
+  }
+  const CANCELLED = ['cancelled', null];
+  const STALLED = ['failed', 'stalled'];
+
+  it.each<[string, (string | null)[], number, (load: Load) => Promise<unknown>]>([
+    [
+      'cancelled before its first turn',
+      ...([CANCELLED, 0] as [string[], number]),
+      async (load) => {
+        await cancelled(load);
+        await turn(load);
+      },
+    ],
+    [
+      'cancelled in the middle of a batch',
+      ...([CANCELLED, 1] as [string[], number]),
+      async (load) => {
+        await turn(load);
+        await write(load, 1);
+        await cancelled(load);
+        await turn(load);
+        await age(load);
+        await turn(load);
+      },
+    ],
+    [
+      'cancelled after a turn that was cut off before the settling',
+      ...([CANCELLED, 2] as [string[], number]),
+      async (load) => {
+        await cutOff(load);
+        await cancelled(load);
+        await turn(load);
+      },
+    ],
+    [
+      'cancelled, and ended by the sweep since no turn came',
+      ...([CANCELLED, 2] as [string[], number]),
+      async (load) => {
+        await cutOff(load);
+        await cancelled(load);
+        await stall(load);
+      },
+    ],
+    [
+      'ended by the sweep before it wrote anything',
+      ...([STALLED, 0] as [string[], number]),
+      async (load) => {
+        await hold();
+        await stall(load);
+      },
+    ],
+    [
+      'ended by the sweep in the middle of a batch',
+      ...([STALLED, 1] as [string[], number]),
+      async (load) => {
+        await halfWay(load);
+        await stall(load);
+      },
+    ],
+    [
+      'ended by the sweep after a turn that was cut off before the settling',
+      ...([STALLED, 2] as [string[], number]),
+      async (load) => {
+        await cutOff(load);
+        await stall(load);
+      },
+    ],
+  ])(
+    'tells of every table and names no batch: %s',
+    async (_, end, created, how) => {
+      const load = await begun(TWO);
+      await how(load);
+      expect(await endOf(load)).toEqual(end);
+      await expectClosed(load, { rows: 2, created, skipped: 2 - created }, { rows: 2, skipped: 2 });
+      expect(await namesOf(load)).toHaveLength(created);
+    },
+    60_000,
+  );
+
+  it('counts a record the sweep found changed as updated', async () => {
+    const first = await begun(TWO);
+    await toEnd(first);
+    await stage(first, { ...TWO, firms: [['1', 'Firm new', '', '']] });
+    const load = await startLoad(first);
+    await cutOff(load);
+    await stall(load);
+    expect(await endOf(load)).toEqual(STALLED);
+    await expectClosed(load, { rows: 1, updated: 1 }, { rows: 2, unchanged: 2 });
+  }, 60_000);
+
+  it('ended by a restore: claims nothing before its rows are settled, then what the ledger says', async () => {
+    const load = await begun(TWO);
+    await halfWay(load);
+    const { importId } = await runOf(load.runId);
+    await restored(load);
+    // The import ended a moment ago and may still write: the sweep comes back for it.
+    await sql(ws, `update tenant.imports set finished_at = now() where tenant_id = $1::uuid`);
+    await sweepNow();
+    const waiting = await runOf(load.runId);
+    expect(waiting.importId).toBe(importId);
+    expect(waiting.counts).not.toHaveProperty('objects');
+
+    await sql(
+      ws,
+      `update tenant.imports set finished_at = now() - interval '1 hour' where tenant_id = $1::uuid`,
+    );
+    await sweepNow();
+    expect(await endOf(load)).toEqual(['failed', 'restored']);
+    await expectClosed(load, { created: 1 });
+    // Once is enough: nothing is left to close.
+    watch();
+    await sweepNow();
+    expect(commits.seen).toEqual([]);
+  }, 60_000);
+
+  it.each(['the sweep', 'the next preview'])(
+    'is closed by %s when who settled its last row died before the counts',
+    async (who) => {
+      const load = await begun(TWO);
+      await halfWay(load);
+      await restored(load);
+      commits.refuse = 'intake.run.close';
+      await sql(
+        ws,
+        `update tenant.imports set finished_at = now() - interval '1 hour'
+          where tenant_id = $1::uuid`,
+      );
+      await expect(sweepNow()).rejects.toThrow('refused');
+      commits.refuse = null;
+      const between = await runOf(load.runId);
+      expect((await ledgerOf(ws.db, load.runId)).map(({ state }) => state)).toEqual([
+        'written',
+        'refused',
+      ]);
+      expect(between.importId).not.toBeNull();
+      expect(between.counts).not.toHaveProperty('objects');
+
+      if (who === 'the sweep') await sweepNow();
+      else {
+        // The staging belongs to somebody else by now.
+        await stage(load, TWO);
+        await previewed(load);
+      }
+      await expectClosed(load, { created: 1 });
+    },
+    60_000,
+  );
+});
+
+describe('a row settled without a hash', () => {
+  const LEVELS = {
+    'Firm one': {},
+    'Firm two': {},
+    'Person one': { x_level: 7, x_firm: 'Firm one' },
+    'Person two': { x_level: 7, x_firm: 'Firm two' },
+  };
+  const peopleOf = async (runId: string) => (await runOf(runId)).counts.objects.people;
+  const hashesOf = ({ projectId }: Project) =>
+    sql<{ known: boolean }>(
+      ws,
+      `select content_hash is not null as known from tenant.intake_links
+        where tenant_id = $1::uuid and project_id = $2::uuid and source_object = 'people'`,
+      [projectId],
+    );
+  it.each(['stalled', 'no_access'])(
+    'keeps its default after an end as `%s`; a cell emptied later still clears',
+    async (code) => {
+      const load = await betweenBatches();
+      await turn(load);
+      await write(load);
+      await hold();
+      if (code === 'no_access') {
+        expect(await removeOrganizationMember(ws.tenantId, ws.me)).not.toBeNull();
+        await turn(load);
+        await rejoin();
+      } else {
+        await stall(load);
+      }
+      expect(await endOf(load)).toEqual(['failed', code]);
+      expect(await recordsOf(load)).toEqual(LEVELS);
+      expect(await hashesOf(load)).toEqual([{ known: false }, { known: false }]);
+
+      // The same file again: written once more, since nobody knows what was written last.
+      const again = await previewed(load);
+      expect(await peopleOf(again)).toMatchObject({ rows: 2, update: 2, clears: {} });
+      const second = await startOf(load, again);
+      await toEnd(second);
+      expect(await endOf(second)).toEqual(['done', null]);
+      expect(await peopleOf(second.runId)).toMatchObject({ rows: 2, updated: 2 });
+      expect(await recordsOf(load)).toEqual(LEVELS);
+      expect(await hashesOf(load)).toEqual([{ known: true }, { known: true }]);
+      expect(await peopleOf(await previewed(load))).toMatchObject({ rows: 2, unchanged: 2 });
+
+      // The link has its hash again, and an empty cell means what it says.
+      const level = (cell: string): Sheets => ({
+        ...TWO,
+        people: [['1', 'Person one', cell, '', '1'], TWO.people?.[1] as string[]],
+      });
+      for (const [cell, clears, want] of [
+        ['3', {}, 3],
+        ['', { x_level: 1 }, undefined],
+      ] as const) {
+        await stage(load, level(cell));
+        const preview = await previewed(load);
+        expect(await peopleOf(preview)).toMatchObject({ update: 1, unchanged: 1, clears });
+        await toEnd(await startOf(load, preview));
+        expect((await recordsOf(load))['Person one']?.x_level).toBe(want);
+      }
     },
     60_000,
   );

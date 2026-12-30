@@ -32,8 +32,8 @@ import {
 } from '../intake/load.ts';
 import { endOfImport, finishLoad, LOAD_WAIT_SECONDS } from '../intake/load-end.ts';
 import {
+  closeLoad,
   loadNotice,
-  reportOf,
   VERIFY,
   type VerifyCursor,
   verifyCursorOf,
@@ -80,19 +80,12 @@ async function endLoad(
     ...moving(ctx, at.run, 'run.end', to),
     apply: async (tx) => {
       await touch(tx, ids.projectId);
-      const [now] = await tx.query<{ cursor: RunAtWork['cursor']; plan: IntakePlan | null }>(
-        `select cursor, plan from tenant.intake_runs
+      const [now] = await tx.query<{ cursor: RunAtWork['cursor'] }>(
+        `select cursor from tenant.intake_runs
           where tenant_id = $1::uuid and id = $2::uuid for update`,
         [tx.tenantId, ids.runId],
       );
-      if (now?.plan) {
-        const counts = await reportOf(tx, { ...ids, plan: now.plan }, verified);
-        await tx.query(
-          `update tenant.intake_runs set counts = $3::jsonb
-            where tenant_id = $1::uuid and id = $2::uuid`,
-          [tx.tenantId, ids.runId, JSON.stringify(counts)],
-        );
-      }
+      await closeLoad(tx, ids, verified);
       const ended = await moveRun(tx, ids, (now && endingOf(now.cursor)) ?? to);
       await loadNotice(tx, ended);
       return ended;
@@ -105,7 +98,7 @@ async function endLoad(
  * run, and drops the event of an import that waits. The runner asks the same (`records.import` goes on
  * in every billing stage, so the features are those of the plan).
  */
-const importsOn = async ({ tenantId }: JobContext): Promise<boolean> =>
+export const importsOn = async ({ tenantId }: Pick<JobContext, 'tenantId'>): Promise<boolean> =>
   (await platformApi().tenant_runtime(tenantId))?.features.includes('records.csv') ?? false;
 
 /** Settles the batch before. An answer ends the turn; null when the load goes on. */

@@ -750,6 +750,26 @@ describe('an empty cell', () => {
       clears: [],
     });
   });
+
+  it('of an update keeps a field with a default while the link has no hash, and only then', async () => {
+    const id = await stage({ Things: { columns: ['Id', ...columns], rows: [['1'], ['2']] } });
+    const table = object('Things', 'thing', fields);
+    await keyed(await open(id, [table]));
+    const store = storeOf();
+    for (const [n, hash] of [null, 'of the file before'].entries()) {
+      const record = await store.create(THING, { values: {} });
+      await link(id, 'Things', `i:${n + 1}`, THING, record.id, { hash });
+    }
+    const { prepare } = await loaded(await open(id, [table]), 'Things');
+    expect(prepare(1, 1, 'update')).toEqual({
+      ...{ cells: EMPTY, leftOut: WITH_DEFAULT, issues: [], dropped: [] },
+      clears: ['name', 'price'],
+    });
+    expect(prepare(2, 1, 'update')).toMatchObject({
+      leftOut: [],
+      clears: ['name', 'price', 'vip', 'score', 'fee'],
+    });
+  });
 });
 
 // ---------- the key of a row (C12) ----------

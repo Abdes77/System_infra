@@ -3,7 +3,14 @@
 // `handOver` and written by T06C's real job, row by row where an end comes in the middle; the turn of
 // `intake.load` is the stand-in of load-support.ts. After every end the test says exactly which rows
 // were written, refused and linked, and that no import is left at work (`whatIsLeft`).
-import { commitChange, getTenantDb, type Json, OUTBOX_SOURCE, type TenantDb } from '@erp/db';
+import {
+  AUDIT_LOG_SOURCE,
+  commitChange,
+  getTenantDb,
+  type Json,
+  OUTBOX_SOURCE,
+  type TenantDb,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { type JobResult, jobEvent } from '@erp/jobs';
@@ -56,7 +63,7 @@ const errors: string[] = [];
 
 beforeAll(async () => {
   vi.spyOn(console, 'error').mockImplementation((...args) => void errors.push(args.join(' ')));
-  ws = await intakeWorkspace(['records.csv']);
+  ws = await intakeWorkspace(['records.csv', 'notifications.inbox']);
   db = getTenantDb(ws.tenantId);
   resetJobs();
 }, 120_000);
@@ -448,6 +455,18 @@ describe('the sweep and a load', () => {
        progress_at = now() - interval '9 days', asked_at = now() - interval '23 hours'`,
     );
 
+  /** The notices of a load, and whether each was written by the transaction that ended it. */
+  const told = ({ runId }: Load) =>
+    sql(
+      ws,
+      `select n.kind, n.user_id::text as person,
+              exists (select 1 from ${AUDIT_LOG_SOURCE} a
+                       where a.tenant_id = n.tenant_id and a.action = 'intake.run.end'
+                         and a.object_id = $2 and a.at = n.created_at) as "atEnd"
+         from tenant.notifications n where n.tenant_id = $1::uuid and n.subject->>'runId' = $2`,
+      [runId],
+    );
+
   it('ends one as `stalled` only when its import is over and every row is settled', async () => {
     const load = await inTheMiddle();
     await old(load);
@@ -461,8 +480,15 @@ describe('the sweep and a load', () => {
     expect(await sweep(), 'it comes back').toEqual({ again: { afterSeconds: 300 } });
     expect(await whatIsLeft(ws, load)).toEqual(WAITING);
     await oldEnd(ws, load.importId);
+    expect(await told(load), 'before its end').toEqual([]);
     expect(await sweep()).toBeUndefined();
     expect(await whatIsLeft(ws, load)).toEqual(settledAs('failed', 'stalled', 'cancelled'));
+    // Once, in the commit that ended it.
+    const notice = [{ kind: 'intake.failed', person: ws.members.admin.userId, atEnd: true }];
+    expect(await told(load)).toEqual(notice);
+    await sweep();
+    await sweep(1);
+    expect(await told(load)).toEqual(notice);
   });
 
   it('a turn that comes while the sweep waits ends the load as the sweep would', async () => {

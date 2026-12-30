@@ -31,6 +31,7 @@ import {
 } from '@erp/records';
 import { SLICE_MS } from '../limits/bulk.ts';
 import type { ImportError } from '../procedures/csv-import.ts';
+import { closeLoad, unclosedLoads } from './report.ts';
 import { ISSUES_MAX } from './rows.ts';
 import { change, IntakeConflictError, type RunState, runChanged, UUID } from './store.ts';
 
@@ -875,6 +876,25 @@ const endedUnsettled = (db: TenantDb, projectId: string): Promise<{ id: string }
     ),
   );
 
+/** Closes the loads of a project that ended and are settled by now (`closeLoad`), in a commit each. */
+async function closeEarlier(db: TenantDb, actor: Actor, projectId: string): Promise<void> {
+  const runs = await db.read((tx) => unclosedLoads(tx, { projectId, limit: CLOSED_AT_ONCE }));
+  for (const { id: runId, state } of runs) {
+    await commitChange(db, {
+      ...change(actor, 'run.close', 'run', runId),
+      authorize: async () => {},
+      apply: async (tx) => {
+        await lockProject(tx, projectId);
+        return closeLoad(tx, { projectId, runId });
+      },
+      audit: (closed) => ({ projectId, runId, closed }),
+      events: (closed) => (closed ? [runChanged(projectId, runId, state)] : []),
+    });
+  }
+}
+/** The most loads closed on the way to a preview or a load; the sweep closes the others. */
+const CLOSED_AT_ONCE = 100;
+
 /** Whether `settleEarlier` has something to do, now or later. */
 export const hasEarlier = async (db: TenantDb, projectId: string): Promise<boolean> =>
   UUID.test(projectId) && (await endedUnsettled(db, projectId)).length > 0;
@@ -883,7 +903,8 @@ export const hasEarlier = async (db: TenantDb, projectId: string): Promise<boole
  * Settles the runs of the project that ended before, for a preview or a load that begins: what they
  * wrote must have its link, or it would be created a second time. `wait`: some rows cannot be settled
  * yet, because their import is at work or may still write, or the slice is over; call again in some
- * seconds. `settled`: rows got their end in this call. `none`: there was nothing to do.
+ * seconds. `settled`: rows got their end in this call. `none`: there was nothing to settle. A load whose
+ * last row has its end is closed too (`closeLoad`), which is nothing a caller has to know.
  *
  * A caller that decided on something before it (a load, by its preview) takes whatever follows a
  * `wait` for `settled`: that call, or the sweep, may have settled the rows meanwhile. So may a call
@@ -909,6 +930,7 @@ export async function settleEarlier(
     const settled = await settleRun(db, actor, id, { clock, sliceMs: Math.max(0, left) });
     some ||= settled.written + settled.refused > 0;
   }
+  await closeEarlier(db, actor, projectId);
   // What is left waits for its import, whatever `settleRun` said of it.
   if (runs.length > 0 && (await endedUnsettled(db, projectId)).length > 0) return 'wait';
   return some ? 'settled' : 'none';

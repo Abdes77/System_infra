@@ -4,7 +4,11 @@
 //
 //   1. runs       a run that stands still gets its event again, and ends when that did not help; a
 //                 pause nobody ends is cancelled; what ended runs wrote is settled (`settleRun`), a
-//                 load before the sweep ends it. A load whose import is at work is left alone.
+//                 load before the sweep ends it. A load whose import is at work is left alone, but
+//                 for one without `records.csv`: its import does not go on and never wakes it, so
+//                 the load gets its event and ends itself as `imports_off`. The commit that ends a load
+//                 here closes it and tells its person (`closeLoad`, `loadNotice`), as its job does; one
+//                 that ended before its rows were settled is closed after them
 //                 For an account that is not open nothing is sent, but a run of a project nobody
 //                 touched for 30 days ends, else parts 3 and 6 would never come to the project
 //   2. uploads    uploads never completed, files no source names, bytes of dropped files
@@ -33,6 +37,7 @@ import {
 } from '@erp/jobs';
 import { objectStore } from '../adapters/object-store.ts';
 import { commitInSlice } from '../intake/collect.ts';
+import { closeLoad, loadNotice, type UnclosedLoad, unclosedLoads } from '../intake/report.ts';
 import { settleRun } from '../intake/settle.ts';
 import {
   COUNTS_AT_END,
@@ -52,6 +57,7 @@ import {
 } from '../intake/store.ts';
 import { dropSourceFile, removeSourceBytes, SOURCE_FILE_KIND } from '../intake/uploads.ts';
 import { SLICE_MS } from '../limits/bulk.ts';
+import { importsOn } from './intake-load.ts';
 import { accountNow } from './intake-run.ts';
 
 /** Once a day per workspace. */
@@ -200,22 +206,24 @@ type StuckRun = DueRun & {
   spent: boolean;
   /** The sweep of the day before sent its event, and the run has not moved since. */
   asked: boolean;
+  /** Its import is not over: only while the imports of the workspace are switched off. */
+  importing: boolean;
 };
 
 /**
  * Runs that have not moved for an hour, and were not asked within the hour, and at once those whose
- * event was dropped for the account (`noteDropped`); not those whose import is still at work. `$3` is
- * an hour ago, `$4` 8 days, `$5` 2 days.
+ * event was dropped for the account (`noteDropped`); not those whose import is still at work, unless
+ * the imports are switched off (`$6`). `$3` is an hour ago, `$4` 8 days, `$5` 2 days.
  */
 const STUCK = `select ${DUE_RUN},
     r.cancel_requested as cancelled, m.moved < $4::timestamptz as spent,
-    coalesce(r.asked_at >= $5::timestamptz, false) as asked
+    coalesce(r.asked_at >= $5::timestamptz, false) as asked, not ${IMPORT_OVER} as importing
   from tenant.intake_runs r
   cross join lateral (select greatest(r.created_at, r.started_at, r.progress_at) as moved) m
   left join tenant.imports i on i.tenant_id = r.tenant_id and i.id = r.batch_import_id
  where r.tenant_id = $1::uuid and r.state in ('queued', 'running')
    and (m.moved < $3::timestamptz or r.asked_at = ${EVENT_DROPPED})
-   and (r.asked_at is null or r.asked_at < $3::timestamptz) and ${IMPORT_OVER}`;
+   and (r.asked_at is null or r.asked_at < $3::timestamptz) and (${IMPORT_OVER} or $6::boolean)`;
 
 /** A run that stood still too long fails as `stalled`. */
 const endAs = (state: 'cancelled' | 'failed'): RunEnd =>
@@ -306,7 +314,10 @@ async function settleAndEnd(
     async (tx) => {
       await lockProject(tx, run.projectId);
       if (!(await isDue(tx))) return { runs: 0 };
-      await endRun(tx, run.id, end, s.ago(0));
+      const { id, projectId } = run;
+      if (run.kind === 'load') await closeLoad(tx, { projectId, runId: id });
+      await endRun(tx, id, end, s.ago(0));
+      if (run.kind === 'load') await loadNotice(tx, { id, projectId, state: end.state });
       return { runs: 1 };
     },
     () => [runChanged(run.projectId, run.id, end.state)],
@@ -320,14 +331,19 @@ async function settleAndEnd(
  * the event of the sweep before brought nothing: a workspace that was `restricted` for weeks has
  * old runs that are still to be asked, and an event dropped for the account does not count as asked.
  * A kind without a job is not asked, there is nothing to send; it ends after the 8 days all the same.
+ *
+ * A load whose import waits while the imports are switched off is asked too, and never ended here: its
+ * rows are settled only once that import is cancelled, which its own turn does (`finishLoad`).
  */
-const askOrEndStuck: Part = (s) => {
-  const ages = () => [s.ago(HOUR), s.ago(8 * DAY), s.ago(2 * DAY)];
+const askOrEndStuck: Part = async (s) => {
+  const importsOff = !(await importsOn(s.ctx));
+  const params = () => [s.ago(HOUR), s.ago(8 * DAY), s.ago(2 * DAY), importsOff];
   /** What is due for the run: its end, else its event, else nothing. */
   const next = (run: StuckRun | undefined): 'cancelled' | 'failed' | 'ask' | null => {
     if (!run) return null;
     const job = RUN_JOBS[run.kind];
-    if (run.spent && (run.asked || !job)) return run.cancelled ? 'cancelled' : 'failed';
+    if (run.spent && !run.importing && (run.asked || !job))
+      return run.cancelled ? 'cancelled' : 'failed';
     return job ? 'ask' : null;
   };
   /** Whether that is what is due for the run now; the caller holds its project. */
@@ -335,7 +351,7 @@ const askOrEndStuck: Part = (s) => {
     const [now] = await tx.query<StuckRun>(`${STUCK} and r.id = $2::uuid for update of r`, [
       tx.tenantId,
       run.id,
-      ...ages(),
+      ...params(),
     ]);
     return next(now) === due;
   };
@@ -345,7 +361,7 @@ const askOrEndStuck: Part = (s) => {
       tx.query<StuckRun>(`${STUCK} and r.id > $2::uuid order by r.id limit ${PAGE}`, [
         tx.tenantId,
         after,
-        ...ages(),
+        ...params(),
       ]),
     async (run) => {
       const due = next(run);
@@ -446,6 +462,28 @@ const settleEnded: Part = (s) =>
   );
 
 /**
+ * Loads that ended and are settled, but have no counts or still name a batch (`unclosedLoads`): what
+ * `settleEnded` settled just now, and what somebody settled who died before the counts.
+ */
+const closeEnded: Part = (s) =>
+  each(
+    s,
+    (tx, after) => unclosedLoads(tx, { after, limit: PAGE }),
+    async ({ id, projectId, state }: UnclosedLoad) => {
+      await sweepCommit(
+        s,
+        { action: 'run.close', kind: 'run', id },
+        async (tx) => {
+          await lockProject(tx, projectId);
+          return { runs: (await closeLoad(tx, { projectId, runId: id })) ? 1 : 0 };
+        },
+        () => [runChanged(projectId, id, state)],
+      );
+      return true;
+    },
+  );
+
+/**
  * Part 1. For an account that is not open the runs wait, and no event is sent. What ends or records
  * goes on in every stage, as `records` allows (`@erp/jobs` `account.ts`): the 30 days hold there too.
  */
@@ -453,7 +491,7 @@ const sweepRuns: Part = async (s) => {
   const { open } = await accountNow(s.ctx.tenantId);
   if (open && !(await askOrEndStuck(s))) return false;
   // Settling last: the runs that ended just now have rows too.
-  return (await endUnused(s, open)) && (await settleEnded(s));
+  return (await endUnused(s, open)) && (await settleEnded(s)) && (await closeEnded(s));
 };
 
 // ---------- 2. uploads and files ----------
