@@ -4,6 +4,7 @@
 // know: a refund by hand between our look and our sending.
 import { type Actor, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
@@ -19,6 +20,18 @@ import {
   storedPayment,
 } from './payments-rig.ts';
 import type { PayingTenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ALL = 24_950;
 const admin: Actor = { userId: newId(), staffId: null, requestId: 'payments-refund-races' };

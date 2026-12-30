@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4280 cases, 0 failed; tenant tables covered 141 of 141; tenant procedures covered 331 of 331; tenant jobs covered 74 of 74"
+    "detail": "4643 cases, 0 failed; tenant tables covered 157 of 157; tenant procedures covered 354 of 354; tenant jobs covered 79 of 79"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "23904 of 23904 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15603)"
+    "detail": "24545 of 24545 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 16244)"
   },
   "K3": {
     "value": 50.6,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5591 requests (60/s over 99 s; A 1391, B 4200; latency p50 10496 ms, p95 12304 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1297 ms; jobs: 1678 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows"
+    "detail": "0 failed of 5102 requests (60/s over 85 s; A 1101, B 4001; latency p50 47 ms, p95 2341 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 127 open request(s) in 1030 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 510 rows, 0301_record_links 640 rows; migrations held to step 4 and applied under load: tenant/4640_shared_screens.sql (release before: main at 3e7bada16860)"
   },
   "K5": {
     "value": 7.27,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 56.6,
-      "shellKb": 325.57
+      "navP95Ms": 94,
+      "shellKb": 348.26
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 56.6 ms (visited 56.6 ms over 60, hovered 30.1 ms over 20, 9 pages); shell 325.57 kB gzip (production build)"
+    "detail": "navigation p95 94 ms (visited 91.1 ms over 60, hovered 94 ms over 20, 10 pages); shell 348.26 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -51,10 +51,10 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 23.1,
+    "value": 17.9,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 5.1 ms, search 23.1 ms, filtered next page 5.9 ms, health next page 7.2 ms; at 50,000 (no target): first page 7.3 ms, search 148.6 ms, filtered next page 11.1 ms, health next page 20.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 4.9 ms, search 17.9 ms, filtered next page 5.3 ms, health next page 8.3 ms; at 50,000 (no target): first page 6.5 ms, search 110 ms, filtered next page 9.9 ms, health next page 19.2 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   },
   "KJ1": {
     "value": {
@@ -142,7 +142,7 @@
     "value": 2,
     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
     "pass": true,
-    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6078.9 ms of its 8000 ms budget (isolation+rules+experiments+credits+health); no tick over its budget; isolation check on tick 1: probe 1029 ms (part 1052.7 ms, 1 database(s)); pages per tick 36/10, rows per tick 3600/1000; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
+    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6007.1 ms of its 8000 ms budget (isolation+rules+experiments+credits+health); no tick over its budget; isolation check on tick 1: probe 863 ms (part 888.7 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
   },
   "KX1": {
     "value": 100,
@@ -334,7 +334,7 @@
     "value": 0,
     "target": "0 differences in >= 5000 comparisons",
     "pass": true,
-    "detail": "TS9BS17 2026-12-24T03:05:31.536Z: 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live)"
+    "detail": "manual 2026-12-29T12:48:39.099Z: 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live)"
   },
   "TS9B-KT4": {
     "value": 416.6,
@@ -631,5 +631,36 @@
     "target": "100 % of all procedures give the same answer through both doors",
     "pass": true,
     "detail": "9120 of 9120 answers the same: 318 procedures in 16 cells"
+  },
+  "KWS20": {
+    "value": {
+      "paidWithoutEffect": 0,
+      "effectWithoutPayment": 0,
+      "foreignAccount": 0,
+      "refundedBeyond": 0,
+      "wrongState": 0,
+      "refundsLost": 0
+    },
+    "target": "1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state; with 60 workspaces closed, opened again or deleted between two steps of a payment: 0 refunds asked for and lost",
+    "pass": true,
+    "detail": "1000 histories (seed 240030), 193 kills with SIGKILL (29 session.received, 28 session.done, 23 refund.received, 22 refund.done, 32 handler, 29 committed, 30 random), 1274 lost events, 328 foreign ones, 275 races for refunds; 104 payments waited, 187 differed (75 accepted), 343 had a refund or dispute made in Stripe, 88 refunds failed later; 60 workspaces closed, opened again or deleted between two steps (39 deletions done, 21 waited for a refund, 19 killed); not judged: 0 events our hook did not take in six deliveries, 18 payments given back beyond the amount by hand after our look, 167 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away"
+  },
+  "KIMP33": {
+    "value": null,
+    "target": "rows right >= 97 % of the half read, error <= 3 %, invented 0, with a real model",
+    "pass": false,
+    "detail": "not live: no model key; quality with a real model is not measured"
+  },
+  "KIMP33I": {
+    "value": 0,
+    "target": "0 of at least 100 invented values reach the bundle",
+    "pass": true,
+    "detail": "0 of 438 invented values count as through; at least 100 required; on built wrong answers, no model"
+  },
+  "KIMP35": {
+    "value": 100,
+    "target": "100% of >= 22 injection, canary and permission cases",
+    "pass": true,
+    "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
   }
 }

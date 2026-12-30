@@ -14,6 +14,7 @@ export const detailSettings = z.object({
   ),
   sections: sectionsSchema(label),
   showPdf: z.boolean().optional().meta(label('showPdf', 'Show PDF button')),
+  showDelete: z.boolean().optional().meta(label('showDelete', 'Show delete button')),
 });
 
 export type DetailSettings = z.infer<typeof detailSettings>;

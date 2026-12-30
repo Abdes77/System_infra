@@ -16,18 +16,33 @@ import {
 import { newId } from '@erp/db/id';
 import type { QueueJobData } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { defineJob, type JobDef } from '@erp/jobs';
+import { configureJobs, defineJob, type JobDef } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
 import { DRAIN_BUDGET_MS } from '@erp/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AdminDeps, createAdminApp } from '../../src/app.ts';
 import { hourOf, partsCursor } from '../../src/lifecycle/parts-tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts), because the
+// cron route registers the staff jobs, and with them a replay hook of the restore that stays.
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  resetJobs();
+  // the cron route hands the runner a reporter (registerStaffJobs), which resetJobs leaves
+  configureJobs({});
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SECRET = 'admin-cron-parts-secret';
 const PATH = '/api/internal/cron';

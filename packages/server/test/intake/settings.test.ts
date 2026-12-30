@@ -1,11 +1,16 @@
 // The intake setting `ai.sends` (track TIMPS1, design part 40 section 4.4): what may leave for the
 // AI provider at each level, and the setting as `moduleSettingsFor` resolves it for a tenant.
 import { type TenantDb, ValidationError } from '@erp/db';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AI_SENDS, type AiSends, mayLeave } from '../../src/intake/settings.ts';
 import { moduleSettingsFor } from '../../src/settings-module/resolver.ts';
 import { setTenantValue } from '../../src/settings-module/store.ts';
 import { actorOf, failure, freshTenant, insertRaw } from '../settings-module/fixtures.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 describe('mayLeave', () => {
   const table: [AiSends, boolean, boolean, boolean, boolean][] = [

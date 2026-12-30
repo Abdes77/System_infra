@@ -27,6 +27,11 @@ import {
   ticketOf,
 } from './support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
 
 describe('the lists', () => {
@@ -73,7 +78,9 @@ describe('a rule', () => {
   it('without its line, or with another usedBy, is a TypeError before anything is read', async () => {
     const door = newRule({ usedBy: 'door' });
     const caller = newRule({ usedBy: 'caller' });
-    const inherited = newRule({ name: 'constructor', usedBy: 'caller' });
+    // Not given to `lists`: every door file of this worker shares them, and review-order41.test.ts
+    // asks for a door of this name, which must not exist.
+    const inherited: DoorRule = { ...caller, name: 'constructor' };
     const keeps = { [caller.name]: 'command_log' };
     const bad: [string, DoorRule, DoorDeps][] = [
       ['the lists of the door itself', door, {}],

@@ -18,6 +18,11 @@ import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts'
 import { removeTestRows } from './plans/support.ts';
 import { newTenant, removeOffers, sql, testKey } from './trials/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 describe('the staff store’s connection', () => {
   let db = '';
   beforeAll(async () => {

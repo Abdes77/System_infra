@@ -8,7 +8,7 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion, getPublished } from '@erp/config/server';
 import { getTenantDb, setTenantWorkLimit, tenantWorkInUse, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
+import { closeConnections, setTenantWorkWaitMs, withConn } from '@erp/db/testing';
 import { implement } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
@@ -36,6 +36,15 @@ import {
 import { APP_HOST, closeTenant, unique } from '../request-path/support.ts';
 import { workspaceHostname } from '../workspace/support.ts';
 import { keyFor, tenantSql, v1, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The name of each platform function called, in order. */
 const platformCalls = vi.hoisted((): string[] => []);

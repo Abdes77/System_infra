@@ -6,10 +6,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seeded } from '../../../packages/ads-signals/test/random.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
-import { createTestTenant } from '../../../packages/db/src/testing.ts';
+import { closeConnections, createTestTenant } from '../../../packages/db/src/testing.ts';
 import { openTenantTests, openTests } from '../../../packages/server/src/experiments/open.ts';
 import {
   answerOf,
@@ -58,6 +58,14 @@ import {
   writeLine,
 } from '../experiments-child.ts';
 import { brokenReading, exitCodeOf } from '../limits.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MORE = { part: null, fault: null, units: null, gate: false };
 
