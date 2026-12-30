@@ -7,10 +7,11 @@
   "current": {
     "id": "TUI04S11",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "dcbfd4d278204a7dfa646840dd674f3b5877a5d6",
-    "issued": true,
-    "issued_at": "2026-12-30T10:41:41Z"
+    "issued": false,
+    "issued_at": "2026-12-30T13:42:13Z",
+    "idle": 0
   },
   "steps": {
     "TUI04S01": {
@@ -114,7 +115,7 @@
     },
     "TUI04S11": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TUI04S12": {
       "status": "todo",
@@ -235,7 +236,15 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": "trig_01HG4jWWwPiMqYxxPVew4LHx",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-30T10:22:39Z"
+  "taken_over_at": "2026-12-30T13:42:53Z",
+  "last_failure": {
+    "id": "TUI04S11",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: packages/server/src/procedures/workflows.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 8099b29db792f0edfc9614dcad18a13836d8969e (git show 8099b29db792f0edfc9614dcad18a13836d8969e:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-30T13:42:13Z"
+  }
 }
