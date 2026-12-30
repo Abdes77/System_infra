@@ -1,7 +1,7 @@
 # Plan review of track TIMPUR
 
 Three critics read the first plan (14 steps, spec of commit 311953223): **A** architecture (spec and briefs), **B** step design, **C** cost. The coordinator chose what is
-applied; the planning agent held each claim against the code first and applied it. The plan has 13 steps now, and three wait outside it.
+applied; the planning agent held each claim against the code first and applied it. The plan had 13 steps then, and three waited outside it. **The rescue replan at the end of this file came later and wins where the two differ.**
 
 Tried by the planning agent before writing: SIGALRM through `/bin/sh -c 'exec env -i ...'` gives exit code 142, also in an endless loop; the 60 made-up documents read by real processes, 4 at a time, take 8.3 s;
 the server's type check passes with the test helpers of `packages/intake-docs` in it; the new path and content checks against 19 right and wrong changes in a throwaway repository; the merged plan with the waiting steps validates.
@@ -59,3 +59,30 @@ The coordinator's decision: these stay as they are. The coordinator gave no reas
 Independent checks: every brief says which may run at the same time on 4 CPUs (lint with check, then typecheck, then the test files; files that start readers one after another).
 
 **What stays unproven:** everything about the real host, until the live trial. The shares of the budget are calculated from one measurement, not from the tests, which do not exist yet.
+
+## Rescue replan, 29 December 2026
+
+TIMPURS01 came back BLOCKED: its code is said to be right, one limit of Q40.700 could not be met. The coordinator decided what changes; the planning agent measured first, with the saved code and without changing it.
+
+**The comparison (TIMPURS01R, Q40.700).** A wrong check corrected, not a lower bar; the reviewer of TIMPURS01R is asked to judge exactly that.
+
+| | Before | Now |
+| --- | --- | --- |
+| Mean difference of a picture, of 255 | at most 4 everywhere | at most 4; at most 6 for scan-04, scan-06, scan-11 and scan-14 turned by 90 |
+| The same over the means of 2 by 2 pixels | not looked at | at most 2.5 for every picture, places too |
+| Proof that a shifted cut fails | 8 pixels, one page of text | the same, and on the four scans turned by 90: 8 pixels to each side, and 1 pixel up and down, over both limits |
+
+Measured over 607 pictures (44 documents, their pages, turns 0 and 90; 264 are places). Over 4: five pictures, all of the four scans at 90 (5.76, 4.53, 4.49, 4.13, and one place 4.03). Next highest 3.91. Means of 2 by 2: at most 1.83, places at most 1.53. First bands of the four scans moved by 8 pixels: at least 9.65 and 6.45; by one pixel up or down at least 6.23 and 3.63. One pixel sideways gives 5.90 on scan-06, under 6, so only the new measure (3.51) catches it there; the brief says so.
+
+**Other changes**
+
+| What | Why |
+| --- | --- |
+| TIMPURS10 and TIMPURS11 are back, before TIMPURS12 | Order 1022 of the board is the ruling they waited for. Its conditions are acceptance points and checks of the two. |
+| TIMPURS11 and TIMPURS11A are one step | Same folder, nothing that ships, one form for 13 small files; the hard half of TIMPURS11A, a machine with an open network, is gone. At least 34 tests in place of 28. One full verify less. |
+| No other steps merged | TIMPURS02 to TIMPURS04, TIMPURS07 to TIMPURS10 hold the border or the checks; TIMPURS05 and TIMPURS06 are in different packages. |
+| TIMPURS12 and TIMPURS13 do not depend on TIMPURS10 and TIMPURS11 | The order makes the attacks cover them. A condition that cannot be met then stops two steps and not the track. |
+| The runner's file is document-runner.ts; new `readingWith` in TIMPURS07 | TAS12 makes document-reader.ts, and will register an object of that shape. |
+| The host of the binding has no option at all, not even for tests | "Fixed in code" can then be seen in the text of the file; a test hands in a `fetch`. |
+| The trial: at most 20 machines, 19 planned, lowest, middle and highest | Trial size. 3 pairs in point 11 show a leak that is always there, not a rare one; the report has to say so. |
+| The shares of time add up to 146 s | The comparison of Q40.700 takes about 36 s in place of 10. The target wins. |

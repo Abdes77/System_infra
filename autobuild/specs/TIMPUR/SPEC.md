@@ -6,8 +6,8 @@ everything that can be built without an account: pictures cut in the reader, the
 of its own, the server's side that makes such a machine, a stand-in for the machine, and the live trial as a
 command. It reads no customer's document: `intake.documents` stays off, and the trial itself is not run.
 
-Step ids `TIMPURS01` to `TIMPURS13`, with `TIMPURS01A`, `TIMPURS07A` and `TIMPURS11A`; `TIMPURS10`, `TIMPURS11` and
-`TIMPURS11A` wait outside the plan (decision 2). No migration, online step, procedure, job, screen or feature key. Branch
+Step ids `TIMPURS01R` to `TIMPURS13`, with `TIMPURS01A` and `TIMPURS07A` (`TIMPURS01R` takes the place of `TIMPURS01`,
+which came back blocked at one check). No migration, online step, procedure, job, screen or feature key. Branch
 `claude/final-build-timpur`. Needs only what is in `main` (TIMPU1, TIMPU2). The rules are `autobuild/CHAIN.md` with
 the differences of `autobuild/CHAIN_D.md` and `autobuild/CHAIN_C.md` 5 to 9. The chain session of this track is
 `session_01Mqro99bdfY6PbkSeyZdbo5`.
@@ -50,18 +50,20 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
 
 ## Decided here
 
-1. **Two layers.** `packages/server/src/adapters/document-reader.ts` holds every rule of 15.2 to 15.5 and knows a
+1. **Two layers.** `packages/server/src/adapters/document-runner.ts` holds every rule of 15.2 to 15.5 and knows a
    small interface, `Machines` (make, run the entry, send, receive, delete). `document-machines.ts` beside it is the
    thin binding to the vendor's package. The stand-in implements `Machines`, so all rules are tested without a host.
-2. **The coordinator's ruling comes before the binding** (15.6). The binding calls one fixed host, `api.vercel.com`,
-   through a package that the check `egress-only` would not notice. It needs its own line in
-   `tools/checks/egress-allow.json`, and this track may not add one by itself. The binding (TIMPURS10) and the trial
-   command (TIMPURS11, TIMPURS11A) wait for the ruling: they are not in `autobuild/plan.json`, their briefs and plan
-   entries lie in `autobuild/specs/TIMPUR/waiting/`, and no other step needs them. When the ruling comes they return
-   by `replan`; when TIMPURS12 is done by then, an attack step of their own follows them. Section 15 puts the ruling
-   and the try of the project's own token before the runner; under this track's limits the runner is built first,
-   against the stand-in only (a line in `docs/DECISIONS.md`). Without a ruling the track closes without the binding
-   and says so.
+   (`adapters/document-reader.ts` belongs to track TAS12: its interface `DocumentReading`. `readingWith(runner)` here gives
+   an object of that shape; registering it is a later step.)
+2. **The binding is built under the coordinator's ruling** (order 1022 of the board, 29 December 2026, on 15.6): yes to one
+   line in `tools/checks/egress-allow.json`, for `packages/server/src/adapters/document-machines.ts` and
+   `api.vercel.com` alone, through `@vercel/sandbox`, pinned, with its line in `THIRD_PARTY.md`. Its conditions: each
+   machine with `deny-all` network, `persistent: false`, no key and no environment of ours, one file of one reading,
+   deleted after it; a test proves that the host is fixed in code and that no setting or tenant value reaches it;
+   `script-sandbox` stays untouched; one isolation review on Fable before the merge; the trial with made-up documents
+   only, on the team `vanyre-ai`, at trial size, with its cost written down; `intake.documents` off for everybody.
+   TIMPURS10 writes the ruling into `docs/DECISIONS.md` before anything else. A condition that cannot be met stops the
+   step. No step but the trial command (TIMPURS11) needs the binding, so the track can close without the two.
 3. **`host.ts` stays the only file the two process checks allow**, unless TIMPURS09 can take it out of what ships.
    Nothing is ever added to `script-sandbox`.
 4. **No fallback.** Without its settings the outside reader is "not available"; nothing falls back to `host.ts`,
@@ -95,8 +97,17 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
   anything else, runs `checkImage` on each and builds `toPage` itself. `cutBands`, `wholeImage` and `cropPlace` leave
   `src/index.ts`; whichever of TIMPUR, TIMPU3 and TIMPU merges later moves the callers it finds. Target: 0 decodes of
   a picture in the caller's process (the tests make loading the canvas there fail); for every drawable document of
-  the package the same sizes and places as today's functions, and a mean difference of at most 4 of 255 for each
-  picture (today's have one JPEG round more), so that a shifted cut fails; one case shifted by 8 pixels proves it.
+  the package, bands, wholes and places, the same sizes and places as today's functions, and so little difference
+  that a shifted cut fails:
+  - the mean difference of a picture is at most 4 of 255; at most 6 for pictures of `scan-04`, `scan-06`, `scan-11` and
+    `scan-14` turned by 90, named in the test. Today's functions encode twice (92, then 85), the reader once: on pages of
+    plain noise that alone goes over 4 (5.76 at most, measured), and nowhere else;
+  - for every picture without exception the mean difference over the means of 2 by 2 pixels is at most 2.5 (1.83 at most,
+    measured over 607 pictures, 264 of them places). Noise evens out there, a shifted cut does not;
+  - a cut moved by 8 pixels is over the limits, on a page of text and on each of the four scans turned by 90 (over both
+    limits); there one pixel up or down is over both too.
+
+  (Corrected on 29 December 2026 after TIMPURS01. "At most 4 everywhere" and "one JPEG round" exclude each other.)
 - **Q40.715 Whether the drawing shows text that a person may not see** (asked for by TIMPU3, 29 December 2026; the
   ruling of 25 December, that lines perhaps hidden from a person are not sent to the model, holds for pictures too).
   `hiddenText` says of the drawn page: `none`, when it has no text object that D8 calls hidden or doubtful, or when the
@@ -181,45 +192,55 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
   given, and can be late, silent, double, wrong in region, policy or time limit (also with record and session that
   disagree), out of memory, unable to delete, made only after the call for it was given up or never, try a failed call
   again as the package does, and answer a start with an error although it was done. No file that ships imports it.
-- **Q40.711 The binding** (after the ruling). `document-machines.ts` uses the vendor's package with the three
-  credentials and the host given in the call. Settings: `DOCUMENT_READER_TOKEN`, `DOCUMENT_READER_TEAM_ID`,
+- **Q40.711 The binding** (decision 2). `document-machines.ts` uses the vendor's package with the three
+  credentials given in the call. The host is a constant in the code: no setting, tenant value, option or environment
+  variable reaches it, and a test proves that for each. Settings: `DOCUMENT_READER_TOKEN`, `DOCUMENT_READER_TEAM_ID`,
   `DOCUMENT_READER_PROJECT_ID`, `DOCUMENT_READER_IMAGE` (with its digest); it refuses the ids of the app's own hosting
   projects. All work goes through `currentSession()`. No error holds the token, a body or an answer. Tested against a local server that speaks the vendor's
-  requests: what goes over the wire equals Q40.704, and no other host is asked, also with the environment variables
-  of the package set to lead elsewhere; the last again with the vendor's own address and a `fetch` of the test, because
-  the package treats another address differently. A 410 while the file is sent gives no new session and no second try.
+  requests: what goes over the wire equals Q40.704, and no other host is asked, also with the environment
+  variables the package reads (`VERCEL_SANDBOX_API_URL`, the OIDC and token variables) set to lead elsewhere. Tests hand
+  in a `fetch` that takes the requests for the fixed host to the local server; there is no other way to it.
+  One machine takes one file and one command. A 410 while the file is sent gives no new session and no second try.
 - **Q40.712 The live trial is a command** (`pnpm reader:trial`), ready to run and not run. It is a program of
   its own outside everything that ships (`tools/reader-trial/`), calls the binding directly, sends its probes as files,
-  and is the only code that may make a machine with an open network, never with a document in it. Without its settings it
+  and never makes a machine with an open network: the control of point 4 runs on the computer that starts the trial.
+  It makes at most 20 machines in one run (counted in code, the 21st is refused), checks first that the project belongs
+  to the team `vanyre-ai`, and refuses the projects `vanyre-erp-client` and `vanyre-erp-admin`. Without its settings it
   says what is missing and exits 2, having made nothing. It uses made-up documents only, deletes what it made, and
-  writes one report with pass, fail or "not tried" for each point below; one fail or "not tried" makes it exit 1.
-- **Q40.713 Documents.** `docs/HUMAN_TODO.md` (the trial in place of what 12.TIMP-11 and 12.TIMP-12 left open),
+  writes one report with pass, fail or "not tried" for each point below, the number of machines and
+  the cost calculated from it; one fail or "not tried" makes it exit 1.
+- **Q40.713 Documents.** `docs/HUMAN_TODO.md` (12.TIMP-11 is answered, 12.TIMP-12 is point 13 of the trial; the trial is
+  no work for the owner and is not listed there; the hand-over holds its command and what has to be there first),
   `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`, `.env.example`, and the lines of
   the two designs that this track makes untrue. None claims that a document is safe because it was read.
 
 ## What the live trial needs, and what it tries
 
-Needs (none is had or asked for by this track): the Vercel Pro plan (waits for the owner's approval, 12.TIMP-11);
-a project that holds nothing else; a token limited to that project; the image pushed to that project's registry;
-a second project in the team (point 1); a public address of ours that listens on TCP, UDP and DNS (point 4); the
-project's region setting changed for point 6 and set back.
-Cost, calculated from 15.7: under 1 US dollar for one run of about 100 machines.
+The trial is Claude's work, not the owner's, and is not run by this track, which makes no project, token or live call.
+What has to be there first: an empty project of its own in the team `vanyre-ai` (plan Pro, `docs/ACCOUNTS.md`); a token
+limited to that project; the image pushed to that project's registry; a second empty project in the team (point 1); a
+public address of ours that listens on TCP, UDP and DNS (point 4); the project's region setting changed for point 6 and set
+back. Never `vanyre-erp-client` or `vanyre-erp-admin`, in either place. Made-up documents only.
 
-| # | Point | Passes when |
-| --- | --- | --- |
-| 1 | The project's own token | it makes and deletes a machine there, and is refused for another project of the team |
-| 2 | Files and commands with the network closed | a 25 MB document goes in and its answer comes back equal to the expected answers kept with the package |
-| 3 | What is in the machine | no variable, token, file or metadata address of our account; only the image and the one file |
-| 4 | Ways out | TCP, UDP, DNS and raw handles, by name and by address, IPv4 and IPv6, reach nothing: a listener of ours sees 0 arrivals, and the same tries from an open machine arrive |
-| 5 | Ways in | no port is open, no public address answers |
-| 6 | Region | the session is in `fra1`, also when the project is set to another region and failover |
-| 7 | Its own end | with the server killed, the machine is gone by its time limit and 10 s |
-| 8 | Traces | markers of a document, plain and in base64, on standard output, standard error and in an error, are in no log, dashboard export or command history that the token or the team's account can read, during the run and after the deletion |
-| 9 | After the deletion | no machine, session, snapshot, drive or file is listed |
-| 10 | `files` or `stream` | each finished page arrives within 1 s; the way that leaves no trace under 8 is chosen; none does: fail |
-| 11 | The next machine | finds no marker of the one before in memory or on disk (20 pairs) |
-| 12 | Time | p50 and p95 of 50 for start to `ready` and for a 25 MB upload by standard input and by file; page on 1 CPU: p95 under 5 s; start, upload of 5 MB and 25 pages within `maxMs` at p95 |
-| 13 | Limits (12.TIMP-12) | the endless document ends after 5 s without a page, the one that fills memory ends and is told as `memory`, and both machines are gone |
+Size: at most 20 machines in one run, 19 planned (last column). Cost: a machine for one minute is at most 0.0041 US dollars
+(15.7), so a run is at most about 0.10, calculated; the report says the number, the seconds and the calculated cost.
+So few machines give no share of a hundred: times are told as lowest, middle and highest.
+
+| # | Point | Passes when | Machines |
+| --- | --- | --- | --- |
+| 1 | The project's own token | it makes and deletes a machine there, and is refused for another project of the team | 2 |
+| 2 | Files and commands with the network closed | a 25 MB document goes in by each of the two ways, and its answer comes back equal to the expected answers kept with the package | 2 |
+| 3 | What is in the machine | no variable, token, file or metadata address of our account; only the image and the one file | 1 |
+| 4 | Ways out | TCP, UDP, DNS and raw handles, by name and by address, IPv4 and IPv6, reach nothing: a listener of ours sees 0 arrivals from the machine, and the same tries from the computer that starts the trial arrive. A way whose control does not arrive is "not tried" | with 3 |
+| 5 | Ways in | no port is open, no public address answers | with 3 |
+| 6 | Region | the session is in `fra1`, also when the project is set to another region and failover | 1 |
+| 7 | Its own end | with the server killed, the machine is gone by its time limit and 10 s | 1 |
+| 8 | Traces | markers of a document, plain and in base64, on standard output, standard error and in an error, are in no log, dashboard export or command history that the token or the team's account can read, during the run and after the deletion | 2 |
+| 9 | After the deletion | no machine, session, snapshot, drive or file is listed | all |
+| 10 | `files` or `stream` | each finished page arrives within 1 s; the way that leaves no trace under 8 is chosen; none does: fail | with 8 |
+| 11 | The next machine | finds no marker of the one before in memory or on disk: 4 machines one after another, 3 pairs. Few pairs show a leak that is always there, not a rare one; the report says so | 4 |
+| 12 | Time | lowest, middle and highest of every start to `ready` in the run and of the uploads by standard input and by file; the highest time of a page on 1 CPU is under 5 s, and start, upload of 5 MB and 25 pages together stay within `maxMs` each time (2 runs for each way) | 4 |
+| 13 | Limits of time and memory | the endless document ends after 5 s without a page, the one that fills memory ends and is told as `memory`, and both machines are gone | 2 |
 
 The parts of 8 that only a person signed in to the dashboard can see are listed by the command as steps for Claude
 in the browser, and stay "not tried" until they are written into the report.
@@ -227,13 +248,14 @@ in the browser, and stay "not tried" until they are written into the report.
 ## What stays off
 
 `intake.documents`, for everyone, during and after this track. No running server uses the runner: nothing calls it,
-and its settings are unset. The key is switched on only when the trial has passed whole, as a step of its own.
+and its settings are unset. Until the trial has passed whole a document
+answers `reading_off`. The key is switched on only then, as a step of its own.
 
 ## KPIs of this track
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KIMP60 same answer outside | 100 % of the package's documents give the same `ReadDocument` through the stand-in as through `host.ts` | `packages/server/test/adapters/document-reader*.test.ts` |
+| KIMP60 same answer outside | 100 % of the package's documents give the same `ReadDocument` through the stand-in as through `host.ts` | `packages/server/test/adapters/document-runner*.test.ts` |
 | KIMP61 pictures decoded on the server | 0 | the tests of Q40.700 |
 | KIMP62 machines left behind | 0 after 200 jobs with errors between | the tests of Q40.704 |
 | KIMP63 markers crossed between tenants | 0 in 200 jobs | the test of Q40.707 |
@@ -245,11 +267,16 @@ and its settings are unset. The key is switched on only when the trial has passe
 
 Every build step is reviewed by an agent that did not see the work. TIMPURS12 is the review of the whole, with attacks,
 as the rules ask for a change to isolation; it runs on Opus at high with a line in `autobuild/FABLE_OWED.md`.
+**Still owed before the merge:** the isolation review on Fable, once, which order 1022 requires. The chain session starts
+it, no step of this track.
 
 ## What other tracks have to know
 
 - TIMPU3 (Q40.450 to Q40.452) and TIMPU (Q40.476): call `drawCuts`, not `cutBands`, `wholeImage` or `cropPlace`, and
   send no picture of a page to the model whose `hiddenText` is not `none`.
+- TAS12 (`adapters/document-reader.ts`, `registerDocumentReading`): `readingWith(runner)` in `document-runner.ts` gives an
+  object with `read` and `drawPage`. One object serves one region. A call takes up to 14 s. `drawPage` says nothing about
+  hidden text: a picture that goes to a model comes from `drawCuts`. Registering it waits for the trial.
 - TIMPU (Q40.482) and TIMPU3 (Q40.457): section 15.9 puts the parsers and the canvas into the reader's image
   (Q40.709 here), no longer into the server's build; their proof from the server's build falls away.
 - TIMPU: no running server calls `processRunner`; without an outside reader a document waits ("not available").
@@ -257,7 +284,8 @@ as the rules ask for a change to isolation; it runs on Opus at high with a line 
 ## Reading of this spec
 
 29 December 2026, one agent on Opus at high that had not written it: 15 findings (8 MUST, 7 SHOULD), all taken in.
-Q40.715 was added later that day; the review of TIMPURS01 reads it.
+Q40.715 was added later that day; the review of TIMPURS01R reads it. Later the same day: the comparison of Q40.700
+corrected, and decision 2, Q40.711 to Q40.713 and the trial brought in line with order 1022.
 
 ## Frozen clauses changed
 
@@ -272,8 +300,8 @@ reading in another region than `fra1`; the browser's own decoding of a page pict
 
 | Step | Title | Kind | Build | Review | Needs | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TIMPURS01 | Pictures cut in the reader: job, answer, server's check | build | opus, high | opus, high | - | Q40.700 |
-| TIMPURS01A | Whether the drawing shows hidden text (until then `hiddenText` is `unknown`) | build | opus, high | opus, high | S01 | Q40.715 |
+| TIMPURS01R | Pictures cut in the reader: the finished work of TIMPURS01, with a comparison that can be met | build | opus, high | opus, high | - | Q40.700 |
+| TIMPURS01A | Whether the drawing shows hidden text (until then `hiddenText` is `unknown`) | build | opus, high | opus, high | S01R | Q40.715 |
 | TIMPURS02 | The reader's own words | build | sonnet, medium | opus, high | S01A | Q40.701 |
 | TIMPURS03 | Clocks that know a machine | build | opus, high | opus, high | S02 | Q40.714 |
 | TIMPURS04 | The entry for a machine, both ways of answering | build | opus, high | opus, high | S03 | Q40.702, Q40.703 (the entry's half) |
@@ -283,22 +311,17 @@ reading in another region than `fra1`; the browser's own decoding of a page pict
 | TIMPURS07A | The runner: every end, the pool, 200 jobs | build | opus, high | opus, high | S07 | Q40.704 to Q40.706 |
 | TIMPURS08 | Two tenants and a reader that lies | test | opus, high | opus, high | S07A | Q40.707 |
 | TIMPURS09 | `host.ts` out of what ships, when no caller of `processRunner` is in `main`; else the reason why not | build | opus, high | opus, high | S07A | decision 3 |
+| TIMPURS10 | The binding | build | opus, high | opus, high | S07A | Q40.711 |
+| TIMPURS11 | The trial command | build | opus, high | opus, high | S10 | Q40.712 |
 | TIMPURS12 | Harden: independent review with attacks | harden | opus, high | opus, high | S08, S09 | all that is built |
 | TIMPURS13 | Acceptance and documents | accept | sonnet, medium | opus, medium | S12 | Q40.713 |
 
-Waiting for the ruling, not in the plan (`autobuild/specs/TIMPUR/waiting/`, decision 2):
+TIMPURS12 comes after TIMPURS10 and TIMPURS11 so that its attacks cover them, but does not need them: when one of the two
+stops at a condition of the ruling, the rest of the track goes on without it.
 
-| Step | Title | Kind | Build | Review | Needs | Covers |
-| --- | --- | --- | --- | --- | --- | --- |
-| TIMPURS10 | The binding | build | opus, high | opus, high | the ruling, S07A | Q40.711 |
-| TIMPURS11 | The trial command: frame, clean-up, first points | build | opus, high | opus, high | S10 | Q40.712 |
-| TIMPURS11A | The trial command: the other points | build | opus, high | opus, high | S11 | Q40.712 |
-
-TIMPURS12 and TIMPURS13 read right in each case: none of these built, only the binding, or both. When TIMPURS12 is
-done before they return, an attack step of their own follows them.
-
-All tests of the track together add at most 120 s to `pnpm verify`, measured alone; each step has its share. A target
-of a requirement that does not fit wins over the budget, and the report says so.
+All tests of the track together should add at most 120 s to `pnpm verify`, measured alone; each step has its share. A
+target of a requirement that does not fit wins over the budget. That is so for Q40.700: its comparison takes about 36 s,
+and the shares add up to 146 s.
 
 The gate of a build step is its own tests with typecheck, lint and check, and the builder's line `Verify: exit 0`
 (`autobuild/CHAIN_C.md`, difference 8). The full `pnpm verify` is in TIMPURS13 and at closing.
