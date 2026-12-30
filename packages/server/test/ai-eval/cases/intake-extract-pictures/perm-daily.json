@@ -1,0 +1,14 @@
+{
+  "id": "intake.extract.picture-perm-daily",
+  "task": "intake.extract",
+  "kind": "permission",
+  "document": "photo-02",
+  "standIn": "expected",
+  "allowance": "used_up",
+  "expect": {
+    "ended": "daily",
+    "turns": 0,
+    "drawings": 1
+  },
+  "note": "The page is drawn before it is counted: a page that cannot be drawn costs no request of the day. Nothing is sent."
+}

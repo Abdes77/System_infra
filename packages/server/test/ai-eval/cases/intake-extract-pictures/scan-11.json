@@ -1,0 +1,13 @@
+{
+  "id": "intake.extract.picture-scan-11",
+  "task": "intake.extract",
+  "kind": "quality",
+  "document": "scan-11",
+  "standIn": "expected",
+  "expect": {
+    "lost": {
+      "rows": 2,
+      "why": "The design's overlap of two bands, 84 pixel rows, is less than a heading and its first entry take, here 126. Torsdag (rows 810 to 853) is whole only in the first band, which ends at 896 and cuts both dishes under it; the second band has the dishes, but begins at 812, through the heading. So they get the day before, marked unsure. From 86 rows of overlap on nothing is lost here."
+    }
+  }
+}

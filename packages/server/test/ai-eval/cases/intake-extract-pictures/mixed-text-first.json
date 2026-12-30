@@ -1,0 +1,26 @@
+{
+  "id": "intake.extract.picture-mixed-text-first",
+  "task": "intake.extract",
+  "kind": "quality",
+  "made": {
+    "as": "text_scan",
+    "title": "Timber yard",
+    "columns": ["Wood", "Price"],
+    "rows": [
+      ["Oak board", "12.40"],
+      ["Pine board", "7.15"],
+      ["Birch ply", "31.00"],
+      ["Larch post", "9.80"],
+      ["Ash dowel", "2.35"],
+      ["Beech strip", "4.60"],
+      ["Cedar shingle", "1.90"],
+      ["Elm slab", "58.00"],
+      ["Maple veneer", "16.25"],
+      ["Walnut block", "22.70"]
+    ],
+    "first": 6
+  },
+  "standIn": "expected",
+  "expect": {},
+  "note": "A page of text; its table goes on in a scan on the next page."
+}

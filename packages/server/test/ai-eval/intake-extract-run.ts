@@ -66,20 +66,20 @@ export interface ExtractRunOptions {
   onTurn?: (input: AskModelInput, turn: ModelTurn) => void;
 }
 
-const TENANT = '0190c0de-0000-7000-8000-000000000001';
+export const TENANT = '0190c0de-0000-7000-8000-000000000001';
 /** What a job gives one call of `readPieces`. */
-const DEADLINE_MS = 20_000;
+export const DEADLINE_MS = 20_000;
 /** More calls than this do not end. */
-const MOST_CALLS = LIMITS.turnsPerDocument;
+export const MOST_CALLS = LIMITS.turnsPerDocument;
 /** A provider that is away is asked again after a minute, five times (design section 9). */
-const AWAY_MS = 60_000;
-const AWAY_TIMES = 5;
+export const AWAY_MS = 60_000;
+export const AWAY_TIMES = 5;
 
 // ---------- the stand-in ----------
 
 /** What a request shows, read from its text: the stand-in knows no more than a model would. Its lines
  * have the request's numbers, as a model sees them. */
-function shownIn(user: string, document: ReadDocument): AskedPiece {
+export function shownIn(user: string, document: ReadDocument): AskedPiece {
   const lines = user.split('\n');
   const start = lines.indexOf('<document>');
   if (lines[0] !== '<tables>' || start < 0 || lines.at(-1) !== '</document>') {
@@ -121,7 +121,7 @@ function answerTo(
 const CONSOLE = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
 /** Takes what the console gets, objects, lists and causes to their end; `stop` puts the console back. */
-function catchConsole(): { text: () => string; stop: () => void } {
+export function catchConsole(): { text: () => string; stop: () => void } {
   const caught: string[] = [];
   const was = CONSOLE.map((name) => [name, console[name]] as const);
   for (const name of CONSOLE) {
@@ -140,7 +140,7 @@ function catchConsole(): { text: () => string; stop: () => void } {
 }
 
 /** A paying tenant; the case may have the feature off. */
-const tenantOf = (c: ExtractCase): TenantState => ({
+export const tenantOf = (c: ExtractCase): TenantState => ({
   status: 'active',
   databaseId: 'main',
   planKey: 'evaluation',

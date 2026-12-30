@@ -1,0 +1,13 @@
+{
+  "id": "intake.extract.picture-scan-03",
+  "task": "intake.extract",
+  "kind": "quality",
+  "document": "scan-03",
+  "standIn": "expected",
+  "expect": {
+    "lost": {
+      "rows": 4,
+      "why": "The design's overlap of two bands, 84 pixel rows, is less than a heading and its first entry take, here 147. Brakes (rows 796 to 833) is whole only in the first band, which ends at 896 and cuts all four entries under it; an answer has no place for a heading without an entry. The second band has the entries, but begins at 812, through the heading. So they get the heading before, Tyres, marked unsure. From 100 rows of overlap on nothing is lost here."
+    }
+  }
+}
