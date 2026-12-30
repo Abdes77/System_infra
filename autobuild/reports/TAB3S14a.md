@@ -2,7 +2,7 @@ STATUS: DONE
 
 Nine faults were found and repaired, each with a case that fails without its repair; none left a version in use that a limit stops while a test was watched by a healthy tick, but four could keep a bad winner in use when something else went wrong (R1 to R4 below). Everything under "Done when" holds but for the full `pnpm verify`, which this step does not start (TAB3-common.md, order 1031): the track session has it made and writes its result into the next line.
 
-Verify: runs
+Verify: exit 0 in 4639 s
 
 Done when:
 
@@ -126,3 +126,9 @@ Plan changes needed:
 - S14b: its brief names the alerts and closing as they were; the first point under "For TAB3S14b" corrects it.
 - S15: none.
 - S16: design 7.3 and 10.1 (P9) show `ApplyFns.apply` without `replaces`. The hand-over to TAB5, TAB6 and part 44 must name it, and the test of every fact of every limit (TAB3-F4). KTB4-tick should be read once more before the merge.
+
+## Note of the track's session (30 December 2026)
+
+The step's own work is commit 6d157e53be. After it, and before the full run, `main` came in twice (b7b7de539 as 16e988567b; 5656e4d24a, that is bundle 13, as 72f892c716 and 20ec365e19), with twelve test repairs of the keeper taken as they are and one of the session: `packages/server-admin/test/fleet/asleep.test.ts` waits by the clock and not by 2,000 turns (order 1106). `git show 6d157e53be` therefore shows what this step changed; the diff from its begin shows `main` as well. Resolved by hand in files of this track: packages/server-admin/test/experiments/baseline.test.ts (the keeper's `finally`, without the loop over `undo` that this track no longer has), the counts of the alert rules (22 with those of the fleet, 32 with the data lifecycle) and of the tables a restore keeps (77, of which 72 in the second count). No product file of the test engine was in conflict.
+
+Three earlier full runs did not count: the first was red by one test of `main` (packages/ads-wire-google/test/media.test.ts, repaired there since), the second was stopped after asleep.test.ts had failed, the runs on GitHub were cancelled before their end. The contract records of the track are reviewed in autobuild/reports/TAB3CONTRACT.review.md.
