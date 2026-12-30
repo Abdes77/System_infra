@@ -1257,7 +1257,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADV: chain e, since 2026-12-22T22:34Z
 - TAS1: chain a, since 2026-12-29T17:14Z
 - TAS12: chain c, since 2026-12-29T21:19Z
-- TBLK1: chain a, since 2026-12-29T12:10Z
 - TEVL2: chain a, since 2026-12-29T12:12Z
 - TIMPC: chain d, since 2026-12-29T21:31Z
 - TIMPS: chain d, since 2026-12-29T21:31Z
@@ -1292,7 +1291,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:48Z, orders read 1205 of 1206; 25 places
+- a: last heard from 2026-12-30T17:49Z, orders read 1205 of 1206; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1206; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T17:16Z, orders read 1202 of 1206; 12 places
 - d: last heard from 2026-12-30T17:20Z, orders read 1202 of 1206; 14 places
