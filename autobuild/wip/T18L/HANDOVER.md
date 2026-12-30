@@ -1,6 +1,8 @@
 # Track T18L: hand-over note (30 December 2026, 18:00 UTC)
 
-Goes on since 18:20 UTC (order of the chain session, until 95 percent of the week). Under way: the shared whole run, point 2 below.
+RESTS from the end of the shared run that started at 19:10 UTC until Tuesday 5 January 2027, 21:00 UTC (the week's limit; the
+chain session calls). No new builder, reviewer or step before that. Only that run may end and the gates that need nothing else
+may close; which did is in `autobuild/state.json` and the git log ("T18LS..." commits), which win over this note.
 
 ## Where it stands
 
@@ -38,8 +40,8 @@ Not begun: T18LS25 (the acceptance).
 3. Green: `helpers/review-gate.sh T18LS08b`, then for S14, S15, S18, S20 each `helpers/gate.sh <step>` and `helpers/review-gate.sh <step>`
    (the review report of the step's commit, unchanged, plus the line `Verify: exit 0 in <n> s, run <id>`).
 4. BEFORE the review gate of T18LS20: `node autobuild/ab.mjs pause "main and repairs join"`. In the pause: `git am` of `for-the-pause.patch`,
-   main merged (independent review), `commit_trailer` of the plan set to the running session, `replan`, commit, `resume`, `next`. No `takeover`.
-5. T18LS21 with a whole run of its own; T18LS25; T18LS26 (fill `TO FILL (T18LS25)`); close.
+   main merged (independent review; the repaired `ab.mjs` is in main from 9a262aa7a4), `commit_trailer` of the plan set to the running session, `replan`, commit, `resume`, `next`. No `takeover`.
+5. T18LS21 (order 1214 lets steps of one track that change the same files share one whole run, on the last commit); T18LS25; T18LS26 (fill `TO FILL (T18LS25)`); close.
 
 Before landing: `platform/4174_retained_kinds.sql` holds main's list of that moment plus `ledgeraccounts` (T15I adds `payments`, T16C
 `stockledger`), under a number above the highest in main and above T15I's 4175, which runs after 4174 and writes a list without
