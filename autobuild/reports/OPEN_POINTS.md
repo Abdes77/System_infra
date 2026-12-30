@@ -125,3 +125,10 @@ Written by the orchestrator from each closed step's report and review; read by T
 - Seen once in five runs, not ours: `packages/server/test/trials/lock-order.test.ts` (422 `no_trial`), a race in the test by reading; its files are main's to the byte. For the closing report.
 - `node tools/test/count.mjs --compare` names six retitled cases as missing; the review lists them.
 - The question on files attached to an entry is T18L-1 in `docs/OPEN_QUESTIONS.md`; the closing report names what TUI15 has to build.
+
+## One whole run per step, joined steps (30 December 2026, order 1031)
+- `t18l-checks.mjs`: `verified` answers "full verify due after the review" in the build phase of a step with a review and is strict everywhere else; `T18L_RUNS` names the folder of the records and logs. Tried on a copy of the state, with a stand-in for `pnpm`.
+- T18LS11 is in T18LS10, T18LS23 in T18LS18. Points above that name T18LS11 or T18LS23 are for the joined step; the point on templates of more than 200 objects stands in the brief of T18LS18.
+- For the coordinator: `takeLock` also refuses when any process of the machine runs vitest, and it sees those of another network namespace. While a whole run goes on in the second worktree, `beside`, `alone` and `kl` in the main tree are refused, and the other
+  way round a whole run does not start while tests run here. The lock was not changed. A repair would compare `/proc/<pid>/ns/net` with the own one before it refuses.
+- For the coordinator: a review that `ab.mjs` drops after three attempts closes its step without a gate, so without the whole run (`NEEDS.md`, "The full verify", 4).

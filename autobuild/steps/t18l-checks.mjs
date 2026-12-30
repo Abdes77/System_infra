@@ -1,10 +1,12 @@
 // Checks of the gates of track T18L; plain node, no dependency. Every command exits 1 with a
 // message when its fact does not hold. <id> is a step id (T18LS01 ...); `review` names the
-// reviewer's own run, which has its own log.
-//   verify <id> [review]    starts a full `pnpm verify` detached; one log per run, .tmp/<id>[-review]-verify-<run>.log
+// run after the review, which has its own log.
+//   verify <id> [review]    starts a full `pnpm verify` detached; one log per run, <runs>/<id>[-review]-verify-<run>.log
 //   wait <id> [review] [for=<s>]   waits up to 8.5 minutes for that run and prints its last line.
 //                           Exit 0: it passed; 1: it failed; 2: it died without an end; 3: it still runs
-//   verified <id>           a full verify of the code as it is now exited 0 and is in the report
+//   verified <id>           a full verify of the code as it is now exited 0 and is in the report. Only while
+//                           autobuild/state.json says that this step is being built, and the plan gives it a
+//                           review, it answers "full verify due after the review" instead
 //   beside ['with:<seconds>=<command>'] <test path>...   `tools/db/ensure.mjs` once, then typecheck,
 //                           lint and check beside `pnpm test <paths>`, and beside them each command
 //                           after `with:`, which must not use the test database; every failure is reported
@@ -21,6 +23,8 @@
 // verify, beside, alone, kl, k6 and e2e hold one lock for the whole machine (LOCK): two full
 // suites, or two users of the one local test database, never run at the same time. They refuse
 // at once and name the holder; they never wait for it.
+// <runs>, the folder of the records and logs of `verify`, is .tmp of this tree, or the absolute path in
+// T18L_RUNS. So a run made in another worktree counts here, and only when its code tree is the same.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -33,11 +37,12 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const self = fileURLToPath(import.meta.url);
@@ -62,6 +67,13 @@ const proc = (pid, file) => {
     return readFileSync(`/proc/${pid}/${file}`, 'utf8');
   } catch {
     return '';
+  }
+};
+const netOf = (pid) => {
+  try {
+    return readlinkSync(`/proc/${pid}/ns/net`);
+  } catch {
+    return null;
   }
 };
 /** When process `pid` started (clock ticks since boot): a pid that was used again has another one. */
@@ -123,7 +135,9 @@ function takeLock(what) {
   }
   process.on('exit', () => release(token));
   for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(name, () => process.exit(1));
-  const other = processes().filter((pid) => /\bvitest(\.mjs)?\b/.test(commandOf(pid)) && /^(node|vitest)/.test(proc(pid, 'comm')));
+  // A run in another network namespace has a PostgreSQL of its own; one whose namespace cannot be read counts as ours.
+  const elsewhere = (pid) => ![null, netOf('self')].includes(netOf(pid));
+  const other = processes().filter((pid) => !elsewhere(pid) && /\bvitest(\.mjs)?\b/.test(commandOf(pid)) && /^(node|vitest)/.test(proc(pid, 'comm')));
   if (other.length) stop(`a test run started by hand uses the test database (process ${other[0]}: ${commandOf(other[0]).slice(0, 120)}); wait for it`);
   process.env[MARK] = token;
   return mine;
@@ -162,28 +176,37 @@ function stepArgs() {
   }
   return { id, name: `${id}${others.length ? '-review' : ''}`, seconds: forArg ? Number(forArg.slice(4)) : 510 };
 }
+/** Where `verify` keeps its records and logs. A record names its log by file name (older ones by `.tmp/<name>`). */
+const RUNS = process.env.T18L_RUNS || join(root, '.tmp');
+const logOf = (record) => join(RUNS, basename(record.log));
+const readRun = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+function runsFolder() {
+  if (!isAbsolute(RUNS)) stop(`T18L_RUNS must be an absolute path, not "${RUNS}"`);
+  if (process.env.T18L_RUNS && !existsSync(RUNS)) stop(`T18L_RUNS: ${RUNS} does not exist`);
+}
 const lastLine = (body) => body.trimEnd().split('\n').pop();
 const END = /^exit (\d+) in (\d+) s, run ([0-9a-f]{8}), tree ([0-9a-f]{40}|changed)$/;
 /** The run a step's `verify` started last: `{ run, pid, start, tree, log }`. */
-const runOf = (name) => JSON.parse(read(`.tmp/${name}-verify.json`) ?? 'null');
+const runOf = (name) => JSON.parse(readRun(join(RUNS, `${name}-verify.json`)) ?? 'null');
 
 async function verify() {
   const { name } = stepArgs();
+  runsFolder();
   const before = runOf(name);
-  if (isAlive(before)) stop(`run ${before.run} of ${name} still runs (process ${before.pid}, log ${before.log}); use wait`);
+  if (isAlive(before)) stop(`run ${before.run} of ${name} still runs (process ${before.pid}, log ${logOf(before)}); use wait`);
   const mine = takeLock(`verify ${name}`);
   const run = mine.token.slice(0, 8);
   const tree = codeTree();
-  const log = `.tmp/${name}-verify-${run}.log`;
-  writeFileSync(join(root, log), `run ${run}, tree ${tree}\n`);
+  const log = `${name}-verify-${run}.log`;
+  writeFileSync(join(RUNS, log), `run ${run}, tree ${tree}\n`);
   const child = spawn(process.execPath, [self, '_verify', name, run, tree, mine.token], { cwd: root, detached: true, stdio: 'ignore' });
   child.unref();
   // The lock and the record now name the process that lives as long as the run.
   const heir = { ...mine, pid: child.pid, start: startOf(child.pid) };
   renameSync(writeLock(heir), LOCK);
   handedOver = true;
-  writeFileSync(join(root, `.tmp/${name}-verify.json`), JSON.stringify({ run, pid: heir.pid, start: heir.start, tree, log }));
-  ok(`run ${run} started; log ${log}`);
+  writeFileSync(join(RUNS, `${name}-verify.json`), JSON.stringify({ run, pid: heir.pid, start: heir.start, tree, log }));
+  ok(`run ${run} started; log ${join(RUNS, log)}`);
 }
 
 /** The detached run itself. The tree is read again at the end: a change during the run certifies nothing. */
@@ -194,7 +217,7 @@ async function verifyRun() {
     await sleep(100);
   }
   process.on('exit', () => release(token));
-  const log = join(root, `.tmp/${name}-verify-${run}.log`);
+  const log = join(RUNS, `${name}-verify-${run}.log`);
   const began = Date.now();
   const fd = openSync(log, 'a');
   const child = spawn('pnpm', ['verify'], { cwd: root, stdio: ['ignore', fd, fd] });
@@ -209,27 +232,93 @@ async function verifyRun() {
 
 async function wait() {
   const { name, seconds } = stepArgs();
+  runsFolder();
   const record = runOf(name) ?? stop(`no run of ${name} was started`, 2);
+  const log = logOf(record);
   const until = Date.now() + seconds * 1000;
   for (;;) {
     const alive = isAlive(record);
-    const line = lastLine(text(record.log));
+    const line = lastLine(readRun(log) ?? stop(`${log} is missing`, 2));
     const end = END.exec(line);
     if (end) {
       console.log(line);
       if (end[1] === '0' && end[4] === 'changed') stop('it passed, but files outside autobuild/ and docs/ changed while it ran: it proves nothing, start another');
       process.exit(end[1] === '0' ? 0 : 1);
     }
-    if (!alive) stop(`run ${record.run} died without an end (log ${record.log}); its last line: ${line}`, 2);
+    if (!alive) stop(`run ${record.run} died without an end (log ${log}); its last line: ${line}`, 2);
     if (Date.now() >= until) stop(`run ${record.run} still runs; its last line: ${line}`, 3);
     await sleep(Math.min(5000, Math.max(200, until - Date.now())));
   }
 }
 
+/**
+ * True only while the state says that this very step is in its build phase and the plan gives it a
+ * review: the one full run is then made after the review, and the gate of the review asks for it.
+ * Whatever cannot be read, another step, another phase or a step without a review: false.
+ */
+function reviewFollows(id) {
+  try {
+    const { current } = JSON.parse(read('autobuild/state.json'));
+    const step = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === id);
+    return current.id === id && current.phase === 'build' && typeof step.review === 'object' && step.review !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The jobs of .github/workflows/ci.yml that together are a whole verify and the browser suites. */
+const JOBS = ['static', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`), 'verify', ...[1, 2, 3].map((n) => `browser (${n})`), 'second-factor', 'e2e'];
+/** The code tree (as `codeTree`) of a commit. */
+function codeTreeOf(commit) {
+  const index = join(root, `.tmp/t18l-index-of-${process.pid}`);
+  const git = (...a) => {
+    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8' });
+    if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  try {
+    git('read-tree', commit);
+    git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs');
+    return git('write-tree');
+  } finally {
+    rmSync(index, { force: true });
+  }
+}
+/**
+ * GitHub's run in place of a local one (order 1031 of the board). A report names it in the line
+ * `Verify: GitHub, every job green on <commit>`. It counts only when that commit holds exactly the code of
+ * this tree, is on the pushed branch, and the newest run of each job of JOBS on it ended `success`.
+ * Null: no report names one. Otherwise `{ commit }`, or `{ why }`.
+ */
+function onGithub(id, now) {
+  const lines = [`${id}.review.md`, `${id}.md`].flatMap((f) => (read(`autobuild/reports/${f}`) ?? '').split('\n'));
+  const commit = lines.map((l) => /^Verify: GitHub, every job green on ([0-9a-f]{40})$/.exec(l)?.[1]).find(Boolean);
+  if (!commit) return null;
+  const run = (c, ...a) => spawnSync(c, a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const { branch } = JSON.parse(text('autobuild/plan.json'));
+  if (run('git', 'fetch', '-q', 'origin', branch).status !== 0) return { why: `cannot fetch ${branch}` };
+  if (run('git', 'merge-base', '--is-ancestor', commit, 'FETCH_HEAD').status !== 0) return { why: `${commit} is not on the pushed ${branch}` };
+  if (codeTreeOf(commit) !== now) return { why: `${commit} holds other code than this tree` };
+  const repo = /([^/:]+\/[^/]+?)(?:\.git)?\/?$/.exec(run('git', 'remote', 'get-url', 'origin').stdout.trim())?.[1];
+  const r = run('gh', 'api', `repos/${repo}/commits/${commit}/check-runs?per_page=100&filter=latest`);
+  if (r.status !== 0) return { why: `GitHub did not answer for ${commit}: ${r.stderr.slice(0, 200)}` };
+  const jobs = JSON.parse(r.stdout).check_runs.filter((j) => j.app?.slug === 'github-actions');
+  const bad = JOBS.filter((name) => {
+    const mine = jobs.filter((j) => j.name === name);
+    return mine.length === 0 || mine.some((j) => j.status !== 'completed' || j.conclusion !== 'success');
+  });
+  return bad.length ? { why: `not green on ${commit}: ${bad.join(', ')}` } : { commit };
+}
+
 function verified() {
   const { id } = stepArgs();
+  runsFolder();
+  if (reviewFollows(id)) return console.log('full verify due after the review');
   const now = codeTree();
   const why = [];
+  const hub = onGithub(id, now);
+  if (hub?.commit) return ok(`GitHub's run of this code is green in all ${JOBS.length} jobs (${hub.commit})`);
+  if (hub) why.push(hub.why);
   for (const [name, report] of [
     [id, `autobuild/reports/${id}.md`],
     [`${id}-review`, `autobuild/reports/${id}.review.md`],
@@ -239,16 +328,16 @@ function verified() {
       why.push(`no run of ${name}`);
       continue;
     }
-    const line = lastLine(read(record.log) ?? '');
+    const line = lastLine(readRun(logOf(record)) ?? '');
     const end = END.exec(line);
     if (!end) why.push(`run ${record.run} of ${name} has no end: "${line}"`);
     else if (end[1] !== '0') why.push(`run ${record.run} of ${name} exited ${end[1]}`);
     else if (end[4] === 'changed') why.push(`files outside autobuild/ and docs/ changed while run ${record.run} of ${name} ran`);
-    else if (end[3] !== record.run || end[4] !== record.tree) why.push(`${record.log} is not the log of run ${record.run}`);
+    else if (end[3] !== record.run || end[4] !== record.tree) why.push(`${logOf(record)} is not the log of run ${record.run}`);
     else if (record.tree !== now) why.push(`run ${record.run} of ${name} is stale: files outside autobuild/ and docs/ changed since`);
     else if (!(read(report) ?? '').split('\n').includes(`Verify: exit 0 in ${end[2]} s, run ${record.run}`)) {
       why.push(`${report} lacks the line "Verify: exit 0 in ${end[2]} s, run ${record.run}"`);
-    } else return ok(`full pnpm verify of this code exited 0 in ${end[2]} s (${record.log})`);
+    } else return ok(`full pnpm verify of this code exited 0 in ${end[2]} s (${logOf(record)})`);
   }
   stop(why.join('; '));
 }

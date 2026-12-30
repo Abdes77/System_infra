@@ -6,9 +6,22 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 
 **29 December 2026, `main` 4117a9995**: T14K, T12D, T14F, T14N and T15D are closed and archived in `main`; the merge of `main` into this branch brings every part named below. The briefs of the open steps follow that `main`.
 **T18LS16 left the plan**: `docs/design/part-60.md` D11 forbids its hook member, and by R-A its views and operations go to TUI15, because TBLK2 and TBLK3 are not in `main`. Order of the open steps after T18LS07b:
-**S08c** (new: the chart of a deleted tenant is kept; platform migration 1806), S09, S12b, S10, S08b, S11, S14, S15, S18, S23, S20, S21, S25, S26.
-**The full verify**: the builder starts `verify <id>` as its last act and ends. The orchestrator then runs `wait <id>` and writes `Verify: exit 0 in <n> s, run <id>` into the report before the gate. After a review that changed code it starts
-`verify <id> review` itself, waits, and writes the line into the review report. No builder or reviewer waits for a full run, and no reviewer starts one.
+**S08c** (new: the chart of a deleted tenant is kept; platform migration 1806), S09, S12b, S10 (with S11), S08b, S14, S15, S18 (with S23), S20, S21, S25, S26.
+**T18LS11 is part of T18LS10, T18LS23 part of T18LS18** (30 December 2026, order 1031 of the board: small steps may be built and reviewed as one, with one whole run).
+
+**The full verify** (30 December 2026, order 1031): one whole run per step, on its final, reviewed code. No builder and no reviewer starts one or waits for one; the orchestrator does:
+1. The builder ends, the gate of the build runs. `verified <id>` reads `autobuild/state.json` and answers "full verify due after the review" (exit 0) while this very step is in its build phase and has a review in the plan.
+2. The reviewer ends. The orchestrator starts `verify <id> review` on what the review left, runs `wait <id> review`, and writes `Verify: exit 0 in <n> s, run <id>` into `autobuild/reports/<id>.review.md`. **Only then** the gate of the review:
+   `verified <id>` is strict there (a run of exactly this code, exit 0, its line in the report), and strict too when the phase cannot be read. A gate run earlier fails and uses up a review attempt.
+3. T18LS25 has no review: always strict. The orchestrator starts `verify T18LS25` after the builder ended and before the gate; the line goes into `autobuild/reports/T18LS25.md`. T18LS26 changes documents only and has no full run.
+4. **A review dropped by `ab.mjs`** (three failed attempts) closes the step as built, without a further gate and so without this proof. Then `pause` at once and make the whole run by hand before the next step.
+5. Red by a known red of `main` (gate notes) is red. Pull request 292 repairs two of them: merge the `main` that has it before the next whole run, between two steps.
+
+**In another worktree**: `verify`, `wait` and `verified` keep the record and the log in `.tmp` of their tree, or in the absolute path of `T18L_RUNS`. The run counts only when the code tree (all but `autobuild/` and `docs/`) is the same to the byte.
+Name the `.tmp` of the main tree there, then the gate finds the run without a variable. With a PostgreSQL of its own that ends with its command, the command has to wait for the run:
+`T18L_RUNS=<main tree>/.tmp <wrapper> 'node autobuild/steps/t18l-checks.mjs verify <id> review && node autobuild/steps/t18l-checks.mjs wait <id> review for=14400'`.
+
+The brief of T18LS08c was being built when this rule came and still says "last act: verify"; the rule above holds for it too.
 
 | No. | Step | Builder | Class | Parts asked by `t18l-checks.mjs needs` | Names that must be in the branch |
 | --- | --- | --- | --- | --- | --- |
@@ -29,14 +42,14 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 | 13a | T18LS08c | opus, high | after `main` is merged | closed.T15D | `RETAINED_ON_DELETION`, `keepDocuments` |
 | 14 | T18LS09 | opus, high | after the steps before it | T12D T14K T14N documents.system documents.numbers finance.periods | `allows`, packs, `{FY}`, system writes, `takePostingNumber`, `assertPeriodOpen` |
 | 15 | T18LS12b | opus, high | after the steps before it | T12D | the reader rule's policy members |
-| 16 | T18LS10 | opus, high | after the steps before it | documents.system documents.numbers finance.periods | as T18LS09 |
+| 16 | T18LS10 (with T18LS11) | opus, high | after the steps before it | documents.system documents.numbers finance.periods | as T18LS09; `verifyBalances` (T18LS12b) |
 | 17 | T18LS08b | opus, high | after the steps before it | T14K documents.store | `appliedPacksIn`; `dropSystem` |
-| 18 | T18LS11 | opus, high | after the steps before it | none of its own | - |
+| 18 | T18LS11 | - | joined to T18LS10 on 30 December | - | - |
 | 19 | T18LS14 | opus, high | after the steps before it | none of its own | - |
 | 20 | T18LS15 | opus, high | after the steps before it | none of its own | - |
 | 21 | T18LS16 | - | left the plan on 29 December (TUI15) | - | - |
-| 22 | T18LS18 | sonnet, medium | after the steps before it | none of its own | - |
-| 23 | T18LS23 | sonnet, medium | after the steps before it | none of its own | - |
+| 22 | T18LS18 (with T18LS23) | sonnet, medium | after the steps before it | none of its own | - |
+| 23 | T18LS23 | - | joined to T18LS18 on 30 December | - | - |
 | 24 | T18LS20 | opus, high | after the closed T15D, T14N, T14F | closed.T15D closed.T14N closed.T14F | - |
 | 25 | T18LS21 | opus, high | after the steps before it | none of its own | - |
 | 26 | T18LS25 | sonnet, medium | all closed and merged | T14K T12D closed.T14F closed.T14N closed.T15D documents.guards documents.registry documents.store documents.system documents.numbers finance.periods | - |
@@ -88,7 +101,7 @@ everything that depends on it with it. So the orchestrator stops the run **befor
 | T18LS04b | `documents.registry`, `documents.store` (T18LS04 follows it now) | T15D |
 | T18LS17 | `documents.system`, and before T18LS09 `documents.numbers` | T15D; T14F and T14N came with dd8c54001 |
 | T18LS07b | `finance.periods` | T15D (likely there long before) |
-| T18LS23 | `closed.T15D`, `closed.T14N`, `closed.T14F` | their closed branches, or `main` |
+| T18LS18 | `closed.T15D`, `closed.T14N`, `closed.T14F` | their closed branches, or `main` |
 | T18LS21 | everything, and the last state of `main` | so that the readings are of what ships |
 
 **The merge of T15D's registry turned three tests red** (23 December: `triggers.test.ts` compares the registry with every `rt_` table, and `exportTenant` takes a database now). The statement here that nothing
@@ -98,7 +111,7 @@ T18LS04b publishes no record type and may stand before it (23 December).
 
 **To swap two steps** (a need arrives later than another): with `current` null and the run paused, move the step in the `steps` list of `autobuild/plan.json`. No step may stand before one it
 names in `depends_on`. Then `node autobuild/ab.mjs validate`, `node autobuild/ab.mjs replan`, `resume`. `replan` refuses while a step is in progress and leaves a paused run paused.
-Free to swap: T18LS13 with S12a; S03 with S04 or S04b; S12b with S09, S10 and S08b (after S07b); S11, S14 and S08b among each other; S18, S23 and S15.
+Free to swap: T18LS13 with S12a; S03 with S04 or S04b; S12b with S09 (after S07b; S10 needs both); S14 and S08b (after S10); S18 and S15.
 
 **Conflicts in a merge** (as T15D's plan has it): `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`: ours. The other track's `autobuild/archive/**`, steps and reports: theirs, except `NEEDS.md`: ours.
 `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`, `FINDINGS.md`, `docs/KPI_LOG.md`, `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`: both sides. `autobuild/kpi.json`, `docs/acceptance/*`: theirs. `tools/contract-frozen.json`: either
@@ -113,12 +126,13 @@ Tried on 23 December 2026: with all six database URL variables of the process po
 `erp_test`. `vitest.config.ts` gives `.env.test` to the tests over the process environment, and the names of `db:migrate --target` are fixed in `packages/db/src/env.ts`. So a worktree on this machine cannot have a test
 database of its own without editing a tracked file, and a second builder would fail as soon as T18LS01's tables are in the shared one. The track is built in sequence; `t18l-checks.mjs` holds one lock for
 the machine (`/tmp/t18l-test-database.lock`), so a second user is refused at once and told who holds it.
+Since 30 December 2026 a second worktree can have a PostgreSQL of its own, in a network namespace and a `/tmp` of its own; it is used for whole runs only (above).
 
 ## Where this plan differs from the spec or the design
 
 Names follow the merged code, behaviour follows the design.
 
-1. **Split and merged**: S07 into S07a (pure, with the vocabulary proof of S08) and S07b (writes); S08's saves are S08b; S12 into S12a (reader rule) and S12b (figures). New: S04a, S04b. S19 is part of S23, K4 (S22) of S02's gate,
+1. **Split and merged**: S07 into S07a (pure, with the vocabulary proof of S08) and S07b (writes); S08's saves are S08b; S12 into S12a (reader rule) and S12b (figures). New: S04a, S04b. S19 is part of S23 (now in S18), S11 of S10, K4 (S22) of S02's gate,
    K6 (S24) of S25's. **T18LS02 is not split**: an applied migration may not be edited (`MigrationChangedError`), the track was fixed at 1800 to 1803 (1804 came with T18LS03, 1805 with the merge of `main`, platform 1806 with T18LS08c; a further one is 1807), and nothing could post on unguarded tables.
 2. `requirePack(ctx, entityId, area)` takes the entity's **id**, reads on a connection of its own (so before `commitChange`, never inside), and for `accounting` also asks for the installed part
    `chart` once T18LS07b registered it. Refusals: `no_country_pack`, `entity_country_missing`, `not_in_pack`, `pack_not_applied`. Appliers read types with `publishedSchemaIn(tx)`.
@@ -144,10 +158,10 @@ Names follow the merged code, behaviour follows the design.
 18. `ledgerTypes` finds types by key and table, without `documentTypeOf`. `ledger.chart.starters` is not built (re-cut).
 19. The spec names the field type `legalEntity` and `{FY}` as coming "through T15D": they are T14F's and T14N's, whose branches T15D merges.
 20. T12D's `TypePolicy` also has `actions` and tag rules; `fullLedgerReader` is closed for every member it does not know.
-21. The generic seed fills every type of the template: T18LS06 makes it skip typed tables. T18LS11 depends on the figures (`verifyBalances`), which the spec's order left open.
+21. The generic seed fills every type of the template: T18LS06 makes it skip typed tables. The load tests (now in T18LS10) depend on the figures (`verifyBalances`), which the spec's order left open.
 22. KL1 and KL4 are read with `KL_RUN=1` at the spec's exact sizes; without it the same files run a small case inside `pnpm verify` and print `KL1 small:`. The model is `KB1_RUN`, with one difference:
    `totals-then-by.kpi.test.ts` skips everything without its variable, the ledger files do not. No size or target changed.
-23. `verify` is not in the `accept:run` list of T18LS25: a full run takes longer than its 1,000 s. The builder's own full run and the one after the last merge of `main` prove it (spec, `docs/DECISIONS.md`).
+23. `verify` is not in the `accept:run` list of T18LS25: a full run takes longer than its 1,000 s. The step's own full run, started by the orchestrator, and the one after the last merge of `main` prove it (spec, `docs/DECISIONS.md`).
 24. The keys of both vocabularies are equal, the kinds of `bs.vat.output` are not (ledger `liability`; pack list `asset`, `liability`): the proof compares keys, and kinds as "allowed by the pack list" (also T14CS02's decision).
 25. Every review runs on Opus at high; the Fable ones are in `autobuild/FABLE_OWED.md`.
 
