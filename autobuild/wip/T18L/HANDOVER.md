@@ -8,7 +8,7 @@ Goes on since 18:20 UTC (order of the chain session, until 95 percent of the wee
 shared whole run. Finished, reviewed, not on the branch as steps: T18LS14, T18LS15, T18LS18, T18LS20, T18LS21, T18LS26.
 Not begun: T18LS25 (the acceptance).
 
-- `stack-on-343629aef6.patch.gz`: eight commits on 343629aef6: T18LS08b, S14, S15, S18, S20, S21, "S21 links", S26.
+- `stack-on-343629aef6.patch.gz`: nine commits on 343629aef6: main's repair of two tests, T18LS08b, S14, S15, S18, S20, S21, "S21 links", S26.
 - `for-the-pause.patch`: two reviewed commits: the check `personal-tables` counts the ledger; `t18l-checks.mjs beside` runs its
   static checks one after another; `kept-kinds.test.ts` at the turn of a year. Protected inside a step: put them in at a pause.
 - `helpers/`: scripts of this session and the text on top of each build report. Their folders (/home/user/pg2, wt-verify,
@@ -18,11 +18,14 @@ Not begun: T18LS25 (the acceptance).
 ## What runs have proved (30 December)
 
 - K1 alone on the machine: 0 leaks of 4,928 cases without T18LS14 (316 s) and of 4,953 with it (291 s).
-- Shared whole run, three times, NONE GREEN, so no step has its proof yet:
+- Shared whole run, NONE GREEN so far, so no step has its proof yet:
   1. 166,879 passed, 2 red: a test that pins the text of `role-access.ts` (corrected in T18LS08b), and test databases that still
      listed the removed migration 1806 (make erp_test, erp_moved_* and erp_multi_* anew before a run).
   2. stopped: PostgreSQL had no connection left for a minute (100), three tests of main timed out.
   3. 166,880 passed, 1 red: undefined order of two equal balances in `isolation/part-18.test.ts` (corrected in T18LS15).
+  4. stopped at 50 minutes, 1 red so far: `packages/market/test/hostile.test.ts` (main's, a limit of 5 ms under load; alone 148 of 148).
+     Main had repaired it (58afd2692b); that commit is taken over unchanged (aaa472063c) and lies under the stack.
+  5. started at 19:10 UTC.
 - `beside` of T18LS21: see the last line of this note.
 
 ## Next, in this order
