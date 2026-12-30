@@ -26,6 +26,34 @@ const sent = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   }
 };
 
+/** As seeded, with a plan that needs a field: what a proposal of the set-up is made for. */
+const planned = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await asSeeded(call, t);
+  const plan = {
+    version: 1,
+    objects: [
+      {
+        source: t.intakeObjectKey,
+        target: { typeKey: 'x_item' },
+        match: { by: 'link' },
+        fields: [
+          {
+            to: { newField: { key: 'x_nick', type: 'text', label: `${t.subdomain} nick` } },
+            from: { column: 'Name' },
+            transform: { kind: 'text' },
+            onError: 'skip_value',
+          },
+        ],
+      },
+    ],
+  };
+  await asTableOwner(
+    t.tenantId,
+    'update tenant.intake_projects set plan = $2::jsonb where id = $1::uuid',
+    [t.intakeProjectId, JSON.stringify(plan)],
+  );
+};
+
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
 
@@ -103,6 +131,12 @@ export const procedures: ProcedureInputs = {
     }),
     PROJECT,
   ),
+  // The seeded project has a set-up already.
+  'intake.setup.get': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
+  'intake.setup.propose': {
+    ...entry((t) => ({ projectId: t.intakeProjectId, planVersion: 0 }), PROJECT),
+    prepare: planned,
+  },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

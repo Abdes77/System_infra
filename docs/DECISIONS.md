@@ -16540,6 +16540,12 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS03: case 53 runs over the first 20 set-ups of `gen.ts` on the CRM template that can be published (its small template stands in no database) and give operations; the character NUL is taken out of their names, which no `jsonb` takes and the import removes. It also asks that every role with `customize` gets the rule.
 - TIMPCS03: case 56 expects in `fields` exactly the items that are not live, sorted; an option that is published in another field is a missing one; the operations in an open draft do not count as published.
 - TIMPCS03 review: case 56 also asks for items that are mapped: a target of another kind, field type or record type, or one that stands nowhere, is `not_published` with the item's key (TIMPCS06, step 2), not the `VALIDATION` that `checkPlan` would give later without saying which item it is.
+- TIMPCS04: a workspace has no language setting yet (`no_setting_yet`), so the labels of a set-up are stored under English and the language of the person who proposes (`localeOf`: their setting, then the browser's, then English).
+- TIMPCS04: the matching runs before the transaction and holds no lock. The write compares the row's revision under the project's lock; when another proposal came between, it is made again on that one (at most four times, then `CONFLICT` `version`), so two at once answer the same ids.
+- TIMPCS04: `problems` is judged by the whole published configuration, but an item on something the person does not see or may not write (any more) gets the code an unknown id gets: the whole configuration alone would tell whether a hidden field still exists and of what type it is.
+- TIMPCS04: the look counts as one of the 500 things of a round (`setup-wishes.ts`): 500 wishes and the look would be 501 items, which the check of the table refuses.
+- TIMPCS04: `order: 'first'` is set only on an item that would else say `last` and that nobody chose; it stays in later proposals, as its key is in `chosen`, also once there are records. A list refused as too slow counts as one with records.
+- TIMPCS04: `may.create` needs the feature `builder` with `config.publish` and `config.edit.data`, `may.roles` (a new record type) also `customize`, `may.look` `builder.theme`, `config.publish` and `config.edit.pages`: the rights D34 names.
 
 ## Final build, track T15D
 

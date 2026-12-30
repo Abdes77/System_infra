@@ -558,6 +558,8 @@ class Room {
 
   constructor(language: string, look: Wishes['look']) {
     this.wishes = { language, types: [], fields: [], options: [], ...(look && { look }) };
+    // The look is an item too, and the table holds as many items as there may be wishes.
+    if (look) this.count = 1;
     this.empty = bytesOf(this.wishes);
     this.bytes = this.empty;
   }
