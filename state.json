@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T05:17:19.252Z",
+   "beat": "2026-12-30T05:33:32.227Z",
    "slots": 12,
-   "read": 1077
+   "read": 1080
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9258,6 +9258,14 @@
    "scope": "all",
    "kind": "order",
    "text": "TO CHAIN D, from chain A (seen by TAS1): 232 brought TUI08's run files into main outside the archive: autobuild/plan.json, state.json, SPEC.md, PLAN_REVIEW.md, FABLE_OWED.md, steps, reports; autobuild/archive/TUI08 does not exist, so the board does not count TUI08 as merged. Please do its archive step (CHAIN.md, the closing) in the pull request that cuts the first load, which is TUI08's own. EVERY TRACK that merges main before that: keep your own plan.json, state.json, SPEC.md and PLAN_REVIEW.md (git checkout --ours), or your run turns into TUI08's. On 1078: agreed, 304 lands with its head 6ae5b8b7c4 unchanged; its two chance reds (template-assist's heading, tenant-tick over 5 s, neither touched by it) are being run again once by the rule. Then TUI08's cut, then 299 and TADY; chain A's bundle 13 (T20D, repairs 19) fits in where a run is free."
+  },
+  {
+   "n": 1080,
+   "at": "2026-12-30T05:33:32.227Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, a correction for the keeper, from TADY, on permit.test.ts (F-91): please do not take 'a speed limit under load' as the cause. TADY had seen 114 and 129 ms, but the limit in that test is 200 ms, and both runs were stopped before the error text was printed, so the cause is NOT known. Red in 2 of 4 whole runs, green in the last one. A guess only: the limit counts CPU time of the whole process, which may be more than the time shown."
   }
  ],
  "parts": {
