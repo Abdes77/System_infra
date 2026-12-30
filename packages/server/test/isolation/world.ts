@@ -2888,8 +2888,8 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.payment_accounts x where x.tenant_id = $1::uuid',
     ],
-    // No column names the tenant (`catalogPlatformTables` does not find these two): a unit may be a
-    // company, by its id, or a person, as `user:<id>`; a source of totals may be a tenant's id.
+    // Managed advertising (TADM): a place and an invoice line also by the account id, which stays
+    // when the tenant goes.
     'platform.ads_slots': [
       'x::text',
       `platform.ads_slots x
@@ -2901,6 +2901,8 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       `platform.ads_invoice_lines x
         where x.tenant_id = $1::uuid or x.external_id = 'k1-slot-' || $1::uuid::text`,
     ],
+    // No column names the tenant (`catalogPlatformTables` does not find these two): a unit may be a
+    // company, by its id, or a person, as `user:<id>`; a source of totals may be a tenant's id.
     'platform.experiment_units': [
       'x::text',
       `platform.experiment_units x where x.user_id = $2::uuid

@@ -700,6 +700,51 @@ describe('the source guard', () => {
     }
   });
 
+  it('the deletion asks about money at the platforms in one place: a yes or no of two tables, for no staff request of its own', () => {
+    // The entry above excuses the line that opens the tenant, not what is read under it. So the
+    // question is held here: one statement over the tenant's deposits and balances that answers one
+    // boolean, in two functions that do not leave the file and are called by the deletion alone.
+    const text = files.find((f) => f.rel === 'lifecycle/delete.ts')?.text ?? '';
+    const bodyOf = (head: string) => {
+      const start = text.indexOf(head);
+      expect(start, head).toBeGreaterThan(0);
+      return text.slice(start, text.indexOf('\n}\n', start));
+    };
+    const question = bodyOf('\nasync function adsMoney(');
+    expect(question).toContain('): Promise<boolean> {');
+    expect(question.match(/\b(tenant|platform|auth|hosting)\.\w+/g)).toEqual([
+      'tenant.ads_deposits',
+      'tenant.ads_balances',
+    ]);
+    expect(question.match(/\.query\b/g)).toHaveLength(1);
+    expect(question).toContain('tx.query<{ money: boolean }>(');
+    expect(question).toContain('[tx.tenantId]');
+    expect(question).toContain("if (typeof row?.money !== 'boolean') throw");
+    expect(question.trimEnd().endsWith('return row.money;')).toBe(true);
+    const asked = bodyOf('\nasync function adsMoneyOf(');
+    expect(asked).toContain('): Promise<boolean> {');
+    // Beside the tenant's own answer it reads whether the tenant has a place, of the platform.
+    expect(asked.match(/\b(tenant|platform|auth|hosting)\.\w+/g)).toEqual(['platform.ads_slots']);
+    expect(asked.trimEnd().endsWith("return getTenantDb(tenantId, 'admin').read(adsMoney);")).toBe(
+      true,
+    );
+    // Neither is exported, and no other file names one, a comment included.
+    expect(text).not.toMatch(/export[^\n;]*\badsMoney(Of)?\b/);
+    const named = files.filter((f) => /\badsMoney(Of)?\b/.test(f.text)).map((f) => f.rel);
+    expect(named).toEqual(['lifecycle/delete.ts']);
+    // The two callers: the first phase of the runner, and the transaction that ends the writes.
+    const code = text
+      .split('\n')
+      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+      .join('\n');
+    expect(code.match(/\badsMoneyOf\(/g)).toHaveLength(2);
+    expect(code).toContain(
+      'if (await adsMoneyOf(tenantId, isAutomatic(operation))) return stoppedByMoney();',
+    );
+    expect(code.match(/\badsMoney\b(?!Of)/g)).toHaveLength(3);
+    expect(code).toContain('if (await adsMoney(tx)) {');
+  });
+
   it('the moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);

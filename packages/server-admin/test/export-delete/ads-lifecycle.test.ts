@@ -6,15 +6,23 @@
 // accounts stay blocked and watched, and nothing of a second tenant changes. The accounts are at
 // meta, where no other file looks over a whole platform. Then TADMS05e: money that may lie at TikTok
 // holds the deletion up (staff who ask for one: ../lifecycle/delete.test.ts), an account counts as
-// closed since the tenant was, and no file that is kept holds a note of staff.
+// closed since the tenant was, and no file that is kept holds a note of staff. The review of the merge
+// of main: a deletion that stops at such money has asked Stripe for nothing, and one that waits for it
+// is named by the alert that is sent (`deletion_stuck`).
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
-import { DELETION_DUE_RULE, LIFECYCLE_FAILED_RULE } from '../../src/lifecycle/alert-rules.ts';
+import {
+  DELETION_DUE_RULE,
+  DELETION_STUCK_RULE,
+  LIFECYCLE_FAILED_RULE,
+} from '../../src/lifecycle/alert-rules.ts';
 import { autoDeletions } from '../../src/lifecycle/auto.ts';
 import {
   ADS_MONEY_WAIT_MS,
@@ -335,11 +343,19 @@ async function waits(id: string, now: Date, phase: DeletePhase, runner = small()
   expect(row?.not_before.getTime()).toBe(now.getTime() + ADS_MONEY_WAIT_MS);
 }
 
-/** Staff are told as long as it waits: the alert `deletion_due` stays open, its day moving on. */
-async function toldDue(tenantId: string, now: Date) {
+/**
+ * Staff are told as long as it waits: the alert `deletion_due` stays open, its day moving on. That one
+ * sends nothing, so `late`, a day past the day the customer was told, `deletion_stuck` names it too.
+ */
+async function toldDue(tenantId: string, now: Date, late = false) {
   const day = new Date(now.getTime() + ADS_MONEY_WAIT_MS).toISOString().slice(0, 10);
   expect(await DELETION_DUE_RULE.evaluate({ now, tenantIds: [tenantId] })).toEqual([
     expect.objectContaining({ params: { tenantId, day } }),
+  ]);
+  if (!late) return;
+  expect(DELETION_STUCK_RULE.severity).toBe('warning');
+  expect(await DELETION_STUCK_RULE.evaluate({ now, tenantIds: [tenantId] })).toEqual([
+    expect.objectContaining({ key: `deletion_stuck:${tenantId}`, subjectId: tenantId }),
   ]);
 }
 
@@ -357,7 +373,7 @@ it('an automatic deletion does not pass money: it waits a day at a time with not
     const now = new Date(start + day * DAY);
     await waits(op.id, now, 'check');
     since.add((await operationRow(op.id))?.progress.waitingSince);
-    await toldDue(a.tenantId, now);
+    await toldDue(a.tenantId, now, day > 0);
   }
   expect([...since]).toEqual([new Date(start).toISOString()]);
   expect(await a.rows()).toEqual(HELD);
@@ -437,6 +453,73 @@ it('money of a tenant that lost its places ends a deletion of staff at the line,
   expect(await slice(last.id, new Date(start + 2 * DAY))).toBe('done');
 });
 
+it('money is found before Stripe is asked: a deletion that stops at it has cancelled nothing', async () => {
+  // A Stripe that counts what reaches it and cancels nothing.
+  let reached = 0;
+  const stripe = createServer((_req, res) => {
+    reached += 1;
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { type: 'api_error', message: 'stand-in failure' } }));
+  });
+  await new Promise<void>((done) => stripe.listen(0, '127.0.0.1', done));
+  const before = [process.env.STRIPE_SECRET_KEY ?? '', process.env.STRIPE_MOCK_URL ?? ''];
+  vi.stubEnv('STRIPE_SECRET_KEY', '');
+  vi.stubEnv('STRIPE_MOCK_URL', `http://127.0.0.1:${(stripe.address() as AddressInfo).port}`);
+  const subscribed: string[] = [];
+  onTestFinished(async () => {
+    vi.stubEnv('STRIPE_SECRET_KEY', before[0] ?? '');
+    vi.stubEnv('STRIPE_MOCK_URL', before[1] ?? '');
+    await new Promise((done) => stripe.close(done));
+    // No later run of anybody asks a Stripe for them.
+    await sql('delete from auth.subscription where reference_id = any($1::uuid[])', [subscribed]);
+  });
+  /** A subscription that Stripe would be asked to cancel. */
+  const subscribe = async (tenantId: string) => {
+    subscribed.push(tenantId);
+    await sql(
+      `insert into auth.subscription
+         (id, plan, reference_id, stripe_customer_id, stripe_subscription_id, status, seats)
+       values ($1, 'standard', $2, $3, $4, 'active', 2)`,
+      [newId(), tenantId, `cus_adl${newId().slice(-12)}`, `sub_adl${newId().slice(-12)}`],
+    );
+  };
+  const active = async (tenantId: string) =>
+    (
+      await sql('select status from auth.subscription where reference_id = $1::uuid', [tenantId])
+    ).map((r) => r.status);
+  const start = soon();
+  // By itself, of a tenant whose closed accounts lost their places; by staff, of one with a place.
+  const alone = await atTiktok('q', { ...SENT, state: 'unknown' }, 0, false);
+  await subscribe(alone.tenantId);
+  const op = await automatic(alone.tenantId);
+  await waits(op.id, new Date(start), 'check');
+  const asked = await atTiktok('u', { ...SENT, state: 'unknown' }, 0);
+  await subscribe(asked.tenantId);
+  const byStaff = await createOperation(asked.tenantId, 'delete', { requestedBy: newId() });
+  expect(await slice(byStaff.id, new Date(start))).toBe('failed');
+  expect(await operationRow(byStaff.id)).toMatchObject({
+    error_code: 'ads_money',
+    progress: { phase: 'check' },
+  });
+  expect(reached).toBe(0);
+  expect([await active(alone.tenantId), await active(asked.tenantId)]).toEqual([
+    ['active'],
+    ['active'],
+  ]);
+
+  // The money gone, the same deletion goes on to Stripe: this stand-in is the one it would have asked.
+  await alone.set(NOTHING, 0);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect(await slice(op.id, new Date(start + DAY))).toBe('failed');
+  vi.mocked(console.error).mockRestore();
+  expect(await operationRow(op.id)).toMatchObject({
+    error_code: 'stripe_cancel_failed',
+    progress: { phase: 'check' },
+  });
+  expect(reached).toBeGreaterThan(0);
+  expect(await alone.rows()).toEqual(HELD);
+}, 30_000);
+
 it('money that arrives while the audit log is written stops the deletion before anything is removed, day after day', async () => {
   const start = soon();
   const t = await atTiktok('l', NOTHING, 0);
@@ -452,7 +535,7 @@ it('money that arrives while the audit log is written stops the deletion before 
   for (let day = 1; day < 7; day++) {
     const now = new Date(start + day * DAY);
     await waits(op.id, now, 'objects');
-    await toldDue(t.tenantId, now);
+    await toldDue(t.tenantId, now, true);
   }
   expect((await registered(t.tenantId)).map((f) => f.object_key).sort()).toEqual(files);
   expect(await t.rows()).toEqual(HELD);

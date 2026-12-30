@@ -16279,7 +16279,7 @@ that has no `closed_at` of its own counts as closed since the tenant was, not si
 
 **Money stops a deletion** (`adsMoney` in `lifecycle/delete.ts`, TADMS05e). While the tenant has a deposit that TikTok did not refuse
 for certain (`failed` by `answer`), or a balance that is not known to be 0, a deletion asked for by staff ends `failed` with
-`ads_money`, and an automatic one waits a day at a time with `progress.waitingFor: 'ads_money'` (`deletion_due` stays open meanwhile).
+`ads_money`, and an automatic one waits a day at a time with `progress.waitingFor: 'ads_money'` (`deletion_due` stays open meanwhile and sends nothing; a day past its time `deletion_stuck`, a warning that is sent, names the tenant).
 It is asked in the phase `check`, before Stripe is asked (`adsMoneyOf`: an automatic deletion asks for every tenant, one of staff only
 for a tenant that has a place at a platform, for it must begin while the tenant's database is away), and of every tenant once more in
 `objects`, in the transaction that ends the tenant's writes, before the first removal (`endWritesUnless`, as for refunds). So a tenant that ever paid in cannot be deleted yet: TADMS23b remembers the amount

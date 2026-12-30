@@ -109,7 +109,7 @@
 // open (`refundsUnsettled`: progress, result and the staff audit row).
 // Money at an advertising platform (track TADM, `adsMoney`): no deletion removes a tenant while money of
 // ours may lie there for it. One of staff ends `failed` `ads_money`; an automatic one waits a day at a
-// time (`waitingFor` in its progress), and `deletion_due` goes on telling staff. It asks in `check`,
+// time (`waitingFor` in its progress); `deletion_due` goes on naming it and `deletion_stuck` warns staff. It asks in `check`,
 // before Stripe is asked (a deletion of staff only of a tenant with a place at a platform), and again, of
 // every tenant, in the transaction that ends the writes: a job that was under way may have moved some since,
 // or its closed accounts had lost their places. Found there, the closing is undone and the mark taken back

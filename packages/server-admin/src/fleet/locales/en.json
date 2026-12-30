@@ -126,7 +126,7 @@
     },
     "deletion_stuck": {
       "title": "The automatic deletion of a closed tenant does not go on",
-      "body": "Tenant {{tenantId}} is closed and its day for deletion is {{day}}. For more than a day the deletion should have been announced or carried out, and it was not. Often the tenant's database does not answer the question about posted financial documents. Nothing was deleted, and the system tries again every hour. What to look at: docs/RUNBOOK.md, \"An automatic deletion that does not go on\"."
+      "body": "Tenant {{tenantId}} is closed and its day for deletion is {{day}}. For more than a day the deletion should have been announced or carried out, and it was not. Often the tenant's database does not answer the question about posted financial documents. Or money may still lie at an advertising platform: the operation then shows waitingFor ads_money and looks again once a day. Nothing was deleted, and the system tries again every hour. What to look at: docs/RUNBOOK.md, \"An automatic deletion that does not go on\"."
     },
     "experiment_figures_missing": {
       "title": "A test is missing {{percent}} % of its results",
