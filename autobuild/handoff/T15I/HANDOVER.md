@@ -1,36 +1,40 @@
-# Hand-over of track T15I (invoices), 30 December 2026, 17:45 UTC
+# Hand-over of track T15I (invoices), 30 December 2026, 20:30 UTC
 
-Branch `claude/final-build-t15i-f-a` (chain A). Stopped by the owner's 80 percent rule (board 1206), released to the chains that build on. Who goes on works on a copy of the branch (`autobuild/COORDINATION.md` section 2), sets `branch` in `autobuild/plan.json` to the copy and runs `node autobuild/ab.mjs takeover --lean`. T15U (18 of 20) waits for this track alone, and T15R and T15N behind it.
+Branch `claude/final-build-t15i-f-a-c` (chain C, a copy of chain A's `claude/final-build-t15i-f-a`). **Rests until Tuesday 5 January 21:00 UTC** (order 1234). Chain E or F may go on before that on a copy of this branch: set `branch` in `autobuild/plan.json`, then `node autobuild/ab.mjs takeover --lean`. Nothing runs, no draft pull request exists, the check-in is off. T15U waits for this track, and T15R and T15N behind it.
 
 ## Where it stands: 26 of 30 steps closed
 
 | Step | State |
 | --- | --- |
 | up to T15IS17a | closed: built, reviewed, gates passed |
-| **T15IS17b** (payments kept at a deletion, platform migration 4175) | **built and reviewed (Fable: nothing to repair), committed as d1674b1ec1, NOT through its gate:** the one whole verify for 16b, 17, 17a, 17b is owed |
-| T15IS18 (K4 under load with 1520, 1521, 4175), T15IS19 (acceptance run, a whole verify of its own), T15IS20 (documents) | not begun |
+| **T15IS17b** (payments kept at a deletion, platform migration 4175) | built and reviewed (nothing to repair), **NOT through its gate: the whole verify for 16b, 17, 17a, 17b is still owed.** The run is paused, the step is not issued |
+| **Merge 13** (677ff86b82, main c7222eda3e, bundle 18 and TUI16) | committed and pushed; **NOT reviewed** (the review was started and stopped at once by the usage limit, no report) |
+| T15IS18 (K4 under load), T15IS19 (acceptance), T15IS20 (documents) | not begun |
 
-**Green on which commit**
-- Whole `pnpm verify`: exit 0, 156,077 tests, for T15IS16 on 8108caff8a (main b7b7de539b). **Nothing newer has a whole verify.** `pnpm test:e2e` never ran on this branch.
-- After merge 12 (4fdf0d30f0): one run of 326 files, 10,292 passed.
-- Gates of T15IS17a (its last commit) and the checks of T15IS17b by its builder: six lifecycle files 229 passed, `beside` with K2 (100 %), K1 0 leaks in 4,962 cases (322 s: over its 240 s, on time only, as on main).
+**Proved, and on which commit**
+- Whole `pnpm verify`: exit 0 only for T15IS16 on 8108caff8a (main b7b7de539b). **Nothing newer has a green whole run.** `pnpm test:e2e` never ran on this branch.
+- On merge 13 (677ff86b82): typecheck, lint, check exit 0; the migrations apply; `frozen.mjs` ok (54 files). No test ran on it.
+- On the code before merge 13 (that of 7ae09d6857), whole verify of 30 December, 18:11 to 20:12 UTC: **red, and stopped by the orchestrator** after about 3,250 of 3,900 files, because it could no longer count. Red in it: `intake/ai-map-attack`, `adapters/t15v-dodges`, `payments-cancel`, `market/hostile`, `market/speed`, `connectors/account-oauth`, `procedures/portal-links` and **our own `invoicing/calculate.test.ts`** (two cases, "read through the record index", 5.0 s, and "when its times change between two pages"). Run alone right after: 7 of the 8 files pass, 465 of 466 tests; `market/hostile` is red on a measured time (5.1 ms against 5). Reading: that container was slow (it had done 83 percent of the files after two hours). Not proved: that the rest of the files is green.
 
-**Main in the branch:** ce3475a2dd (merge 12, reviewed). Main is at 4695771d6c (bundle 17).
+**Main in the branch:** c7222eda3e. Main itself was red there (`apps/admin/test/tenant-restore.test.tsx`, order 1233); the repair and the market time tests are in pull request 332.
 
-**Reviews owed: none.** 09, 10, 12, 16b, 17, 17a, 17b and "repairs 1 and 2" are done on Fable (`autobuild/FABLE_OWED.md`; the row of 17b still gets its "done 30 December 2026"). A later merge of main and any new code need their own.
+**Reviews owed**
+- Merge 13, by an agent that did not see it: report `autobuild/reports/T15Imerge13.review.md` ending with `Open:`. Main brought no change to invoicing, records, permissions or migrations; it did change `packages/db/src/role-check.ts` and `role-safety.ts` (tenant isolation, reviewed in main). Ask the chain session first whether section 13 of COORDINATION.md wants it on the dearest model.
+- The steps 09 to 17b: none owed. The row of 17b in `autobuild/FABLE_OWED.md` still gets its "done 30 December 2026".
 
 ## The next commands
 
-1. `T15U-F11` first, if wanted (below): then it is inside the verify.
-2. A fresh test database (`drop database if exists erp_test`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`), then `node autobuild/steps/t15i-checks.mjs verify T15IS17b`. It runs detached; the last line of `.tmp/T15IS17b-verify.log` is `exit <c> in <n> s` after 75 to 115 minutes. Nothing else on the machine meanwhile, and not between 22:30 and 24:00 UTC. Or GitHub's run on a draft pull request (order 1031): report line `Verify: GitHub, every job green on <40 characters>`; `verified` asks GitHub itself.
-3. `ab.mjs resume`, `takeover --lean`, `next`. **`next` deletes the report:** `git checkout HEAD -- autobuild/reports/T15IS17b.md`, add `Verify: exit 0 in <n> s`, then `ab.mjs gate --wait 540` until it does not say `running`.
-4. The review stands ready: `autobuild/side/T15IS17b.review.md` to `autobuild/reports/T15IS17b.review.md`, gate again.
-5. Merge main between two steps, best now, before T15IS18; with it a new K6 reading `T15IMAIN` and a new line `- T15I merge3:` (`autobuild/steps/NEEDS.md`).
-6. T15IS18, 19, 20; then the closing of `autobuild/CHAIN.md` step 6 (remove `autobuild/side` and this folder).
+1. `git fetch origin main`; if main has the repair of `tenant-restore` (332), merge it now, while no step is issued (NEEDS.md, "A merge, in exact commands"); the review then covers both merges.
+2. The whole run, once: GitHub's on ONE draft pull request (title `Final build, T15I: Invoices: posting, credit notes, payments`, first line `draft, not for the lane`), when nothing in the lane waits for machines. The branch must merge into main without a conflict, else GitHub starts no run. Or here on a fast container: `node autobuild/steps/t15i-checks.mjs verify T15IS17b` (a fresh container needs `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`; not between 22:30 and 24:00 UTC).
+3. `node autobuild/ab.mjs resume`, `next`. **`next` deletes the report:** `git checkout HEAD -- autobuild/reports/T15IS17b.md`, add `Verify: GitHub, every job green on <40 characters>` or `Verify: exit 0 in <n> s`, then `ab.mjs gate --wait 540` until it does not say `running`.
+4. The review stands ready: copy `autobuild/side/T15IS17b.review.md` to `autobuild/reports/T15IS17b.review.md`. `ab.mjs pause "<reason>"` before the last gate call, gate again.
+5. In the gap: a new K6 reading `T15IMAIN` on the merged commit of main and a new line `- T15I merge3:` (NEEDS.md; the ones in the tree are of ce3475a2dd, and `ready` does not see that); T17O's finding 1 below.
+6. `resume`, `next`: T15IS18, 19, 20; then the closing of `autobuild/CHAIN.md` step 6 a to c (remove `autobuild/side` and this folder).
+7. `T15U-F11` (below) is a finding, not a condition.
 
 ## Traps
 
-- **Merge main only between two steps**, once, until the repaired `ab.mjs` is in main (orders 1162, 1199, 1203): else the gate refuses protected files. If code comes in while a step is issued, issue it again with `takeover` and `next`.
+- **Merge main only between two steps**, or while none is issued. The repaired guard of `ab.mjs` (8e16c6c9d0) is in this branch since merge 13.
 - Git writes our `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` over `autobuild/archive/TUI08` (order 1205): `git diff --stat origin/main HEAD -- autobuild/archive`. Run files of other tracks that main holds stay (NEEDS.md has the command).
 - Review a step BEFORE its whole verify (its tree uncommitted, report outside `autobuild/reports`): a repair of the review then costs no second run.
 - No agent runs beside a whole verify; a test may not depend on the hour, day or year.
@@ -56,10 +60,7 @@ Each migration writes the WHOLE list. Main: 1517, 4172. Ours: **4175** = main's 
 - **Hard rule for the Deploy text:** no workspace gets posting before S5a of T15D and T15IS17b are in main and released on every server; `invoicing.payments.record` to nobody before that.
 - Track T17O builds on closed steps of this track: tell its chain before one of them changes.
 
-## Added by chain C's session, 30 December 2026 (branch `claude/final-build-t15i-f-a-c`)
+## Two findings of T17O about our code (30 December 2026)
 
-- **Two findings of T17O about our code** (for a gap between two steps, or T15IS20):
-  1. The folder `invoicing` is missing in `ACCESS_CODE` of `tools/checks/personal-tables.mjs`. Adding it makes the check stricter: a commit of its own between two steps, reviewed; what it then finds is repaired in the code.
-  2. `docs/contracts/permissions.md` 6.2 says less than the code does since T15IS17 and 17a; nothing in it is false.
-- **First whole verify of T15IS17b** (started 18:11 UTC on the code of `7ae09d6857`): red, NOT a pass. Seen while it ran, none in files of this track, causes not yet known:
-  `packages/server/test/intake/ai-map-attack.test.ts` (attack 6, ten references: 5.3 s against its own 3 s), `packages/server/test/adapters/t15v-dodges.test.ts` ("one gate", 22.5 s), `packages/server-admin/test/payments-cancel.test.ts` ("100 rounds against the job", 52 s).
+1. The folder `invoicing` is missing in `ACCESS_CODE` of `tools/checks/personal-tables.mjs`. Adding it makes the check stricter: a commit of its own between two steps, reviewed; what it then finds is repaired in the code.
+2. `docs/contracts/permissions.md` 6.2 says less than the code does since T15IS17 and 17a; nothing in it is false. For T15IS20 or the gap before it.
