@@ -30,7 +30,12 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONFIG_SCHEMA_VERSION } from '../../packages/config/src/index.ts';
-import { commitVersion, getPublished } from '../../packages/config/src/server/index.ts';
+import {
+  commitVersion,
+  getPublished,
+  layerRefsOf,
+  MissingLayerError,
+} from '../../packages/config/src/server/index.ts';
 import { loadDbEnv } from '../../packages/db/src/env.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb, platformApi } from '../../packages/db/src/index.ts';
@@ -146,9 +151,12 @@ async function templatePin(option: { key: string; version: number | null }): Pro
   const newest = await api.latest_template(option.key);
   if (!newest) throw new Error(`the template ${option.key} is not published in erp_perf`);
   if (option.version === null) return { templateId: newest.templateId, version: newest.version };
-  const found = await api.template_version(newest.templateId, option.version);
-  if (!found) throw new Error(`the template ${option.key} has no version ${option.version}`);
-  return { templateId: found.templateId, version: found.version };
+  const pin = { templateId: newest.templateId, version: option.version };
+  await layerRefsOf([pin], { role: 'admin' }).catch((error: unknown) => {
+    if (!(error instanceof MissingLayerError)) throw error;
+    throw new Error(`the template ${option.key} has no version ${option.version}`);
+  });
+  return pin;
 }
 
 /**

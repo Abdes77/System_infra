@@ -15,6 +15,7 @@
 // handle of each tenant is opened here with `tenantDbFor(tenantId, 'migrator', ctx.env)`, in the
 // copy of `packages/db` the step file was loaded with.
 import { effectiveConfig, toSchemaView } from '../../packages/config/src/index.ts';
+import { type LayerSource, layersOf } from '../../packages/config/src/server/layers.ts';
 import { getPublished } from '../../packages/config/src/server/tenant-store.ts';
 import type { OnlineStepContext, TenantDb } from '../../packages/db/src/index.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
@@ -33,8 +34,6 @@ export interface FillStepOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-type Platform = OnlineStepContext['platform'];
-
 const UNLIMITED: FillBudget = {
   remainingMs: () => Number.POSITIVE_INFINITY,
   expired: () => false,
@@ -42,28 +41,11 @@ const UNLIMITED: FillBudget = {
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** The record types of the published configuration of a tenant; null before it has one. */
-async function schemaOf(
-  db: TenantDb,
-  platform: Platform,
-  layers: Map<string, unknown>,
-): Promise<SchemaView | null> {
+async function schemaOf(db: TenantDb, source: LayerSource): Promise<SchemaView | null> {
   const published = await getPublished(db);
   if (!published) return null;
-  const stack = [];
-  for (const pin of published.pins) {
-    const key = `${pin.templateId}:${pin.version}`;
-    let layer = layers.get(key) as
-      | { templateId: string; version: number; doc: unknown }
-      | undefined;
-    if (!layer) {
-      const found = await platform.template_version(pin.templateId, pin.version);
-      if (!found) throw new Error(`template version ${key} is missing`);
-      layer = { templateId: found.templateId, version: found.version, doc: found.doc };
-      layers.set(key, layer);
-    }
-    stack.push(layer);
-  }
-  return toSchemaView(effectiveConfig({ layers: stack, doc: published.doc }));
+  const layers = await layersOf(published.pins, source);
+  return toSchemaView(effectiveConfig({ layers, doc: published.doc }));
 }
 
 /** The `created_at` (epoch milliseconds) of the newest or oldest not-ready state row; null when none. */
@@ -110,14 +92,14 @@ export async function fillRecordIndexStep(
 ): Promise<void> {
   const now = options.now ?? (() => new Date());
   const sleep = options.sleep ?? realSleep;
-  const layers = new Map<string, unknown>();
+  const source: LayerSource = { role: 'migrator', env: ctx.env };
   const dbOf = (tenantId: string) => tenantDbFor(tenantId, 'migrator', ctx.env);
 
   if (!inPass2(ctx.state)) {
     let newest: number | null = null;
     await ctx.forEachTenant(async (_db, tenantId) => {
       const db = dbOf(tenantId);
-      const view = await schemaOf(db, ctx.platform, layers);
+      const view = await schemaOf(db, source);
       if (!view) return;
       await ensureRecordIndexFields(db, view);
       const at = await openRowAt(db, 'max');
@@ -132,7 +114,7 @@ export async function fillRecordIndexStep(
 
   await ctx.forEachTenant(async (_db, tenantId) => {
     const db = dbOf(tenantId);
-    const view = await schemaOf(db, ctx.platform, layers);
+    const view = await schemaOf(db, source);
     if (!view) return;
     await fillTenant(db, view, options);
   });

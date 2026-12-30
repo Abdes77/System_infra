@@ -15889,6 +15889,15 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S02: the migration sets no `lock_timeout` itself: the runner sets 5 s for every file and tries again (`packages/db/src/migrate.ts`), and no neighbour sets one.
 - TIP8S02: what the migration does to rows from before it is tested by running the file on tables of the old shape in a schema of the test's own, rolled back, since the test databases have no such row and altering the shared tables would make other files wait.
 - TIP8S02: (review, 30 December 2026) the wrapper `layer_versions` sends an id that is no uuid as null, so the function refuses it with `INVALID_PINS`: a text with a zero character or half a surrogate pair failed in the cast to jsonb before the function ran, with an error of PostgreSQL that repeats the text.
+- TIP8S05: the memory of composed layers has, for a layer with `when`, a role's rule for a foreign type or a pack's field, the sorted module keys and also the sorted ids of the record types that are there: a later version of a module can bring a type, and with the modules alone a company would get the rules another company has.
+- TIP8S05: what `layersOf` hands out is frozen to the bottom, once, when it enters the memory: that costs a request nothing, and a reader that writes to a shared layer fails instead of changing the text of other companies.
+- TIP8S05: both memories (published versions, composed layers) hold 500 and stand per role and per environment object; the composed ones too, because another database may hold another text under the same version.
+- TIP8S05: `layersOf` throws `MissingLayerError` (name `MissingTemplate`, the text as before), so that the stores can still answer `unknown_template_version` and `typed-check` its own word, without a second function that gives null.
+- TIP8S05: the small memory of `loader.ts` (`recall`, `keepLatest`, `deepFreeze`) moved to `layers.ts` and `loader.ts` uses it from there: one memory with a limit, not two.
+- TIP8S05: whether a target of an upgrade or a rollout is published is asked with `layerRefsOf`, which gives kind, key and rank and no text; `rawLayersOf` is not exported from `@erp/config/server`.
+- TIP8S05: staff read the templates for `staff.intakeProfiles.publish` before the transaction that waits for the lock of the shelf: `layersOf` takes a connection of the same pool of four, and four staff publishing at once would have held all of them.
+- TIP8S05: the check `one-layer-door` refuses the three names of the functions wherever they stand, in a comment too, not only a call: so a call over two lines, in quotes or taken out of the object is found without a rule of its own.
+- TIP8S05: `backfillTenant` of `tools/search/backfill.ts` keeps its second argument, which it no longer reads, because existing tests call it so.
 
 ## TIMPS1S12 (25 December 2026)
 

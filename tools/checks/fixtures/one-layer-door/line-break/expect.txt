@@ -1,0 +1,3 @@
+one-layer-door check failed:
+  packages/server/src/names.ts:5: names layer_versions; read layers with layersOf of @erp/config/server
+  packages/server/src/names.ts:8: names latest_layer; read layers with layersOf of @erp/config/server

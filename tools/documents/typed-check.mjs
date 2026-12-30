@@ -16,7 +16,7 @@
 // error), or fewer than `--least` (default 0) were read. Exit 2: a wrong argument.
 import { pathToFileURL } from 'node:url';
 import { stackIssues } from '../../packages/config/src/index.ts';
-import { getPublished } from '../../packages/config/src/server/index.ts';
+import { getPublished, layersOf } from '../../packages/config/src/server/index.ts';
 import { commandEnv, isMigrateTarget, targetFromArgs } from '../../packages/db/src/env.ts';
 import { platformApi } from '../../packages/db/src/platform-api.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
@@ -65,11 +65,10 @@ export async function* activeTenants(api) {
 }
 
 /** The published stack of a tenant; null without a configuration. */
-async function publishedStack(env, tenantId, layerOf) {
+async function publishedStack(env, tenantId) {
   const published = await getPublished(tenantDbFor(tenantId, 'migrator', env));
   if (published === null) return null;
-  const layers = [];
-  for (const pin of published.pins) layers.push(await layerOf(pin));
+  const layers = await layersOf(published.pins, { role: 'migrator', env });
   return { layers, doc: published.doc };
 }
 
@@ -83,21 +82,10 @@ export async function runCheck(
 ) {
   const env = commandEnv(target);
   const api = platformApi('migrator', env);
-  // A published template version never changes, so each is fetched once.
-  const known = new Map();
-  const layerOf = async ({ templateId, version }) => {
-    const key = `${templateId}:${version}`;
-    if (!known.has(key)) {
-      const layer = await api.template_version(templateId, version);
-      if (!layer) throw Object.assign(new Error('no such version'), { name: 'MissingTemplate' });
-      known.set(key, { templateId, version, doc: layer.doc });
-    }
-    return known.get(key);
-  };
   const totals = { read: 0, refused: 0, unread: 0 };
   for await (const tenantId of tenant === undefined ? tenants(api) : [tenant]) {
     try {
-      const stack = await publishedStack(env, tenantId, layerOf);
+      const stack = await publishedStack(env, tenantId);
       if (stack === null) continue;
       const issues = stackIssues(stack).filter((i) => CODES.has(i.code));
       totals.read += 1;

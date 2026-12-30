@@ -17,9 +17,9 @@ import {
   ConfigConflictError,
   type ConfigConflictReason,
   ConfigFormatError,
-  type ConfigLayer,
+  type Pin,
 } from '@erp/config';
-import { getPublished } from '@erp/config/server';
+import { getPublished, layerRefsOf } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { STAFF_FEATURE } from '@erp/server';
@@ -100,6 +100,8 @@ export interface Rollout {
   finishedAt: string | null;
 }
 
+/** The layers are read on the admin role, like every other platform read of a rollout. */
+const ADMIN = { role: 'admin' } as const;
 /** Candidates per planning page. */
 export const ROLLOUT_PLAN_PAGE = 50;
 /** Tenants planned or applied at once. */
@@ -423,11 +425,11 @@ async function runtimeOf(tenantId: string) {
  * to the tenant. The read half refusing (no configuration, not pinned, at the target, a stale
  * draft) is sorted by the tenant's published pins, read only then.
  */
-async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Outcome | null> {
+async function planCandidate(tenantId: string, target: Pin): Promise<Outcome | null> {
   try {
     let planned: TenantUpgradePlan;
     try {
-      planned = await planTenantUpgrade(tenantId, target);
+      planned = await planTenantUpgrade(tenantId, target, { source: ADMIN });
     } catch (refusal) {
       if (refusal instanceof ConfigConflictError && refusal.reason === 'not_provisioned') {
         return null;
@@ -610,13 +612,9 @@ export async function planRolloutPage(
     return none(done !== undefined);
   }
 
-  const found = await platformApi('admin').template_version(templateId, version);
-  if (!found) throw new Error(`template version ${templateId}@${version} is missing`);
-  const target: ConfigLayer = {
-    templateId: found.templateId,
-    version: found.version,
-    doc: found.doc,
-  };
+  // Its text is composed per tenant, for that tenant's own pins (§3.7); a missing one throws here.
+  const target: Pin = { templateId, version };
+  await layerRefsOf([target], ADMIN);
 
   // `undefined`: not started (no time left); `null`: no row; else the row to write.
   const outcomes = await mapLimit(candidates, ROLLOUT_CONCURRENCY, async (tenantId) =>

@@ -23,6 +23,8 @@ export type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+// The one door for the text of a layer; what is written in one is for the stores alone.
+export { type LayerSource, layerRefsOf, layersOf, MissingLayerError } from './layers.ts';
 export type {
   Access,
   LoadAccessInput,
@@ -70,5 +72,5 @@ export {
   publish,
   rollback,
 } from './store.ts';
-export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
+export { lastFieldTypesIn, roleIdsIn } from './tenant-store.ts';
 export { holdPublishedVersion } from './turn.ts';

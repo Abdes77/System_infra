@@ -7,6 +7,7 @@
 // repeated or resumed run changes nothing. Tools only: the packages cannot import each other
 // this way, and the step file in packages/db/online only calls `backfillSearchIndex`.
 import { effectiveConfig, toSchemaView } from '../../packages/config/src/index.ts';
+import { type LayerSource, layersOf } from '../../packages/config/src/server/layers.ts';
 import { getPublished } from '../../packages/config/src/server/store.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import type { OnlineStepContext, TenantDb } from '../../packages/db/src/index.ts';
@@ -41,37 +42,23 @@ function readEverything(): AccessPolicy {
 type Platform = OnlineStepContext['platform'];
 
 /** The record types of the published configuration of a tenant; none before it has one. */
-async function typesOf(
-  db: TenantDb,
-  platform: Platform,
-  layers: Map<string, unknown>,
-): Promise<RecordTypeDef[]> {
+async function typesOf(db: TenantDb, source: LayerSource): Promise<RecordTypeDef[]> {
   const published = await getPublished(db);
   if (!published) return [];
-  const stack = [];
-  for (const pin of published.pins) {
-    const key = `${pin.templateId}:${pin.version}`;
-    let layer = layers.get(key) as
-      | { templateId: string; version: number; doc: unknown }
-      | undefined;
-    if (!layer) {
-      const found = await platform.template_version(pin.templateId, pin.version);
-      if (!found) throw new Error(`template version ${key} is missing`);
-      layer = { templateId: found.templateId, version: found.version, doc: found.doc };
-      layers.set(key, layer);
-    }
-    stack.push(layer);
-  }
-  return toSchemaView(effectiveConfig({ layers: stack, doc: published.doc })).types;
+  const layers = await layersOf(published.pins, source);
+  return toSchemaView(effectiveConfig({ layers, doc: published.doc })).types;
 }
 
-/** Indexes the records of one tenant; returns how many rows it looked at. */
+/**
+ * Indexes the records of one tenant; returns how many rows it looked at. `source` says where its
+ * layers are read (default the role of the process); `_platform` is of the older form of the call.
+ */
 export async function backfillTenant(
   db: TenantDb,
-  platform: Platform,
-  layers: Map<string, unknown> = new Map(),
+  _platform: Platform,
+  source: LayerSource = {},
 ): Promise<number> {
-  const types = await typesOf(db, platform, layers);
+  const types = await typesOf(db, source);
   const store = createRecordStore({
     db,
     schema: { types },
@@ -119,8 +106,8 @@ export async function backfillTenant(
  * handle of each tenant is opened here, in this copy, on the runner's target.
  */
 export async function backfillSearchIndex(ctx: OnlineStepContext): Promise<void> {
-  const layers = new Map<string, unknown>();
+  const source: LayerSource = { role: 'migrator', env: ctx.env };
   await ctx.forEachTenant(async (_db, tenantId) => {
-    await backfillTenant(tenantDbFor(tenantId, 'migrator', ctx.env), ctx.platform, layers);
+    await backfillTenant(tenantDbFor(tenantId, 'migrator', ctx.env), ctx.platform, source);
   });
 }

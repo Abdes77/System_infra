@@ -8,6 +8,7 @@
 //     that it sees what a withdrawal committed before it, then locks the offer before the profile,
 //     as `platform_api.intake_profile_withdraw` does, and writes its audit row: ids and codes only.
 import { parseConfigDoc } from '@erp/config';
+import { layerRefsOf, layersOf } from '@erp/config/server';
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { headerIssue, type LearnedBody, readLearnedBody } from '@erp/server';
@@ -128,20 +129,31 @@ const isId = (text: string): boolean => UUID.test(text);
 
 // ---- templates ----
 
-/** The newest published version of each template of the keys, by key; a draft is never read. */
-async function publishedTemplates(
-  db: SqlRunner,
-  keys: string[],
-): Promise<Map<string, PublishedTemplate>> {
+/**
+ * The newest published version of each template of the keys, by key, as people see it with no other
+ * layer beside it: in the neutral words. A draft is never read. Never called inside a transaction:
+ * the layers are read on a connection of the same small pool, and callers that each hold one while
+ * they wait for the lock of the shelf would leave none.
+ */
+async function publishedTemplates(keys: string[]): Promise<Map<string, PublishedTemplate>> {
   if (keys.length === 0) return new Map();
-  const rows = await db.query<{ key: string; doc: unknown }>(
-    `select distinct on (t.key) t.key, v.doc
+  const newest = await authDb('admin').query<{ key: string; id: string; version: number }>(
+    `select t.key, t.id::text as id, max(v.version)::int as version
        from platform.templates t join platform.template_versions v on v.template_id = t.id
       where t.key = any($1::text[]) and v.status = 'published'
-      order by t.key, v.version desc`,
+      group by t.key, t.id`,
     [[...new Set(keys)]],
   );
-  return new Map(rows.map(({ key, doc }) => [key, { key, doc: parseConfigDoc(json(doc)) }]));
+  const pins = newest.map(({ id, version }) => ({ templateId: id, version }));
+  // One query for all of them; each is then composed by itself, since they are no company's list.
+  await layerRefsOf(pins, { role: 'admin' });
+  const found = new Map<string, PublishedTemplate>();
+  for (const [i, pin] of pins.entries()) {
+    const [layer] = await layersOf([pin], { role: 'admin' });
+    const key = newest[i]?.key;
+    if (layer && key !== undefined) found.set(key, { key, doc: parseConfigDoc(layer.doc) });
+  }
+  return found;
 }
 
 // ---- offers ----
@@ -186,10 +198,9 @@ function readable(stored: unknown): LearnedBody | null {
 }
 
 /** What the rows show of themselves, in their order. */
-async function offersOut(db: SqlRunner, rows: OfferRow[]) {
+async function offersOut(rows: OfferRow[]) {
   const bodies = rows.map((row) => readable(row.body));
   const templates = await publishedTemplates(
-    db,
     bodies.flatMap((body) => (body ? [body.template] : [])),
   );
   return rows.map((row, i) => {
@@ -227,7 +238,7 @@ export const intakeProfilesOffers = impl.staff.intakeProfiles.offers.handler(
     const page = rows.slice(0, PAGE);
     const last = page.at(-1);
     return {
-      rows: (await offersOut(db, page)).map(({ out }) => out),
+      rows: (await offersOut(page)).map(({ out }) => out),
       nextCursor: rows.length > PAGE && last ? cursorOf([last.offered_key, last.id]) : null,
     };
   },
@@ -241,7 +252,7 @@ export const intakeProfilesOffer = impl.staff.intakeProfiles.offer.handler(
       input.offerId,
     ]);
     const [row] = rows;
-    const [offer] = await offersOut(db, rows);
+    const [offer] = await offersOut(rows);
     if (!row || !offer) return notFound(errors);
     // The same question a workspace asks, so staff see what it would be answered.
     const profiles = await db.query<{ id: string; name: string; version: number; body: unknown }>(
@@ -313,11 +324,19 @@ export const intakeProfilesPublish = impl.staff.intakeProfiles.publish.handler(
     const name = joinsOnly && input.name.trim() === '' ? null : checkName(errors, input.name);
     const { staffId } = context.staff;
 
+    // Before the transaction (`publishedTemplates`). The body of an open offer never changes, and
+    // one that is gone or decided is refused below.
+    const [named] = await authDb('admin').query<{ template: string | null }>(
+      `select body ->> 'template' as template from platform.intake_profile_offers
+        where id = $1::uuid`,
+      [input.offerId],
+    );
+    const templates = await publishedTemplates(named?.template ? [named.template] : []);
+
     return changeShelf(async (tx) => {
       const offer = await openOffer(tx, errors, input.offerId);
       const stored = json(offer.body);
       const key = (stored as { template?: unknown }).template;
-      const templates = await publishedTemplates(tx, typeof key === 'string' ? [key] : []);
       const checked = checkPublish({
         offer: { body: stored, signatures: offer.signatures, unfamiliar: offer.unfamiliar },
         template: templates.get(String(key)) ?? null,

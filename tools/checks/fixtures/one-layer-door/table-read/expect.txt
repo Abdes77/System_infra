@@ -1,0 +1,4 @@
+one-layer-door check failed:
+  packages/server/src/names.ts:5: reads the documents of platform.template_versions; read layers with layersOf of @erp/config/server
+  packages/server/src/names.ts:10: reads the documents of platform.template_versions; read layers with layersOf of @erp/config/server
+  packages/server/src/names.ts:11: reads the documents of platform.template_versions; read layers with layersOf of @erp/config/server

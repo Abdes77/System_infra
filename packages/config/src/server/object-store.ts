@@ -67,8 +67,8 @@ import {
   issuesOf,
   type Locked,
   lastHeldIn,
-  layerOf,
   layersOf,
+  layersToPin,
   loadVersion,
   noAuthorize,
   noteOf,
@@ -695,12 +695,7 @@ export function commitVersion(
         throw conflict('stale_base');
       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
       if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
-      const layers: ConfigLayer[] = [];
-      for (const pin of pins) {
-        const layer = await layerOf(pin);
-        if (!layer) throw invalid('pins', 'unknown_template_version');
-        layers.push(layer);
-      }
+      const layers = await layersToPin(pins);
       checkNote(input.note);
       let doc: ConfigDoc;
       try {

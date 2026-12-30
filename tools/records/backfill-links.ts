@@ -13,6 +13,7 @@
 // locked and gets nothing. A repeated or resumed run changes nothing: every row it would insert
 // exists. No step state: a tenant stopped halfway is done again from its first page.
 import { effectiveConfig, toSchemaView } from '../../packages/config/src/index.ts';
+import { type LayerSource, layersOf } from '../../packages/config/src/server/layers.ts';
 import { getPublished } from '../../packages/config/src/server/tenant-store.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import type { OnlineStepContext, TenantDb, TenantWriteTx } from '../../packages/db/src/index.ts';
@@ -57,31 +58,12 @@ function readEverything(): AccessPolicy {
   return { types: {}, all };
 }
 
-type Platform = OnlineStepContext['platform'];
-
 /** The record types of the published configuration of a tenant; none before it has one. */
-async function typesOf(
-  db: TenantDb,
-  platform: Platform,
-  layers: Map<string, unknown>,
-): Promise<RecordTypeDef[]> {
+async function typesOf(db: TenantDb, source: LayerSource): Promise<RecordTypeDef[]> {
   const published = await getPublished(db);
   if (!published) return [];
-  const stack = [];
-  for (const pin of published.pins) {
-    const key = `${pin.templateId}:${pin.version}`;
-    let layer = layers.get(key) as
-      | { templateId: string; version: number; doc: unknown }
-      | undefined;
-    if (!layer) {
-      const found = await platform.template_version(pin.templateId, pin.version);
-      if (!found) throw new Error(`template version ${key} is missing`);
-      layer = { templateId: found.templateId, version: found.version, doc: found.doc };
-      layers.set(key, layer);
-    }
-    stack.push(layer);
-  }
-  return toSchemaView(effectiveConfig({ layers: stack, doc: published.doc })).types;
+  const layers = await layersOf(published.pins, source);
+  return toSchemaView(effectiveConfig({ layers, doc: published.doc })).types;
 }
 
 /** The record ids of a stored link value, each once (the rule of `syncLinks`). */
@@ -138,11 +120,10 @@ async function relinkPage(
 /** Puts the missing link rows of the records of one tenant; returns how many it inserted. */
 export async function backfillTenantLinks(
   db: TenantDb,
-  platform: Platform,
-  layers: Map<string, unknown> = new Map(),
+  source: LayerSource,
   options: BackfillLinksOptions = {},
 ): Promise<number> {
-  return backfillTypesLinks(db, await typesOf(db, platform, layers), options);
+  return backfillTypesLinks(db, await typesOf(db, source), options);
 }
 
 /** As `backfillTenantLinks`, for the record types `types` of the tenant's schema. */
@@ -200,13 +181,12 @@ export async function backfillRecordLinks(
   ctx: OnlineStepContext,
   options: BackfillLinksOptions = {},
 ): Promise<number> {
-  const layers = new Map<string, unknown>();
+  const source: LayerSource = { role: 'migrator', env: ctx.env };
   let written = 0;
   await ctx.forEachTenant(async (_db, tenantId) => {
     written += await backfillTenantLinks(
       tenantDbFor(tenantId, 'migrator', ctx.env),
-      ctx.platform,
-      layers,
+      source,
       options,
     );
   });

@@ -41,8 +41,8 @@ import { policyShape } from '../member-policy.ts';
 import { isMemberRole, portalConfigFeatures, type RoleAudience } from '../portal.ts';
 import { portalPolicy } from '../portal-policy.ts';
 import { copyStoredPages, type LiveSide, resolvePreview, resolveWithin } from '../resolve.ts';
+import { deepFreeze, keepLatest, layersOf, recall } from './layers.ts';
 import { getDraftShown, getPublished } from './store.ts';
-import { layersOf } from './tenant-store.ts';
 
 export { rolesOf, toSchemaView };
 
@@ -95,13 +95,7 @@ export async function publishedVersionIn(tx: SqlRunner): Promise<number | null> 
 }
 
 function remember(tenantId: string, loaded: LoadedConfig): void {
-  published.delete(tenantId);
-  published.set(tenantId, loaded);
-  while (published.size > PUBLISHED_MAX) {
-    const oldest = published.keys().next().value;
-    if (oldest === undefined) break;
-    published.delete(oldest);
-  }
+  keepLatest(published, tenantId, loaded, PUBLISHED_MAX);
 }
 
 /** The published version of the tenant of `db`; throws `not_provisioned` without a configuration. */
@@ -287,14 +281,6 @@ function resolvedKey(
   return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
 }
 
-function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value)) deepFreeze(child);
-  }
-  return value;
-}
-
 /**
  * Keeps a result and returns what to hand out. A kept result is a deep copy, frozen: the result
  * of `resolveConfig` shares parts (page trees, conditions) with the loaded documents, and nobody
@@ -306,12 +292,7 @@ function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
   const kept = deepFreeze(structuredClone(result));
   // The print path's templates (`pagesAsStored`) of the kept copy, frozen as the copy is.
   copyStoredPages(result, kept, (pages) => deepFreeze(structuredClone(pages)));
-  resolvedCache.set(key, kept);
-  while (resolvedCache.size > RESOLVED_MAX) {
-    const oldest = resolvedCache.keys().next().value;
-    if (oldest === undefined) break;
-    resolvedCache.delete(oldest);
-  }
+  keepLatest(resolvedCache, key, kept, RESOLVED_MAX);
   return kept;
 }
 
@@ -350,10 +331,8 @@ export function heldRolesOf(
     stackRoles.set(loaded, entry);
   }
   const key = JSON.stringify([audience, [...new Set(roleIds)].sort()]);
-  const hit = entry.roles.get(key);
+  const hit = recall(entry.roles, key);
   if (hit) {
-    entry.roles.delete(key);
-    entry.roles.set(key, hit);
     expansionHits += 1;
     return hit;
   }
@@ -366,12 +345,7 @@ export function heldRolesOf(
   };
   // A deep copy, frozen: an unexpanded role shares its rules with the loaded documents.
   const roles = deepFreeze(structuredClone(rolesOf(effective, roleIds, schemaOf, audience)));
-  entry.roles.set(key, roles);
-  while (entry.roles.size > EXPANDED_MAX) {
-    const oldest = entry.roles.keys().next().value;
-    if (oldest === undefined) break;
-    entry.roles.delete(oldest);
-  }
+  keepLatest(entry.roles, key, roles, EXPANDED_MAX);
   return roles;
 }
 
@@ -609,10 +583,8 @@ export function resolvedFor(
     shape = reader === 'link' ? policyShape(policy) : ownShape(loaded, held, policy, audience);
   }
   const key = resolvedKey(tenantId, loaded.version, reader, features, ids, shape);
-  const hit = resolvedCache.get(key);
+  const hit = recall(resolvedCache, key);
   if (hit) {
-    resolvedCache.delete(key);
-    resolvedCache.set(key, hit);
     resolvedHits += 1;
     return hit;
   }

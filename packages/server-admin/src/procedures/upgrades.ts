@@ -12,14 +12,14 @@ import {
   ConfigConflictError,
   ConfigFormatError,
   type ConfigIssue,
-  type ConfigLayer,
   ID_PATTERN,
   type Pin,
 } from '@erp/config';
 import { getPublished } from '@erp/config/server';
-import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
+import { type Actor, authDb, getTenantDb, ValidationError } from '@erp/db';
 import {
   applyUpgrade,
+  isPublishedLayer,
   planTenantUpgrade,
   rollbackUpgrade,
   type TenantOpener,
@@ -86,26 +86,16 @@ function failure(tenantId: string, error: unknown): Failure {
   return out;
 }
 
-/** The published template version a pin names, or null (versions never change, so no cache here). */
-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
-  if (typeof pin.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
-  if (!Number.isInteger(pin.version) || pin.version < 1) return null;
-  const found = await platformApi().template_version(pin.templateId, pin.version);
-  return found ? { templateId: found.templateId, version: found.version, doc: found.doc } : null;
-}
-
 /** The checks of the whole call: a list of one to 100 tenants and a published target. */
 async function checkCall(
   errors: unknown,
   tenantIds: readonly string[],
   target: Pin,
-): Promise<ConfigLayer> {
+): Promise<void> {
   if (tenantIds.length === 0 || tenantIds.length > UPGRADE_TENANTS_MAX) {
     invalid(errors, 'tenantIds', 'out_of_range');
   }
-  const layer = await layerOf(target);
-  if (!layer) invalid(errors, 'target', 'unknown_template_version');
-  return layer as ConfigLayer;
+  if (!(await isPublishedLayer(target))) invalid(errors, 'target', 'unknown_template_version');
 }
 
 /**
@@ -114,9 +104,8 @@ async function checkCall(
  * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored). Planned by
  * `planTenantUpgrade`, the read half `applyUpgrade` and rollout planning share.
  */
-async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener) {
+async function planOne(tenantId: string, target: Pin, open: TenantOpener) {
   const { plan, hasDraft, fieldIssues } = await planTenantUpgrade(tenantId, target, {
-    layerOfPin: layerOf,
     open,
   });
   return {
@@ -132,12 +121,12 @@ async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener
 }
 
 export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, context, errors }) => {
-  const target = await checkCall(errors, input.tenantIds, input.target);
+  await checkCall(errors, input.tenantIds, input.target);
   const results = [];
   for (const tenantId of new Set(input.tenantIds)) {
     try {
       if (!UUID.test(tenantId)) throw new Error(`tenant id ${tenantId} is no UUID`);
-      results.push(await planOne(tenantId, target, upgradeOpener(context)));
+      results.push(await planOne(tenantId, input.target, upgradeOpener(context)));
     } catch (error) {
       results.push(failure(tenantId, error));
     }

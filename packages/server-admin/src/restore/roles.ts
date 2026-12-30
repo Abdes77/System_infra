@@ -7,7 +7,6 @@
 // Ids and counts only, never a rule. The live side and the snapshot are read, nothing is written.
 import {
   ConfigFormatError,
-  type ConfigLayer,
   type EffectiveConfig,
   effectiveConfig,
   isPortalRole,
@@ -15,8 +14,8 @@ import {
   roleDefChanged,
   toSchemaView,
 } from '@erp/config';
-import { getPublished } from '@erp/config/server';
-import { type JsonObject, platformApi, type TenantDb } from '@erp/db';
+import { getPublished, layersOf } from '@erp/config/server';
+import type { JsonObject, TenantDb } from '@erp/db';
 import type { SchemaView } from '@erp/records/model';
 
 /** A table, schema or column the snapshot does not have yet: what its roles may do is not known. */
@@ -32,12 +31,7 @@ export async function publishedObjects(db: TenantDb): Promise<EffectiveConfig | 
   try {
     const published = await getPublished(db);
     if (published === null) return { objects: [] };
-    const layers: ConfigLayer[] = [];
-    for (const { templateId, version } of published.pins) {
-      const found = await platformApi('admin').template_version(templateId, version);
-      if (!found) throw new Error(`template version ${templateId}@${version} is missing`);
-      layers.push({ templateId: found.templateId, version: found.version, doc: found.doc });
-    }
+    const layers = await layersOf(published.pins, { role: 'admin' });
     return effectiveConfig({ layers, doc: parseConfigDoc(published.doc) });
   } catch (error) {
     if (error instanceof ConfigFormatError) return null;

@@ -6,13 +6,11 @@ import {
   type Change,
   commitChange,
   type Json,
-  platformApi,
   type SqlRunner,
   type TenantDb,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
-import { keepParsed } from '../format/document.ts';
 import { patchedObject } from '../format/stack.ts';
 import {
   applyOps,
@@ -51,6 +49,7 @@ import type {
   VersionInfo,
 } from './contract.ts';
 import { lastFieldsIn } from './last-fields.ts';
+import { layersOf, MissingLayerError } from './layers.ts';
 import { takeConfigTurn } from './turn.ts';
 import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
 
@@ -124,32 +123,14 @@ async function loadVersion(q: TenantTx, version: number): Promise<PublishedConfi
 
 // ---------- template layers ----------
 
-/** Published template versions never change (§9.1), so they are kept for the life of the process. */
-const layerCache = new Map<string, ConfigLayer>();
-
-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
-  if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
-  if (!Number.isInteger(pin.version) || pin.version < 1) return null;
-  const key = `${pin.templateId}:${pin.version}`;
-  const cached = layerCache.get(key);
-  if (cached) return cached;
-  const found = await platformApi().template_version(pin.templateId, pin.version);
-  if (!found) return null;
-  const layer = { templateId: found.templateId, version: found.version, doc: found.doc };
-  keepParsed(layer.doc);
-  layerCache.set(key, layer);
-  return layer;
-}
-
-/** The documents of stored pins; a pin that names no template version is a broken store. */
-export async function layersOf(pins: readonly Pin[]): Promise<ConfigLayer[]> {
-  const layers: ConfigLayer[] = [];
-  for (const pin of pins) {
-    const layer = await layerOf(pin);
-    if (!layer) throw new Error(`template version ${pin.templateId}@${pin.version} is missing`);
-    layers.push(layer);
+/** The layers of the pins a version is written with: one that names no published version is refused. */
+export async function layersToPin(pins: readonly Pin[]): Promise<ConfigLayer[]> {
+  try {
+    return await layersOf(pins);
+  } catch (error) {
+    if (error instanceof MissingLayerError) throw invalid('pins', 'unknown_template_version');
+    throw error;
   }
-  return layers;
 }
 
 // ---------- the view ----------
@@ -844,12 +825,7 @@ export function commitVersion(
         throw conflict('stale_base');
       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
       if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
-      const layers: ConfigLayer[] = [];
-      for (const pin of pins) {
-        const layer = await layerOf(pin);
-        if (!layer) throw invalid('pins', 'unknown_template_version');
-        layers.push(layer);
-      }
+      const layers = await layersToPin(pins);
       checkNote(input.note);
       let doc: ConfigDoc;
       try {
@@ -927,7 +903,7 @@ export {
   invalid,
   issuesOf,
   lastHeldIn,
-  layerOf,
+  layersOf,
   loadVersion,
   noAuthorize,
   noteOf,

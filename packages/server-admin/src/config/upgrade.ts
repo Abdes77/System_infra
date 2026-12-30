@@ -14,9 +14,7 @@ import {
   ConfigConflictError,
   type ConfigConflictReason,
   type ConfigIssue,
-  type ConfigLayer,
   effectiveConfig,
-  ID_PATTERN,
   type Pin,
   planUpgrade,
   type UpgradeChoices,
@@ -28,7 +26,11 @@ import {
   getDraft,
   getPublished,
   getStoredDraft,
+  type LayerSource,
+  layerRefsOf,
+  layersOf,
   listVersions,
+  MissingLayerError,
   type PublishCheck,
   rollback,
   type VersionInfo,
@@ -61,21 +63,15 @@ const KNOWN_CODES = new Set(['VALIDATION', 'CONFLICT', 'CONFIG_FORMAT', 'TENANT_
 const invalid = (path: string, code: ConfigIssue['code']): ValidationError =>
   new ValidationError([{ path, code }]);
 
-/** Published template versions never change (§9.1), so they are kept for the life of the process. */
-const layerCache = new Map<string, ConfigLayer>();
-
-/** The published template version a pin names, or null. */
-async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
-  if (typeof pin?.templateId !== 'string' || !ID_PATTERN.test(pin.templateId)) return null;
-  if (!Number.isInteger(pin.version) || pin.version < 1) return null;
-  const key = `${pin.templateId}:${pin.version}`;
-  const cached = layerCache.get(key);
-  if (cached) return cached;
-  const found = await platformApi().template_version(pin.templateId, pin.version);
-  if (!found) return null;
-  const layer = { templateId: found.templateId, version: found.version, doc: found.doc };
-  layerCache.set(key, layer);
-  return layer;
+/** Whether a pin names a published template version; judged without its text. */
+export async function isPublishedLayer(pin: Pin): Promise<boolean> {
+  try {
+    await layerRefsOf([pin]);
+    return true;
+  } catch (error) {
+    if (error instanceof MissingLayerError) return false;
+    throw error;
+  }
 }
 
 /** The outcome of an error: its code when it is one §10.7 names, its message and its issues. */
@@ -99,11 +95,12 @@ function failed(tenantId: string, error: unknown): UpgradeOutcome {
  * What `planUpgrade` takes for one tenant: its published version on its layers and, with an open
  * draft, the draft as the store holds it (`getStoredDraft`: its patch entries as patches, so the
  * plan's draft is the one the store will hold after the upgrade). Throws when the tenant has no
- * configuration or its draft is not based on the published version.
+ * configuration or its draft is not based on the published version. `source`: where its layers are
+ * read; default the role of the process.
  */
 export async function upgradeCurrentOf(
   db: TenantDb,
-  layerOfPin: (pin: Pin) => Promise<ConfigLayer | null> = layerOf,
+  source: LayerSource = {},
 ): Promise<{ current: UpgradeCurrent; version: number; hasDraft: boolean }> {
   const published = await getPublished(db);
   const draft = await getDraft(db);
@@ -112,13 +109,10 @@ export async function upgradeCurrentOf(
   if (draft.open && draft.baseVersion !== published.version) {
     throw new ConfigConflictError('stale_base');
   }
-  const layers: ConfigLayer[] = [];
-  for (const pin of published.pins) {
-    const layer = await layerOfPin(pin);
-    if (!layer) throw new Error(`template version ${pin.templateId}@${pin.version} is missing`);
-    layers.push(layer);
-  }
-  const current: UpgradeCurrent = { layers, doc: published.doc };
+  const current: UpgradeCurrent = {
+    layers: await layersOf(published.pins, source),
+    doc: published.doc,
+  };
   if (draft.open) {
     const stored = await getStoredDraft(db);
     if (!stored) throw new ConfigConflictError('stale_base');
@@ -161,32 +155,39 @@ export interface TenantUpgradePlan {
 export interface PlanTenantUpgradeOptions {
   /** Staff's choices on merged patch overrides for this tenant (design part 4, 3.4). */
   choices?: UpgradeChoices;
-  /** How a pin becomes its template layer; default the process cache of published versions. */
-  layerOfPin?: (pin: Pin) => Promise<ConfigLayer | null>;
+  /** Where the layers are read; default the role of the process. */
+  source?: LayerSource;
   /** Opens the tenant's database; a staff procedure passes `staffTenantDb`. */
   open?: TenantOpener;
 }
 
 /**
  * The read half of an upgrade of one tenant to `target`: its current stack, `planUpgrade`'s plan
- * and the checks of that plan's workflows and fields. Writes nothing to the tenant; throws what `applyUpgrade`
+ * against the layers composed for the tenant's whole list of pins after the upgrade (§10.1), and
+ * the checks of that plan's workflows and fields. Writes nothing to the tenant; throws what `applyUpgrade`
  * would fail the tenant with before writing (`not_provisioned`, `stale_base`, `not_pinned`,
  * `not_newer`, a refused choice). Shared by `applyUpgrade`, `upgrades.plan` and rollout planning,
  * each composing its own result.
  */
 export async function planTenantUpgrade(
   tenantId: string,
-  target: ConfigLayer,
+  target: Pin,
   options: PlanTenantUpgradeOptions = {},
 ): Promise<TenantUpgradePlan> {
   const db = await (options.open ?? openTenant)(tenantId);
-  const { current, version, hasDraft } = await upgradeCurrentOf(db, options.layerOfPin);
-  const plan = planUpgrade(current, target, options.choices);
+  const { current, version, hasDraft } = await upgradeCurrentOf(db, options.source);
+  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
+  const pins = current.layers.map(({ templateId, version }) => ({ templateId, version }));
+  const layers = await layersOf(
+    pins.map((pin, n) => (n === pinned ? target : pin)),
+    options.source,
+  );
+  // A target that is not pinned has no text here: `planUpgrade` refuses it before it reads one.
+  const upgraded = layers[pinned] ?? { ...target, doc: null };
+  const plan = planUpgrade(current, upgraded, options.choices);
   if (plan.issues.length > 0) {
     return { current, version, hasDraft, plan, workflowIssues: [], fieldIssues: [] };
   }
-  const pinned = current.layers.findIndex((l) => l.templateId === target.templateId);
-  const layers = current.layers.map((l, n) => (n === pinned ? target : l));
   const before = { layers: current.layers, doc: current.doc };
   const after = { layers, doc: plan.doc };
   const workflowIssues = workflowUpgradeIssues({
@@ -206,7 +207,7 @@ export async function planTenantUpgrade(
  */
 async function upgradeOne(
   tenantId: string,
-  target: ConfigLayer,
+  target: Pin,
   actor: Actor,
   choices: UpgradeChoices | undefined,
   open: TenantOpener,
@@ -269,13 +270,12 @@ export async function applyUpgrade(
       throw invalid('choices', 'invalid_shape');
     }
   }
-  const layer = await layerOf(target);
-  if (!layer) throw invalid('target', 'unknown_template_version');
+  if (!(await isPublishedLayer(target))) throw invalid('target', 'unknown_template_version');
   const outcomes: UpgradeOutcome[] = [];
   for (const tenantId of new Set(tenantIds)) {
     const mine = choices && Object.hasOwn(choices, tenantId) ? choices[tenantId] : undefined;
     try {
-      outcomes.push(await upgradeOne(tenantId, layer, actor, mine, open));
+      outcomes.push(await upgradeOne(tenantId, target, actor, mine, open));
     } catch (error) {
       outcomes.push(failed(tenantId, error));
     }
