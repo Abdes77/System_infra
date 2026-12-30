@@ -12,6 +12,7 @@ import { runProposalTick } from '../../../src/experiments/index.ts';
 import { holdAiSettings } from './ai-settings-lock.ts';
 import {
   answering,
+  barrier,
   fits,
   misfit,
   newTenant,
@@ -48,29 +49,6 @@ const PLACES = ['subject', 'inuse', 'facts', 'words', 'reason'] as const;
 type Place = (typeof PLACES)[number];
 const markOf = (tenant: TestTenant) => `mark${tenant.tenantId.replaceAll('-', '').slice(-12)}`;
 const says = (tenant: TestTenant, place: Place) => `${markOf(tenant)}-${place}`;
-
-/** Answers `wait`: resolves when `n` callers have come; then it begins anew. */
-function barrier(n: number): () => Promise<void> {
-  let open!: () => void;
-  let here = 0;
-  let round!: Promise<void>;
-  const begin = () => {
-    here = 0;
-    round = new Promise((resolve) => {
-      open = resolve;
-    });
-  };
-  begin();
-  return async () => {
-    const mine = round;
-    here += 1;
-    if (here === n) {
-      open();
-      begin();
-    }
-    await mine;
-  };
-}
 
 /** A kind whose words are those of the tenant that reads. */
 function markedKind(tenants: readonly TestTenant[], held: () => Promise<void> = async () => {}) {

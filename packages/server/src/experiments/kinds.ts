@@ -7,6 +7,7 @@ import { reportableError, throttledReport } from '@erp/jobs';
 import type { ZodType } from 'zod';
 import { reportError } from '../middleware/report.ts';
 import { ExperimentError } from './errors.ts';
+import type { PastFigures, PastWindow } from './propose/past.ts';
 
 export type Family = 'plan' | 'price' | 'offer' | 'text' | 'site' | 'automation';
 
@@ -65,6 +66,18 @@ export interface Proposer {
   prepare(read: Reader, content: Json, id: string): Promise<{ ref: string }>;
   /** Family `plan`: whether staff made what the content names. Absent means no. */
   madeByStaff?(read: Reader, content: Json): Promise<boolean>;
+  /**
+   * What the subject itself did before any test, for the winner goal `goal`: with it the AI can start
+   * the first test. Null: the kind has none. It is asked only while the ended tests have too few units,
+   * never for revenue the platform measures itself, and counts for the forecast alone (propose/past.ts).
+   *
+   * What the kind promises, because the engine cannot check it: the figures are measured, never assumed
+   * or bought in, and are the subject's own; they are sums only, no person, company or text; at most
+   * `window.rows` rows are read, the newest first, and `from` is then the oldest one read; a tenant's
+   * kind reads through `read.db` alone, a platform kind only platform tables, never a tenant's database;
+   * and these figures never get into `goals`. The test of each kind shows it.
+   */
+  past?(read: Reader, subject: string, goal: Goal, window: PastWindow): Promise<PastFigures | null>;
 }
 
 export interface TestKind {

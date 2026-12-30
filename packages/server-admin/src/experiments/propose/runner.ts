@@ -11,6 +11,7 @@
 // One bad row stops nothing: every row and every part is caught by itself and reported by a code. A
 // question is asked once: whoever dies in it leaves a row that the next pass closes as lost. A log
 // line holds codes and counts only.
+import { isDeepStrictEqual } from 'node:util';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/experiments';
@@ -155,7 +156,8 @@ async function declineExpired(_home: ProposalHome, _id: string, _now: Date): Pro
 
 /**
  * The one place where a `written` proposal goes on: what a test could not teach in its longest time
- * becomes `too_few`. It is called again a pass later while the row is still `written` and due.
+ * becomes `too_few`. It is called again a pass later while the row is still `written` and due, and
+ * the row keeps the forecast of the last call; it is not written again for its time alone.
  */
 export async function afterWritten(home: ProposalHome, id: string, now: Date): Promise<void> {
   const row = await home.get(id);
@@ -163,10 +165,14 @@ export async function afterWritten(home: ProposalHome, id: string, now: Date): P
   const kind = testKind(row.kind);
   if (!kind) throw new ExperimentError('unknown_kind');
   const worth = await worthStarting(home, kind, row.subject, NEW_VERSION_SHARE, now);
-  if (worth.go) return;
-  const { codes } = worth;
-  const forecast = worth.forecast && { ...worth.forecast };
-  await home.move(id, row.rev, { state: 'too_few', codes, forecast }, now);
+  const forecast = worth.forecast && { ...worth.forecast, basis: worth.basis };
+  if (!worth.go) {
+    await home.move(id, row.rev, { state: 'too_few', codes: worth.codes, forecast }, now);
+    return;
+  }
+  const kept = { ...(row.forecast as object | null), at: null };
+  if (isDeepStrictEqual(kept, { ...forecast, at: null })) return;
+  await home.move(id, row.rev, { forecast }, now);
 }
 
 /** The limits of the kind with their values of now. */
@@ -175,8 +181,8 @@ async function limitsOf(_home: ProposalHome, _kind: TestKind): Promise<readonly 
 }
 
 /**
- * How long a test of the subject would take, for the model; null when nobody can say. Without any
- * history the forecast has no days either, which would read as "never".
+ * How long a test of the subject would take, for the model; null when nobody can say. Days made from
+ * too few units start nothing, so they are not told either.
  */
 async function forecastOf(
   home: ProposalHome,
@@ -187,8 +193,7 @@ async function forecastOf(
   const { forecast } = await worthStarting(home, kind, subject, NEW_VERSION_SHARE, now);
   if (!forecast) return null;
   const { daysFor20, daysFor50, codes } = forecast;
-  const isUnknown = daysFor50 === null && codes.includes('little_history');
-  return isUnknown ? null : { daysFor20, daysFor50 };
+  return codes.includes('little_history') ? null : { daysFor20, daysFor50 };
 }
 
 // ---------- 1 and 2: without a model ----------

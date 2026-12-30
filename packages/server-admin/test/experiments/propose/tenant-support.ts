@@ -130,6 +130,31 @@ export async function proposalsOf(tenant: TestTenant): Promise<Proposal[]> {
   return Promise.all(rows.map(async ({ id }) => (await home.get(id)) as Proposal));
 }
 
+// ---------- side by side ----------
+
+/** Answers `wait`: resolves when `n` callers have come; then it begins anew. */
+export function barrier(n: number): () => Promise<void> {
+  let open!: () => void;
+  let here = 0;
+  let round!: Promise<void>;
+  const begin = () => {
+    here = 0;
+    round = new Promise((resolve) => {
+      open = resolve;
+    });
+  };
+  begin();
+  return async () => {
+    const mine = round;
+    here += 1;
+    if (here === n) {
+      open();
+      begin();
+    }
+    await mine;
+  };
+}
+
 // ---------- the model ----------
 
 /** 60 tokens in, 30 read from the cache, 10 written to it and 20 out, on `claude-opus-5-5`. */

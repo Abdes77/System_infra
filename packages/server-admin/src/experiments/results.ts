@@ -3,7 +3,7 @@
 // (result-text.ts); what the AI wrote stands beside them as its reason and in none of them. Every test is read on
 // its own, never inside a transaction around the page: a page is a list, and no two rows need one moment.
 import { authDb, type SqlRunner, type TenantDb } from '@erp/db';
-import type { Outcome, TestState } from '@erp/experiments';
+import type { Json, Outcome, TestState } from '@erp/experiments';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import {
@@ -103,26 +103,36 @@ async function listed(
   );
 }
 
-/** Why the AI proposed these tests, by test. */
-async function reasonsOf(
+/** What the proposal of a test says of it. */
+interface Proposed extends Record<string, unknown> {
+  testId: string;
+  /** Why the AI proposed it. */
+  reason: string | null;
+  /** Its forecast when it was made from what the kind measured before any test; else null. */
+  past: Json;
+}
+
+/** The proposals of these tests, by test. */
+async function proposedOf(
   db: TenantDb | null,
   testIds: readonly string[],
-): Promise<ReadonlyMap<string, string | null>> {
+): Promise<ReadonlyMap<string, Proposed>> {
   if (testIds.length === 0) return new Map();
-  const columns = 'test_id::text as "testId", reason';
+  const columns = `test_id::text as "testId", reason,
+    case when forecast ->> 'basis' = 'past' then forecast end as past`;
   const ask = (conn: SqlRunner) =>
     db
-      ? conn.query<{ testId: string; reason: string | null }>(
+      ? conn.query<Proposed>(
           `select ${columns} from tenant.experiment_proposals
             where tenant_id = $2::uuid and test_id = any($1::uuid[])`,
           [testIds, db.tenantId],
         )
-      : conn.query<{ testId: string; reason: string | null }>(
+      : conn.query<Proposed>(
           `select ${columns} from platform.experiment_proposals where test_id = any($1::uuid[])`,
           [testIds],
         );
   const rows = await (db ? db.read(ask) : ask(authDb('admin')));
-  return new Map(rows.map(({ testId, reason }) => [testId, reason]));
+  return new Map(rows.map((row) => [row.testId, row]));
 }
 
 /** What the row of a test says beside what the list found. */
@@ -134,14 +144,21 @@ const notKnown = (text: string): Pick<Told, 'lines' | 'leads'> => ({
   leads: {},
 });
 
-async function told(db: TenantDb | null, test: Listed, now: Date, lang?: string): Promise<Told> {
+async function told(
+  db: TenantDb | null,
+  { past, ...test }: Listed & { past: Json },
+  now: Date,
+  lang?: string,
+): Promise<Told> {
   try {
     const [input, apply] = await Promise.all([
       db ? tenantResultInput(db, test.id, now) : platformResultInput(test.id, now),
       applyOf(db, test.id),
     ]);
     const { state, outcome, endedAt } = input.test;
-    const lines = resultText({ ...input, apply, unit: unitOf(test.kind) }, lang);
+    // The start works out a forecast of its own from ended tests, and a first test has none.
+    const row = past === null ? input.test : { ...input.test, forecast: past };
+    const lines = resultText({ ...input, test: row, apply, unit: unitOf(test.kind) }, lang);
     // In use `resultText` does not throw: it has reported the fault and answers this one sentence.
     const untold = lines.find((line) => line.code === 'done.unknown');
     return {
@@ -180,7 +197,7 @@ export async function resultsPage(
   const { limit, now, lang } = asked;
   const found = await listed(db, { ...asked, limit: limit + 1 });
   const page = found.slice(0, limit);
-  const reasons = await reasonsOf(
+  const proposed = await proposedOf(
     db,
     page.map(({ id }) => id),
   );
@@ -194,8 +211,8 @@ export async function resultsPage(
         kind,
         subject,
         name,
-        ...(await told(db, test, now, lang)),
-        aiReason: reasons.get(id) ?? null,
+        ...(await told(db, { ...test, past: proposed.get(id)?.past ?? null }, now, lang)),
+        aiReason: proposed.get(id)?.reason ?? null,
       };
     });
     rows.push(...(await Promise.all(some)));

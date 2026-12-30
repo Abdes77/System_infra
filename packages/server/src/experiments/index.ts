@@ -67,6 +67,14 @@ export { type OpenTests, openTenantTests, openTest, openTests } from './open.ts'
 export { type AskAnswer, type AskInput, askProposal } from './propose/ask.ts';
 export { proposalHash } from './propose/hash.ts';
 export {
+  forecastOfPast,
+  type PastCode,
+  type PastFigures,
+  type PastWindow,
+  pastFigures,
+  pastWindow,
+} from './propose/past.ts';
+export {
   type EarlierTest,
   proposePrompt,
   type ShownForecast,

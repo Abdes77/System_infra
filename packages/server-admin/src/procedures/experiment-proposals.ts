@@ -74,6 +74,12 @@ function askedOf(
 
 // ---- proposals ----
 
+/** What the runner says of a forecast it keeps; undefined for one without it. */
+function basisOf(forecast: Proposal['forecast']): 'tests' | 'past' | undefined {
+  const { basis } = (forecast ?? {}) as { basis?: unknown };
+  return basis === 'tests' || basis === 'past' ? basis : undefined;
+}
+
 const rowOf =
   (scope: 'platform' | 'tenant') =>
   ({ versions, codes, waitsSince, at, ...row }: Proposal) => ({
@@ -86,6 +92,7 @@ const rowOf =
     reason: row.reason,
     codes: [...codes],
     forecast: row.forecast,
+    basis: basisOf(row.forecast),
     amounts: row.amounts,
     testId: row.testId,
     testRev: row.testRev,

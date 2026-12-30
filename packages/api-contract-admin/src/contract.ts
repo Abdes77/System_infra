@@ -2366,6 +2366,8 @@ export const experimentProposalRowSchema = z.object({
   /** Why it was refused, or what it still needs. */
   codes: z.array(z.string()),
   forecast: z.unknown(),
+  /** What the forecast was made from; `past`: figures of the kind from before any test. */
+  basis: z.enum(['tests', 'past']).optional(),
   amounts: z.unknown(),
   testId: z.string().nullable(),
   /** The `rev` of the draft it was shown with. */

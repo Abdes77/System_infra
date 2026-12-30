@@ -106,6 +106,7 @@ describe.each(HOMES)('a test of the home %s', (scope) => {
     expect(await worth(kind)).toEqual({
       go: true,
       forecast: { ...DAYS, codes: [], at: NOW.toISOString() },
+      ...{ basis: 'tests', n: 2_000, littleHistory: false },
     });
     expect(errors()).toEqual([]);
   });
@@ -258,7 +259,11 @@ describe('an answer', () => {
     'that can teach something stays `written`, and the model was told the days: %s',
     async (scope) => {
       const { row, request } = await ask(scope, { hasHistory: true });
-      expect(row).toMatchObject({ state: 'written', codes: [], forecast: null });
+      expect(row).toMatchObject({
+        state: 'written',
+        codes: [],
+        forecast: { ...DAYS, codes: [], basis: 'tests' },
+      });
       expect(request).toContain(`20 percent shows: about ${DAYS.daysFor20} days`);
       expect(request).toContain(`50 percent shows: about ${DAYS.daysFor50} days`);
       expect(errors()).toEqual([]);

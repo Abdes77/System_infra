@@ -4,7 +4,12 @@ import type { TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { Json, Scope, TestVersion } from '@erp/experiments';
-import { defineTestKind, type TestKind, type TestRow } from '@erp/server/experiments';
+import {
+  defineTestKind,
+  type Proposer,
+  type TestKind,
+  type TestRow,
+} from '@erp/server/experiments';
 import { z } from 'zod';
 import { removeTestKindForTests } from '../../../../server/src/experiments/kinds.ts';
 import { asTenantOwner, plantTest } from '../../../../server/test/experiments/planted-tests.ts';
@@ -44,6 +49,15 @@ export const chose = (version: string, n: number, hits: number, stage = 1): Tota
 const kinds: string[] = [];
 const made: string[] = [];
 
+/** Writes the words on a button. */
+export const wordsProposer = (subjects: readonly string[] = ['s']): Proposer => ({
+  about: 'The words on a button.',
+  subjects: async () => [...subjects],
+  facts: async () => ({ shown: 1_200 }),
+  shape: z.strictObject({ words: z.string().min(1) }),
+  prepare: async (_read, _content, id) => ({ ref: `made:${id}` }),
+});
+
 /** Defines a kind the AI writes versions of. */
 export function newKind(
   scope: Scope,
@@ -55,13 +69,7 @@ export function newKind(
   return defineTestKind({
     ...standIns()[scope],
     current: async () => ({ ref: 'now', content: { words: 'Sign up' } }),
-    propose: {
-      about: 'The words on a button.',
-      subjects: async () => [...subjects],
-      facts: async () => ({ shown: 1_200 }),
-      shape: z.strictObject({ words: z.string().min(1) }),
-      prepare: async (_read, _content, id) => ({ ref: `made:${id}` }),
-    },
+    propose: wordsProposer(subjects),
     ...over,
     key,
   });
