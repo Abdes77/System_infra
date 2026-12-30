@@ -93,11 +93,32 @@ export const testRecordTable = (typeId: string = JSON_TYPE_ID): string => {
 };
 
 /**
+ * The column of `testRecordTable(typeId)` with the values that have no column of their own: `extra`
+ * in a generated table, else `data`. In the generated table of a run only the fourteen fields of
+ * the sample type have a column, so there it holds every value of another field.
+ */
+export const testJsonColumn = (typeId: string = JSON_TYPE_ID): 'data' | 'extra' =>
+  movedInRun(typeId) ? 'extra' : 'data';
+
+const SAMPLE_FIELD_IDS: ReadonlySet<string> = new Set(FIELDS.map((_, i) => sampleId(0x101 + i)));
+
+/**
  * SQL of the value of a field as text in a row of `testRecordTable(typeId)`: its column in a
- * generated table, else its key in `data`. For the types that are one column; not for money.
+ * generated table when it has one, else its key in `testJsonColumn(typeId)`. For the types that are
+ * one column; not for money.
  */
 export const testFieldText = (fieldId: string, typeId: string = JSON_TYPE_ID): string =>
-  movedInRun(typeId) ? `${fieldColumn(fieldId)}::text` : `data ->> '${fieldId}'`;
+  movedInRun(typeId) && SAMPLE_FIELD_IDS.has(fieldId)
+    ? `${fieldColumn(fieldId)}::text`
+    : `${testJsonColumn(typeId)} ->> '${fieldId}'`;
+
+/**
+ * The id for a json type a test makes itself and whose records should live where this run places
+ * them: that of the sample type in a run with `RECORDS_TEST_PLACEMENT=moved`, whose placement every
+ * test tenant has, else a new one. The type may have any fields; at most one such type a tenant.
+ */
+export const testJsonTypeId = (): string =>
+  testRecordPlacement() === 'moved' ? JSON_TYPE_ID : newId();
 
 /** The index table in the layout of this test run (see `testRecordTable`). */
 export const testIndexTable = (): string =>

@@ -59,7 +59,8 @@ describe.each(STORAGES)('a hidden unit field as the candidate source on %s stora
   let unit: string;
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The lookups of the record index, which only the types of the shared record table have.
+    tenant = await createTestTenant({ placement: 'shared' });
     unit = await unitIn(tenant);
     const other = await unitIn(tenant);
     const writer = storeOf(tenant, schema, systemPolicy());

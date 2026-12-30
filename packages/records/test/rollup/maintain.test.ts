@@ -32,6 +32,7 @@ import {
   applyIds,
   buildAll,
   buildOnce,
+  columnOf,
   definition,
   expectedRows,
   faults,
@@ -243,17 +244,18 @@ describe.each(STORAGES)('applying records, %s storage', (storage) => {
     const records = ['0.1', '0.2', '12345678901234567890.05'].map((_, i) => record({ number: i }));
     await putRecords(db, type, records);
     const put = (r: TestRecord, value: string) =>
-      inChange(db, (tx) =>
-        tx.query(
-          storage === 'json'
+      inChange(db, (tx) => {
+        const column = columnOf(type, 'number');
+        return tx.query(
+          column === null
             ? `update ${tableOf(type)} set version = version + 1,
                  data = jsonb_set(data, array[$3::text], to_jsonb($4::text::numeric))
                 where tenant_id = $1::uuid and id = $2::uuid`
-            : `update ${tableOf(type)} set version = version + 1, c_numeric = $4::text::numeric
+            : `update ${tableOf(type)} set version = version + 1, ${column} = $4::text::numeric
                 where tenant_id = $1::uuid and id = $2::uuid and $3::text is not null`,
           [tx.tenantId, r.id, number, value],
-        ),
-      );
+        );
+      });
     const [a, b, c] = records as [TestRecord, TestRecord, TestRecord];
     await put(a, '0.1');
     await put(b, '0.2');
@@ -541,7 +543,8 @@ describe('what a rollup may be made of', () => {
   });
 
   it('bad-data: a value the database refuses ends the change, and only that rollup is set failed', async () => {
-    const db = await tenantDb();
+    // Only `data` of the shared record table can hold such a date; a date column refuses it.
+    const db = await tenantDb('shared');
     const type = sampleType('json');
     const good = mixed(5);
     const bad = record({ date: 'soon', number: 3 });

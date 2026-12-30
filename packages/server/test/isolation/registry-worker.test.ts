@@ -338,6 +338,8 @@ describe('the worker and the drain pass over the registry', () => {
       queues: staff ? ['staff'] : ['interactive', 'automation'],
       dispatch: !staff,
     }) as const;
+  /** The databases of this file have no generated table for the sample type of `pnpm test:moved`. */
+  const own = { placement: 'shared' } as const;
   const start = async (staff = false, options: Partial<StartWorkerOptions> = {}) => {
     const worker = await startWorker({
       ...side(staff),
@@ -377,7 +379,7 @@ describe('the worker and the drain pass over the registry', () => {
       await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
       await c.query(`insert into platform.plan_features values ('s6ctest', 'core')`);
     });
-    a = await createTestTenant({ planKey: 's6ctest' });
+    a = await createTestTenant({ ...own, planKey: 's6ctest' });
     const job = defineJob({
       name: JOB,
       queue: 'interactive',
@@ -490,7 +492,7 @@ describe('the worker and the drain pass over the registry', () => {
 
   it("s6c-6: pointers written while B's own database slept run once each, as B, in B's database; A's run meanwhile; a schedule of B's database queues nothing for A", async () => {
     await at.register(Y, { kind: 'dedicated', through: toY });
-    const b = await createTestTenant({ planKey: 's6ctest', database: Y });
+    const b = await createTestTenant({ ...own, planKey: 's6ctest', database: Y });
     await platformApi().job_cursor_set('jobs.sleep', JSON.stringify({ all: 'on', off: [] }));
     await start();
     await until('y is open', () => wrote('worker.database_opened') === 1);

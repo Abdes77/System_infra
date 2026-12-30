@@ -6,7 +6,7 @@
 // The files of case 10 belong to the very person who calls, in the status in which an attachment
 // is taken; an attachment of the same person beside it is taken. So only the kind tells them apart.
 import { newId } from '@erp/db/id';
-import { recordTablesOf } from '@erp/records/testing';
+import { recordTablesOf, testJsonColumn } from '@erp/records/testing';
 import { expect, it } from 'vitest';
 import type { TestSession } from '../../../src/testing.ts';
 import { bytesOf, sha256Hex } from '../../files/support.ts';
@@ -351,10 +351,11 @@ export function cases(at: At): void {
       );
       // The worst case, written past the store: the record's value names the source file, and its
       // row says that this field holds it and that it is clean. Only its kind is left to refuse it.
-      const { records } = await recordTablesOf(s.w.a.db);
+      const { records } = await recordTablesOf(s.w.a.db, ids.sharedTypeId);
+      const json = testJsonColumn(ids.sharedTypeId);
       await sqlOf(
         ids.tenantId,
-        `update ${records} set data = jsonb_set(data, array[$2::text], $3::jsonb)
+        `update ${records} set ${json} = jsonb_set(${json}, array[$2::text], $3::jsonb)
           where id = $1::uuid`,
         [recordId, ids.attachmentFieldId, JSON.stringify([attachment, fileId])],
       );

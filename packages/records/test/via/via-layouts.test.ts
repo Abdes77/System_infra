@@ -64,14 +64,15 @@ describe.each(STORAGES)('link-rule branches on both record layouts, %s storage',
 
   beforeAll(async () => {
     // Another tenant with a readable account: a contact pointing at it must stay unreadable.
-    const stranger = await createTestTenant();
+    // The two layouts of the shared record table are the subject.
+    const stranger = await createTestTenant({ placement: 'shared' });
     tenants.push(stranger);
     const strangerDb = getTenantDb(stranger.tenantId);
     const foreign = await storeOf(strangerDb, schema, systemPolicy()).create(account.id, {
       values: byId(account, { text: 'S1', boolean: true }),
     });
     for (const layout of LAYOUTS) {
-      const tenant = await createTestTenant();
+      const tenant = await createTestTenant({ placement: 'shared' });
       tenants.push(tenant);
       await setRecordStorage(tenant.tenantId, layout);
       const db = getTenantDb(tenant.tenantId);

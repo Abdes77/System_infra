@@ -8,6 +8,7 @@ import { afterAll } from 'vitest';
 import type { FieldDef, Money, RecordTypeDef } from '../../src/index.ts';
 import { defHash, type PlannedRollup, type RollupDefinition } from '../../src/rollup/index.ts';
 import { tableOf } from '../../src/store/get.ts';
+import { placedType } from '../../src/store/placement.ts';
 import {
   applyRecords,
   buildBatch,
@@ -20,6 +21,7 @@ import {
   storedRollups,
   syncBatch,
 } from '../../src/store/rollup/index.ts';
+import { columnOfField } from '../../src/store/row-values.ts';
 import { byId, idOf } from '../totals/support.ts';
 
 export { byId, idOf, STORAGES, type Storage, sampleType } from '../totals/support.ts';
@@ -27,13 +29,13 @@ export { byId, idOf, STORAGES, type Storage, sampleType } from '../totals/suppor
 export const ACTOR = { userId: null, staffId: null, requestId: 'test.rollup' };
 
 /** Tenants of one test file, purged after its last test. */
-export function testTenants(): () => Promise<TenantDb> {
+export function testTenants(): (placement?: 'shared') => Promise<TenantDb> {
   const made: string[] = [];
   afterAll(async () => {
     for (const id of made) await purgeTenant(id);
   }, 120_000);
-  return async () => {
-    const t = await createTestTenant();
+  return async (placement) => {
+    const t = await createTestTenant({ placement });
     made.push(t.tenantId);
     return getTenantDb(t.tenantId);
   };
@@ -81,18 +83,24 @@ export interface TestRecord {
 export const record = (values: Record<string, unknown>, more: Partial<TestRecord> = {}) =>
   ({ id: newId(), values, ...more }) satisfies TestRecord;
 
+/** The column of field `key` in the table of the type, for SQL in a transaction; null: it is in the JSON. */
+export const columnOf = (type: RecordTypeDef, key: string): string | null =>
+  columnOfField(type, type.fields.find((f) => f.id === idOf(type, key)) as FieldDef);
+
 /** Writes records as they are given, without the store; one that exists is replaced. */
 export async function putRecords(
   db: TenantDb,
   type: RecordTypeDef,
   records: readonly TestRecord[],
 ): Promise<void> {
+  // The type as its records are stored: one that moved has its own table with typed columns.
+  const placed = await db.read(async () => placedType(type));
   const rows = records.map((r) => {
     const columns: Record<string, unknown> = {};
     const json: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(r.values)) {
-      const field = type.fields.find((f) => f.id === idOf(type, key)) as FieldDef;
-      if (type.storage === 'json' || !field.column) json[field.id] = value;
+      const field = placed.fields.find((f) => f.id === idOf(type, key)) as FieldDef;
+      if (placed.storage === 'json' || !field.column) json[field.id] = value;
       else if (field.type === 'money') {
         columns[field.column] = (value as Money).amount;
         columns[`${field.column}_currency`] = (value as Money).currency;
@@ -106,7 +114,7 @@ export async function putRecords(
       created_at: r.createdAt ?? '2026-01-02T03:04:05.678Z',
       updated_at: '2026-01-02T03:04:05.678Z',
       deleted_at: r.deleted ? '2026-02-02T00:00:00.000Z' : null,
-      ...(type.storage === 'json' ? { data: json } : { extra: json }),
+      ...(placed.storage === 'json' ? { data: json } : { extra: json }),
       ...columns,
       ...r.system,
     };

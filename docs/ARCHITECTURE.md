@@ -6737,6 +6737,13 @@ copies its placement; `placement: 'shared'` leaves a tenant without it. `testRec
 `testFieldText(fieldId)` and `recordTablesOf(db)` give test SQL its table and column. The run leaves
 its proof in `.tmp/test-moved.json`; it is not part of `pnpm verify`.
 
+In that run the shared type of the K1 world (`packages/server/test/isolation/world.ts`) takes the id
+of the sample type (`testJsonTypeId()`), so the whole isolation suite works on a moved type; its
+fields have no column of their own and stand in `extra` (`testJsonColumn(typeId)`). Every type with
+another id stays in the shared table: name it, `testRecordTable(typeId)`, `recordTablesOf(db,
+typeId)`. Other files make and drop generated tables in the same database meanwhile, so a test there
+that lists the tables of schema `tenant` leaves theirs out (`isolation/own-tables.ts`).
+
 ### 9. The check `record-tables`
 
 `pnpm check:record-tables` (`tools/checks/record-tables.mjs`, part of `pnpm check`) fails when a

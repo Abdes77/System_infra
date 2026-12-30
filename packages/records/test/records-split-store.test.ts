@@ -73,7 +73,8 @@ interface Kept {
 
 describe('the record store while its tenant moves to the split tables', () => {
   it('loses no create, update or remove, and reads and lists through the index afterwards', async () => {
-    const t = await createTestTenant();
+    // The split of the shared record table is the subject.
+    const t = await createTestTenant({ placement: 'shared' });
     created.push(t.tenantId);
     await setRecordStorage(t.tenantId, 'legacy');
     const db = getTenantDb(t.tenantId);

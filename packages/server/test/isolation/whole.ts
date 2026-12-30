@@ -4,6 +4,7 @@
 // equal and compares nothing. So a fingerprint is checked against the catalog, read here by a
 // statement of its own, and `changed` compares only fingerprints that were checked.
 import type { SqlRunner } from '@erp/db';
+import { OWN_TABLES } from './own-tables.ts';
 
 /** Entry to the text of what it holds, as `changed` compares them. */
 export type Fingerprint = Record<string, string>;
@@ -19,7 +20,7 @@ const mark = (entries: Fingerprint): Fingerprint => {
 export async function catalogTables(c: SqlRunner): Promise<string[]> {
   const rows = await c.query<{ name: string }>(
     `select c.relname::text as name from pg_class c
-      where c.relnamespace = 'tenant'::regnamespace and c.relkind in ('r', 'p')`,
+      where c.relnamespace = 'tenant'::regnamespace and c.relkind in ('r', 'p')${OWN_TABLES}`,
   );
   return rows.map((r) => String(r.name));
 }

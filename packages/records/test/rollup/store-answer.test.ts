@@ -64,6 +64,7 @@ import {
 import {
   buildAll,
   byId,
+  columnOf,
   definition,
   horizonPast,
   idOf,
@@ -637,13 +638,13 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
         rollups: true,
         explainTotals: true,
       } satisfies StoreContext & Record<string, unknown>;
-      const column = storage === 'json' ? 'data' : 'c_uuid';
-      const value =
-        storage === 'json' ? JSON.stringify({ [f('reference')]: w.parent.id }) : w.parent.id;
       await inChange(w.db, async (tx) => {
+        const column = columnOf(w.rich, 'reference');
+        const value =
+          column === null ? JSON.stringify({ [f('reference')]: w.parent.id }) : w.parent.id;
         await tx.query(
-          `insert into ${tableOf(w.rich)} (tenant_id, id, type_id, version, created_at, updated_at, ${column})
-           values ($1::uuid, $2::uuid, $3::uuid, 1, now(), now(), $4::${storage === 'json' ? 'jsonb' : 'uuid'})`,
+          `insert into ${tableOf(w.rich)} (tenant_id, id, type_id, version, created_at, updated_at, ${column ?? 'data'})
+           values ($1::uuid, $2::uuid, $3::uuid, 1, now(), now(), $4::${column === null ? 'jsonb' : 'uuid'})`,
           [tx.tenantId, third.id, w.rich.id, value],
         );
         await computeJobValues(ctx, tx, w.rich, [w.parent.id]);

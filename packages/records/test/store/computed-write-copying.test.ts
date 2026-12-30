@@ -40,7 +40,8 @@ afterAll(async () => {
 
 describe('writeComputed while the tenant moves to the split tables', () => {
   it('a value written into an old row already copied reaches the split row, without a version', async () => {
-    const t = await createTestTenant();
+    // The split of the shared record table is the subject.
+    const t = await createTestTenant({ placement: 'shared' });
     created.push(t.tenantId);
     await setRecordStorage(t.tenantId, 'legacy');
     const db = getTenantDb(t.tenantId);

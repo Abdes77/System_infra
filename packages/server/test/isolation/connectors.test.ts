@@ -38,6 +38,7 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { boxOwner, sealSecrets } from '../../src/connectors/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { formsOf, foundIn, type Needle } from '../connectors/needles.ts';
+import { OWN_TABLES } from './own-tables.ts';
 import { createWorld, type Tenant, type World } from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
@@ -115,7 +116,7 @@ async function rowsOf(t: Tenant): Promise<{ where: string; text: string }[]> {
   return asMigrator(t.ids.tenantId, async (q) => {
     const tables = await q(
       `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
+        where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES} order by 1`,
     );
     const out: { where: string; text: string }[] = [];
     for (const { name } of tables) {

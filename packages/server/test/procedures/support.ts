@@ -93,6 +93,7 @@ export interface Workspace {
 export async function crmWorkspace(
   plan = 'standard',
   extra: ConfigObject[] = [],
+  placement?: 'shared',
 ): Promise<Workspace> {
   // Another test file may be seeding the same template at this moment: seedTemplate waits for it.
   const seeded = (await withConn('admin', 'platform', (conn) =>
@@ -106,6 +107,7 @@ export async function crmWorkspace(
     subdomain: unique('crm'),
     plan,
     users: [emails.admin, emails.sales, emails.viewer, emails.limited, emails.mover],
+    placement,
   });
   const db = getTenantDb(tenant.tenantId);
   await commitVersion(db, seedActor, {

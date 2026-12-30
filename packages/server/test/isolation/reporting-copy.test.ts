@@ -35,7 +35,7 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { recordTablesOf } from '@erp/records/testing';
+import { recordTablesOf, testJsonTypeId } from '@erp/records/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
 import { superuserQuery } from '../../../db/test/superuser.ts';
@@ -288,7 +288,7 @@ async function apiTenant(ids: Ids): Promise<ApiTenant> {
 }
 
 const ids: Ids = {
-  type: newId(),
+  type: testJsonTypeId(),
   name: newId(),
   kind: newId(),
   secret: newId(),
@@ -296,9 +296,12 @@ const ids: Ids = {
   limited: newId(),
 };
 /** The shared type as `tableOf` takes it: a `json` type, whose table follows the tenant's layout. */
-const TYPE = { id: ids.type, key: 'x_reported', storage: 'json' } as unknown as Parameters<
-  typeof tableOf
->[0];
+const TYPE = {
+  id: ids.type,
+  key: 'x_reported',
+  storage: 'json',
+  fields: [],
+} as unknown as Parameters<typeof tableOf>[0];
 let a: ApiTenant;
 let b: ApiTenant;
 
@@ -359,7 +362,7 @@ const expectOnlyA = (seen: Seen, where: string) => {
 
 /** B's rows are there: its records of the shared type and its outbox rows (seen as the superuser). */
 const expectBPresent = async () => {
-  const { records } = await recordTablesOf(getTenantDb(b.tenantId, 'admin'));
+  const { records } = await recordTablesOf(getTenantDb(b.tenantId, 'admin'), ids.type);
   const [row] = await superuserQuery<{ records: number; outbox: number }>(
     'main',
     `select (select count(*) from ${records} where tenant_id = $1 and type_id = $2)::int as records,

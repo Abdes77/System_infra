@@ -265,7 +265,8 @@ describe('the settings of a total end with its transaction when the total fails'
   beforeAll(async () => {
     // An indexed field cannot hold a stored date that is no date (as in `totals-k3-repair`).
     vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
-    tenant = await createTestTenant();
+    // Only `data` of the shared record table can hold such a date; a date column refuses it.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
     await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: '2024-01-05' }));
     await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: 'soon' }));

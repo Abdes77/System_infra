@@ -37,6 +37,7 @@ import {
   applyIds,
   buildAll,
   byId,
+  columnOf,
   definition,
   idOf,
   inChange,
@@ -278,16 +279,17 @@ describe.each(STORAGES)('answering from stored rows, %s storage', (storage) => {
       const [a, b] = [record({ number: 1 }), record({ number: 1 })];
       const own = await tenantDb();
       await putRecords(own, type, [a, b]);
-      await inChange(own, (tx) =>
-        tx.query(
-          storage === 'json'
+      await inChange(own, (tx) => {
+        const column = columnOf(type, 'number');
+        return tx.query(
+          column === null
             ? `update ${tableOf(type)} set data = jsonb_set(data, array[$3::text], '1.0')
                 where tenant_id = $1::uuid and id = $2::uuid`
-            : `update ${tableOf(type)} set c_numeric = 1.0
+            : `update ${tableOf(type)} set ${column} = 1.0
                 where tenant_id = $1::uuid and id = $2::uuid and $3::text is not null`,
           [tx.tenantId, b.id, f('number')],
-        ),
-      );
+        );
+      });
       const id = await addRollup(own, type, def({ dims: [f('number')] }));
       expect((await rollupOf(own, id)).rowCount).toBe(2);
       const groupBy = { field: f('number') };

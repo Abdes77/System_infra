@@ -45,6 +45,7 @@ import {
 } from '../../../server-admin/src/auth/tenant-restore.ts';
 import { fakeSource } from '../../../server-admin/src/restore/fake.ts';
 import type { RestoreSourceRef } from '../../../server-admin/src/restore/source.ts';
+import { OWN_TABLES } from './own-tables.ts';
 import { tenantRows } from './registry.ts';
 
 const TAG = 'k1-isolation-tenant-restore';
@@ -92,7 +93,7 @@ const CATALOG = `
          (select array_agg(a.attname::text order by a.attnum) from pg_attribute a
            where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped) as columns
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES} and not c.relispartition
    order by c.relname`;
 
 interface Table {

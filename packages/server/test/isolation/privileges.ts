@@ -3,17 +3,22 @@
 // them, in the format of those files: one "VERB on object" per privilege.
 import { readFileSync } from 'node:fs';
 import { tenantDatabases, withConn } from '@erp/db/testing';
+import { OWN_TABLES, RUN_TABLE } from './own-tables.ts';
 
-const load = (file: string): string[] =>
-  (JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')) as string[]).flatMap((e) => {
+const single = (entries: string[]): string[] =>
+  entries.flatMap((e) => {
     const [verbs = '', object = ''] = e.split(' on ');
     return verbs.split(',').map((v) => `${v.trim()} on ${object.trim()}`);
   });
+const load = (file: string): string[] =>
+  single(JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8')) as string[]);
 
 /** Every privilege the contract grants `erp_client`, extras included. */
 export const listedPrivileges = (): string[] => [
   ...load('../../../db/test/contract/client-role.allow.json'),
   ...load('../../../db/test/client-role.extras.json'),
+  // The generated table of a run of `pnpm test:moved`: the rights of every record table.
+  ...(RUN_TABLE === null ? [] : single([`SELECT, INSERT, UPDATE, DELETE on tenant.${RUN_TABLE}`])),
 ];
 
 // Everything granted to erp_client or to PUBLIC outside the system schemas, defaults included:
@@ -31,7 +36,7 @@ const PRIVILEGES = `
     from me, pg_class c join ns on ns.oid = c.relnamespace,
          aclexplode(coalesce(c.relacl, acldefault(
            (case c.relkind when 'S' then 'S' else 'r' end)::"char", c.relowner))) a
-   where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S') and a.grantee = any(me.ids)
+   where c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')${OWN_TABLES} and a.grantee = any(me.ids)
   union select a.privilege_type || ' on ' || ns.name || '.' || c.relname || '.' || t.attname
     from me, pg_attribute t join pg_class c on c.oid = t.attrelid
          join ns on ns.oid = c.relnamespace, aclexplode(t.attacl) a

@@ -154,7 +154,8 @@ vi.stubEnv('RECORD_INDEX', '');
 
 beforeAll(async () => {
   for (const layout of LAYOUTS) {
-    const tenant = await createTestTenant();
+    // `data` and `data_long` are columns of the shared record table.
+    const tenant = await createTestTenant({ placement: 'shared' });
     await setRecordStorage(tenant.tenantId, layout);
     const db = getTenantDb(tenant.tenantId);
     pinned[layout] = { layout, tenantId: tenant.tenantId, db, store: storeOf(db, VIEW) };

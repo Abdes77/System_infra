@@ -460,7 +460,7 @@ describe('the generated job case finds a leak', () => {
       registerOutboxHandlers({
         [key]: async () => {
           const db = getTenantDb(target());
-          const { records } = await recordTablesOf(db);
+          const { records } = await recordTablesOf(db, w.shared.sharedTypeId);
           produced.push(await db.read((tx) => tx.query(`select x::text as row from ${records} x`)));
           await commitChange(
             db,

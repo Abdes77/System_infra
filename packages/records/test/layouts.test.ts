@@ -130,7 +130,8 @@ vi.stubEnv('RECORD_INDEX', '');
 
 beforeAll(async () => {
   for (const layout of LAYOUTS) {
-    const tenant = await createTestTenant();
+    // The two layouts of the shared record table are the subject.
+    const tenant = await createTestTenant({ placement: 'shared' });
     await setRecordStorage(tenant.tenantId, layout);
     const db = getTenantDb(tenant.tenantId);
     pinned[layout] = {

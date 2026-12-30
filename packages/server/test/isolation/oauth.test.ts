@@ -56,6 +56,7 @@ import {
   type FakeVendor,
   startFakeVendor,
 } from '../connectors/oauth-fake.ts';
+import { OWN_TABLES } from './own-tables.ts';
 import { createWorld, PLAN, type Tenant, type World } from './world.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
@@ -157,7 +158,7 @@ async function rowsOf(tenantId: string, label: string): Promise<{ where: string;
   return asMigrator(tenantId, async (q) => {
     const tables = await q(
       `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`,
+        where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES} order by 1`,
     );
     const out: { where: string; text: string }[] = [];
     for (const { name } of tables) {

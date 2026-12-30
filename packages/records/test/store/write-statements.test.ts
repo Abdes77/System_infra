@@ -537,7 +537,8 @@ describe('write statements', () => {
     async (variant) => {
       const actual: Record<string, Statement[]> = {};
       for (const [name, run] of Object.entries(CASES)) {
-        const tenant = await createTestTenant();
+        // The statements were recorded on the shared record table.
+        const tenant = await createTestTenant({ placement: 'shared' });
         tenants.push(tenant.tenantId);
         await setRecordStorage(tenant.tenantId, variant.layout);
         rec.statements = [];

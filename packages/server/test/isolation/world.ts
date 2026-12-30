@@ -55,7 +55,7 @@ import {
   setUserRoles,
 } from '@erp/permissions/server';
 import { ensureDefaultEntity, getEntity } from '@erp/records/entities';
-import { recordTablesOf } from '@erp/records/testing';
+import { recordTablesOf, testJsonTypeId } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
@@ -113,6 +113,7 @@ import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 import { seedRecording } from '../voice/recordings-support.ts';
+import { OWN_TABLES } from './own-tables.ts';
 import { catalogPlatformTables, catalogTables, type Fingerprint, whole } from './whole.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
@@ -2369,7 +2370,7 @@ export async function refresh(t: Tenant): Promise<void> {
     listVersions(t.db),
     // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
     // run's layout for the world's tenants, and still right for a tenant moved to the other one.
-    recordTablesOf(t.db),
+    recordTablesOf(t.db, t.ids.sharedTypeId),
     listOrgUnits(t.db),
     listGroups(t.db),
     getEntity(t.db, t.ids.entityId),
@@ -2470,7 +2471,8 @@ export async function createWorld(app: TestApp): Promise<World> {
   await ensurePlan();
   const run = hex(10);
   const shared = {
-    sharedTypeId: newId(),
+    // In a run of `pnpm test:moved` the type whose records are in the generated table.
+    sharedTypeId: testJsonTypeId(),
     nameFieldId: newId(),
     uniqueFieldId: newId(),
     refFieldId: newId(),
@@ -2523,7 +2525,7 @@ const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<
 
 const TENANT_TABLES_SQL = `select c.relname::text as name
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`;
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES} order by 1`;
 
 /** Tables of schema `tenant`, from the catalog. */
 export async function tenantTables(): Promise<string[]> {

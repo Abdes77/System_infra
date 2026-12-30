@@ -2,7 +2,7 @@
 // the shared test databases: the columns with their types and defaults, and the arguments of the
 // guard triggers (which columns are the system's, which still change after posting).
 import type { SqlRunner } from '@erp/db';
-import { tenantDatabases, withConn } from '@erp/db/testing';
+import { tenantDatabases, testRecordPlacement, withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import { guardArgs } from '../../../db/test/documents/support.ts';
 import type { ColumnKind } from '../../src/contract.ts';
@@ -62,7 +62,14 @@ for (const db of tenantDatabases()) {
             where relnamespace = 'tenant'::regnamespace and relkind in ('r', 'p')
               and relname like 'rt\\_%'`,
         );
-        expect(rows.map((r) => r.name).sort()).toEqual(TYPED_TABLES.map((t) => t.table).sort());
+        // A generated table is no table of the registry: its placement names it (records.md §1.10).
+        // Only a run of `pnpm test:moved` has some beside this file.
+        const registered = rows.filter(
+          (r) => testRecordPlacement() !== 'moved' || !/^rt_m_[0-9a-f]{40}$/.test(r.name),
+        );
+        expect(registered.map((r) => r.name).sort()).toEqual(
+          TYPED_TABLES.map((t) => t.table).sort(),
+        );
       }));
 
     it('registry triggers: the declared columns are those of the table, with their types', () =>

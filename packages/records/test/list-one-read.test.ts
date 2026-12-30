@@ -215,7 +215,8 @@ describe.each(STORAGES)('list reads its records once, on %s storage', (storage) 
 // the order: with sorts switched off a statement that hides the column still has to sort.
 it('a list sorted by createdAt takes the order from the index, also after a cursor', async () => {
   const type = sampleType('json');
-  const tenant = await createTestTenant();
+  // The index is one of the shared record table.
+  const tenant = await createTestTenant({ placement: 'shared' });
   try {
     // The index is the split layout's; the legacy table never had one.
     await setRecordStorage(tenant.tenantId, 'split');

@@ -613,7 +613,8 @@ describe.each(STORAGES)('plans agree on a seeded %s type', (storage) => {
   const q = (query: Omit<ListQuery, 'typeId'>): ListQuery => ({ typeId: type.id, ...query });
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The record index holds the entries of the shared record table; a moved type has its own indexes.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
     await seedRecords(db, type, makeSpecs());
     // Ready entries for five fields; `user` has entries for half of its records only (those of
@@ -1093,7 +1094,7 @@ describe.each(STORAGES)('text lookups agree on a seeded %s type', (storage) => {
   const q = (query: Omit<ListQuery, 'typeId'>): ListQuery => ({ typeId: type.id, ...query });
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
     await seedRecords(db, type, textSpecs());
     const table = await tableIn(db, type);
@@ -1236,7 +1237,7 @@ describe.each(STORAGES)('the frozen read cases of store-cases.json on %s storage
   const type = sampleOf(storage);
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    tenant = await createTestTenant({ placement: 'shared' });
     const db = getTenantDb(tenant.tenantId);
     // Rows as the file says: in its order, ascending ids, `createdAt` given, `deleted` deleted.
     const ids = table.rows.map(() => newId()).sort();
@@ -1328,7 +1329,7 @@ describe.each(STORAGES)('insertRawRecord with SAMPLE_FORCE_INDEXED=1 on %s stora
     );
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
   });
   afterAll(async () => {

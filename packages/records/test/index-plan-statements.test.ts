@@ -233,7 +233,8 @@ describe.each(STORAGES)('the statements of list on %s storage', (storage) => {
   const q = (query: Omit<ListQuery, 'typeId'>): ListQuery => ({ typeId: type.id, ...query });
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The statements on the record index, which only the types of the shared record table have.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
     // The record table of the tenant's layout; a typed type keeps its own table.
     table = type.storage === 'json' ? (await recordTablesOf(db)).records : `tenant."${type.table}"`;

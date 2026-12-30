@@ -130,7 +130,7 @@ export async function insertRows(
     const ids = Array.from({ length: n }, () => newId());
     await asMigrator(
       t.tenantId,
-      `insert into ${testRecordTable()} (tenant_id, id, type_id, owner_id, data)
+      `insert into ${testRecordTable(type.id)} (tenant_id, id, type_id, owner_id, data)
        select $1::uuid, r.id, $2::uuid, $8::uuid,
               jsonb_build_object($4::text, 'row ' || (r.i + $3::int - 1),
                                  $5::text, r.i + $3::int - 1,
@@ -141,7 +141,7 @@ export async function insertRows(
   }
   // Fresh statistics, as autovacuum would soon take them: without them the planner takes the
   // type for one row and may join the page statement's two scans in a loop, row by row.
-  await withConn('migrator', 'tenant', (c) => c.query(`analyze ${testRecordTable()}`));
+  await withConn('migrator', 'tenant', (c) => c.query(`analyze ${testRecordTable(type.id)}`));
 }
 
 /** One statement a store sent. */

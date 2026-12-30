@@ -19,6 +19,7 @@ import {
   type RecordTypeDef,
   type TypePolicy,
 } from '../src/index.ts';
+import { tableOf } from '../src/store/get.ts';
 import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../src/testing.ts';
 
@@ -136,8 +137,7 @@ describe.each(['json', 'table'] as const)('holdReadable on %s storage', (storage
     const remove = commitChange(
       db,
       change(async (tx) => {
-        const json = tx.storage.records === 'split' ? 'records_v2' : 'records';
-        const table = `tenant.${storage === 'json' ? json : type.table}`;
+        const table = tableOf(type);
         const where = 'where tenant_id = $1::uuid and id = $2::uuid';
         await tx.query(`select 1 from ${table} ${where} for update`, [tx.tenantId, id]);
         await tx.query(`update ${table} set deleted_at = now() ${where}`, [tx.tenantId, id]);

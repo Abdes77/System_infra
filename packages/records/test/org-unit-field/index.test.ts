@@ -53,7 +53,8 @@ describe.each(STORAGES)('an orgUnit field in the index on %s storage', (storage)
   const ids = (list: RecordRow[]) => list.map((r) => r.id).sort();
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The entries of the record index, which only the types of the shared record table have.
+    tenant = await createTestTenant({ placement: 'shared' });
     store = createRecordStore({
       db: getTenantDb(tenant.tenantId),
       schema,

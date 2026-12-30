@@ -60,7 +60,8 @@ describe.each(STORAGES)('totals of the K3 repair on %s storage', (storage) => {
   const type = sampleType(storage);
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // An amount of null beside a currency stands only in `data` of the shared record table.
+    tenant = await createTestTenant({ placement: 'shared' });
     const db = getTenantDb(tenant.tenantId);
     for (const values of ROWS) {
       const { money, ...rest } = values as { money?: { amount: number | null } };
@@ -165,7 +166,8 @@ describe('the K3 totals statements', () => {
   let store: RecordStore;
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The statement on a date kept as text in `data`, which the shared record table has.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
     // Enough rows for some pages of `tenant.records` in this tenant alone.
     for (let i = 0; i < 300; i++) {
@@ -247,7 +249,8 @@ describe('a stored date that is no date', () => {
     // only this suite writes its records unindexed under `pnpm test:contract:indexed`; every
     // other case of the file still runs indexed there (TK3.4, step T12DS03d).
     vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
-    tenant = await createTestTenant();
+    // Only `data` of the shared record table can hold such a date; a date column refuses it.
+    tenant = await createTestTenant({ placement: 'shared' });
     const db = getTenantDb(tenant.tenantId);
     await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: '2024-01-05' }));
     await insertRawRecord(db, type.id, byId(type, { choice: 'todo', date: 'soon' }));

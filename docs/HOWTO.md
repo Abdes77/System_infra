@@ -1164,6 +1164,12 @@ Tests that write or read record rows outside a transaction use `testRecordTable(
 `pnpm test:legacy` as well as `pnpm verify`. A test that needs both layouts at once pins its own
 tenants with `setRecordStorage` and never changes the shared database's default.
 
+A type can also have a table of its own, and `pnpm test:moved` runs these suites so. Give the helpers
+the type id when it is not the sample type, take the value of a field from `testFieldText` or
+`testJsonColumn`, never from `data`, and compile SQL text inside `db.read`. A test whose subject is the
+shared table or the record index (only its types have entries there) makes its tenant with
+`createTestTenant({ placement: 'shared' })` and says why in a comment.
+
 A side table keyed by record id (links, unique keys, history) needs nothing else: record ids are
 the same in both layouts, so it is keyed by `(tenant_id, record_id)` and the record itself is read
 through the record store, never by naming a record table. A new record index must be added to both `tenant.records` and `tenant.records_v2` (the test

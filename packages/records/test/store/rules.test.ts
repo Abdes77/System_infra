@@ -558,7 +558,7 @@ describe('a rule whose input cannot be read in full', () => {
       [fieldOf(line, 'price')]: { amount: 500, currency: 'EUR' },
       [fieldOf(line, 'parent')]: parent.id,
     });
-    const { records } = await recordTablesOf(db);
+    const { records } = await recordTablesOf(db, line.id);
     await asOwner(
       tenant,
       `insert into ${records} (tenant_id, id, type_id, owner_id, created_at, created_by,

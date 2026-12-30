@@ -52,7 +52,8 @@ describe.each(STORAGES)('totals statement texts on %s storage', (storage) => {
   const type = sampleType(storage);
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The texts were recorded on the shared record table.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
   });
   afterAll(async () => {

@@ -9,6 +9,7 @@ import type { DbTarget, SqlRunner } from '@erp/db';
 import { newTenantId, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { countOrCode, DENIED, insertSql, sameRow, tbl } from '../../../db/test/contract/support.ts';
+import { OWN_TABLES } from './own-tables.ts';
 import { tenantRows } from './registry.ts';
 
 const SET = `select set_config('app.tenant_id', $1, true)`;
@@ -19,7 +20,7 @@ const KEYS = `
             join pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
            where i.indrelid = c.oid and i.indisprimary) as key
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by c.relname`;
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES} order by c.relname`;
 
 interface Seeded {
   target: DbTarget;

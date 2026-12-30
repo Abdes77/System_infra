@@ -136,15 +136,15 @@ describe.each(STORAGES)(
 
     /** The ids of the sample rows `expr` holds on, run as SQL. */
     const rowsSql = async (expr: Expr) => {
-      const { sql, params } = compileExpr(expr, (ref) => fieldSql(type, ref), SCOPE, {
-        firstParam: 2,
+      // Compiled inside the transaction: only there is the place of a type known (records.md §1.10).
+      const { found, sql, params } = await db.read(async (tx) => {
+        const compiled = compileExpr(expr, (ref) => fieldSql(type, ref), SCOPE, { firstParam: 2 });
+        const rows = await tx.query<{ id: string }>(
+          `select r.id from ${tableOf(type)} r where r.type_id = $1::uuid and ${compiled.sql}`,
+          [type.id, ...compiled.params],
+        );
+        return { found: rows, ...compiled };
       });
-      const found = await db.read((tx) =>
-        tx.query<{ id: string }>(
-          `select r.id from ${tableOf(type)} r where r.type_id = $1::uuid and ${sql}`,
-          [type.id, ...params],
-        ),
-      );
       return { names: namesOf(found.map((r) => r.id)), sql, params };
     };
     const namesOf = (ids: string[]) =>

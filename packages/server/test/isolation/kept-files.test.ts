@@ -39,7 +39,7 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { testRecordTable } from '@erp/records/testing';
+import { testJsonColumn, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
@@ -262,9 +262,10 @@ describe('case 59: a kept file in the procedures', () => {
         values: { [w.shared.nameFieldId]: 'names a kept file' },
       }),
     );
+    const json = testJsonColumn(typeId());
     const rows = await asTableOwner(
       w.a.ids.tenantId,
-      `update ${testRecordTable()} set data = jsonb_set(data, array[$2::text], $3::jsonb)
+      `update ${testRecordTable(typeId())} set ${json} = jsonb_set(${json}, array[$2::text], $3::jsonb)
         where id = $1::uuid returning 1`,
       [id, field(), JSON.stringify([fileId])],
     );

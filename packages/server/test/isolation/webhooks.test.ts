@@ -58,6 +58,7 @@ import {
   queueDelivery,
   seedDeliveries,
 } from '../webhooks/support.ts';
+import { OWN_TABLES } from './own-tables.ts';
 
 vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
   (await import('./faults.ts')).sessionModule(await importOriginal()),
@@ -176,7 +177,7 @@ const tableTexts = (s: Side): Promise<Map<string, string>> =>
     await c.query(`select set_config('app.tenant_id', $1, true)`, [s.ws.tenantId]);
     const tables = await c.query(
       `select c.relname::text as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'tenant' and c.relkind in ('r', 'p')`,
+        where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES}`,
     );
     const texts = new Map<string, string>();
     for (const table of tables) {

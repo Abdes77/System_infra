@@ -197,7 +197,8 @@ describe.each(STORAGES)('flag, fill and list on %s storage', (storage) => {
 
   beforeAll(async () => {
     resetIndexPlanLimits();
-    tenant = await createTestTenant();
+    // The record index holds the entries of the shared record table; a moved type has its own indexes.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
   });
   afterAll(async () => {

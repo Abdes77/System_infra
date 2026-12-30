@@ -45,7 +45,8 @@ const scratch = scratchDatabases('erp_movesql_');
 const tenants: string[] = [];
 /** A tenant of its own, in the split layout whatever the layout of the run. */
 async function newTenant(layout: 'split' | 'legacy' = 'split'): Promise<TenantDb> {
-  const { tenantId } = await createTestTenant();
+  // The source of these statements is the shared record table.
+  const { tenantId } = await createTestTenant({ placement: 'shared' });
   tenants.push(tenantId);
   await setRecordStorage(tenantId, layout);
   return getTenantDb(tenantId);

@@ -27,6 +27,7 @@ import { enqueueJob, jobEvent, rebuildPointers } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminApp } from '../../../server-admin/src/app.ts';
 import { ADMIN_TEST_HOST, adminTestApp } from '../../../server-admin/src/testing.ts';
+import { OWN_TABLES } from './own-tables.ts';
 
 const DENIED = '42501';
 const DBS = tenantDatabases();
@@ -115,7 +116,7 @@ const TABLES = `
            where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
            order by a.attnum limit 1) as col
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = any($1::text[]) and c.relkind in ('r', 'p', 'v', 'm', 'f') order by 1`;
+   where n.nspname = any($1::text[]) and c.relkind in ('r', 'p', 'v', 'm', 'f')${OWN_TABLES} order by 1`;
 const DATA_SCHEMAS = ['tenant', 'tenant_part', 'platform', 'staff', 'auth'];
 
 const list = async (conn: SqlRunner, text: string): Promise<string[]> =>

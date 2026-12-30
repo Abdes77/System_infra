@@ -152,7 +152,18 @@ export function tenantDatabases(): TenantDatabase[] {
 export async function purgeTenant(tenantId: string): Promise<void> {
   for (const db of tenantDatabases()) {
     await withConn('admin', db.target, async (conn) => {
-      await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
+          return;
+        } catch (error) {
+          // The function lists the tables of schema `tenant` and then deletes from each. In a moved
+          // run another test file may drop a generated table of its own in between: nothing was
+          // deleted then, and the next call lists the tables that are there.
+          const gone = (error as { code?: string }).code === '42P01';
+          if (!gone || testRecordPlacement() !== 'moved' || attempt === 5) throw error;
+        }
+      }
     });
   }
 }

@@ -192,7 +192,8 @@ const aiSettings = (trade = TRADE) => ({
 });
 
 async function shop(mark: string, features: readonly string[] = ALL_FEATURES): Promise<Shop> {
-  const ws = await crmWorkspace();
+  // The scratch database has no generated table for the sample type of `pnpm test:moved`.
+  const ws = await crmWorkspace('standard', [], 'shared');
   const schema = await publishedSchema(ws.tenantId);
   const bindings = await bindInbox(ws.db, seedActor, schema);
   // The runtime of a tenant is cached by the request path: the keys are set before any call.

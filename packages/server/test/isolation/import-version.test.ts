@@ -20,7 +20,7 @@ import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { recordTablesOf } from '@erp/records/testing';
+import { recordTablesOf, testJsonColumn } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { RECORDS_IMPORT_JOB } from '../../src/jobs/records-import.ts';
@@ -86,10 +86,11 @@ interface Stored {
 }
 /** The record of the shared type as tenant `t` stores it, a deleted one too; null for none. */
 async function storedIn(t: Tenant, id: string): Promise<Stored | null> {
-  const { records } = await recordTablesOf(t.db);
+  const { records } = await recordTablesOf(t.db, w.shared.sharedTypeId);
   const [row] = await asTableOwner(
     t.ids.tenantId,
-    `select version, deleted_at is not null as deleted, data from ${records}
+    `select version, deleted_at is not null as deleted,
+            ${testJsonColumn(w.shared.sharedTypeId)} as data from ${records}
       where tenant_id = $1::uuid and type_id = $2::uuid and id = $3::uuid`,
     [t.ids.tenantId, w.shared.sharedTypeId, id],
   );

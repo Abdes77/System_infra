@@ -46,7 +46,7 @@ async function sharedType({ a }: JobCaseIds): Promise<RecordTypeDef> {
 
 /** The ids of the tenant's live records of the type. */
 async function recordIds(db: TenantDb, typeId: string): Promise<string[]> {
-  const { records } = await recordTablesOf(db);
+  const { records } = await recordTablesOf(db, typeId);
   const rows = await db.read((tx) =>
     tx.query<{ id: string }>(
       `select id::text as id from ${records}
