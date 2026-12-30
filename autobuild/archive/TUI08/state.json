@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-25T01:57:24Z",
+  "runner": "016VpDmk55mo5t1eGGm4N9x1",
+  "lean": true,
+  "current": {
+    "id": "T12HS06",
+    "phase": "review",
+    "attempt": 2,
+    "base": "4734fe069b364cfcf9ce71ec0a1fbfbf6b1cdaf4",
+    "issued": false,
+    "issued_at": "2026-12-30T07:37:58Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T12HS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:04:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS02": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T12HS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:35:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T19:43:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS04b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T21:48:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T02:40:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS06": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "T12HS07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS16a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS19": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:32:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:13:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS02b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T15:33:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS04c": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T00:22:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS15b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS15c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS01c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:57:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12HS03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T20:04:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/kpi/payments.mjs",
+        "tools/kpi/test/payments-clock.test.ts"
+      ]
+    },
+    "T12HS08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T12HS09b": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "T12HS01",
+    "T12HS01b",
+    "T12HS01c",
+    "T12HS02a",
+    "T12HS02b",
+    "T12HS03",
+    "T12HS03b",
+    "T12HS04a",
+    "T12HS04b",
+    "T12HS04c",
+    "T12HS05",
+    "T12HS06",
+    "T12HS07a",
+    "T12HS07b",
+    "T12HS08a",
+    "T12HS08b",
+    "T12HS09a",
+    "T12HS09b",
+    "T12HS10",
+    "T12HS11",
+    "T12HS12",
+    "T12HS13",
+    "T12HS14",
+    "T12HS15",
+    "T12HS15b",
+    "T12HS15c",
+    "T12HS16a",
+    "T12HS16b",
+    "T12HS17",
+    "T12HS18",
+    "T12HS19"
+  ],
+  "watchdog": "trig_01ABqoPqpp3tpNm8Q73Zuwvb",
+  "runner_started_at": "2026-12-25T01:57:29Z",
+  "taken_over_at": "2026-12-29T12:17:59Z",
+  "last_failure": {
+    "id": "T12HS06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pnpm test packages/server/test/isolation/whole.test.ts packages/server/test/isolation/jobs.test.ts\" exited with code 1 (twice in a row). Last output:\n…nants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ❯ |node-isolated| packages/server/test/isolation/jobs.test.ts (83 tests | 83 skipped) 2884ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node-isolated| packages/server/test/isolation/jobs.test.ts [ packages/server/test/isolation/jobs.test.ts ]\nError: fingerprint: compares nothing of platform.automation_switches, platform.automation_totals\n ❯ whole packages/server/test/isolation/whole.ts:91:32\n     89|   const must = [...also, ...named.filter((name) => !Object.hasOwn(NOT_…\n     90|   const absent = must.filter((name) => typeof entries[name] !== 'strin…\n     91|   if (absent.length > 0) throw new Error(`fingerprint: compares nothin…\n       |                                ^\n     92|   return mark(entries);\n     93| }\n ❯ packages/server/test/isolation/jobs.test.ts:142:17\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 1 passed (2)\n      Tests  11 passed | 83 skipped (94)\n   Start at  07:37:47\n   Duration  10.35s (import 42%, transform 36%, tests 22%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:16 UTC checkpoints 42 timed, 10099 asked for, writing 2389.7 s, flushing 10.6 s; log of changes 415730 MB, writing 127.1 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\n ELIFECYCLE  Test failed. See above for more details.",
+    "log": "autobuild/logs/T12HS06.build.1.log",
+    "at": "2026-12-30T07:37:58Z"
+  },
+  "reason": "joining the merge of main before the review"
+}
