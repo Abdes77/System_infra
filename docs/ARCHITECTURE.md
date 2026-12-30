@@ -4160,8 +4160,9 @@ The runners open the tenant themselves (`getTenantDb`).
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
 
-- `tenants.get`, the template usage of `templates.*`, `upgrades.candidates` and the fleet health
-  tick read published versions and template pins only, no record and no log row.
+- The fleet health tick reads published versions and template pins only, no record and no log row.
+  `tenants.get`, the template usage of `templates.*` and `upgrades.candidates` open no tenant
+  database any more (T12HS06, "The configuration state" below).
 - `tenants.delete` deletes the log with the tenant; `platform.staff_audit` keeps the record.
 - The phases of a tenant restore run in the worker; `tenantRestore.*` logs through its own change
   before it reads.
@@ -4197,6 +4198,38 @@ restore run set the scope `withTickReach` once at their entry; code inside names
 - Hour slots, rules and page walks still stand for all databases at once.
 
 `countPosted`, `requestRun`, `cancelRun` and the staff procedures still open as `erp_admin`.
+
+**The configuration state** (T12HS06). `platform.tenant_config_state` holds, per tenant, the published
+configuration version, its pins and its time as they were last reported, with the login role that
+reported (`reported_by`) and when (`reported_at`); version 0 without pins means read, and nothing
+published; no row means never reported. It is written only by `platform_api.tenant_config_report`
+(migrations `1202`, `1211`): `INVALID_CONFIG_REPORT` for a version below 0, pins that are no array,
+more than 64 pins or 16,384 bytes of them, and a time that is not finite. A reporter is of the staff
+side when the login may execute `platform_api.staff_reach_seen`, never by its name or a membership
+alone; its report always replaces the row, every other login's only a lower version. Who reports:
+
+- the tenant, after every publish: job `config.state.report` (`packages/server/src/jobs/config-state-report.ts`,
+  on `config.published`, feature `core`, account `records`), which reports what is published when it
+  runs, so its runs may end in any order;
+- `provision`, in the run that made the workspace, before it answers;
+- `applyUpgrade` and `rollbackUpgrade` (`packages/server-admin/src/config/upgrade.ts`), after the
+  tenant's transaction; a report that fails is logged and fails nothing;
+- the health refresh, for the tenants of the page it could read, which puts right what a lost event,
+  a stop between an upgrade and its report or a wrong report of a client left;
+- once, online step `1200_tenant_config_state` (`tools/config/config-state.ts`): every tenant, closed
+  ones too; one it cannot read stays in the step's state and is named in its last lines.
+
+The last three use one statement, `reportConfigStates` of `packages/db/src/config-state.ts`: it writes
+no row that says the same already and leaves a row alone that was reported after the platform's time
+asked before the tenants were read, so an older read never replaces a newer report. Not covered: a
+report that commits while that statement runs (the next health refresh puts it right), and the row
+of a closed tenant, which no refresh reads (its next publish or upgrade does, or the first refresh
+after it is opened again).
+
+The readers are `reportedConfig` and `tenantsPinning` of `packages/server-admin/src/config/reported.ts`,
+behind `tenants.get` (`config: null` without a row or with version 0), `templates.versions` and
+`upgrades.candidates` (active tenants with a row only). The client role can report for any tenant id
+(`docs/THREAT_MODEL.md`, CF-8), so they take pins as unchecked text and leave out what is no pin.
 
 ### The tenant's own audit log (track T12G)
 

@@ -4,16 +4,7 @@
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016VpDmk55mo5t1eGGm4N9x1",
   "lean": true,
-  "current": {
-    "id": "T12HS06",
-    "phase": "review",
-    "attempt": 2,
-    "base": "4734fe069b364cfcf9ce71ec0a1fbfbf6b1cdaf4",
-    "issued": false,
-    "issued_at": "2026-12-30T07:37:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -60,8 +51,19 @@
       "review": "applied"
     },
     "T12HS06": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T10:43:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/archive/TUI08/PLAN_REVIEW.md",
+        "autobuild/archive/TUI08/SPEC.md",
+        "autobuild/archive/TUI08/plan.json",
+        "autobuild/archive/TUI08/state.json",
+        "tools/checks/index.json"
+      ]
     },
     "T12HS07a": {
       "status": "todo",
@@ -236,13 +238,6 @@
   "watchdog": "trig_01ABqoPqpp3tpNm8Q73Zuwvb",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-29T12:17:59Z",
-  "last_failure": {
-    "id": "T12HS06",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm test packages/server/test/isolation/whole.test.ts packages/server/test/isolation/jobs.test.ts\" exited with code 1 (twice in a row). Last output:\n…nants, 0 old rows)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ❯ |node-isolated| packages/server/test/isolation/jobs.test.ts (83 tests | 83 skipped) 2884ms\n\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node-isolated| packages/server/test/isolation/jobs.test.ts [ packages/server/test/isolation/jobs.test.ts ]\nError: fingerprint: compares nothing of platform.automation_switches, platform.automation_totals\n ❯ whole packages/server/test/isolation/whole.ts:91:32\n     89|   const must = [...also, ...named.filter((name) => !Object.hasOwn(NOT_…\n     90|   const absent = must.filter((name) => typeof entries[name] !== 'strin…\n     91|   if (absent.length > 0) throw new Error(`fingerprint: compares nothin…\n       |                                ^\n     92|   return mark(entries);\n     93| }\n ❯ packages/server/test/isolation/jobs.test.ts:142:17\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 1 passed (2)\n      Tests  11 passed | 83 skipped (94)\n   Start at  07:37:47\n   Duration  10.35s (import 42%, transform 36%, tests 22%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-29 16:16 UTC checkpoints 42 timed, 10099 asked for, writing 2389.7 s, flushing 10.6 s; log of changes 415730 MB, writing 127.1 s, flushing 0.0 s; in this run the machine stood still for its disk 0.0 s\n ELIFECYCLE  Test failed. See above for more details.",
-    "log": "autobuild/logs/T12HS06.build.1.log",
-    "at": "2026-12-30T07:37:58Z"
-  },
-  "reason": "joining the merge of main before the review"
+  "push_failures": 1,
+  "reason": "repair of the join between two steps"
 }
