@@ -18,6 +18,7 @@ import { storableJson } from '@erp/server/storable-text';
 export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
+  'staff.settingPresets.modules',
   'staff.playbooks.list',
   'staff.intakeProfiles.offers',
   'staff.intakeProfiles.offer',
