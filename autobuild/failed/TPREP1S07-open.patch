@@ -1,0 +1,1797 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 378e04c28b..839ed0592d 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -5709,23 +5709,28 @@ ends the run. `scanFile` is asked outside any transaction. `clean` or `infected`
+ the update asks for `status = 'scanning'`, so a verdict already written rolls the change back and
+ the run ends. `pending`: nothing is written and the run ends with `again`, after 5, 15, 60, then
+ 300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
+-after `created_at` that no record ever held becomes `failed` the same way. A file a record holds never
++after `created_at` that nobody holds becomes `failed` the same way. A file a record or a module holds never
+ loses its bytes for want of a verdict, whether there is no scanner or a silent one: it stays
+ `scanning` (shown as such, never served) and the run ends. When GuardDuty answers `UNSUPPORTED` (it can
+ never judge the file: password-protected, too large), a held file ends as `failed` with `scan_detail`
+-`cannot be scanned`: it keeps its record and its bytes, is not asked for again, `files.info` says
++`cannot be scanned`: it keeps its holder and its bytes, is not asked for again, `files.info` says
+ `uncheckable` and a download is refused with `file_not_checkable`. For `infected` and `failed` the status is
+ written first (it already blocks claims and links), then the object is removed, then a second
+ change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
+ `files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of
+ 200, each page one `commitChange(ctx.db, …)` behind a `ctx.signal` check, with `again` after a
+-slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
+-(`scanning` over 24 hours and never held by a record to `failed`, event `files.scanned`), `bytes_left` (`infected` or
++slice of 15 seconds: `released` (a module let the file go, `releaseFiles` of
++`packages/server/src/files/take.ts`, whatever its status and age: bytes removed, then `deleted_at`),
++`expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
++(`scanning` over 24 hours and held by nobody to `failed`, event `files.scanned`), `bytes_left` (`infected` or
+ `failed`, older than an hour, `deleted_at` null: bytes removed, then `deleted_at`), `unattached`
+-(no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
+-then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
++(neither a record nor a module within 24 hours) and `detached` (a record let go of it over 30 days ago): `deleted_at` first,
++then the bytes; `last_look` (bytes removed within an hour of `created_at`, and that hour is over: the
++object removed once more, then `deleted_at` moved to now, so each file is looked at once), because an
++upload link works for 10 minutes and could have put the bytes back; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
+ `files.scan`, and `scanned_at` set as the time it was asked again; so a held file is asked for once a
+-day). A sweep that finds attached files without a verdict for 24 hours fails at its end with their
++day). A file is held by a record, or by a module that took it and did not let it go (`HELD` in
++`file-jobs.ts`, one expression for the scan and the sweep). A sweep that finds held files without a verdict for 24 hours fails at its end with their
+ number and `FILES_SCAN`, so staff see it among the failed jobs. Every rule asks for
+ `kind = 'attachment'`, so logos are never touched; `unattached` and `detached` take only
+ `scanning` and `clean` files (`infected` and `failed` ones are `bytes_left`'s). An object the store
+@@ -5776,7 +5781,7 @@ grants in `packages/db/test/client-role.extras.json`.
+ | `tenant.record_unique_keys` | one row per held value: the SHA-256 of the value's canonical form, never the value; its primary key `(tenant_id, field_id, value_hash)` is what makes a value unique | the record store on every save (`store/unique.ts`), the build job |
+ | `tenant.record_counters` | `next_value` per tenant and automatic-number field | the record store on `create` (`store/numbering.ts`) |
+ | `tenant.command_log` | commands already carried out, with identifiers only as result | `claimCommand`, `completeCommand`, `sweepCommands` of `@erp/db` (`packages/db/src/command-log.ts`); `commitChange` is unchanged |
+-| `tenant.file_objects` | one row per stored file: `kind` (`attachment` or `logo`), name, type, size, SHA-256, `status`, scan detail, the claiming type, record and field, `attached_at`, `detached_at`, `deleted_at`. The app roles cannot `delete` | the file procedures (the upload columns), the record store (the record columns: `claimFiles`, `detachFiles`), the jobs `files.scan` and `files.sweep`, `storeFile` (logos), `pnpm files:move-logos` |
++| `tenant.file_objects` | one row per stored file: `kind` (`attachment` or `logo`), name, type, size, SHA-256, `status`, scan detail, the claiming type, record and field, `attached_at`, `detached_at`, `deleted_at`. `attached_at` without a record: a module holds the file. The app roles cannot `delete` | the file procedures (the upload columns), the record store (the record columns: `claimFiles`, `detachFiles`), `files/take.ts` (files a module holds outside any record), the jobs `files.scan` and `files.sweep`, `storeFile` (logos), `pnpm files:move-logos` |
+ 
+ `writeVersion` lives in `store/history.ts`; `store/after-write.ts` calls it.
+ 
+@@ -5957,7 +5962,7 @@ any transaction; wrong bytes make the file `failed`, remove the object and answe
+ `uploading`, `scanning`, `clean`, `infected`, `failed`; only `clean` is ever served. A record save
+ claims every newly added id of an `attachment` field in its transaction (`claimFiles` in
+ `packages/records/src/store/attachments.ts`): the file must be an attachment of this tenant,
+-uploaded by the saving user, held by no record, not deleted, `scanning` or `clean`; anything else is
++uploaded by the saving user, held by no record and no module (`attached_at` empty), not deleted, `scanning` or `clean`; anything else is
+ `ValidationError`, path the field id, code `unknown_file`, whatever the reason. An id that leaves
+ the value and every file of a deleted record is detached (`detached_at`). Files are read only
+ through the record: `attachedFiles` and `fileForDownload` in the same file read the record through
+@@ -5975,7 +5980,9 @@ infected, failed or deleted one `file_blocked`. Tests: `packages/server/test/fil
+ **Cleaning up.** The job `files.sweep` runs daily per tenant (24.10): uploads and scans not finished
+ within 24 hours become `failed`, files not attached within 24 hours and files detached more than 30
+ days ago lose their bytes (`deleted_at` is set first, then the object; the row stays), and
+-`infected` or `failed` files older than an hour whose bytes are still there lose them. Rows are
++`infected` or `failed` files older than an hour whose bytes are still there lose them. A file a
++module holds outside any record is left alone; one it let go loses its bytes at the next run. Bytes
++that an upload link put back after they were removed go at the first run after the link has ended. Rows are
+ never deleted. Every rule asks for `kind = 'attachment'`, so logos are never touched.
+ 
+ **Logos.** `storeFile` and `readFile` (`adapters/files.ts`) keep their signatures. Where an object
+@@ -6128,8 +6135,9 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
+   22 December 2026), so a builder's own saves in the preview judge `unique`, `onDelete: 'block'`
+   and `autoNumber` as published, and what the draft changes of them shows only after publishing.
+ - If removing the bytes of an unattached or detached file fails after `deleted_at` is set, the bytes
+-  stay in the private bucket and no later sweep removes them; an upload link lasts 10 minutes, so
+-  the uploader could put the bytes of a just-removed infected file back (nobody can download them).
++  stay in the private bucket and no later sweep removes them. An upload link lasts 10 minutes, so
++  the uploader can put the bytes of a just-removed file back (nobody can download them); they stay
++  until the first daily sweep more than an hour after the upload began (`last_look`).
+ - Download links point at the bucket's own host until the owner decides on a CDN (design D16).
+ - The three side tables of F1 are plain tables, not in hash parts; `record_versions` is not
+   partitioned (design section 10).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index a0dd99ca47..3531a90a36 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18959,3 +18959,8 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - S01C: `/D`, the short name of `/Decode`, counts like it, where the entries it is among are those of a picture. A picture inside of a pattern counts where text lies on the pattern or is filled with it. A page is doubtful when such a picture may be read twice for it: one between the operators that is as large as another with other pixels, one between unpacked operators of a pattern, or, as before, in a file with masks.
+ - S01C: letters printed twice are looked at together in the finer drawing.
+ - S01C: to tell whether a `/D` is a picture's `/Decode`, at most 3 million bytes are followed in one search of a file; above that the answer is yes, the careful one. It counts only where a list or a string, or the place of one, stands behind it: pdf.js takes nothing else for one. What follows is read by the rules of pdf.js, also where it is not well formed. The patterns of a page are looked through once each.
++- TPREP1S07: `takeFiles` names whose files it takes in `by`: a user id for a person's own uploads, or `{ holder, id }` for what one thing of a registered holder has (a link of TPREP4). A holder gives its files up in one conditional update of its own rows, before the rows of the files are locked, in the same change; the files then follow in the one update of `takeFiles`. So "in the same update" of Q50.107 is one transaction with two statements, and `files/take.ts` names no table of a module.
++- TPREP1S07: a released file loses its bytes first and gets `deleted_at` after, like an `infected` one: nobody can claim, take or serve it any more, so a run cut off in between, or a store that fails, leaves a row the next sweep finds. The rule `released` runs first, so no other rule meets such a file.
++- TPREP1S07: `print.outputs.cleanup` undoes an attach that stopped only while the file was never attached (`attached_at` null). Between the two steps of `print.outputAttach` the file is an ordinary attachment of the person, so a module may take it; the cleanup would have made it a print output again and removed its bytes on expiry.
++- TPREP1S07: an upload link works for 10 minutes, and once an object is removed it takes the bytes again. So `files.sweep` has the rule `last_look`: a file whose bytes were removed within an hour of `created_at` is removed from the store once more by the first run after that hour, and `deleted_at` moves to that moment, which marks it as looked at without a new column. It covers every such file of kind `attachment`, so also an infected one, for which this was a known limit until now. `deleted_at` of such a file therefore says when its bytes were removed for the last time.
++- CONTRACT 2026-12-30 | file: `docs/contracts/records.md` | sha256: 4a23c939dc99e3d5beed5854d5b6a3b760cdc8be643ccc8d47e0d8706f7cc71b | clause: §1.8 (who sets `attached_at` and `detached_at` of `file_objects`) and §6.8 (attachments: what a save may claim) | reason: a module holds a file outside any record, first the photos of a checklist (design part 50, section 4 "Files" and "Guard", section 21; Q50.107), so §1.8 names `packages/server/src/files/take.ts`, which sets the two times for such a file and never a record, and §6.8 says that a claim, a person's and the system's, refuses a file that was ever attached: without it a write of the system could take a module's file into a record, since both have no uploader; no file could have `attached_at` without a record before, so no promise is lost and no contract test changes | review: autobuild/reports/TPREP1S07.review.md
+diff --git a/docs/contracts/records.md b/docs/contracts/records.md
+index d29433e957..88550f84f9 100644
+--- a/docs/contracts/records.md
++++ b/docs/contracts/records.md
+@@ -62,7 +62,7 @@ Pins R35 to R37, and the record side of R7, R8, R23 and R43. Types and constants
+ - **1.5** `table` storage (R36): the type names its table (`RecordTypeDef.table`). A `table` type names a table of `TYPED_TABLES`; the registry declares each table's columns and kinds, its system and operational columns, whether its rows are made by the system, and whether it is a document or line table. Typed tables are created by migrations only: by migration files, or by the generated migrations of tenancy.md §8.4 for one type of one tenant, named `rt_m_<40 hex>`, in schema `tenant` (these are no entries of `TYPED_TABLES`). A field that names a `column` is stored there; a `money` field uses `<column>` for the amount and `<column>_currency` for the code; a field without a `column` is stored in `extra`, exactly as §1.4 stores it in `data`. A field without a value is SQL `NULL` in its column.
+ - **1.6** System values are real columns in both tables (R35): `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`. Times are `timestamptz`, written at millisecond precision so that a `RecordRow` gives them back exactly. Deletion is soft: `deleted_at` is set and the row stays (§6.10).
+ - **1.7** Both tables follow tenancy.md §2: `tenant_id` first in the primary key, `select tenant_fn.protect('tenant.<t>')` in the creating migration, the default grants of a tenant data table for both app roles. `records_v2` and every one of its parts are protected too (`tenant_fn.protect` on the parent and on each part, in the creating migration); the parts get no grant to any app role.
+-- **1.8** Side tables (design part 03, section 3), all in schema `tenant`, created empty by migrations `0300` to `0305`, protected like every tenant table and without foreign keys; a row that copies record data is keyed by tenant, type id and record id. `record_versions` (one row per version of a record: `type_id`, `record_id`, `version` after the write, `action` `create`, `update` or `delete`, `changes` in the form of §6.12, `base_version`, `cause`, `actor_user_id`, `actor_staff_id`, `command_id`, `at`; append-only, the app roles may only select and insert), `record_links`, `record_unique_fields`, `record_unique_keys` and `record_counters` are written by the record store alone, inside the `commitChange` of the record write they belong to (or of a system write of the store); no other code inserts, changes or deletes their rows. `command_log` is written only through the repeat-safe helper of `@erp/db` that the store's writes use. In `file_objects` the record store alone sets `type_id`, `record_id`, `field_id`, `attached_at` and `detached_at`; the file procedures and the system-file writer (`storeSystemAttachment`, `packages/server/src/files/system-file.ts`, which stores a file no member uploaded, with `uploaded_by` null) write the rest. Readers of `record_versions` other than the store do not exist: history reaches a caller only through `history` (§6.13).
++- **1.8** Side tables (design part 03, section 3), all in schema `tenant`, created empty by migrations `0300` to `0305`, protected like every tenant table and without foreign keys; a row that copies record data is keyed by tenant, type id and record id. `record_versions` (one row per version of a record: `type_id`, `record_id`, `version` after the write, `action` `create`, `update` or `delete`, `changes` in the form of §6.12, `base_version`, `cause`, `actor_user_id`, `actor_staff_id`, `command_id`, `at`; append-only, the app roles may only select and insert), `record_links`, `record_unique_fields`, `record_unique_keys` and `record_counters` are written by the record store alone, inside the `commitChange` of the record write they belong to (or of a system write of the store); no other code inserts, changes or deletes their rows. `command_log` is written only through the repeat-safe helper of `@erp/db` that the store's writes use. In `file_objects` the record store alone sets `type_id`, `record_id`, `field_id`, `attached_at` and `detached_at`, and, for a file a module holds outside any record, `packages/server/src/files/take.ts`, which never sets a record (it sets `attached_at` when the module takes the file, `detached_at` when it lets go, and `uploaded_by` null); the file procedures and the system-file writer (`storeSystemAttachment`, `packages/server/src/files/system-file.ts`, which stores a file no member uploaded, with `uploaded_by` null) write the rest, and `files/take.ts` the row of a file the server makes for a module. Readers of `record_versions` other than the store do not exist: history reaches a caller only through `history` (§6.13).
+ - **1.9** Entry points of formulas (docs/design/part-07.md 4.4, 4.7). `@erp/records/formula` is the browser-safe adapter of the formula language to records: the names of a type's fields, the conversion of stored values, the context of a row and the plans of a schema. `@erp/records/formula/server` adds the server-only loader (`loadNeeds`, `evalOnRecords`), which reads what a formula needs of other records in batches through the record store it is given, under that store's permissions. `RecordStore.computed(typeId, ids, fieldIds?)` answers, for at most 200 ids, the values of the fields computed on read (and of `job` fields that are not ready, their stored value with `stale: true`) of the records among `ids` the caller may read, each `{ value, partial, error?, stale? }`, computed under the caller's permissions; ids the caller may not read are left out. `RecordStore.recompute(typeId, ids)` (at most 200 ids) recomputes the `job` fields of those records now, as the system, in one `commitChange`.
+ 
+ ## 2. Field types (`@erp/records/model`)
+@@ -169,7 +169,7 @@ In a transaction of a tenant in the `split` layout, a `longText` field of a `jso
+ - **6.8** `create(typeId, { id?, values }): RecordRow`. `id` is a lower-case UUID from the caller's `newId()` (otherwise `{ path: 'id', code: 'invalid_id' }`; an id already used in the table of the type, by a deleted row too, `id_taken`), or the store makes one. `values` go through `validateValues(type, values, 'create')`; any issue is a `ValidationError` with those issues. The row gets `version` 1, `owner_id`, `created_by` and `updated_by` = `actor.userId`, `created_at` = `updated_at` = the time of the transaction. Only `setRecordOwner` (§6.17) changes `owner_id` afterwards, and only the owner who created the row can call it. `create` also takes `commandId`, which makes it repeat-safe (§6.14). Computed fields (design part-07 2.21, 2.26, 4.7): a value sent for a field with `computed` is dropped before validation like the value of a locked field, also under `systemPolicy()`; the store computes the values of the type's `save` fields on the row as it is inserted (the validated values and the numbers), each after the `save` fields it reads, and writes them with the record, so they are part of the `changes` of the create's audit and history rows; an empty result, or an evaluation error other than `currency_mix` (`div_zero`, `bad_date`, ...), stores no value, and `currency_mix` refuses the create with `ValidationError` `{ path: <field id>, code: 'currency_mix' }`, nothing written. Defaults (design part-07 4.4, 4.7): after the locked and computed keys were dropped and before validation, each field with a `defaultValue` and no key in the sent values (a sent `null` counts as sent) gets the value of its formula, evaluated on the sent values (own fields and volatile functions: `NOW()` is the store clock, `TODAY()` its UTC day, `CURRENT_USER()` the actor); an empty result or an evaluation error gives no default and no error. A choice default is the text of an option id. The defaulted values are validated like sent ones (a default of the wrong shape is a `ValidationError` of its field), are read by the `save` fields, and are part of the `changes` of the create's audit and history rows. `update` never applies defaults. Rules (design part-07 2.24, 4.7): after the `save` fields were computed and before the row is written, every rule of the type (`rules`) is evaluated on the row as it is inserted, every stored value included; what a rule reads of other records (a relation, a rollup) is read as the system, without the saver's field rules, in the transaction of the write. A rule whose result is not `true` refuses the create with `ValidationError` `{ path: <the rule's fieldId, or ''>, code: 'rule_failed', ruleId: <rule id> }`, a rule whose evaluation fails with `rule_error` in the same form (a rule never passes by failing); all failing rules are reported together in one error, whose issues carry no value and no message, and nothing is written. Fields hidden from the saver (T07D review repair; permissions.md §3.10): `currency_mix` and the rule refusals have one exception each, judged with the store's policy as `effectivePolicy` makes it. A `save` field that this policy hides does not refuse on `currency_mix`: it stores no value, as for any other evaluation error, so a `currency_mix` refusal never depends on a value hidden from the saver (a visible `save` field reads no hidden field, so it still refuses). A rule whose `fieldId` is a field this policy hides refuses (`rule_failed` or `rule_error`) with `path: ''`, as a rule without `fieldId`. Under `systemPolicy()` nothing is hidden and both refusals are as above.
+   - Unique fields (design part 03, D10). A field with `unique` is enforced once its state in `tenant.record_unique_fields` is `building` or `active` (never while `failed` or without a state row). Then `create`, and `update` (§6.9, a merged one too), keep one row of `tenant.record_unique_keys` per record and field, keyed by the SHA-256 hash of the value's canonical form (`text`, `email`, `phone`, `url`: Unicode NFC, lower-cased; `number`: `String(value)`; `date`, `reference`: as stored), in the transaction of the write; an empty value holds no key. A value whose key another live record of the type holds is `ValidationError` with `{ path: <field id>, code: 'not_unique' }`, once per such field, raised by the write after the permission checks; the unique constraint of the key decides, so of two writes of one value at the same time one succeeds. The error names no record and no value. Keys are per tenant.
+   - Automatic numbers (design part 03, D11). A `text` field with `autoNumber: { prefix?, digits? }` gets its value from the store: `create` takes the next value of the field's counter, the row `(tenant_id, field_id)` of `tenant.record_counters`, in the transaction of the write (`insert … on conflict do update set next_value = next_value + 1 returning next_value - 1`, so two creates never get the same number and a refused create gives its number back, also one refused for a day outside the range of §3.1), and stores `prefix` (default none) plus the number padded with zeros to `digits` (default 5, never cut) as the value. A value sent for such a field is dropped on `create` and on `update` before validation, like the value of a locked field: it is not validated, not written and not audited, and the field is never `required` of the caller on `create`: a missing value is no `required` issue, and a `required` numbered field in `L` does not refuse the create (permissions.md §4.2 refuses only for a field the caller would have to give), also when the field is hidden from the caller, who then gets the row without the number (permissions.md §3.4). The number is part of the `changes` of the create's audit and history rows. Records that exist without a value, except those §3.1 names, get theirs from the job `records.number.fill`, oldest first, one system write each (history `cause` `{ kind: 'number' }`). Numbers are not promised to be gap-free. A field with `at: 'post'` gets no value on create, and none from the job; the job leaves a document that is not a draft, and a line of one, as it is.
+-  - Attachments (design part 03, D14). The value of an `attachment` field is the list of its file ids (§2.1). A save (`create`, `update`, a merged `update`) claims every id newly added to such a value in its own transaction: the id must name a `tenant.file_objects` row with `kind` `attachment`, `uploaded_by` the saving user (`actor.userId`), no record (`record_id` null), bytes not deleted (`deleted_at` null) and status `scanning` or `clean`. Anything else is a `ValidationError` with `{ path: <field id>, code: 'unknown_file' }`, one issue per such field and one code for every reason, raised after the permission checks; nothing of the save is written. The claim sets the row's `type_id`, `record_id`, `field_id` and `attached_at`, and is made only while `record_id` is null, so of two saves that claim one file the second is refused. An id that leaves the value gets `detached_at` (it stays the record's and cannot be claimed again). A write with neither a user nor a staff member (a system write) may add only a file whose row has `uploaded_by` null (written by the system-file writer, §1.8), with every other condition unchanged (`kind` `attachment`, no record, bytes not deleted, status `scanning` or `clean`); a user's write can never claim such a file, a system write never a user's, and a write by staff without a user adds no file. A value sent for a hidden or read-only attachment field is dropped like any locked value (permissions.md §4.1).
++  - Attachments (design part 03, D14). The value of an `attachment` field is the list of its file ids (§2.1). A save (`create`, `update`, a merged `update`) claims every id newly added to such a value in its own transaction: the id must name a `tenant.file_objects` row with `kind` `attachment`, `uploaded_by` the saving user (`actor.userId`), no record (`record_id` null), never attached (`attached_at` null: a file a module holds outside any record, or let go, is refused, §1.8), bytes not deleted (`deleted_at` null) and status `scanning` or `clean`. Anything else is a `ValidationError` with `{ path: <field id>, code: 'unknown_file' }`, one issue per such field and one code for every reason, raised after the permission checks; nothing of the save is written. The claim sets the row's `type_id`, `record_id`, `field_id` and `attached_at`, and is made only while `record_id` and `attached_at` are null, so of two saves that claim one file, or of a save and a module that takes it, the second is refused. An id that leaves the value gets `detached_at` (it stays the record's and cannot be claimed again). A write with neither a user nor a staff member (a system write) may add only a file whose row has `uploaded_by` null (written by the system-file writer, §1.8), with every other condition unchanged (`kind` `attachment`, no record, never attached, bytes not deleted, status `scanning` or `clean`); a user's write can never claim such a file, a system write never a user's, and a write by staff without a user adds no file. A value sent for a hidden or read-only attachment field is dropped like any locked value (permissions.md §4.1).
+   - Org units (design part 12, 2.6). Every `orgUnit` value a `create` sets, and every one an `update` (a merged one too) sets to a value other than the stored one, must name a row of `tenant.org_units` of the write's tenant, read in the write's transaction: none (a unit of another tenant included) is `{ path: <field id>, code: 'unknown_org_unit' }`, an archived one (`archived_at` set) `archived_org_unit`; one issue per field, a `ValidationError` raised after the permission checks and before a `ConflictError` (§6.11); nothing of the save is written. A value that stays as stored is not checked again, so a record keeps a unit archived after it was set; a cleared value is not checked. A type without an `orgUnit` field reads nothing. On `create`, every `orgUnit` field with `orgUnitDefault: 'creator'` that has no value after the locked values were dropped gets the creator's primary unit: `actorOrgUnitId` (§6.1), or, when it is absent, the row of `tenant.user_org_units` of `actor.userId` with `is_primary`, read in the transaction only when such a field is empty. The unit is used only when it is a live unit of the write's tenant; otherwise, and for `actorOrgUnitId: null` and a write without a user, the field stays empty, never a refusal. It is filled also when the field is locked for the caller (the store gives it, like a number), before the row is written, so the condition of `create` is tested on the row with it and the value is part of the create's `changes`. `orgUnitDefault` does not change `required`, and `update` never fills.
+   - Legal entities (design part 14, 4.5). On `create` a `required` `legalEntity` field without a value gets the tenant's default entity (the row of `tenant.legal_entities` with `is_default`). A `legalEntity` value must name an entity of the tenant (`unknown_entity`) that is not archived when newly set (`archived_entity`). In detail:
+     - The fill comes after the locked, numbered and computed keys were dropped and the defaults applied, and before validation; without a value means absent, `null` or a blank string. The entity is read in the transaction of the write, at most once, and only when the type has such a field that is empty or as the next point says. A tenant without a default entity gets nothing filled, so the field is `required` as any other. The value is on the row before the numbers, the `save` fields, the rules and the condition of `create`, and is part of the create's `changes`. A field that is not `required` is never filled, and `update` never fills.
+diff --git a/packages/records/src/store/attachments.ts b/packages/records/src/store/attachments.ts
+index d8bc0c27a7..275159638a 100644
+--- a/packages/records/src/store/attachments.ts
++++ b/packages/records/src/store/attachments.ts
+@@ -5,17 +5,20 @@
+ // what is left is to keep the file rows in line with the values, in the write's own transaction:
+ //
+ // - a save claims every id newly added to an attachment value: the id must name an attachment of
+-//   this tenant uploaded by the saving user, held by no record, whose bytes are not deleted and whose
+-//   status is `scanning` or `clean`. A system write (neither a user nor a staff member) claims only
+-//   a file no user uploaded (`uploaded_by` null: written by the server's system-file writer, such
+-//   as an inbox picture), so a user never claims such a file and a system write never a user's; a
+-//   staff write without a user claims nothing. Every other id is refused with one code,
+-//   `unknown_file`, so the refusal tells nothing about why (another user's or tenant's file, a
+-//   held, deleted, infected or failed file, a logo). The claim is an
+-//   `update … where record_id is null returning`: of two saves that claim one file at once, the
+-//   second waits for the first and then finds it held.
++//   this tenant uploaded by the saving user, held by no record and never attached (a module that
++//   keeps a file outside any record sets `attached_at` alone, `packages/server/src/files/take.ts`),
++//   whose bytes are not deleted and whose status is `scanning` or `clean`. A system write (neither
++//   a user nor a staff member) claims only a file no user uploaded (`uploaded_by` null: written by
++//   the server's system-file writer, such as an inbox picture), so a user never claims such a file
++//   and a system write never a user's; a staff write without a user claims nothing. Every other id
++//   is refused with one code, `unknown_file`, so the refusal tells nothing about why (another
++//   user's or tenant's file, a held, deleted, infected or failed file, a logo). The claim is an
++//   `update … where record_id is null and attached_at is null returning`: of two saves that claim
++//   one file at once, or a save and a module that takes it, the second waits for the first and then
++//   finds it held.
+ // - an id that leaves a value, and every file of a deleted record, gets `detached_at`; the daily
+-//   sweep removes the bytes 30 days later. A record id is unique only within its type's table, so
++//   sweep removes the bytes 30 days later. The row keeps its `record_id`: that tells it from a file a
++//   module let go, whose bytes go at once. A record id is unique only within its type's table, so
+ //   the type is part of every match, as in `removeLinks` and `freeUniqueKeys`.
+ // - a file is read only through the record that holds it (`attachedFiles`, `fileForDownload`;
+ //   permissions.md §5.4): the record through the caller's own store, the field an `attachment`
+@@ -95,7 +98,7 @@ export async function claimFiles(
+               attached_at = now(), detached_at = null
+         where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
+           and uploaded_by is not distinct from $6::uuid and record_id is null
+-          and deleted_at is null and status in ('scanning', 'clean')
++          and attached_at is null and deleted_at is null and status in ('scanning', 'clean')
+         returning id::text as id`,
+       [tx.tenantId, added, type.id, id, field.id, system ? null : actor.userId],
+     );
+diff --git a/packages/records/test/attachments/attachments.test.ts b/packages/records/test/attachments/attachments.test.ts
+index 4757442faa..fa17491284 100644
+--- a/packages/records/test/attachments/attachments.test.ts
++++ b/packages/records/test/attachments/attachments.test.ts
+@@ -2,7 +2,8 @@
+ // an `attachment` field is the list of its file ids; every save claims the ids newly added to it in
+ // its own transaction, and an id that cannot be claimed is refused with one code, `unknown_file`,
+ // whatever the reason. An id that leaves the value, every file of a deleted record and every file
+-// of a record a `cascade` rule deletes is detached. On both storage settings.
++// of a record a `cascade` rule deletes is detached. A file that was ever attached outside a record
++// (a module holds it, or let it go) is claimed by nobody. On both storage settings.
+ import {
+   type Actor,
+   commitChange,
+@@ -75,6 +76,8 @@ interface FileSpec {
+   deleted?: boolean;
+   /** Held by some record already. */
+   held?: boolean;
++  /** Held by a module outside any record (`attached_at` alone), or let go by it. */
++  module?: 'held' | 'let go';
+ }
+ interface FileState {
+   type_id: string | null;
+@@ -91,10 +94,10 @@ async function fileIn(t: TestTenant, user: string, spec: FileSpec = {}): Promise
+     t,
+     `insert into tenant.file_objects
+        (tenant_id, id, kind, name, content_type, size, status, uploaded_by,
+-        type_id, record_id, field_id, attached_at, deleted_at)
++        type_id, record_id, field_id, attached_at, deleted_at, detached_at)
+      values ($1::uuid, $2::uuid, $3, $4, 'text/plain', 10, $5, $6::uuid,
+              $7::uuid, $8::uuid, $9::uuid, case when $10 then now() end,
+-             case when $11 then now() end)`,
++             case when $11 then now() end, case when $12 then now() end)`,
+     [
+       t.tenantId,
+       id,
+@@ -105,8 +108,9 @@ async function fileIn(t: TestTenant, user: string, spec: FileSpec = {}): Promise
+       spec.held ? TARGET_ID : null,
+       spec.held ? newId() : null,
+       spec.held ? newId() : null,
+-      spec.held === true,
++      spec.held === true || spec.module !== undefined,
+       spec.deleted === true,
++      spec.module === 'let go',
+     ],
+   );
+   return id;
+@@ -402,6 +406,23 @@ describe.each(STORAGES)('attachments on %s storage', (storage) => {
+     expect(await state(system)).toMatchObject(unattached);
+   });
+ 
++  it('a file a module holds or let go is unknown_file to a save by a person and by the system', async () => {
++    for (const module of ['held', 'let go'] as const) {
++      // With an uploader and without one, so `attached_at` alone refuses each save.
++      const ofUser = await file({ module });
++      const ofNobody = await file({ module, system: true });
++      const before = [await state(ofUser), await state(ofNobody)];
++      expect(before[1]).toEqual({ ...unattached, attached: true, detached: module === 'let go' });
++      const byUser = await errorOf(() => create({ [FILES]: [ofUser] }));
++      expect(isUnknownFile(byUser, [FILES]), `${module}: ${String(byUser)}`).toBe(true);
++      const bySystem = await errorOf(() =>
++        storeOf({ userId: null }).create(type.id, { values: { [FILES]: [ofNobody] } as never }),
++      );
++      expect(isUnknownFile(bySystem, [FILES]), `${module}: ${String(bySystem)}`).toBe(true);
++      expect([await state(ofUser), await state(ofNobody)]).toEqual(before);
++    }
++  });
++
+   it('a system file claimed once is refused to a second claim', async () => {
+     const id = await file({ system: true });
+     const first = await storeOf({ userId: null }).create(type.id, {
+diff --git a/packages/server/src/files/system-file.ts b/packages/server/src/files/system-file.ts
+index 55d2d17b59..8fd42e6817 100644
+--- a/packages/server/src/files/system-file.ts
++++ b/packages/server/src/files/system-file.ts
+@@ -16,9 +16,9 @@
+ //   (`fileForDownload`), and the daily `files.sweep` removes it 24 hours after it was written when
+ //   no record claimed it, like any attachment.
+ //
+-// Nothing else writes a file with `uploaded_by` null: the inbox's media job and email poll
+-// (TINB2S08b) call this function, and signed widget uploads (TINB2S18) end in the same state
+-// through the checks of `files.uploadComplete`.
++// Nothing else writes a file with `uploaded_by` null that a record may claim: the inbox's media job
++// and email poll (TINB2S08b) call this function, and signed widget uploads (TINB2S18) end in the
++// same state through the checks of `files.uploadComplete`.
+ import { createHash } from 'node:crypto';
+ import { type Actor, commitChange, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+diff --git a/packages/server/src/files/take.ts b/packages/server/src/files/take.ts
+new file mode 100644
+index 0000000000..97ae6b5a75
+--- /dev/null
++++ b/packages/server/src/files/take.ts
+@@ -0,0 +1,197 @@
++// Files a module holds outside any record (docs/design/part-50.md section 4 "Files" and "Guard";
++// autobuild/SPEC.md Q50.107; records.md §1.8 and §6.8): the photos of a checklist, the files of a
++// message. The row of `tenant.file_objects` stays what it is, a file of kind `attachment`, and its
++// columns say who has it:
++//
++// - taken: `uploaded_by` null, `attached_at` set, `record_id` null. No record can claim it (the
++//   claim asks for an empty `attached_at`), the sweep leaves it alone, and `files.info`,
++//   `files.download` and `files.pending` know it as little as an unknown one;
++// - let go: `detached_at` set too. Nobody can claim or take it again, and the next `files.sweep`
++//   removes its bytes (its rule `released`).
++//
++// Which thing holds the file, who uploaded it and who may see it is written in the tables of the
++// module, never here: a module shows a file through a procedure of its own, which reads the subject
++// first and signs only a `clean` one. None of these functions sets a record.
++//
++// Every function runs inside a change of the caller, which has asked for the right and writes the
++// audit row and the event. The rows of the files are locked by id and last: whoever calls has
++// taken every other lock before (records, then the module's own rows).
++import { type TenantWriteTx, ValidationError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { cleanFileName } from './detect.ts';
++
++/** The change of the caller. */
++export interface FileChange {
++  tx: TenantWriteTx;
++}
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++
++/** One refusal for every reason, so it tells nothing about a file of somebody else. */
++const unknownFile = (path: string): ValidationError =>
++  new ValidationError([{ path, code: 'unknown_file' }]);
++
++/** Holds the rows until the caller's change ends, in the order of their ids. */
++const lockFiles = (tx: TenantWriteTx, ids: readonly string[]): Promise<unknown> =>
++  tx.query(
++    `select id from tenant.file_objects
++      where tenant_id = $1::uuid and id = any($2::uuid[])
++      order by id for update`,
++    [tx.tenantId, ids],
++  );
++
++// ---------- who gives files up ----------
++
++/** Something that keeps files until another module takes them (the uploads of a link). */
++export interface FileHolder {
++  /**
++   * Gives up those of `fileIds` that the holder's thing `id` has and may hand on, in one conditional
++   * update of the holder's own rows, and answers their ids: of two takers at once the second finds
++   * nothing left. It runs in the change of the taker and is rolled back with it, and never touches
++   * `tenant.file_objects`.
++   */
++  giveUp(tx: TenantWriteTx, i: { id: string; fileIds: readonly string[] }): Promise<string[]>;
++}
++
++const HOLDER_KEY = /^[a-z][a-z0-9_]{0,39}$/;
++const holders = new Map<string, FileHolder>();
++
++/** Adds a holder. Answers what removes it again; a key twice is an error of the code. */
++export function registerFileHolder(key: string, holder: FileHolder): () => void {
++  if (!HOLDER_KEY.test(key)) throw new TypeError(`registerFileHolder: "${key}" is no key`);
++  if (holders.has(key)) throw new Error(`registerFileHolder: "${key}" is there already`);
++  holders.set(key, holder);
++  return () => {
++    if (holders.get(key) === holder) holders.delete(key);
++  };
++}
++
++// ---------- taking and letting go ----------
++
++/** Whose files are taken: the uploads of a person (their user id), or what a holder's thing has. */
++export type TakenFrom = string | { holder: string; id: string };
++
++export interface TakenFile {
++  id: string;
++  name: string;
++  contentType: string;
++  size: number;
++  /** A file still `scanning` may be taken; it is shown to nobody before it is `clean`. */
++  status: 'scanning' | 'clean';
++}
++
++/**
++ * Takes the files into the keeping of the calling module and answers them in the order of
++ * `fileIds`: the person's own uploads that nobody holds or held, or those the named holder gives
++ * up. All or none: with one that cannot be taken, for whatever reason, and with an id named twice,
++ * it is `ValidationError` `unknown_file` of `fileIds`, which rolls the caller's change back.
++ */
++export async function takeFiles(
++  { tx }: FileChange,
++  { fileIds, by }: { fileIds: readonly string[]; by: TakenFrom },
++): Promise<TakenFile[]> {
++  if (fileIds.length === 0) return [];
++  const ids = fileIds.map((id) => id.toLowerCase());
++  if (!ids.every((id) => UUID.test(id))) throw unknownFile('fileIds');
++  let person: string | null = null;
++  let given: string[] = [];
++  if (typeof by === 'string') {
++    person = by;
++  } else {
++    const holder = holders.get(by.holder);
++    if (!holder) throw new Error(`takeFiles: no holder "${by.holder}" is registered`);
++    // Before the files are locked: the holder locks its own rows.
++    given = await holder.giveUp(tx, { id: by.id, fileIds: ids });
++  }
++  await lockFiles(tx, ids);
++  const rows = await tx.query<{
++    id: string;
++    name: string;
++    content_type: string;
++    size: string | number;
++    status: TakenFile['status'];
++  }>(
++    `update tenant.file_objects set uploaded_by = null, attached_at = now()
++      where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
++        and status in ('scanning', 'clean') and deleted_at is null
++        and record_id is null and detached_at is null
++        and ((attached_at is null and uploaded_by = $3::uuid)
++          or (attached_at is not null and uploaded_by is null and id = any($4::uuid[])))
++      returning id::text as id, name, content_type, size, status`,
++    [tx.tenantId, ids, person, given],
++  );
++  const byId = new Map(rows.map((row) => [row.id, row]));
++  if (byId.size !== ids.length) throw unknownFile('fileIds');
++  return ids.map((id) => {
++    const row = byId.get(id);
++    if (!row) throw unknownFile('fileIds');
++    return {
++      id,
++      name: row.name,
++      contentType: row.content_type,
++      size: Number(row.size),
++      status: row.status,
++    };
++  });
++}
++
++/**
++ * Lets go of files a module holds, for good; answers how many. The caller names only files of its
++ * own rows. One that was let go before, one a record holds and one nobody took are left as they
++ * are, so it may be done again.
++ */
++export async function releaseFiles(
++  { tx }: FileChange,
++  { fileIds }: { fileIds: readonly string[] },
++): Promise<number> {
++  const ids = fileIds.map((id) => id.toLowerCase()).filter((id) => UUID.test(id));
++  if (ids.length === 0) return 0;
++  await lockFiles(tx, ids);
++  const rows = await tx.query(
++    `update tenant.file_objects set detached_at = now()
++      where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
++        and record_id is null and attached_at is not null and detached_at is null
++      returning id`,
++    [tx.tenantId, ids],
++  );
++  return rows.length;
++}
++
++// ---------- files the server makes ----------
++
++/**
++ * Writes the row of a file the server is about to make for the calling module (a small picture, a
++ * report), held from the start; answers its id. The order is: this in one change, then the bytes
++ * under that id, then `heldFileStored` in another change. A run killed in between leaves a row that
++ * `files.sweep` makes `failed` after 24 hours and whose bytes, if any, it removes.
++ */
++export async function heldFile(
++  { tx }: FileChange,
++  i: { fileName: string; contentType: string; size: number; sha256: string },
++): Promise<{ fileId: string }> {
++  const fileId = newId();
++  await tx.query(
++    `insert into tenant.file_objects
++       (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by, attached_at)
++     values ($1::uuid, $2::uuid, 'attachment', $3, $4, $5::bigint, $6, 'uploading', null, now())`,
++    [tx.tenantId, fileId, cleanFileName(i.fileName) || 'file', i.contentType, i.size, i.sha256],
++  );
++  return { fileId };
++}
++
++/**
++ * The bytes of a `heldFile` are stored: it is `clean`, since the server made them itself. A file that
++ * was let go or given up on meanwhile is `ValidationError` `unknown_file`: the caller's change is
++ * rolled back, and the caller removes the bytes it wrote.
++ */
++export async function heldFileStored(tx: TenantWriteTx, fileId: string): Promise<void> {
++  const rows = await tx.query(
++    `update tenant.file_objects set status = 'clean'
++      where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
++        and status = 'uploading' and uploaded_by is null and deleted_at is null
++        and record_id is null and attached_at is not null and detached_at is null
++      returning id`,
++    [tx.tenantId, fileId],
++  );
++  if (rows.length === 0) throw unknownFile('fileId');
++}
+diff --git a/packages/server/src/inbox/media.ts b/packages/server/src/inbox/media.ts
+index cfccab1afa..7827120dff 100644
+--- a/packages/server/src/inbox/media.ts
++++ b/packages/server/src/inbox/media.ts
+@@ -309,9 +309,10 @@ function idsOf(value: unknown): string[] {
+ 
+ /**
+  * The ids of `fileIds` the message's system write can claim now: a system file (`uploaded_by`
+- * null) of the tenant of `db` that is an attachment, held by no record, not deleted, and
+- * `scanning` or `clean` (the claim's conditions, records.md §6.8). A file the scan found
+- * `infected` (or `failed`) before the record's update is not among them.
++ * null) of the tenant of `db` that is an attachment, held by no record and never attached (a module
++ * may have taken it), not deleted, and `scanning` or `clean` (the claim's conditions, records.md
++ * §6.8). A file the scan found `infected` (or `failed`) before the record's update is not among
++ * them.
+  */
+ async function claimable(db: TenantDb, fileIds: readonly string[]): Promise<Set<string>> {
+   if (fileIds.length === 0) return new Set();
+@@ -319,8 +320,8 @@ async function claimable(db: TenantDb, fileIds: readonly string[]): Promise<Set<
+     tx.query<{ id: string }>(
+       `select id::text as id from tenant.file_objects
+         where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
+-          and uploaded_by is null and record_id is null and deleted_at is null
+-          and status in ('scanning', 'clean')`,
++          and uploaded_by is null and record_id is null and attached_at is null
++          and deleted_at is null and status in ('scanning', 'clean')`,
+       [tx.tenantId, [...fileIds]],
+     ),
+   );
+diff --git a/packages/server/src/jobs/file-jobs.ts b/packages/server/src/jobs/file-jobs.ts
+index 9a133e001c..81cde5f63e 100644
+--- a/packages/server/src/jobs/file-jobs.ts
++++ b/packages/server/src/jobs/file-jobs.ts
+@@ -3,24 +3,33 @@
+ //
+ // - The scanner is never called inside a transaction: `files.scan` reads the row in one short
+ //   read, asks `scanFile` outside any transaction, and writes the verdict in one change.
+-// - Only a verdict of the scanner makes a file `clean`; `pending` writes nothing and asks again
+-//   later with a growing, capped delay; a file still `scanning` 24 hours after `created_at` that no
+-//   record ever held is `failed`.
+-// - A file a record holds never loses its bytes for want of a verdict (review R6, S1): with no
+-//   scanner, or one that says nothing, it stays `scanning`, so nobody is served it, the sweep asks
+-//   again once a day, and the sweep's run fails with the number of such files, so staff see them
+-//   among the failed jobs. When the scanner says it can never judge the file (`cannotBeScanned`), it
+-//   ends as `failed` with `UNCHECKABLE_DETAIL`: kept, not served, not asked for again. Only a verdict against it, or its record letting go, removes it.
++// - Only a verdict of the scanner makes an uploaded file `clean`; `pending` writes nothing and asks
++//   again later with a growing, capped delay; a file still `scanning` 24 hours after `created_at`
++//   that nobody holds is `failed`.
++// - A file is held by a record, or by a module that took it (`files/take.ts`) and did not let it
++//   go: `HELD` is the one place that says so. A held file never loses its bytes for want of a
++//   verdict (review R6, S1): with no scanner, or one that says nothing, it stays `scanning`, so
++//   nobody is served it, the sweep asks again once a day, and the sweep's run fails with the number
++//   of such files, so staff see them among the failed jobs. When the scanner says it can never judge
++//   the file (`cannotBeScanned`), it ends as `failed` with `UNCHECKABLE_DETAIL`: kept, not served,
++//   not asked for again. Only a verdict against it, or its holder letting go, removes it.
+ // - Bytes leave the store in two orders, each safe against a record save that claims the file at
+ //   the same moment (a claim needs `deleted_at is null` and a status other than `infected` and
+ //   `failed`, T03S17):
+ //   - an `infected` or `failed` file can no longer be claimed or served, so its status is written
+ //     first, then the object is removed, then `deleted_at` is set. A run that stops in between
+-//     leaves a row the daily sweep finds again (`infected` or `failed`, `deleted_at is null`);
++//     leaves a row the daily sweep finds again (`infected` or `failed`, `deleted_at is null`). A
++//     file a module let go can be claimed, taken and served by nobody either, whatever its status,
++//     and goes the same way;
+ //   - an unattached or long-detached file is still claimable, so `deleted_at` is set first (the
+ //     claim and the link are refused from then on), then the object is removed.
+-// - The sweep never touches a logo (`kind = 'attachment'` only) nor a file a record holds (its
+-//   rules ask for no record, or for `detached_at` 30 days ago).
++// - An upload link still works for 10 minutes, whatever became of its file: once the bytes are
++//   removed it takes them again. So a file whose bytes went within an hour of `created_at`
++//   (infected, or let go by a module) is looked at once more after that hour, when no link of it
++//   works any more: the rule `last_look` removes the object again and moves `deleted_at` to now.
++//   From then on nothing can put bytes under that id.
++// - The sweep never touches a logo (`kind = 'attachment'` only) nor removes a held file (its rules
++//   ask for no holder, or for `detached_at`: 30 days ago for a record's, at once for a module's).
+ //
+ // Both jobs keep stored bytes in order whatever the plan says, so they name the feature `core`.
+ import {
+@@ -61,6 +70,12 @@ const REMOVE_CONCURRENCY = 8;
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+ 
++/**
++ * SQL, true or false for every row: a record holds the file, or held it (its 30 days are the rule
++ * `DETACHED`), or a module holds it outside any record and did not let it go (`files/take.ts`).
++ */
++const HELD = '(record_id is not null or (attached_at is not null and detached_at is null))';
++
+ /** The scanner a job asks; default `scanFile` with the active store. */
+ export type Scanner = (ref: ObjectRef) => Promise<ScanResult>;
+ 
+@@ -220,7 +235,7 @@ function bytesRemovedChange(
+  *   then removed and `deleted_at` set.
+  * - `pending`: nothing is written and the run ends with `again` after `scanDelaySeconds`; a file
+  *   still `scanning` 24 hours after `created_at` becomes `failed` the same way as `infected` when
+- *   no record ever held it, and else stays as it is until the sweep asks for it again.
++ *   nobody holds it, and else stays as it is until the sweep asks for it again.
+  * A run that writes a verdict ends without `again` (`ctx.commit` records the event done). A
+  * second run of the same delivery finds the file no longer `scanning` and writes nothing.
+  */
+@@ -232,7 +247,7 @@ export async function scanUpload(
+   if (!fileId) return;
+   const [row] = await ctx.db.read((tx) =>
+     tx.query<{ created_at: Date | string; held: boolean }>(
+-      `select created_at, record_id is not null as held from tenant.file_objects
++      `select created_at, ${HELD} as held from tenant.file_objects
+         where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
+           and status = 'scanning' and deleted_at is null`,
+       [tx.tenantId, fileId],
+@@ -244,7 +259,7 @@ export async function scanUpload(
+   const result = await (options.scan ?? ((r: ObjectRef) => scanFile(r)))(ref);
+   let status: 'clean' | 'infected' | 'failed';
+   let detail: string | null = result.detail ?? null;
+-  // Final for a file of a record. One no record holds yet waits as before: it can still be claimed.
++  // Final for a held file. One nobody holds yet waits as before: it can still be claimed or taken.
+   const uncheckable = row.held && cannotBeScanned(result);
+   if (uncheckable) {
+     status = 'failed';
+@@ -257,7 +272,7 @@ export async function scanUpload(
+       const since = ctx.event ? ctx.event.createdAt.getTime() : created;
+       return { again: { afterSeconds: scanDelaySeconds(Math.max(0, now - since) / 1000) } };
+     }
+-    // Kept for its record: the sweep asks for it again, once a day.
++    // Kept for its holder: the sweep asks for it again, once a day.
+     if (row.held) return;
+     status = 'failed';
+     detail = detail ? `no verdict within 24 hours (${detail})` : 'no verdict within 24 hours';
+@@ -275,11 +290,11 @@ export async function scanUpload(
+                 set status = $3, scanned_at = now(), scan_detail = $4
+               where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
+                 and status = 'scanning' and deleted_at is null
+-                and ($3 <> 'failed' or (record_id is not null) = $5::boolean)
++                and ($3 <> 'failed' or ${HELD} = $5::boolean)
+               returning id`,
+             [tx.tenantId, fileId, status, detail, uncheckable],
+           );
+-          // Settled by another run, or claimed by a record, meanwhile: this change is rolled back.
++          // Settled by another run, claimed, taken or let go meanwhile: this change is rolled back.
+           if (rows.length === 0) throw new NotScanning();
+           return status;
+         },
+@@ -322,30 +337,42 @@ async function pageOf(
+   return rows.map((r) => r.id);
+ }
+ 
++/** SQL, true once no upload link of the file works: 10 minutes from `created_at`, and room to spare. */
++const LINK_ENDED = `created_at < now() - interval '1 hour'`;
++
+ // The rules of the sweep, in the order they run. Each `where` is fixed text of this file.
+ /** Uploads never completed within 24 hours (their link ended after 10 minutes). */
+-const EXPIRED = `status = 'uploading' and created_at < now() - interval '24 hours'`;
++const EXPIRED = `status = 'uploading' and deleted_at is null
++  and created_at < now() - interval '24 hours'`;
+ /**
+- * Files without a verdict 24 hours after `created_at` that no record ever held. One a record holds
+- * stays `scanning` (`UNSCANNED`), one it let go of waits out the 30 days of `DETACHED`.
++ * Files without a verdict 24 hours after `created_at` that nobody holds. A held one stays
++ * `scanning` (`UNSCANNED`), one a record let go of waits out the 30 days of `DETACHED`.
+  */
+-const SCAN_TIMED_OUT = `status = 'scanning' and record_id is null
++const SCAN_TIMED_OUT = `status = 'scanning' and deleted_at is null and not ${HELD}
+   and created_at < now() - interval '24 hours'`;
+-/** Files a record holds that have had no verdict for 24 hours: staff are told. */
+-const UNSCANNED = `status = 'scanning' and deleted_at is null and record_id is not null
++/** Held files that have had no verdict for 24 hours: staff are told. */
++const UNSCANNED = `status = 'scanning' and deleted_at is null and ${HELD}
+   and detached_at is null and created_at < now() - interval '24 hours'`;
+ /**
+- * `infected` or `failed` files whose bytes may still be stored. The hour keeps clear of an upload
+- * link that still works (10 minutes from `created_at`), which could put bytes back. A file its
+- * record keeps because nobody can judge it is left out until 30 days after the record let it go.
++ * `infected` or `failed` files whose bytes may still be stored. `LINK_ENDED` keeps clear of an
++ * upload link that still works, which could put bytes back. A file its
++ * holder keeps because nobody can judge it is left out until the holder let it go, a record's until
++ * 30 days after.
+  */
+ const BYTES_LEFT = `status in ('infected', 'failed') and deleted_at is null
+   and not (status = 'failed' and coalesce(scan_detail, '') = '${UNCHECKABLE_DETAIL}'
+-    and record_id is not null
++    and ${HELD}
+     and (detached_at is null or detached_at >= now() - interval '30 days'))
+-  and created_at < now() - interval '1 hour'`;
++  and ${LINK_ENDED}`;
++/**
++ * Files a module let go (`releaseFiles`), whatever their status: nobody can claim, take or serve
++ * them again. A record's file never matches: a record that lets go of one stays named on its row.
++ * They do not wait for the end of their upload link; `LAST_LOOK` comes back to those it may refill.
++ */
++const RELEASED = `deleted_at is null and record_id is null and attached_at is not null
++  and detached_at is not null`;
+ /**
+- * Files no record claimed within 24 hours of `created_at`. `infected` and `failed` files are
++ * Files nobody claimed or took within 24 hours of `created_at`. `infected` and `failed` files are
+  * left to `bytes_left` (bytes first, then `deleted_at`), so a store that fails to remove their
+  * bytes never leaves `deleted_at` set on bytes that are still stored.
+  */
+@@ -354,6 +381,12 @@ const UNATTACHED = `status in ('scanning', 'clean') and deleted_at is null and r
+ /** Files a record let go of more than 30 days ago (`infected` and `failed`: see above). */
+ const DETACHED = `status in ('scanning', 'clean') and deleted_at is null
+   and detached_at is not null and detached_at < now() - interval '30 days'`;
++/**
++ * Files whose bytes were removed while an upload link of theirs may still have worked, once it has
++ * ended. The look moves `deleted_at` past the hour, so each file is looked at once.
++ */
++const LAST_LOOK = `deleted_at is not null and deleted_at < created_at + interval '1 hour'
++  and ${LINK_ENDED}`;
+ /**
+  * Files `scanning` for more than an hour whose scan was not asked again within the hour (a lost
+  * delivery). On a `scanning` row `scanned_at` is the time the sweep last asked again.
+@@ -382,7 +415,7 @@ const pageResult = (read: number, changed: number, limit: number): SweepPage =>
+  */
+ async function sweepPage(
+   ctx: JobContext,
+-  rule: 'expired' | 'scan_timed_out' | 'bytes_left' | 'unattached' | 'detached' | 'scan_lost',
++  rule: (typeof FILES_SWEEP_RULES)[number],
+   store: ObjectStore,
+   limit: number,
+   failures: RemoveFailures,
+@@ -409,6 +442,27 @@ async function sweepPage(
+       )
+       .then((rows) => rows.map((r) => r.id));
+   switch (rule) {
++    case 'released':
++    case 'last_look': {
++      // Nobody can claim, take or serve these files: bytes first, then the row, as `bytes_left`.
++      const where = rule === 'released' ? RELEASED : LAST_LOOK;
++      const ids = await pageOf(ctx, where, limit, failures.failed);
++      if (ids.length === 0) return { changed: 0, more: false };
++      const removed = await removeAll(ids);
++      const changed =
++        removed.length === 0
++          ? []
++          : await commit(
++              filesChange(
++                ctx,
++                'file.sweep.remove',
++                update(where, 'deleted_at = now()', removed),
++                (done) => ({ rule, fileIds: done }),
++                swept,
++              ),
++            );
++      return { changed: changed.length, more: ids.length >= limit };
++    }
+     case 'expired': {
+       const ids = await pageOf(ctx, EXPIRED, limit);
+       if (ids.length === 0) return { changed: 0, more: false };
+@@ -493,28 +547,35 @@ async function sweepPage(
+   }
+ }
+ 
+-/** The rules of the sweep, in order: statuses first, so the byte rules see them. */
++/**
++ * The rules of the sweep, in order: what a module let go first, so no other rule meets it, then
++ * the statuses, so the byte rules see them.
++ */
+ export const FILES_SWEEP_RULES = [
++  'released',
+   'expired',
+   'scan_timed_out',
+   'bytes_left',
+   'unattached',
+   'detached',
++  'last_look',
+   'scan_lost',
+ ] as const;
+ 
+ /**
+  * The handler of `files.sweep` (design part 03, 4.6), daily per tenant: uploads `uploading` for
+- * more than 24 hours become `failed`; files still `scanning` 24 hours after `created_at` that no
+- * record ever held become `failed` (event `files.scanned`); `infected` and `failed` files lose their bytes; attachment
+- * files no record claimed within 24 hours and files detached more than 30 days ago lose their
+- * bytes (`deleted_at` set, the row stays); files `scanning` for more than an hour get a new
++ * more than 24 hours become `failed`; files still `scanning` 24 hours after `created_at` that
++ * nobody holds become `failed` (event `files.scanned`); `infected` and `failed` files lose their
++ * bytes, files a module let go at once whatever their status; attachment files nobody claimed or
++ * took within 24 hours and files a record detached more than 30 days ago lose their
++ * bytes (`deleted_at` set, the row stays); files that lost them within an hour of `created_at` lose
++ * once more what their upload link may have put back; files `scanning` for more than an hour get a new
+  * `files.scan` (at most once an hour each). Pages of 200, each one change with the event
+  * `files.swept { rule, fileIds }`, committed with `commitChange(ctx.db, …)` for the reason given
+  * at `applyLinkRules` (`record-jobs.ts`): after about 15 seconds of work, or once the run is cut
+  * off, it ends with `again` and the next run goes on where the rows say. A second run finds
+  * nothing left to do. Without an object store nothing was ever uploaded, and it ends at once.
+- * Attached files without a verdict for 24 hours are kept, asked for again (`scan_lost`), and fail
++ * Held files without a verdict for 24 hours are kept, asked for again (`scan_lost`), and fail
+  * the run at its end with their number, so staff find them among the failed jobs.
+  * An object the store fails to remove does not stop the sweep: every rule still runs, and the
+  * run then fails with the store's error (an `infected` or `failed` file keeps `deleted_at` null,
+@@ -549,7 +610,7 @@ export async function sweepFiles(
+   }
+   // Every rule had its turn; an object the store failed to remove fails the run, so it is seen.
+   if (failures.failed.length > 0) throw failures.error;
+-  // Files of records that nobody has judged for a day: nothing is wrong with them that a run could
++  // Held files that nobody has judged for a day: nothing is wrong with them that a run could
+   // put right, so the run fails with what staff have to do.
+   const [waiting] = await ctx.db.read((tx) =>
+     tx.query<{ files: string }>(
+diff --git a/packages/server/src/jobs/print-outputs-cleanup.ts b/packages/server/src/jobs/print-outputs-cleanup.ts
+index 6bb1215194..6f976f91f6 100644
+--- a/packages/server/src/jobs/print-outputs-cleanup.ts
++++ b/packages/server/src/jobs/print-outputs-cleanup.ts
+@@ -15,9 +15,10 @@
+ // Attached outputs are left alone: their file is an ordinary attachment of the record (2.21).
+ // `print.outputAttach` (T10AS07) runs in three steps (`print/outputs.ts`); a crash between them is
+ // repaired here, before the rules above see the row:
+-// - a `done`, unattached output whose file is kind `attachment` held by no record (a crash after
++// - a `done`, unattached output whose file is kind `attachment` held by nobody (a crash after
+ //   the first step) gets the kind `print_output` back, once that step is more than an hour old
+-//   (an attach still under way is never undone under it), and is an ordinary output again;
++//   (an attach still under way is never undone under it), and is an ordinary output again. A file
++//   a module took meanwhile (`files/take.ts`) is the module's and stays as it is;
+ // - an unattached output whose file a record claimed (a crash after the second step) gets
+ //   `attached_at`: it is attached, never expired or removed.
+ // The expired and failed rules never take an output whose file is kind `attachment`.
+@@ -89,7 +90,7 @@ async function candidatesIn(tx: TenantReadTx, now: Date): Promise<Candidates> {
+       `select o.id::text as id, o.file_id::text as file_id from tenant.print_outputs o
+          join tenant.file_objects f on f.tenant_id = o.tenant_id and f.id = o.file_id
+         where o.tenant_id = $1::uuid and o.state = 'done' and o.attached_at is null
+-          and f.kind = $2 and f.record_id is null
++          and f.kind = $2 and f.record_id is null and f.attached_at is null
+           and f.created_at < $3::timestamptz - make_interval(secs => $4::int)
+         order by o.created_at, o.id
+         limit $5`,
+@@ -206,7 +207,7 @@ async function applySlice(
+       `update tenant.file_objects f set kind = $3
+          from tenant.print_outputs o
+         where f.tenant_id = $1::uuid and f.id = any($2::uuid[]) and f.kind = $4
+-          and f.record_id is null
++          and f.record_id is null and f.attached_at is null
+           and f.created_at < $5::timestamptz - make_interval(secs => $6::int)
+           and o.tenant_id = f.tenant_id and o.file_id = f.id and o.state = 'done'
+           and o.attached_at is null
+diff --git a/packages/server/test/files/attachments.test.ts b/packages/server/test/files/attachments.test.ts
+index 6a8ed94b14..fb332134b6 100644
+--- a/packages/server/test/files/attachments.test.ts
++++ b/packages/server/test/files/attachments.test.ts
+@@ -7,12 +7,14 @@
+ // and PDF; a read-only field still downloads.
+ 
+ import type { ConfigObject } from '@erp/config';
++import { commitChange } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { setUserRoles } from '@erp/permissions/server';
+ import { testRecordTable } from '@erp/records/testing';
+ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { LOCAL_DOWNLOAD_PATH, readLocalToken } from '../../src/adapters/object-store.ts';
++import { takeFiles } from '../../src/files/take.ts';
+ import { DOWNLOAD_LINK_SECONDS } from '../../src/procedures/files.ts';
+ import { testApp } from '../../src/testing.ts';
+ import {
+@@ -360,6 +362,39 @@ describe('files.download', () => {
+     }
+   });
+ 
++  it('a file a module holds is as unknown as an id of nothing, to files.info, files.download and files.pending', async () => {
++    const taken = await fileOf(admin, 'taken.txt', 'text/plain');
++    const mine = async () =>
++      (await call<Info>(admin, 'files.pending', { fileIds: [taken] })).data.files.map((f) => f.id);
++    expect(await mine()).toEqual([taken]);
++    await commitChange(ws.db, {
++      actor: { userId: admin.userId, staffId: null, requestId: 'files-attachments-take' },
++      action: 'test.take',
++      object: { kind: 'file', id: taken },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: (tx) => takeFiles({ tx }, { fileIds: [taken], by: admin.userId }),
++      audit: () => ({}),
++      events: () => [{ topic: 'test.taken', payload: {} }],
++    });
++    expect(await mine()).toEqual([]);
++    expect((await info(admin, held.id, FILES)).data.files.map((f) => f.id)).not.toContain(taken);
++    const [ofModule, unknown] = [
++      await download(admin, held.id, FILES, taken),
++      await download(admin, held.id, FILES, newId()),
++    ];
++    expect([ofModule.status, ofModule.data.code]).toEqual([404, 'NOT_FOUND']);
++    expect([unknown.status, unknown.data.code]).toEqual([404, 'NOT_FOUND']);
++    expect(ofModule.data.data).toEqual(unknown.data.data);
++    // Nor does a save bring it into a record.
++    const saved = await call<Failure>(admin, 'records.create', {
++      typeId: DEAL,
++      values: { [NAME]: 'Taken', [STAGE]: 'lead', [FILES]: [taken] },
++    });
++    expect(saved.status).toBe(422);
++    expect(saved.data.data?.issues?.map((i) => i.code)).toEqual(['unknown_file']);
++  });
++
+   it('a read-only field still downloads', async () => {
+     const res = await download(fields, held.id, LOCKED, lockedId);
+     expect(res.status, JSON.stringify(res.data)).toBe(200);
+diff --git a/packages/server/test/files/jobs-support.ts b/packages/server/test/files/jobs-support.ts
+index 3256536f76..ecddfcddd1 100644
+--- a/packages/server/test/files/jobs-support.ts
++++ b/packages/server/test/files/jobs-support.ts
+@@ -36,13 +36,17 @@ export async function corePlan(prefix: string): Promise<string> {
+ }
+ 
+ export interface FileSpec {
+-  kind?: 'attachment' | 'logo';
++  kind?: 'attachment' | 'logo' | 'intake_file';
++  /** The uploader; default somebody new, and nobody for a file of a module. */
++  by?: string | null;
+   status: 'uploading' | 'scanning' | 'clean' | 'infected' | 'failed';
+   /** Age of `created_at`, as an SQL interval (`'25 hours'`); default now. */
+   age?: string;
+   /** Held by a record (type, record and field ids set, `attached_at` = `created_at`). */
+   attached?: boolean;
+-  /** `detached_at` this long ago (implies `attached`). */
++  /** A module holds it outside any record: `attached_at` set, no record and no uploader. */
++  module?: boolean;
++  /** `detached_at` this long ago (implies `attached`, unless a module held it). */
+   detachedAgo?: string;
+   /** `scanned_at` this long ago. */
+   scannedAgo?: string;
+@@ -53,7 +57,8 @@ export interface FileSpec {
+ /** Writes one file row (and its bytes, unless `bytes: null`) into tenant `t`; answers its id. */
+ export async function fileRow(t: TestTenant, store: ObjectStore, spec: FileSpec): Promise<string> {
+   const id = newId();
+-  const attached = spec.attached === true || spec.detachedAgo !== undefined;
++  const module = spec.module === true;
++  const attached = !module && (spec.attached === true || spec.detachedAgo !== undefined);
+   await inTenant(
+     t,
+     `insert into tenant.file_objects
+@@ -69,11 +74,11 @@ export async function fileRow(t: TestTenant, store: ObjectStore, spec: FileSpec)
+       id,
+       spec.kind ?? 'attachment',
+       spec.status,
+-      newId(),
++      spec.by === undefined ? (module ? null : newId()) : spec.by,
+       attached ? newId() : null,
+       attached ? newId() : null,
+       attached ? newId() : null,
+-      attached,
++      attached || module,
+       spec.age ?? '0 seconds',
+       spec.detachedAgo ?? null,
+       spec.scannedAgo ?? null,
+diff --git a/packages/server/test/files/scan-job.test.ts b/packages/server/test/files/scan-job.test.ts
+index 97104604ba..33fa4d22cb 100644
+--- a/packages/server/test/files/scan-job.test.ts
++++ b/packages/server/test/files/scan-job.test.ts
+@@ -252,6 +252,61 @@ describe('the handler of files.scan', () => {
+     expect(await fileState(tenant, free)).toMatchObject({ status: 'scanning', deleted: false });
+   });
+ 
++  it('a file a module holds is kept without a verdict like one of a record, also when it was taken meanwhile', async () => {
++    const silent = async (): Promise<ScanResult> => ({ verdict: 'pending' });
++    const old = { status: 'scanning', age: '25 hours' } as const;
++    const held = await fileRow(tenant, store, { ...old, module: true });
++    const writes = await writesOf(tenant);
++    expect(
++      await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: held }), { scan: silent }),
++    ).toBeUndefined();
++    const taken = await fileRow(tenant, store, old);
++    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: taken }), {
++      scan: async () => {
++        await inTenant(
++          tenant,
++          `update tenant.file_objects set uploaded_by = null, attached_at = now()
++            where id = $1::uuid`,
++          [taken],
++        );
++        return silent();
++      },
++    });
++    expect(await writesOf(tenant)).toEqual(writes);
++    for (const id of [held, taken]) {
++      expect(await fileState(tenant, id)).toMatchObject({ status: 'scanning', deleted: false });
++      expect(await hasBytes(store, tenant, id)).toBe(true);
++    }
++    // Let go of, it is a file of nobody: without a verdict it fails, and its bytes go.
++    const letGo = await fileRow(tenant, store, { ...old, module: true, detachedAgo: '1 minute' });
++    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: letGo }), { scan: silent });
++    expect(await fileState(tenant, letGo)).toMatchObject({ status: 'failed', deleted: true });
++  });
++
++  it('a file of a module the scanner can never judge ends as failed with its bytes; one let go meanwhile gets no verdict', async () => {
++    const never = async (): Promise<ScanResult> => ({ verdict: 'pending', detail: 'UNSUPPORTED' });
++    const held = await fileRow(tenant, store, { status: 'scanning', module: true });
++    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: held }), { scan: never });
++    expect(await fileState(tenant, held)).toMatchObject({
++      status: 'failed',
++      deleted: false,
++      scan_detail: 'cannot be scanned',
++    });
++    expect(await hasBytes(store, tenant, held)).toBe(true);
++    const letGo = await fileRow(tenant, store, { status: 'scanning', module: true });
++    await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: letGo }), {
++      scan: async () => {
++        await inTenant(
++          tenant,
++          'update tenant.file_objects set detached_at = now() where id = $1::uuid',
++          [letGo],
++        );
++        return never();
++      },
++    });
++    expect(await fileState(tenant, letGo)).toMatchObject({ status: 'scanning', deleted: false });
++  });
++
+   it('never asks the scanner inside a transaction', async () => {
+     const fileId = await fileRow(tenant, store, { status: 'scanning' });
+     let open = 0;
+diff --git a/packages/server/test/files/sweep-job.test.ts b/packages/server/test/files/sweep-job.test.ts
+index 0e431d610c..9589cc4810 100644
+--- a/packages/server/test/files/sweep-job.test.ts
++++ b/packages/server/test/files/sweep-job.test.ts
+@@ -5,11 +5,19 @@
+ // row stays); a file `scanning` for more than an hour gets a new `files.scan`. Logos, attached
+ // files and young files are left alone, and a second run changes nothing. In pages with a time
+ // slice it continues with `again` and ends in the same state; another tenant is never touched.
++// A file a module holds outside any record (`files/take.ts`) is left alone like a record's, and one
++// it let go loses its bytes at the next run, whatever its status. Bytes that an upload link put back
++// after that go at the first run after the link has ended.
+ import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+ import { createTestTenant, purgeTenant } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
+-import { FILES_SWEEP_JOB, sweepFiles } from '../../src/jobs/file-jobs.ts';
++import {
++  FILES_SCAN_JOB,
++  FILES_SWEEP_JOB,
++  scanUpload,
++  sweepFiles,
++} from '../../src/jobs/file-jobs.ts';
+ import {
+   contextOf,
+   type FileSpec,
+@@ -286,6 +294,188 @@ describe('the handler of files.sweep', () => {
+     }
+   });
+ 
++  it('a file a module holds is left alone: clean, without a verdict for a day, and one nobody can judge', async () => {
++    const t = await createTestTenant();
++    try {
++      const clean = await fileRow(t, store, { status: 'clean', age: '40 days', module: true });
++      const scanning = await fileRow(t, store, {
++        status: 'scanning',
++        age: '25 hours',
++        module: true,
++      });
++      const uncheckable = await fileRow(t, store, {
++        status: 'failed',
++        age: '40 days',
++        module: true,
++      });
++      await inTenant(
++        t,
++        `update tenant.file_objects set scan_detail = 'cannot be scanned' where id = $1::uuid`,
++        [uncheckable],
++      );
++      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
++      // Staff are told of the one without a verdict, as for a file of a record.
++      await expect(sweepFiles(ctx)).rejects.toThrow(
++        /^files\.sweep: 1 attached file\(s\) without a verdict .* FILES_SCAN$/,
++      );
++      for (const [id, status] of [
++        [clean, 'clean'],
++        [scanning, 'scanning'],
++        [uncheckable, 'failed'],
++      ] as const) {
++        expect(await fileState(t, id)).toMatchObject({ status, deleted: false });
++        expect(await hasBytes(store, t, id)).toBe(true);
++      }
++      expect(await rescans(t)).toEqual([scanning]);
++    } finally {
++      await purgeTenant(t.tenantId);
++    }
++  });
++
++  it('a file a module let go loses its bytes at the next run, whatever its status; a record keeps its 30 days', async () => {
++    const t = await createTestTenant();
++    try {
++      const letGo = { module: true, detachedAgo: '1 minute' } as const;
++      const released = [
++        await fileRow(t, store, { ...letGo, status: 'clean' }),
++        await fileRow(t, store, { ...letGo, status: 'scanning' }),
++        await fileRow(t, store, { ...letGo, status: 'failed' }),
++        await fileRow(t, store, { ...letGo, status: 'infected' }),
++        // Its bytes were never written.
++        await fileRow(t, store, { ...letGo, status: 'uploading', bytes: null }),
++      ];
++      const uncheckable = await fileRow(t, store, { ...letGo, status: 'failed', age: '2 days' });
++      await inTenant(
++        t,
++        `update tenant.file_objects set scan_detail = 'cannot be scanned' where id = $1::uuid`,
++        [uncheckable],
++      );
++      released.push(uncheckable);
++      const ofRecord = await fileRow(t, store, { status: 'clean', detachedAgo: '1 minute' });
++      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
++      expect(await sweepFiles(ctx)).toBeUndefined();
++      for (const id of released) {
++        expect(await fileState(t, id)).toMatchObject({ deleted: true });
++        expect(await hasBytes(store, t, id)).toBe(false);
++      }
++      expect(await fileState(t, ofRecord)).toMatchObject({ status: 'clean', deleted: false });
++      expect(await hasBytes(store, t, ofRecord)).toBe(true);
++      const swept = await inTenant<{ rule: string; fileIds: string[] }>(
++        t,
++        `select payload->>'rule' as rule, payload->'fileIds' as "fileIds" from tenant.outbox
++          where topic = 'files.swept'`,
++      );
++      expect(swept.map((r) => [r.rule, [...r.fileIds].sort()])).toEqual([
++        ['released', [...released].sort()],
++      ]);
++      // A day later nothing is said of them again: an unfinished one does not expire once more.
++      await inTenant(t, `update tenant.file_objects set created_at = now() - interval '25 hours'`);
++      const writes = await writesOf(t);
++      expect(await sweepFiles(ctx)).toBeUndefined();
++      expect(await writesOf(t)).toEqual(writes);
++    } finally {
++      await purgeTenant(t.tenantId);
++    }
++  });
++
++  it('a file let go whose object the store cannot remove stays for the next run', async () => {
++    const t = await createTestTenant();
++    try {
++      const spec: FileSpec = { status: 'clean', module: true, detachedAgo: '1 minute' };
++      const stuck = await fileRow(t, store, { ...spec, age: '2 hours' });
++      const other = await fileRow(t, store, spec);
++      const refusing: ObjectStore = Object.create(store);
++      refusing.remove = async (ref) => {
++        if (ref.fileId === stuck) throw new Error('remove refused');
++        return store.remove(ref);
++      };
++      const ctx = contextOf(FILES_SWEEP_JOB, getTenantDb(t.tenantId), undefined);
++      await expect(sweepFiles(ctx, { store: () => refusing, page: 1 })).rejects.toThrow(
++        'remove refused',
++      );
++      expect(await fileState(t, stuck)).toMatchObject({ status: 'clean', deleted: false });
++      expect(await fileState(t, other)).toMatchObject({ deleted: true });
++      expect(await sweepFiles(ctx)).toBeUndefined();
++      expect(await fileState(t, stuck)).toMatchObject({ deleted: true });
++      expect(await hasBytes(store, t, stuck)).toBe(false);
++    } finally {
++      await purgeTenant(t.tenantId);
++    }
++  });
++
++  it('bytes an upload link put back after they were removed go once the link has ended, and it looks once', async () => {
++    const t = await createTestTenant();
++    try {
++      const db = getTenantDb(t.tenantId);
++      const ctx = contextOf(FILES_SWEEP_JOB, db, undefined);
++      /** What the holder of a link that still works does: the key is free, so the store takes it. */
++      const putBack = async (id: string) => {
++        expect(await hasBytes(store, t, id)).toBe(false);
++        const bytes = new TextEncoder().encode('the same bytes again');
++        await store.write({ tenantId: t.tenantId, fileId: id, contentType: 'text/plain', bytes });
++      };
++      const letGo = await fileRow(t, store, {
++        status: 'clean',
++        module: true,
++        detachedAgo: '1 minute',
++      });
++      expect(await sweepFiles(ctx)).toBeUndefined();
++      const infected = await fileRow(t, store, { status: 'scanning', module: true });
++      await scanUpload(contextOf(FILES_SCAN_JOB, db, { fileId: infected }), {
++        scan: async () => ({ verdict: 'infected' }),
++      });
++      const both = [letGo, infected].sort();
++      for (const id of both) {
++        expect(await fileState(t, id)).toMatchObject({ deleted: true });
++        await putBack(id);
++      }
++      // Their link may still work: the look waits for its end.
++      const young = await writesOf(t);
++      expect(await sweepFiles(ctx)).toBeUndefined();
++      expect(await writesOf(t)).toEqual(young);
++
++      // Two hours pass.
++      await inTenant(
++        t,
++        `update tenant.file_objects set created_at = created_at - interval '2 hours',
++           deleted_at = deleted_at - interval '2 hours'`,
++      );
++      // An object the store cannot remove stays for the next run.
++      const refusing: ObjectStore = Object.create(store);
++      refusing.remove = async (ref) => {
++        if (ref.fileId === letGo) throw new Error('remove refused');
++        return store.remove(ref);
++      };
++      await expect(sweepFiles(ctx, { store: () => refusing, page: 1 })).rejects.toThrow(
++        'remove refused',
++      );
++      expect([await hasBytes(store, t, letGo), await hasBytes(store, t, infected)]).toEqual([
++        true,
++        false,
++      ]);
++      expect(await sweepFiles(ctx)).toBeUndefined();
++      expect(await hasBytes(store, t, letGo)).toBe(false);
++      const looks = await inTenant<{ fileIds: string[] }>(
++        t,
++        `select payload->'fileIds' as "fileIds" from tenant.outbox
++          where topic = 'files.swept' and payload->>'rule' = 'last_look' order by created_at`,
++      );
++      expect(looks.map((r) => r.fileIds)).toEqual([[infected], [letGo]]);
++
++      // Looked at once: later runs say nothing of them.
++      await inTenant(
++        t,
++        `update tenant.file_objects set created_at = created_at - interval '1 day',
++           deleted_at = deleted_at - interval '1 day'`,
++      );
++      const writes = await writesOf(t);
++      expect(await sweepFiles(ctx)).toBeUndefined();
++      expect(await writesOf(t)).toEqual(writes);
++    } finally {
++      await purgeTenant(t.tenantId);
++    }
++  });
++
+   it('a run that is cut off writes nothing more', async () => {
+     const t = await createTestTenant();
+     try {
+diff --git a/packages/server/test/files/take.test.ts b/packages/server/test/files/take.test.ts
+new file mode 100644
+index 0000000000..f98cb5e398
+--- /dev/null
++++ b/packages/server/test/files/take.test.ts
+@@ -0,0 +1,520 @@
++// Files a module holds outside any record (track TPREP1, step TPREP1S07; docs/design/part-50.md
++// section 4 "Files" and "Guard", section 13 attack 7; records.md §1.8 and §6.8), with the real
++// record store, the real sweeps and real transactions that meet:
++// - `takeFiles` takes only the person's own upload that is scanning or clean and that nobody holds
++//   or held, all or none; two at once, one has it; so with a record's save of the same file;
++// - no save, a person's or the system's, claims a file a module holds or let go;
++// - `releaseFiles` gives a file to the next sweep and leaves every other file as it is;
++// - `heldFile` writes the row before the bytes, so whatever a killed run leaves is found;
++// - a registered holder hands its files on, and nobody else's.
++import { fileURLToPath } from 'node:url';
++import {
++  commitChange,
++  getTenantDb,
++  type TenantDb,
++  type TenantWriteTx,
++  type TestTenant,
++  ValidationError,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import {
++  closeConnections,
++  createTestTenant,
++  pollUntil,
++  purgeTenant,
++  withConn,
++} from '@erp/db/testing';
++import {
++  claimFiles,
++  createRecordStore,
++  type FieldDef,
++  type RecordTypeDef,
++  type SchemaView,
++} from '@erp/records';
++import { systemPolicy } from '@erp/records/system';
++import { sampleSchema } from '@erp/records/testing';
++import { build } from 'esbuild';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
++import {
++  type FileHolder,
++  heldFile,
++  heldFileStored,
++  registerFileHolder,
++  releaseFiles,
++  type TakenFrom,
++  takeFiles,
++} from '../../src/files/take.ts';
++import {
++  ASSISTANT_FILES_SWEEP_JOB,
++  sweepAssistantFiles,
++} from '../../src/jobs/assistant-files-sweep.ts';
++import { FILES_SWEEP_JOB, sweepFiles } from '../../src/jobs/file-jobs.ts';
++import { INTAKE_FILE_KIND } from '../../src/kept-files/keep.ts';
++import {
++  contextOf,
++  type FileSpec,
++  fileRow,
++  fileState,
++  hasBytes,
++  inTenant,
++} from './jobs-support.ts';
++import { bytesOf, sha256Hex, useLocalStore } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++let store: ObjectStore;
++beforeEach(() => {
++  useLocalStore();
++  store = objectStore() as ObjectStore;
++});
++// What a test registers is taken back after it.
++const undo: (() => void)[] = [];
++afterEach(() => {
++  for (const remove of undo.splice(0)) remove();
++  vi.unstubAllEnvs();
++});
++
++/** A field of files on the `json` sample type. */
++const FILES = newId();
++const base = sampleSchema();
++const TYPE: RecordTypeDef = (() => {
++  const type = base.types.find((t) => t.storage === 'json') as RecordTypeDef;
++  const field: FieldDef = { id: FILES, key: 'files', type: 'attachment' };
++  return { ...type, fields: [...type.fields, field] };
++})();
++const schema: SchemaView = { types: [TYPE] };
++
++const user = newId();
++let tenant: TestTenant;
++let other: TestTenant;
++let db: TenantDb;
++beforeAll(async () => {
++  tenant = await createTestTenant();
++  other = await createTestTenant();
++  db = getTenantDb(tenant.tenantId);
++}, 60_000);
++afterAll(async () => {
++  await purgeTenant(tenant.tenantId);
++  await purgeTenant(other.tenantId);
++});
++
++// ---------- what a module, a record and a sweep do ----------
++
++const actorOf = (userId: string | null) => ({
++  userId,
++  staffId: null,
++  requestId: 'test.files.take',
++});
++
++/** One change of a module, in which it calls our functions. */
++const inChange = <T>(run: (tx: TenantWriteTx) => Promise<T>): Promise<T> =>
++  commitChange(db, {
++    actor: actorOf(user),
++    action: 'test.take',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: run,
++    audit: () => ({}),
++    events: () => [{ topic: 'test.take', payload: {} }],
++  });
++const take = (fileIds: string[], by: TakenFrom = user) =>
++  inChange((tx) => takeFiles({ tx }, { fileIds, by }));
++const release = (...fileIds: string[]) => inChange((tx) => releaseFiles({ tx }, { fileIds }));
++/** A new record with the file, saved by a person or (null) by the system. */
++const save = (userId: string | null, fileId: string) =>
++  createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(userId) }).create(
++    TYPE.id,
++    { values: { [FILES]: [fileId] } as never },
++  );
++const sweep = () => sweepFiles(contextOf(FILES_SWEEP_JOB, db, undefined));
++
++/** A file of the tenant, uploaded by `user` unless the spec says otherwise. */
++const file = (spec: Partial<FileSpec> = {}) =>
++  fileRow(tenant, store, { status: 'clean', ...(spec.module ? {} : { by: user }), ...spec });
++
++/** Every column of a file. */
++const rowOf = async (id: string, t = tenant) =>
++  (
++    await inTenant<{ row: Record<string, unknown> }>(
++      t,
++      `select to_jsonb(f) as row from tenant.file_objects f
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [t.tenantId, id],
++    )
++  )[0]?.row;
++const HELD = {
++  kind: 'attachment',
++  uploaded_by: null,
++  type_id: null,
++  record_id: null,
++  field_id: null,
++  attached_at: expect.any(String),
++  detached_at: null,
++  deleted_at: null,
++};
++
++/** The codes of the refusal of `run`; the error itself when it is no refusal of input. */
++const refusalOf = (run: Promise<unknown>): Promise<unknown> =>
++  run.then(
++    () => 'nothing was refused',
++    (error: unknown) =>
++      error instanceof ValidationError ? error.issues.map(({ code }) => code) : error,
++  );
++const UNKNOWN = ['unknown_file'];
++
++/**
++ * Two transactions that meet: `first` ran and is not committed, `second` starts and waits for it,
++ * then `first` commits. Answers the refusal of `second`.
++ */
++async function meeting(
++  first: (tx: TenantWriteTx) => Promise<unknown>,
++  second: () => Promise<unknown>,
++): Promise<unknown> {
++  let commit = () => {};
++  const gate = new Promise<void>((resolve) => {
++    commit = resolve;
++  });
++  let ready = (_pid: number) => {};
++  const started = new Promise<number>((resolve) => {
++    ready = resolve;
++  });
++  const one = inChange(async (tx) => {
++    await first(tx);
++    const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++    ready(Number(me?.pid));
++    await gate;
++  });
++  const pid = await Promise.race([started, one.then(() => Promise.reject(new Error('ended')))]);
++  const two = refusalOf(second());
++  try {
++    await withConn('admin', tenant.target, (c) =>
++      pollUntil(async () => {
++        const [row] = await c.query<{ n: number }>(
++          'select count(*)::int as n from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
++          [pid],
++        );
++        return (row?.n ?? 0) > 0;
++      }, 4_000),
++    );
++  } finally {
++    commit();
++  }
++  await one;
++  return two;
++}
++
++// ---------- the tests ----------
++
++describe('takeFiles', () => {
++  it("takes the person's own uploads, clean or still scanning, and answers them in the order asked", async () => {
++    const [a, b] = [await file(), await file({ status: 'scanning' })];
++    expect(await take([b, a.toUpperCase()])).toEqual([
++      { id: b, name: 'file.txt', contentType: 'text/plain', size: 10, status: 'scanning' },
++      { id: a, name: 'file.txt', contentType: 'text/plain', size: 10, status: 'clean' },
++    ]);
++    expect(await rowOf(a)).toMatchObject({ ...HELD, status: 'clean' });
++    expect(await rowOf(b)).toMatchObject({ ...HELD, status: 'scanning' });
++    expect(await take([])).toEqual([]);
++  });
++
++  it('refuses every other file with one code, and takes nothing of the call', async () => {
++    const taken = await file();
++    await take([taken]);
++    const released = await file();
++    await take([released]);
++    await release(released);
++    const gone = await file();
++    await inTenant(
++      tenant,
++      'update tenant.file_objects set deleted_at = now() where id = $1::uuid',
++      [gone],
++    );
++    const cases: Record<string, string> = {
++      "another person's file": await file({ by: newId() }),
++      'a file no person uploaded': await file({ by: null }),
++      'a file a record holds': await file({ attached: true }),
++      'a file a record let go': await file({ detachedAgo: '1 hour' }),
++      'a file another module took': taken,
++      'a file another module let go': released,
++      'a kept file of an intake': await file({ kind: INTAKE_FILE_KIND }),
++      'a logo': await file({ kind: 'logo' }),
++      'an unfinished upload': await file({ status: 'uploading' }),
++      'a failed file': await file({ status: 'failed' }),
++      'an infected file': await file({ status: 'infected' }),
++      'a file whose bytes are gone': gone,
++      'an id that names no file': newId(),
++      'a text that is no id': "x'; drop table x; --",
++    };
++    const good = await file();
++    for (const [what, id] of Object.entries(cases)) {
++      const before = await rowOf(id).catch(() => undefined);
++      expect(await refusalOf(take([good, id])), what).toEqual(UNKNOWN);
++      expect(await rowOf(id).catch(() => undefined), what).toEqual(before);
++    }
++    const foreign = await fileRow(other, store, { status: 'clean', by: user });
++    expect(await refusalOf(take([good, foreign]))).toEqual(UNKNOWN);
++    expect(await rowOf(foreign, other)).toMatchObject({ uploaded_by: user, attached_at: null });
++    // One file is one photo: named twice it is refused too.
++    expect(await refusalOf(take([good, good]))).toEqual(UNKNOWN);
++    expect(await rowOf(good)).toMatchObject({ uploaded_by: user, attached_at: null });
++    await take([good]);
++  });
++
++  it('two at once: the second waits and finds it held', async () => {
++    const id = await file();
++    const refused = await meeting(
++      (tx) => takeFiles({ tx }, { fileIds: [id], by: user }),
++      () => take([id]),
++    );
++    expect(refused).toEqual(UNKNOWN);
++    expect(await rowOf(id)).toMatchObject(HELD);
++  });
++
++  it('two at once that name the same files in another order do not block each other', async () => {
++    const ids = [await file(), await file(), await file()];
++    const ended = await Promise.allSettled([take(ids), take([...ids].reverse()), take(ids)]);
++    expect(ended.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
++    for (const r of ended) {
++      if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(ValidationError);
++    }
++  });
++
++  it('takes a file the person handed to the assistant, whose sweep then leaves the file alone', async () => {
++    const id = await file();
++    await inTenant(
++      tenant,
++      `insert into tenant.assistant_files
++         (tenant_id, file_id, user_id, kind, state, pages, lines, expires_at)
++       values ($1::uuid, $2::uuid, $3::uuid, 'text', 'ready', 1, '[[1, "a line"]]',
++               now() + interval '20 hours')`,
++      [tenant.tenantId, id, user],
++    );
++    await take([id]);
++    const before = await rowOf(id);
++    expect(
++      await sweepAssistantFiles(contextOf(ASSISTANT_FILES_SWEEP_JOB, db, undefined)),
++    ).toBeUndefined();
++    expect(await rowOf(id)).toEqual(before);
++    expect(await hasBytes(store, tenant, id)).toBe(true);
++    // The assistant's own copy of the text goes, as for a file a record holds.
++    const [given] = await inTenant<{ kept: boolean }>(
++      tenant,
++      'select lines is not null as kept from tenant.assistant_files where file_id = $1::uuid',
++      [id],
++    );
++    expect(given?.kept).toBe(false);
++  });
++});
++
++describe('a file of a module and the records', () => {
++  it('no save claims it, by the person who uploaded it or by the system, held or let go', async () => {
++    const [held, letGo] = [await file(), await file()];
++    await take([held, letGo]);
++    await release(letGo);
++    for (const id of [held, letGo]) {
++      const before = await rowOf(id);
++      expect(await refusalOf(save(user, id))).toEqual(UNKNOWN);
++      expect(await refusalOf(save(null, id))).toEqual(UNKNOWN);
++      expect(await rowOf(id)).toEqual(before);
++    }
++    // Control: both saves work with a file nobody took.
++    const [mine, ofNobody] = [await file(), await file({ by: null })];
++    const saved = await save(user, mine);
++    expect(await rowOf(mine)).toMatchObject({ record_id: saved.id, field_id: FILES });
++    expect(await rowOf(ofNobody)).toMatchObject({ record_id: null });
++    expect((await save(null, ofNobody)).values[FILES]).toEqual([ofNobody]);
++  });
++
++  it('a take and a save of one file at the same moment: the first has it, the second is refused', async () => {
++    const taken = await file();
++    const refusedSave = await meeting(
++      (tx) => takeFiles({ tx }, { fileIds: [taken], by: user }),
++      () => save(user, taken),
++    );
++    expect(refusedSave).toEqual(UNKNOWN);
++    expect(await rowOf(taken)).toMatchObject(HELD);
++
++    const claimed = await file();
++    const recordId = newId();
++    const refusedTake = await meeting(
++      (tx) => claimFiles(tx, TYPE, recordId, { userId: user }, { [FILES]: [null, [claimed]] }),
++      () => take([claimed]),
++    );
++    expect(refusedTake).toEqual(UNKNOWN);
++    expect(await rowOf(claimed)).toMatchObject({ uploaded_by: user, record_id: recordId });
++  });
++});
++
++describe('releaseFiles', () => {
++  it('lets go once, keeps attached_at, and leaves the files of others as they are', async () => {
++    const [id, upload, ofRecord] = [await file(), await file(), await file({ attached: true })];
++    await take([id]);
++    const [held, others] = [await rowOf(id), [await rowOf(upload), await rowOf(ofRecord)]];
++    expect(await release(id, upload, ofRecord, newId(), 'no id')).toBe(1);
++    const after = await rowOf(id);
++    expect(after).toEqual({ ...held, detached_at: expect.any(String) });
++    expect([await rowOf(upload), await rowOf(ofRecord)]).toEqual(others);
++    expect(await release(id)).toBe(0);
++    expect(await rowOf(id)).toEqual(after);
++    expect(await release()).toBe(0);
++  });
++
++  it('the next sweep removes the bytes, and leaves a file that is still held', async () => {
++    const [held, letGo] = [await file({ age: '25 hours' }), await file()];
++    await take([held, letGo]);
++    await release(letGo);
++    await sweep();
++    expect(await fileState(tenant, letGo)).toMatchObject({ deleted: true });
++    expect(await hasBytes(store, tenant, letGo)).toBe(false);
++    expect(await fileState(tenant, held)).toMatchObject({ status: 'clean', deleted: false });
++    expect(await hasBytes(store, tenant, held)).toBe(true);
++  });
++});
++
++describe('heldFile', () => {
++  const bytes = bytesOf('a small picture');
++  const made = {
++    fileName: 'small.webp',
++    contentType: 'image/webp',
++    size: bytes.byteLength,
++    sha256: sha256Hex(bytes),
++  };
++  const start = async (): Promise<string> =>
++    (await inChange((tx) => heldFile({ tx }, made))).fileId;
++  const write = (fileId: string) =>
++    store.write({ tenantId: tenant.tenantId, fileId, contentType: made.contentType, bytes });
++  const finish = (fileId: string) => inChange((tx) => heldFileStored(tx, fileId));
++  /** A day passes for a file. */
++  const nextDay = (fileId: string) =>
++    inTenant(
++      tenant,
++      `update tenant.file_objects set created_at = now() - interval '25 hours'
++        where id = $1::uuid`,
++      [fileId],
++    );
++
++  it('writes the row before the bytes, held from the start, and makes it clean once they are stored', async () => {
++    const id = await start();
++    expect(await rowOf(id)).toMatchObject({
++      ...HELD,
++      status: 'uploading',
++      name: made.fileName,
++      content_type: made.contentType,
++      size: made.size,
++      sha256: made.sha256,
++    });
++    await write(id);
++    await finish(id);
++    expect(await rowOf(id)).toMatchObject({ ...HELD, status: 'clean' });
++    await nextDay(id);
++    await sweep();
++    expect(await fileState(tenant, id)).toMatchObject({ status: 'clean', deleted: false });
++    expect(await hasBytes(store, tenant, id)).toBe(true);
++  });
++
++  it('is not made clean when it was let go meanwhile, is stored already or is an upload of a person', async () => {
++    const letGo = await start();
++    await release(letGo);
++    const done = await start();
++    await finish(done);
++    const upload = await file({ status: 'uploading' });
++    for (const id of [letGo, done, upload, newId()]) {
++      const before = await rowOf(id);
++      expect(await refusalOf(finish(id))).toEqual(UNKNOWN);
++      expect(await rowOf(id)).toEqual(before);
++    }
++  });
++
++  it('a run killed before or after the bytes leaves nothing the sweep does not find', async () => {
++    const [withoutBytes, withBytes, letGo] = [await start(), await start(), await start()];
++    await write(withBytes);
++    // Young, both are left to the run that may still be at work; one let go is not.
++    await release(letGo);
++    await sweep();
++    expect(await fileState(tenant, withoutBytes)).toMatchObject({ status: 'uploading' });
++    expect(await fileState(tenant, withBytes)).toMatchObject({ status: 'uploading' });
++    expect(await hasBytes(store, tenant, withBytes)).toBe(true);
++    expect(await fileState(tenant, letGo)).toMatchObject({ deleted: true });
++    await nextDay(withoutBytes);
++    await nextDay(withBytes);
++    await sweep();
++    for (const id of [withoutBytes, withBytes]) {
++      expect(await fileState(tenant, id)).toMatchObject({ status: 'failed', deleted: true });
++      expect(await hasBytes(store, tenant, id)).toBe(false);
++    }
++  });
++});
++
++describe('registerFileHolder', () => {
++  /** A holder with one thing, `link`, that has the files of `ready` until they are given up. */
++  const link = newId();
++  const holding = (ready: Set<string>): FileHolder => ({
++    giveUp: async (_tx, { id, fileIds }) => fileIds.filter((f) => id === link && ready.has(f)),
++  });
++  const from = (id: string) => ({ holder: 'test_link', id });
++
++  it('its files go to the module that takes them from that thing, and to no other', async () => {
++    const [mine, notReady] = [await file({ module: true }), await file({ module: true })];
++    undo.push(registerFileHolder('test_link', holding(new Set([mine]))));
++    expect(await refusalOf(take([mine]))).toEqual(UNKNOWN);
++    expect(await refusalOf(take([mine], from(newId())))).toEqual(UNKNOWN);
++    expect(await refusalOf(take([mine, notReady], from(link)))).toEqual(UNKNOWN);
++    expect((await take([mine], from(link))).map((f) => f.id)).toEqual([mine]);
++    expect(await rowOf(mine)).toMatchObject(HELD);
++  });
++
++  it('cannot give up what no module holds: an upload, a file of a record, one let go', async () => {
++    const files = [
++      await file(),
++      await file({ by: null }),
++      await file({ attached: true, by: null }),
++      await file({ module: true, detachedAgo: '1 minute' }),
++    ];
++    undo.push(registerFileHolder('test_link', holding(new Set(files))));
++    for (const id of files) {
++      const before = await rowOf(id);
++      expect(await refusalOf(take([id], from(link)))).toEqual(UNKNOWN);
++      expect(await rowOf(id)).toEqual(before);
++    }
++  });
++
++  it('a holder that is not there, a key twice and a key of no form are errors of the code', async () => {
++    const id = await file({ module: true });
++    await expect(take([id], from(link))).rejects.toThrow('no holder "test_link" is registered');
++    const remove = registerFileHolder('test_link', holding(new Set([id])));
++    undo.push(remove);
++    expect(() => registerFileHolder('test_link', holding(new Set()))).toThrow(/there already/);
++    expect(() => registerFileHolder('Test link', holding(new Set()))).toThrow(TypeError);
++    remove();
++    await expect(take([id], from(link))).rejects.toThrow('no holder "test_link" is registered');
++  });
++});
++
++describe('the module files/take.ts', () => {
++  it('bundles without better-auth, auth/, billing/ or procedures/', async () => {
++    const result = await build({
++      entryPoints: [fileURLToPath(new URL('../../src/files/take.ts', import.meta.url))],
++      bundle: true,
++      write: false,
++      metafile: true,
++      outdir: 'out',
++      platform: 'node',
++      format: 'esm',
++      packages: 'bundle',
++      logLevel: 'silent',
++    });
++    const inputs = Object.keys(result.metafile.inputs).map((f) => f.replaceAll('\\', '/'));
++    expect(inputs.some((f) => f.endsWith('/files/take.ts'))).toBe(true);
++    const offending = inputs.filter(
++      (f) => /better-auth/.test(f) || /packages\/server\/src\/(auth|billing|procedures)\//.test(f),
++    );
++    expect(offending).toEqual([]);
++  }, 60_000);
++});
+diff --git a/packages/server/test/inbox/media.test.ts b/packages/server/test/inbox/media.test.ts
+index ee316926ac..8a84c7de2e 100644
+--- a/packages/server/test/inbox/media.test.ts
++++ b/packages/server/test/inbox/media.test.ts
+@@ -464,6 +464,47 @@ describe('inbox.media.fetch', () => {
+     );
+   });
+ 
++  it('attaches the clean file at the first try when a module took another file of the message: that one is a note', async () => {
++    const raw = rawEmail({
++      messageId: `<${unique('taken')}@example.com>`,
++      attachments: [
++        { fileName: 'roof.png', mimeType: 'image/png', bytes: PNG },
++        { fileName: 'quote.pdf', mimeType: 'application/pdf', bytes: PDF },
++      ],
++    });
++    const parsed = await parseEmail(new TextEncoder().encode(raw));
++    const kept = await keepAttachments(t.db, actor, selectAttachments(parsed));
++    const [free, taken] = kept.attachments.map(
++      (a) => (a.source as { type: 'storage'; fileId: string }).fileId,
++    );
++    await asMigrator(
++      `update tenant.file_objects set attached_at = now()
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [t.tenantId, taken],
++    );
++    const messageId = await receive(email, {
++      ...emailMessageOf(parsed.messageId as string),
++      attachments: [...kept.attachments],
++    });
++    expect(await drainMedia(messageId)).toBe(1);
++    // Were the taken file asked of the record, five refused saves would end with two notes and no
++    // attachment.
++    expect(await attachmentsOf(messageId)).toEqual([free]);
++    expect(await bodyOf(messageId)).toBe(`The photo and the quote\n\n${NOTE()}`);
++    const [held] = await rows<{ record_id: string | null }>(
++      t,
++      `select record_id::text as record_id from tenant.file_objects
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [taken],
++    );
++    expect(held?.record_id).toBeNull();
++    // The other tests count the tenant's unclaimed system files.
++    await asMigrator(
++      'delete from tenant.file_objects where tenant_id = $1::uuid and id = $2::uuid',
++      [t.tenantId, taken],
++    );
++  });
++
+   it('refuses a declared oversize file before downloading it, and stops a streamed one at the limit: each a note', async () => {
+     const big = uniqueGraphId();
+     whatsappMedia.set(big, { bytes: PNG, type: 'image/png', declared: MAX_ATTACHMENT_BYTES + 1 });
+diff --git a/packages/server/test/print/cleanup.test.ts b/packages/server/test/print/cleanup.test.ts
+index 29c9f1c61f..5caeee2a2d 100644
+--- a/packages/server/test/print/cleanup.test.ts
++++ b/packages/server/test/print/cleanup.test.ts
+@@ -444,6 +444,31 @@ describe('print.outputs.cleanup: an attach that stopped between its steps', () =
+     expect(audit[0]?.detail.attachUndone).toBe(1);
+   });
+ 
++  it('leaves a file alone that a module took while an attach had stopped', async () => {
++    const out = await seed(ws.tenantId, {
++      state: 'done',
++      file: true,
++      createdHoursAgo: 200,
++      expiresInHours: -1,
++    });
++    await started(ws.tenantId, out.fileId as string, 120);
++    // As `takeFiles` of `files/take.ts` leaves it.
++    await inTenant(
++      ws.tenantId,
++      `update tenant.file_objects set uploaded_by = null, attached_at = now()
++        where tenant_id = current_setting('app.tenant_id')::uuid and id = $1::uuid`,
++      [out.fileId],
++    );
++    await run();
++    await run();
++    expect(await fileOf(ws.tenantId, out.fileId as string)).toEqual({
++      kind: 'attachment',
++      deleted: false,
++    });
++    expect(await stored(ws.tenantId, out.fileId as string)).toBe(true);
++    expect(removals.seen).not.toContain(out.fileId);
++  });
++
+   it('never expires or removes an output under an attach, and marks one whose file a record claimed attached', async () => {
+     const underWay = await seed(ws.tenantId, {
+       state: 'done',
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index 574d9da23e..d041f81845 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -4,7 +4,7 @@
+   "files": {
+     "docs/contracts/configuration.md": "051b78b8061fe4634aebcbe64b8ba1fcdf2ebc736bab07c1412da2d251ccbb39",
+     "docs/contracts/permissions.md": "e9b143bd8cf664b8cfd4c0cc6da454f779d2a89f4cdf1ee5d93ab3c9b9ca9c32",
+-    "docs/contracts/records.md": "05d2d008949cf2612b0de9ba37b2c83f75010a6e4ae78623532f5ae6d1590447",
++    "docs/contracts/records.md": "4a23c939dc99e3d5beed5854d5b6a3b760cdc8be643ccc8d47e0d8706f7cc71b",
+     "docs/contracts/tenancy.md": "142357704fe7cd288625d45dca723d13d895e99149596f088c3616f438a788e0",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
