@@ -947,26 +947,36 @@ describe('floods', () => {
     return { calls, most };
   }
 
-  it.each(Object.keys(TARGETS))(
-    'attack-flood: an hour of failing %s asks no more than a healthy hour, and for one new session',
-    async (target) => {
-      const healthy = await hour([], () => null);
-      expect(healthy.calls.length).toBe(1201);
-      expect(mostPerMinute(healthy.calls)).toBe(20);
+  it('attack-flood: a healthy hour is 1,201 calls, 20 a minute', async () => {
+    const healthy = await hour([], () => null);
+    expect(healthy.calls.length).toBe(1201);
+    expect(mostPerMinute(healthy.calls)).toBe(20);
+  });
+
+  it.each(
+    Object.keys(TARGETS).flatMap((target) =>
+      [false, true].flatMap((dead) =>
+        [false, true].map((early) => ({
+          target,
+          dead,
+          early,
+          session: dead ? 'dead' : 'alive',
+          since: early ? 'from before the first list' : 'after a good minute',
+        })),
+      ),
+    ),
+  )(
+    'attack-flood: an hour of failing $target, the session $session, $since, asks no more than a healthy hour, and for one new session',
+    async ({ target, dead, early }) => {
       for (const [what, fail] of Object.entries(FAILURES)) {
-        for (const dead of [false, true]) {
-          for (const early of [false, true]) {
-            const { calls, most } = await hour(TARGETS[target] as Call['kind'][], fail, {
-              dead,
-              early,
-            });
-            const title = `${what}${dead ? ', dead' : ''}${early ? ', early' : ''}`;
-            expect(calls.length, title).toBeLessThanOrEqual(1201);
-            // One more is the list that follows the visitor's own failed message.
-            expect(mostPerMinute(calls), title).toBeLessThanOrEqual(21);
-            expect(most, title).toBeLessThanOrEqual(1);
-          }
-        }
+        const { calls, most } = await hour(TARGETS[target] as Call['kind'][], fail, {
+          dead,
+          early,
+        });
+        expect(calls.length, what).toBeLessThanOrEqual(1201);
+        // One more is the list that follows the visitor's own failed message.
+        expect(mostPerMinute(calls), what).toBeLessThanOrEqual(21);
+        expect(most, what).toBeLessThanOrEqual(1);
       }
     },
   );

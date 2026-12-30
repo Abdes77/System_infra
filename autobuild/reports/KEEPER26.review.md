@@ -18,3 +18,7 @@ Run: the three test files alone, all green. Not run: `pnpm verify` (single files
 ## After the review (the keeper)
 
 Repaired as proposed: the lid is shut for 12 hours, the comment says what is written, and the case asserts that a renewed token was stored with the cursor.
+
+## Review of the net change 78c67cbacb..97a48eb739 (claude/keeper-repairs-27-a)
+
+Approve, no finding. `packages/inbox-widget-client/test/attacks.test.ts`, "attack-flood: an hour of failing ...": all 160 combinations of before are still tried (4 targets, session alive or dead, early or late, 10 failures each), now in 16 cases, with the same three limits (1,201 calls, 21 a minute, one new session). The healthy hour keeps its two exact assertions, once instead of four times; it never depended on the target. The failures hold no state, so the order proves nothing that is now lost; no time limit was raised. The slowest case takes about half of what it did: 0.58 s against 1.22 s here. Run: the attack-flood cases, all 22 green; not run: `pnpm verify`.
