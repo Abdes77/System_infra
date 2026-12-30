@@ -1,0 +1,10 @@
+# TBLK1: hand-over
+
+State of 30 December 2026. Draft pull request 296, not in the lane. `autobuild/state.json` says which step is open; `autobuild/plan.json`, notes, says how each step is run.
+
+- TBLK1S01 to S05 are done, each with one green full verify. S06 is built and reviewed (no changes needed).
+- Main 287ac68c80 is merged (8fa67c52a1) by a builder. Its proof so far: typecheck, lint, check and 2,863 tests of the packages concerned.
+- The full verify of S06 runs on the build machine on the merged code, because the lane had GitHub's machines. It lives only in that container (`.tmp/tblk1/verify-TBLK1S06.log`). If the container is gone: `git fetch --unshallow origin`, `bash autobuild/steps/tblk1.sh may-push`, then the way it names.
+- Then: `node autobuild/ab.mjs pause`, the gate of S06, the correction below, `replan`, `resume`, S07.
+- **Correction due before S07:** the plan's shell figure 346.25 kB was main's 344.25 kB of 29 December plus 2 kB (KB4). Main itself is now 348.30 kB, the merged tree 348.69 kB. The figure has to follow main; the product's limit of 350 kB stays and leaves S07 about 1.3 kB.
+- Not checked in a browser since the merge: `/settings/shared` (its import of `useReturnFocus` moved).
