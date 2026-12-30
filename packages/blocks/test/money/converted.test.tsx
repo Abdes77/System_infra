@@ -344,7 +344,8 @@ describe.each(KINDS)('%s with convertMoney', (kind) => {
     const def = BLOCKS[kind];
     const stored = def.settings.parse(SETTINGS[kind]) as Record<string, unknown>;
     expect('convertMoney' in stored).toBe(false);
-    expect(def.version).toBe(1);
+    // `convertMoney` raised no version; 2 is the saved view (`viewId`).
+    expect(def.version).toBe(2);
     const schema = settingsJsonSchema(def) as {
       properties: Record<string, Record<string, unknown>>;
       required?: string[];
