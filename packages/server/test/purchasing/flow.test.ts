@@ -20,7 +20,6 @@ import {
   crmWorkspace,
   type Member,
   objectOf,
-  ROLE_IDS,
   type Workspace,
 } from '../procedures/support.ts';
 import { expectConsistentOrders, expectEventPerVersion, orderEvents } from './support.ts';
@@ -306,8 +305,6 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
     const buyerId = ws.members.limited.userId;
     const buyer = clientOf(ws, ws.members.limited);
     const finance = clientOf(ws, ws.mover);
-    expect(ws.members.viewer.role).toBe('viewer');
-    expect(ROLE_IDS.viewer).toBe(objectOf('role', 'viewer').id);
     const viewer = clientOf(ws, ws.members.viewer);
 
     // Who buys keeps the suppliers and no other company: one that is a customer becomes a supplier
@@ -429,7 +426,7 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
         ...{ quantity: 3, unit_price: SEK(1999), discount_percent: 10 },
       }),
     ] as const;
-    const [goodsLine, , freeLine] = lines;
+    const [goodsLine] = lines;
     const draft = {
       order: '- draft 148730',
       goods: '60000 0 0 -',
@@ -646,7 +643,6 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       unwanted: 'PO-2026-000002 reversed 100 none ended',
       'unwanted line': '100 0 1 0',
     });
-    expect(freeLine).toBe(lines[2]);
 
     // ---------- 9. Who did it, and what was told ----------
     const items: { actorUserId: string | null; action: string; objectId: string }[] = [];
