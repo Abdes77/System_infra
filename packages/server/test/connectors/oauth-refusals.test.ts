@@ -132,7 +132,10 @@ async function boxOf(id: string): Promise<Record<string, string>> {
 const PAUSED = { ok: false, code: 'oauth_refresh_paused', transient: true };
 
 beforeAll(async () => {
-  const real = ['linkedin_ads', 'google_calendar', 'microsoft_calendar', 'microsoft_ads'];
+  const real = [
+    ...['linkedin_ads', 'google_calendar', 'microsoft_calendar', 'microsoft_ads'],
+    ...['google_sheets', 'google_contacts', 'microsoft_contacts'],
+  ];
   for (const def of [oneDef, twoDef, ...real.map((key) => getConnector(key) as ConnectorDef)]) {
     vi.stubEnv(def.oauth?.clientIdEnv ?? '', 'client-id');
     vi.stubEnv(def.oauth?.clientSecretEnv ?? '', CLIENT_SECRET);
@@ -225,13 +228,25 @@ describe('a refusal that is a fault of ours', () => {
     }
   });
 
-  it.each(['google_calendar', 'microsoft_calendar'])(
+  it.each([
+    'google_calendar',
+    'microsoft_calendar',
+    // The imports that sign a person in (TIMPVM-F3).
+    'google_sheets',
+    'google_contacts',
+    'microsoft_contacts',
+  ])(
     'a %s connection works again after the secret is put right, with no new sign-in',
     async (key) => {
       const def = getConnector(key) as ConnectorDef;
       const id = await connected(def);
-      answer = json(401, { error: 'invalid_client' });
-      expect(await refresh(id, def)).toEqual(PAUSED);
+      for (const error of ['invalid_client', 'unauthorized_client']) {
+        answer = json(401, { error });
+        await endPause(id);
+        expect(await refresh(id, def), error).toEqual(PAUSED);
+        expect(await readOAuthStatus(db, id), error).toMatchObject({ refreshFailedAt: null });
+      }
+      expect(await notified()).toBe(0);
       answer = good();
       await endPause(id);
       expect(await refresh(id, def)).toEqual({ ok: true, refreshed: true });
