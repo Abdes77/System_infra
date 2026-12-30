@@ -1093,8 +1093,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-2. Pull request 299, TPO10, chain c. Deploy: nothing
-3. Pull request 305, TIP1, chain c. Deploy: nothing
+2. Pull request 304, bundle 12 (TSI1, TIP1, TVSP2, repairs 17+18, workers), chain a. Deploy: platform migrations 4400 and 4401, tenant migration 4402 (additive); no variable
+3. Pull request 299, TPO10, chain c. Deploy: nothing
+4. Pull request 305, TIP1, chain c. Deploy: nothing
 
 ## Who builds what
 
