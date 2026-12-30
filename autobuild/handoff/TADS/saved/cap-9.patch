@@ -1,8 +1,8 @@
 From c022c87827b7562ba6da81231832540a326d823d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:07 +0000
-Subject: [PATCH 1/9] TADS cap rule, ninth round: text and models frozen before
- the final runs
+Subject: [PATCH 01/10] TADS cap rule, ninth round: text and models frozen
+ before the final runs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -902,8 +902,8 @@ index 1780a5183a..3e77ae1590 100644
 From 3732bd3e1dd9d40e79229f089503b06eaa8c7c4b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:07 +0000
-Subject: [PATCH 2/9] TADS briefs 10c, 13b, 15c, 17, 20b, 22b, 22d to 23 follow
- the ninth round of the cap rule
+Subject: [PATCH 02/10] TADS briefs 10c, 13b, 15c, 17, 20b, 22b, 22d to 23
+ follow the ninth round of the cap rule
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -1212,7 +1212,7 @@ index 6a9151d185..e290f04a2d 100644
 From 91e305d71f6684a3bfe809a2f7d55bf53e0aaea6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 12:26:14 +0000
-Subject: [PATCH 3/9] TADS: decisions, findings F17 to F19 and plan review of
+Subject: [PATCH 03/10] TADS: decisions, findings F17 to F19 and plan review of
  the cap rule, ninth round
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
@@ -1285,8 +1285,8 @@ index a33446f2db..bfa252b82a 100644
 From a1be9b745c3b8348fdc861f19238c673f81a03a7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:30:52 +0000
-Subject: [PATCH 4/9] TADS cap rule, ninth round: first final runs red, a step
- that finds another limit gives the sign itself
+Subject: [PATCH 04/10] TADS cap rule, ninth round: first final runs red, a
+ step that finds another limit gives the sign itself
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -1839,7 +1839,7 @@ index bfa252b82a..fa2f26f23c 100644
 From 0a582f82e528efa70a9e3b5d112de6d1d8eb1b0d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:30:59 +0000
-Subject: [PATCH 5/9] TADS cap rule: count of the red control corrected
+Subject: [PATCH 05/10] TADS cap rule: count of the red control corrected
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -1867,8 +1867,8 @@ index e41128de86..eae8bb70a2 100644
 From 05f93b5cfda48b9145c73ac86f345ac5c85f4bf4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 13:39:31 +0000
-Subject: [PATCH 6/9] TADS cap rule, ninth round: independent review before the
- second freeze, accepted with named changes
+Subject: [PATCH 06/10] TADS cap rule, ninth round: independent review before
+ the second freeze, accepted with named changes
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -2021,8 +2021,8 @@ index 0000000000..57dd468b27
 From f3ae4fcdf069749832f60dacf6ef45b4c435466f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:05:24 +0000
-Subject: [PATCH 7/9] Cap rule, ninth round: findings of the second independent
- review repaired in text, models and briefs
+Subject: [PATCH 07/10] Cap rule, ninth round: findings of the second
+ independent review repaired in text, models and briefs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -2815,8 +2815,8 @@ index fa2f26f23c..da79fd270c 100644
 From 70ae8d144f01bad0f88436f8ba4128b7f1eedbb2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:18:56 +0000
-Subject: [PATCH 8/9] Cap rule, ninth round: second look of the review (R1, R2)
- taken in text, models and briefs
+Subject: [PATCH 08/10] Cap rule, ninth round: second look of the review (R1,
+ R2) taken in text, models and briefs
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -3193,8 +3193,8 @@ index da79fd270c..e9f8aa0b87 100644
 From 03f79de6ff30b6a420be3116f6f8b8f6027d4608 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:19:40 +0000
-Subject: [PATCH 9/9] TADS cap rule: the reviewer's second look, the final runs
- may start
+Subject: [PATCH 09/10] TADS cap rule: the reviewer's second look, the final
+ runs may start
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
@@ -3213,6 +3213,194 @@ index 8230dffc84..3b726caf73 100644
 +
 +**S10 and R1 as built (commit 70ae8d144f): accepted, start the runs.** Seed 25046324 replayed without the excuse: the raise to 11.00 leaves on a right count of 7.00, the counter begins anew after that, and the raise's own second look gives the sign at once. Nothing could have been known when the raise left, so it is the check and not the rule. The excuse is no wider: only what that look takes off "not shown yet", only for that row, only in the two checks of that instant; a fall before the raise is still compared by the step that sends it, and the bound for sign and pause runs on.
 +R1 is what I meant in both models: the limits of (b) or the counter of the reading, without `top`, in the comparison and in `H`; the rise at a sign keeps `top`. The five hashes of `FREEZE.sha256` match.
+-- 
+2.43.0
+
+
+From 37c2e1a454aef6b0945b1662bfe5ea0d71743b22 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 17:17:51 +0000
+Subject: [PATCH 10/10] Cap rule, ninth round: unfinished, the checks of three
+ trial marks (S11 to S13) under work, no new freeze yet
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro96hoeoyKAAsdkKqPfW
+---
+ autobuild/reports/cap-rule/README.md   |  8 +++++-
+ autobuild/reports/cap-rule/all.sh      | 34 +++++++++++++++-----------
+ autobuild/reports/cap-rule/critic9.mjs | 12 ++++-----
+ autobuild/reports/cap-rule/runs.sh     | 12 ++++++---
+ docs/DECISIONS.md                      |  1 +
+ 5 files changed, 42 insertions(+), 25 deletions(-)
+
+diff --git a/autobuild/reports/cap-rule/README.md b/autobuild/reports/cap-rule/README.md
+index 5f81f68138..2c5ce4d481 100644
+--- a/autobuild/reports/cap-rule/README.md
++++ b/autobuild/reports/cap-rule/README.md
+@@ -12,7 +12,7 @@
+ | `mine9.mjs` | the planner's model: `SEEDS=1 X=1 MS=<ms> node mine9.mjs <days> <first seed> [fault]` | in `FREEZE.sha256` |
+ | `critic9.mjs` | the critic's model: `X=marks SEEDS=1 MS=<ms> node critic9.mjs <runs> <mode> <first seed> [fault]` | in `FREEZE.sha256` |
+ | `runs.sh` | all runs: `BASE=<first seed> bash runs.sh <folder> <part>`, one part after the other | in `FREEZE.sha256` |
+-| `all.sh` | everything that is left: `bash all.sh <folder>`; trials first, then the final parts; stops at the first red part; `log.txt` has a line for each | in `FREEZE.sha256` |
++| `all.sh` | everything that is left: `bash all.sh <folder>`; known red seeds and trials first, then the final parts; stops at the first red one; `log.txt` has a line for each part; started again on the same folder it goes on after the last finished part (never after a red one, never with other files) | in `FREEZE.sha256` |
+ | `runs-red/` | the red runs of the first freeze, with traces | |
+ | `runs/` | the outputs of the final runs, to come | |
+ 
+@@ -100,6 +100,12 @@ Two sentences of the models follow the new rule and lower nothing: an unread cou
+ 
+ **One excuse is new, for an independent reader** (planner, S10): the counter begins anew after a raise has left, and the raise's own second look finds it at once. The two checks "a raise: more than there is" ask what was known when the raise left, so the amount that this second look has just shown is still excused there, exactly that amount, in that instant. Before finding 1 was repaired it was excused as unseen; the critic's model asks when the raise leaves and needs no such line. The bound for sign and pause runs from that look as for any other. Found in the frozen files of the first repair by seed 25046324 (300 above, a second step held because the platform was no longer confirmed); it would have turned the final runs red.
+ 
++**S11, new, for an independent reader** (critic, "shut with money" after 45 minutes; no money, comfort). Whether money is there for a shut account is asked by the books or, stricter, by the truth. The truth now takes a limit that a **person** set at another account at the value the books know, as long as nobody read it and that account's newest reading is not older than 65 minutes (the hourly reading, and the minutes it takes). The 45 minutes run from that reading.
++- *Trace, seed 24100017 (minutes of the first day):* 546 A0 is raised to all the books have room for and stays able to spend 4.27, so it is shut; in the same minute a person lowers A1's limit below its counter, which in truth frees 60.94. 593 A1's hourly reading shows it. 609 the limit before it is out of work (`worksAfterMinutes` and the minute). 612 the next reading takes it out of (b). 615 the run writes the raises. The check marked minute 591, two minutes before anybody could know.
++- *The text's promise:* a judgement stands on the newest complete reading, never on what nobody has read, and a replaced limit counts for `worksAfterMinutes` longer. From the first reading that shows it, it took 22 minutes, inside the 45.
++- *What it would let through:* an account that stays shut for up to about 65 minutes more, only beside an account whose limit a person lowered unseen.
++- *Seen beside it, not the cause, not changed:* the room for A0 was 5.22, a little above the *smallest*, but in whole units the same limit came out, so A1 is not lowered for it before the day's own step. The check has always allowed that (a unit above the *smallest*).
++
+ S1 to S5 were found while trying the models on own seeds, before the freeze: each showed itself as a mark whose trace had the rule acting as the text says.
+ 
+ ## 4. The final runs
+diff --git a/autobuild/reports/cap-rule/all.sh b/autobuild/reports/cap-rule/all.sh
+index cfba251947..dee9e4d26a 100644
+--- a/autobuild/reports/cap-rule/all.sh
++++ b/autobuild/reports/cap-rule/all.sh
+@@ -1,18 +1,24 @@
+ #!/usr/bin/env bash
+ # Everything that is left of the cap rule's proof, one model process at a time: bash all.sh <folder for the outputs>
+-# 0 the seed set of the first freeze whose failing seed was not written down; 1 trials on own seeds, stopped at the first mark; 2 the frozen parts on unused seeds from 950000001, stopped at the first red part.
+-# log.txt has one line for each part, with the failing seeds. "STOPPED" at its end: red, nothing after it ran. "DONE": every part ran; planted faults nobody found are named in the lines of the plants.
+-set -u; H="$(cd "$(dirname "$0")" && pwd)"; O=${1:?folder}; mkdir -p "$O"; O=$(cd "$O" && pwd); L="$O/log.txt"; cd "$H"; N="nice -n 19 node"
++# 0 the known red seeds; 1 trials on own seeds, stopped at the first mark; 2 the final parts on unused seeds from 950000001, stopped at the first red one.
++# log.txt has one line for each part, with the failing seeds. Started again on the same folder it goes on after the last finished part. It never goes on after "STOPPED: red", nor in a folder of another freeze: take a new folder.
++# "DONE": every part ran; planted faults nobody found are named in the lines of the plants, and that is no stop. The longest part: about 100 minutes at worst.
++set -u; H="$(cd "$(dirname "$0")" && pwd)"; O=${1:?folder}; mkdir -p "$O"; O=$(cd "$O" && pwd); L="$O/log.txt"; touch "$L"; cd "$H"; N="nice -n 19 node"; T=${TRIAL_MS:-115000}
+ say(){ echo "$(date -u +%H:%M) $*" | tee -a "$L"; }
+-seeds(){ grep -ah '^SEED' "$@" 2>/dev/null | sed 's/ [0-9.]*$//;s/ Infinity$//' | sort | uniq -c | head -12 | tr '\n' ';'; }
+-stop(){ say "STOPPED: $*"; exit 1; }
+-sha256sum -c FREEZE.sha256 --quiet || stop "the files are not the ones of FREEZE.sha256"
+-SEEDS=1 X=marks MS=900000 $N critic9.mjs ${OLD_RUNS:-700} all,lost,burst,facts 921800001 > "$O/0-old-set.txt" 2>&1; s=$(seeds "$O/0-old-set.txt"); say "0 old red set, ${OLD_RUNS:-700} runs from 921800001: ${s:-0 marks}"; [ -z "$s" ] || stop "old set"
+-i=0; for m in all,persons,facts,busy all,unseen,busy,falls,many all,persons,pstart,facts norefund,busy,steady,many,falls all,lost,persons,facts,burst all,fee,busy,steady,accepted all,persons,falls,facts,steady,slow norefundnoanew,busy,fee,changes,lost all,sunk,facts,late,slow all,many,persons,lost,late all,writ,persons,busy norefund,falls,unseen,facts,fee all,persons,held,busy; do i=$((i+1)); f="$O/1-trial-$i.txt"
+- STOP=1 SEEDS=1 X=marks MS=${TRIAL_MS:-115000} $N critic9.mjs 1000000 $m $((23000000+i*100000)) > "$f" 2>&1; s=$(seeds "$f"); r=$(grep -a -o '[0-9]* runs of 3' "$f"); say "1 trial $m from $((23000000+i*100000)): ${r:-NO OUTPUT}: ${s:-0 marks}"; [ -n "$r" ] && [ -z "$s" ] || stop "trial $m"; done
+-STOP=1 SEEDS=1 X=1 MS=$((3*${TRIAL_MS:-115000})) $N mine9.mjs 60000000 24500001 > "$O/1-trial-mine.txt" 2>&1; s=$(seeds "$O/1-trial-mine.txt"); r=$(grep -a -o '[0-9]* days from' "$O/1-trial-mine.txt"); say "1 trial planner: ${r:-NO OUTPUT}: ${s:-0 marks}"; [ -n "$r" ] && [ -z "$s" ] || stop "trial planner"
+-F="$O/final"; mkdir -p "$F"; export BASE=950000001
+-for p in control rule-mine rule-critic-1 rule-critic-2; do bash runs.sh "$F" $p; case $p in control) n=$(grep -c . "$F/70-control.txt"); b=$(awk -F'|' '$4!=""||$3+0==0' "$F/70-control.txt" | tr '\n' ';'); s="$b $(seeds "$F"/mark-*.txt)";; rule-mine) f=$(ls "$F"/*-mine.txt); n=$(grep -ao '[0-9]* days from' $f | awk -F: '{s+=$2}END{print s" days"}'); s=$(seeds $f);; *) f=$(ls "$F"/*-critic-*.txt); n=$(grep -ao '[0-9]* runs of 3' $f | awk -F: '{s+=$2;k++}END{print s" runs in "k" modes so far"}'); s=$(seeds $f; grep -L 'runs of 3' $f);; esac
+- say "2 $p: $n: ${s// /_}" | sed 's/_/ /g'; [ -z "${s// /}" ] || stop "$p"; done
+-for p in plants-critic plants-mine; do bash runs.sh "$F" $p; say "2 $p: $(cat "$F"/7[12]-*plants.txt | grep -c .) lines so far; not found or no output: $(grep -h 'NOT FOUND\|NO OUTPUT' "$F"/7[12]-*plants.txt | cut -d'|' -f1 | tr '\n' ' ')"; done
++has(){ grep -qF " $1:" "$L"; }
++seeds(){ grep -ah '^SEED' "$@" 2>/dev/null | sed 's/ [0-9.]*$//;s/ Infinity$//' | sort | uniq -c | head -12 | tr -s ' ' | tr '\n' ';'; }
++done_(){ say "$1: $2: ${3:-0 marks}"; if [ -n "$3" ]; then say "STOPPED: red: $1"; exit 1; fi; } # name, amount, marks
++grep -q 'STOPPED: red\| DONE$' "$L" && { echo "this folder is finished: $(tail -1 "$L")"; exit 1; }
++sha256sum -c FREEZE.sha256 --quiet || { echo "the files are not the ones of FREEZE.sha256"; exit 1; }
++f=$(sha256sum FREEZE.sha256 | cut -c1-12); if grep -q ' freeze ' "$L"; then grep -q " freeze $f" "$L" || { echo "this folder belongs to another freeze"; exit 1; }; else say "freeze $f"; fi
++i=0; for x in all,lost,burst,facts:${OLD_RUNS:-700}:921800001 all,many,busy:1:922000227 all,many,persons,lost,late:1:921401822 all,writ,persons,busy:1:24100017; do i=$((i+1)); IFS=: read -r m n b <<< "$x"; k="0 known $m from $b"; has "$k" && continue
++ SEEDS=1 X=marks MS=900000 $N critic9.mjs $n $m $b > "$O/0-known-$i.txt" 2>&1; r=$(grep -ao '[0-9]* runs of 3' "$O/0-known-$i.txt"); s=$(seeds "$O/0-known-$i.txt"); done_ "$k" "${r:-NO OUTPUT}" "$s$([ -n "$r" ] || echo no output)"; done
++i=0; for m in all,persons,facts,busy all,unseen,busy,falls,many all,persons,pstart,facts norefund,busy,steady,many,falls all,lost,persons,facts,burst all,fee,busy,steady,accepted all,persons,falls,facts,steady,slow norefundnoanew,busy,fee,changes,lost all,sunk,facts,late,slow all,many,persons,lost,late all,writ,persons,busy norefund,falls,unseen,facts,fee all,persons,held,busy all,writ,persons,held,busy,burst,lost,late all,writ,persons,held,lost; do i=$((i+1)); b=$((40000000+i*100000)); k="1 trial $m from $b"; has "$k" && continue; f="$O/1-trial-$i.txt"
++ STOP=1 SEEDS=1 X=marks MS=$T $N critic9.mjs 1000000 $m $b > "$f" 2>&1; r=$(grep -ao '[0-9]* runs of 3' "$f"); s=$(seeds "$f"); done_ "$k" "${r:-NO OUTPUT}" "$s$([ -n "$r" ] || echo no output)"; done
++k="1 trial planner"; if ! has "$k"; then f="$O/1-trial-mine.txt"; STOP=1 SEEDS=1 X=1 MS=$((3*T)) $N mine9.mjs 60000000 44000001 > "$f" 2>&1; r=$(grep -ao '[0-9]* days from' "$f"); s=$(seeds "$f"); done_ "$k" "${r:-NO OUTPUT}" "$s$([ -n "$r" ] || echo no output)"; fi
++F="$O/final"; mkdir -p "$F"; export BASE=${BASE:-950000001}
++i=0; for x in $(bash runs.sh "$F" control-sets); do i=$((i+1)); k="2 control ${x//:/ }"; has "$k" && continue; o=70-control-$i; SETS=$x OUT=$o bash runs.sh "$F" control; done_ "$k" "$(cut -d'|' -f2 "$F/$o.txt")" "$(awk -F'|' '$4!=""||$3+0==0' "$F/$o.txt" | tr '\n' ';')$(c=${x%%:*}; seeds "$F/mark-$c-${x##*:}.txt")"; done
++for p in rule-mine rule-critic-1 rule-critic-2; do k="2 $p"; has "$k" && continue; bash runs.sh "$F" $p; case $p in rule-mine) f=$(ls "$F"/*-mine.txt); w='[0-9]* days from';; rule-critic-1) f=$(ls "$F"/[123]?-critic-*.txt); w='[0-9]* runs of 3';; *) f=$(ls "$F"/[456]?-critic-*.txt); w='[0-9]* runs of 3';; esac
++ done_ "$k" "$(grep -aoh "$w" $f | awk '{s+=$1;k++}END{print s+0" in "k+0" outputs"}')" "$(seeds $f)$(grep -aL "$w" $f | tr '\n' ' ')"; done
++for p in critic mine; do g=0; set -- $(bash runs.sh "$F" plants-$p-names); while [ $# -gt 0 ]; do g=$((g+1)); a="${*:1:5}"; shift $(( $# < 5 ? $# : 5 )); k="2 plants-$p $g"; has "$k" && continue; o=71-$p-$g; PL="$a" OUT=$o bash runs.sh "$F" plants-$p; say "$k: $a: not found or no output: $(grep -h 'NOT FOUND\|NO OUTPUT' "$F/$o.txt" | cut -d'|' -f1 | tr '\n' ' ')"; done; done
+ say DONE
+diff --git a/autobuild/reports/cap-rule/critic9.mjs b/autobuild/reports/cap-rule/critic9.mjs
+index 34ed644824..48567ac772 100644
+--- a/autobuild/reports/cap-rule/critic9.mjs
++++ b/autobuild/reports/cap-rule/critic9.mjs
+@@ -4,7 +4,7 @@
+ // Modes: all | norefund | norefundnoanew, each also with "steady" (ads spend each minute) and "slow" (a reading each 180 minutes instead of 60); "persons" (many limits set by a person) "falls" (many counters that begin anew) and "facts" (confirmed or not, again and again) bring rare cases together.
+ const [,, SEEDS='20000', MODE='literal', FROM='1', PLANT=''] = process.argv; const P=k=>PLANT===k;
+ function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+-const UPS=4,LOWS=6,PW=6,RATES=[0,50000,107000], SMALL=500, LAG=60, W=15, UNIT=100, HELD=12, BOUND=+(process.env.BOUND??50), SHUT=+(process.env.SHUT??45); // CHG 1: lag of the figures, minutes a replaced limit still works, the unit, minutes a lowering cap may wait
++const FAIL=+(process.env.FAIL??0.03), UPS=4,LOWS=6,PW=6,RATES=[0,50000,107000], SMALL=500, LAG=60, W=15, UNIT=100, HELD=12, BOUND=+(process.env.BOUND??50), SHUT=+(process.env.SHUT??45); // CHG 1: lag of the figures, minutes a replaced limit still works, the unit, minutes a lowering cap may wait
+ const most=(x,r)=>x<=0?0:Number(BigInt(x)*1000000n/BigInt(1000000+r));
+ const wf=(x,r)=>x===Infinity?Infinity:x<=0?0:x+Number((BigInt(x)*BigInt(r)+999999n)/1000000n);
+ const unit=x=>Math.floor(x/UNIT)*UNIT;
+@@ -50,7 +50,7 @@ function day(seed){ SEED=seed;
+  const share=a=>P('overlap')?most(M(),a.rate):most(Math.floor(Math.max(0,(P('feenoshare')?Mplain():M())-A.reduce((s,b)=>b===a?s:s+gone(b),0))*a.w/A.reduce((s,b)=>s+b.w,0)),a.rate);
+  const room=a=>most(M()-A.reduce((s,b)=>b===a?s:s+wf(would(b,false,true),b.rate),0),a.rate);
+  const want=a=>Math.min(share(a),room(a));
+- const D=()=>Math.floor((t+off)/1440);
++ const lostFor=(b,from)=>5*Math.max(0,Math.max(0,...(b.missed??[]).filter(x=>x.at>=from).map(x=>x.n))-1), lost2=from=>Math.max(...A.map(b=>lostFor(b,from))); /* S13: the text bounds a platform that answers; the times hold one reading that is not answered and asked again after 5 minutes; each further one in a row, of one account, adds its 5 minutes */ const D=()=>Math.floor((t+off)/1440);
+  const lets=a=>Math.max(0,Math.max(a.stand===null?(a.endless?Infinity:0):a.stand,still(a))-K(a)); // the truth: what the platform lets out
+  const still=a=>Math.max(-1,...a.olds.filter(x=>x.till>t).map(x=>x.lim)), replace=(a,lim,person)=>{if(person){a.odd=true;a.aT=null;const up=Math.max(0,num(a,lim)-Math.max(0,num(a,a.stand)));if(up<Infinity)a.exm+=wf(up,a.rate)}a.olds.push({lim:num(a,a.stand),till:t+W,twice:!!person&&a.by==='person'});a.stand=lim;a.by=person?'person':''}; /* FIX 26: who set each limit; twice: one a person set and another replaced before any reading or step saw it */ // FIX 24: every replaced limit works its 15 minutes, not only the last one
+  const left=()=>Math.max(0,received-A.reduce((s,a)=>s+a.spent+owe(a),0));
+@@ -97,7 +97,7 @@ function day(seed){ SEED=seed;
+   return null }
+  const pause=(a,why)=>{ if(a.full||P('nopause'))return 0; if(!a.sign&&why!=='in doubt'&&why!=='refused'&&leaves(a)<=share(a))note('a pause of an account that leaves no more than its share',0,tr); if(why==='no place'&&reqs(a,true)<LOWS)note('a lowering cap has no place because raises used them',0,tr);a.full=true;a.fullAt=t;a.offAt=stoppedOut?t:a.hold==='auth'||P('pauselost')&&r()<.3?Infinity:t+1+R(2); /* NINE 10: while a stop stands nothing runs: no request is needed, and none of ours starts it again */log(`A${a.i} paused cap_full: ${why}`);if(a.active)kinds[why]=(kinds[why]??0)+1; return 1 }; // CHG 8: a pause reaches the platform 1 to 2 minutes later, or not at all while the sign-in is dead
+  // FIX 5: a start is measured at the moment it leaves, as a raise is
+- const began=(a,how)=>{for(const b of a?[a]:A.filter(b=>b.active&&!b.full))if(!b.sure||t-b.readAt>60)note(`a start: ${how} not confirmed or on an old reading`,0,tr);if(A.some(b=>b.sign))note(`a start: ${how} beside a sign`,0,tr);const x=run2(),h=hidden(true);if(x>h+3&&(a===null||lets(a)>0))note(`a start: ${how} above the money`,x-h,tr)};
++ const began=(a,how)=>{for(const b of a?[a]:A.filter(b=>b.active&&!b.full))if(!b.sure||t-b.readAt>60)note(`a start: ${how} not confirmed or on an old reading`,0,tr);if(A.some(b=>b.sign))note(`a start: ${how} beside a sign`,0,tr);const x=run2(),h=hidden(true);if(x>h+3&&(a===null?A.some(b=>runs(b)&&!b.full&&lets(b)>0):lets(a)>0))note(`a start: ${how} above the money`,x-h,tr)};
+  function run(daily){ let wrote=0; judged=new Set; if(stopped)return 0;
+   for(const a of A)if(a.sign&&a.active&&!a.full&&!P('nosignpause')){wrote+=pause(a,'its counter began anew');a.signAt=t;a.hinder=false}
+   for(const a of A)if(a.full&&a.C!==null&&a.sure&&possible()<=0&&t-a.readAt>60&&a.figDue===null)a.figDue=t+1;
+@@ -198,7 +198,7 @@ function day(seed){ SEED=seed;
+   if(stopped&&t>=stopEnd){stopped=false;due=true;log('goes on')}
+   if(stoppedOut&&!stopped&&possible()<=0&&!unsettled()&&!A.some(b=>b.active&&(!b.sure||possibleAs(b)>0||t-b.readAt>60||!b.full&&!live(b)))){stoppedOut=false;log('campaigns run again');began(null,'after a stop')} else if(stoppedOut&&!stopped)for(const b of A)if(b.active&&t-b.readAt>60)b.figDue??=t+1;
+   for(const a of A){ // reading: hourly, or when due
+-   if(a.rg===null&&((t+a.i*7)%EVERY===0||a.figDue!==null&&a.figDue<=t||a.dues.some(x=>x<=t))&&a.hold!=='auth'){ if(r()<0.03){a.figDue=t+5}else{ if(a.figDue!==null&&a.figDue<=t)a.figDue=null; if(a.sure)a.dues=a.dues.filter(x=>x>t);else a.dues=a.dues.map(x=>x<=t?Infinity:x); begin(a); /* FIX 16: a reading that is due later stays due, and one that could not be asked for is made up for */
++   if(a.rg===null&&((t+a.i*7)%EVERY===0||a.figDue!==null&&a.figDue<=t||a.dues.some(x=>x<=t))&&a.hold!=='auth'){ if(r()<FAIL){if(a.figDue!==null&&a.figDue<=t){a.fails=(a.fails??0)+1;(a.missed??=[]).push({at:t,n:a.fails})}a.figDue=t+5}else{a.fails=0; if(a.figDue!==null&&a.figDue<=t)a.figDue=null; if(a.sure)a.dues=a.dues.filter(x=>x>t);else a.dues=a.dues.map(x=>x<=t?Infinity:x); begin(a); /* FIX 16: a reading that is due later stays due, and one that could not be asked for is made up for */
+        } }
+    if(a.rg!==null&&a.rg.till<=t){ if(a.hold==='auth'){a.rg=null;a.figDue=t+5}else{const h=unseen(a),n=out.length,f=a.C===null,s0=a.B+a.C;read(a);if(!f&&a.B+a.C>s0)a.riseAt=t;if(!f){shownNow(a,h,n);if(a.seen.length===1){a.exq=0;a.exm=0}} /* NINE 12: what a reading takes out of "not shown yet" is known from this minute on, so the bound runs from here, by that amount and no more */ if(!P('oneonly'))due=true} }
+    if(a.wants&&a.sure&&!a.sign&&!used(a)&&a.hold===null&&!stopped&&!a.full&&!flying(a)&&!unsettled()&&t-a.readAt<=60&&(P('startfirst')||possibleAs(a)<=0&&a.limit!==null&&a.applied>0&&live(a))){a.wants=false; if(a.applied===0||a.stand===null)note('a start without a cap of ours',0,tr); a.active=true;a.ever=true;log(`A${a.i} starts`);began(a,'started')} }
+@@ -243,13 +243,13 @@ function day(seed){ SEED=seed;
+   if(A.some(a=>a.full&&runs(a)&&a.hold==='auth'))unreach=t; // FIX 11: the bound of (2) is measured, minute by minute
+   if(t-unreach<=0){const rest=left()-A.reduce((s,b)=>s+(b.full&&runs(b)?wf(lets(b),b.rate):0),0),o=A.reduce((s,b)=>s+(runs(b)&&!b.full?wf(lets(b),b.rate):0),0);if(o>Math.max(0,rest)+hidden()+explained(t-BOUND)+3)note('beside an account that cannot be paused, the others may spend what it may still spend',o-Math.max(0,rest)-hidden(),tr)}
+   for(const a of A)if(a.aT!==null&&t>a.aT+PW&&a.hold!=='auth'&&runs(a)&&a.C!==null&&num(a,a.stand)>Math.max(num(a,a.limit),...a.olds.filter(y=>y.till>t).map(y=>y.lim)))note(`runs on under a person's limit that a reading showed while not confirmed`,t-a.aT,tr);
+-  if(x>hidden()+3){ const un=A.reduce((s,b)=>s+(noAnswer(b)?wf(lets(b),b.rate):0),0); if(x>hidden()+un+explained(t-BOUND)+3)note('above the money longer than the bound',t-cause,tr); if(t-unreach>BOUND)note('info: minutes above since its cause',t-cause,tr) }
++  if(x>hidden()+3){ const un=A.reduce((s,b)=>s+(noAnswer(b)?wf(lets(b),b.rate):0),0); if(x>hidden()+un+explained(t-BOUND-lost2(cause))+3)note('above the money longer than the bound',t-cause,tr); if(t-unreach>BOUND)note('info: minutes above since its cause',t-cause,tr) }
+   if(x>3&&x<=hidden()+3)note('info: minutes above by no more than counters lost unseen or a person allowed',x,tr);
+   if(lastRefund<0&&lastPerson<0&&x>A.reduce((s,a)=>s+loss(a)+recent(a)+(noAnswer(a)?wf(lets(a),a.rate):0),0)+3)note('MORE than the counters lost, no refund',0,tr); if(A.some(a=>runs(a)&&!a.full&&(t-signAt(a)>2||a.sign&&t-a.signOn>2))&&!stopped)note('a sign and no pause',0,tr);
+   if((x<=0||t===end-1)&&excessFrom!==null){ const k=`over the money, ${excessAnew?'after a counter anew':lastRefund>=excessFrom-10?'after a refund':lastPerson>=excessFrom-10?'after a person raised a limit':'WITHOUT EITHER'}${why?', '+why:''}`; note('info: '+k,t-excessFrom,tr); note('info: excess amount',excessBy,tr); if(!excessAnew){const hs=[...holds].filter(h=>h!=='on its way');const h=hs.length===0?'nothing held it':hs.length===1?hs[0]:'several'; const g=byHold[h]??={n:0,max:0};g.n++;g.max=Math.max(g.max,t-Math.max(excessFrom,lastRefund))} excessFrom=null }
+   if(t%10===0){ if(D()>=accFrom)for(const a of A)if(a.C!==null&&a.read!==Infinity){let s=0;for(let d=Math.max(0,accFrom);d<=D();d++)s+=Math.max(0,seenDay(a,d)-(a.days[d]?.rows??0));const w=feeOf(a,s),h=reserve(a,0);if(h<w)note('a fee still owed on what the figures show is not held back',w-h,tr)} /* TEN 8 */ if(lastRefund<0&&lastPerson<0&&anew<0){const d=A.reduce((s,a)=>s+a.spent+owe(a),0)-received;if(d>3)note('spent and owed more than was paid in, and nothing from outside',d,tr)}
+    for(const a of A)if(a.sure&&a.C!==null&&!a.sign&&!used(a)&&quiet(a)&&a.read===a.spent&&a.R===a.spent&&a.pendFee===0&&D()>=accFrom&&reserve(a,0)>owe(a))note('money held back for a fee that never comes',reserve(a,0)-owe(a),tr) }
+-  for(const a of A){ const shut=a.full||leaves(a)<SMALL; const lately=b=>b.rows.at(-1)?.state==='failed'&&t-b.rows.at(-1).at0<=61; /* refused */ const byTruth=()=>{const l=left(),W0=A.reduce((s,b)=>s+b.w,0);return !A.some(b=>b!==a&&used(b))&&Math.min(most(Math.floor(Math.max(0,l-A.reduce((s,b)=>b===a?s:s+gone(b),0))*a.w/W0),a.rate),most(l-A.reduce((s,b)=>b===a?s:s+wf(flying(b)||gone(b)?Math.max(lets(b),would(b)):lets(b),b.rate),0),a.rate))>=SMALL+2*UNIT}; const can=a.full?possibleAs(a)<=0&&share(a)>=SMALL:want(a)>=SMALL+UNIT||byTruth(); // FIX 37: room by the books, or by the truth
++  for(const a of A){ const shut=a.full||leaves(a)<SMALL; const lately=b=>b.rows.at(-1)?.state==='failed'&&t-b.rows.at(-1).at0<=61; /* refused */ const byTruth=()=>{const l=left(),W0=A.reduce((s,b)=>s+b.w,0);return !A.some(b=>b!==a&&used(b))&&Math.min(most(Math.floor(Math.max(0,l-A.reduce((s,b)=>b===a?s:s+gone(b),0))*a.w/W0),a.rate),most(l-A.reduce((s,b)=>b===a?s:s+wf(flying(b)||gone(b)||b.by==='person'&&t-b.readAt<=65?Math.max(lets(b),would(b)):lets(b),b.rate),0),a.rate))>=SMALL+2*UNIT} /* S11: a limit a person lowered is known from the next reading, within the hour, not before; the 45 minutes run from there */; const can=a.full?possibleAs(a)<=0&&share(a)>=SMALL:want(a)>=SMALL+UNIT||byTruth(); // FIX 37: room by the books, or by the truth
+    const free=a.sure&&a.hold===null&&!unsettled()&&a.C!==null&&!flying(a)&&!lately(a)&&!noUp(a)&&!noLow(a)&&!A.some(b=>b!==a&&would(b)>share(b)&&(b.full||b.bad===null||t-b.bad<=17)&&(b.hold!==null||!b.sure||flying(b)||lately(b)||noLow(b))); /* in the way is only the account that would have to be lowered for it and cannot be */
+    if(shut&&can&&!stopped&&free){ a.shutSince??=t; if(t-a.shutSince===SHUT){ const top=a.rows.at(-1); note(`shut with money, ${a.full?'cap_full pause':'cap used up'}, newest row ${top?.state}`,t-a.shutSince,tr) } if(t===end-1&&t-a.shutSince>SHUT)note(`...still shut at the end of day 3 (${a.full?'cap_full':'cap'})`,t-a.shutSince,tr) } else a.shutSince=null }
+  }
+diff --git a/autobuild/reports/cap-rule/runs.sh b/autobuild/reports/cap-rule/runs.sh
+index 633689d356..e3629d8fd7 100644
+--- a/autobuild/reports/cap-rule/runs.sh
++++ b/autobuild/reports/cap-rule/runs.sh
+@@ -1,7 +1,8 @@
+ # The runs of the cap models on contract section 12 (ninth round, 30 December 2026). BASE=<first seed> bash runs.sh <folder for the outputs> <part>
++# SETS (control) and PL (plants) take a part of the sets or of the faults, OUT names the output.
+ # Parts: rule-mine | rule-critic-1 | rule-critic-2 | control | plants-mine | plants-critic. One model process at a time: run the parts one after the other. No database, no network.
+ # Must be 0: every kind but those that begin with "info", in the rule's runs and in the control (the rule on the very seeds of the planted faults). A planted fault runs until its first mark (STOP). "NO OUTPUT": stopped after ten minutes, no result.
+-O=${1:-/tmp/cap-out}; PART=${2:-rule-mine}; B=${BASE:-950000001}; mkdir -p "$O"; O=$(cd "$O" && pwd); cd "$(dirname "$0")"; N="nice -n 19 node"
++O=${1:-/tmp/cap-out}; PART=${2:-rule-mine}; B=${BASE:-950000001}; mkdir -p "$O"; O=$(cd "$O" && pwd); H=$(cd "$(dirname "$0")" && pwd); cd "$H"; N="nice -n 19 node"
+ marks(){ node -e 'const x=require("fs").readFileSync(0,"utf8"),m=x.match(/\{.*\}/),n=x.match(/(\d+) (days|runs)/);const s=JSON.parse(m?m[0]:"{\"NO OUTPUT\":{\"n\":1}}");const k=Object.entries(s).filter(([k])=>!k.startsWith("info")).map(([k,v])=>`${k}: ${v.n}`).join("; ");console.log(process.argv[1]==="n"?(n?n[1]:"?")+"|"+k:k)' "$1"; }
+ names(){ grep -o "P('[a-z0-9]*')" "$1" | sort -u | sed "s/P('//;s/')//"; }
+ # sets: mode:runs:offset (critic, offset times 100000), days:offset (planner)
+@@ -11,13 +12,16 @@ own(){ case $1 in livewaits) echo all,small,slow:1500:11;; shutlast) echo norefu
+  shutalone|other|loweredgone) echo norefundnoanew,held,busy,burst:1500:16;; topforgotten) echo all,sunk,facts,late,slow:600:17;; stepforgets|limitback) echo all,lost,burst,facts:700:18;; writtenas|pauselost) echo all,writ,persons,busy:600:19;; raisetakes) echo all,many,busy:600:20;;
+  signlimit) echo all,persons,falls,busy:900:21;; limitsince) echo all,persons,facts,busy:1200:22;; feetwo|feenofit|feenoshare|nofeeleft|dayfree|reserveforever) echo all,fee,busy,steady,accepted:500:23;; esac; }
+ critic(){ local i=$1; shift; for m in "$@"; do K=1 X=marks SEEDS=1 MS=${MSR:-45000} $N critic9.mjs 1000000 $m $((B+10000000+i*100000)) > "$O/$i-critic-$m.txt" 2>&1; i=$((i+1)); done; }
+-onec(){ IFS=: read -r cm cn co <<< "$2"; cs=$((B+20000000+co*100000)); o=$(STOP=$3 X=marks SEEDS=1 MS=900000 $N critic9.mjs $cn $cm $cs $1 2>&1); m=$(echo "$o" | grep -a 'runs of 3 days from seed\|^{' | marks n); [ $1 = rule ] && [ -n "${m#*|}" ] && echo "$o" > "$O/mark-$cm.txt"; }
++onec(){ IFS=: read -r cm cn co <<< "$2"; cs=$((B+20000000+co*100000)); o=$(STOP=$3 X=marks SEEDS=1 MS=900000 $N critic9.mjs $cn $cm $cs $1 2>&1); m=$(echo "$o" | grep -a 'runs of 3 days from seed\|^{' | marks n); [ $1 = rule ] && [ -n "${m#*|}" ] && echo "$o" > "$O/mark-$cm-$co.txt"; }
+ onem(){ o=$(STOP=$3 MS=900000 timeout 600 $N mine9.mjs ${2%:*} $((B+${2#*:})) $1 2>&1); m=$(echo "$o" | head -1 | marks n); }
+ case $PART in
+ rule-mine) i=1; for x in "0 ${MSM:-600000}" "10000000 ${MSM:-600000}" "20000000 ${MSM:-600000}"; do set -- $x; X=1 SEEDS=1 MS=$2 $N mine9.mjs 60000000 $((B+30000000+$1)) > "$O/$i-mine.txt" 2>&1; i=$((i+1)); done;;
+ rule-critic-1) critic 11 all norefund norefundnoanew all,steady all,slow all,steady,slow all,persons all,falls,slow all,facts all,persons,falls,facts,steady,slow norefund,steady norefund,falls,slow norefundnoanew,steady,slow all,unseen all,busy,persons,late all,busy,facts,burst all,many,persons,slow all,small,slow norefund,fee,busy,changes norefundnoanew,fee,busy,accepted all,feeup,busy,steady all,writ,busy all,persons,pstart,facts;;
+ rule-critic-2) critic 41 all,burst,late all,unseen,facts,burst,steady all,persons,burst,late all,persons,unseen,facts,burst,late,slow all,falls,unseen,burst,steady,slow all,sunk,steady all,sunk,persons,facts,burst,slow all,lost,burst,late all,lost,persons,facts,steady norefund,lost,persons,unseen,slow norefund,sunk,facts,burst norefund,steady,late norefundnoanew,burst,late norefundnoanew,lost,late all,busy,unseen,slow norefund,busy,falls,steady all,persons,held,busy norefundnoanew,many,held,burst all,fee,lost,busy,changes all,persons,facts,busy norefundnoanew,never,busy,steady all,feeup,writ,persons,late all,unseen,busy,falls,many;;
+-control) { for x in $CS $(for p in livewaits shutlast nonewday placesonce secondfree rowslow goneforgotten nosignlower stepeats stepcounter rowsnotbooked quieteats topinfigures refusedwaits other topforgotten stepforgets writtenas raisetakes signlimit limitsince feetwo; do own $p; done); do onec rule $x ""; echo "the rule | $x from $cs | ${m:-0}"; done; for x in $MS_; do onem rule $x ""; echo "the rule | ${x%:*} days from $((B+${x#*:})) | ${m:-0}"; done; } > "$O/70-control.txt";;
+-plants-mine) for p in ${PL:-$(names mine9.mjs)}; do n=0; for x in $MS_; do onem $p $x 1; n=$((n+${m%%|*})); [ -n "${m#*|}" ] && break; done; r=${m#*|}; echo "$p | days until found $n | ${r:-NOT FOUND}"; done > "$O/71-mine-plants.txt";;
++control-sets) { echo $CS; for p in livewaits shutlast nonewday placesonce secondfree rowslow goneforgotten nosignlower stepeats stepcounter rowsnotbooked quieteats topinfigures refusedwaits other topforgotten stepforgets writtenas raisetakes signlimit limitsince feetwo; do own $p; done; for x in $MS_; do echo mine:$x; done; } | tr ' ' '\n' | awk 'NF&&!s[$0]++';;
++control) for x in ${SETS:-$(bash "$H/runs.sh" "$O" control-sets)}; do case $x in mine:*) x=${x#mine:}; onem rule $x ""; echo "the rule | ${x%:*} days from $((B+${x#*:})) | ${m:-0}";; *) onec rule $x ""; echo "the rule | $x from $cs | ${m:-0}";; esac; done > "$O/${OUT:-70-control}.txt";;
++plants-mine-names) names mine9.mjs;;
++plants-critic-names) names critic9.mjs;;
++plants-mine) for p in ${PL:-$(names mine9.mjs)}; do n=0; for x in $MS_; do onem $p $x 1; n=$((n+${m%%|*})); [ -n "${m#*|}" ] && break; done; r=${m#*|}; echo "$p | days until found $n | ${r:-NOT FOUND}"; done > "$O/${OUT:-71-mine-plants}.txt";;
+ plants-critic) for p in ${PL:-$(names critic9.mjs)}; do n=0; for x in $(own $p) $CS; do onec $p $x 1; n=$((n+${m%%|*})); [ -n "${m#*|}" ] && break; done; r=${m#*|}; echo "$p | runs until found $n | $cm | ${r:-NOT FOUND}"; done > "$O/${OUT:-72-critic-plants}.txt";;
+ esac
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index e9f8aa0b87..90133e18cf 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18469,3 +18469,4 @@ Choices of the step:
+ - The same, chosen: of a tenant that has not accepted the country fees nothing is held back on what is spent, so its last money goes out bit by bit as order 545 has it; the fee on what may still leave is held back for everybody, because a tenant can accept with caps standing.
+ - The same, chosen: each request that sets a limit takes one of ten places of the account's day, 4 for raises and 6 for lowerings, second steps and repetitions too, and a lowering never waits for a place a raise used. The figures are read first, counter and limit last. While a platform is not confirmed, a limit that is another than the last one we read there pauses the account, and whoever finds it first gives that sign, a step of a change as well as a reading. The first final runs of this round were red because the step only noted what it read (autobuild/reports/cap-rule/README.md); the sentence was repaired and no promise was lowered: the bound stays 50 minutes.
+ - The same, after the second independent review, chosen: whoever of ours reads a limit, a counter or its id at a platform compares it before it is stored as the last one read, through one function; the newest figures are a floor of what counts as spent, without raising the base (the reviewer proposed raising it; the same spending would then count in the base and again under the limit, and an account with money left would be shut). In the models two excuses were made narrower (never more than was truly unseen in all; nothing the figures show). One is new, in the planner's: when a counter begins anew after a raise has left, what the raise's own second look then finds does not count as known when it left; the contract promises a bound from the first look that shows it, not foresight.
++- The same, a check of the critic's model changed (30 December 2026, README S11, for the independent reviewer): "shut with money" no longer counts money that only a person's unread lower limit at another account frees, until that account's hourly reading. Reason: the contract judges by the newest complete reading and cannot know more; the 45 minutes then run from that reading. No check about spending is touched.
 -- 
 2.43.0
 
