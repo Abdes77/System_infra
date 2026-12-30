@@ -2210,3 +2210,4 @@ admin apps only: tell Claude Code, which adds this project to the release (and t
 as for `portal`, 9.TS7A-9).
    - Confirm: `https://work.vanyre.ai/api/health` answers 200, the sign-in page shows tenant one's logo, and
      a member of tenant one signs in by emailed code and finds "Team note" in the builder.
+- [ ] Autobuild could not build step TUI19S15b "Acceptance: the suites this track can reach, the KPIs": its builder reported BLOCKED again after a rescue. TUI19S15b, acceptance. Measured on 30 December 2026 (12:08 to 13:01 UTC) on `ae6177993c`, one command after the other. Two things do not hold: Brief: autobuild/steps/TUI19S15b.md.

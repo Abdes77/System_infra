@@ -170,3 +170,5 @@ For the chain session:
 - The brief asks a reviewer to read `a0f1752ed7`; this step has no review, so that falls to the reviewer of S16.
 
 Skipped: none
+
+Note of the coordinator, 30 December 2026, 15:15 UTC: the step stays blocked for one reason, `test:pwa` (82.9 s of 60 s; main's new tests; the keeper has it). The view of point 2 was repaired by TUI19S15c, the browser files were measured again there and in TUI19S17 (47.8 s of 52, 15.7 s of 22), main 2f26226093 and 0a1f28e748 were merged after these readings, and the whole verify of the final content is owed and run by GitHub on what lands the track (order 1031).
