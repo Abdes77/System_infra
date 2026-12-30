@@ -52,3 +52,20 @@
 - **V13 SHOULD, applied.** Pictures from S04 on, looked at by builder and reviewer; S08 compares and may correct the whole page.
 - **V14 SHOULD, applied.** Word list in `_common.md`; the AI's mark is `Badge` `signal` with a word.
 - **V15 SHOULD, applied.** S04 at high; `FileDrop` without `maxFiles`.
+
+## Second reading, of the answers to the 21 MUST findings
+
+A fresh reader held the answers against the code of c97788557a: 17 held. Each of its points was checked before it was followed.
+
+1. **A5, corrected.** "Try again" had nothing to name for a table of which only the rules' new fields are left. S02 allows those in the `open` of a save and keeps the list; S07 names them, and never a settled part (Q40.731, Q40.738).
+2. **V4, corrected.** A change is `{ table, column, to, answers, choices }`, and the choices are laid over every new answer (S06b, S07, Q40.728). Beyond the reader: the start values leave out what is still a question, or the guessed order of day and month would count as answered.
+3. **V5, corrected.** `onWaiting` in `StepProps` (S04, section 3, "For TIMPSB"); another step counts as leaving while a change waits (S06b).
+4. **A3 (b), corrected.** Another type for a shared new field carries a suggested field for each column that has it, or gets its own key (S06a, S06b).
+5. **S1 with S2, corrected.** A review that changes a file the next holder may not change runs its own step's full verify again (`_common.md`, "Reviews"). Checked: `ab.mjs` runs the same checks in the review as in the build. The reader's list lacked S06a; S09 has no run, so its reviewer stays within S09's files.
+6. **V2, V8, corrected.** `project_removing` and "cancel it first" are named cases of S04.
+7. **Known limit of A2**, accepted: in SPEC section 9 and in the hand-over of S10.
+8. **Beyond the reader, corrected.** An ordinary save emptied the list to ask while tables with only new fields were on it. S02 keeps it; the save that answers the last open question still empties it, because `plan.test.ts` 879 asks for that (a new field nobody settled stands in its table): a known limit in section 9, S07 and S10.
+
+## Rescue of TIMPSCS01 (30 December 2026)
+
+No check, test or requirement of the step was changed. Its four attempts ended red outside its code: (1) `revenue/deletion.test.ts` and `restore/imports.test.ts` (repaired in main by pull request 292), (2) `ads-wire-google/test/media.test.ts` (repaired by d4d0c906cd), (3) `intake/collect.test.ts` at its 5 s limit, as slow without the step (repaired by e6d97a1a13), (4) the gate's guard, before any run was judged: the session had committed the merge of main b7b7de539b and six repairs of tests while the step was open, and two of those files are protected for it. The step is issued again under its own name on the branch that holds them. From now on the session merges and picks only between two steps.

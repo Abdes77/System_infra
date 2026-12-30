@@ -66,10 +66,11 @@ page and TIMPSB adds to it. Whichever merges second keeps the first one's files.
   `locked: null | 'run_active' | 'project_closed' | 'project_removing'`; it then shows its content without controls and says why; for `run_active` it names the run and offers "Cancel", or "Go on" for a paused one.
   The step that started the run keeps that run's own controls.
 - **Steps are a list**: `views/settings/data-imports/steps.ts`, `{ key, labelKey, runKinds?, load, ready({ project, plan }) }[]`; each is a
-  chunk of its own and gets `{ projectId, locked, run?, table? }`. TIMPSB adds two entries and its folders `preview/` and `report/`, and changes no other file of this
+  chunk of its own and gets `{ projectId, locked, run?, table?, onWaiting? }`. TIMPSB adds two entries and its folders `preview/` and `report/`, and changes no other file of this
   track but lines in `refusals.ts` and the catalog. A step that is not in the list is not drawn, and there is no button to it.
 - **Hand-over.** The step `match` is ready when `plan` is not null (never judged by `planVersion`) and `issues` has none of
-  level `error`, and "Go on" waits until every change is saved. The preview starts with the `planVersion` of the shared key.
+  level `error`, and "Go on" waits until every change is saved: a step says so with `onWaiting(true)` and `onWaiting(false)`, and while it waits the frame's
+  button is off and says "Saving…". The preview starts with the `planVersion` of the shared key.
 - **Texts.** Namespace `dataImports`; TIMPSB's under `dataImports.preview`, `.report`. `refusals.ts` holds the one table
   from code to text; TIMPSB adds lines, and its codes to `intake-codes`: a test holds that list equal to the server's words.
 - **Undo** stands in the frame's list of runs (`Runs.tsx`), so it needs no file of TIMPSB; the report may draw the same
@@ -80,8 +81,9 @@ page and TIMPSB adds to it. Whichever merges second keeps the first one's files.
 > 1. **The page exists.** TIMPSB makes no page, list, shell entry, `data-in-access.ts` or assistant's rule, and no code that follows a run: it uses `useActiveRun` of the frame.
 > 2. **Its two entries in `steps.ts`** are `{ key: 'preview', labelKey, runKinds: ['preview'], load, ready }` and `{ key: 'report', labelKey, runKinds: ['load'], load, ready }`.
 >    `runKinds` makes the page open there by itself when the newest run of a kind that has a step is one of these, and makes `&run=` lead there.
-> 3. **Its components get `{ projectId, locked, run?, table? }`.** `run` is the id from the address, checked to be of this import, also when it is older than the newest 50. `locked` is
+> 3. **Its components get `{ projectId, locked, run?, table?, onWaiting? }`.** `run` is the id from the address, checked to be of this import, also when it is older than the newest 50. `locked` is
 >    `null`, `'run_active'`, `'project_closed'` or `'project_removing'`: with a value nothing can be started, and the frame has the sentence. The step whose own run is at work keeps "Cancel" and "Go on".
+>    `onWaiting(true)` keeps the frame's "Go on: <next step>" off, with "Saving…", until `onWaiting(false)`: for a step that saves by itself. One that does not leaves it alone. `match` uses it, so the preview never starts on a plan that is still being saved.
 > 4. **S01, Owns**: `views/settings/data-imports/preview/**`, two entries in `steps.ts`, lines in `refusals.ts` and in `intake-codes`, `dataImports.preview`. Its address is `?project=<id>&step=preview`.
 > 5. **S02, Owns**: `views/settings/data-imports/report/**`, `dataImports.report`. The `link` of the two notice kinds is
 >    `/settings/data-imports?project=<id>&run=<run id>`. "Correct and send again" links to the step `files`, which exists now.
@@ -117,17 +119,19 @@ drawn as text, never as markup or a link, and never goes into a log, an address 
 
 - **Q40.737 Who chose.** `intake.plan.get`, `.save` and the turn of `.propose` also answer `settled: { table, column: string | null, withType: boolean }[]`, without a
   person or a time. `withType`: the column was settled by the same save as its table, so the person chose the type and not this field; worked out from the stored time and person, nothing new is stored.
-  "Open" on the page is `open` without what is settled; a settled table or column the plan does not use is "left out by you". A table without a type is counted from `tables`, not from `open`: a file read later adds none there.
+  "Open" on the page is `open` without what is settled; a settled table or column the plan does not use is "left out by you". Known limit: section 9. A table without a type is counted from `tables`, not from `open`: a file read later adds none there.
 - **Q40.738 Open after a save.** `intake.plan.save` takes an optional `open`: what the person's change leaves open, of the tables and columns this save
   changes and nothing else. The server refuses another kind, table or column (`VALIDATION` `unknown_open`), adds the items to `open` and the tables to what the model
   may be asked, and does not settle a `date_order` nobody answered. An item that is open already may be named again without a change: its table returns to what may be asked, and nothing is settled (another try after `not_finished`).
-  `checked` also takes `column: null`: the table is left out on purpose; it is settled, and leaves what the model may be asked, as does a table the person takes out. Without these a save is as today. Test: a type given, reload, the questions are still there.
+  So may, as `column_unmatched`, a column whose only field is a new one that nobody settled: the model is asked about those too, but they never stand in `open`. It does not join `open` either, and this save does not empty the list of what may be asked, also when nothing is open (S02).
+  Such a new field also keeps the list alive: a save empties it only when nothing is open and no table still on it (there and `ready`) has one. Exception, as it always was: the save that answers the last open question empties it (section 9).
+  `checked` also takes `column: null`: the table is left out on purpose; it is settled, and leaves what the model may be asked, as does a table the person takes out. Otherwise a save is as today. Test: a type given, reload, the questions are still there.
 - **Q40.739 Lists of codes.** The contract holds constant lists: notices, refusals of a source, of a run, plan issues, conflicts, refused inputs, `dropped`, `ask` and
   `cannot`, at a path of their own. A server test holds them equal to the types and the words the server uses; the client's test walks them.
 - **Q40.740 A change that breaks another.** `plan.save` refuses the whole plan for one error, so the page sends one save that also takes out what no longer
   holds, names it first, and asks when a person had settled it: a table whose file was removed; a column a replaced table no longer has; references to a table that
   gets another type or is left out; the field another column had; the other columns of a field that joins several; the other fields one column fills; a new field that two tables of one type share, whose type or label changes (it changes
-  in both, or gets its own key); a reference that would close a circle; a column that gave a currency or was the source's own id. One test each. If the plan breaks without the person (a right taken away), the page names each part and offers to take it out.
+  in both, each column read anew for the new type, or gets its own key); a reference that would close a circle; a column that gave a currency or was the source's own id. One test each. If the plan breaks without the person (a right taken away), the page names each part and offers to take it out.
 - **Q40.741 A file added later.** New tables stand without a type and are mapped one by one through `suggest`. "Propose everything anew" runs the rules after a question that
   says every choice of the person goes. Until then the tick for the AI says why it cannot be used. The page knows it from
   the runs, by the server's own rule: of the collects in any state and the proposals that are `done`, the newest must be a proposal; so a cancelled collect counts too.
@@ -165,11 +169,12 @@ drawn as text, never as markup or a link, and never goes into a log, an address 
   column), country of phone numbers, words for yes and no, each choice of the file against an option, which table a reference means. The first 5
   values stand beside what they become (`applyPlan` in the browser). When `suggest` cannot tell (`ask`), the drawer opens at that question.
   The drawer is the one place where a change is not saved at once: each answer asks `suggest`, only the newest answer counts, the examples are of the suggested field; "Save" makes one save, "Cancel" none, and an open question keeps "Save" off and says why.
+  A change is `{ table, column, to, answers, choices }`. A column that stands in the plan opens with its own `answers` and `choices`, but for what is still a question; `choices`, by the text of the cell, are laid over the map of every new answer, in the drawer and once more when the change is saved, so none is lost.
 - **Q40.729 `intake.plan.suggest`.** `effect: 'read'`, feature `intake.core`. It saves nothing and asks no model.
   - In: `{ projectId, expectedVersion, table, typeKey }` for a whole table, or `{ projectId, expectedVersion, table, column, to, answers? }` for one column of a table of the plan.
     `to`: `{ fieldKey }`, `{ newField: { key, type, label } }` or `{ system: 'ownerId' }`. `answers`, a closed form, each member optional: `dateFormat`, `decimal`, `thousands`, `currency`
     (`{ fixed }` or `{ column }`), `country`, `zone`, `trueValues`, `falseValues`, `separator`, `reference` (`{ table, by }`). What is chosen for each option is
-    the client's: it stands in the map of the answer.
+    the client's: it stands in the map of the answer, and the client lays it there again after each new answer (Q40.728).
   - Out: `{ planVersion, open, … }` with `object` (a `PlanObject`) for a table, or for a column one of `field` (a `PlanField`), `ask` (`date_order`, `signs`, `currency`, `country`, `words`,
     `options`, `reference`) or `cannot` (`type_not_supported`, `too_many_values`, `not_readable`). A column's answer holds that column only, so it overwrites no other change.
   - Both also say `isWhole`: every row of the tables was read. If not: no column becomes the source's own id that is not it in the plan already, a reference is open or an `ask`, and one the person names in `answers` is taken as said.
@@ -182,13 +187,14 @@ drawn as text, never as markup or a link, and never goes into a log, an address 
     8 MB; a cap on the work of its own, measured in S02 so that a call at the cap takes at most 5 s, else `too_wide`. Choices beyond the rows read fall under `other: 'new'`, and the page says so.
   - The rule is `proposeField` of `@erp/intake`, sharing `transformFor`; `proposePlan` answers as before, byte for byte, on every existing fixture.
 - **Q40.730 Saving.** Each change is saved at once with `plan.save`, one after the other, and "Saved" is said. What waits is the change, never a plan: `suggest`, the new plan and the save are all made
-  when its turn comes, on the plan the last answer gave. A waiting change shows "Saving…"; leaving with one asks first. A refusal puts back what
+  when its turn comes, on the plan the last answer gave. A waiting change shows "Saving…"; leaving with one asks first, for another step too. A refusal puts back what
   stood and says why at its place. `version`: the plan is read again and the person's change offered again, never written over
   another's silently. Text a person agreed to goes into `checked`. A save that answers after the user changed shows and keeps nothing (`ownWork()`).
 - **Q40.731 The AI.** With `intake.ai`, a tick "Let the AI help with what is open" and the sentence that an administrator sets what may
   be sent. Without the tick `useAi: false`. The page calls `goOn` until `stillToAsk` is empty; "Stop" keeps what is there. The person's own changes are saved between two turns,
-  never only after the last. What it settled is
-  marked with a word and `Badge` `signal` until the page is left (the server keeps no such mark); `dropped` is said once, in words. `not_finished` offers another try, which first puts the table back (Q40.738). No call without the person's press.
+  never only after the last; such a save keeps the list of what may be asked while new fields nobody settled are left (Q40.738; its exception: section 9, where the page offers another try). What it settled is
+  marked with a word and `Badge` `signal` until the page is left (the server keeps no such mark); `dropped` is said once, in words. `not_finished` offers another try, which first puts the table back (Q40.738): it names what is open in it
+  and its new fields, never what the person settled. Where nothing is left to name there is no other try, and the page says that the table stays as it is. No call without the person's press.
 - **Q40.732 What is open and what is missing.** At the top: how many tables have no type, columns no field, values to check: three numbers, each a button that
   opens the next such place, draws its part of the list and puts the focus there; never a list of thousands of links.
   Below: types, fields and options the plan names that the workspace lacks, by name, with the sentence that they are left out unless someone
@@ -238,7 +244,7 @@ No limit is raised. The last readings in main: first load 344.26 kB gzip of 350,
 | Step | Title | Kind | Needs | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TIMPSCS01 | What the plan tells and takes: `settled`, `open` of a save, the lists of codes; attack cases of Q40.735 first | build | main | opus, high | opus, high | Q40.735, Q40.737 to Q40.739 |
-| TIMPSCS02 | `proposeField` and `intake.plan.suggest` | build | S01 | opus, high | opus, high | Q40.729, Q40.735 |
+| TIMPSCS02 | `proposeField` and `intake.plan.suggest` | build | S01 | opus, high | opus, high | Q40.729, Q40.735, Q40.738 (new fields) |
 | TIMPSCS03 | General parts: `FileDrop`, `StepNav`; hash and sending taken out of the assistant's files, with progress; the first reading of K6 | build | S02 | opus, medium | opus, high | Q40.722, Q40.723 |
 | TIMPSCS04 | The page: entry, list, options, frame, the run at work, steps, words, first pictures | build | S01, S03 | opus, high | opus, high | Q40.720, Q40.721, Q40.742, section 3 |
 | TIMPSCS05 | Files | build | S04 | opus, medium | opus, high | Q40.722 to Q40.725 |
@@ -257,7 +263,8 @@ No limit is raised. The last readings in main: first load 344.26 kB gzip of 350,
   compared with it when it is. Q40.733's second test needs TUI08; without it in main at S10 it is reported as owed, and nothing is built in its place.
 - Gates by difference 8 of `autobuild/CHAIN_C.md`: each step's own tests, typecheck, lint, check. The full `pnpm verify`, started detached,
   runs once for each step from S01 to S08, and once for S09 and S10 together, held by S10 on the final tree with main merged; S10's builder may repair files of S09. That sharing is by board order 159
-  (the two own no file in common), with its line in `docs/DECISIONS.md`. The first check of a step with a full run waits for the end of the run. Reviewers run none.
+  (the two own no file in common), with its line in `docs/DECISIONS.md`. The first check of a step with a full run waits for the end of the run. Reviewers run none, but for one case: one that changed a code
+  file the holder of the next full run may not change runs its own step's again, for there a red one could not be repaired (`steps/_common.md`, "Reviews").
 - The attack cases of `suggest` turn on by themselves as soon as the contract has the procedure; the gate asks in S02 and again in S10 that each of them ran and passed.
 - The reviews of S01 and S02 are by an agent that did not see the work; a line goes to `autobuild/FABLE_OWED.md` (`suggest` is a new way to a member's staged rows).
 
@@ -269,3 +276,8 @@ No limit is raised. The last readings in main: first load 344.26 kB gzip of 350,
 - Taken by default: each change is saved at once, not with a button, but for the drawer of Q40.728, where several answers make one change (the server keeps who settled what; leaving while a change waits asks first);
   words, not percentages, for how sure (a percentage would claim a precision the rules do not have);
   the page stands in Settings beside "Scheduled imports", under a name of its own, "Bring in data".
+- **Known limit, accepted by the chain session on 29 December 2026**: when TIMPC's settling turns a new type into a real one, every column of that table is stamped anew with it (`withType`). From then on the page
+  no longer shows "you chose this" for the columns of that table, and changes them without asking first, also those the person had chosen one by one. No data is lost: the plan stays as it was.
+  S10 writes it into the hand-over; a cure would have to store a mark for each column.
+- **Known limit**: the save that answers the last open question empties the list of what the AI may be asked, also when tables on it have new fields nobody settled (an existing test asks for it, Q40.738). While the AI runs, the page says so and offers
+  "Try again" for those tables; otherwise "Propose everything anew" is the way. The new fields stay in the plan. S07 and S10 name it.
