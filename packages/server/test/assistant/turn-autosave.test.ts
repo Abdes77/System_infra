@@ -599,6 +599,16 @@ describe('one step', () => {
       input: { ...of.input, expectedVersion: 2 },
     });
     await isSaved(of.turnId);
+    // Beside the save or after it a model can still have the version from before: no conflict either.
+    const { id } = await rowOf(of.turnId);
+    expect(await of.call('propose_update', of.input)).toMatchObject({ proposalId: id });
+    const again = { action: 'records.update', input: of.input };
+    expect(await of.call('use_action', again)).toMatchObject({ proposalId: id });
+    await isSaved(of.turnId);
+    // Another change with that version is one.
+    const { typeId: ofType, id: recordId, expectedVersion } = of.input;
+    const other = { typeId: ofType, id: recordId, expectedVersion, values: { [STAGE]: 'won' } };
+    expect(await of.call('propose_update', other)).toMatchObject({ error: 'version_conflict' });
   });
 
   it('25 creates, one in the permit: 1 save, 19 cards, 5 refused', async () => {
