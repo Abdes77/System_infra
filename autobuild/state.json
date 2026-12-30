@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:06:22Z",
   "runner": "01Mqro95Fyd13YuDFmZJbw8j",
   "lean": true,
-  "current": {
-    "id": "TIMPUS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "531b45baa1292a368b9d6adc2de3cfc1c5f4f5e6",
-    "issued": false,
-    "issued_at": "2026-12-30T10:56:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPUS01a": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TIMPUS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T12:39:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPUS03a": {
       "status": "todo",
@@ -108,12 +103,5 @@
   ],
   "watchdog": "trig_01LD3KVSffP3wB3HF1KJKMoY",
   "runner_started_at": "2026-12-29T22:06:25Z",
-  "last_failure": {
-    "id": "TIMPUS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/timpu-gate.mjs verify TIMPUS02\" exited with code 1 (twice in a row). Last output:\nVerify: exit 1 in 5514 s, 162388 tests. Tenants: 240 before, 118 after\npnpm verify exited 1, see .tmp/timpu-verify-TIMPUS02.log\n.tmp/timpu-verify-TIMPUS02.json: success is not true\nfailed: apps/admin/test/plans.test.tsx",
-    "log": "autobuild/logs/TIMPUS02.build.1.log",
-    "at": "2026-12-30T10:56:00Z"
-  }
+  "reason": "The week's usage reaches 80 percent about 13:30 UTC: rest until the chain session wakes this track (Tuesday 21:00 UTC). TIMPUS03a is next."
 }
