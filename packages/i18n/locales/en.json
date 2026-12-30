@@ -9460,6 +9460,25 @@
       "nameMissing": "Enter your name.",
       "refused": "Your name was not saved. Try again in a moment.",
       "signOut": "Sign out"
+    },
+    "link": {
+      "until": "Can be opened until {{date}}",
+      "closed": {
+        "title": "This link does not open",
+        "text": "It may have ended, or the company has closed it for now. Ask whoever sent it for a new one, or try again later."
+      },
+      "ended": {
+        "title": "This link ended on {{date}}",
+        "text": "Ask whoever sent it for a new one."
+      },
+      "missing": {
+        "title": "Open the link you were sent again",
+        "text": "This page shows something only through its link."
+      },
+      "busy": {
+        "title": "Too many requests at the moment",
+        "text": "Wait a moment, then try again."
+      }
     }
   }
 }

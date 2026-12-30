@@ -106,6 +106,8 @@ let mounted: { root: Root; host: HTMLElement } | null = null;
 export async function mountPortal(path = '/', lang = 'en', before?: () => Promise<void>) {
   vi.resetModules();
   window.history.replaceState(null, '', path);
+  // First, as in `main.tsx`.
+  await import('../src/link-token');
   const { I18nextProvider, initI18n } = await import('@erp/i18n');
   const { QueryClientProvider } = await import('@tanstack/react-query');
   const { RouterProvider } = await import('@tanstack/react-router');
@@ -114,8 +116,9 @@ export async function mountPortal(path = '/', lang = 'en', before?: () => Promis
   const { onEmpty } = await import('../src/views/root');
   const session = await import('../src/session');
   const { router } = await import('../src/router');
-  // So that the lazy entry is there at once when the app asks for it.
+  // So that the lazy entries are there at once when the app asks for them.
   const pages = await import('../src/pages');
+  await import('../src/link-page');
   await before?.();
   const i18n = await initI18n({
     lang,

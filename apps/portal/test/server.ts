@@ -89,5 +89,6 @@ export function later(): { reply: Reply; give: (answer: Response) => void; fail:
     give = resolve;
     fail = () => reject(new TypeError('Failed to fetch'));
   });
-  return { reply: () => promise, give, fail };
+  // A copy each time: the body of an answer is read once, and the page may ask twice.
+  return { reply: async () => (await promise).clone(), give, fail };
 }

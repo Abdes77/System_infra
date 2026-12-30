@@ -4,7 +4,16 @@
   "started_at": "2026-12-30T04:10:29Z",
   "runner": "016VpDmoksWvfhkySvXnWjzD",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI23S09",
+    "phase": "review",
+    "attempt": 2,
+    "base": "ea79f9401b16c9444c687e87664003db31f02f98",
+    "issued": false,
+    "issued_at": "2026-12-30T09:14:41Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI23S01": {
       "status": "done",
@@ -68,7 +77,7 @@
     },
     "TUI23S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TUI23S10": {
       "status": "todo",
@@ -142,5 +151,13 @@
     "TUI23S21"
   ],
   "watchdog": "trig_01UipbdGu8qxnjr1d1JUkwQR",
-  "runner_started_at": "2026-12-30T04:10:33Z"
+  "runner_started_at": "2026-12-30T04:10:33Z",
+  "last_failure": {
+    "id": "TUI23S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/TUI23S-gate.mjs client\" exited with code 1 (twice in a row). Last output:\nTUI23S-gate client: the client's first load is 340.8 kB, at most 340.79 kB (main 340.59 kB)",
+    "log": "autobuild/logs/TUI23S09.build.1.log",
+    "at": "2026-12-30T09:14:40Z"
+  }
 }

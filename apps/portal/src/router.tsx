@@ -1,6 +1,6 @@
 // The portal's addresses: `/signin`, and the pages of a signed-in person under one layout
-// (`views/signed-in.tsx`): `/`, `/profile`, and the company's pages at `/p/<id>`. Every other address
-// is not found.
+// (`views/signed-in.tsx`): `/`, `/profile`, and the company's pages at `/p/<id>`; and `/l`, the page
+// behind a public link, which knows no session. Every other address is not found.
 import {
   createRootRoute,
   createRoute,
@@ -13,7 +13,7 @@ import { pagesNow } from './page-data';
 import { Home } from './views/home';
 import { NotFound } from './views/not-found';
 import { Profile } from './views/profile';
-import { Root } from './views/root';
+import { Root, Waiting } from './views/root';
 import { SignedIn } from './views/signed-in';
 import { SignIn } from './views/signin';
 import { Unavailable } from './views/unavailable';
@@ -77,6 +77,19 @@ const profileRoute = createRoute({
   component: Profile,
 });
 
+// The token is not in this address any more: `link-token.ts` took it out before the router was made.
+const linkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/l',
+  // Its code holds the page runtime. One that could not be loaded is asked for again by "Try again".
+  loader: () => import('./link-page'),
+  pendingComponent: Waiting,
+  component: function PublicLink() {
+    const { LinkPage } = linkRoute.useLoaderData();
+    return <LinkPage />;
+  },
+});
+
 /** A page that failed: the router would show the error's own text, which nobody here can read. */
 function Failed({ reset }: ErrorComponentProps) {
   return (
@@ -93,6 +106,7 @@ function Failed({ reset }: ErrorComponentProps) {
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     signInRoute,
+    linkRoute,
     signedInRoute.addChildren([homeRoute, pageRoute, profileRoute]),
   ]),
   defaultNotFoundComponent: NotFound,

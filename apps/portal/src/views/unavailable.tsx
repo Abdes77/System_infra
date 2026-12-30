@@ -4,24 +4,23 @@ import { useTranslation } from '@erp/i18n';
 import { Button, PageHeader } from '@erp/ui';
 import { usePortal } from '../portal';
 
-export interface UnavailableProps {
-  why: 'none' | 'locked' | 'unreachable';
+export interface NoticeProps {
+  title: string;
+  text: string;
   /** Offers "Try again". */
-  onRetry?: () => void;
+  onRetry?: (() => void) | undefined;
   /** The next try is under way. */
-  busy?: boolean;
+  busy?: boolean | undefined;
 }
 
-export function Unavailable({ why, onRetry, busy = false }: UnavailableProps) {
-  const { t } = useTranslation(['portal', 'common']);
-  const name = usePortal()?.name ?? '';
+/** What is said in place of the whole page. */
+export function Notice({ title, text, onRetry, busy = false }: NoticeProps) {
+  const { t } = useTranslation('common');
   return (
     <main className="flex min-h-svh flex-col items-center justify-center px-[max(1.5rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] py-6">
       <section role="alert" className="flex w-full max-w-md flex-col gap-3">
-        <PageHeader title={t(`unavailable.${why}.title`)} />
-        <p className="text-muted-foreground wrap-break-word">
-          {t(`unavailable.${why}.text`, { name })}
-        </p>
+        <PageHeader title={title} />
+        <p className="text-muted-foreground wrap-break-word">{text}</p>
         {onRetry ? (
           // Not `disabled` while the next try is under way: that would take the focus away.
           <Button
@@ -32,10 +31,26 @@ export function Unavailable({ why, onRetry, busy = false }: UnavailableProps) {
               if (!busy) onRetry();
             }}
           >
-            {t(busy ? 'common:loading' : 'common:tryAgain')}
+            {t(busy ? 'loading' : 'tryAgain')}
           </Button>
         ) : null}
       </section>
     </main>
+  );
+}
+
+export interface UnavailableProps extends Pick<NoticeProps, 'onRetry' | 'busy'> {
+  why: 'none' | 'locked' | 'unreachable';
+}
+
+export function Unavailable({ why, ...retry }: UnavailableProps) {
+  const { t } = useTranslation('portal');
+  const name = usePortal()?.name ?? '';
+  return (
+    <Notice
+      title={t(`unavailable.${why}.title`)}
+      text={t(`unavailable.${why}.text`, { name })}
+      {...retry}
+    />
   );
 }
