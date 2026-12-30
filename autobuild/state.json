@@ -4,20 +4,15 @@
   "started_at": "2026-12-30T04:30:57Z",
   "runner": "01Mqro98s5a1N9DgoDNLMbEV",
   "lean": true,
-  "current": {
-    "id": "TSHO18S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e8762a1d0c0c88f56e9164dd6cd6b11741424be6",
-    "issued": false,
-    "issued_at": "2026-12-30T04:31:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSHO18S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T04:53:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TSHO18S02": {
       "status": "todo",

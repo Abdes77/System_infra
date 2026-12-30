@@ -2,7 +2,7 @@
 // What each document may hold: every limit at, under and over its edge, every refusal with its path
 // and code, and the one form of bytes.
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   bytesOf,
   cleanText,
@@ -248,6 +248,11 @@ describe('codes, days and decimals are exact', () => {
     [['usage', 'amount'], '1.234', 'bad_form'],
     [['usage', 'amount'], '1234567890', 'bad_form'],
     [['usage', 'amount'], ' 1', 'bad_form'],
+    [['place', 'country'], '', 'empty'],
+    [['price', 'currency'], '', 'empty'],
+    [['price', 'tax'], '', 'empty'],
+    [['usage', 'amount'], '', 'empty'],
+    [['availableFrom'], '', 'empty'],
     [['availableFrom'], '2027-1-01', 'bad_form'],
     [['availableFrom'], '2027-02-29', 'bad_day'],
     [['availableFrom'], '2100-02-29', 'bad_day'],
@@ -391,8 +396,12 @@ describe('members', () => {
       country = 'SE';
       region = 'x';
     }
-    for (const value of [new Place(), new Map(), () => 1]) {
-      expect(codeAt(LISTING, ['place'], value)).toBeDefined();
+    // Plain at first sight, but `cost` would be dropped without a word.
+    const heir = Object.create(Object.assign(Object.create(null), { cost: 1 }), {
+      country: { value: 'SE', enumerable: true },
+      region: { value: 'x', enumerable: true },
+    });
+    for (const value of [new Place(), new Map(), () => 1, heir]) {
       const result = parseListing({ ...LISTING.base(), place: value });
       expect(issuesOf(result)).toEqual([{ path: ['place'], code: 'wrong_type' }]);
     }
@@ -413,6 +422,10 @@ describe('members', () => {
       enumerable: true,
     });
     expect(issuesOf(parseListing(getter))).toEqual([{ path: ['maker'], code: 'not_readable' }]);
+    const entries = Object.defineProperty(['x', 'y', 'z'], 1, { get: thrower, enumerable: true });
+    expect(issuesOf(parseListing({ ...LISTING.base(), equipment: entries }))).toEqual([
+      { path: ['equipment', 1], code: 'not_readable' },
+    ]);
     const revoked = Proxy.revocable({}, {});
     revoked.revoke();
     const traps = [
@@ -505,6 +518,35 @@ describe('the size of what is read', () => {
       },
     });
     expect(issuesOf(parseListing(lazy()))).toEqual(tooLarge);
+  });
+
+  it('refuses a far too long text before the costly composing of its marks', () => {
+    // In this order the marks cost the square of their number; 40,000 units are inside the raw limit.
+    const marks = `a${'\u0301'.repeat(20_000)}${'\u0316'.repeat(19_999)}`;
+    const normalize = vi.spyOn(String.prototype, 'normalize');
+    try {
+      expect(codeAt(LISTING, ['condition'], marks)).toBe('too_long condition');
+      const code = `a${'\u0301'.repeat(60_000)}${'\u0316'.repeat(60_000)}`;
+      expect(codeAt(LISTING, ['place', 'country'], code)).toBe('bad_form place.country');
+      expect(normalize.mock.contexts.every((s) => String(s).length <= 16_000)).toBe(true);
+    } finally {
+      normalize.mockRestore();
+    }
+    // Four code points that compose to one, at the limit and over it.
+    expect(codeAt(LISTING, ['maker'], '\u03B1\u0313\u0300\u0345'.repeat(80))).toBe('ok');
+    expect(codeAt(LISTING, ['maker'], '\u03B1\u0313\u0300\u0345'.repeat(81))).toBe(
+      'too_long maker',
+    );
+  });
+
+  it('knows how many code points can become one', () => {
+    let most = 0;
+    for (let code = 0; code <= 0x10ffff; code += 1) {
+      if (code >= 0xd800 && code <= 0xdfff) continue;
+      const apart = String.fromCodePoint(code).normalize('NFD');
+      if (apart.length > most) most = Math.max(most, [...apart].length);
+    }
+    expect(most).toBe(4);
   });
 
   it('allows a document of 65,536 bytes and no more', () => {

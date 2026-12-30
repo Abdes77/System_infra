@@ -4,7 +4,7 @@
 // record or file id or a note; a new member name needs an independently reviewed change.
 import { isCurrency } from '@erp/money';
 import { z } from 'zod';
-import { cleanText, normName, type Text } from './form.ts';
+import { cleanText, compose, normName, type Text, visible } from './form.ts';
 
 export type PriceTax = 'without' | 'with' | 'on_margin';
 
@@ -86,6 +86,9 @@ const MAX_AMOUNT = 1_000_000_000_000;
 /** The last millisecond a time can name. */
 const MAX_TIME = 8_640_000_000_000_000;
 
+/** The most code points that NFC can make one of; a longer text is too long whatever it holds. */
+const MAX_COMPOSED = 4;
+
 type Ctx = z.core.$RefinementCtx;
 
 function fail(ctx: Ctx, code: string, path: (string | number)[] = []): never {
@@ -93,10 +96,10 @@ function fail(ctx: Ctx, code: string, path: (string | number)[] = []): never {
   return z.NEVER;
 }
 
-/** A string as it came, or `undefined` after the refusal of anything else. */
+/** A string as it came, or `undefined` after the refusal of an empty one or of anything else. */
 function asString(v: unknown, ctx: Ctx): string | undefined {
-  if (typeof v === 'string') return v;
-  fail(ctx, v === undefined ? 'missing' : 'wrong_type');
+  if (typeof v === 'string' && v !== '') return v;
+  fail(ctx, v === '' ? 'empty' : v === undefined ? 'missing' : 'wrong_type');
   return undefined;
 }
 
@@ -116,7 +119,9 @@ function freeText(
   if (typeof v !== 'string') return refuse(v === undefined ? 'missing' : 'wrong_type');
   if (v.length > 10 * max) return refuse('too_long');
   if (/\p{Surrogate}/u.test(v)) return refuse('not_text');
-  const clean = cleanText(v, lines);
+  const seen = visible(v, lines);
+  if ([...seen].length > MAX_COMPOSED * max) return refuse('too_long');
+  const clean = compose(seen);
   const length = [...clean].length;
   if (length === 0) return refuse('empty');
   if (length < min) return refuse('too_short');
@@ -139,11 +144,11 @@ const exact = (pattern: RegExp, max = Number.POSITIVE_INFINITY) =>
   z.transform((v, ctx) => {
     const s = asString(v, ctx);
     if (s === undefined) return z.NEVER;
-    if (s === '') return fail(ctx, 'empty');
     if (s.length > 10 * max) return fail(ctx, 'too_long');
     if (/\p{Surrogate}/u.test(s)) return fail(ctx, 'not_text');
     if ([...s].length > max) return fail(ctx, 'too_long');
-    return cleanText(s, false) === s && pattern.test(s) ? s : fail(ctx, 'bad_form');
+    // The pattern first: it bounds the length of what is then cleaned.
+    return pattern.test(s) && cleanText(s, false) === s ? s : fail(ctx, 'bad_form');
   });
 
 const oneOf = <const T extends string>(values: readonly T[]) =>

@@ -130,12 +130,18 @@ function copyOf(input: unknown): Copy {
         }
         // Pushed from the end, so that the entries are read in their order.
         for (let i = length - 1; i >= 0; i -= 1) {
-          jobs.push({ source: source[i], into: copy, name: i, trail: { up: trail, name: i } });
+          trail = { up: job.trail, name: i };
+          jobs.push({ source: source[i], into: copy, name: i, trail });
         }
         continue;
       }
-      const proto: unknown = Object.getPrototypeOf(source);
-      if (proto !== null && Object.getPrototypeOf(proto) !== null) {
+      const proto: object | null = Object.getPrototypeOf(source);
+      // Plain is what has no prototype or the `Object.prototype` of any realm; an object made from
+      // another one would hide the members it inherits.
+      const plain =
+        proto === null ||
+        (Object.getPrototypeOf(proto) === null && Object.hasOwn(proto, 'isPrototypeOf'));
+      if (!plain) {
         put(into, name, OTHER);
         continue;
       }

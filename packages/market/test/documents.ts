@@ -73,12 +73,13 @@ export function listingDoc(seed: number): ListingDoc {
 export function wantedDoc(seed: number): WantedDoc {
   const c = chance(seed);
   const yearFrom = c.maybe(() => c.int(1850, 2100));
+  const maker = c.maybe(() => name(c));
   return {
     format: 1,
     words: texts(c),
     text: c.maybe(() => `${words(c)}\n${words(c)}`),
-    classKeys: c.many(3, (i) => `class_${i}`),
-    maker: name(c),
+    classKeys: c.many(3, (i) => `class_${i}`, maker === null ? 1 : 0),
+    maker,
     models: c.many(3, () => name(c)),
     yearFrom,
     yearTo: c.maybe(() => c.int(yearFrom ?? 1850, 2100)),
