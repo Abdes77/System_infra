@@ -1,0 +1,40 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {
+        "urn:li:image:EXAMPLE1": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE1",
+          "status": "AVAILABLE"
+        },
+        "urn:li:image:EXAMPLE2": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE2",
+          "status": "PROCESSING_FAILED"
+        },
+        "urn:li:image:EXAMPLE3": {
+          "owner": "urn:li:organization:1000001",
+          "id": "urn:li:image:EXAMPLE3",
+          "status": "PROCESSING"
+        }
+      },
+      "statuses": {
+        "urn:li:image:EXAMPLE1": 200,
+        "urn:li:image:EXAMPLE2": 200,
+        "urn:li:image:EXAMPLE3": 200
+      },
+      "errors": {}
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "media",
+    "retryAfterMs": null
+  }
+}

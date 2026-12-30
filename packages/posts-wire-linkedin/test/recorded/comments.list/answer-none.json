@@ -1,0 +1,18 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/network-update-social-actions?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 404,
+    "headers": {},
+    "body": {
+      "status": 404,
+      "message": "Not Found"
+    }
+  },
+  "value": {
+    "items": [],
+    "next": null
+  }
+}
