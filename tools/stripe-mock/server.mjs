@@ -1771,8 +1771,8 @@ export async function startStripeMock(options = {}) {
 
   /**
    * What was saved for the request's idempotency key, or `undefined` for a new one, one without a key
-   * and one whose key has expired. The same key with other parameters: 400; while its first request
-   * is still running: 409.
+   * and one whose key has expired. While its first request is still running: 409, whatever it asks;
+   * then the same key with other parameters: 400.
    */
   function recall(req, params, path) {
     const key = req.headers['idempotency-key'];
@@ -1782,6 +1782,12 @@ export async function startStripeMock(options = {}) {
       state.idempotency.delete(key);
       return undefined;
     }
+    if (!known.answer && !known.error) {
+      throw Object.assign(
+        new Error(`There is currently another in-progress request using the key '${key}'.`),
+        { status: 409, code: 'idempotency_key_in_use', type: 'idempotency_error' },
+      );
+    }
     if (known.fingerprint !== fingerprintOf(req, params, path)) {
       throw Object.assign(
         new Error(
@@ -1790,11 +1796,7 @@ export async function startStripeMock(options = {}) {
         { status: 400, type: 'idempotency_error' },
       );
     }
-    if (known.answer || known.error) return known;
-    throw Object.assign(
-      new Error(`Another request with the idempotency key '${key}' is still running.`),
-      { status: 409, code: 'idempotency_key_in_use', type: 'idempotency_error' },
-    );
+    return known;
   }
 
   /**
