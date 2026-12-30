@@ -25,6 +25,18 @@ import {
   tick,
 } from './helpers.tsx';
 
+/** While true, the code that orders the units cannot be loaded. */
+const code = vi.hoisted(() => ({ missing: false }));
+vi.mock('@erp/blocks/fields/units', async (original) => {
+  const { unitOptions } = await original<typeof import('@erp/blocks/fields/units')>();
+  return {
+    get unitOptions() {
+      if (code.missing) throw new Error('Failed to fetch dynamically imported module');
+      return unitOptions;
+    },
+  };
+});
+
 const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => ({}) }) });
 
 interface Unit {
@@ -240,6 +252,22 @@ describe('useUnits', () => {
     expect(unitsList).toHaveBeenCalledTimes(3);
     expect(states[0]?.status).toBe('success');
     expect(names(0)).toEqual(['Oslo', 'Oslo / Sales', 'Oslo / Service']);
+  });
+
+  it('reports an error, never an empty list, when the code that orders the units is not there', async () => {
+    code.missing = true;
+    const { api, unitsList } = withUnits();
+    mounted = await show(api, fields(2));
+    await flush();
+    await tick(20_000);
+    expect(states[1]).toMatchObject({ status: 'error', units: [] });
+    code.missing = false;
+    const asked = unitsList.mock.calls.length;
+    await act(async () => states[1]?.refetch());
+    await flush();
+    expect(unitsList).toHaveBeenCalledTimes(asked + 1);
+    expect(states[1]?.status).toBe('success');
+    expect(names(1)).toEqual(['Oslo', 'Oslo / Sales', 'Oslo / Service']);
   });
 
   it('never shows the units of the workspace left while the new one is asked', async () => {
