@@ -4,14 +4,7 @@
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": {
-    "id": "TS6BS14e",
-    "phase": "build",
-    "attempt": 1,
-    "base": "6c2761027b6fb00e5cc78033f5fce06c50adecac",
-    "issued": true,
-    "issued_at": "2026-12-30T11:58:25Z"
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -215,8 +208,9 @@
     },
     "TS6BS14e": {
       "status": "todo",
-      "attempts": 1,
-      "rescue_child": true
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
