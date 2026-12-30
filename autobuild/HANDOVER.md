@@ -10,8 +10,7 @@ Kept true on the branch. A session that continues: read CHAIN.md ("A track sessi
 
 - Changed at 18:17 UTC: 19:00 no longer holds, the track goes on until the chain session says "95 percent". Then everything rests: no run, no agent. A check-in before 5 January 21:00 UTC is answered with one line.
 - Merge main only between two steps until chain A's repaired `ab.mjs` is named (order 1199): inside an open step the gate can delete `autobuild/plan.json`. If it did: `git checkout HEAD -- autobuild/plan.json`, no second gate, tell `@parent`.
-- State at 17:20 UTC: S01a, S01b, S01c closed. S02 built and reviewed, its whole run `verify-TAS12S02-20261230T164142565` goes on. **Next command**: `V wait TAS12S02`; at exit 0 `node autobuild/ab.mjs gate --wait 540`
-  (repeat while it says "running"); then S03 as `ab.mjs` prints it. If the container is gone, the run is gone with it: `V start TAS12S02` anew.
+- S01a, S01b, S01c, S02 are closed, each with a green whole run. **Next**: `node autobuild/ab.mjs status`, then the step it names, by the sequence below.
 
 ## The orchestrator's sequence (differs from ORCHESTRATOR.md step 3)
 
@@ -96,3 +95,4 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
   1. `apps/admin/test/request-id.test.tsx`, "sends the id a call was given" (a real `fetch` to localhost:3000, refused): the test took the client another file of the same worker had made. Named and repaired in main by c2ef16b748,
      held by main ce3475a2dd. Merged before the next run, which is on new content.
 - `verify-TAS12S01c-20261230T143815609` (main ce3475a2dd merged): exit 0. S01c closes by it.
+- `verify-TAS12S02-20261230T164142565` (main 44b7b2e62c, S02 after its review): exit 0. S02 closes by it.

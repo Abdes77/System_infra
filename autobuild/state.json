@@ -4,17 +4,7 @@
   "started_at": "2026-12-29T22:30:46Z",
   "runner": "01Mqro98c7eiTciyfvSs1cYu",
   "lean": true,
-  "current": {
-    "id": "TAS12S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1b4d3bca5ecd12ae66c388efb453ad7b6e87d153",
-    "issued": true,
-    "issued_at": "2026-12-30T16:27:09Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "0576b6f456cf1584f7577bb232a76f915710ad3a"
-  },
+  "current": null,
   "steps": {
     "TAS12S01a": {
       "status": "done",
@@ -48,8 +38,12 @@
       "review": "applied"
     },
     "TAS12S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T18:21:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS12S03": {
       "status": "todo",
