@@ -570,16 +570,21 @@ describe('a file that undoes what it changes', () => {
       const text = readFileSync(f, 'utf8');
       return (
         ['node', 'node-fresh'].includes(projectsOf(f)[0] ?? '') &&
-        text.includes('createAdminApp') &&
+        /createAdminApp|adminTestApp|staffApp/.test(text) &&
         text.includes('/api/internal/cron')
       );
     });
-    // so none of them shares its modules with the next file
-    for (const f of callers) expect(projectsOf(f), f).toEqual(['node-fresh']);
-    for (const f of ['cron', 'parts'].map((n) => `packages/server-admin/test/cron/${n}.test.ts`)) {
-      expect(callers).toContain(f);
-      const hooks = scanTopLevel(readFileSync(f, 'utf8'))?.afterHooks.join('\n') ?? '';
-      expect(hooks, f).toMatch(/resetJobs\(\)[\s\S]*configureJobs\(\{\}\)/);
+    const cronFiles = ['cron', 'parts'].map((n) => `packages/server-admin/test/cron/${n}.test.ts`);
+    expect(callers).toEqual(expect.arrayContaining(cronFiles));
+    for (const f of callers) {
+      const text = readFileSync(f, 'utf8');
+      // One that only names the route's app (a check of the code) may share its modules.
+      if (/^import[^;]*\b(createAdminApp|adminTestApp|staffApp)\b[^;]*;/m.test(text))
+        expect(projectsOf(f), f).toEqual(['node-fresh']);
+      if (projectsOf(f)[0] === 'node' || cronFiles.includes(f)) {
+        const hooks = scanTopLevel(text)?.afterHooks.join('\n') ?? '';
+        expect(hooks, f).toMatch(/resetJobs\(\)[\s\S]*configureJobs\(\{\}\)/);
+      }
     }
   });
 
