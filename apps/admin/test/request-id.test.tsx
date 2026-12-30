@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // No later file gets the client that holds this file's `fetch`.
+  vi.resetModules();
 });
 
 it('sends the id a call was given, and none when it was given none', async () => {
@@ -17,6 +19,8 @@ it('sends the id a call was given, and none when it was given none', async () =>
     });
   });
   // The client keeps the `fetch` it finds when it is made.
+  // Another file of this worker may have made it already, so it is made anew here.
+  vi.resetModules();
   const { api } = await import('../src/api');
   const input = { tenantId: 't', mediaMinor: 1, reason: 'goodwill' };
   const requestId = '0190a000-0000-7000-8000-000000000009';
