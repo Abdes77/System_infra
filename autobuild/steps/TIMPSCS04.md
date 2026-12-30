@@ -54,6 +54,8 @@ At its end it reads both shared keys anew, once. S05, S06b, S09 and TIMPSB use i
 
 **Access**: without `intake.core` no entry, no page and no call; the check stands in `access.ts`, asked by the page and its `loadData`.
 
+- **From S03** (`autobuild/reports/TIMPSCS03.md`, "Plan changes needed"): `StepNav` wants `doneLabel`, so the catalogs get a text for "done". The `Link` of TanStack Router cannot be given to it as it is: it writes `aria-current="page"` on an active link, over `step`. This host gave `step` in Chromium: `createLink((p: ComponentProps<'a'> & { 'data-state'?: string }) => <a {...p} aria-current={p['data-state'] === 'current' ? 'step' : undefined} />)`. A test holds that the current step says `step`.
+
 ## Done when
 
 - `pnpm test apps/client/test/data-imports.test.tsx apps/client/test/data-imports-run.test.tsx apps/client/test/data-imports-words.test.ts apps/client/test/shell-entries.test.tsx packages/server/test/shell packages/server/test/assistant packages/i18n/test` passes; `data-imports.test.tsx` has each state, each address of SPEC section 3, no call without the feature, a late answer after another user signed in; and a case each for: create, rename, close with its question, delete with its sentence, "Show more", `too_many_projects` with the open ones of the second page,

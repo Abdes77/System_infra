@@ -32,6 +32,8 @@ A person drops their files, sees each go up, has them read, and learns in plain 
 - **What was read**: per file its tables with rows and columns, its notices with their number and table, or its refusal with what to do; tables that took the place of others (`replaced`: name, rows before and after). Remove asks and says that the file's tables go. `more_notices` says how many more.
 - The step is `ready` when at least one table is `ready`.
 
+- **From S03 and its review** (`autobuild/reports/TIMPSCS03.md`, `TIMPSCS03.review.md`): `FileDrop` wants the text `over`. `putFile` tells progress only when `onProgress` is given, and `onProgress` only sets state: it never throws. Progress can reach the whole size before a refusal comes, so a full bar is not yet a sent file: "sent" is said only after `files.complete`, with a test of a refusal after the last byte.
+
 ## Done when
 
 - `pnpm test apps/client/test/data-imports-files.test.tsx apps/client/test/data-imports-words.test.ts apps/client/test/data-imports.test.tsx` passes: each refusal beside a good file; never more than 3 on the way; progress, cancel, again; the question on leaving the import, and none on changing the step, with the upload going on; a reload in the middle; the step while locked; pause and go on; `replaced`; a run ended by each code of a run
