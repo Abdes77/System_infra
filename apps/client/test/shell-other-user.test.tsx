@@ -93,6 +93,21 @@ const endOfTask = async () => {
   for (let i = 0; i < 20; i += 1) await Promise.resolve();
 };
 
+/**
+ * The first moment `drawn` answers something: the microtasks right behind the drawing, one task
+ * before React runs the effects that attach the listeners of a store.
+ */
+const behindTheDrawing = <T,>(drawn: () => T | null | undefined | false) =>
+  new Promise<T>((resolve) => {
+    const observer = new MutationObserver(() => {
+      const found = drawn();
+      if (!found) return;
+      observer.disconnect();
+      resolve(found);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+
 beforeEach(() => {
   vi.resetModules();
   fake.api.me.get.mockReset().mockResolvedValue(meOf('first'));
@@ -196,6 +211,39 @@ describe('a locked workspace, which has no runtime', () => {
     await endOfTask();
     expect(ofTheFirst?.isConnected).toBe(false);
     await vi.waitFor(() => expect(drawn()).not.toBeNull());
+  });
+});
+
+describe('another user in the very moment the page of the first was drawn', () => {
+  it('a locked workspace draws its page anew when the task ends', async () => {
+    fake.api.me.get.mockResolvedValue({ ...meOf('first'), locked: true });
+    const drawing = behindTheDrawing(() => document.querySelector('header'));
+    void mountApp();
+    const ofTheFirst = await drawing;
+    fake.api.me.get.mockResolvedValue({ ...meOf('second'), locked: true });
+    app.queryClient.setQueryData(['me'], { ...meOf('second'), locked: true });
+    await endOfTask();
+    expect(ofTheFirst.isConnected).toBe(false);
+  });
+
+  it.each(['the shell', 'the runtime'])('%s learns it, and names nobody of before', async (who) => {
+    // A guard: this drawing is one of React's synchronous ones, whose effects follow at once.
+    // Known before the shell is there, as from the device's copy: its first drawing shows the menu.
+    const { configQuery, queryClient } = await import('../src/api.ts');
+    queryClient.setQueryData(configQuery().queryKey, configOf('first') as never);
+    const { heldRuntimeClient, runtimeClient } = await import('../src/page-data.ts');
+    runtimeClient(meOf('first')).setQueryData(['me'], meOf('first'));
+    const drawing = behindTheDrawing(() => document.body.textContent?.includes('Menu of first'));
+    const mounting = mountApp();
+    await drawing;
+    fake.api.me.get.mockResolvedValue(meOf('second'));
+    fake.api.config.resolved.mockResolvedValue(configOf('second'));
+    const client = who === 'the shell' ? app.queryClient : heldRuntimeClient(meOf('first'));
+    client?.setQueryData(['me'], meOf('second'));
+    await endOfTask();
+    const host = await mounting;
+    expect(host.textContent).not.toContain('first');
+    await vi.waitFor(() => expect(menu(host)).toContain('Name of second'));
   });
 });
 

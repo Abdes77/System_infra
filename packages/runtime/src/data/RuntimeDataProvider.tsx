@@ -66,11 +66,14 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { DeviceBoot } from '../device/boot.ts';
 import { QueueFullError, QueueRecordGoneError } from '../offline/errors.ts';
 import { overlayLabels, overlayList, overlayRecord, type PendingView } from '../offline/overlay.ts';
@@ -1286,6 +1289,29 @@ function isOthers(offline: OfflineRuntime | undefined, client: QueryClient): boo
 }
 
 /**
+ * `useSyncExternalStore` for who is signed in. React attaches its listener one task after the
+ * drawing, and draws a change in between a task late: a browser may paint the user of before in the
+ * meantime. A listener of our own covers that gap, from the drawing itself (a layout effect) until
+ * React's is there.
+ */
+function useStoreAtOnce<T>(subscribe: (listener: () => void) => () => void, read: () => T): T {
+  const [, drawAgain] = useReducer((n: number) => n + 1, 0);
+  const drawn = useSyncExternalStore(subscribe, read);
+  const gap = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    // Not in the tick itself, which may be one of React's own: right behind it, in the same task.
+    const stop = subscribe(() => queueMicrotask(() => flushSync(drawAgain)));
+    gap.current = stop;
+    // Changed since it was read, by an effect of a component below for one.
+    if (!Object.is(read(), drawn)) drawAgain();
+    return stop;
+  }, [subscribe]);
+  // Behind the effect of `useSyncExternalStore`, which has attached React's listener by now.
+  useEffect(() => gap.current?.(), [subscribe]);
+  return drawn;
+}
+
+/**
  * The time of one user with `client`: another number once somebody else is signed in, and offline
  * use only while it is that user's. As a store of React, whose changes are drawn in the tick they
  * come in, before the browser paints.
@@ -1307,7 +1333,7 @@ function useTenure(
     },
     [client],
   );
-  const tenure = useSyncExternalStore(subscribe, () => tenureOf(client));
+  const tenure = useStoreAtOnce(subscribe, () => tenureOf(client));
   const others = useSyncExternalStore(subscribe, () => isOthers(given, client));
   return { tenure, offline: others ? undefined : given };
 }
@@ -1319,7 +1345,7 @@ function useTenure(
  */
 export function useOwnerOf(client: QueryClient): void {
   const subscribe = useCallback((listener: () => void) => onOwner(client, listener), [client]);
-  useSyncExternalStore(subscribe, () => tenureOf(client));
+  useStoreAtOnce(subscribe, () => tenureOf(client));
 }
 
 /**
