@@ -16662,6 +16662,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS04a: a new look takes the place of the whole old one and keeps the item's id and choice; one of which nothing is left is `VALIDATION` `look` `required`, since only `null` removes it. On items of kind `look` and `options` a label is passed over: it would change nothing in the workspace.
 - TIMPCS04a: what the person chose, and the new record types it needs, have room first when a set-up is cut to 500 things (`fitted` in `setup-wishes.ts`), in a new proposal too: else the next proposal would drop a chosen item for one the look had pushed out.
 - TIMPCS04a: a key named twice in `choices` is refused by the contract (`BAD_REQUEST`, `repeated`), like every input of a wrong form.
+- TIMPCS04a review: an item whose new options were put first by itself (P8) stands in `chosen`, so it also keeps its place when a look needs room: the row cannot tell it from one the person set, and an item without a choice waits instead.
 
 ## Final build, track T15D
 

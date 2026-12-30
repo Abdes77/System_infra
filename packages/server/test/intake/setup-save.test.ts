@@ -700,6 +700,40 @@ describe('the look', () => {
     expect((await p.save({ look: { appName: 'Haven' } })).more).toBe(view.more);
   });
 
+  it('look: the options nobody chose make room too, also those of a field that a chosen item uses', async () => {
+    const p = await proposed(
+      planOf(
+        ...wide(165).objects,
+        table(
+          'north',
+          site,
+          fills('C', newField('x_colour', 'Colour', 'choice'), newOptions({ n: 'New' })),
+        ),
+        table('south', site, fills('P', { fieldKey: 'x_phase' }, newOptions({ n: 'New' }))),
+      ),
+    );
+    const { items } = p.first;
+    expect(items).toHaveLength(500);
+    const last = items.at(-1) as SetupItem;
+    expect(last).toMatchObject({ kind: 'options', choice: 'map', objectId: ID.phase });
+    // Not among the chosen by itself, as an item is whose new options were put first.
+    expect((await rowOf(p.projectId)).chosen).toEqual([]);
+    const view = await p.save({
+      // Every other item is set, so only this one can go.
+      choices: items
+        .slice(0, -1)
+        .map(({ key }) =>
+          key === p.key('x_colour') ? map(key, ID.phase) : { key, choice: 'create' },
+        ),
+      look: { appName: 'Harbour' },
+    });
+    expect(view.items.map(({ key }) => key)).toEqual([
+      ...items.slice(0, -1).map(({ key }) => key),
+      'look',
+    ]);
+    expect(view.more).toBe(1);
+  });
+
   it('look: refused when every item of a full set-up is chosen', async () => {
     const p = await proposed(wide(180));
     const choices = p.first.items.map(({ key }) => ({ key, choice: 'create' }));

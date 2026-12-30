@@ -170,8 +170,9 @@ function stillChosen(
  */
 function keptOf(items: readonly SetupItem[], chosen: ReadonlySet<string>): Set<string> {
   const used = new Set(items.filter(({ key }) => chosen.has(key)).map(({ mapTo }) => mapTo));
-  const makers = items.filter(({ objectId }) => used.has(objectId)).map(({ key }) => key);
-  return new Set([...chosen, ...makers]);
+  // An item of kind `options` has the id of a field that exists: it makes none.
+  const makers = items.filter(({ kind, objectId }) => kind !== 'options' && used.has(objectId));
+  return new Set([...chosen, ...makers.map(({ key }) => key)]);
 }
 
 /**
