@@ -16,6 +16,8 @@ One column says whether a workspace is over because it was cancelled, also while
 - **Report** `autobuild/reports/TUI26S02c.md`: line 1 `STATUS: DONE` or `STATUS: BLOCKED`; a line `Verify: whole run of the group owed`; a line `Deploy: ...` (`none`, or what the release does); each changed line of `packages/server/src/billing/events.ts` with its reason, or `events.ts: untouched`; last `## Closing block`, one line each: `Decisions`, `Fields and names for later steps`, `Changed older tests`, `Plan changes needed`, `For the chain session` (`none` where there is nothing). Later steps read only that block.
 - **The reviewer** did not see the work, reads the spec's decisions first, tries to shut a customer who pays, and names every changed frozen file by its full path.
 
+- **Corrected on 30 December 2026 by the track session, after the first attempt:** the build is finished and its report says BLOCKED for one reason, a mistake of the plan: `frozen.mjs --reviewed` was asked for before the review exists. The gate now runs `node tools/checks/frozen.mjs` at the build and `--reviewed` once `autobuild/reports/TUI26S02c.review.md` is there. The work of the first attempt is in the working tree: do not build it again. Read its report and the diff, run the checks of the plan that ran before, repair what is red, correct the report and its first line. The reviewer's report names `docs/contracts/tenancy.md` by its full path.
+
 ## Read
 
 - autobuild/SPEC.md D2, D3, D6, D7, D13, D15; the closing blocks of the reports of S01a, S01b and S02a; autobuild/reports/TUI26S02a.review.md, "What Stripe sends when a subscription ends" and the open point about `unpaid`

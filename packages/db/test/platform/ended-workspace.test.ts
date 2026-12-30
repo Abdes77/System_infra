@@ -1,5 +1,5 @@
 // Migration 5990: a workspace whose subscription was cancelled ends on its last paid day, and nobody else
-// does (track TUI26, decisions D2, D3, D6 and D7 of autobuild/SPEC.md).
+// does (track TUI26, decisions D2, D3, D6, D7, D13 and D15 of autobuild/SPEC.md).
 //
 // First a model of the rule in TypeScript, written from those decisions: it shares no code and no SQL with
 // the migration. It is compared with the database over a table of cases and over generated lives, whose
@@ -169,7 +169,19 @@ function expected(w: World): Answer {
     keepDays,
     keepUntil: from === null ? null : from + keepDays * DAY,
     deleteAt: goneAt === null ? null : goneAt + keepDays * DAY,
+    cancelled: v.over && v.debt ? askedLast(w) : ended && v.day !== null,
   };
+}
+
+/** Whether an end was asked for on the subscription that was over last; of several, on each (D13). */
+function askedLast(w: World): boolean {
+  const over = w.subs.filter((s) => ['canceled', ...LEFT_BEHIND].includes(s.status));
+  const day = (s: Sub): Time =>
+    s.status === 'canceled' ? (s.ended ?? s.cancelAt ?? s.periodEnd) : s.periodEnd;
+  const last = latest(...over.map(day));
+  return over
+    .filter((s) => day(s) === last)
+    .every((s) => s.asked || s.atPeriodEnd || s.cancelAt !== null);
 }
 
 function goneSince(w: World, v: Verdict): Time {
@@ -622,7 +634,14 @@ async function liveOn(
       return day === null ? 0 : Math.min(day, 0);
     });
   }
-  for (const w of by('end at once')) endAt(w, () => 0);
+  for (const w of by('end at once')) {
+    // The event of this end carries neither mark: whether one was asked for is noted by the save (D13).
+    endAt(w, (s) => {
+      s.asked = s.atPeriodEnd || s.cancelAt !== null;
+      Object.assign(s, { atPeriodEnd: false, cancelAt: null });
+      return 0;
+    });
+  }
   const asked = by('end learned late').map((w): [World, number] => [w, -pick([1, 5, 60]) * DAY]);
   await hold(c, asked);
   for (const [w, end] of asked) {
@@ -637,6 +656,10 @@ async function liveOn(
     // While the pass over Stripe's list is open, the save itself sets the hold for that row's day.
     const s = saves.find(([one]) => one === w)?.[1] as Sub;
     holdTurn(w, latest(s.ended, s.periodEnd));
+  }
+  for (const w of by('unpaid')) {
+    // Stripe gave up, no debt is known, and an older one ended: 14 days from now (D15).
+    if (judge(w).over && w.since === null) holdTurn(w, 0);
   }
 
   // The debt.
@@ -1091,6 +1114,7 @@ describe('workspace_end (D7)', () => {
     keepDays: 90,
     keepUntil: null,
     deleteAt: null,
+    cancelled: false,
   };
   const end = async (subs: Sub[], more: Partial<World> = {}) => {
     const { state, stage, restricted, shut, close, ...rest } = await answerOf(subs, more);
@@ -1118,6 +1142,7 @@ describe('workspace_end (D7)', () => {
       endedAt: days(-5),
       held: true,
       ownUntil: days(-5),
+      cancelled: true,
     });
     // A date staff gave since then takes the place of the hold, never less than 14 days from it.
     expect(await end([over(days(-5))], { hold: untold, shut: days(1) })).toMatchObject({
@@ -1131,6 +1156,7 @@ describe('workspace_end (D7)', () => {
       openUntil: days(8),
       ownUntil: days(-5),
       keepUntil: days(98),
+      cancelled: true,
     });
     const told = { for: days(-5), at: days(-5), until: days(9) };
     expect(await end([over(days(-5))], { hold: told, shut: days(30) })).toMatchObject({
@@ -1145,6 +1171,7 @@ describe('workspace_end (D7)', () => {
       goneAt: days(-5),
       keepUntil: days(85),
       deleteAt: days(85),
+      cancelled: true,
     });
     expect(await end([over(days(-5))], { closedAt: days(-2) })).toEqual({
       ...NOTHING,
@@ -1152,6 +1179,7 @@ describe('workspace_end (D7)', () => {
       goneAt: days(-2),
       keepUntil: days(88),
       deleteAt: days(88),
+      cancelled: true,
     });
     expect(await end([over(days(-5))], { since: days(-9) })).toEqual({
       ...NOTHING,
@@ -1300,6 +1328,7 @@ describe('through platformApi()', () => {
         keepDays: 90,
         keepUntil: null,
         deleteAt: null,
+        cancelled: false,
       });
       expect(await codeOf(api.workspace_end(newTenantId()))).toBe('TENANT_NOT_FOUND');
       expect(await api.billing_end_hold(tenantId, null)).toBeNull();

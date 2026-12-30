@@ -556,6 +556,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         keepDays: r.keep_days as number,
         keepUntil: r.keep_until as Date | null,
         deleteAt: r.delete_at as Date | null,
+        cancelled: r.cancelled as boolean,
       };
       return end;
     },

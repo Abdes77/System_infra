@@ -193,6 +193,11 @@ export interface WorkspaceEnd {
   keepUntil: Date | null;
   /** `goneAt` and `keepDays`; null while it is not gone. */
   deleteAt: Date | null;
+  /**
+   * It is over because an end was asked for, also while a debt decides and `endedAt` is null; false for
+   * one that Stripe ended because nobody paid. It says nothing about access.
+   */
+  cancelled: boolean;
 }
 /** A current subscription whose end or renewal is late, so that Stripe is asked (migration 5991). */
 export interface EndToCheck {

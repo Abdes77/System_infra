@@ -467,7 +467,7 @@
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/tenants/subscription-end.test.ts",
      "timeout_s": 1200
     },
-    "node tools/checks/frozen.mjs --reviewed",
+    "if [ -e autobuild/reports/TUI26S02c.review.md ]; then node tools/checks/frozen.mjs --reviewed; else node tools/checks/frozen.mjs; fi",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 600

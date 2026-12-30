@@ -1,5 +1,5 @@
 // What the tests of migrations 5990 to 5992 share (ended-workspace, ended-before-release, ended-sweep,
-// ended-cost): workspaces
+// ended-cancelled, ended-cost): workspaces
 // written into the tables as data, the answers of the two functions about them, and time that passes. No
 // rule stands here. Times are whole seconds from the `now()` of the transaction; `null`: none; `Infinity`
 // as in the database. Each file has a scratch database of its own: thousands of workspaces in one
@@ -46,6 +46,8 @@ export interface Sub {
   canceledAt: Time;
   /** `platform.billing_end_checks.period_unpaid`. */
   unpaid: boolean;
+  /** `platform.billing_end_checks.end_asked`. */
+  asked: boolean;
 }
 export interface Hold {
   for: number;
@@ -77,6 +79,7 @@ export const sub = (status: string, more: Partial<Sub> = {}): Sub => ({
   atPeriodEnd: false,
   canceledAt: null,
   unpaid: false,
+  asked: false,
   ...more,
 });
 export const world = (subs: Sub[] = [], more: Partial<World> = {}): World => ({
@@ -182,8 +185,8 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
     [JSON.stringify(subs)],
   );
   await c.query(
-    `insert into platform.billing_end_checks (stripe_subscription_id, period_unpaid)
-     select x.id, true from ${y} where x.unpaid = 'true'`,
+    `insert into platform.billing_end_checks (stripe_subscription_id, period_unpaid, end_asked)
+     select x.id, x.unpaid::boolean, x.asked::boolean from ${y} where 'true' in (x.unpaid, x.asked)`,
     [JSON.stringify(subs)],
   );
 }
@@ -197,6 +200,7 @@ const columnsOf = (s: Sub) => ({
   canceled_at: text(s.canceledAt),
   ended: text(s.ended),
   unpaid: String(s.unpaid),
+  asked: String(s.asked),
 });
 
 /** Saves rows as the servers do, through `auth_subscription_save`. `old`: a server that names no `cancel_at`. */
@@ -238,12 +242,13 @@ export interface Answer {
   keepDays: number;
   keepUntil: Time;
   deleteAt: Time;
+  cancelled: boolean;
 }
 
 /** What `billing_state` and `workspace_end` answer about each, in the order given. */
 export async function read(c: SqlRunner, worlds: World[]): Promise<Answer[]> {
   const rows = await c.query(
-    `select s.state, s.stage, e.day_unknown, e.held, e.pay_opens_days, e.keep_days,
+    `select s.state, s.stage, e.day_unknown, e.held, e.pay_opens_days, e.keep_days, e.cancelled,
             ${['restricted', 'shut', 'close'].map((n) => `${from(`s.${n}_at`)} as ${n}`).join(', ')},
             ${[
               'ends_at',
@@ -281,6 +286,7 @@ export async function read(c: SqlRunner, worlds: World[]): Promise<Answer[]> {
     keepDays: r.keep_days as number,
     keepUntil: timeOf(r.keep_until),
     deleteAt: timeOf(r.delete_at),
+    cancelled: r.cancelled as boolean,
   }));
 }
 
