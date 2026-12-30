@@ -9608,3 +9608,30 @@ Not built:
 What is open: the lines of TUI18 in `autobuild/FINDINGS.md`, among them those of the public chat found by
 TUI18S23. Not checked in any report: the real hosting, a real bucket, a real phone, a real screen reader, a
 browser other than Chromium, and real WhatsApp, Meta and mail accounts.
+
+## Final build, track TPO10
+
+The wire for posts on Facebook and Instagram: `packages/posts-wire-meta` (`@erp/posts-wire-meta`, two `PostWire`s,
+`facebook` and `instagram`): accounts and permissions; posts of words, links, pictures and Reels; look, change and
+removal; comments and their notices; figures; the webhook fields of a Page. The facts it rests on are in
+`docs/research/posting-meta.md`; the live check is `tools/posts/live-meta.mjs`. `docs/ARCHITECTURE.md` has the section
+of the same track. Nothing changes for people using the app: no app or package uses the wires yet.
+
+Steps: TPO10S01a, S01b (facts), S02 to S05, S07, S07b, S08, S08b, S08c, S09 to S11 (the package), S12 (the whole
+wire), S13 (the live tool), S14, S14b (pretended networks and the caller), S15 (documents). There is no S06 and no S16.
+
+Commands: `pnpm test packages/posts-wire-meta`; `pnpm exec vitest run tools/posts/test/live-meta.test.ts`;
+`pnpm verify`.
+
+| Reading of 25 December 2026 | Target | Result |
+| --- | --- | --- |
+| TPO10-K1, recorded answers (`pnpm test packages/posts-wire-meta/test/recorded.test.ts`, which prints the count) | 100 % | 38 of 38 |
+
+Not verified:
+- **Meta was never called.** The answers are written from Meta's pages. The open questions are listed under "For the
+  live check" of `docs/research/posting-meta.md`; the check waits for Meta's approval (`docs/HUMAN_TODO.md`, 12.TPO-1
+  and 12.TPO-8).
+- **The wires are not entered in `posts/wires.ts`** (track TPO1 has not made it): TPO1 enters `facebook` and
+  `instagram`, and builds the gate that sends.
+
+Deploy: nothing.

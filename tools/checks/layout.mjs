@@ -58,6 +58,7 @@ const expected = {
     'inbox-widget-chat',
     'inbox-widget-client',
     'posts',
+    'posts-wire-meta',
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',

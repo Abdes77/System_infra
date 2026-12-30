@@ -45,6 +45,7 @@ const folders = [
   'packages/permissions',
   'packages/posts-wire-google',
   'packages/posts',
+  'packages/posts-wire-meta',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -141,6 +142,8 @@ const allowed = {
   'packages/posts-wire-google': [T('posts')],
   // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
   'packages/posts': [],
+  // Requests to Meta for a post and what its answers say (TPO10): pure, only the contract of posts.
+  'packages/posts-wire-meta': [T('posts')],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -351,6 +354,8 @@ for (const f of folders) {
   if (f === 'packages/posts-wire-google') continue;
   // @erp/posts imports no workspace package (TPO9).
   if (f === 'packages/posts') continue;
+  // @erp/posts-wire-meta imports @erp/posts and nothing else of the workspace (TPO10).
+  if (f === 'packages/posts-wire-meta') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -556,6 +561,15 @@ forbidden.push({
   comment: 'packages/posts/src is browser code (design part 58, 7.1): no Node built-in',
   severity: 'error',
   from: { path: '^packages/posts/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The wire for Facebook and Instagram is as pure as the posts package (TPO10): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-meta-core',
+  comment: 'packages/posts-wire-meta/src is pure (TPO10): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts-wire-meta/src/' },
   to: { dependencyTypes: ['core'] },
 });
 
