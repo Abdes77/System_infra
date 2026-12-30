@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T16:17:20.526Z",
+   "beat": "2026-12-30T16:18:56.201Z",
    "slots": 12,
    "read": 1194
   },
@@ -445,6 +445,11 @@
    "chain": "d",
    "at": "2026-12-30T10:09:04.222Z",
    "session": "session_01Mqro985C4dLXpKpVfBjo52"
+  },
+  "TUP3": {
+   "chain": "c",
+   "at": "2026-12-30T16:18:56.201Z",
+   "branch": "claude/final-build-tup3"
   }
  },
  "holds": {
