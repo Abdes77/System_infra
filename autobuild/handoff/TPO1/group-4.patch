@@ -1,7 +1,7 @@
-From 16bfc25d518350d83f28f223f2b7328187b6cf31 Mon Sep 17 00:00:00 2001
+From d12b0d66a9fe8c2b654b1a1466e483a39ce6d350 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 07:24:26 +0000
-Subject: [PATCH] TPO1S07b: build
+Subject: [PATCH 1/2] TPO1S07b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -101,13 +101,13 @@ index 0000000000..e1fd9f5838
 +Plan changes needed: TPO8, TPO10, TPO11 and the tracks of TikTok, X and YouTube: an address stands in `addresses` and nowhere else, or the answer is `lost`.
 +Plan changes needed: X: its form may name no account; whether its API has such a member (`additional_owners`, from general knowledge, not checked) is to be looked up before its wire is entered.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index abcf08d78d..46c1afc7dc 100644
+index 83324b93c2..d40abb69f5 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17205,3 +17205,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
- - TPO1S07e (review): an address that is the start of our row's path and a query passes: a network may hand out one address for all uploads and tell them apart in the query, and its row would else have to be widened to the whole host. Only the bare start, or one with an empty query, is refused.
- - TPO1S07e (review): a dot, slash or backslash coded more than once in the path (`%252e`) is refused as one coded once is, for a far end that decodes twice.
+@@ -17213,3 +17213,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
+ - TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
+ - TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
 +- TPO1S07b: `max-request-bytes.test.ts` allows one more file, `posts/uploads.ts`, by its full name. This is no weakening: the test is there so that no code raises the gate's limit that does not check whose request it is, and this file does so only for a request with `bodyOf`, behind the door's checks and at most to 6,291,456. Its planted cases stay and three offenders join them.
 +- TPO1S07b: a file that holds the boundary of its form is `wrong_account`, with the alarm, as the brief asks for a refusal and names no word: a boundary of a wire does not stand in a file by chance. A file that holds `{{secret:` is `bad_text`, without the alarm: it is the customer's file, and the sender would blame the wire.
 +- TPO1S07b: bytes that do not come, or are not as many as asked for, are `not_available`: nothing left, nobody is accused, and the same step can be asked again. The log line names our ids, never the error of `bytesOf`.
@@ -168,7 +168,7 @@ index 7a5edfc52d..822a2b8eff 100644
    const holds = (value: unknown): boolean => {
      if (typeof value === 'string') return value.includes(PLACEHOLDER_START);
 diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
-index b968d9526c..d7e4ab9b10 100644
+index 63802c6fda..f7f42fe6f1 100644
 --- a/packages/server/src/posts/seams.ts
 +++ b/packages/server/src/posts/seams.ts
 @@ -23,7 +23,7 @@ export interface PostNetworkSeam {
@@ -2898,6 +2898,204 @@ index 0000000000..6432094653
 +    }
 +  });
 +});
+-- 
+2.43.0
+
+
+From a7882e7d27201b56f945433e6ff024c906f232a7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 07:34:04 +0000
+Subject: [PATCH 2/2] TPO1S07b: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S07b.review.md       | 43 ++++++++++++++++++++++
+ docs/DECISIONS.md                          |  3 ++
+ packages/server/src/posts/transport.ts     |  7 ++++
+ packages/server/src/posts/uploads.ts       |  9 ++++-
+ packages/server/test/posts/uploads.test.ts | 32 ++++++++++++++++
+ 5 files changed, 92 insertions(+), 2 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S07b.review.md
+
+diff --git a/autobuild/reports/TPO1S07b.review.md b/autobuild/reports/TPO1S07b.review.md
+new file mode 100644
+index 0000000000..9e39ec3e2f
+--- /dev/null
++++ b/autobuild/reports/TPO1S07b.review.md
+@@ -0,0 +1,43 @@
++# Review of TPO1S07b
++
++Waiting for the database
++
++First half only: read, repaired and attacked without a database. Three problems found and fixed. No test of this step has run against a real database yet, neither the builder's nor mine.
++
++Verify: not run, `vitest run` with throw-away configs (no global set-up, one worker, every database URL a dead port) of `packages/server/test/posts/uploads.test.ts` against stand-ins, `packages/server/test/posts/` `requests`, `accounts`, `answers` and `upload-box`, both `importers.test.ts`, `max-request-bytes.test.ts` and `tools/test/vitest-projects.test.ts`; `tsc --noEmit` in `packages/server` and for the test files; `biome check` of `src/posts` and `test/posts`; `node tools/checks/` `no-crm-code.mjs`, `imports.mjs`, `literal-text.mjs`
++
++## Found and fixed
++
++1. **Medium. A wire that keeps the path of an address alone, with `addresses` empty, got through** (`readStep` in `uploads.ts`). `namesAddress` compares a path only with addresses it is told, and here there was none: `draftId` or a value `/files/file-2` went to the caller and would have been stored unsealed. "Done when" asks for `lost` "also there alone" and for no address "whole or as path". What `prepare` gives to store may now not hold the start of our row's path either. A published post may: its own address can have such a path at another host, and a post that is public must not become `lost` for that. `upload-box.ts` is unchanged.
++2. **Medium. `prepare` and `publish` of a plan without a file took a filled `done` without its box** (`uploadFor` in `transport.ts`). With `upload` and `box: null` that is a `TypeError`; without `upload` nobody compared anything, so the draft of another target could be published. Now it is the same `TypeError`. The brief names only plans with media, so this goes one case beyond its words.
++3. **Low. The name of the file in a form could hold `; name=page_id` or `name*=...`** (`MEMBER` in `uploads.ts`). A server that does not heed quotation marks finds another member there. The name now has letters, digits, `_`, blanks, dots and `-` alone.
++
++Each has its cases in `uploads.test.ts` (79 cases now, 74 before). Without the repair they fail: tried by taking each one out through a transform; the case of the published post fails when rule 1 is made too wide. Three lines were added to `docs/DECISIONS.md`.
++
++## What I was asked to look at
++
++- **`uploads.ts` and `transport.ts` do not re-export the box.** `transport.ts` exports four functions, `uploads.ts` three, and neither has an `export ... from` it. The type `Kept` describes what `sealPrepared` answers, which has no address.
++- **`accounts.ts`**: one new constant made of two lists that were there. No reader changed. **`requests.ts`**: `isWritten` is exported, the rest is comments. **`seams.ts`**: a comment. Nothing was loosened.
++- **`transport.test.ts`**: a consequence of the brief, no loosening. The answer to `publish` has no `response` any more, so the cases compare `published` (Google's with the recorded value, by `toEqual`). `prepare` and `publish` left the list of those handed to `errorOf`, and a loop of their own shows that `errorOf` gets no request for them. The refusals of an upload, a form in parts and a body over the limit stand as they were.
++- **`max-request-bytes.test.ts` is not weaker than the brief allows**: one file more, by `===` with its full name, no folder and no pattern. All old planted cases stay, the three new offenders are found, and `posts/uploads.ts` has to be among the files that name the word.
++
++## Attacked without a finding
++
++- **Another host for the bytes or the token**: an address with one sign changed, the key of another file, a key every object has, the header `host`, a redirect, and a request whose `url`, `bodyOf` and `headers` say another thing at each reading (five variants): nothing reached another host, and no other file was asked for. `host`, `connection`, `transfer-encoding` and `proxy-*` stop at the gate; a false `content-length` is replaced there.
++- **An address that gets out**: with a port, in capitals, with a trailing dot, with a user, without the scheme, in JSON with `\/` and `\u002f`, coded twice, inside a sentence: `lost`. One used as the name of an address goes into the box, one beside a `wait` is dropped.
++- **By reading**: the order of status, switch, seal, box, request, bytes and slot; a 401 by its status alone; an error after the request has left; the limits for a request with and without `bodyOf`; the bytes are copied, so a change by the caller changes nothing.
++
++Runs: `uploads.test.ts` with 13 attack cases added outside the repository `92 passed (92)`, without them 79 cases. The other files: `1038 passed`, 1 failed (`jsonb`) and 1 skipped group, both only for want of the database. `vitest-projects`: `85 passed (85)`; with a bare config it needs the folder `.tmp`. `tsc`: exit 0 in `packages/server`; for the tests two errors in `packages/server/test/procedures/support.ts`, which this step does not touch.
++
++Frozen contract files changed: none. No path of the `protect` list was changed, by the build or by this review.
++
++## Still owed, second half
++
++- `pg_ctlcluster 16 main start`, then `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/adapters/max-request-bytes.test.ts`. Above all `transport.test.ts`: the builder's dry run had 29 failures there that only the real run can explain.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; `pnpm test tools/test/vitest-projects.test.ts`.
++
++Open points: `bytesOf` has no time limit of the door's; one that never answers holds the call. The caller's reader has to bound it (TPO2).
++Open points: the build's own points stand: `REFUSED_NAMES` for the query of upload addresses, and possible rows in the local dev database after its incident, which I did not look at.
++For Fable: the answer to `look` is still handed out whole, body and headers, and is not searched for an address. The brief asks that of `prepare` and `publish` only; a network that repeats an upload address in the state of a draft would show it to the caller.
++For Fable: the bare id at the end of an address (`file-1`, an `upload_id`) is not found when a wire stores it alone; for a network whose secret is only that id, its track has to seal it.
++For Fable: an address of the box in another request is looked for as it is written, not coded (`holdsOne`); such a request goes only to the network that gave the address.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index d40abb69f5..91451cbbe4 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -17222,3 +17222,6 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
+ - TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
+ - TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
++- TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
++- TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
++- TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
+diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
+index 5e15d89eef..fb7eeeffe5 100644
+--- a/packages/server/src/posts/transport.ts
++++ b/packages/server/src/posts/transport.ts
+@@ -326,6 +326,9 @@ const isStep = (ask: Ask): ask is StepAsk => ask.op === 'prepare' || ask.op ===
+ /** A mistake of the caller that shows only once the channel is read: `guarded` lets it through. */
+ class CallerMistake extends TypeError {}
+ 
++const isNothing = ({ values, draftId, keptUntil }: Prepared): boolean =>
++  Object.keys(values).length === 0 && draftId === null && keptUntil === null;
++
+ /** What goes with the ask, or null; a `TypeError` for what does not fit it. */
+ function uploadFor(ask: Ask, upload: StepUpload | undefined): StepUpload | null {
+   if ((isStep(ask) || ask.op === 'look') && Object.keys(ask.done.addresses).length > 0) {
+@@ -336,6 +339,10 @@ function uploadFor(ask: Ask, upload: StepUpload | undefined): StepUpload | null
+     if (isStep(ask) && ask.plan.media.length > 0) {
+       throw new TypeError('posts: a post with a file needs its box and its bytes');
+     }
++    // As `openPrepared` has it: else nobody would see that it is another target's.
++    if (isStep(ask) && !isNothing(ask.done)) {
++      throw new TypeError('posts: a preparation without its box');
++    }
+     return null;
+   }
+   if (!isStep(ask)) throw new TypeError('posts: an upload is for `prepare` and `publish`');
+diff --git a/packages/server/src/posts/uploads.ts b/packages/server/src/posts/uploads.ts
+index 9992fbb700..4d5be27065 100644
+--- a/packages/server/src/posts/uploads.ts
++++ b/packages/server/src/posts/uploads.ts
+@@ -190,10 +190,11 @@ const REFUSED_MEMBERS: ReadonlySet<string> = new Set([
+ const FORM_TYPE = /^multipart\/form-data; ?boundary=([\w'+.-]{1,70})$/i;
+ /**
+  * The head of a member as our wires write it, and its value. Any other form is refused, `name*=` too: what
+- * is read here in one way a server may read in another. A name has letters, digits and `[0]` alone.
++ * is read here in one way a server may read in another. A name has letters, digits and `[0]` alone, and
++ * that of the file no `;` and no `=`: who does not heed quotation marks would find another member there.
+  */
+ const MEMBER =
+-  /^\r\nContent-Disposition: form-data; name=(?:"(\w+(?:\[\d*\])?)"|(\w+(?:\[\d*\])?))(?:; filename="[^"\\\r\n]*")?(?:\r\nContent-Type: [\w.+-]+\/[\w.+-]+)?\r\n\r\n([\s\S]*)$/i;
++  /^\r\nContent-Disposition: form-data; name=(?:"(\w+(?:\[\d*\])?)"|(\w+(?:\[\d*\])?))(?:; filename="[\w .-]*")?(?:\r\nContent-Type: [\w.+-]+\/[\w.+-]+)?\r\n\r\n([\s\S]*)$/i;
+ /** A URN of LinkedIn, its colons as such or coded: whoever's it is, no form names one. */
+ const URN = /urn(?::|%(?:25)*3a)li(?::|%(?:25)*3a)/i;
+ /** Text that is JSON, or begins like it, could hold any member of the list above. */
+@@ -307,6 +308,10 @@ export function readStep(
+         Object.entries(some).map(([key, address]) => [`${i}:${key}`, String(address)]),
+       ),
+     );
++    // A wire that keeps the path alone names no address, so what is stored may not hold the start of one. A
++    // published post may: its own address can have such a path at another host.
++    const place = op === 'prepare' ? uploadPlaceOf(network) : null;
++    if (place !== null) known.place = `https://${place.host}${place.path}`;
+     if (namesAddress(network, known, { ...value, addresses: {} })) {
+       return lost('unreadable', 'address');
+     }
+diff --git a/packages/server/test/posts/uploads.test.ts b/packages/server/test/posts/uploads.test.ts
+index 6432094653..8f7d622ac3 100644
+--- a/packages/server/test/posts/uploads.test.ts
++++ b/packages/server/test/posts/uploads.test.ts
+@@ -670,6 +670,14 @@ describe('an answer that came and cannot be used', () => {
+     'in `draftId`': (_, address) => ({ draftId: address }),
+     'in `draftId` alone': (_, address) => ({ draftId: address, addresses: {} }),
+     'in `values` alone': (_, address) => ({ values: { at: address }, addresses: {} }),
++    'its path, in `values` alone': (_, address) => ({
++      values: { at: path(address) },
++      addresses: {},
++    }),
++    'its path, coded, in `draftId` alone': (_, address) => ({
++      draftId: encodeURIComponent(path(address)),
++      addresses: {},
++    }),
+     'in `keptUntil`': (_, address) => ({ keptUntil: address }),
+     'in `location`': (_, address) => ({ location: address }),
+     'in `location` alone': (_, address) => ({ location: address, addresses: {} }),
+@@ -729,6 +737,23 @@ describe('an answer that came and cannot be used', () => {
+     expect(log.mock.calls).toEqual(unusable(stage, 'address'));
+   });
+ 
++  it('a published post may stand at a path like that of the uploads', async () => {
++    const stage = await stageOf('linkedin', []);
++    open(stage);
++    const url = 'https://www.example.com/files/1';
++    const post: PublishAnswer = { state: 'published', externalId: '1', url };
++    useWire('linkedin', { readPublish: () => ({ ok: true, value: post }) });
++    const { tenant, channelId, plan } = stage;
++    const what: StepAsk = { op: 'publish', plan, done: NOTHING_PREPARED, key: 'k' };
++    const answer = sendForChannel(tenant.db, {
++      actor: tenant.actor,
++      channelId,
++      ask: what,
++      features: 'now',
++    });
++    expect(await answer).toMatchObject({ published: post });
++  });
++
+   it('a wire that writes over what it is given changes neither what is judged nor what is kept', async () => {
+     const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
+     const { wire } = open(stage);
+@@ -819,6 +844,11 @@ describe('a mistake of the caller is a TypeError, and nothing is sent', () => {
+       'prepare without': [{ op: 'prepare', plan, done: NOTHING_PREPARED }],
+       'publish without': [{ op: 'publish', plan, done, key }],
+       'something to prepare for no target': [{ op: 'prepare', plan: text, done: NOTHING_PREPARED }],
++      'a preparation for no target, prepare': [{ op: 'prepare', plan: text, done }],
++      'a preparation for no target, publish': [{ op: 'publish', plan: text, done, key }],
++      'a draft for no target': [
++        { op: 'publish', plan: text, done: { ...NOTHING_PREPARED, draftId: '1' }, key },
++      ],
+       'look with': [LOOK, upload],
+       'remove with': [{ op: 'remove', externalId: '1' }, upload],
+       'an address in `done`, prepare': [{ op: 'prepare', plan, done: full }, upload],
+@@ -1294,6 +1324,8 @@ describe('a form in parts', () => {
+     'name="ids[]"',
+     'name="owner"',
+     'name="ok"; filename="a\\"; name=\\"page_id"',
++    'name="ok"; filename="a; name=page_id"',
++    `name="ok"; filename="a;name*=utf-8''access%5Ftoken"`,
+     'name="ok"\r\nX-Other: 1',
+     'filename="p"',
+   ];
 -- 
 2.43.0
 
