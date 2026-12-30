@@ -11,6 +11,7 @@ import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
 import { changes } from './changes.ts';
+import { checklists } from './checklists.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
@@ -78,6 +79,7 @@ export const procedures = {
   branding,
   builder: { ...builder, ...publishing },
   changes,
+  checklists,
   comments,
   config,
   connections,

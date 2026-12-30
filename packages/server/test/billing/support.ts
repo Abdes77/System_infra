@@ -45,6 +45,7 @@ export async function ensureStandardPlan(): Promise<void> {
     // `advertising.text` (ad texts, part 41) is granted by override.
     // `finance.periods` (period locks, part 15) likewise.
     // `intake.documents` (tables out of documents, TIMPU2) is granted by override.
+    // `checklists.core` (checklists on a record, part 50) is granted by override.
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -86,6 +87,7 @@ export async function ensureStandardPlan(): Promise<void> {
         !k.startsWith('schedule.') &&
         !k.startsWith('reports.') &&
         !k.startsWith('knowledge.') &&
+        !k.startsWith('checklists.') &&
         k !== 'billing.self_service' &&
         !k.startsWith('signin.') &&
         k !== 'changes.feed' &&

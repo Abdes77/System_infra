@@ -547,6 +547,11 @@ export const FEATURES = [
     description:
       "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
   },
+  {
+    key: 'checklists.core',
+    description:
+      'Checklists on any record: templates a workspace writes and publishes, filled in with photos and kept; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */

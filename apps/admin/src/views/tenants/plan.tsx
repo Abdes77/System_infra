@@ -2,7 +2,12 @@
 // on, an override off) and the limits. Changes need `plans.write`; every change is one call of
 // `overrides.*` and reaches the client server within its 30 s cache time.
 import type { Overrides } from '@erp/api-contract-admin';
-import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS, isLimitValue } from '@erp/config';
+import {
+  CHECKLIST_TEMPLATES_LIMIT,
+  CONFIG_LIMIT_KEYS,
+  DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+} from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -23,15 +28,21 @@ import { overridesQuery } from './overrides-query';
 type Feature = Overrides['features'][number];
 type Limit = Overrides['limits'][number];
 
-/** The fair-use limits of the configuration with the default each one has (configuration.md §6.7). */
-const DEFAULTS: Record<string, number> = Object.fromEntries(
-  (Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]).map((member) => [
-    CONFIG_LIMIT_KEYS[member],
-    DEFAULT_CONFIG_LIMITS[member],
-  ]),
-);
+/**
+ * The limits with a default of their own: the fair-use limits of the configuration
+ * (configuration.md §6.7) and the number of checklist templates.
+ */
+const DEFAULTS: Record<string, number> = {
+  ...Object.fromEntries(
+    (Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]).map((member) => [
+      CONFIG_LIMIT_KEYS[member],
+      DEFAULT_CONFIG_LIMITS[member],
+    ]),
+  ),
+  [CHECKLIST_TEMPLATES_LIMIT.key]: CHECKLIST_TEMPLATES_LIMIT.default,
+};
 
-/** The limits the answer lists and, always, the four configuration ones at their default. */
+/** The limits the answer lists and, always, those of `DEFAULTS` at their default. */
 function withDefaults(limits: readonly Limit[]): Limit[] {
   const known = new Set(limits.map((l) => l.key));
   const added: Limit[] = Object.entries(DEFAULTS)
@@ -40,7 +51,7 @@ function withDefaults(limits: readonly Limit[]): Limit[] {
   const shown = limits.map((l) => {
     const fallback = DEFAULTS[l.key];
     const set = l.override ?? l.plan;
-    // A configuration limit that does not count is as good as unset (`configLimitsOf`).
+    // A limit with a default that does not count is as good as unset (`limitOr`).
     return fallback !== undefined && !isLimitValue(set) ? { ...l, effective: fallback } : l;
   });
   return [...shown, ...added].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

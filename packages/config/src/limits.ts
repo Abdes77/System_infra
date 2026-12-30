@@ -57,3 +57,15 @@ export function configLimitsOf(limits: Readonly<Record<string, number>>): Config
     navDepth: pick('navDepth'),
   };
 }
+
+/** The checklist templates a tenant may have that are not archived (docs/design/part-50.md 12). */
+export const CHECKLIST_TEMPLATES_LIMIT = { key: 'checklists.templates', default: 200 } as const;
+
+/** How many checklist templates that are not archived a tenant may have. */
+export const checklistTemplatesLimitOf = (limits: Readonly<Record<string, number>>): number =>
+  limitOr(
+    Object.hasOwn(limits, CHECKLIST_TEMPLATES_LIMIT.key)
+      ? limits[CHECKLIST_TEMPLATES_LIMIT.key]
+      : undefined,
+    CHECKLIST_TEMPLATES_LIMIT.default,
+  );

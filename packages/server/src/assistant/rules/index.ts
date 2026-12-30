@@ -12,6 +12,7 @@ import './billing.ts';
 import './branding.ts';
 import './builder.ts';
 import './changes.ts';
+import './checklists.ts';
 import './comments.ts';
 import './config.ts';
 import './connections.ts';

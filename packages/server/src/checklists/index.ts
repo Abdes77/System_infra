@@ -1,0 +1,37 @@
+// Checklists on any record (docs/design/part-50.md 5.1, track TPREP1): what other modules and the
+// procedures use.
+export {
+  type ChecklistChange,
+  type ChecklistModule,
+  type ChecklistSource,
+  type ChecklistSourceContext,
+  type EnsureTemplateInput,
+  ensureChecklistTemplate,
+  listTemplates,
+  type OriginTemplate,
+  readTemplate,
+  registerChecklistModule,
+  registerChecklistSource,
+  registerSubjectClass,
+  type StartableTemplate,
+  type SubjectClassContext,
+  type SubjectClassReader,
+  subjectClassOf,
+  type TakeOriginInput,
+  type TemplateHead,
+  type TemplateRef,
+  type TemplateView,
+  takeOrigin,
+  templateOf,
+} from './origins.ts';
+export {
+  archiveTemplate,
+  CHECKLIST_TEMPLATE_CHANGED,
+  ChecklistConflictError,
+  offeredFor,
+  publishTemplate,
+  type SaveTemplateInput,
+  saveTemplate,
+  type TemplateAdmin,
+  type TemplateChangeInput,
+} from './templates.ts';

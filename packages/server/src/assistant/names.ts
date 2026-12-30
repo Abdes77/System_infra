@@ -322,6 +322,14 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       return { value: await withMentions(found.body), rows };
     },
     mentions: async (body) => ({ value: await withMentions(body) }),
+    checklistTemplate: async (id) => {
+      type Template = { id: string | null; originKey: string | null; name: Record<string, string> };
+      const { templates } = await call<{ templates: Template[] }>('checklists.templates.list');
+      const found = byId(templates, id) ?? byId(templates, id, 'originKey');
+      if (!found) return null;
+      // Two origins may give their checklists one name: the key says which one it is.
+      return nameOf(text(found.name), found.id === id ? undefined : [row('key', id)]);
+    },
     fact: async (id) => {
       const all = { includeArchived: true };
       const { items } = await call<{ items: Listed[] }>('knowledge.items.list', all);

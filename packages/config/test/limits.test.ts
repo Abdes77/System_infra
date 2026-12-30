@@ -1,13 +1,15 @@
 // The fair-use limits (T04S12, configuration.md §6.7): the four numbers that were rules of the
 // format are limits of the plan, checked where a tenant writes (`applyOps`, owner `tenant`) and
-// never when a document is read.
+// never when a document is read. Beside them the number of checklist templates (TPREP1S03).
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   applyOps,
+  CHECKLIST_TEMPLATES_LIMIT,
   CONFIG_LIMIT_KEYS,
   type ConfigDoc,
   type ConfigLayer,
   type ConfigLimits,
+  checklistTemplatesLimitOf,
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
   type DraftOp,
@@ -112,6 +114,20 @@ function tooLarge(fn: () => unknown, key: string): void {
   expect(issues[0]).toMatchObject({ path: 'ops.0', code: 'too_large' });
   expect(issues[0]?.message).toContain(key);
 }
+
+describe('checklistTemplatesLimitOf', () => {
+  it('is 200, or what the plan or an override says when it counts', () => {
+    const { key } = CHECKLIST_TEMPLATES_LIMIT;
+    expect(CHECKLIST_TEMPLATES_LIMIT).toEqual({ key: 'checklists.templates', default: 200 });
+    expect(checklistTemplatesLimitOf({})).toBe(200);
+    expect(checklistTemplatesLimitOf({ [key]: 350 })).toBe(350);
+    expect(checklistTemplatesLimitOf({ [key]: 0 })).toBe(0);
+    for (const none of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(checklistTemplatesLimitOf({ [key]: none }), String(none)).toBe(200);
+    }
+    expect(checklistTemplatesLimitOf(Object.create({ [key]: 7 }))).toBe(200);
+  });
+});
 
 describe('configLimitsOf', () => {
   it('has the defaults and the four keys', () => {

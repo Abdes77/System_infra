@@ -135,6 +135,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     !key.startsWith('schedule.') &&
     !key.startsWith('reports.') &&
     !key.startsWith('knowledge.') &&
+    !key.startsWith('checklists.') &&
     key !== 'billing.self_service' &&
     !key.startsWith('signin.') &&
     key !== 'changes.feed' &&

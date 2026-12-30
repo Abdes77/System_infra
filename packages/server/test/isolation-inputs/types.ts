@@ -134,6 +134,10 @@ export interface TenantIds {
   knowledgeItemId: string;
   /** Read again before every call: the `version` of `knowledgeItemId`. */
   knowledgeItemVersion: number;
+  /** A checklist template of this tenant alone, with a published version and a draft; it names the tenant. */
+  checklistTemplateId: string;
+  /** Read again before every call: the `version` of `checklistTemplateId`. */
+  checklistTemplateVersion: number;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

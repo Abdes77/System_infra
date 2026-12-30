@@ -1,8 +1,8 @@
 {
- "taken": "2026-12-30T05:03:32.584Z",
- "commit": "b92d000ef3",
+ "taken": "2026-12-30T09:15:36.319Z",
+ "commit": "4f5886e53f",
  "sources": [
-  ".tmp/TPREP1S02-verify.json"
+  ".tmp/TPREP1S03-verify.json"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -35444,6 +35444,44 @@
      0
     ],
     "the purity rule > refuses WebAssembly.instantiate(bytes);": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/ads-wire-google/test/json-body.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "jsonBody > reads a string of 30 MB of plain text": [
+     1,
+     0
+    ],
+    "jsonBody > reads a string of 15 million escapes": [
+     1,
+     0
+    ],
+    "jsonBody > leaves whitespace between the parts out and whitespace in a string in": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a member twice, with whitespace": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number in another form": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a number too long to keep": [
+     1,
+     0
+    ],
+    "jsonBody > refuses a text in another form": [
      1,
      0
     ]
@@ -109127,7 +109165,7 @@
      1,
      0
     ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, re-exported unchanged from @erp/config": [
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the checklist key checklists.core, re-exported unchanged from @erp/config": [
      1,
      0
     ],
@@ -124622,9 +124660,13 @@
    }
   },
   "packages/config/test/limits.test.ts": {
-   "tests": 26,
+   "tests": 27,
    "skipped": 0,
    "names": {
+    "checklistTemplatesLimitOf > is 200, or what the plan or an override says when it counts": [
+     1,
+     0
+    ],
     "configLimitsOf > has the defaults and the four keys": [
      1,
      0
@@ -270711,6 +270753,880 @@
     ]
    }
   },
+  "packages/permissions/test/matrix/part-50.test.ts": {
+   "tests": 217,
+   "skipped": 0,
+   "names": {
+    "has at least 216 cases": [
+     1,
+     0
+    ],
+    "stage open, feature on > list as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > list as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > list as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > list as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > list as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > list as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > get as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > get as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > get as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > get as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > get as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > get as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > save as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > save as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > save as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > save as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > save as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > save as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > publish as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > publish as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > publish as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > publish as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > publish as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > publish as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > archive as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > archive as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > archive as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > archive as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > archive as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > archive as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > takeOrigin as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > takeOrigin as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > takeOrigin as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > takeOrigin as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature on > takeOrigin as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature on > takeOrigin as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > list as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > list as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > list as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > list as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > list as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > list as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > get as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > get as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > get as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > get as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > get as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > get as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > save as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > save as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > save as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > save as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > save as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > save as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > publish as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > publish as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > publish as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > publish as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > publish as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > publish as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > archive as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > archive as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > archive as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > archive as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > archive as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > archive as none in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > takeOrigin as customize in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > takeOrigin as customize in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > takeOrigin as builder in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > takeOrigin as builder in a support session": [
+     1,
+     0
+    ],
+    "stage open, feature off > takeOrigin as none in a member session": [
+     1,
+     0
+    ],
+    "stage open, feature off > takeOrigin as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > list as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > list as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > list as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > list as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > list as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > list as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > get as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > get as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > get as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > get as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > get as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > get as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > save as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > save as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > save as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > save as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > save as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > save as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > publish as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > publish as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > publish as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > publish as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > publish as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > publish as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > archive as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > archive as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > archive as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > archive as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > archive as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > archive as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > takeOrigin as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > takeOrigin as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > takeOrigin as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > takeOrigin as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > takeOrigin as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature on > takeOrigin as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > list as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > list as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > list as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > list as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > list as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > list as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > get as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > get as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > get as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > get as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > get as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > get as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > save as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > save as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > save as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > save as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > save as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > save as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > publish as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > publish as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > publish as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > publish as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > publish as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > publish as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > archive as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > archive as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > archive as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > archive as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > archive as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > archive as none in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > takeOrigin as customize in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > takeOrigin as customize in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > takeOrigin as builder in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > takeOrigin as builder in a support session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > takeOrigin as none in a member session": [
+     1,
+     0
+    ],
+    "stage restricted, feature off > takeOrigin as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > list as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > list as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > list as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > list as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > list as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > list as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > get as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > get as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > get as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > get as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > get as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > get as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > save as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > save as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > save as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > save as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > save as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > save as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > publish as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > publish as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > publish as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > publish as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > publish as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > publish as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > archive as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > archive as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > archive as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > archive as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > archive as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > archive as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > takeOrigin as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > takeOrigin as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > takeOrigin as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > takeOrigin as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > takeOrigin as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature on > takeOrigin as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > list as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > list as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > list as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > list as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > list as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > list as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > get as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > get as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > get as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > get as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > get as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > get as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > save as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > save as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > save as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > save as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > save as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > save as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > publish as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > publish as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > publish as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > publish as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > publish as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > publish as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > archive as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > archive as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > archive as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > archive as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > archive as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > archive as none in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > takeOrigin as customize in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > takeOrigin as customize in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > takeOrigin as builder in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > takeOrigin as builder in a support session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > takeOrigin as none in a member session": [
+     1,
+     0
+    ],
+    "stage shut, feature off > takeOrigin as none in a support session": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/permissions/test/matrix/part-ts10a-pages.test.ts": {
    "tests": 120,
    "skipped": 0,
@@ -390484,7 +391400,7 @@
    }
   },
   "packages/server/test/assistant/grounds.test.ts": {
-   "tests": 104,
+   "tests": 106,
    "skipped": 0,
    "names": {
     "every read row only reads > changes nothing of the tenant, in no table": [
@@ -390524,6 +391440,14 @@
      0
     ],
     "the grounds of every read row > builder.versions answers something and names every record in it": [
+     1,
+     0
+    ],
+    "the grounds of every read row > checklists.templates.list answers something and names every record in it": [
+     1,
+     0
+    ],
+    "the grounds of every read row > checklists.templates.get answers something and names every record in it": [
      1,
      0
     ],
@@ -400852,6 +401776,226 @@
      0
     ],
     "brandingOf, branding.get and the manifest > without builder.theme a published theme is still shown, and cannot be edited": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/checklists/origins.test.ts": {
+   "tests": 22,
+   "skipped": 0,
+   "names": {
+    "an origin nobody used yet > is listed and read without a row": [
+     1,
+     0
+    ],
+    "an origin nobody used yet > is written once by eight that start from it at once": [
+     1,
+     0
+    ],
+    "an origin nobody used yet > takes the place it is offered at from its source": [
+     1,
+     0
+    ],
+    "a template a module makes sure of > eight at once make one template and one version, with one audit row and event": [
+     1,
+     0
+    ],
+    "a template a module makes sure of > takes a new document while the company has not changed it, and none after": [
+     1,
+     0
+    ],
+    "a template a module makes sure of > a new document for eight at once is one more version": [
+     1,
+     0
+    ],
+    "a template a module makes sure of > an archived one is left alone": [
+     1,
+     0
+    ],
+    "a template a module makes sure of > refuses a key that would mean something else, and writes nothing": [
+     1,
+     0
+    ],
+    "a template a module makes sure of > refuses the key of another module, whoever calls": [
+     1,
+     0
+    ],
+    "a template a module makes sure of > a name belongs to one module, and never to one of ours": [
+     1,
+     0
+    ],
+    "a source > is there until it is removed, and gives keys of its own only": [
+     1,
+     0
+    ],
+    "a source > with a wrong document is an error of the code, not a refusal": [
+     1,
+     0
+    ],
+    "a source > reads through the transaction that is open": [
+     1,
+     0
+    ],
+    "the version a checklist is started from > is the live one by id, and exactly the one asked for, older or archived": [
+     1,
+     0
+    ],
+    "the version a checklist is started from > follows the origin while the company has not changed the template": [
+     1,
+     0
+    ],
+    "the version a checklist is started from > stays when the pack gives a key another meaning, and when the pack is gone": [
+     1,
+     0
+    ],
+    "taking the document of the origin > writes the template and a draft to go on with": [
+     1,
+     0
+    ],
+    "taking the document of the origin > gives a changed template the newer document as a draft; its own stays live until then": [
+     1,
+     0
+    ],
+    "taking the document of the origin > never throws away what the caller did not see": [
+     1,
+     0
+    ],
+    "taking the document of the origin > refuses an unknown origin, an archived template and one more than the limit": [
+     1,
+     0
+    ],
+    "taking the document of the origin > the same command again answers the template": [
+     1,
+     0
+    ],
+    "the class of a record > is what the first reader that knows it says; without one nobody knows it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/checklists/templates.test.ts": {
+   "tests": 30,
+   "skipped": 0,
+   "names": {
+    "a draft > is written, changed and published; the live document stays until then": [
+     1,
+     0
+    ],
+    "a draft > is one for each template, and none when it is the live document": [
+     1,
+     0
+    ],
+    "a draft > refuses what is no name, no type, no class and no document, and writes nothing": [
+     1,
+     0
+    ],
+    "a draft > keeps a type that is gone since, and takes no new one that is not there": [
+     1,
+     0
+    ],
+    "two people at once > one save is written, the other is a conflict with the present version": [
+     1,
+     0
+    ],
+    "two people at once > two new templates with one id are one": [
+     1,
+     0
+    ],
+    "two people at once > two publish one draft: one version": [
+     1,
+     0
+    ],
+    "publishing > the same document again answers the version that is there": [
+     1,
+     0
+    ],
+    "publishing > refuses a key with another meaning, names it, and writes nothing": [
+     1,
+     0
+    ],
+    "publishing > a template of which nothing was published has its draft or nothing": [
+     1,
+     0
+    ],
+    "an archived template > is offered nowhere, stays readable, takes no change, and can be brought back": [
+     1,
+     0
+    ],
+    "an archived template > is offered everywhere without types and classes": [
+     1,
+     0
+    ],
+    "an archived template > is offered on a type it names": [
+     1,
+     0
+    ],
+    "an archived template > is offered not on another type": [
+     1,
+     0
+    ],
+    "an archived template > is offered on a class it names": [
+     1,
+     0
+    ],
+    "an archived template > is offered not on another class": [
+     1,
+     0
+    ],
+    "an archived template > is offered not where nobody knows the class": [
+     1,
+     0
+    ],
+    "an archived template > is offered only where type and class both fit": [
+     1,
+     0
+    ],
+    "the limit > counts what is not archived, for a new template and for one brought back": [
+     1,
+     0
+    ],
+    "the limit > two new templates at once are not both the last one": [
+     1,
+     0
+    ],
+    "the limit > is the number the document package names": [
+     1,
+     0
+    ],
+    "a command > sent again writes nothing and answers the template; its id serves nothing else": [
+     1,
+     0
+    ],
+    "a command > leaves an audit row and an event each, with ids and numbers and no text": [
+     1,
+     0
+    ],
+    "a template of another workspace is not found, and nothing of it changes": [
+     1,
+     0
+    ],
+    "over the API > a member reads, and only who may customize changes": [
+     1,
+     0
+    ],
+    "over the API > answers a stale version as CONFLICT, a fault as VALIDATION, a stranger as NOT_FOUND": [
+     1,
+     0
+    ],
+    "over the API > two editors save at once: one is a CONFLICT and reads the present version": [
+     1,
+     0
+    ],
+    "over the API > takes the most types, classes and languages there may be, and refuses one more": [
+     1,
+     0
+    ],
+    "over the API > refuses the 201st template and takes it once staff raised the limit": [
+     1,
+     0
+    ],
+    "over the API > is not there without the feature": [
      1,
      0
     ]
@@ -450787,27 +451931,27 @@
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: access.explain to domains.request": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: access.explain to design.settingsSet": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: domains.verify to inbox.conversations.takeOver": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: device.open to inbox.conversations.assign": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: inbox.leads.list to money.numbering.list": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: inbox.conversations.get to money.currencies.set": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: money.numbering.setNext to print.preview": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: money.entities.create to portalUsers.update": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: print.render to signin.scimTokens": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: print.emailPreview to signin.networkSet": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: signin.sessionsEnd to workflows.start": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: signin.policyGet to workflows.start": [
      1,
      0
     ],
@@ -450815,27 +451959,27 @@
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: access.explain to domains.request": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: access.explain to design.settingsSet": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: domains.verify to inbox.conversations.takeOver": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: device.open to inbox.conversations.assign": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: inbox.leads.list to money.numbering.list": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: inbox.conversations.get to money.currencies.set": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: money.numbering.setNext to print.preview": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: money.entities.create to portalUsers.update": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: print.render to signin.scimTokens": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: print.emailPreview to signin.networkSet": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: signin.sessionsEnd to workflows.start": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: signin.policyGet to workflows.start": [
      1,
      0
     ],
@@ -458426,7 +459570,7 @@
    }
   },
   "packages/server/test/isolation/procedures-2.test.ts": {
-   "tests": 533,
+   "tests": 542,
    "skipped": 0,
    "names": {
     "the tenant API > tenant procedure ai.actionConfirm: A's member with B's aiProposalId in place of A's aiProposalId": [
@@ -458658,6 +459802,42 @@
      0
     ],
     "the tenant API > tenant procedure changes.since: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.get: A's member with B's checklistTemplateId in place of A's checklistTemplateId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.get: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.get: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.publish: A's member with B's checklistTemplateId in place of A's checklistTemplateId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.publish: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.publish: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.takeOrigin: A's member, with no id to swap, makes the valid call (200) and gets nothing of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.takeOrigin: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.takeOrigin: a user signed in on B's host who is no member of B": [
      1,
      0
     ],
@@ -460564,7 +461744,7 @@
    }
   },
   "packages/server/test/isolation/procedures-valid.test.ts": {
-   "tests": 200,
+   "tests": 204,
    "skipped": 0,
    "names": {
     "the valid calls as A of the procedures with ids, in registry order > tenant procedure access.explain: the valid call as A answers 200": [
@@ -460640,6 +461820,22 @@
      0
     ],
     "the valid calls as A of the procedures with ids, in registry order > tenant procedure builder.rollback: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure checklists.templates.get: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure checklists.templates.save: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure checklists.templates.publish: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure checklists.templates.archive: the valid call as A answers 200": [
      1,
      0
     ],
@@ -461370,7 +462566,7 @@
    }
   },
   "packages/server/test/isolation/procedures.test.ts": {
-   "tests": 544,
+   "tests": 554,
    "skipped": 0,
    "names": {
     "the tenant API > tenant procedure access.explain: A's member with B's memberId in place of A's memberId": [
@@ -461606,6 +462802,46 @@
      0
     ],
     "the tenant API > tenant procedure builder.versions: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.archive: A's member with B's checklistTemplateId in place of A's checklistTemplateId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.archive: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.archive: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.list: A's member, with no id to swap, makes the valid call (200) and gets nothing of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.list: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.list: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.save: A's member with B's checklistTemplateId in place of A's checklistTemplateId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.save: A's member with B's typeId in place of A's typeId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.save: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure checklists.templates.save: a user signed in on B's host who is no member of B": [
      1,
      0
     ],
@@ -590356,6 +591592,6 @@
    }
   }
  },
- "tests": 147062,
+ "tests": 147365,
  "skipped": 89
 }

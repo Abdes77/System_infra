@@ -1,0 +1,43 @@
+// Isolation inputs of `checklists.*` (docs/design/part-50.md 6.1, track TPREP1): every procedure
+// that takes a template id swaps in B's, which must answer NOT_FOUND and leave B's template and its
+// versions unchanged; `save` also names B's own record type, which is no type of A's. The world
+// gives each tenant a template with a published version and a draft (`checklistTemplateId`), whose
+// version is read again before every call. The valid calls run in the order of this file: `save`
+// writes a draft, `publish` publishes it, `archive` comes last, for an archived one takes no change.
+// `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
+import { newId } from '@erp/db/id';
+import { checklistDocOf } from '../isolation/world.ts';
+import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
+
+const change = (extra: (t: TenantIds) => Record<string, unknown> = () => ({})): ProcedureEntry => ({
+  input: (t) => ({
+    commandId: newId(),
+    id: t.checklistTemplateId,
+    expectedVersion: t.checklistTemplateVersion,
+    ...extra(t),
+  }),
+  swap: { checklistTemplateId: 'checklistTemplateId' },
+});
+
+export const procedures: ProcedureInputs = {
+  'checklists.templates.list': { input: () => undefined, swap: {} },
+  'checklists.templates.get': {
+    input: (t) => ({ id: t.checklistTemplateId }),
+    swap: { checklistTemplateId: 'checklistTemplateId' },
+  },
+  'checklists.templates.takeOrigin': {
+    input: () => ({ commandId: newId(), originKey: 'neutral.arrival', expectedVersion: null }),
+    swap: {},
+  },
+  'checklists.templates.save': {
+    ...change((t) => ({
+      name: { en: `${t.subdomain} delivery check` },
+      typeIds: [t.sharedTypeId, t.typeId],
+      classKeys: ['van'],
+      doc: checklistDocOf(t.subdomain, 'no scratches'),
+    })),
+    swap: { checklistTemplateId: 'checklistTemplateId', typeId: 'typeId' },
+  },
+  'checklists.templates.publish': change(),
+  'checklists.templates.archive': change(() => ({ archived: true })),
+};

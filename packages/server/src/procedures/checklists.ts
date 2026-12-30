@@ -1,0 +1,82 @@
+// `checklists`: the templates of checklists over the tenant API (docs/design/part-50.md 6.1, track
+// TPREP1). The request path has checked the feature `checklists.core` (else NOT_FOUND) and, for
+// everything that changes, the grant `customize` (else FORBIDDEN) before a handler runs. The
+// handlers are thin: `../checklists/` works in the caller's workspace only, so an id of another one
+// is NOT_FOUND. Each change answers the template as it is afterwards, a repeated command the
+// template as it is now.
+import type { Json } from '@erp/config';
+import type { ChecklistDoc } from '@erp/preparation';
+import {
+  archiveTemplate,
+  ChecklistConflictError,
+  listTemplates,
+  publishTemplate,
+  readTemplate,
+  saveTemplate,
+  type TemplateAdmin,
+  type TemplateHead,
+  takeOrigin,
+} from '../checklists/index.ts';
+import { type RequestContext, tenantContext } from '../middleware/context.ts';
+import { impl } from './base.ts';
+import { mapped as mappedByStore } from './records.ts';
+
+/** As `mapped` of the record store, and a stale version of a template as `CONFLICT`. */
+const mapped = <T>(errors: Record<string, unknown>, run: () => Promise<T>): Promise<T> =>
+  mappedByStore(errors, async () => {
+    try {
+      return await run();
+    } catch (error) {
+      if (!(error instanceof ChecklistConflictError)) throw error;
+      const raise = errors as Record<string, (options: { data: unknown }) => Error>;
+      throw raise.CONFLICT?.({ data: { reason: error.reason } }) ?? error;
+    }
+  });
+
+const adminOf = (context: RequestContext): TemplateAdmin => {
+  const { db, actor, schema, limits } = tenantContext(context);
+  return { db, actor, schema, limits };
+};
+
+/** Runs a change and answers the template it left. */
+async function headAfter(
+  context: RequestContext,
+  change: (c: TemplateAdmin) => Promise<string>,
+): Promise<TemplateHead> {
+  const c = adminOf(context);
+  return (await readTemplate(c.db, { id: await change(c) })).template;
+}
+
+/** A document as the contract has it: plain JSON. */
+const asJson = (doc: ChecklistDoc | null) => doc as unknown as Record<string, Json> | null;
+
+export const checklists = {
+  templates: {
+    list: impl.checklists.templates.list.handler(({ context, errors }) =>
+      mapped(errors, async () => ({ templates: await listTemplates(tenantContext(context).db) })),
+    ),
+
+    get: impl.checklists.templates.get.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        const { template, doc, draft } = await readTemplate(tenantContext(context).db, input);
+        return { template, doc: asJson(doc), draft: asJson(draft) };
+      }),
+    ),
+
+    save: impl.checklists.templates.save.handler(({ input, context, errors }) =>
+      mapped(errors, () => headAfter(context, (c) => saveTemplate(c, input))),
+    ),
+
+    publish: impl.checklists.templates.publish.handler(({ input, context, errors }) =>
+      mapped(errors, () => headAfter(context, (c) => publishTemplate(c, input))),
+    ),
+
+    archive: impl.checklists.templates.archive.handler(({ input, context, errors }) =>
+      mapped(errors, () => headAfter(context, (c) => archiveTemplate(c, input))),
+    ),
+
+    takeOrigin: impl.checklists.templates.takeOrigin.handler(({ input, context, errors }) =>
+      mapped(errors, () => headAfter(context, (c) => takeOrigin(c, input))),
+    ),
+  },
+};

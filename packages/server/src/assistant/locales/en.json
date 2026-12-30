@@ -375,6 +375,16 @@
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
         }
+      },
+      "checklists": {
+        "templates": {
+          "list": "List the checklists that can be started",
+          "get": "Show a checklist and its points",
+          "save": "Save a draft of a checklist",
+          "publish": "Publish a checklist",
+          "archive": "Archive a checklist or bring it back",
+          "takeOrigin": "Take the industry's version of a checklist as a draft"
+        }
       }
     },
     "card": {
@@ -634,7 +644,12 @@
       "screen": "Screen",
       "to": "Shared by",
       "emails": "Email addresses",
-      "createdAt": "Created"
+      "createdAt": "Created",
+      "checklistTemplate": "Checklist",
+      "newOne": "a new one",
+      "typeIds": "Offered for",
+      "classKeys": "Offered for the classes",
+      "doc": "Sections and points"
     },
     "statement": {
       "create": "To be created: {{what}}.",

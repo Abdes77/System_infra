@@ -60,6 +60,7 @@
     "@erp/knowledge": "workspace:*",
     "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
+    "@erp/preparation": "workspace:*",
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/scheduling": "workspace:*",

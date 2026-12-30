@@ -244,6 +244,7 @@ const allowed = {
     T('units'),
     // Types only (`import type`): the package loads pdf.js and a canvas.
     T('intake-docs'),
+    T('preparation'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [

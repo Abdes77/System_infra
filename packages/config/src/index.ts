@@ -46,8 +46,10 @@ export {
 export { nodesOf } from './format/refs.ts';
 export { INTAKE_LIMITS, type IntakeLimits, intakeLimitsOf } from './intake-limits.ts';
 export {
+  CHECKLIST_TEMPLATES_LIMIT,
   CONFIG_LIMIT_KEYS,
   type ConfigLimits,
+  checklistTemplatesLimitOf,
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
   isLimitValue,

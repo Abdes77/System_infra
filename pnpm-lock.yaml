@@ -1796,6 +1796,9 @@ importers:
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
+      '@erp/preparation':
+        specifier: workspace:*
+        version: link:../preparation
       '@erp/print':
         specifier: workspace:*
         version: link:../print

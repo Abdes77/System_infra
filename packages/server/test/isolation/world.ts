@@ -36,7 +36,8 @@
 // with its bytes in the store, a staged table and a ledger.
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
-// screens as links nobody was mailed (TAS5S05).
+// screens as links nobody was mailed (TAS5S05). Each tenant has a checklist template of its own with
+// a published version and a draft (TPREP1S03).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -70,6 +71,11 @@ import { objectStore } from '../../src/adapters/object-store.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
+import {
+  publishTemplate,
+  readTemplate as readChecklistTemplate,
+  saveTemplate,
+} from '../../src/checklists/index.ts';
 import {
   connectionPin,
   createConnection,
@@ -1037,6 +1043,7 @@ async function buildTenant(
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+  const checklist = await seedChecklist(db, sentinel);
   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
   // and a spare connection of another number of the same business account.
   await useWorldGraph();
@@ -1807,6 +1814,8 @@ async function buildTenant(
     knowledgeSourceVersion: 1,
     knowledgeItemId: knowledge.itemId,
     knowledgeItemVersion: 1,
+    checklistTemplateId: checklist.templateId,
+    checklistTemplateVersion: 1,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -1920,6 +1929,8 @@ async function buildTenant(
       ids.inboxFailedMessageId,
       ids.knowledgeSourceId,
       ids.knowledgeItemId,
+      ids.checklistTemplateId,
+      checklist.versionId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -2140,6 +2151,53 @@ export async function seedKnowledge(
     await c.query('commit');
   });
   return ids;
+}
+
+/** A checklist document with one point, whose labels carry the sentinel. */
+export const checklistDocOf = (sentinel: string, point: string) => ({
+  format: 1 as const,
+  sections: [
+    {
+      key: 'outside',
+      label: { en: `${sentinel} outside` },
+      items: [
+        {
+          key: 'damage',
+          kind: 'check' as const,
+          label: { en: `${sentinel} ${point}` },
+          help: null,
+          required: true,
+        },
+      ],
+    },
+  ],
+});
+
+/**
+ * A checklist template of the tenant (TPREP1S03), written as the settings write it: one published
+ * version and a draft with another document, so that the valid `publish` has something to publish.
+ */
+async function seedChecklist(
+  db: TenantDb,
+  sentinel: string,
+): Promise<{ templateId: string; versionId: string }> {
+  const id = newId();
+  const admin = {
+    ...{ db, schema: { types: [] }, limits: {} },
+    actor: { userId: null, staffId: null, requestId: 'k1-checklists' },
+  };
+  const save = (expectedVersion: number | null, point: string) =>
+    saveTemplate(admin, {
+      ...{ commandId: newId(), id, expectedVersion, typeIds: [], classKeys: [] },
+      name: { en: `${sentinel} arrival check` },
+      doc: checklistDocOf(sentinel, point),
+    });
+  await save(null, 'no damage');
+  await publishTemplate(admin, { commandId: newId(), id, expectedVersion: 1 });
+  await save(2, 'no damage at all');
+  const { live } = (await readChecklistTemplate(db, { id })).template;
+  if (live === null) throw new Error('world: the checklist template has no published version');
+  return { templateId: id, versionId: live.id };
 }
 
 /** The ids of a tenant's intake project and of what stands in it. */
@@ -2473,6 +2531,8 @@ export async function refresh(t: Tenant): Promise<void> {
                 as "knowledgeSourceVersion",
               (select version from tenant.knowledge_items where id = $6::uuid)
                 as "knowledgeItemVersion",
+              (select version from tenant.checklist_templates where id = $9::uuid)
+                as "checklistTemplateVersion",
               (select version from tenant.inbox_channels where id = $7::uuid) as "widgetVersion",
               (select version from tenant.import_schedules where id = $8::uuid)
                 as "importScheduleVersion",
@@ -2487,6 +2547,7 @@ export async function refresh(t: Tenant): Promise<void> {
         t.ids.knowledgeItemId,
         t.ids.inboxWidgetChannelId,
         t.ids.importScheduleId,
+        t.ids.checklistTemplateId,
       ],
     );
     await c.query('commit');
@@ -2505,6 +2566,7 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
+  t.ids.checklistTemplateVersion = Number(row.checklistTemplateVersion ?? 1);
   t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
   const unit = units.find((u) => u.id === t.ids.orgUnitId);
   const group = groups.find((g) => g.id === t.ids.groupId);

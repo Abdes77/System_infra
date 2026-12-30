@@ -116,6 +116,7 @@ const KEYS = [
   'intake.google_sheets',
   'intake.google_contacts',
   'intake.microsoft_contacts',
+  'checklists.core',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];
