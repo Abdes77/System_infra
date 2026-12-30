@@ -210,11 +210,12 @@ export async function storeInTurn(
     if (!(error instanceof StoredBefore)) throw error;
     return { row: error.row, created: false };
   }
-  await atPoint('proposed');
   run.held = { lease, row: stored.turn };
   // The two go together, and only what was written: a call beside this one may have added to them.
   run.waiting = run.waiting.filter((w) => !waiting.includes(w));
   run.shown = run.shown.filter((part) => !shown.includes(part));
   run.holdsValues ||= needsGrounds(draft);
+  // After the lines above: a call beside this one must not see them half done.
+  await atPoint('proposed');
   return { row: stored.row, created: true };
 }

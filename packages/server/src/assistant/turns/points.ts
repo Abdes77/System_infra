@@ -1,6 +1,7 @@
 // The moments of a turn at which a process can die, by name (docs/design/part-46.md D10, P26; track
 // TAS1). `pnpm kpi:assistant --only KAS7` kills, pauses and cancels at each of them and counts what was
-// saved. The code says that it is at a point and does nothing else there; no transaction is open.
+// saved. The code says that it is at a point and does nothing else there; no transaction is open. It is an
+// `await` all the same: never put one between a check and what rests on it.
 //
 // Only a test can listen: `setTurnPointForTests` refuses without `APP_ENV=test`, and no file of the
 // product names it (`test/assistant/kill-points.test.ts`).
@@ -13,9 +14,9 @@ export const TURN_POINTS = [
   'leased',
   /** 3: a step of the model runs. The provider's side says it: the stand-in of a test. */
   'model',
-  /** 4: a tool has read; its entry is in memory. */
+  /** 4: a tool has read; there is no entry of it, not even in memory. */
   'read',
-  /** 5: the proposal and its entry are stored. */
+  /** 5: the proposal and its entry are stored; the model has not been told. */
   'proposed',
   /** 6: the proposal is `running` and nothing is saved. */
   'running',

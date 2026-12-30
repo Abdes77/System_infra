@@ -74,6 +74,15 @@ describe('the plan', () => {
     }
   });
 
+  it('orders a change in every turn that is cancelled before it, and expects no save', () => {
+    const isEarly = ({ point, way }: { point: string; way: string }) =>
+      way === 'cancel' && ['inserted', 'leased', 'model', 'read'].includes(point);
+    const cancelled = turns.filter(({ hits }) => hits.some(isEarly));
+    expect(cancelled.map(({ order, by }) => [order, by])).toEqual(
+      Array.from({ length: 8 }, () => ['sentence', null]),
+    );
+  });
+
   it('knows the points of the code, in the order of the brief', () => {
     expect(POINTS).toEqual(TURN_POINTS);
   });
@@ -205,6 +214,12 @@ describe('lost and double', () => {
   ])('a turn left %s is lost', (_name, row, why) => {
     const { lost } = judged({ rows: [row] });
     expect(lost).toEqual([`turn 2: ${why}`]);
+  });
+
+  it('a turn that was not over when it had to be is lost, once, though it ended later', () => {
+    const [first] = good.rows;
+    const { lost } = judged({ rows: [{ ...first, state: 'working' }, ...good.rows] });
+    expect(lost).toEqual(['turn 1: still working']);
   });
 
   it.each<[string, object[], string]>([

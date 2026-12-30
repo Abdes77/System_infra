@@ -736,6 +736,6 @@
     },
     "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
     "pass": true,
-    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 348 s"
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 360 s"
   }
 }

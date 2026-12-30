@@ -95,8 +95,10 @@ const FIXED = {
   /** Hit while the turn is worked on. */
   turn: (who, point, way) => {
     const early = ['inserted', 'leased', 'model', 'read'].includes(point);
-    // Cancelled before anything is proposed, it saves nothing.
-    const isEmpty = early && way === 'cancel';
+    // Cancelled before anything is proposed, it saves nothing: a save after that would be one too many.
+    if (early && way === 'cancel') {
+      return { do: 'turn', turns: [turnOf(who, 'sentence', null, [hit(point, way)])] };
+    }
     if (who === 'on' && early && way === 'pause') {
       // The first call wakes up while the next one is in the middle of the same work.
       return {
@@ -105,7 +107,7 @@ const FIXED = {
       };
     }
     const saving = way === 'kill' ? ['model', 'read', 'answered', 'ended'] : ['read', 'answered'];
-    const saves = !isEmpty && who === 'off' && saving.includes(point);
+    const saves = who === 'off' && saving.includes(point);
     if (saves) return { do: 'turn', turns: [turnOf(who, 'sentence', 'switch', [hit(point, way)])] };
     return { do: 'turn', turns: [turnOf(who, 'question', null, [hit(point, way)])] };
   },
@@ -250,7 +252,8 @@ const versionOf = (row) => `${row.record_id} v${row.version}`;
  * What was lost and what was saved twice. `turns`: the planned ones with their `turnId` and `recordId`;
  * the rest are rows of the database as they are when all is done:
  * `versions` every version of a record that was not there before the first turn, `proposals` every
- * proposal and whether a message tells of it (`told`), `rows` every turn that is left and what it owes.
+ * proposal and whether a message tells of it (`told`), `rows` every turn that is left and what it owes,
+ * and those that were not over when they had to be (`Lane.left`).
  * `cards` is what the user is shown of a saved proposal whose row is still `running` or `unknown`,
  * because its call died between the save and the mark: the card looks the save up. Shown as anything but
  * `confirmed`, or not at all, the save is lost.
@@ -390,6 +393,8 @@ class Lane {
   missed = [];
   /** What a user would not have been answered: the run was not the planned one then. */
   notes = [];
+  /** Turns that nobody had ended when their user came back, though the clean-up or a cancel was to. */
+  left = [];
 
   constructor(name, bundle, { world, deals, known }) {
     this.name = name;
@@ -471,15 +476,16 @@ class Lane {
     return now ?? null;
   }
 
-  /** `child` goes on with the turn until it is no longer working. */
-  async toItsEnd(child, turn, answer = {}) {
-    let out = answer;
+  /** `child` goes on with the turn until it is no longer working; else nobody took it over. */
+  async toItsEnd(child, turn) {
+    let out = {};
     for (let i = 0; out.turn?.state === 'working' || i === 0; i += 1) {
       if (i >= CALLS_AT_MOST) break;
       await child.ask({ do: 'later', turnId: turn.turnId });
       out = await child.ask(this.continueOf(turn));
     }
-    return out;
+    const said = out.refused ?? out.turn?.state;
+    if (out.refused || said === 'working') this.missed.push(`turn ${turn.n}: taken over, ${said}`);
   }
 
   /** The first call is paused past its lease; the next one works, and then the first wakes up. */
@@ -499,13 +505,24 @@ class Lane {
     return other.goOn();
   }
 
+  /** What the other process does while the first one sleeps; refused, it was not beside anything. */
+  async beside(turn, order) {
+    const { refused } = await this.other.ask(order);
+    if (refused) this.missed.push(`turn ${turn.n}: the ${order.do} beside it, ${refused}`);
+  }
+
   /** Another tab cancels while the call is at its point, or in the very moment it goes on. */
   async cancelled(turn, { point }) {
     const cancel = this.other.ask({ do: 'cancel', who: turn.who, turnId: turn.turnId });
     const isEarly = POINTS.indexOf(point) < POINTS.indexOf('proposed');
-    if (isEarly || turn.n % 2 === 0) await cancel;
+    const isFirst = isEarly || turn.n % 2 === 0;
+    if (isFirst) await cancel;
     const out = await this.main.goOn();
-    await cancel;
+    const { turn: now, refused } = await cancel;
+    // The turn was worked on until `ended`: a cancel that was there first has cancelled it.
+    if (refused || (isFirst && point !== 'ended' && now?.state !== 'cancelled')) {
+      this.missed.push(`turn ${turn.n}: the cancel at ${point}, ${refused ?? now?.state}`);
+    }
     return out;
   }
 
@@ -567,7 +584,7 @@ class Lane {
         if (way === 'kill') this.replace();
         else {
           const { turnId } = turn;
-          await this.other.ask(way === 'pause' ? order : { do: 'cancel', who, turnId });
+          await this.beside(turn, way === 'pause' ? order : { do: 'cancel', who, turnId });
           await this.main.goOn();
         }
       }
@@ -608,21 +625,24 @@ class Lane {
           else {
             // Paused: the clean-up ends it meanwhile. Cancelled: the user cancels once more.
             await this.other.ask({ do: 'later', turnId });
-            await this.other.ask(way === 'pause' ? { do: 'job', turnId } : cancel);
+            await this.beside(turn, way === 'pause' ? { do: 'job', turnId } : cancel);
             await this.main.goOn();
           }
         }
         // After a kill the user cancels again, or never comes back and the clean-up ends the turn.
         await this.main.ask({ do: 'later', turnId });
         await this.main.ask(who === 'on' ? cancel : { do: 'job', turnId });
+        this.seeLeft([turn]);
         return this.press(turn, await this.shown(turn));
       }
       case 'job': {
-        for (const each of job.turns) {
-          await this.work(each, true);
-          await this.main.ask({ do: 'later', turnId: each.turnId, day: true });
-        }
         const { point, way } = job.job;
+        for (const each of job.turns) await this.work(each, true);
+        // Only now: the user's next message would end one that was left for long, and no batch be there.
+        for (const { turnId } of job.turns) await this.main.ask({ do: 'later', turnId, day: true });
+        if (this.unended(job.turns).length !== job.turns.length) {
+          this.missed.push(`turn ${turn.n}: ${point} (${way}) in the middle of a batch`);
+        }
         const at = { point, how: way === 'kill' ? 'kill' : 'stop' };
         const out = await this.main.ask({ do: 'job', at });
         if (!out.at) this.missed.push(`turn ${turn.n}: ${point} (${way})`);
@@ -632,22 +652,34 @@ class Lane {
           else {
             const { who, turnId } = job.turns[2];
             const cancel = { do: 'cancel', who, turnId };
-            await this.other.ask(way === 'pause' ? { do: 'job' } : cancel);
+            await this.beside(turn, way === 'pause' ? { do: 'job' } : cancel);
             await this.main.goOn();
           }
         }
         await this.main.ask({ do: 'job' });
+        this.seeLeft(job.turns);
         for (const each of job.turns) await this.press(each, await this.shown(each));
       }
     }
   }
 
+  /** Those of `turns` that are not over: working, or owing their end. */
+  unended(turns) {
+    const isOne = ({ id }) => turns.some(({ turnId }) => turnId === id);
+    return this.read().rows.filter((row) => isOne(row) && (row.state === 'working' || row.owes));
+  }
+
+  /** Keeps those that are not over for `judge`: their user, coming back now, would end them too. */
+  seeLeft(turns) {
+    this.left.push(...this.unended(turns));
+  }
+
   /**
    * What the product does by itself for whoever never came back: the clean-up that was queued with
-   * the first proposal of a turn runs for each turn that has one and is not over.
+   * the first proposal of a turn runs for each turn that is not over.
    */
   async sweep() {
-    const left = this.read().rows.filter((row) => row.has && (row.state === 'working' || row.owes));
+    const left = this.read().rows.filter((r) => r.queued && (r.state === 'working' || r.owes));
     for (const { id: turnId } of left) {
       await this.main.ask({ do: 'later', turnId });
       await this.main.ask({ do: 'job', turnId });
@@ -690,8 +722,9 @@ class Lane {
       rows: rowsOf(
         this.name,
         `select t.id, t.state,
-                exists (select from tenant.ai_proposals p where p.tenant_id = t.tenant_id
-                          and p.turn_id = t.id) as has,
+                exists (select from tenant.outbox o where o.tenant_id = t.tenant_id
+                          and o.topic = 'job.assistant.turns.expire'
+                          and o.payload->>'turnId' = t.id::text) as queued,
                 exists (select from tenant.ai_proposals p where p.tenant_id = t.tenant_id
                           and p.turn_id = t.id and not ${told}
                           and p.state in ('proposed', 'running', 'unknown', 'confirmed')) as owes
@@ -754,14 +787,18 @@ export async function play(
         }
         lane.swept = await lane.sweep();
         lane.turns = (lane.jobs ?? []).flatMap((job) => job.turns);
+        // Before the cards are asked for: that sends the message again, which goes on with its turn.
+        lane.left.push(...lane.read().rows);
         lane.cards = await lane.cardsOf(lane.turns);
       }),
     );
     const result = { lost: [], double: [], saves: 0, unasked: 0 };
     const hits = new Map();
     for (const lane of lanes) {
-      const { turns, cards } = lane;
-      const own = judge({ turns, fields: base.world.ids, cards, ...lane.read() });
+      const { turns, cards, left } = lane;
+      const { versions, proposals, rows } = lane.read();
+      const all = [...left, ...rows];
+      const own = judge({ turns, fields: base.world.ids, cards, versions, proposals, rows: all });
       result.lost.push(...own.lost);
       result.double.push(...own.double);
       result.saves += own.saves;

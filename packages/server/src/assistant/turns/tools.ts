@@ -621,10 +621,11 @@ async function answerCall(
     const given = full
       ? refusal('limit_calls', 'no tool call is left for this message: answer with what you have')
       : await perform(ctx, run, name, input);
+    if (given.outcome === 'read') await atPoint('read');
     // The tool, or another one beside it, may have ended the run meanwhile.
     if (run.ended) return null;
+    // From here to the end nothing is waited for: `settled` counts what was kept so far.
     answer = settled(run, step, given);
-    if (answer.outcome === 'read') await atPoint('read');
   } catch (error) {
     run.end(reasonOf(error), error);
     return null;

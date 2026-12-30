@@ -1,7 +1,8 @@
 // KAS7 on a few turns (TAS1S10a): it finds nothing in the product as it stands, and it finds a fault.
-// The faults are lines taken out of the bundle of the child processes, never of the product: without the
-// check of the lease a call that slept makes a second change of what the next one made already, and
-// without the end of cancelled turns nobody is told of a save.
+// The faults are lines changed in the bundle of the child processes, never in the product: without the
+// check of the lease a call that slept makes a second change of what the next one made already, without
+// the end of cancelled turns nobody is told of a save, a clean-up that ends nothing leaves its turns to a
+// user who may never come back, and a cancel that is not written lets the change be saved after it.
 //
 // The databases are this file's own, copies of the scratch template of the global setup.
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -25,6 +26,16 @@ const CANCELLED = {
   from: "if (row?.state !== 'working' && row?.state !== 'cancelled') throw",
   to: "if (row?.state !== 'working') throw",
 };
+const NO_CLEANUP = {
+  file: 'packages/server/src/jobs/assistant-turns-expire.ts',
+  from: '      await endTurn(port, left, leftEnd(row));\n',
+  to: '',
+};
+const NOT_CANCELLED = {
+  file: 'packages/server/src/assistant/turns/work.ts',
+  from: 'const row = await cancelTurn(ctx.db, actorOf(ctx), turnId);',
+  to: 'const row = await readTurn(ctx.db, ctx.user.id, turnId);',
+};
 const CHILD = 'tools/kpi/assistant/kas7-child.ts';
 
 // A second run beside this one has another name.
@@ -32,11 +43,15 @@ const name = `erp_assistant_kpi_test_${process.pid}`;
 /** A call sleeps while the next one is at work, and a turn that has saved is cancelled. */
 const asleep = numbered([fixed('on', 'read', 'pause')]);
 const cancelled = numbered([fixed('off', 'cancelled', 'kill')]);
+const cleaned = numbered([fixed('off', 'cleanup', 'kill')]);
+const early = numbered([fixed('off', 'read', 'cancel')]);
 const few = numbered([
   fixed('on', 'read', 'pause'),
   fixed('off', 'cancelled', 'kill'),
   fixed('off', 'running', 'kill'),
   fixed('off', 'yes', 'kill'),
+  fixed('off', 'cleanup', 'kill'),
+  fixed('off', 'read', 'cancel'),
 ]);
 
 let folder: string;
@@ -58,15 +73,18 @@ afterAll(async () => {
 describe('a few turns', () => {
   it('lose nothing and save nothing twice', async () => {
     const run = await play(base, few, { lanes: 2, tag: 'as_is_' });
-    expect(run).toMatchObject({ turns: 5, planned: 4, missed: [], notes: [] });
-    expect(run.result).toMatchObject({ lost: [], double: [], saves: 4 });
+    expect(run).toMatchObject({ turns: 9, planned: 7, missed: [], notes: [] });
+    expect(run.result).toMatchObject({ lost: [], double: [], saves: 7 });
     expect(Object.fromEntries(run.hits)).toEqual({
       'read pause on': 1,
-      'saved kill off': 1,
+      'saved kill off': 2,
       'cancelled kill off': 1,
       'running kill off': 1,
-      'proposed kill off': 1,
+      'proposed kill off': 2,
       'yes kill off': 1,
+      'confirmed kill off': 1,
+      'cleanup kill off': 1,
+      'read cancel off': 1,
     });
   }, 240_000);
 
@@ -83,6 +101,22 @@ describe('a few turns', () => {
     const { result } = await play(base, cancelled, { lanes: 1, bundle, tag: 'no_end_' });
     expect(result.lost).toEqual(['turn 1: no conversation tells of its save']);
     expect(result.double).toEqual([]);
+  }, 240_000);
+
+  it('with a clean-up that ends nothing, every turn it was to end is lost', async () => {
+    const bundle = join(folder, 'no-cleanup.mjs');
+    await bundleChild(CHILD, bundle, [NO_CLEANUP]);
+    const { result } = await play(base, cleaned, { lanes: 1, bundle, tag: 'no_cleanup_' });
+    expect(result.lost.sort()).toEqual([1, 2, 3].map((n) => `turn ${n}: still working`));
+    expect(result.double).toEqual([]);
+  }, 240_000);
+
+  it('with a cancel that is not written, the save after it is one too many', async () => {
+    const bundle = join(folder, 'no-cancel.mjs');
+    await bundleChild(CHILD, bundle, [NOT_CANCELLED]);
+    const { result, missed } = await play(base, early, { lanes: 1, bundle, tag: 'no_cancel_' });
+    expect(result.double).toEqual(['turn 1: nobody ordered it']);
+    expect(missed).toEqual(['turn 1: the cancel at read, working']);
   }, 240_000);
 
   it('a fault that is not in the source is no fault: the bundle is refused', async () => {
