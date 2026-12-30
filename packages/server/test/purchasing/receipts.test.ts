@@ -1063,6 +1063,73 @@ describe('what is hidden from the caller', () => {
     await postDraft(w.admin, receipt.id);
   });
 
+  it('the company or the supplier, hidden on the order only: nothing is posted that would show it', async () => {
+    const { order, receipt } = await drafted([10, 4], [6, 2]);
+    const wrong = await drafted([10], [99]);
+    for (const key of ['legal_entity', 'supplier']) {
+      const ctx = await as(adminWithout(w.types, { order: [key] }));
+      const said = (id: string, over = {}) => refused(order.id, () => postDraft(ctx, id, over));
+      expect(await said(receipt.id), key).toEqual(issue('order', 'hidden_field'));
+      expect(await said(wrong.receipt.id), key).toEqual(issue('order', 'hidden_field'));
+      for (const expectedLines of [await shownOf(receipt.id), [nowhere()]]) {
+        expect(await said(receipt.id, { expectedLines })).toEqual(issue('order', 'hidden_field'));
+      }
+      // Who may not see which order it is.
+      const blind = await as(adminWithout(w.types, { order: [key], receipt: ['order'] }));
+      expect(await refused(order.id, () => postDraft(blind, receipt.id)), key).toEqual(HIDDEN);
+      // The goods come first.
+      const both = await as(adminWithout(w.types, { order: [key], orderLine: ['unit'] }));
+      expect(byPath(await refused(order.id, () => postDraft(both, receipt.id)))).toEqual(
+        byPath(hiddenAt(...receipt.lines)),
+      );
+    }
+    // One of the two is enough, though the other is hidden on both.
+    const other = await as(
+      adminWithout(w.types, { order: ['legal_entity', 'supplier'], receipt: ['supplier'] }),
+    );
+    expect(await refused(order.id, () => postDraft(other, receipt.id))).toEqual(
+      issue('order', 'hidden_field'),
+    );
+  });
+
+  it('the company or the supplier, hidden on the receipt: it is posted and shows neither', async () => {
+    const line = (await placed([10])) as { id: string; lines: string[] };
+    let came = 0;
+    for (const key of ['legal_entity', 'supplier']) {
+      for (const order of [[key], []]) {
+        const ctx = await as(adminWithout(w.types, { order, receipt: [key] }));
+        const receipt = await to.receipt(line.id, [[line.lines[0] as string, 1]]);
+        const row = await postDraft(ctx, receipt.id);
+        came += 1;
+        expect(row.values, key).not.toHaveProperty(fieldId(w.types.receipt, key));
+        expect((await receiptOf(receipt.id)).header).toMatchObject({
+          status: 'posted',
+          legal_entity_id: w.entity.id,
+          supplier_id: w.supplier,
+        });
+      }
+    }
+    expect(await counters(line.id)).toEqual([[came, 0, 10 - came]]);
+  });
+
+  it('the company, hidden on both: a closed period says nothing of it', async () => {
+    const own = await w.addEntity();
+    const { order, receipt } = await drafted([10], [1], { legal_entity: own.id });
+    await lockPeriod(w.admin, { legalEntityId: own.id, area: 'all', through: '2026-06-30' });
+    const said = async (hidden: Parameters<typeof adminWithout>[1]) => {
+      const ctx = await as(adminWithout(w.types, hidden));
+      return refused(order.id, () => postDraft(ctx, receipt.id));
+    };
+    expect(await said({ order: ['legal_entity'], receipt: ['legal_entity'] })).toEqual(HIDDEN);
+    // Who sees the company of the order may know why.
+    for (const hidden of [
+      { receipt: ['legal_entity'] },
+      { order: ['supplier'], receipt: ['supplier'] },
+    ]) {
+      expect(await said(hidden)).toEqual(issue('receipt_date', 'period_locked'));
+    }
+  });
+
   it('the order itself: its receipt is reversed all the same, and a refusal tells nothing of it', async () => {
     const { order, receipt } = await drafted([10], [6]);
     await postDraft(w.admin, receipt.id);

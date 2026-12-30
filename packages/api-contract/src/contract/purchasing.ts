@@ -91,7 +91,8 @@ const receipts = {
    * has other lines, order lines or quantities by now: a line saved by somebody else does not raise
    * the version of the receipt. `hidden_field` at `expectedLines` when any of them is hidden from
    * the caller, and at `lines.<id>.order_line` when the goods of the order line are, which a posting
-   * copies onto the receipt line. A refused posting uses no number up.
+   * copies onto the receipt line, or at `order` when the receipt would show the company or supplier
+   * that is hidden from the caller on the order. A refused posting uses no number up.
    */
   post: procedure({ ...core, effect: 'change' })
     .input(purchasingReceiptsPostInputSchema)

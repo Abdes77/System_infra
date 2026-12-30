@@ -126,13 +126,17 @@ const restsOn = (issue: Parameters<Told['restsOn']>[0]): Rests | null => {
   }
   if (code === 'unknown_order') return { receipt: ['status', 'order_id'] };
   if (code === 'order_not_open') return { receipt: ['status', 'order_id'], order: OPEN.order };
+  // `showsHidden`: it says what the caller's own role is, and that the receipt has an order.
+  if (code === 'hidden_field' && issue.path === 'order') return { receipt: ['order_id'] };
   // `hiddenGoods`: it names a line of the receipt and says that its goods are hidden, no more.
   if (code === 'hidden_field') return { receiptLine: ['receipt_id', 'order_line_id'] };
   const column = columnAt(issue);
+  // Whether a period is closed is a matter of the order's company.
+  const entity = code === 'period_locked' || code === 'unknown_entity' ? ['legal_entity_id'] : [];
   return {
     receipt: [...READ.receipt, column],
     receiptLine: [...READ.receiptLine, column],
-    order: [...READ.order, column],
+    order: [...READ.order, column, ...entity],
     orderLine: [...READ.orderLine, column],
   };
 };
@@ -418,6 +422,17 @@ async function hiddenGoods(
   return lines.filter((line) => !shown.has(line.orderLineId ?? '')).map(at);
 }
 
+/** What a posting copies of the order onto the receipt, by column. */
+const HEADER = ['legal_entity_id', 'supplier_id'] as const;
+
+/** Whether a posting would show the caller a value on the receipt that is hidden on the order. */
+function showsHidden(ctx: PurchasingContext, { order, receipt }: PurchasingTypes): boolean {
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  return HEADER.some(
+    (column) => hides(policy, order, [column]) && !hides(policy, receipt, [column]),
+  );
+}
+
 /** Whether a line of the receipt `id`, or what and how much it receives, is kept from the caller. */
 async function expectedHidden(
   c: PurchasingChangeCtx,
@@ -466,6 +481,7 @@ async function post(
   const { rows, plain } = await linesOf(c, types, id);
   // Before anything is compared, so the answer is the same whatever the values are.
   refuse(await hiddenGoods(c, ctx, types, held, plain));
+  if (showsHidden(ctx, types)) throw refused('order', 'hidden_field');
   const cells = cellsOf(receipt, before);
   refuse(await unitIssues(c.tx, 'warehouse', cells.text('warehouse_id')));
   const date = cells.text('receipt_date');
@@ -569,8 +585,9 @@ async function post(
  * `post` on it, `InvoicingConflict` when it is not the version they saw or has other lines, order
  * lines or quantities than they were shown (when they name them), `ValidationError` for everything
  * that stands against it: `unknown_order` when its order is gone or they may not read it,
- * `hidden_field` at a line whose goods they may not see, `over_receipt` with what is still
- * `available`, and the rest of `receiptIssues`.
+ * `hidden_field` at a line whose goods they may not see, or at `order` when the receipt would show
+ * them its company or supplier, `over_receipt` with what is still `available`, and the rest of
+ * `receiptIssues`.
  */
 export const postReceipt = (ctx: PurchasingContext, input: PostReceiptInput): Promise<RecordRow> =>
   command(
