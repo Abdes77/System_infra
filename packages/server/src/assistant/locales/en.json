@@ -247,6 +247,9 @@
         }
       },
       "inventory": {
+        "moves": {
+          "preview": "Check what a stock move would do"
+        },
         "warehouses": {
           "list": "List the warehouses",
           "set": "Change the stock settings of a warehouse"

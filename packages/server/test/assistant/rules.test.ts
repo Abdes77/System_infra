@@ -356,13 +356,15 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
   // record.
   // Conditions, deliveries and counters hold ids without their type; a scheduled
   // import's own JSON and the filters of a screen can. The answer to how a conversation can be
-  // answered tells the times of its messages, the checks of a VAT number whose it is.
+  // answered tells the times of its messages, the checks of a VAT number whose it is, the
+  // preview of a stock move the ids of its lines and what is on hand.
   it('are overflow for what main brought that can hold a record nobody names', () => {
     for (const path of [
       'access.explain',
       'finance.vat.history',
       'importSchedules.list',
       'inbox.conversations.replyOptions',
+      'inventory.moves.preview',
       'money.numbering.list',
       'screens.check',
       'screens.sharedList',

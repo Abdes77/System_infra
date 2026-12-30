@@ -342,6 +342,13 @@ export interface TenantIds {
   warehouseUnitId: string;
   /** Read again before every call: the settings `version` of `warehouseUnitId`. */
   warehouseVersion: number;
+  /**
+   * The newest draft of a stock move of this tenant alone, read again before every call: a receipt
+   * with one line into `warehouseUnitId` (`tenant.rt_stock_move`); its texts hold the sentinel.
+   */
+  moveDraftId: string;
+  /** Read again before every call: the record `version` of `moveDraftId`. */
+  moveDraftVersion: number;
 }
 export type IdKind = keyof TenantIds;
 

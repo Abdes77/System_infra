@@ -1,13 +1,17 @@
-// `inventory.warehouses.*` (step T16CS04b, docs/design/part-16.md 4.3) end to end through
-// `testApp`: the answer of each procedure, a `VALIDATION` with its issues and a `CONFLICT` with
-// its reason, as the client sees them. The rules themselves are tested with the server module
-// (test/inventory/warehouses.test.ts), the grant and the feature key with the permission matrix
-// (packages/permissions/test/matrix/part-16.test.ts).
+// `inventory.warehouses.*` (step T16CS04b, docs/design/part-16.md 4.3) and `inventory.moves.preview`
+// (T16CS06b) end to end through `testApp`: the answer of each procedure, a `VALIDATION` with its
+// issues and a `CONFLICT` or `NOT_FOUND` with its reason, as the client sees them. The rules
+// themselves are tested with the server module (test/inventory), the grant and the feature key of
+// the warehouses with the permission matrix (packages/permissions/test/matrix/part-16.test.ts).
+import { newId } from '@erp/db/id';
 import { saveOrgUnit } from '@erp/permissions/server';
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { MovePreview } from '../../src/inventory/preview.ts';
 import type { Warehouse } from '../../src/inventory/warehouses.ts';
 import { testApp } from '../../src/testing.ts';
+import { invoiceWorkspace } from '../finance/invoice-template.ts';
+import { addBalance, addDraft, inventoryWorkspace } from '../inventory/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
 
@@ -133,4 +137,80 @@ describe('inventory.warehouses', () => {
       version: 1,
     });
   });
+});
+
+describe('inventory.moves.preview', () => {
+  type Stock = Awaited<ReturnType<typeof inventoryWorkspace>>;
+  let stock: Stock;
+  beforeAll(async () => {
+    stock = await inventoryWorkspace();
+    const of = { warehouse: stock.north, product: stock.goods, entity: stock.main };
+    await addBalance(stock, of, { onHand: '10', value: 12_500, rate: 1250 });
+  }, 180_000);
+
+  const issue = (quantity: string) =>
+    addDraft(stock, { kind: 'issue' }, [{ product_id: stock.goods, quantity }]);
+  const preview = <T = MovePreview>(m: Member, input: unknown) =>
+    answer<T>(app.as(m.session, stock.ws.host).call('inventory.moves.preview', input));
+
+  it('answers the lines with decimal texts, the total and the issues', async () => {
+    const [fits, short] = [await issue('2.5'), await issue('11')];
+    const { admin } = stock.ws.members;
+    const good = await preview(admin, { id: fits.id });
+    expect(good.status, JSON.stringify(good.data)).toBe(200);
+    const value = { amount: -3125, currency: 'EUR' };
+    expect(good.data).toEqual({
+      lines: [{ id: fits.lines[0], delta: '-2.5', onHand: '10', after: '7.5', value, issue: null }],
+      totalValue: value,
+      issues: [],
+    });
+    const bad = await preview(admin, { id: short.id });
+    expect(bad.status, JSON.stringify(bad.data)).toBe(200);
+    expect(bad.data.issues).toEqual([
+      { path: `lines.${short.lines[0]}.quantity`, code: 'insufficient_stock' },
+    ]);
+    expect(bad.data.lines[0]?.issue).toBe('insufficient_stock');
+  });
+
+  it('a move nobody holds, and one a member may not read, are the same NOT_FOUND', async () => {
+    const { id } = await issue('1');
+    const { admin, limited } = stock.ws.members;
+    const none = await preview<Refusal>(admin, { id: newId() });
+    expect(none.status, JSON.stringify(none.data)).toBe(404);
+    expect(none.data.code).toBe('NOT_FOUND');
+    // The role `limited` names no stock type.
+    const hidden = await preview<Refusal>(limited, { id });
+    expect(hidden).toEqual(none);
+  });
+
+  it('refuses a member it does not know', async () => {
+    const res = await preview<Refusal>(stock.ws.members.admin, { id: newId(), lines: [] });
+    expect(res.status, JSON.stringify(res.data)).toBe(400);
+    expect(res.data.code).toBe('BAD_REQUEST');
+  });
+
+  it('is NOT_FOUND with the reason inventory_not_installed without the stock types', async () => {
+    const bare = await invoiceWorkspace({
+      roles: { keeper: {} },
+      features: ['inventory.core'],
+      template: false,
+    });
+    const res = await answer<Refusal>(
+      app
+        .as(bare.members.keeper.session, bare.host)
+        .call('inventory.moves.preview', { id: newId() }),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    expect(res.data.code).toBe('NOT_FOUND');
+    expect(res.data.data).toEqual({ reason: 'inventory_not_installed' });
+  });
+
+  it('is NOT_FOUND without a reason while inventory.core is off', async () => {
+    const off = await crmWorkspace();
+    const res = await answer<Refusal>(
+      app.as(off.members.admin.session, off.host).call('inventory.moves.preview', { id: newId() }),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(404);
+    expect(res.data.code).toBe('NOT_FOUND');
+  }, 120_000);
 });

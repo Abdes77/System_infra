@@ -3,14 +3,16 @@
   "status": "running",
   "started_at": "2026-12-23T02:41:33Z",
   "runner": "01Mqro97bVgFszEXjvfxTy61",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "T16CS06b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "072a2bfe9367d9b1da09409c8ab3b994e5069cc1",
     "issued": false,
-    "issued_at": "2026-12-30T10:52:01Z"
+    "issued_at": "2026-12-30T12:52:38Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T16CS02a": {

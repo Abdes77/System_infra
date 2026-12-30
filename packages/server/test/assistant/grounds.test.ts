@@ -58,6 +58,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     why: 'the conversation is none of WhatsApp; the list holds templates, and the row is `overflow`',
   },
   'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
+  'inventory.moves.preview': {
+    lists: ['issues'],
+    why: 'the draft can be posted; the list holds codes, and the row is `overflow`',
+  },
   'knowledge.playbook.get': {
     lists: ['overriddenSections'],
     why: 'no playbook of the trade is published here; the list holds names of sections',

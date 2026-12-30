@@ -3,6 +3,8 @@
 // needs the grant `customize` (else FORBIDDEN).
 import { procedure } from '../meta.ts';
 import {
+  movePreviewInputSchema,
+  movePreviewSchema,
   warehouseListSchema,
   warehouseSchema,
   warehouseSetInputSchema,
@@ -19,5 +21,15 @@ export const inventory = {
     set: procedure({ ...admin, effect: 'change' })
       .input(warehouseSetInputSchema)
       .output(warehouseSchema),
+  },
+  moves: {
+    /**
+     * What posting a move the caller may read would do to stock and value, and what stands in its
+     * way; of a posted move, what was stored. `NOT_FOUND` with the reason `inventory_not_installed`
+     * in a workspace without the stock types.
+     */
+    preview: procedure({ ...member, effect: 'read' })
+      .input(movePreviewInputSchema)
+      .output(movePreviewSchema),
   },
 };

@@ -1,6 +1,6 @@
 // `findActions`: the actions a signed-in user may use, found by the words of a question
 // (docs/design/part-46.md 4.1). No model, no table and no database: the rows, their English titles
-// and the contract are indexed once per process. What the user may not use is absent, and nothing
+// and the contract are indexed once per process, and the record types come with the context. What the user may not use is absent, and nothing
 // says that it exists.
 import type { ProcedureMeta } from '@erp/api-contract';
 import type { TenantContext } from '../middleware/context.ts';
@@ -95,11 +95,28 @@ function matchOf(asked: string, words: ReadonlySet<string>): number {
   return 0;
 }
 
-function scoreOf(asked: readonly string[], { parts }: IndexedAction): number {
+/** What a user calls a record by: the one-word keys of the record types they may read. */
+function recordNames({ schema, policy }: Pick<TenantContext, 'schema' | 'policy'>): Set<string> {
+  const names = schema.types
+    .filter(({ id }) => (policy.types[id] ?? policy.all)?.read.allow === true)
+    // `x_` begins the key of a type of the workspace's own.
+    .map(({ key }) => [...wordsOf(key.replace(/^x_/, ''))])
+    .filter((words) => words.length === 1);
+  return new Set(names.flat());
+}
+
+function scoreOf(
+  asked: readonly string[],
+  names: ReadonlySet<string>,
+  { parts }: IndexedAction,
+): number {
+  // The best place of a word counts, not how often a row repeats it.
+  const best = (word: string): number =>
+    Math.max(...parts.map(({ words, weight }) => weight * matchOf(word, words)));
   let score = 0;
+  // The rows know no record type: a word that names one says `record` to them.
   for (const word of asked) {
-    // The best place of a word counts, not how often a row repeats it.
-    score += Math.max(...parts.map(({ words, weight }) => weight * matchOf(word, words)));
+    score += names.has(word) ? Math.max(best(word), best('record')) : best(word);
   }
   return score;
 }
@@ -121,8 +138,9 @@ export function findActions(
   if (outsideAssistant(ctx)) return [];
   const query = typeof q.query === 'string' ? q.query : '';
   const asked = [...wordsOf(query.slice(0, QUERY_CHARS_MAX))].slice(0, QUERY_WORDS_MAX);
+  const names = recordNames(ctx);
   return indexedActions()
-    .map((action) => ({ action, score: scoreOf(asked, action) }))
+    .map((action) => ({ action, score: scoreOf(asked, names, action) }))
     .filter(({ action, score }) => score > 0 && passesGate(ctx, action.meta))
     .sort((a, b) => b.score - a.score || (a.action.found.path < b.action.found.path ? -1 : 1))
     .slice(0, limitOf(q.limit))

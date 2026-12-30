@@ -38,7 +38,9 @@
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
 // screens as links nobody was mailed (TAS5S05).
-// Each tenant has a warehouse of its own, set up with that legal entity (T16CS04b).
+// Each tenant has a warehouse of its own, set up with that legal entity (T16CS04b), and a draft
+// receipt into it: a stock move with one line of a product of the tenant, on the stock types of the
+// CRM template, which the shared role reads (T16CS06b).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -213,6 +215,18 @@ const INBOX_TYPE_IDS = [
 ];
 /** The schedule's booking type of the CRM template (docs/design/part-37.md, TSCHS02). */
 const SCHEDULE_BOOKING_TYPE_ID = '0190f200-0000-7000-8000-000000037201';
+/** The types of the CRM template a preview of a stock move reads (docs/design/part-16.md 3.1). */
+const PRODUCT_TYPE_ID = '01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534';
+const PRODUCT_NAME_FIELD_ID = '01a2a1e7-59bb-74c0-8c45-6390337ca110';
+const STOCK_MOVE_TYPE_ID = '01a2c4de-6ad6-7381-a285-9af3763a28ba';
+const STOCK_LINE_TYPE_ID = '01a2c4de-6ad6-7382-8b13-2cd99c418100';
+const STOCK_BALANCE_TYPE_ID = '01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4';
+const STOCK_READ_TYPE_IDS = [
+  PRODUCT_TYPE_ID,
+  STOCK_MOVE_TYPE_ID,
+  STOCK_LINE_TYPE_ID,
+  STOCK_BALANCE_TYPE_ID,
+];
 
 export interface Tenant {
   ids: TenantIds;
@@ -323,6 +337,58 @@ const PORTAL_REACH = {
     args: [{ op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } }, OWN_NODE],
   },
 };
+
+/**
+ * A draft receipt of two pieces of a product of the tenant alone into its warehouse; answers its id.
+ * Plain SQL, as the shared role only reads these types; its texts hold the sentinel.
+ */
+async function draftReceipt(
+  db: TenantDb,
+  sentinel: string,
+  warehouseId: string,
+  entity: { id: string; baseCurrency: string },
+): Promise<string> {
+  const { tenantId } = db;
+  const productId = newId();
+  const { records } = await recordTablesOf(db);
+  await asBuildOwner(
+    tenantId,
+    `insert into ${records} (tenant_id, id, type_id, data)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::jsonb)`,
+    [
+      tenantId,
+      productId,
+      PRODUCT_TYPE_ID,
+      JSON.stringify({ [PRODUCT_NAME_FIELD_ID]: `${sentinel} product` }),
+    ],
+  );
+  const put = async (table: string, row: Record<string, string | number>): Promise<void> => {
+    const { text, params } = insertSql(table, { tenant_id: tenantId, version: 1, ...row });
+    await asBuildOwner(tenantId, text, params);
+  };
+  const moveId = newId();
+  await put('rt_stock_move', {
+    id: moveId,
+    type_id: STOCK_MOVE_TYPE_ID,
+    kind: 'receipt',
+    warehouse_id: warehouseId,
+    legal_entity_id: entity.id,
+    move_date: '2026-01-15',
+    note: `${sentinel} receipt`,
+  });
+  await put('rt_stock_move_line', {
+    id: newId(),
+    type_id: STOCK_LINE_TYPE_ID,
+    move_id: moveId,
+    position: 1,
+    product_id: productId,
+    quantity: 2,
+    unit_cost: 1250,
+    unit_cost_currency: entity.baseCurrency,
+    note: `${sentinel} line`,
+  });
+  return moveId;
+}
 
 /** The objects of a tenant's first configuration: the shared ones and its own. */
 function provisionDoc(shared: World['shared'], own: Record<string, string>, sentinel: string) {
@@ -441,6 +507,7 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             [own.typeId as string]: rule,
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
             [SCHEDULE_BOOKING_TYPE_ID]: rule,
+            ...Object.fromEntries(STOCK_READ_TYPE_IDS.map((id) => [id, { read: all }])),
           },
         },
       },
@@ -1376,6 +1443,7 @@ async function buildTenant(
       address: `${sentinel} dock`,
     },
   );
+  const moveDraftId = await draftReceipt(db, sentinel, warehouse.orgUnitId, entity);
 
   // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the entity
   // has no country, so the product would refuse it until a country pack is applied.
@@ -1915,6 +1983,8 @@ async function buildTenant(
     manualRateDay: plan.manualRate.day,
     warehouseUnitId: warehouse.orgUnitId,
     warehouseVersion: warehouse.version ?? 1,
+    moveDraftId,
+    moveDraftVersion: 1,
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
@@ -2023,6 +2093,7 @@ async function buildTenant(
       ids.groupId,
       ids.entityId,
       ids.warehouseUnitId,
+      ids.moveDraftId,
       ids.taxRegistrationId,
       ids.notificationId,
       ids.pushEndpoint,
@@ -2546,7 +2617,8 @@ async function seedInbox(
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
  * record, the inbox channel, the inbox conversation, the schedule settings, the scheduled import,
- * the org unit, the group, the legal entity and the warehouse.
+ * the org unit, the group, the legal entity and the warehouse; and which draft of a stock move is
+ * the newest one, with its version (a posted one is no draft any more).
  */
 export async function refresh(t: Tenant): Promise<void> {
   // Separate reads that depend on nothing of each other, so they run at the same time.
@@ -2581,8 +2653,14 @@ export async function refresh(t: Tenant): Promise<void> {
                 as "importScheduleVersion",
               (select version from tenant.inventory_warehouses where org_unit_id = $9::uuid)
                 as "warehouseVersion",
+              draft.id::text as "moveDraftId", draft.version as "moveDraftVersion",
               (select draft_rev from tenant.config_state where tenant_id = $4::uuid) as "draftRev"
-         from ${records} r where r.id = $1::uuid`,
+         from ${records} r
+         left join lateral (select m.id, m.version from tenant.rt_stock_move m
+                             where m.tenant_id = $4::uuid and m.status = 'draft'
+                               and m.deleted_at is null
+                             order by m.id desc limit 1) draft on true
+        where r.id = $1::uuid`,
       [
         t.ids.recordId,
         t.ids.inboxChannelId,
@@ -2613,6 +2691,11 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
   t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
   t.ids.warehouseVersion = Number(row.warehouseVersion ?? 1);
+  // Without a draft left the last one stays, and a call on it is refused.
+  if (row.moveDraftId) {
+    t.ids.moveDraftId = String(row.moveDraftId);
+    t.ids.moveDraftVersion = Number(row.moveDraftVersion);
+  }
   const unit = units.find((u) => u.id === t.ids.orgUnitId);
   const group = groups.find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;

@@ -55,6 +55,27 @@ describe('what is found', () => {
     expect(paths(everything, 'add a new company')).toContain('records.create');
   });
 
+  it('the name of a record type the user may read says record, any other name nothing', () => {
+    const { schema, policy } = contexts.sales;
+    const [first] = schema.types;
+    if (!first) throw new Error('the workspace has record types');
+    const of = (key: string, allow: boolean): TenantContext => ({
+      ...contexts.sales,
+      schema: { types: [{ ...first, id: 'planted', key }] },
+      policy: {
+        ...policy,
+        types: { planted: { read: { allow } } } as unknown as TenantContext['policy']['types'],
+      },
+    });
+    for (const key of ['gadget', 'x_gadget']) {
+      expect(paths(of(key, true), 'move the gadgets')[0], key).toBe('records.update');
+      expect(paths(of(key, true), 'gadget'), key).toEqual(paths(of(key, true), 'record'));
+      expect(paths(of(key, false), 'gadget'), key).toEqual([]);
+    }
+    // A word of a longer name is no name.
+    expect(paths(of('gadget_part', true), 'gadget')).toEqual([]);
+  });
+
   it('gives title, line, class and input schema of the row', () => {
     const [remove] = findActions(contexts.admin, { query: 'delete a record' });
     expect(remove).toMatchObject({
