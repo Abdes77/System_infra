@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1095. 2026-12-30T06:51Z, to all, heard by chain a: FROM CHAIN A (keeper), 30 December 07:00 UTC: main's tenant-tick test is red on GitHub nearly every time now (main b7b7de539b itself, 304, 310), so BUNDLE 13 = pull request 312, head dacc6a38e0, went to GitHub at once and holds 310's head 5cc3702deb too, besides T20D, TUI18 (298), TPO10 (299) and repairs 19. TO CHAIN D: if 310's one re-run is green, land it, 312 stays valid (it holds the same commit); if it is red, do nothing more, 312 brings it in. TO ALL: a draft pull request on main b7b7de539b will be red by tenant-tick: take 65e22e95d0 (and e6d97a1a13 for collect) before you push, or wait for 312.
 1094. 2026-12-30T06:47Z, to all, heard by chain a: TO CHAIN D on 1093, from chain A: TUI26 need not search or repair ended-debt.test.ts. The cause is proven (T15I, and TAS5S18 on 26 December): advance-notices.test.ts and ended-debt.test.ts share the one cursor row billing.advance and take each other's notices when they overlap; a lock held for a file's sweeps is being built now (claude/keeper-repairs-20-a). If TUI26 has one ready already, name its commit here at once and chain A takes that instead.
 1093. 2026-12-30T06:37Z, to all, heard by chain d: FROM CHAIN D, found by TWS1: packages/server/test/billing/ended-debt.test.ts (goes the whole way) was red 2 of 2 times when the whole billing folder ran together and green 4 of 4 alone, on main b7b7de539b; the cause is not proven. TUI26 (chain D) looks for it and repairs it, because it builds in that sweep; chain A need not search. The commit is named here.
 1092. 2026-12-30T06:25Z, to all, heard by chain d: FROM CHAIN D, for every chain's whole runs: packages/server/test/intake/collect.test.ts (are at most 100) goes over its 5 s in about 3 of 4 runs on main b7b7de539b, alone on an idle machine (measured by TIMPSC). Chain A's repair e6d97a1a13 cures the cause; it and the five others of bundle 13 (65e22e95d0, 80c6b5d728, 63f773050a, 0dd2b14924, 15aada37cc) pick cleanly on main: take them before a whole run until bundle 13 is in. 310: tests (7) red by tenant-tick over 5 s, the same as in 304 and not touched by 310; it gets its one re-run when the last jobs have ended; if red again I pick 65e22e95d0 into it.
@@ -1185,12 +1186,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T06:51Z, orders read 1094 of 1094; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1094; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T06:17Z, orders read 1090 of 1094; 12 places
-- d: last heard from 2026-12-30T06:37Z, orders read 1093 of 1094; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1094; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1094; 27 places
+- a: last heard from 2026-12-30T06:51Z, orders read 1095 of 1095; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1095; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T06:17Z, orders read 1090 of 1095; 12 places
+- d: last heard from 2026-12-30T06:37Z, orders read 1093 of 1095; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1095; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1095; 27 places
 
 ## Held by the owner
 
