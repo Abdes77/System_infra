@@ -731,8 +731,10 @@ describe('the customers who may sign in', () => {
       'Client',
       peopleText.status.active,
       date,
+      // The button of the row's actions.
+      peopleText.columns.actions,
     ]);
-    expect(cells('bert').slice(1)).toEqual([
+    expect(cells('bert').slice(1, 5)).toEqual([
       'A record you cannot see',
       'Client, A role that no longer exists',
       peopleText.status.invited,

@@ -266,6 +266,7 @@
       "remove": "Remove",
       "removeTitle": "Remove {{name}}?",
       "removeText": "{{name}} loses access to this workspace and gives up the seat.",
+      "removeLinks": "The public links {{name}} made end with this.",
       "invitationsHeading": "Open invitations",
       "noInvitations": "No open invitations.",
       "expires": "Expires",
@@ -285,7 +286,8 @@
         "self": "You cannot remove yourself.",
         "notFound": "That person or invitation no longer exists.",
         "forbidden": "You are not allowed to do that.",
-        "generic": "The change was not saved. Try again."
+        "generic": "The change was not saved. Try again.",
+        "portalRole": "A role for customers of the portal cannot be given to a colleague."
       },
       "accept": {
         "title": "Join the workspace",
@@ -9942,6 +9944,88 @@
         "forbidden": "You may not see the customers of the portal any more.",
         "not_found": "The customer portal is not part of what your company has any more.",
         "more": "More customers could not be loaded. Try again."
+      },
+      "invite": "Invite a customer",
+      "form": {
+        "inviteTitle": "Invite a customer",
+        "changeTitle": "Change {{name}}",
+        "help": "A customer signs in with a code sent to this email address.",
+        "email": "Email address",
+        "name": "Name",
+        "record": "Which record are they?",
+        "type": "Type of record",
+        "chosenRecord": "Record",
+        "noLink": "No record",
+        "asNow": "{{type}} (as now)",
+        "hiddenType": "A type you cannot see",
+        "keptNameless": "Now linked to a record of the type {{type}}. Records of this type have no name, so no other one can be chosen.",
+        "keptHidden": "Now linked to a record of a type you cannot see.",
+        "noNamedType": "No type of record has a name field, so no record can be chosen here.",
+        "roles": "What they may see",
+        "noPortalRole": "No role for customers exists yet. Roles for customers are made in the builder.",
+        "openBuilder": "Open the builder in a new tab",
+        "signsOut": "When you save, {{name}} is signed out.",
+        "send": "Send invitation",
+        "invited": "Invitation sent to {{email}}.",
+        "saved": "{{name}} was saved.",
+        "changed": "Somebody else changed this customer in the meantime. What you typed is still here. Where it differs, the value stored now stands below it. Save again to store yours.",
+        "errors": {
+          "record_missing": "Choose the record, or choose “No record” as the type.",
+          "invalid_email": "That email address is not valid.",
+          "taken": "A customer of the portal has this email address already.",
+          "name_required": "Enter a name.",
+          "name_too_long": "Use a shorter name.",
+          "unknown_record": "This record cannot be chosen: you cannot see it, or it is gone.",
+          "not_portal_role": "A chosen role is no role for customers any more. Take it away and save again.",
+          "out_of_range": "That is more roles than one customer may have.",
+          "exceeds_own_rights": "You may not give or take this role, because it allows more than you may do.",
+          "quota": "The portal is full: {{used}} of {{limit}} customers. Remove one first.",
+          "forbidden": "Not saved: you may not change the customers of the portal any more.",
+          "gone": "Not saved: this customer is not there any more, or the portal is not part of what your company has any more.",
+          "busy": "Not saved: there are too many requests at the moment. Wait a little, then save again.",
+          "unread": "Not saved: somebody else changed this customer in the meantime, and they could not be read. What you typed is still here. Save again.",
+          "general": "It is not certain that this was saved. What you typed is still here. Check your connection, then save again."
+        }
+      },
+      "actions": {
+        "for": "Actions for {{email}}",
+        "working": "Working…",
+        "change": "Change",
+        "resend": "Send the invitation again",
+        "reset": "Let them ask for a code again",
+        "resetHelp": "For somebody who gets no code because the codes of this hour are used up.",
+        "sessions": "End sessions",
+        "disable": "Disable",
+        "enable": "Enable",
+        "remove": "Remove",
+        "ask": {
+          "disable": {
+            "title": "Disable {{name}}?",
+            "text": "{{name}} is signed out and cannot sign in until you enable them again."
+          },
+          "remove": {
+            "title": "Remove {{name}}?",
+            "text": "{{name}} is signed out and cannot sign in any more. This cannot be undone."
+          }
+        },
+        "done": {
+          "resend": "The invitation was sent again to {{email}}.",
+          "reset": "{{email}} can ask for a sign-in code again.",
+          "sessions_one": "{{count}} session ended for {{email}}.",
+          "sessions_other": "{{count}} sessions ended for {{email}}.",
+          "disable": "{{name}} is disabled and signed out.",
+          "enable": "{{name}} can sign in again.",
+          "remove": "{{name}} was removed."
+        },
+        "errors": {
+          "not_invited": "This customer has signed in already, so there is no invitation to send again.",
+          "resend_limited": "An invitation can be sent five times a day. Try again tomorrow.",
+          "reset_limited": "This can be done three times an hour. Try again later.",
+          "forbidden": "You may not change the customers of the portal any more.",
+          "not_found": "This customer is not there any more, or the portal is not part of what your company has any more.",
+          "busy": "There are too many requests at the moment. Wait a little, then try again.",
+          "general": "It is not certain that this was done. Check your connection, then look at the list."
+        }
       }
     },
     "links": {

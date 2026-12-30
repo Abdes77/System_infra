@@ -2,7 +2,7 @@
 // used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
 // not-found page. Data comes only from `api.members.*`; every change is shown at once and put
 // back when the API refuses it.
-import { isMemberRole } from '@erp/config';
+import { isMemberRole, isPortalRole } from '@erp/config';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import {
@@ -71,6 +71,7 @@ function problemOf(error: unknown): { key: string; values?: Record<string, unkno
     if (issue.includes('already_a_member')) return { key: 'alreadyMember' };
     if (issue.includes('invalid_email')) return { key: 'invalidEmail' };
     if (issue === 'unknown_role') return { key: 'unknownRole' };
+    if (issue === 'portal_role') return { key: 'portalRole' };
     if (issue === 'self') return { key: 'self' };
   }
   return { key: 'generic' };
@@ -355,7 +356,12 @@ export function MembersPage() {
                           onClick={() => {
                             setNotice(null);
                             setEditing(m);
-                            setEditRoles(m.roleIds);
+                            // An old row may hold a portal role: the next save drops it.
+                            setEditRoles(
+                              m.roleIds.filter(
+                                (id) => !roles.some((r) => r.id === id && isPortalRole(r)),
+                              ),
+                            );
                           }}
                         >
                           {t('members.changeRoles')}
@@ -496,6 +502,11 @@ export function MembersPage() {
             </DialogTitle>
             <DialogDescription>
               {t('members.removeText', { name: removing?.name || removing?.email })}
+              {me.data.features.includes('portal.links') ? (
+                <span className="block">
+                  {t('members.removeLinks', { name: removing?.name || removing?.email })}
+                </span>
+              ) : null}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

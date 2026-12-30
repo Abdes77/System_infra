@@ -3,9 +3,10 @@
 // stands in `portal/access.ts`; everyone else gets the not-found page, and nothing is read. Data
 // comes from `api.portalSettings.*` and `api.portalUsers.*`; each part has its own loading and error.
 import { useTranslation } from '@erp/i18n';
-import { inAppHref } from '@erp/ui';
+import { Button, inAppHref } from '@erp/ui';
 import { type QueryClient, useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
+import { useState } from 'react';
 import { meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
@@ -20,7 +21,16 @@ import {
   portalPage,
 } from './portal/access';
 import { People } from './portal/People';
-import { EVERYBODY, PEOPLE_KEY, PORTAL_KEY, peopleQuery, settingsQuery } from './portal/queries';
+import { PersonActions, type Said, SaidLine } from './portal/PersonActions';
+import { PersonDrawer } from './portal/PersonDrawer';
+import {
+  EVERYBODY,
+  PEOPLE_KEY,
+  PORTAL_KEY,
+  type PortalUserRow,
+  peopleQuery,
+  settingsQuery,
+} from './portal/queries';
 import { Values } from './portal/Values';
 
 /** The route's data loader: the fresh values and the first people, for who may open the page. */
@@ -43,6 +53,11 @@ export function PortalPage() {
     { ...settingsQuery(), enabled: allowed, refetchOnMount: false, retryOnMount: false },
     queryClient,
   );
+  /** The person the drawer is open for; `'new'` invites one. */
+  const [editing, setEditing] = useState<PortalUserRow | 'new' | null>(null);
+  const [said, setSaid] = useState<Said | null>(null);
+  const say = (text: string, failed: boolean, focus = true) =>
+    setSaid((old) => ({ text, failed, focus, number: (old?.number ?? 0) + 1 }));
 
   if (!me.data) return null;
   if (!allowed) return <NotFound />;
@@ -63,7 +78,39 @@ export function PortalPage() {
           <PageStateView state={state}>
             {values.data ? <Values read={values.data} tenantName={data.tenant.name} /> : null}
           </PageStateView>
-          <People />
+          <SaidLine said={said} />
+          <People
+            invite={
+              <Button
+                type="button"
+                className="max-md:h-11"
+                onClick={() => {
+                  setSaid(null);
+                  setEditing('new');
+                }}
+              >
+                {t('people.invite')}
+              </Button>
+            }
+            actions={(user) => (
+              <PersonActions
+                user={user}
+                onChange={(person) => {
+                  setSaid(null);
+                  setEditing(person);
+                }}
+                onSaid={say}
+              />
+            )}
+          />
+          {editing ? (
+            <PersonDrawer
+              user={editing === 'new' ? null : editing}
+              me={data}
+              onClose={() => setEditing(null)}
+              onSaved={(message) => say(message, false, false)}
+            />
+          ) : null}
         </div>
       </PageFrame>
     </div>
