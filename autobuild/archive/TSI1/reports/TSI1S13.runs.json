@@ -1,0 +1,63 @@
+{
+  "K1": {
+    "command": "pnpm kpi:k1 --gate",
+    "exit": 0,
+    "seconds": 348,
+    "at": "2026-12-29T17:54:16.320Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634"
+  },
+  "K2": {
+    "command": "pnpm kpi:k2 --gate",
+    "exit": 0,
+    "seconds": 116,
+    "at": "2026-12-29T18:00:05.663Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634"
+  },
+  "KSI": {
+    "command": "node tools/kpi/automations-server.mjs --gate --record --step TSI1S13",
+    "exit": 0,
+    "seconds": 78,
+    "at": "2026-12-29T18:44:38.797Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634"
+  },
+  "KSI9": {
+    "command": "node autobuild/steps/tsi1-checks.mjs tests packages/server/test/automations/knowledge-extract-requests.test.ts",
+    "exit": 0,
+    "seconds": 6,
+    "at": "2026-12-29T18:46:02.270Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634"
+  },
+  "unreadable": {
+    "command": "node autobuild/steps/tsi1-checks.mjs tests packages/server/test/automations/unreadable.test.ts",
+    "exit": 0,
+    "seconds": 8,
+    "at": "2026-12-29T18:46:09.115Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634"
+  },
+  "builds": {
+    "command": "node autobuild/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts",
+    "exit": 0,
+    "seconds": 13,
+    "at": "2026-12-29T18:46:18.803Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634"
+  },
+  "browser": {
+    "command": "browser",
+    "exit": 0,
+    "seconds": 23.3,
+    "at": "2026-12-29T18:46:32.440Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634"
+  },
+  "verify": {
+    "command": "pnpm verify",
+    "exit": 0,
+    "seconds": 7347,
+    "at": "2026-12-29T20:24:00.653Z",
+    "tree": "7bb57f58e1911df1ec3d110689f673e45f15b554aaf0e1436a203f2de5ee1634",
+    "tests": {
+      "passed": 144132,
+      "failed": 0,
+      "notRun": 86
+    }
+  }
+}

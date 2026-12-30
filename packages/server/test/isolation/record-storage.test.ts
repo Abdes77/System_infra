@@ -22,6 +22,7 @@ import { splitRecords } from '../../../db/src/records-split.ts';
 import { countOrCode, DENIED, insertSql, inTenant } from '../../../db/test/contract/support.ts';
 import { superuserQuery } from '../../../db/test/superuser.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { withoutChance } from '../without-ids.ts';
 import { tenantRows } from './registry.ts';
 import { PLAN } from './world.ts';
 
@@ -874,7 +875,7 @@ describe('the guard on a large record type', () => {
       });
       // No number in what it names, nor the count in any form; the hidden field is not named.
       expect(Object.values(body.json.data).every((v) => typeof v === 'string')).toBe(true);
-      expect(all.text).not.toMatch(/61[,. ]?237/);
+      expect(withoutChance(all.text)).not.toMatch(/61[,. ]?237/);
       expect(all.text).not.toContain(ids.secret);
       expect(all.text).not.toContain('x_secret');
     }

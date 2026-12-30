@@ -5391,3 +5391,27 @@ repairing (track TS9B)" says: "It plans totals only for figure and chart blocks 
 over record types with 40,000 live records or more." `totals.plan` now plans for `report.table`,
 `report.pivot`, `report.chart` and `report.compare` too. Report exports then answer from those totals,
 and say "Figures as of".
+
+## Switch an automation to the version of the code
+
+Use this when an automation does something wrong and a version other than the code's is in use, or you cannot tell.
+Where the list says "from the code" under "Version in use", it is as a rule the same text: the switch then repairs nothing, and the fault needs a deployment.
+
+**Where.** The admin app, `/automations`; you need the permission `automations.manage` (role `owner`). The switch is "Use the version of the code":
+- for every automation: on the card "All automations";
+- for one automation: in its row, "Switches", then "For this automation";
+- for one tenant: "For one tenant" (on the card, or in the row's menu), pick the tenant and the automation ("All automations" is every one of this tenant).
+
+It asks before it is turned on. In the drawers, save.
+(For one automation or one tenant a drawer opens: turn the switch, save, then answer the question.)
+
+**What it does.** Every run it covers uses the version built into the build that runs it, from the next run on; a run already under way finishes with its version.
+Stored versions and the version in use stay as they are, and nothing is recorded for these runs. It does not stop the automation. Switch it off to go back.
+The other switch, "Nothing new is tried", does not change which version does the work today.
+
+**How to see that it works.** For all or one automation the list shows "On the code's version", and the version page says that every run uses the version of the code.
+A tenant's switch does not show in the list: open "For one tenant" again. "Last events" shows that a switch was changed. After the next run of
+`knowledge.extract` the tenant's audit entry `knowledge.item.extract` reads `automation: 'knowledge.extract@0'`.
+
+**When the admin app cannot be opened.** Nothing about the automations changes by that: runs go on with the version in use. A process that cannot read the state from the
+platform database uses what it read in the last 5 minutes, else its own base, the code's version. There is no other switch: no variable and no command.

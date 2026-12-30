@@ -4,11 +4,14 @@
 // `jobs_done` older than 15 days whose event is in neither outbox table. Each batch that deletes
 // rows is one `ctx.commit` (audit action `lifecycle.sweep`, event `lifecycle.swept` with the
 // counts); a batch is looked for first, so a run with nothing to sweep writes no audit row and no
-// event. A run that stops on its time with a full last batch returns `again`. The SQL is
+// event. A run that stops on its time with a full last batch returns `again`. After the logs, in
+// the same time, the units of automations older than 180 days go (`expireUnits`, TSI1), as changes
+// of their own. The SQL of the logs is
 // `sweepOldLogs` of `@erp/db`, the one seam that names the log tables; every statement names the
 // run's tenant.
 import { type Json, type LogSweepCounts, sweepOldLogs } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { expireUnits } from '../automations/retention.ts';
 
 export const LIFECYCLE_SWEEP_JOB = 'lifecycle.sweep';
 /** The most rows one batch deletes. */
@@ -29,12 +32,13 @@ export async function lifecycleSweepRun(
 ): Promise<JobResult> {
   const started = Date.now();
   const budgetMs = options.budgetMs ?? SWEEP_BUDGET_MS;
+  const over = () => Date.now() - started >= budgetMs;
   const at = options.now === undefined ? {} : { now: options.now };
   for (;;) {
     const found = await ctx.db.read((tx) =>
       sweepOldLogs(tx, { ...at, limit: SWEEP_BATCH, look: true }),
     );
-    if (totalOf(found) === 0) return undefined;
+    if (totalOf(found) === 0) break;
     const counts = await ctx.commit<LogSweepCounts>({
       actor: ctx.actor,
       action: 'lifecycle.sweep',
@@ -45,9 +49,10 @@ export async function lifecycleSweepRun(
       audit: (c): Json => ({ ...c }),
       events: (c) => [{ topic: 'lifecycle.swept', payload: { ...c } }],
     });
-    if (totalOf(counts) < SWEEP_BATCH) return undefined;
-    if (Date.now() - started >= budgetMs) return { again: { afterSeconds: 1 } };
+    if (totalOf(counts) < SWEEP_BATCH) break;
+    if (over()) return { again: { afterSeconds: 1 } };
   }
+  return (await expireUnits(ctx, { ...at, over })) ? undefined : { again: { afterSeconds: 1 } };
 }
 
 /** Defines `lifecycle.sweep` and its daily schedule, unless this process knows it already. */
