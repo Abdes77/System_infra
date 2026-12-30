@@ -148,18 +148,18 @@ describe('the durations of the split', () => {
     ]);
   });
 
-  it('are refused when they cover less than 80 % of the test files, or hold only zeros', () => {
-    const listed = Array.from({ length: 10 }, (_, i) => `t${i}.test.ts`);
+  it('are refused when they cover less than 95 % of the test files, or hold only zeros', () => {
+    const listed = Array.from({ length: 40 }, (_, i) => `t${i}.test.ts`);
     const of = (paths: string[], seconds: number) =>
       Object.fromEntries(paths.map((path) => [path, seconds]));
     expect(whyNotWhole(of(listed, 1), listed)).toBeNull();
     expect(whyNotWhole(of(listed.slice(2), 1), listed)).toBeNull();
     // a file of two projects is listed twice and counts once
     expect(whyNotWhole(of(listed.slice(2), 1), [...listed, 't0.test.ts', 't1.test.ts'])).toBeNull();
-    expect(whyNotWhole(of(listed.slice(3), 1), listed)).toContain('only 7 of the 10 test files');
+    expect(whyNotWhole(of(listed.slice(3), 1), listed)).toContain('only 37 of the 40 test files');
     // the files of another tree cover nothing
     const others = listed.map((path) => `old/${path}`);
-    expect(whyNotWhole(of([...others, ...listed.slice(3)], 1), listed)).toContain('only 7 of');
+    expect(whyNotWhole(of([...others, ...listed.slice(3)], 1), listed)).toContain('only 37 of');
     expect(whyNotWhole({}, listed)).toContain('only 0 of');
     expect(whyNotWhole({}, [])).toContain('only 0 of');
     expect(whyNotWhole(of(listed, 0), listed)).toBe('every duration is 0');

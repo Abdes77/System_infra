@@ -8,7 +8,8 @@
 //   gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs
 // `--missing` keeps the entries there are and adds only the files that have none (new test files, from
 // one run: its machines are of different speed, which the mean of several runs evens out).
-// Nothing is written when they cover too few of the test files (`whyNotWhole`): a shard is missing.
+// Nothing is written when they cover less than 95 % of the test files (`whyNotWhole`): the smallest
+// shard of GitHub's eight holds more than the other 5 %, so a run that lacks one is refused.
 // When to refresh it: NOTE below, which the file carries too.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -71,11 +72,15 @@ export function withMissing(known, seconds, listed) {
   );
 }
 
-/** The part of the test files that need a duration of their own; the rest count as the median. */
-const COVERED = 0.8;
+/**
+ * The part of the test files that need a duration of their own; the rest, files newer than the run,
+ * count as the median. A run that lacks any one of GitHub's shards must stay under it: shards.test.ts
+ * leaves out each in turn.
+ */
+const COVERED = 0.95;
 
 /**
- * Why `seconds` must not be written, or null: they cover less than 80 % of `listed`, the test
+ * Why `seconds` must not be written, or null: they cover less than 95 % of `listed`, the test
  * files there are now (a shard is missing, or the logs are of another tree), or no file took any
  * time (the times were not read). The split would be whole, but not balanced.
  */
