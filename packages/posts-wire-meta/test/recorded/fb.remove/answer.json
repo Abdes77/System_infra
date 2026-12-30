@@ -1,0 +1,14 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/page-post",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "success": true
+    }
+  },
+  "value": null
+}

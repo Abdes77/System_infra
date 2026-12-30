@@ -739,6 +739,27 @@ Each needs an account from item 2. The commands run from a computer with the rep
    (`'self'`), so an upload would be blocked by the browser. Waits for the bucket (item 2.11).
    - Confirm: after the redeploy, an upload from a page of the app (once the attachment screens exist,
      `autobuild/UI_DEFERRED.md`) shows no "Content Security Policy" error in the browser console.
+9.TUI18-1 (from TUI18) **The file store's address for customers' websites.** Once the bucket of item 2.11 exists,
+   write its address (`https://<bucket>.s3.eu-central-1.amazonaws.com`) into `docs/HOWTO.md`, "Put the website chat
+   on a company's site": a customer's own website with a content policy needs it under `connect-src` when visitors
+   send files.
+   - Confirm: the section names the address, and a file sent from a site with that policy arrives.
+9.TUI18-2 (from TUI18) **Look at the website chat's script on the real hosting**, after the next deploy. No local
+   test can show this: the headers and the 404 come from the hosting's reading of `apps/client/vercel.json`.
+   `curl -sI https://<workspace>/widget/v1/chat.js` shows the four headers that file gives it (`Content-Type` and
+   `X-Content-Type-Options: nosniff` among them, with `Cache-Control` and `Cross-Origin-Resource-Policy`) and no
+   `Set-Cookie`; write down whether the hosting adds `Access-Control-Allow-Origin` by itself (harmless).
+   `curl -sI https://<workspace>/widget/x` is a 404 and not the app's page. Do the same on a custom domain and on
+   `app.<domain>`.
+   - Confirm: all three kinds of address answer as above.
+9.TUI18-3 (from TUI18) **Only while `DEPLOY_MODE=test`: attach a workspace's name before it gives out its line.**
+   The line for the website names `https://<subdomain>.vercel.app`, and any Vercel user can claim such a name while
+   it is not attached to our project; their script would then run on the customer's website. Attach the name to the
+   client project first, and leave it attached (the rule of `packages/server/src/procedures/signup.ts:62-67`).
+   Production with its own domain is not affected.
+   - Confirm: the script's address answers with the headers of item 9.TUI18-2, and after `pnpm build:widget`
+     `curl -s https://<subdomain>.vercel.app/widget/v1/chat.js | cmp - packages/inbox-widget-chat/dist/chat.js`
+     (on the deployed commit) says nothing.
 9.T03-3 (from T03) **Download links carry no `X-Content-Type-Options` until a CDN is in front.** A presigned S3
    link cannot send that header (decision of T03S14). Until the CDN of item 12.T03-3 exists, every file
    that is not a PNG, JPEG, GIF, WebP or PDF is sent as a forced download of type
@@ -1367,9 +1388,10 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    - Confirm: with the feature `portal.domains` on for tenant one, `portalDomains.request` for a scratch
      name no longer answers `NOT_FOUND` (it does while the variable is unset), and the name appears among
      the portal project's domains.
-5. **Switch on for tenant one first**: the features `portal`, then `portal.domains` (`overrides.setFeature`;
-   T20D adds `portal.links` itself); add them to a plan when ready (prices are the owner's, C10).
-   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
+5. **Switch on for tenant one first**: the features `portal`, then `portal.links`, then `portal.domains`
+   (`overrides.setFeature`); add them to a plan when ready (prices are the owner's, C10).
+   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin, and
+     `portalLinks.options` for tenant one no longer answers `NOT_FOUND`.
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
@@ -1830,7 +1852,7 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the ceiling is set, and one post of the company's own account went out.
 12.TPO-7 (**owner** decides, Claude compares; question C58-1) **Choose who makes the AI's pictures** (a paid service). Track TPO17 waits for it, nothing else. Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says "made by AI". Until then posts use the company's own pictures.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md` and the provider is in `docs/ACCOUNTS.md`; after TPO17 set the monthly ceiling in the admin app.
-12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step.
+12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step. For Meta (`live-meta.mjs`): run it while no other tool copies posts to or from the Page and the account, for an exact copy of a test text among the Reels right after the second finish cannot be told from our own and would be deleted. Exit code 1 means: look for the printed run code by hand; it also comes when posts without a text appear during the run.
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
    - **Google Business Profile** (track TPO12; the other networks' tools come with their tracks; Google has no comments on a post). `node tools/posts/live-google.mjs --yes`. Without an argument it only lists what it would do and which variables are missing, and sends nothing. It is refused in CI.
    - Before: 12.TPO-5 is done (Google approved our project); the three APIs are enabled in our own Cloud project: Google My Business API, My Business Account Management API, My Business Business Information API; the place is a real, verified place of our own (a made-up one gets suspended).
@@ -1842,6 +1864,7 @@ Each platform must approve the owner's company's app before it may publish posts
    - `unclear (<why>)` settles nothing: the question stays open. `not_tried`: the run stopped before it (the line `no further post is made (...)` says why), or a post it needs was not made. `not_live_yet` or `control_not_live`: Google was still examining; run again later. `control_refused`: the plain post of the same kind was refused too, or not made; look at the profile and the account. `not_shown`: a look did not show what was asked about. `rejected` or `other_address`: Google refused the post or changed the address; look at it by hand. `too_few` (`look_order`): the list has fewer than three dated posts; run on a profile that has a post of its own. `not_live` (`edit_state`): the post to change never went live. `no_state`: Google named no known state. Any other word is the error it met.
    - By hand (`## For the live check` of `docs/research/posting-google.md`): `not_approved` (is an unapproved project answered 429 with the quota 0?), `list_empty` (is a place without a post answered `{}`? the tool says so when it sees it), `places_empty` (an account without a place), `remove_no_right` (403, not 404, for a post we lost the right to?), `unverified` (is a post at a place without Voice of Merchant refused?), `place_gone` (404 to a post at a place that is gone?), `edits_per_minute` (do posts count among the 10 edits a minute?), `picture_number` (two pictures?), `picture_largest` (over 5 MB?), `picture_fetch` (is the picture fetched within an hour?), `ai_field` (a field for "made by AI"?), `whole_day` (does 00:00:00 to 23:59:59 show whole days?), `day_zone` (do days count in the place's time zone?), `no_words` (a picture without text?), `managed_places` (is a place shared with a manager in his own account's list?), `place_by_name` (404 by name for a place that is gone?), `place_no_right` (403, not 404, by name?).
    - `offer_button_shown` (by hand: is the button shown to a customer? the tool prints the address of the offer and waits two minutes). `offer_button: yes` alone is not enough, for a kept field may still be ignored. On a yes: `choices.0.link` and `choices.1.unless`, with their two `sources`, leave `packages/posts/src/rules/google_business.json` (TPO9's file: chain E), and the refusals of a button and of a link on an offer leave `packages/posts-wire-google/src/post.ts`; the address then stands in the button and in `redeemOnlineUrl`.
+   - **Facebook and Instagram** (track TPO10): `node tools/posts/live-meta.mjs --yes` (without `--yes` it only lists what it would do and which variables are missing, and sends nothing). Variables, for this run only: `POSTS_LIVE_META_PAGE_ID` (the `id` of our Page in `GET /me/accounts`, asked with a person's token); `POSTS_LIVE_META_PAGE_TOKEN` (the `access_token` of that Page in the same answer when it is asked without `fields`); `POSTS_LIVE_META_APP_ID` and `POSTS_LIVE_META_APP_SECRET` (the dashboard of our Meta app); `POSTS_LIVE_META_PICTURE_URL` and `POSTS_LIVE_META_VIDEO_URL` (a JPEG and an MP4, 9:16, 3 to 90 s, at `https` addresses of a host that lets `facebookexternalhit/1.1` fetch them); `POSTS_LIVE_META_INSTAGRAM_ID` (`instagram_business_account.id` of the Page in the same list; without it Instagram is left out). Before: 12.TPO-1 is done (Meta approved our app); the Page and the Instagram professional account joined to it are our own, and the person of the token may create content and moderate there and see its figures. It posts publicly on the Page and the account and deletes what it posted again. The 18 questions marked `(by hand)` in `docs/research/posting-meta.md` are answered beside it, four of them (`accounts_fields`, `accounts_limit`, `accounts_tasks`, `granted_me`) with a person's token.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
 

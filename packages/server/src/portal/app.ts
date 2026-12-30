@@ -18,7 +18,8 @@
 // Request limits (design part 20, 2.18, track T20C; `rate.ts`): every answer about a tenant whose
 // portal is on is charged once to the tenant's bucket (`rate.tenant`) and carries the `RateLimit-*`
 // headers, a 402, a `429 TENANT_BUSY` and a `503 TENANT_MOVING` included; `rpc.ts` charges the
-// portal user (`rate.portal`) after the session read, and nothing else charges a subject.
+// portal user (`rate.portal`) after the session read, or the link of a link request (`rate.perLink`)
+// after the read of its row, and nothing else charges a subject.
 // The gate runs before the host routes, before usage and before the charge (DECISIONS, T20AS04 and
 // T20CS01): a portal that is off answers 404 on bootstrap and sign-in too, and a request the gate
 // refused records no usage and is charged to nobody. A request refused after it (402, 429) is
