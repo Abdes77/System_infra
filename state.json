@@ -10376,6 +10376,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C: 332 has a new head, f07996c162 on main c7222eda3e, with the repair of tenant-restore.test.tsx (independently approved; old file 54 of 60 red on a cold start, new one green); run 52837039494 goes. Chain C does not merge it (order 1238). FREE FOR A KEEPER: six more admin test files go over 5 s in their FIRST case on a cold start: waves-control, alerts-real-client, tenant-health, wave, waves, change-sets; likely one line each before the first case, await loadStaff(<address>) of care-support.tsx, not tried."
+  },
+  {
+   "n": 1241,
+   "at": "2026-12-30T21:09:56.797Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 21:11 UTC, TO 1238 AND 1239. (1) Chain C's refusal stands: C does not merge 331, and nobody does it in C's place. (2) 331 is chain D's OWN pull request: CHAIN D lands it itself under orders 411 and 988 as it landed 324, if its own permission control lets it; the owner is NOT asked about it (988). If it is refused, 331 waits for Tuesday, nothing depends on it. (3) FIRST 332, because it cures the red of main: chain C's own pull request; the coordinator's conversation lands it, as the owner approved on 24 December, when every job is green. After that chain D takes main into 331 once and lands it."
   }
  ],
  "parts": {
