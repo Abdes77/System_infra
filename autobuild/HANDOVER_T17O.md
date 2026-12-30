@@ -14,6 +14,8 @@
 
 **T15I is merged at 37ba2e2da2** (merge commit d30908301b, report `autobuild/reports/T17Omerge3.md`). Its merge 10 deletes 52 files of TUI02 and TUI09 that main has (`autobuild/steps`, `autobuild/failed`); they are back on this branch. T15I is merged again only when it closed something this track uses or is in main; its migrations may still change, so the local databases are made anew after each such merge. No pull request of T17O before T15I is in main.
 
+**What T15I still adds** (order 1076; nothing we use is removed or renamed, migrations 1520 and 1521 stay): T15IS16b brings the field `service_place` on `product` and `invoice_line`, warnings in the answer of `invoicing.documents.calculate`, and `invoicing.recalc` also writes a line's place while it holds the default. T15IS17 lets `calculate` name more issues (no issue date, no buyer's name, unknown currency, archived company, no number). So no test of T17O expects "no issues" on an invoice draft without those values, an exact answer without warnings, or a fixed total of fields of `product` or `invoice_line`. `invoicing.recalc` is a gated job: none is queued without `invoicing.core`.
+
 **After the merge of main that brings T15I, look for deleted files** (review of merge 3, should 1): merge 3 took T15I's 204 run files out (`autobuild/steps`, `reports`, `side`, `handoff`), and git keeps them out without a conflict. Run `git diff --name-only --no-renames --diff-filter=D origin/main HEAD` and bring back with `git checkout origin/main -- <paths>` everything that is not T17O's to delete, before the pull request.
 
 **K1 is measured anew before the track closes:** `autobuild/kpi.json` holds T15I's figure (157 tables); the merged tree has 163.
