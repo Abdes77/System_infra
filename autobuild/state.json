@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T17:05:40Z",
   "runner": "01Mqro95qnMcr5mbrPkFTDby",
   "lean": true,
-  "current": {
-    "id": "TUP1S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7db0494cce25af5dab6bb1f400ce12eb29bd6e35",
-    "issued": false,
-    "issued_at": "2026-12-30T17:33:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUP1S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TUP1S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T18:31:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP1S03": {
       "status": "todo",
@@ -78,5 +73,6 @@
     "TUP1S10"
   ],
   "watchdog": "trig_01Ut5rAgphSKrFE4z1NvSGN4",
-  "runner_started_at": "2026-12-30T17:05:43Z"
+  "runner_started_at": "2026-12-30T17:05:43Z",
+  "reason": "gap after TUP1S02: GitHub's whole run, hand-over"
 }

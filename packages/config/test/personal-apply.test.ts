@@ -199,13 +199,20 @@ describe("the user's own", () => {
     const menu = [item('a'), item('g', items('b')), item('c')];
     const layout = { root: said(['mine', 'c', 'a']), g: said(['mine2', 'b']) };
     expect(menuText(nav(menu, layout, ownPages('mine2', 'mine')))).toBe('mine c a g(b) mine2');
+    // A new item of the admin without a predecessor stands before it all the same.
+    const led = { root: said(['mine', 'a']) };
+    expect(menuText(nav(items('new', 'a'), led, ownPages('mine')))).toBe('new mine a');
   });
 
   it('own 3: a page named twice stands once', () => {
     const own = ownPages('mine', 'mine', 'a');
     expect(menuText(nav(items('a', 'b'), NO_LAYOUT, own))).toBe('a b mine');
     const twice = { root: said(['mine', 'b', 'mine', 'a']) };
-    expect(menuText(nav(items('a', 'b'), twice, own))).toBe('mine b a');
+    const both = items('a', 'b');
+    const laid = nav(both, twice, own);
+    expect(menuText(laid)).toBe('mine b a');
+    // An own page with the id of an item does not take its place.
+    expect(laid[2]).toBe(both[0]);
   });
 
   it('own 4: a column only when it has a place', () => {
@@ -215,6 +222,9 @@ describe("the user's own", () => {
     expect(columnsOf(lay(one, { 'l#columns': said(['y', 'x']) }, own), 'l')).toEqual(['y', 'x']);
     const laid = lay(one, { 'l#columns': said(['x', 'mine', 'y']) }, own);
     expect(columnsOf(laid, 'l')).toEqual(['x', 'mine', 'y']);
+    // Placed first, it still stands behind a new column of the admin that has no predecessor.
+    const led = lay(page(list('l', ['new', 'x'])), { 'l#columns': said(['mine', 'x']) }, own);
+    expect(columnsOf(led, 'l')).toEqual(['new', 'mine', 'x']);
   });
 
   it('own 5: a field of another record type stands nowhere', () => {
@@ -231,6 +241,10 @@ describe("the user's own", () => {
       const untyped = page(block('d', { type: 'detail', settings }));
       expect(lay(untyped, layout, ownFields(['theirs']))).toBe(untyped);
     }
+    // Nor one that only inherits its type.
+    const settings = Object.setPrototypeOf({ sections: [{ fields: ['x'] }] }, { typeId: TYPE });
+    const heir = page(block('d', { type: 'detail', settings }));
+    expect(lay(heir, layout, ownFields(['theirs']))).toBe(heir);
   });
 
   it('own 6: the fields of a detail without a place stand at the end of the last section', () => {
