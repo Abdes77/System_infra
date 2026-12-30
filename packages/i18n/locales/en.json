@@ -1580,6 +1580,8 @@
     "invalidSettings": "Some settings are not valid yet. They are not sent until they are.",
     "issuesTitle": "The draft has problems that stop publishing",
     "publishIssue": {
+      "portal_role_grant": "A role for customers cannot hold permissions of members.",
+      "audience_changed": "Who holds a role cannot be changed once it was published. Make a new role.",
       "invalid_formula": "A formula does not work, or uses a field that is hidden from you. Someone who can see that field can publish it.",
       "exceeds_own_rights": "This goes beyond your own permissions, or it uses or opens a field that is hidden from you. Someone with those permissions can publish it.",
       "field_shown": "This would show you the values stored in the field “{{field}}”, which is hidden from you. Someone who can see it can publish this.",
@@ -1955,6 +1957,43 @@
         "make": "Copy the app",
         "refusedAll": "The draft refused the changes. Nothing more was applied.",
         "stopped": "The copy stopped: {{applied}} of {{total}} changes were applied and the rest were not. The new role has part of its app. Copy again to finish it, or discard the draft."
+      },
+      "portal": {
+        "mark": "Portal",
+        "who": "Who holds this role?",
+        "members": "Members of the company",
+        "customers": "Customers in the portal",
+        "once": "This cannot be changed later.",
+        "heldByMembers": "Members of the company hold this role. For customers, make a new role.",
+        "heldByCustomers": "Customers in the portal hold this role. For members, make a new role.",
+        "noGrants": "Customers get no permission in the workspace.",
+        "grants": "This role still holds permissions of members and cannot be saved with them: {{names}}.",
+        "takeAway": "Take it away",
+        "copy": "The new role is for customers in the portal too.",
+        "reach": {
+          "none": "Not allowed",
+          "record": "Their own record",
+          "linked": "Linked through …",
+          "own": "Records they made themselves",
+          "all": "Every record",
+          "condition": "Records that match a condition"
+        },
+        "links": "{{action}}: {{type}}, linked through",
+        "linkGone": "A field that no longer exists",
+        "linkNone": "Not allowed until you choose a field.",
+        "linkMax": "A rule holds at most {{max}} links.",
+        "linkClosed": "The link “{{field}}” opens nothing with this role alone: let the role read {{type}} in a way that is not a link itself.",
+        "linkCreate": "The customer then chooses the record it hangs on.",
+        "linkCreateLimited": "The customer cannot choose the record it hangs on: the field “{{field}}” is read-only or hidden for this role.",
+        "recordCreate": "A new record is never their own record: nobody can create one this way.",
+        "conditionNone": "Not allowed until the condition has a finished line.",
+        "conditionLinks": "This rule also has links to other records. They stay as they are.",
+        "every": {
+          "read": "Every customer sees every {{type}}.",
+          "create": "Every customer can add a new {{type}}.",
+          "update": "Every customer can change every {{type}}.",
+          "delete": "Every customer can delete every {{type}}."
+        }
       }
     },
     "versions": {

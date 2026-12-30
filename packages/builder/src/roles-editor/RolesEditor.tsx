@@ -2,7 +2,7 @@
 // its grants, a rule per record type (read, create, update, delete, each for every record, for
 // own records only or under a condition) and a choice per field (visible, read-only, hidden).
 // Every change is one `draftApply` of the whole role; the screen shows it at once.
-import type { LiveObject, RoleBody } from '@erp/config';
+import type { LiveObject, RoleAudience, RoleBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
@@ -42,6 +42,14 @@ import {
   updateRoleOps,
   withHomePage,
 } from './model.ts';
+import {
+  AudienceChoice,
+  AudienceLine,
+  AudienceMark,
+  PortalGrants,
+  PortalReach,
+} from './portal.tsx';
+import { PORTAL_FEATURE } from './portal-model.ts';
 
 interface TypeView {
   id: string;
@@ -97,14 +105,14 @@ export function RolesEditor() {
               aria-current={r.id === roleId ? 'true' : undefined}
               onClick={() => setRoleId(r.id)}
             >
-              {nameOf(r)}
+              {nameOf(r)} <AudienceMark audience={r.body.audience} />
             </Button>
           ))}
           <NewRole
-            onCreate={async (name) => {
+            onCreate={async (name, audience) => {
               const id = newId();
               const ok = await store.applyOps(
-                addRoleOps({ id, name }, new Set(roles.map((r) => r.key)), prefix),
+                addRoleOps({ id, name, audience }, new Set(roles.map((r) => r.key)), prefix),
               );
               if (ok) setRoleId(id);
               return ok;
@@ -121,10 +129,16 @@ export function RolesEditor() {
   );
 }
 
-function NewRole({ onCreate }: { onCreate(name: Record<string, string>): Promise<boolean> }) {
+function NewRole({
+  onCreate,
+}: {
+  onCreate(name: Record<string, string>, audience: RoleAudience): Promise<boolean>;
+}) {
   const { t } = useTranslation('builder');
+  const portal = useBuilder().features.includes(PORTAL_FEATURE);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState<Record<string, string>>({ en: '' });
+  const [audience, setAudience] = useState<RoleAudience>('members');
   if (!open) {
     return (
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
@@ -135,14 +149,16 @@ function NewRole({ onCreate }: { onCreate(name: Record<string, string>): Promise
   return (
     <section data-slot="role-form" className="flex flex-col gap-2 rounded-md border p-2">
       <LocalizedTextEditor label={t('roles.name')} value={name} onChange={setName} />
+      {portal ? <AudienceChoice value={audience} onChange={setAudience} /> : null}
       <div className="flex gap-2">
         <Button
           type="button"
           size="sm"
           disabled={!textValid(name)}
           onClick={async () => {
-            if (await onCreate(name)) {
+            if (await onCreate(name, portal ? audience : 'members')) {
               setName({ en: '' });
+              setAudience('members');
               setOpen(false);
             }
           }}
@@ -214,6 +230,7 @@ function RoleDetail({
 }) {
   const { t } = useTranslation('builder');
   const [body, change] = useRoleBody(role);
+  const forPortal = body.audience === 'portal';
   return (
     <div data-slot="role-work" data-role-key={role.key} className="flex flex-col gap-4">
       <section className="flex flex-col gap-3 rounded-md border p-3">
@@ -222,24 +239,32 @@ function RoleDetail({
           value={body.name}
           onChange={(name) => change({ ...body, name }, textValid(name))}
         />
-        <fieldset data-slot="role-grants" className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-          <legend className="mb-1 text-sm font-medium">{t('roles.grants')}</legend>
-          {GRANT_KEYS.map((key: GrantKey) => (
-            <label key={key} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={body.grants[key] === true}
-                onChange={(e) => change(setGrant(body, key, e.target.checked))}
-              />
-              <span>
-                {t(`roles.grant.${grantCatalogKey(key)}`)}
-                <span className="ms-2 text-xs text-muted-foreground">
-                  {t(`roles.grantHint.${grantCatalogKey(key)}`)}
+        <AudienceLine audience={body.audience} />
+        {forPortal ? (
+          <PortalGrants body={body} change={change} />
+        ) : (
+          <fieldset
+            data-slot="role-grants"
+            className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0"
+          >
+            <legend className="mb-1 text-sm font-medium">{t('roles.grants')}</legend>
+            {GRANT_KEYS.map((key: GrantKey) => (
+              <label key={key} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={body.grants[key] === true}
+                  onChange={(e) => change(setGrant(body, key, e.target.checked))}
+                />
+                <span>
+                  {t(`roles.grant.${grantCatalogKey(key)}`)}
+                  <span className="ms-2 text-xs text-muted-foreground">
+                    {t(`roles.grantHint.${grantCatalogKey(key)}`)}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+              </label>
+            ))}
+          </fieldset>
+        )}
       </section>
       <RoleApp role={role} roles={roles} body={body} change={change} onCopied={onCopied} />
       <h3 className="m-0 text-base font-medium">{t('roles.rules')}</h3>
@@ -248,6 +273,7 @@ function RoleDetail({
         <TypeRules
           key={type.id}
           type={type}
+          forPortal={forPortal}
           rules={body.rules}
           onRules={(rules) => change({ ...body, rules })}
         />
@@ -371,16 +397,19 @@ function RoleApp({
 
 function TypeRules({
   type,
+  forPortal,
   rules,
   onRules,
 }: {
   type: TypeView;
+  forPortal: boolean;
   rules: RoleBody['rules'];
   onRules(rules: RoleBody['rules']): void;
 }) {
   const { t, i18n } = useTranslation('builder');
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const name = text(type.name, i18n.language) || type.key;
+  const Reach = forPortal ? PortalReach : ActionRule;
   const hiddenCount = Object.keys(rules[type.id]?.fields ?? {}).length;
   return (
     <TypeScopeProvider value={type.id}>
@@ -392,7 +421,7 @@ function TypeRules({
         <h4 className="m-0 text-sm font-semibold">{name}</h4>
         <div className="grid gap-3 md:grid-cols-2">
           {RULE_ACTIONS.map((action) => (
-            <ActionRule
+            <Reach
               key={action}
               action={action}
               typeName={name}
