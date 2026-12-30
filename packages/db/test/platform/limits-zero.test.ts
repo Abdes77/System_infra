@@ -17,11 +17,13 @@ const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
   'utf8',
 );
+/** Limits newer than the migration: their 0 always allowed none (public pages: TWS11). */
+const NEWER = ['knowledge.public_pages'];
 /** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
 const KEYS = [
   ...Object.values(FAIR_USE)
     .map((limit) => limit.key as string)
-    .filter((key) => key !== 'limits.enforce' && key !== 'ai.overage'),
+    .filter((key) => key !== 'limits.enforce' && key !== 'ai.overage' && !NEWER.includes(key)),
   ...Object.values(CONFIG_LIMIT_KEYS),
   ROLES_PER_USER_KEY,
   PORTAL_ROLES_PER_USER_KEY,
@@ -41,6 +43,7 @@ const STAYS = {
   'webhooks.endpoints': 0,
   'limits.enforce': 0,
   'ai.overage': 0,
+  ...Object.fromEntries(NEWER.map((key) => [key, 0])),
 };
 
 it('takes out the zeros that meant "not set" and nothing else', async () => {

@@ -3990,6 +3990,7 @@
       "voice_user_day_seconds": "Seconds of speech per person and day",
       "portal_users": "Portal users",
       "portal_links": "Public links",
+      "knowledge_public_pages": "Public pages about the business",
       "portal_rolesPerUser": "Roles per portal user",
       "intake_rows": "Rows of one import project",
       "intake_projects": "Open import projects",
