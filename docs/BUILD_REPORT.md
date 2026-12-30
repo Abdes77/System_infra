@@ -9345,8 +9345,8 @@ their creator. No screen (track TUI23). "Public links (track T20D)" in `docs/ARC
 `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` the attacks and residual risks. Readings are of 29
 December 2026 (T20DS06, `autobuild/kpi.json`, `docs/acceptance/`). Start is main 5067f0a7: K3 measured in turn on
 this machine, K5 to K7 read on it, K1, K2, K4 and the browser suites as main had them recorded.
-Since the merge of main 13d894911 (30 December 2026) those two hold main's readings but for KP4, K1, K2 and
-`k3-vs-base.json`; this track's K3 to K6 stay in `docs/KPI_LOG.md`, its two browser runs in the git history (3854c6588).
+Since 30 December 2026 those two hold this track's readings on the merged tree (below the table); the readings of 29
+December stay in `docs/KPI_LOG.md`, the two browser runs of that day in the git history (3854c6588).
 
 | KPI or suite | Target | Start | Reading | Verdict |
 | --- | --- | --- | --- | --- |
