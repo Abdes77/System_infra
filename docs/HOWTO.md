@@ -4164,7 +4164,8 @@ separated from a colleague's by your code alone.
    are closed: `personal_layouts`, `personal_fields`, `personal_values`, `personal_pages` (`user_id`) and
    `personal_page_shares` (`owner_id`), in `OWNER_COLUMN` of `packages/db/src/personal.ts` and `SQL_TABLES` of the
    check. Another name needs both.
-2. The lists of "Add a tenant table": `TENANT_TABLES`, the row factory, and its replay hook or `keep` (personal data).
+2. The lists of "Add a tenant table": `TENANT_TABLES`, the row factory, and its replay hook or `keep` (personal data);
+   also its definition in `packages/db/src/schema/tenant.ts` and its line in `packages/db/test/client-role.extras.json`.
    `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) too once TS6D is in `main`; it is not there yet.
 3. The export is decided: the table goes into `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`), or
    is named column by column in `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`; then add
@@ -4178,19 +4179,21 @@ separated from a colleague's by your code alone.
 ### The code
 
 - Your part's file is `packages/server/src/personal/parts/<layout|fields|pages|share>.ts`, a `PersonalPartEntry`;
-  `PERSONAL_PARTS` lists it already. `load` answers its share of `personal` and `own` the ids that are the user's.
+  `PERSONAL_PARTS` (`parts.ts` beside that folder) lists it already. `load` answers its share of `personal` and `own` the
+  ids that are the user's; `load` of `share` is never called.
 - The first line of every procedure of the group `personal`:
   `const who = await personalCaller(context, 'read' | 'change', '<part>')`. Never take a user id from the input.
 - Every statement on your table takes `ownRows(table, who)` or `ownColumns(table, who)`; their parameters are `$1`
   and `$2`.
 - Every change that writes a row calls `markPersonal(tx, who, part, on)` as its **first** write, also when the mark
-  stands. Without it an erasure can miss rows; called later it can deadlock.
+  stands. Without it an erasure can miss rows; called later it can deadlock. `part` is `layout`, `fields` or `pages`:
+  `share` has no mark, so a change of a share marks `pages`, whose page it shows (`on` is true, the page is there).
 - A change leaves an audit row with the action `personal.changed` (the tenant's readers do not get it,
   `hiddenFromTenant`); an event it sends has a topic `personal.*`, which the archive leaves out. The batches of the
   sweep and of an erasure send `personal.swept` (`personalBatch`, `packages/server/src/personal/batch.ts`). No webhook
   topic `personal.*`. A job your change queues needs its `account`, and its topic added to the cut of a restore's row,
   in TypeScript (`withoutPersonalCounts`, `procedures/audit.ts`) and in SQL (`restoreCut`, `export-columns.ts`).
-- `forget(tx, who)` deletes one batch and answers `{ read, deleted }`: the rows read `for update` and how many of
+- `forget(tx, who)` deletes one batch of at most 500 rows and answers `{ read, deleted }`: the rows read `for update` and how many of
   exactly those went; `read: 0` when nothing is left.
 - `sweep(input)` cleans up what the user can no longer reach. It writes only through `input.commit` with
   `personalBatch`, at most 500 rows each, starts no batch after `input.until`, and answers `{ again: true }` only

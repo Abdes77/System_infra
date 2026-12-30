@@ -15459,6 +15459,7 @@ person, the test that a shared page exists).
 `tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something,
 with `has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark and is the
 first write of every change that writes a row of a part: it takes the lock of the user's row that an erasure waits on.
+`share` has no mark: a shared page is one of the user's pages.
 
 ### Who may use what
 
@@ -15486,7 +15487,7 @@ part `layout` gets them, for TUP1's change procedure.
 
 `personal` is absent when none of the four features is on, for a preview, for whoever is no member, for a member in
 `offFor`, when nothing is on, and when loading fails (logged as `personal.load_failed` or `personal.reader_failed`;
-the app opens). A member without a row gets `can` and empty lists. The KUP4 reading of 30 December 2026: a warm call
+the app opens). A member without a row gets `can` and `keep`, and nothing in the other three. The KUP4 reading of 30 December 2026: a warm call
 sends 20 statements with the features off, as before the track, and 28 with them on.
 
 ### The switches
@@ -15510,8 +15511,9 @@ shell are judged by the same told list (`shellOf`), so a stopped part leaves no 
 context ("The shell (track TUI01)" says how the shell works). The client (`useConfigFollows`,
 `apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when
 the change feed names the subject `personal` (a setting changed; only with `changes.feed` and a `personal.*`
-feature), and when a `personal.*` call is refused with `NOT_FOUND` or `FORBIDDEN`. Without the feed a setting is seen
-at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
+feature), and when a `personal.*` call is refused with `NOT_FOUND` or `FORBIDDEN`. It asks `me` every 30 s, with the
+feed every 5 minutes, so it follows a stop or a feature taken away within 75 s, with the feed within 345 s, and a
+setting within 60 s with the feed; without the feed a setting is seen at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
 for a moment, so whoever draws a part shows it only when `me.features` holds its key.
 
 A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. When a
@@ -15541,7 +15543,8 @@ commit and would not be repeated. It does nothing for a workspace whose status i
 200 users, oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a
 next run while there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; for a
 member each part's `sweep` removes what they can no longer reach. A membership that cannot be read ends the run; a
-user whose access or part fails is left unstamped and the run throws at its end.
+user whose access or part fails is left unstamped and the run throws at its end; one that goes on in a next run logs
+it only.
 
 `forgetPersonal(tenantId, userId)` deletes every part's rows in batches and then, under the lock of the user's row,
 the row. Each batch is audited as `personal.changed` and sends `personal.swept`, without a user or a count.

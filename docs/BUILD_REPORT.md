@@ -9343,7 +9343,8 @@ member `personal` of `config.resolved`, a quiet audit log and archive, the daily
 `personal-tables` and the track's measures (`docs/ARCHITECTURE.md`, "The personal layer (track TUP5; ...)"; how TUP1 to
 TUP4 add their parts: `docs/HOWTO.md`, "Add a part of the personal layer"). The four parts are empty. Nothing changes for
 people using the app: the features start off and are in no plan. A workspace's admin sees the page "Personal changes" only
-once a `personal.*` feature is on; the owner's staff see the stop for all.
+once `personal.layout`, `personal.fields` or `personal.pages` is on, with `settings.module`; the owner's staff see the stop
+for all.
 
 | Step | What | State |
 | --- | --- | --- |
@@ -9360,8 +9361,8 @@ once a `personal.*` feature is on; the owner's staff see the stop for all.
 | TUP5S10 | The two switch screens | done |
 | TUP5M4 | Merge of `main`, reviewed (`autobuild/reports/TUP5M4.review.md`) | done |
 | TUP5S10a | The company's page in the new shell; merge of `main`, reviewed (`autobuild/reports/TUP5S10a.review.md`) | done |
-| TUP5S09 | Independent review and hardening | done |
-| TUP5M5, M6, M7 and two more merges | `main` merged five times; the first (ea1307453f) read in `autobuild/reports/TUP5S09.review.md`, the later ones given to the review of TUP5S09b to read | done |
+| TUP5S09 | Independent review and hardening; the merge of `main` 44bf6a0d12 (51eb6b3d66) read in its review (`autobuild/reports/TUP5S09.review.md`) | done |
+| TUP5M5, M6, M7 and two more merges | `main` merged five times; the first (ea1307453f) read in `autobuild/reports/TUP5S09.review.md`, the later four (bc32cd4bb5, a1f0b6325f, f227c0281a, 032170712a) in `autobuild/reports/TUP5S09b.review.md` | done |
 | TUP5S09c | The restore rehearsal knows the table the export leaves out | done |
 | TUP5S09a | Acceptance: full `pnpm verify` (exit 0 in 5889 s), browser suite, K1, K2, the track's KPIs | done |
 | TUP5S09b | These documents | done |
