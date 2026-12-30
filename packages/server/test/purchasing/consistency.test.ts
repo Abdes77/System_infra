@@ -5,6 +5,7 @@
 // and never with `rules.ts`. The whole run is decided before the first step reaches the product.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
@@ -243,7 +244,10 @@ function plan(seed: number): { ordered: Halves[][]; model: Model; steps: Planned
   const model = new Model(ordered);
   const orders = ordered.map((_, i) => i);
 
-  /** A new receipt; one in eight, and any on an order with nothing open, is too large on a line. */
+  /**
+   * A new receipt; one in eight, and any on an order with nothing open, is too large on a line, one in
+   * twenty-five on every line it has.
+   */
   const receive = (): Step => {
     const live = orders.filter((o) => !model.order(o).cancelled && !model.order(o).ended);
     const order = live.length > 0 && random() < 0.95 ? pick(live) : pick(orders);
@@ -254,8 +258,11 @@ function plan(seed: number): { ordered: Halves[][]; model: Model; steps: Planned
       .map((line) => ({ line, quantity: upTo(Math.min(12, model.open(order, line))) }));
     if (lines.length === 0) lines.push({ line: pick(all), quantity: 0 });
     const last = lines.at(-1) as { line: number; quantity: Halves };
-    if (last.quantity === 0 || random() < 0.12) {
-      last.quantity = model.open(order, last.line) + upTo(6);
+    const large = random();
+    for (const one of large < 0.04 ? lines : [last]) {
+      if (last.quantity === 0 || large < 0.12) {
+        one.quantity = model.open(order, one.line) + upTo(6);
+      }
     }
     model.receipts.push({ order, lines, state: 'draft' });
     return { act: 'post', receipt: model.receipts.length - 1 };
@@ -305,7 +312,8 @@ async function stored(ids: string[]): Promise<OrderState[]> {
 
 describe('300 steps over five orders, by a seed', () => {
   it('leave after every step what the accepted steps add up to', async () => {
-    const { ordered, model, steps } = plan(7);
+    // Seed 8 is the first one, counted from 1, of which everything asked of the run below holds.
+    const { ordered, model, steps } = plan(8);
     // The run meets every kind of step, carried out and refused; else it would prove little.
     const count = (act: Step['act'], refused: string | null) =>
       steps.filter(
@@ -321,6 +329,26 @@ describe('300 steps over five orders, by a seed', () => {
     expect(count('close', null)).toBeGreaterThan(10);
     expect(count('cancel', null)).toBeGreaterThan(0);
     expect(count('cancel', 'has_receipts')).toBeGreaterThan(0);
+    const large = steps.filter(({ refused }) => refused.length > 1);
+    expect(large.length, 'receipts too large on two lines or more').toBeGreaterThan(3);
+    /** The orders a step changes, by their place. */
+    const changed = steps.map(({ after }, n) => {
+      const before = steps[n - 1]?.after ?? new Model(ordered).states();
+      return after.flatMap((order, at) => (isDeepStrictEqual(order, before[at]) ? [] : [at]));
+    });
+    const late = steps.filter(
+      ({ step, after }, n) =>
+        step.act === 'reverse' && changed[n]?.some((at) => after[at]?.ended === true),
+    );
+    expect(late.length, 'reversals on an order that has ended').toBeGreaterThan(5);
+    // It goes on to the end: most steps of every fifty change something, and an order is left open.
+    for (let from = 0; from < steps.length; from += 50) {
+      const some = changed.slice(from, from + 50).filter((orders) => orders.length > 0);
+      expect(some.length, `the 50 steps after ${from}`).toBeGreaterThanOrEqual(30);
+    }
+    expect(steps.at(-1)?.after.some(({ status, ended }) => status === 'posted' && !ended)).toBe(
+      true,
+    );
 
     const orders: Planted[] = [];
     for (const lines of ordered) {
