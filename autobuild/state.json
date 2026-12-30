@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TS6DS11d",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "df992d47ea14fac358c9ba2194f065ce74625316",
-    "issued": true,
-    "issued_at": "2026-12-30T07:56:15Z"
+    "issued": false,
+    "issued_at": "2026-12-30T07:56:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TS6DS02": {

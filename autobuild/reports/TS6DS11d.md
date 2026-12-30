@@ -106,3 +106,28 @@ Plan changes needed:
 Repair after the full verify: `runWaitsForMoveSql` stays exported from `@erp/db` (`lifecycle/archive.ts` of `@erp/server-admin` uses it) and is now in both reviewed lists of `packages/db/test/write-path/exports.test.ts`, with a line in `docs/DECISIONS.md`.
 It was read for that: it only builds the text of a condition, opens nothing, and its one argument is an alias that every caller writes as the fixed `'r'`.
 No other list was missed: the suites that hold lists of exports, alert rules, texts, gates, tables and checks pass (write-path, contract, gate, i18n, `tools/checks`, `tools/test`, fleet, databases, the archive and alert rule tests); the full verify was not run again here.
+
+## The full verify, run by the coordinator
+
+Verify: exit 0
+
+Verify time: 7434 s
+
+In parts, once on the reviewed code (the review of this step ran first, `docs/DECISIONS.md`, line "TS6D, 30 December 2026"), commit
+fc6eed6a42, 30 December 10:18 to 12:22 UTC:
+
+- typecheck exit 0 1 s
+- lint exit 0 35 s
+- check exit 0 122 s
+- shard1 exit 0 1084 s Test Files 435 passed | 6 skipped (441) Tests 17453 passed | 25 skipped (17478)
+- shard2 exit 0 1001 s Test Files 434 passed | 7 skipped (441) Tests 21598 passed | 9 skipped (21607)
+- shard3 exit 0 856 s Test Files 436 passed | 5 skipped (441) Tests 17655 passed | 14 skipped (17669)
+- shard4 exit 0 860 s Test Files 436 passed | 6 skipped (442) Tests 19424 passed | 9 skipped (19433)
+- shard5 exit 0 1162 s Test Files 438 passed | 4 skipped (442) Tests 16470 passed | 8 skipped (16478)
+- shard6 exit 0 977 s Test Files 439 passed | 3 skipped (442) Tests 17425 passed | 4 skipped (17429)
+- shard7 exit 0 775 s Test Files 438 passed | 4 skipped (442) Tests 18318 passed | 11 skipped (18329)
+- shard8 exit 0 719 s Test Files 436 passed | 6 skipped (442) Tests 24985 passed | 9 skipped (24994)
+
+The review of this step read commit a095be17f8 and left 'independent review with its repairs' behind it; after it only the two reviewed export
+lists of `packages/db/test/write-path/exports.test.ts` took the name `runWaitsForMoveSql` (a first full run, 09:20 UTC, was red there and was stopped
+after shard 3). The function itself was part of the reviewed change.
