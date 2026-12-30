@@ -1,0 +1,1 @@
+WIP, not gated, not reviewed: TUI19S15a as built; its full verify runs. Only if the container is lost: git apply work.patch, unpack new-files.tgz at the root, run the full verify, add its line, gate. Removed when the step closes.
