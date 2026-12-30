@@ -1,0 +1,105 @@
+On: TPO1S13: review (uncommitted work, not checked)
+
+diff --git a/packages/server/test/procedures/posts-channels.test.ts b/packages/server/test/procedures/posts-channels.test.ts
+index 01843718aa..1b8029f77c 100644
+--- a/packages/server/test/procedures/posts-channels.test.ts
++++ b/packages/server/test/procedures/posts-channels.test.ts
+@@ -335,7 +335,7 @@ describe('with the database', () => {
+   const requests = async () =>
+     (
+       await Promise.all(
+-        (['facebook', 'linkedin', 'google_business'] as const).map((one) =>
++        (['facebook', 'instagram', 'linkedin', 'google_business'] as const).map((one) =>
+           steering(dir).requestsOf(one),
+         ),
+       )
+@@ -343,6 +343,22 @@ describe('with the database', () => {
+       .flat()
+       .map(({ operation }) => operation)
+       .filter((operation) => operation !== 'revoke');
++  /** Both hops as the browser goes them; answers where it ends. */
++  const comesBack = async (address: unknown, of: GrantWorkspace): Promise<string> => {
++    const first = await of.app.fetch(new Request(String(address), { redirect: 'manual' }));
++    const { cookie } = of.ws.mover.session;
++    const next = new Request(first.headers.get('location') ?? '', {
++      ...{ headers: { cookie }, redirect: 'manual' },
++    });
++    return (await of.app.fetch(next)).headers.get('location') ?? '';
++  };
++  /** Signs in at the pretended vendor. */
++  const signsIn = async (input: unknown, of = g) => {
++    const answer = await answered('connect', input, of);
++    expect(answer).toMatchObject({ kind: 'address' });
++    // Finishing asks for `config.edit.workflows`, which `customize` implies.
++    expect(await comesBack(answer.url, of)).toBe('/settings/post-channels?oauth=ok');
++  };
+   /** Everything a call could write for a company, the costs of its posts too. */
+   const everythingOf = async (tenant: AdsTenant) => ({
+     ...(await rowsOf(tenant)),
+@@ -398,8 +414,11 @@ describe('with the database', () => {
+   it('with the network off, stopping and taking away work and ask nobody; the rest says so', async () => {
+     const dark = await grantWorkspace({ features: { ...ON, 'posts.facebook': false } });
+     await dark.hold('customize');
+-    const { connectionId } = await signInTo(companyOf(dark), 'meta_social');
++    // Facebook and Instagram share a sign-in, and Instagram is on.
++    await signsIn({ network: 'instagram' }, dark);
++    const connectionId = (await listed(dark)).unfinished[0]?.connectionId as string;
+     const channelId = await plantChannel(companyOf(dark), PAGE, connectionId);
++    const first = (await requests()).length;
+     const off = { kind: 'refused', reason: 'feature_off' };
+     const now = async () => ({ channelId, rev: (await channelNow(channelId, dark)).rev });
+ 
+@@ -408,10 +427,18 @@ describe('with the database', () => {
+     expect(await answered('test', { channelId }, dark)).toMatchObject({
+       channels: [{ channelId, said: 'feature_off' }],
+     });
++    expect((await requests()).length).toBe(first);
+     expect(await answered('found', { connectionId }, dark)).toMatchObject({
+-      networks: expect.arrayContaining([{ network: 'facebook', why: 'feature_off', accounts: [] }]),
++      networks: [
++        { network: 'facebook', why: 'feature_off', accounts: [] },
++        { network: 'instagram', why: null, accounts: [{ externalId: '200000000000001' }] },
++      ],
+     });
++    // Only the one that is on was asked.
++    const ofFacebook = (await steering(dir).requestsOf('facebook')).map((one) => one.operation);
++    expect(ofFacebook).toEqual(['sign_in']);
+     const asked = (await requests()).length;
++    expect(asked).toBeGreaterThan(first);
+     expect(
+       await answered('add', { connectionId, network: 'facebook', externalId: '1' }, dark),
+     ).toEqual(off);
+@@ -479,21 +506,6 @@ describe('with the database', () => {
+   }, 60_000);
+ 
+   it('somebody who holds `customize` alone goes the whole way', async () => {
+-    // Both hops as the browser goes them; answers where it ends.
+-    const comesBack = async (address: unknown): Promise<string> => {
+-      const first = await g.app.fetch(new Request(String(address), { redirect: 'manual' }));
+-      const { cookie } = g.ws.mover.session;
+-      const next = new Request(first.headers.get('location') ?? '', {
+-        ...{ headers: { cookie }, redirect: 'manual' },
+-      });
+-      return (await g.app.fetch(next)).headers.get('location') ?? '';
+-    };
+-    const signsIn = async (input: unknown) => {
+-      const answer = await answered('connect', input);
+-      expect(answer).toMatchObject({ kind: 'address' });
+-      // Finishing asks for `config.edit.workflows`, which `customize` implies.
+-      expect(await comesBack(answer.url)).toBe('/settings/post-channels?oauth=ok');
+-    };
+     const PAGE_ID = '100000000000001';
+     for (const { id, rev } of (await listed()).channels) {
+       await answered('remove', { channelId: id, rev });
+diff --git a/packages/server/test/procedures/posts-connections.test.ts b/packages/server/test/procedures/posts-connections.test.ts
+index 4b27a0f53a..13a9b36d41 100644
+--- a/packages/server/test/procedures/posts-connections.test.ts
++++ b/packages/server/test/procedures/posts-connections.test.ts
+@@ -27,6 +27,7 @@ afterAll(async () => {
+ 
+ const ON = [
+   ...Object.keys(ALL_ON),
++  'connectors.http',
+   // A preview is one with this feature alone.
+   'builder',
+   ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((key) => `posts.${key}`),

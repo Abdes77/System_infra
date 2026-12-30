@@ -1,0 +1,85 @@
+On: TPO1S09d: review (uncommitted work, not checked)
+
+diff --git a/packages/server/test/posts/check-job.test.ts b/packages/server/test/posts/check-job.test.ts
+index 671b1700c2..b73ec142a6 100644
+--- a/packages/server/test/posts/check-job.test.ts
++++ b/packages/server/test/posts/check-job.test.ts
+@@ -18,6 +18,7 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import { onConnectionDown } from '../../src/connectors/down.ts';
+ import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
+ import { registerServerJobs } from '../../src/index.ts';
++import { JOB_MESSAGE_WITHHELD } from '../../src/jobs/index.ts';
+ import type { CheckConnection, Checked } from '../../src/posts/channels/check.ts';
+ import { noteNetworks } from '../../src/posts/channels/list.ts';
+ import { META_NEEDS } from '../../src/posts/channels/needs.ts';
+@@ -1005,8 +1006,9 @@ describe('with the database', () => {
+     expect(await round()).toBe('failed');
+     expect([await dueIn(bad.channelId), await dueIn(good.channelId)]).toEqual([1, 1]);
+     const rows = await failures();
+-    expect(rows.map((row) => row.output.message)).toEqual([
+-      'posts.channels.check: a look failed (Error)',
++    // The product keeps no text of any error there, not even one of ours; ours is in "one that throws ...".
++    expect(rows.map((row) => row.output)).toEqual([
++      { code: 'error', message: JOB_MESSAGE_WITHHELD },
+     ]);
+     expect(JSON.stringify(rows)).not.toContain(SECRET);
+     // Its repeat asks nobody again, and goes on with the chain.
+@@ -1145,13 +1147,20 @@ describe('with the database', () => {
+     const { connectionId, channelId, externalId } = await plant();
+     await check();
+     leaveOpen(externalId);
+-    for (let i = 0; i < 3; i += 1) await test(t.db, { actor: t.actor, channelId });
+-    const [look, ...more] = await wanted();
+-    expect(more).toEqual([]);
+-    expect(look?.payload).toEqual({ connectionId, network: 'facebook' });
+-    const due = (await channel(channelId)).check_due_at as Date;
+-    expect(Math.abs((look?.at.getTime() ?? 0) - due.getTime())).toBeLessThanOrEqual(1);
+-    expect(due.getTime()).toBeLessThanOrEqual(Date.now() + HOUR);
++    const press = () => test(t.db, { actor: t.actor, channelId });
++    const dueAt = async () => ((await channel(channelId)).check_due_at as Date).getTime();
++    await press();
++    const [first] = await wanted();
++    expect(first?.payload).toEqual({ connectionId, network: 'facebook' });
++    expect(Math.abs((first?.at.getTime() ?? 0) - (await dueAt()))).toBeLessThanOrEqual(1);
++    await press();
++    await press();
++    // The very run that waited, less than a minute early by now: it waits for the rest ("a second too early").
++    expect(await wanted()).toEqual([first]);
++    const early = (await dueAt()) - (first?.at.getTime() ?? 0);
++    expect(early).toBeGreaterThanOrEqual(0);
++    expect(early).toBeLessThan(MINUTE);
++    expect(await dueAt()).toBeLessThanOrEqual(Date.now() + HOUR);
+   });
+ 
+   it('an unclear answer brings a run at once, also where the look is due already', async () => {
+diff --git a/packages/server/test/posts/unused.test.ts b/packages/server/test/posts/unused.test.ts
+index 2ccc41854a..896b73c80a 100644
+--- a/packages/server/test/posts/unused.test.ts
++++ b/packages/server/test/posts/unused.test.ts
+@@ -26,6 +26,7 @@ import {
+ } from '../../src/connectors/index.ts';
+ import type { LeftGrant } from '../../src/connectors/oauth/revoke.ts';
+ import { registerServerJobs } from '../../src/index.ts';
++import { JOB_MESSAGE_WITHHELD } from '../../src/jobs/index.ts';
+ import { networkOf } from '../../src/posts/channels/networks.ts';
+ import { PostNotFoundError } from '../../src/posts/channels/read.ts';
+ import { endSignIn, type UnusedRemoval } from '../../src/posts/channels/remove.ts';
+@@ -492,14 +493,15 @@ describe('with the database', () => {
+     expect(await queue.run(await queue.take(t.db, 0))).toBe('failed');
+     expect([await isThere(bad), await isThere(good)]).toEqual([true, false]);
+     const rows = await withConn('dispatch', 'tenant', (c) =>
+-      c.query<{ output: { message?: string } }>(
++      c.query<{ output: { code?: string; message?: string } }>(
+         `select output from ${queue.scratch.schema}.job
+           where data->>'tenantId' = $1 and output is not null`,
+         [t.tenantId],
+       ),
+     );
+-    expect(rows.map((row) => row.output.message)).toEqual([
+-      'posts.sign_ins.unused: a removal failed (Error)',
++    // The product keeps no text of any error there, not even one of ours; ours is in "one that throws ...".
++    expect(rows.map((row) => row.output)).toEqual([
++      { code: 'error', message: JOB_MESSAGE_WITHHELD },
+     ]);
+     expect(JSON.stringify(rows)).not.toContain(SECRET);
+   });

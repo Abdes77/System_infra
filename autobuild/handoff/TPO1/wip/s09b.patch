@@ -1,0 +1,133 @@
+On: TPO1S09b: review (uncommitted work, not checked)
+
+diff --git a/tools/kpi/test/posts-signin-model.ts b/tools/kpi/test/posts-signin-model.ts
+index eb871025ed..6987656abc 100644
+--- a/tools/kpi/test/posts-signin-model.ts
++++ b/tools/kpi/test/posts-signin-model.ts
+@@ -304,27 +304,36 @@ export class ModelRoom {
+     const wire = wireFor(network);
+     const own = this.on(one).filter((channel) => channel.network === network);
+     const signedInAt = one.signedInAt;
+-    const listed = new Set<string>();
+-    let page: string | null = null;
+-    do {
+-      const { answer, not } = await this.send(child, one, network, wire.accounts(page).url, null);
+-      if (answer === undefined) return not === 'sign_in_again';
+-      const said = wire.readAccounts(answer, page);
+-      if (!said.ok) return said.error.class === 'sign_in';
+-      for (const item of said.value.items)
+-        if (item.network === network) listed.add(item.externalId);
+-      page = said.value.next;
+-    } while (page !== null);
++    /** What the list names; when it is not whole, whether that is an answer all the same. */
++    const readList = async (): Promise<Set<string> | boolean> => {
++      const names = new Set<string>();
++      let page: string | null = null;
++      do {
++        const { answer, not } = await this.send(child, one, network, wire.accounts(page).url, null);
++        if (answer === undefined) return not === 'sign_in_again';
++        const said = wire.readAccounts(answer, page);
++        if (!said.ok) return said.error.class === 'sign_in';
++        for (const item of said.value.items)
++          if (item.network === network) names.add(item.externalId);
++        page = said.value.next;
++      } while (page !== null);
++      return names;
++    };
++    const listed = await readList();
++    if (typeof listed === 'boolean') return listed;
+     const hasRights = async (): Promise<boolean> => {
+       if (wire.granted === undefined || wire.readGranted === undefined) return true;
+       const { answer } = await this.send(child, one, network, wire.granted().url, null);
+       if (answer === undefined) return false;
+       const said = wire.readGranted(answer);
+-      const { must } = META_NEEDS[network as 'facebook'];
+-      return said.ok && must.every((name) => said.value.includes(name));
++      const { must, shown } = META_NEEDS[network as 'facebook'];
++      const needed = this.fault === 'only-its-own-rights' ? must : [...must, ...shown];
++      return said.ok && needed.every((name) => said.value.includes(name));
+     };
+     let isAnswered = true;
+     const lost: Channel[] = [];
++    // A list that proves a loss is read a second time first.
++    let again: Set<string> | boolean | null = null;
+     for (const channel of own) {
+       if (listed.has(channel.externalId) || channel.status !== 'active') continue;
+       const { url } = wire.facts(accountOf(channel));
+@@ -334,8 +343,12 @@ export class ModelRoom {
+       const why = error ?? (said !== null && !said.ok ? said.error : null);
+       if (said?.ok) {
+         const isProof = network === 'linkedin' && listed.size > 0;
+-        if (isProof && this.fault !== 'list-proves-nothing') lost.push(channel);
+-        else if (this.fault === 'list-is-believed') lost.push(channel);
++        if (isProof && this.fault !== 'list-proves-nothing') {
++          again ??= await readList();
++          if (again === true) return true;
++          if (again === false || again.size === 0) isAnswered = false;
++          else if (!again.has(channel.externalId)) lost.push(channel);
++        } else if (this.fault === 'list-is-believed') lost.push(channel);
+       } else if (why?.code === ROLE_MISSING) lost.push(channel);
+       else if (why?.class === 'not_found' && (await hasRights())) lost.push(channel);
+       else if (not !== undefined || why !== null) isAnswered = false;
+diff --git a/tools/kpi/test/posts-signin.test.ts b/tools/kpi/test/posts-signin.test.ts
+index d426c377b7..7bcf4ada20 100644
+--- a/tools/kpi/test/posts-signin.test.ts
++++ b/tools/kpi/test/posts-signin.test.ts
+@@ -5,7 +5,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+-import { META_NEEDS } from '../../../packages/server/src/posts/channels/needs.ts';
+ import {
+   add,
+   gateProblems,
+@@ -261,8 +260,6 @@ async function measured(fault: Fault, count: number, kinds: readonly string[] =
+ 
+ describe('a run of the harness', () => {
+   let right: Awaited<ReturnType<typeof measured>>;
+-  /** The model asks for the rights of `META_NEEDS`, so what is missing there is found here too. */
+-  const sure = KINDS.filter((kind) => kind !== 'missing_right');
+   beforeAll(async () => {
+     right = await measured(null, HISTORIES);
+   }, 60_000);
+@@ -270,25 +267,22 @@ describe('a run of the harness', () => {
+   it('finds nothing where all is right, and everything has happened that has to', async () => {
+     expect(right.missed).toEqual([]);
+     expect(right.late).toEqual([]);
+-    expect(right.wrong.filter(({ kind }) => sure.includes(kind))).toEqual([]);
++    expect(right.wrong).toEqual([]);
+     // Every kill is certain, also that some milliseconds behind an answer: a run that is done sooner waits.
+     const plans = Array.from({ length: HISTORIES }, (_, i) => historyAt(SEED, i));
+     const { killed, takenBack, cameBack } = right.seen as Record<string, number>;
+     expect(killed).toBe(plans.filter(({ kill }) => kill !== null).length);
+     expect(killed).toBeGreaterThanOrEqual(LEAST.killed);
+     expect([takenBack, cameBack]).toEqual([25, 25]);
+-    expect(gateProblems({ ...right, wrong: [] })).toEqual([]);
++    expect(gateProblems(right)).toEqual([]);
+     expect(right.longest).toBeGreaterThan(12 * HOUR);
+     expect(right.longest).toBeLessThanOrEqual(24 * HOUR);
+   });
+ 
+-  it('finds an account of Instagram that goes down for a right nobody missed', () => {
+-    // Without `pages_show_list` no page is listed, so its loss proves nothing for Instagram either.
+-    const isNeeded = META_NEEDS.instagram.must.some((name) => name === 'pages_show_list');
+-    expect(right.wrong.length > 0).toBe(!isNeeded);
+-    for (const { kind, channel } of right.wrong) {
+-      expect([kind, channel.slice(0, 2)]).toEqual(['missing_right', '20']);
+-    }
++  it('finds an account of Instagram that goes down for a right of its Page', async () => {
++    const { wrong } = await measured('only-its-own-rights', HISTORIES, ['missing_right']);
++    expect(wrong.length).toBeGreaterThan(0);
++    for (const { channel } of wrong) expect(channel.slice(0, 2)).toBe('20');
+   });
+ 
+   it('gives the same twice', async () => {
+@@ -311,7 +305,7 @@ describe('a run of the harness', () => {
+     ['door-opens-again', 'late'],
+     ['lost-page-is-not-heard', 'late'],
+   ] as const)('finds a fault that no point can plant: %s', async (fault, reading) => {
+-    const result = await measured(fault, 120, sure);
++    const result = await measured(fault, 120);
+     expect(result[reading].length).toBeGreaterThan(0);
+   });
+ });

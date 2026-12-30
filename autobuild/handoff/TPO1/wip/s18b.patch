@@ -1,2 +1,3167 @@
 On: TPO1S13: review (uncommitted work, not checked)
 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 2ee8794167..f8ed3d332f 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18382,6 +18382,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S13: in the assistant, `removePreview` is `always` and not `read` as the brief says: the check `assistant-actions` lets no procedure whose name starts with `remove` run unasked, and it was not loosened for one that only reads. The assistant asks once more than it would have to.
+ - TPO1S13: `list` has the grant `customize` in its meta although the handler decides by itself. Nobody may read a post yet, so the answers are the same, and every caller that reads the meta (the menu, the assistant) sees the right that counts. TPO2 takes the grant off the meta when a record type is a post.
+ - TPO1S13: the codes and the key of the sentence for each stand in `@erp/api-contract/posts`, a file without imports: the page and the tests use one table. It names the sentences of `connectors:oauth` where they are true here too; `posts:` has its own for `oauth_no_grant` (posting asks for another right) and `connection_disabled`.
++- TPO1S18b: the leak test stands in three files that can run side by side: `leak-door.test.ts` (every operation by every failure, no database), `leak-rows.test.ts` (the same doors over real rows, renewals, refused writes) and `leak.test.ts` (procedures, sign-ins, jobs, notices, every table); one file would take several minutes. All three share `leak-support.ts`, which extends the harness of connectors and advertising.
++- TPO1S18b: `sendForChannel` and `sendForSignIn` hand a plain answer on as the network gave it (`response`), so there the words of a network, and the token of a Page it wrote into `accounts` unasked, are the answer itself and count as no leak; every other needle does, and from `found` on both are searched too.
++- TPO1S18b: one kind of a network's words at a time has its 60,000 signs: all at once are more than the gate reads, and then no wire would see any of them. A header of 60,000 signs has a case of its own, since Node reads at most 16 KB of headers.
++- TPO1S18b: `procedures/posts.ts` takes the driver's `parameters`, `args` and `detail` off an error before it throws it on. The error of a refused `insert` holds the name a network gave a channel, and the error report must not. Kind, message and code stay.
++- TPO1S18b: `namesAddress` looks for our file and upload addresses inside base64 too: the answer to a look that named the signed address of a file in base64 was handed on. Double escapes and hex stay open (report).
++- TPO1S18b: of the about hundred sign-ins only one in each case has its state and verifier among the needles of the whole database; those of all the others are searched in every answer, line, row of the company and in `platform.oauth_states`. Each has its own random part, and hundreds of them would make the scan take minutes.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/packages/server/src/posts/upload-box.ts b/packages/server/src/posts/upload-box.ts
+index b170f6f50b..a400db47b9 100644
+--- a/packages/server/src/posts/upload-box.ts
++++ b/packages/server/src/posts/upload-box.ts
+@@ -206,6 +206,16 @@ function plain(text: string): string {
+   return now;
+ }
+ 
++/** What the base64 of any text that holds `address` shows of it, wherever it begins, in both alphabets. */
++const inBase64 = (address: string): string[] =>
++  [0, 1, 2].flatMap((before) => {
++    const bytes = Buffer.from(' '.repeat(before) + address);
++    const end = Math.floor(bytes.length / 3) * 4;
++    const inner = bytes.toString('base64').slice(before && before + 1, end);
++    // A short piece stands in many a text by chance.
++    return inner.length < 16 ? [] : [inner, inner.replaceAll('+', '-').replaceAll('/', '_')];
++  });
++
+ const literally = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
+ 
+ /** Finds any address at the network's place for uploads, sealed or not. */
+@@ -222,7 +232,7 @@ function placesOf(network: Network): RegExp[] {
+ 
+ /**
+  * Whether any text in `value`, at any depth and names of members too, holds one of `addresses`, whole or
+- * as its path with query, or any address at the network's place for uploads: a wire that puts one into
++ * as its path with query, whole in base64 too, or any address at the network's place for uploads: a wire that puts one into
+  * `values` alone would else have it stored unsealed. Without a row the place is every host of the wire's
+  * `uploadHosts`. `network` null: only `addresses` are looked for, and no place.
+  */
+@@ -233,7 +243,11 @@ export function namesAddress(
+ ): boolean {
+   const places = network === null ? [] : placesOf(network);
+   const needles = Object.values(addresses)
+-    .flatMap((address) => [address, address.replace(/^[a-z]+:\/\/[^/?]*/i, '')])
++    .flatMap((address) => [
++      address,
++      address.replace(/^[a-z]+:\/\/[^/?]*/i, ''),
++      ...inBase64(address),
++    ])
+     // A lone `/` stands in every address.
+     .filter((needle) => needle.length > 1)
+     .map(plain);
+diff --git a/packages/server/src/procedures/posts.ts b/packages/server/src/procedures/posts.ts
+index 3feca91857..1ba0e21dc9 100644
+--- a/packages/server/src/procedures/posts.ts
++++ b/packages/server/src/procedures/posts.ts
+@@ -21,7 +21,17 @@ import { impl } from './base.ts';
+ 
+ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+ 
+-/** Runs a call and answers its refusals with the contract's errors; anything else is thrown as it is. */
++/**
++ * The driver of the database hangs the values of a refused statement on its error, and the server the row: a
++ * network wrote the name of a channel. Kind, message and code stay.
++ */
++function withoutValues(error: unknown): unknown {
++  if (error instanceof Error)
++    for (const name of ['parameters', 'args', 'detail']) Reflect.deleteProperty(error, name);
++  return error;
++}
++
++/** Runs a call and answers its refusals with the contract's errors; anything else is thrown without a value. */
+ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+   const raise = errors as Raise;
+   try {
+@@ -37,7 +47,7 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+     ) {
+       throw raise.CONFLICT?.({ data: { reason: 'rev' } }) ?? error;
+     }
+-    throw error;
++    throw withoutValues(error);
+   }
+ }
+ 
+diff --git a/packages/server/test/posts/leak-door.test.ts b/packages/server/test/posts/leak-door.test.ts
+new file mode 100644
+index 0000000000..0c45ced4ee
+--- /dev/null
++++ b/packages/server/test/posts/leak-door.test.ts
+@@ -0,0 +1,518 @@
++// The leak test of posting's door, the half that needs no database (step TPO1S18b; the rest is
++// `leak-rows.test.ts` and `leak.test.ts`). The door, the sender, the gate and its sockets are real, and so are
++// the four wires; the rows are held in memory, and the database refuses every change, after the answer of the
++// network too. Every operation is driven through every way a request can end, against networks that write
++// back all they were sent in every way they know. Then each needle is searched, in every form, in every
++// answer, error, report and line.
++//
++// That the search can fail is shown first: a leak is planted in each of the sinks.
++import { readFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { inspect } from 'node:util';
++import type { TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { NETWORKS, type Network } from '@erp/posts';
++import { call } from '@orpc/server';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { endGrant, type LeftGrant } from '../../src/connectors/oauth/revoke.ts';
++import { hostOf } from '../../src/connectors/registry.ts';
++import { sealSecrets } from '../../src/connectors/secret-box.ts';
++import { boxOwner } from '../../src/connectors/store.ts';
++import { getConnector } from '../../src/connectors/types/index.ts';
++import { baseContext } from '../../src/middleware/context.ts';
++import { found } from '../../src/posts/channels/found.ts';
++import { add } from '../../src/posts/channels/store.ts';
++import { setPostNetworkForTests } from '../../src/posts/seams.ts';
++import { namesAddress } from '../../src/posts/upload-box.ts';
++import { posts } from '../../src/procedures/posts.ts';
++import { mark, markPlain } from '../advertising/transport/support.ts';
++import { captureOutput } from '../connectors/leak-support.ts';
++import {
++  type Addresses,
++  addressesFor,
++  brokenGate,
++  type Caller,
++  CODES,
++  DOORS,
++  doorSuite,
++  functionsOf,
++  type HostileNetworks,
++  heardWire,
++  hostileNetworks,
++  KINDS,
++  ORGANIZATION,
++  openBook,
++  ownConnector,
++  refusedByDriver,
++  STATUSES,
++  valuesOf,
++  written,
++} from './leak-support.ts';
++import { type Networks, startNetworks, stubPosts } from './support.ts';
++
++/** What the database says to a change: the words of the driver, with all values of the statement. */
++const memory = vi.hoisted(() => ({
++  change: null as null | ((db: unknown, change: unknown) => Promise<unknown>),
++  features: [] as string[],
++}));
++vi.mock('@erp/db', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('@erp/db')>()),
++  commitChange: async (db: unknown, change: unknown) => memory.change?.(db, change),
++  platformApi: () => new Proxy({}, { get: () => async () => null }),
++}));
++vi.mock('../../src/middleware/tenant-state.ts', async (importOriginal) => {
++  const state = async () => ({ features: memory.features, limits: {} });
++  return {
++    ...(await importOriginal<typeof import('../../src/middleware/tenant-state.ts')>()),
++    runtimeReader: () => ({ get: state, fresh: state }),
++  };
++});
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>()),
++  takeSlot: async () => ({ ok: true, streak: 0, platformStreak: 0 }),
++  noteAnswer: async () => {},
++}));
++vi.mock('../../src/posts/switches.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/posts/switches.ts')>()),
++  isPostingOff: async () => false,
++}));
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const book = openBook('tpo1s18b-door');
++const talk: HostileNetworks = hostileNetworks(book);
++const OURS: Network[] = ['facebook', 'instagram', 'linkedin', 'google_business'];
++const CONNECTORS = ['meta_social', 'linkedin_social', 'google_social'];
++
++let world: Networks;
++let at: Addresses;
++/** One company for all cases: a handful of values, each searched in every answer. */
++let who: Caller;
++/** What the networks know of the caller, by connector. */
++const known: Record<string, string[]> = {};
++/** The variables of our apps, made once. */
++const ours: Record<string, string> = {};
++
++// ---------- the rows ----------
++
++const HOUR = 3_600_000;
++interface Row {
++  [column: string]: unknown;
++}
++function company(): Caller {
++  const tenantId = newId();
++  const connections = new Map<string, Row>();
++  const channels = new Map<string, Row>();
++  const signIns: Record<string, string> = {};
++  for (const connector of CONNECTORS) {
++    const def = getConnector(connector);
++    if (def === undefined) throw new Error(`no connector ${connector}`);
++    const id = newId();
++    const access = markPlain('access');
++    const refresh = markPlain('refresh');
++    const settings = {};
++    const host = hostOf(def, settings);
++    const box = sealSecrets(tenantId, boxOwner({ id, connector, host, settings }), {
++      oauthAccessToken: access,
++      oauthRefreshToken: refresh,
++    });
++    const pageToken = connector === 'meta_social' ? talk.state.pageToken : undefined;
++    known[connector] = valuesOf(book, connector, { access, refresh, pageToken });
++    const then = new Date();
++    connections.set(id, {
++      ...{
++        tenant_id: tenantId,
++        id,
++        key: `k_${connector}`,
++        name: 'Sign-in',
++        connector,
++        host,
++        settings,
++      },
++      ...{ secret_box: box, secret_names: ['oauthAccessToken', 'oauthRefreshToken'] },
++      ...{ status: 'active', version: 1, created_at: then, updated_at: then },
++      ...{ created_by: null, updated_by: null },
++      ...{ last_test_at: null, last_test_ok: null, last_test_code: null },
++      // Of `integration_oauth`, in one row here.
++      ...{ connection_id: id, flow: 'code', expires_at: new Date(Date.now() + HOUR), scopes: [] },
++      ...{ connected_at: then, refreshed_at: null, refresh_failed_at: null },
++      ...{ refresh_failed_code: null, refresh_retry_at: null, refresh_tries: 0 },
++      ...{ refresh_refused_since: null, refresh_refused_code: null, away_since: null },
++      has_token: true,
++      is_used: true,
++    });
++    signIns[connector] = id;
++  }
++  const ACCOUNTS: [Network, string, string | null][] = [
++    ['facebook', '104711471147110', null],
++    ['instagram', '990011990011990', '104711471147110'],
++    ['linkedin', ORGANIZATION, null],
++    ['google_business', 'locations/2002', 'accounts/1001'],
++  ];
++  const ids: Caller['channels'] = {};
++  for (const [network, external_id, parent_external_id] of ACCOUNTS) {
++    const id = newId();
++    const connector = ownConnector(network);
++    ids[network] = id;
++    channels.set(id, {
++      ...{ id, network, external_id, parent_external_id, facts: {}, connector },
++      ...{ connection_id: signIns[connector], is_connected: true, status: 'active' },
++      ...{ connected_at: new Date(), version: 1 },
++    });
++  }
++  const query = async (sql: string, params: unknown[] = []): Promise<Row[]> => {
++    const row = params.map((id) => connections.get(String(id))).find((one) => one);
++    if (/from tenant\.post_channels c\b/.test(sql)) {
++      return params.flatMap((id): Row[] => {
++        const channel = channels.get(String(id));
++        return channel === undefined ? [] : [channel];
++      });
++    }
++    return /from tenant\.integration_(?:connections|oauth)/.test(sql) && row !== undefined
++      ? [row]
++      : [];
++  };
++  const tx = { tenantId, query };
++  const db = { tenantId, read: async (work: (t: typeof tx) => unknown) => work(tx) };
++  const actor = { userId: newId(), staffId: null, requestId: 'tpo1s18b' };
++  return { db: db as unknown as TenantDb, actor, channels: ids, signIns };
++}
++
++// ---------- the world ----------
++
++beforeAll(async () => {
++  captureOutput({
++    canary: book.canary,
++    consoleLines: book.consoleLines,
++    streamWrites: book.streamWrites,
++  });
++  world = await startNetworks(['www.linkedin.com']);
++  stubPosts();
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', mark('app'));
++  vi.stubEnv('TENANT_SECRETS_KEYS', `a1:${Buffer.alloc(32, 7).toString('base64')}`);
++  for (const [name, value] of Object.entries(process.env)) {
++    if (/^(?:OAUTH|POSTS|ADS|TENANT_SECRETS)_/.test(name)) ours[name] = value ?? '';
++  }
++  at = addressesFor(book);
++  talk.state.uploads = { reel: at.reel, image: at.image };
++  talk.state.pageToken = book.secret('token of a Page', markPlain('page'));
++  who = company();
++}, 30_000);
++
++beforeEach(() => {
++  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
++  memory.features = [
++    ...['connectors.core', 'connectors.oauth', 'posts.core'],
++    ...OURS.map((network) => `posts.${network}`),
++    ...CONNECTORS.flatMap((key) => getConnector(key)?.feature ?? []),
++  ];
++  memory.change = async () => {
++    throw refusedByDriver('update', Object.values(known).flat());
++  };
++  world.reset();
++  talk.state.long = 'message';
++  world.onApi = talk.good;
++  setEgressForTests(world.gate());
++});
++afterEach(() => {
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  setEgressForTests(null);
++  memory.change = null;
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  setEgressForTests(null);
++  await world?.close();
++});
++
++// ---------------------------------------------------------------------------------------------
++
++describe('the search can fail', () => {
++  it('it finds a value in every way a network writes it, in each sink by itself', () => {
++    const own = openBook('tpo1s18b-self');
++    const value = own.secret('planted', mark('planted'));
++    for (const form of written(value)) {
++      expect(own.credentials.in([{ where: 'x', text: form }]), form).not.toEqual([]);
++      const address = own.secret(
++        'planted address',
++        `https://files.example/a?s=${own.addressMark()}`,
++      );
++      expect(own.credentials.in([{ where: 'x', text: written(address)[0] ?? '' }])).not.toEqual([]);
++    }
++    const inHex = Buffer.from(`x${value}`).toString('hex').toUpperCase();
++    expect(own.credentials.in([{ where: 'x', text: inHex }])).not.toEqual([]);
++    expect(own.leaks()).toEqual([]);
++
++    const plant: Record<string, (b: typeof own) => void> = {
++      'an answer': (b) => b.keepAnswer('here', { kind: 'answered', deep: { deeper: [value] } }),
++      'the body of an answer': (b) =>
++        b.keepAnswer('here', { response: { body: Buffer.from(`"${value}"`) } }, {}),
++      'the cause of an error': (b) =>
++        b.keepError('here', new Error('x', { cause: new Error('y', { cause: { value } }) })),
++      'a hidden field of an error': (b) =>
++        b.keepError('here', Object.defineProperty(new Error('x'), 'hidden', { value })),
++      'a line of the console': (b) => b.consoleLines.push(`error: {"a":"${value}"}`),
++      'a write to stdout': (b) =>
++        b.streamWrites.push(Buffer.from(`Bearer ${value}`).toString('base64')),
++    };
++    for (const [name, put] of Object.entries(plant)) {
++      const one = openBook('tpo1s18b-one');
++      one.secret('planted', value);
++      put(one);
++      expect(one.leaks(), name).not.toEqual([]);
++    }
++    const said = openBook('tpo1s18b-said');
++    said.secret('planted', value);
++    said.keepError('here', new Error(`the vendor says ${value}`));
++    expect(said.leaks().filter((one) => one.startsWith('report of'))).not.toEqual([]);
++  });
++
++  it('it finds each word of a network where it may not stand, and not where it may', () => {
++    const own = openBook('tpo1s18b-words');
++    const { text } = hostileNetworks(own).state;
++    for (const kind of KINDS) {
++      expect(text[kind]).toHaveLength(60_000);
++      for (const sign of ['<script>', '\u202e', '{{secret:oauthAccessToken}}']) {
++        expect(text[kind]).toContain(sign);
++      }
++      // Cut as a name is cut, it still holds the mark.
++      expect(own.words.in([{ where: 'x', text: text[kind].slice(0, 40) }])).not.toEqual([]);
++      const labels = own.words.in([{ where: 'x', text: text[kind] }]);
++      expect(labels.every((label) => label.startsWith(`x: ${kind} (`))).toBe(true);
++      expect(own.words.in([{ where: 'x', text: text[kind] }], kind)).toEqual([]);
++    }
++    const response = { status: 200, headers: {}, body: Buffer.from(text.message) };
++    own.keepAnswer('here', { kind: 'answered', response }, { kind: 'answered' });
++    expect(own.leaks()).toEqual([]);
++    own.keepAnswer('here', { kind: 'answered', code: text.detail.slice(0, 60) });
++    expect(own.leaks()).not.toEqual([]);
++  });
++
++  it('it knows every code of the gate, and every function of the four wires', () => {
++    const types = readFileSync(
++      fileURLToPath(new URL('../../../egress/src/types.ts', import.meta.url)),
++      'utf8',
++    );
++    const [, union = ''] = /EgressErrorCode =([^;]+);/.exec(types) ?? [];
++    expect([...union.matchAll(/'(\w+)'/g)].map(([, code]) => code).sort()).toEqual(
++      [...CODES].sort(),
++    );
++    for (const network of OURS) {
++      const names = functionsOf(network);
++      for (const name of ['accounts', 'readAccounts', 'prepare', 'readPrepare', 'errorOf']) {
++        expect(names, network).toContain(name);
++      }
++    }
++  });
++});
++
++/** The same cases as `leak-rows.test.ts` has over real rows. */
++doorSuite(() => ({ book, talk, world, who, at, known }));
++
++describe('the functions of a wire that no request of the door goes through', () => {
++  it.each(OURS)('%s: the readers of `found` and of the rights', async (network) => {
++    const connector = ownConnector(network);
++    talk.state.values = known[connector] ?? [];
++    const wire = heardWire(network, new Set());
++    const readers = ['readAccounts', 'readGranted', 'errorOf', 'accountOf', 'accounts', 'granted'];
++    for (const name of functionsOf(network).filter((one) => readers.includes(one))) {
++      const called = new Set<string>();
++      setPostNetworkForTests(network, heardWire(network, called, name));
++      for (const status of [200, 400]) {
++        world.onApi = (req) => (status === 200 ? talk.good(req) : talk.refusal(status, req));
++        const where = `found, ${name} of ${network} throws at ${status}`;
++        try {
++          const answers = await found(who.db, {
++            ...{ actor: who.actor, connectionId: who.signIns[connector] as string },
++          });
++          const mine = answers.map(({ accounts: _, ...rest }) => rest);
++          book.keepAnswer(where, answers, mine);
++        } catch (error) {
++          book.keepError(where, error);
++        }
++      }
++    }
++    expect(wire.wire.network).toBe(network);
++  });
++});
++
++describe('what a sign-in sees', () => {
++  it.each(CONNECTORS)(
++    '%s: the name of a page, and neither its token nor a word more',
++    async (key) => {
++      talk.state.values = known[key] ?? [];
++      const answers = await found(who.db, {
++        ...{ actor: who.actor, connectionId: who.signIns[key] as string },
++      });
++      const accounts = answers.flatMap((one) => one.accounts);
++      expect(accounts.length).toBeGreaterThan(0);
++      const [name, detail] = [talk.state.text['page name'], talk.state.text.detail];
++      for (const account of accounts) {
++        // Cut and without the signs that turn a line round; the rest is text, and nothing fills it in.
++        expect(account.name).toContain(name.slice(0, 30));
++        expect(account.name).toContain('{{secret:oauthAccessToken}}');
++        expect(account.name.length).toBeLessThanOrEqual(200);
++        expect(account.name).not.toMatch(/[\u202e\u2066\u200f]/);
++      }
++      expect(inspect(accounts)).toContain(detail.slice(0, 30));
++      const mine = answers.map(({ why, network }) => ({ why, network }));
++      book.keepAnswer(`${key}, found`, answers, mine);
++      // Of all that a network said only these two may stand in the list.
++      const list = [
++        { where: 'found', text: inspect(answers, { depth: 9, maxStringLength: null }) },
++      ];
++      expect(book.words.in(list, 'page name', 'detail')).toEqual([]);
++      expect(book.credentials.in(list)).toEqual([]);
++    },
++  );
++
++  it('a database that refuses the row: the error that leaves the procedure holds no name', async () => {
++    const externalId = '104711471147110';
++    const input = {
++      ...{
++        connectionId: who.signIns.meta_social as string,
++        network: 'facebook' as const,
++        externalId,
++      },
++    };
++    const names = [{ where: 'the row', text: talk.state.text['page name'].slice(0, 60) }];
++    let refused: Error | undefined;
++    memory.change = async (db, change) => {
++      const { tenantId, read } = db as { tenantId: string; read: TenantDb['read'] };
++      const query = (sql: string, params: unknown[]) => {
++        if (/insert into tenant\.post_channels/.test(sql)) {
++          refused = refusedByDriver(sql, params);
++          throw refused;
++        }
++        // `Asked.since` is the state of the sign-in as the row has it.
++        return read((tx) => tx.query(sql, params));
++      };
++      return (change as { apply(tx: unknown): Promise<unknown> }).apply({ tenantId, query });
++    };
++    // What the driver throws does hold it, or this case would show nothing.
++    const raw = await add(who.db, { actor: who.actor, ...input }).then(
++      (answer) => answer,
++      (error: unknown) => error,
++    );
++    expect(raw).toBe(refused);
++    expect(raw).toBeInstanceOf(Error);
++    expect(book.words.in([{ where: 'x', text: inspect(raw, { showHidden: true }) }])).not.toEqual(
++      [],
++    );
++    expect(book.words.in(names)).not.toEqual([]);
++
++    const host = 'company.example.test';
++    const nothing = { auth: undefined, usage: undefined, rateStore: undefined };
++    const context = {
++      ...baseContext({
++        ...{ requestId: 'tpo1s18b', scope: 'tenant', host, headers: new Headers() },
++        ...{ tenant: { id: who.db.tenantId, name: 'Company', host } as never, ...nothing },
++      }),
++      ...{ apiKey: null, user: { id: who.actor.userId }, db: who.db, actor: who.actor },
++      ...{ session: {}, config: {}, schema: {}, policy: {}, store: {}, features: memory.features },
++      runtime: { features: memory.features, billing: { stage: 'ok' } },
++      ...{ roles: [{ grants: { customize: true } }], grants: { customize: true } },
++    };
++    const thrown = await call(
++      posts.channels.add as never,
++      input as never,
++      {
++        context,
++      } as never,
++    ).then(
++      () => null,
++      (error: unknown) => error,
++    );
++    expect(thrown).toBeInstanceOf(Error);
++    // What tells us which statement failed stays.
++    expect(thrown).toMatchObject({ code: '23514' });
++    book.keepError('add, a row the database refuses', thrown);
++  });
++});
++
++describe('the end of a grant', () => {
++  it('whatever the vendor or the gate says to the revoke', async () => {
++    const connector = 'google_social';
++    const def = getConnector(connector);
++    if (def === undefined) throw new Error('no connector');
++    const id = newId();
++    const { tenantId } = who.db;
++    const refresh = markPlain('refresh');
++    const access = markPlain('access');
++    const values = valuesOf(book, connector, { access, refresh });
++    const row = { id, tenantId, connector, host: hostOf(def, {}), settings: {} };
++    const secretBox = sealSecrets(tenantId, boxOwner(row), {
++      oauthAccessToken: access,
++      oauthRefreshToken: refresh,
++    });
++    const grant = {
++      row: { ...row, secretBox, secretNames: ['oauthRefreshToken'] },
++      ...{ isRenewing: false, word: 'after_commit', others: [] },
++    } as unknown as LeftGrant;
++    const nobody = { tenantId, read: async () => [] } as unknown as TenantDb;
++    const end = async (how: string) => {
++      const answer = await endGrant(nobody, grant);
++      book.keepAnswer(`revoke, ${how}`, answer);
++      return answer.outcome;
++    };
++    talk.state.values = values;
++    world.onApi = talk.good;
++    expect(await end('granted')).toBe('ok');
++    expect(new URLSearchParams(world.api.at(-1)?.body).get('token')).toBe(refresh);
++    for (const status of STATUSES) {
++      world.onApi = (req) => talk.refusal(status, req);
++      expect(await end(String(status))).toBe(`http_${status}`);
++    }
++    for (const make of [talk.longHeader, talk.longBody]) {
++      world.onApi = make;
++      expect(await end('too long an answer')).toMatch(/^(?:connect_failed|response_too_large)$/);
++    }
++    const real = world.gate();
++    for (const code of [...CODES, 'no code'] as const) {
++      setEgressForTests(brokenGate(book, real, 'request', code));
++      expect(await end(code)).toBe(code === 'no code' ? 'revoke_failed' : code);
++    }
++  });
++});
++
++describe('the address of a file', () => {
++  it('a look that names one is given to nobody, in whatever way it is written', () => {
++    const addresses = { 'file:0': at.video };
++    for (const form of written(at.video)) {
++      expect(namesAddress(null, addresses, { deep: [`x ${form} y`] }), form).toBe(true);
++    }
++    expect(namesAddress(null, addresses, 'https://files.example/one.mp4')).toBe(false);
++  });
++});
++
++it('nothing leaked, and every sink was read', () => {
++  // Every door by every failure is among them.
++  expect(book.heard.answers).toBeGreaterThan(DOORS.length * 60);
++  expect(book.heard.errors).toBeGreaterThan(5);
++  expect(book.heard.reports).toBe(book.heard.errors);
++  expect(book.credentials.uncovered()).toEqual([]);
++  expect(book.words.uncovered()).toEqual([]);
++
++  console.error(book.canary);
++  process.stdout.write(`${book.canary}\n`);
++  process.stderr.write(`${book.canary}\n`);
++  expect(book.consoleLines.filter((line) => line.includes(book.canary))).toHaveLength(1);
++  expect(book.streamWrites.filter((line) => line.includes(book.canary))).toHaveLength(2);
++  // The door did write lines of its own.
++  const logged = book.consoleLines.join('\n');
++  for (const line of ['posts.turn_failed', 'connections.grant_left', 'posts.answer_unusable']) {
++    expect(logged, line).toContain(line);
++  }
++  expect(book.leaks()).toEqual([]);
++});
+diff --git a/packages/server/test/posts/leak-rows.test.ts b/packages/server/test/posts/leak-rows.test.ts
+new file mode 100644
+index 0000000000..0eba944a48
+--- /dev/null
++++ b/packages/server/test/posts/leak-rows.test.ts
+@@ -0,0 +1,406 @@
++// The leak test of posting's door over real rows (step TPO1S18b). `doorSuite` drives every operation through
++// every way a request can end, as in `leak-door.test.ts`; here tokens, boxes, channels and pacing are those of
++// the database, and what the door writes after an answer (a channel turned down, a wanted check, the alarm for
++// staff) is really written. Then the renewal of a token, the repeat after a `401`, and a database that refuses
++// the change after the network has answered. At the end every needle is searched in every table.
++import { platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { RecordedRequest, TestHandler } from '@erp/egress/testing';
++import { NETWORKS, type Network } from '@erp/posts';
++import {
++  afterAll,
++  afterEach,
++  beforeAll,
++  beforeEach,
++  describe,
++  expect,
++  it,
++  onTestFinished,
++  vi,
++} from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { setPostNetworkForTests } from '../../src/posts/seams.ts';
++import {
++  type AdsTenant,
++  mark,
++  markPlain,
++  putTokens,
++  reply,
++} from '../advertising/transport/support.ts';
++import { captureOutput, tenantRows } from '../connectors/leak-support.ts';
++import {
++  type Addresses,
++  addressesFor,
++  brokenGate,
++  type Caller,
++  CODES,
++  DOORS,
++  type Door,
++  doorSuite,
++  drive,
++  freshPace,
++  healRows,
++  hostileNetworks,
++  isTokenCall,
++  ORGANIZATION,
++  openBook,
++  ownConnector,
++  proofOf,
++  refusedAfter,
++  STATUSES,
++  scanDatabase,
++  valuesOf,
++} from './leak-support.ts';
++import {
++  type Account,
++  HOUR,
++  inTenant,
++  MINUTE,
++  type Networks,
++  PAGE,
++  PLACE,
++  PROFILE,
++  plantChannel,
++  postTenant,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** Which statement of a change the database refuses; null: none. */
++const refuse = vi.hoisted(() => ({ at: null as RegExp | null, count: 0 }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  const commitChange: typeof real.commitChange = (db, change) =>
++    real.commitChange(db, { ...change, apply: (tx) => change.apply(refusedAfter(tx, refuse)) });
++  return { ...real, commitChange };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const LONG = 60_000;
++const book = openBook('tpo1s18b-rows');
++const talk = hostileNetworks(book);
++const COMPANY_PAGE: Account = {
++  ...{ network: 'linkedin', externalId: ORGANIZATION, parentExternalId: null },
++};
++const ACCOUNTS: readonly Account[] = [PAGE, PROFILE, COMPANY_PAGE, PLACE];
++const CONNECTORS = ['meta_social', 'linkedin_social', 'google_social'];
++
++let world: Networks;
++let t: AdsTenant;
++let at: Addresses;
++let who: Caller;
++const known: Record<string, string[]> = {};
++/** The variables of our apps, made once: a handful of values, each searched in every answer. */
++const ours: Record<string, string> = {};
++
++const answers = (api: TestHandler, token: TestHandler): void => {
++  world.onApi = (req) => (isTokenCall(req) ? token(req) : api(req));
++  world.onToken = token;
++};
++const refusedToken = talk.noToken;
++
++beforeAll(async () => {
++  captureOutput({
++    canary: book.canary,
++    consoleLines: book.consoleLines,
++    streamWrites: book.streamWrites,
++  });
++  world = await startNetworks(['www.linkedin.com']);
++  stubPosts();
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', mark('app'));
++  for (const [name, value] of Object.entries(process.env)) {
++    if (/^(?:OAUTH|POSTS|ADS)_/.test(name)) ours[name] = value ?? '';
++  }
++  at = addressesFor(book);
++  talk.state.uploads = { reel: at.reel, image: at.image };
++  talk.state.pageToken = book.secret('token of a Page', markPlain('page'));
++  t = await postTenant();
++  who = { db: t.db, actor: t.actor, channels: {}, signIns: {} };
++  for (const connector of CONNECTORS) {
++    const { connectionId, access, refresh } = await signInTo(t, connector);
++    who.signIns[connector] = connectionId;
++    const pageToken = connector === 'meta_social' ? talk.state.pageToken : undefined;
++    known[connector] = valuesOf(book, connector, { access, refresh, pageToken });
++  }
++  for (const account of ACCOUNTS) {
++    const connectionId = who.signIns[ownConnector(account.network)] as string;
++    who.channels[account.network] = await plantChannel(t, account, connectionId);
++  }
++}, LONG);
++
++/** The rows as if nothing had happened yet, and pacing as if nobody had asked. */
++async function healed(): Promise<void> {
++  setPaceScopeForTests(await freshPace([t.tenantId]));
++  await healRows(t);
++}
++
++beforeEach(async () => {
++  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
++  world.reset();
++  talk.state.long = 'message';
++  // With a wire that throws the token endpoint may be asked: it refuses, so the token stays.
++  answers(talk.good, refusedToken);
++  setEgressForTests(world.gate());
++});
++afterEach(() => {
++  Object.assign(refuse, { at: null, count: 0 });
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  await world?.close();
++});
++
++doorSuite(() => ({ book, talk, world, who, at, known, before: healed }));
++
++describe('the renewal of a token', () => {
++  /** One door of each connector whose question is the same whatever was done before. */
++  const FACTS = (['facebook', 'linkedin', 'google_business'] as const).map(
++    (network) => DOORS.find(({ name }) => name === `${network}, facts`) as Door,
++  );
++  /** A sign-in of its own that ends in a minute, so that the next call renews it; `null`: in an hour. */
++  async function signedIn(network: Network, isEnding = true) {
++    setPaceScopeForTests(await freshPace([t.tenantId]));
++    const connector = ownConnector(network);
++    const { connectionId, access, refresh } = await signInTo(
++      t,
++      connector,
++      isEnding ? MINUTE : HOUR,
++    );
++    const account = ACCOUNTS.find((one) => one.network === network) as Account;
++    const channelId = await plantChannel(t, account, connectionId);
++    const pageToken = connector === 'meta_social' ? talk.state.pageToken : undefined;
++    const values = valuesOf(book, connector, { access, refresh, pageToken });
++    talk.state.values = values;
++    const mine: Caller = { ...who, channels: { [network]: channelId } };
++    const send = (how: string) =>
++      drive(book, `${network}, renewal, ${how}`, () => doorOf(network).call(mine, at));
++    return { connectionId, access, refresh, values, send };
++  }
++  const doorOf = (network: Network): Door => FACTS.find((door) => door.network === network) as Door;
++  /** What a vendor gives anew. */
++  const next = (network: Network) => {
++    const access = book.secret('next access token', markPlain('next'));
++    if (ownConnector(network) === 'meta_social')
++      book.secret('proof', proofOf('meta_social', access));
++    return { access, refresh: book.secret('next refresh token', markPlain('nextr')) };
++  };
++  const granted = ({ access, refresh }: ReturnType<typeof next>) =>
++    reply(200, {
++      ...{ access_token: access, refresh_token: refresh, token_type: 'Bearer', expires_in: 7200 },
++      ...{ said: talk.state.text.message, scope: talk.state.text.detail.slice(0, 300) },
++    });
++  /** `tokens`: how many requests reached the token endpoint. */
++  const renewals = (): number => world.tokens.length + world.api.filter(isTokenCall).length;
++  const NETS = ['facebook', 'linkedin', 'google_business'] as const;
++
++  it.each(NETS)('%s: refused in every way, and answered with nonsense', async (network) => {
++    const { send, connectionId, access, refresh } = await signedIn(network);
++    const again = async () => {
++      await healed();
++      await putTokens(t, connectionId, { access, refresh, endsInMs: MINUTE });
++    };
++    for (const status of STATUSES) {
++      await again();
++      answers(talk.good, (req) => talk.refusal(status, req));
++      const before = renewals();
++      await send(`${status}`);
++      expect(renewals(), `${status}`).toBeGreaterThan(before);
++      await again();
++      answers(talk.good, (req) => talk.html(status, req));
++      await send(`HTML ${status}`);
++    }
++    for (const [name, make] of Object.entries({
++      invalid_grant: refusedToken,
++      'HTML 200': (req: RecordedRequest) => talk.html(200, req),
++      'too long a header': talk.longHeader,
++      'too long a body': talk.longBody,
++      'a token that is none': () => reply(200, { access_token: talk.state.values, expires_in: 9 }),
++    })) {
++      await again();
++      answers(talk.good, make);
++      await send(name);
++    }
++  });
++
++  it.each(NETS)('%s: each failure of the gate', async (network) => {
++    const { send, connectionId, access, refresh } = await signedIn(network);
++    for (const code of [...CODES, 'no code'] as const) {
++      await healed();
++      await putTokens(t, connectionId, { access, refresh, endsInMs: MINUTE });
++      let failed = 0;
++      setEgressForTests(
++        brokenGate(book, world.gate(), 'token', code, () => {
++          failed += 1;
++        }),
++      );
++      await send(code);
++      expect(failed, code).toBeGreaterThan(0);
++    }
++  });
++
++  it.each(NETS)('%s: granted, and the network knows the old and the new', async (network) => {
++    const { send, values } = await signedIn(network);
++    const given = next(network);
++    answers(talk.good, () => granted(given));
++    talk.state.values = [...values, given.access, given.refresh];
++    expect(await send('granted')).toBe('answered 200');
++    expect(renewals()).toBe(1);
++    const got = JSON.stringify(world.api.filter((req) => !isTokenCall(req)).at(-1)?.headers);
++    if (network !== 'facebook') expect(got).toContain(given.access.slice(0, 40));
++  });
++
++  it.each(NETS)('%s: a 401, a renewal that is granted, and the repeat', async (network) => {
++    const { send, values, access } = await signedIn(network, false);
++    const given = next(network);
++    talk.state.values = [...values, given.access, given.refresh];
++    answers(
++      (req) =>
++        JSON.stringify(req.headers).includes(access.slice(0, 40))
++          ? talk.refusal(401, req)
++          : talk.good(req),
++      () => granted(given),
++    );
++    await send('repeated');
++    expect(renewals()).toBe(1);
++  });
++
++  it.each(NETS)(
++    '%s: the database refuses the new token, or the sign-in is gone',
++    async (network) => {
++      // New tokens are stored again after waits of four seconds in all.
++      const real = globalThis.setTimeout;
++      const waits = vi
++        .spyOn(globalThis, 'setTimeout')
++        .mockImplementation(((work: () => void, ms?: number, ...given: unknown[]) =>
++          real(work, [200, 1_000, 3_000].includes(ms ?? 0) ? 1 : ms, ...(given as []))) as never);
++      onTestFinished(() => waits.mockRestore());
++      for (const statement of [
++        /integration_connections[\s\S]*secret_box/i,
++        /(?:insert into|update) tenant\.integration_oauth/i,
++      ]) {
++        const { send, values } = await signedIn(network);
++        const given = next(network);
++        talk.state.values = [...values, given.access, given.refresh];
++        answers(talk.good, () => {
++          // Only what is written after the answer: the lease before it stands.
++          Object.assign(refuse, { at: statement, count: 0 });
++          return granted(given);
++        });
++        await send(`refused at ${statement.source}`);
++        Object.assign(refuse, { at: null });
++        // The first try, and each after a wait.
++        expect(refuse.count, statement.source).toBe(4);
++      }
++      const { send, connectionId } = await signedIn(network);
++      const given = next(network);
++      answers(talk.good, async () => {
++        await inTenant(t, 'delete from tenant.integration_connections where id = $1::uuid', [
++          connectionId,
++        ]);
++        return granted(given);
++      });
++      await send('deleted meanwhile');
++    },
++  );
++
++  it.each(NETS)('%s: a token too long to be kept', async (network) => {
++    const { send } = await signedIn(network);
++    const { access, refresh } = next(network);
++    const long = {
++      access: `${access}${'x'.repeat(20_000)}`,
++      refresh: `${refresh}${'"'.repeat(9_000)}`,
++    };
++    answers(talk.good, () => granted(long));
++    await send('too long');
++  });
++});
++
++describe('a database that refuses what an answer says of a channel', () => {
++  let refusals = 0;
++  it.each(DOORS.map((door) => [door.name, door] as const))('%s', async (_, door) => {
++    await healed();
++    // Seen with the sign-in as it is, so that the change goes as far as its statements.
++    talk.state.values = known[ownConnector(door.network)] ?? [];
++    for (const status of [400, 401, 404] as const) {
++      await healed();
++      answers((req) => talk.refusal(status, req), refusedToken);
++      Object.assign(refuse, { at: /(?:insert into|update) tenant\./i, count: 0 });
++      await drive(book, `${door.name}, refused rows after ${status}`, () => door.call(who, at));
++      refusals += refuse.count;
++      Object.assign(refuse, { at: null });
++    }
++  });
++  it('it was asked to write after an answer at all', () => {
++    expect(refusals).toBeGreaterThan(DOORS.length);
++  });
++});
++
++it('nothing leaked: every answer, error, report, line and row, and each sink was read', async () => {
++  // Every door by every failure is among them.
++  expect(book.heard.answers).toBeGreaterThan(DOORS.length * 60);
++  expect(book.heard.errors).toBeGreaterThan(5);
++  expect(book.heard.reports).toBe(book.heard.errors);
++  expect(book.credentials.uncovered()).toEqual([]);
++  expect(book.words.uncovered()).toEqual([]);
++
++  console.error(book.canary);
++  process.stdout.write(`${book.canary}\n`);
++  process.stderr.write(`${book.canary}\n`);
++  expect(book.consoleLines.filter((line) => line.includes(book.canary))).toHaveLength(1);
++  expect(book.streamWrites.filter((line) => line.includes(book.canary))).toHaveLength(2);
++  expect(book.consoleLines.join('\n')).toContain('posts.turn_failed');
++  expect(book.leaks()).toEqual([]);
++
++  // A leak planted in a table of the company is found, inside base64; then it is taken away again.
++  const planted = book.secret('planted', mark('planted'));
++  const hidden = Buffer.from(`Bearer ${planted}`).toString('base64');
++  const { connectionId } = await signInTo(t, 'google_social');
++  const name = (to: string) =>
++    inTenant(t, 'update tenant.integration_connections set name = $2 where id = $1::uuid', [
++      ...[connectionId, to],
++    ]);
++  await name(hidden.slice(0, 100));
++  expect(book.credentials.in(await tenantRows(t.tenantId))).not.toEqual([]);
++  await name('Sign-in');
++
++  const cursor = `tpo1s18b-control-${newId()}`;
++  await platformApi('client').job_cursor_set(cursor, hidden);
++  const { leaks, isPlantedFound, live } = await scanDatabase(book, [t.tenantId], {
++    platform: cursor,
++  }).finally(() =>
++    withConn('migrator', 'platform', (c) =>
++      c.query('delete from platform.job_cursors where name = $1', [cursor]),
++    ),
++  );
++  expect(isPlantedFound, 'the planted row').toBe(true);
++  expect(leaks).toEqual([]);
++  // What the doors are known to have written was read.
++  for (const table of [
++    ...['post_channels', 'integration_connections', 'integration_oauth', 'outbox', 'change_log'],
++    ...['platform.ads_pace_tenants', 'platform.tenant_overrides'],
++  ]) {
++    expect(live.get(table), table).toBeGreaterThan(0);
++  }
++  const audited = [...live].filter(([table]) => /^audit_log/.test(table));
++  expect(
++    audited.reduce((sum, [, rows]) => sum + rows, 0),
++    'the audit log',
++  ).toBeGreaterThan(0);
++}, 120_000);
+diff --git a/packages/server/test/posts/leak-support.ts b/packages/server/test/posts/leak-support.ts
+new file mode 100644
+index 0000000000..d01dc80bc4
+--- /dev/null
++++ b/packages/server/test/posts/leak-support.ts
+@@ -0,0 +1,1169 @@
++// What the three leak tests of posting share (step TPO1S18b): `leak-door.test.ts` (no database),
++// `leak-rows.test.ts` (the same doors over real rows) and `leak.test.ts` (people, sign-ins, jobs, the end).
++// It extends the harness of `../connectors/` and `../advertising/transport/`: the forms of a needle are
++// those of `needles.ts`, the scan of the database that of `../connectors/leak-support.ts`.
++//
++// Two families of needles, each with a random part of its own:
++// - what lets somebody act: tokens, our app's secret and what is made of it, a proof, a code, a verifier, a
++//   state, an address for uploads, the signed address of a file. It is searched everywhere;
++// - the words of a network. They may stand in the answer of `found`, in the name of a channel and in the
++//   `name` of `list`. `sendForChannel` and `sendForSignIn` hand the answer to a plain question on as it came
++//   (`response`): there the words are the answer itself, so they are not searched in it, the first family is.
++//
++// Nothing here mocks, stubs or spies: a test file does, and undoes it.
++import { randomBytes } from 'node:crypto';
++import { format, inspect } from 'node:util';
++import type { Actor, TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { type Egress, EgressError, type EgressErrorCode, type EgressRequest } from '@erp/egress';
++import type { RecordedRequest, TestReply } from '@erp/egress/testing';
++import {
++  type Network,
++  NO_ACCOUNT_FACTS,
++  NOTHING_PREPARED,
++  type PostWire,
++  type Prepared,
++  type SendMedia,
++  type SendPlan,
++} from '@erp/posts';
++import { google } from '@erp/posts-wire-google';
++import { linkedin } from '@erp/posts-wire-linkedin';
++import { facebook, instagram } from '@erp/posts-wire-meta';
++import { describe, expect, it } from 'vitest';
++import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { clientSecretValues } from '../../src/connectors/oauth/flow.ts';
++import { appSecretProof } from '../../src/connectors/send/secrets.ts';
++import { getConnector } from '../../src/connectors/types/index.ts';
++import { envelopeOf } from '../../src/middleware/report.ts';
++import { networkOf } from '../../src/posts/channels/networks.ts';
++import { type PostNetworkSeam, setPostNetworkForTests } from '../../src/posts/seams.ts';
++import { sendForChannel, sendForSignIn } from '../../src/posts/transport.ts';
++import { sealPrepared } from '../../src/posts/upload-box.ts';
++import { MARKED, reply } from '../advertising/transport/support.ts';
++import { otherSchemas, type Sink, tenantRows } from '../connectors/leak-support.ts';
++import { formsOf, foundIn, type Needle, rootsOf } from '../connectors/needles.ts';
++import { inTenant, type Networks } from './support.ts';
++
++const DSN = 'https://tpo1s18bpublic@sentry.example.test/4242';
++
++// ---------------------------------------------------------------------------------------------
++// The needles and the sinks
++// ---------------------------------------------------------------------------------------------
++
++/** The random middle of a marked value: it stands in every way of escaping the signs around it. */
++const coreOf = (value: string): string => /[0-9a-f]{30}/.exec(value)?.[0] ?? value;
++
++/** The part all words of a network share, as `MARKED` is that of what lets somebody act. */
++const SPOKEN = randomBytes(6).toString('hex');
++
++class Family {
++  readonly needles: Needle[] = [];
++  private readonly cores = new Set<string>();
++  private readonly found: string[];
++  constructor(shared: string) {
++    this.found = rootsOf(shared);
++  }
++  get size(): number {
++    return this.cores.size;
++  }
++  add(name: string, value: string): void {
++    if (this.needles.some((one) => one.value === value)) return;
++    const core = coreOf(value);
++    const mine = [...formsOf(name, value), { label: `${name} (middle)`, value: core }];
++    this.needles.push(...mine);
++    this.cores.add(core);
++    // A value of its own, such as a proof: nothing it shares would lead to it.
++    if (this.uncovered(mine).length > 0) this.found.push(...rootsOf(core));
++  }
++  /** What stands in every form of every value: a text without any of it needs no further look. */
++  roots(): readonly string[] {
++    return this.found;
++  }
++  in(sinks: readonly Sink[], ...but: string[]): string[] {
++    const roots = this.roots();
++    const needles = this.needles.filter(
++      ({ label }) => !but.some((b) => label.startsWith(`${b} (`)),
++    );
++    const found = new Set<string>();
++    for (const { where, text } of sinks) {
++      const lower = text.toLowerCase();
++      if (!roots.some((root) => lower.includes(root))) continue;
++      for (const label of foundIn(text, needles)) found.add(`${where}: ${label}`);
++    }
++    return [...found];
++  }
++  /** The needles no root would lead to. */
++  uncovered(needles: readonly Needle[] = this.needles): string[] {
++    const roots = this.roots();
++    return needles
++      .filter(({ value }) => !roots.some((root) => value.toLowerCase().includes(root)))
++      .map(({ label }) => label);
++  }
++}
++
++/** The credentials, the words and everything that was heard, of one test file. */
++export function openBook(tag: string) {
++  const credentials = new Family(MARKED);
++  const words = new Family(SPOKEN);
++  const leaked = new Set<string>();
++  const none = { answers: 0, errors: 0, reports: 0 };
++  /** Searched when it is heard: thousands of answers of a hundred thousand signs are too much to keep. */
++  const hear = (kind: keyof typeof none, sink: Sink): void => {
++    book.heard[kind] += 1;
++    for (const label of [...credentials.in([sink]), ...words.in([sink])]) leaked.add(label);
++  };
++  const book = {
++    canary: `${tag}-canary-${newId().replaceAll('-', '').slice(-12)}`,
++    credentials,
++    words,
++    /** Stands in the address that an error of the gate names. */
++    pathMark: '',
++    /** How many texts each sink was given. */
++    heard: { ...none },
++    consoleLines: [] as string[],
++    streamWrites: [] as string[],
++    /** Remembers what lets somebody act, before anybody can say it back; answers it. */
++    secret(name: string, value: string): string {
++      credentials.add(name, value);
++      return value;
++    },
++    /** A marked address part: visible signs that each encoding writes in its own way. */
++    addressMark: (): string => `${MARKED}${randomBytes(9).toString('hex')}+/=~&e`,
++    /** Every form of an error: text, stack, hidden fields with the cause, and what a report holds. */
++    keepError(where: string, error: unknown): void {
++      const text = `${String(error)}\n${(error as Error)?.stack ?? ''}\n${format('%o', error)}`;
++      const whole = inspect(error, { depth: 9, showHidden: true, maxStringLength: null });
++      hear('errors', { where: `error of ${where}`, text: `${text}\n${whole}` });
++      hear('reports', { where: `report of ${where}`, text: envelopeOf(error, 'r', DSN) });
++    },
++    /**
++     * `mine`: the answer without what a network may have said in it; left out: it may have said nothing.
++     * `but`: the name of a value that the network itself made and that may stand in its own answer.
++     */
++    keepAnswer(where: string, answer: unknown, mine: unknown = answer, ...but: string[]): void {
++      const all = { depth: 12, maxStringLength: null, maxArrayLength: null } as const;
++      hear('answers', { where: `answer of ${where}`, text: inspect(mine, all) });
++      if (mine === answer) return;
++      const { response, ...rest } = (answer ?? {}) as { response?: { body?: Uint8Array } };
++      const { body = new Uint8Array(), ...top } = response ?? {};
++      const text = inspect(response === undefined ? answer : { rest, top }, all);
++      // Read as text and byte by byte: a form in one of them only is a leak as well.
++      for (const encoding of ['utf8', 'latin1'] as const) {
++        const read = `${text}\n${Buffer.from(body).toString(encoding)}`;
++        book.heard.answers += 1;
++        const sink = { where: `whole answer of ${where}`, text: read };
++        for (const label of credentials.in([sink], ...but)) leaked.add(label);
++      }
++    },
++    /** Every sink in memory with what must not stand in it; empty: nothing leaked. */
++    leaks(): string[] {
++      const lines: Sink[] = [
++        ...book.consoleLines.map((text) => ({ where: 'console', text })),
++        ...book.streamWrites.map((text) => ({ where: 'stdout or stderr', text })),
++      ];
++      return [...leaked, ...credentials.in(lines), ...words.in(lines)].slice(0, 40);
++    },
++  };
++  book.pathMark = book.secret('path of a call', `v1/${book.addressMark()}`);
++  return book;
++}
++export type Book = ReturnType<typeof openBook>;
++
++// ---------------------------------------------------------------------------------------------
++// What a network says
++// ---------------------------------------------------------------------------------------------
++
++const BIDI = '\u202e\u2066\u200f';
++/** The kinds of text a network can put somewhere: each has a mark of its own. */
++export const KINDS = ['message', 'page name', 'detail', 'header', 'www-authenticate'] as const;
++type Kind = (typeof KINDS)[number];
++
++/** A text with everything a network could try: the mark first, because a name is cut to 200 signs. */
++function hostileText(book: Book, kind: Kind, signs = 60_000): string {
++  const mark = `${SPOKEN}${randomBytes(9).toString('hex')}`;
++  book.words.add(kind, mark);
++  const start = `${mark}<script>alert(1)</script>${BIDI}{{secret:oauthAccessToken}}`;
++  return `${start}${'x'.repeat(signs - start.length - mark.length)}${mark}`;
++}
++/** As the bytes a server writes into a header: Node takes no sign above one byte. */
++const inHeader = (text: string): string => Buffer.from(text, 'utf8').toString('latin1');
++
++/** The ways a server writes a value it was sent: plain, encoded, and inside a longer text. */
++export function written(value: string): string[] {
++  const json = JSON.stringify(value);
++  const code = (c: string) => c.charCodeAt(0).toString(16).padStart(4, '0');
++  return [
++    value,
++    encodeURIComponent(value),
++    encodeURI(value),
++    json,
++    json.replaceAll('/', '\\/'),
++    // As Gson (Google) and System.Text.Json (.NET) write it.
++    json.replace(/[<>&=']/g, (c) => `\\u${code(c)}`),
++    json
++      .replace(/[<>&'+]|[^\x20-\x7e]/g, (c) => `\\u${code(c).toUpperCase()}`)
++      .replaceAll('\\"', '\\u0022'),
++    Buffer.from(value).toString('base64'),
++    Buffer.from(value).toString('base64url'),
++    ...['Bearer ', 'id:', ''].map((before) =>
++      Buffer.from(`${before}${value}; charset`).toString('base64'),
++    ),
++  ];
++}
++
++export const POST_IDS = {
++  facebook: '104711471147110_9001',
++  reel: '8001',
++  comment: '9001_9101',
++  medium: '17920238422000001',
++  linkedin: 'urn:li:share:7000000000000000001',
++  google: 'accounts/1001/locations/2002/localPosts/3003',
++} as const;
++export const ORGANIZATION = '1000001';
++/** `PLACE` of `support.ts` stands under it. */
++const GOOGLE_ACCOUNT = 'accounts/1001';
++
++/** LinkedIn's token endpoint is none of those `support.ts` knows, so its requests arrive with the others. */
++export const isTokenCall = ({ path }: Pick<RecordedRequest, 'path'>): boolean =>
++  /\/(?:token|accessToken|access_token)$/.test(path);
++
++/** The networks as one that writes back all it was sent, and says in words of its own what it likes. */
++export function hostileNetworks(book: Book) {
++  const text = Object.fromEntries(KINDS.map((kind) => [kind, hostileText(book, kind)])) as Record<
++    Kind,
++    string
++  >;
++  const state = {
++    /** What it writes back in every answer. */
++    values: [] as string[],
++    pageToken: '',
++    /** Where the next files go, by host. */
++    uploads: { reel: '', image: '' },
++    text,
++    /**
++     * Whose text has its 60,000 signs in the next answers; the others keep their start with the mark. All at
++     * once are more than the gate reads, and then no wire would see any.
++     */
++    long: 'message' as Kind | null,
++  };
++  /** The answers to the read of a Page's token, to a renewal and to a revoke are read up to a few KB. */
++  const isSmall = (req: RecordedRequest): boolean =>
++    req.query.fields === 'access_token' || req.path === '/revoke' || isTokenCall(req);
++  let isShort = false;
++  const said = (kind: Kind): string =>
++    kind === state.long && !isShort ? text[kind] : text[kind].slice(0, 500);
++  /** Runs `make` with the texts as long as the answer to `req` may be. */
++  const sized = <T>(req: RecordedRequest, make: () => T): T => {
++    isShort = isSmall(req);
++    try {
++      return make();
++    } finally {
++      isShort = false;
++    }
++  };
++  const headers = (): Record<string, string> => ({
++    // Node reads at most 16 KB of headers: the 60,000 signs in one have a case of their own.
++    'x-said': inHeader(text.header.slice(0, 1_000)),
++    'x-echo': state.values.map(encodeURIComponent).join(' '),
++    'x-echo-basic': Buffer.from(state.values.slice(0, 3).join(':')).toString('base64'),
++    'www-authenticate': inHeader(
++      `Bearer error="${text['www-authenticate'].slice(0, 1_000)}", token="${state.values[0] ?? ''}"`,
++    ),
++    'set-cookie': `t=${encodeURIComponent(state.values[0] ?? '')}`,
++  });
++  /**
++   * Stands in a body until it is JSON; then all values take its place, each written once in every way. Put in
++   * before, they would be escaped twice, which no harness counts (`Open points` of the step's report).
++   */
++  const ECHO = '@@echo@@';
++  const json = (status: number, body: object, own: object): TestReply => {
++    // Without the plain one, which the next form is in JSON, and without the quotes around the others.
++    const forms = state.values.flatMap((value) =>
++      written(value)
++        .slice(1)
++        .map((form) => (form.startsWith('"') ? form.slice(1, -1) : form)),
++    );
++    const text = JSON.stringify(body).replaceAll(ECHO, () => forms.join(' | '));
++    return reply(status, text, own);
++  };
++  const more = () => ({
++    echo: ECHO,
++    said: said('message'),
++  });
++  /** Whose words name a page: a member of an account's row. */
++  const page = () => ({
++    id: '104711471147110',
++    name: said('page name'),
++    username: said('detail'),
++    tasks: ['CREATE_CONTENT', 'MODERATE', 'ANALYZE'],
++    // Nobody asked for it.
++    access_token: state.pageToken,
++    instagram_business_account: {
++      id: '990011990011990',
++      username: said('detail'),
++      name: said('page name'),
++    },
++  });
++  const ALL_GRANTED = [
++    ...new Set(['facebook', 'instagram'].flatMap((n) => networkOf(n as Network).needs?.must ?? [])),
++    'business_management',
++  ];
++
++  /** The good answer to a request, by its host and path. */
++  function known(req: RecordedRequest): { status?: number; body?: object; headers?: object } {
++    const { path, method } = req;
++    const host = String(req.headers.host);
++    if (host === 'graph.facebook.com') {
++      const to = path.replace('/v27.0', '');
++      if (req.query.fields === 'access_token') {
++        return { body: { access_token: state.pageToken, id: to.slice(1) } };
++      }
++      if (to === '/me/accounts') return { body: { data: [page()] } };
++      if (to === '/me/permissions') {
++        const data = ALL_GRANTED.map((permission) => ({ permission, status: 'granted' }));
++        return { body: { data } };
++      }
++      if (to.endsWith('/video_reels')) {
++        const finish = /finish/i.test(req.body);
++        return finish
++          ? { body: { success: true, post_id: POST_IDS.facebook } }
++          : { body: { video_id: POST_IDS.reel, upload_url: state.uploads.reel } };
++      }
++      if (to === `/${POST_IDS.reel}`) {
++        const phase = { status: 'not_started' };
++        const status = {
++          ...{ video_status: 'upload_complete', uploading_phase: { status: 'complete' } },
++          ...{ processing_phase: phase, publishing_phase: phase },
++        };
++        return { body: { id: POST_IDS.reel, status } };
++      }
++      if (method === 'GET' && /^\/\d+$/.test(to)) {
++        const { access_token: _, instagram_business_account: __, ...mine } = page();
++        return { body: { ...mine, id: to.slice(1) } };
++      }
++      if (method === 'GET') return { body: { data: [] } };
++      if (method === 'DELETE') return { body: { success: true } };
++      if (to.endsWith('/feed')) return { body: { id: POST_IDS.facebook } };
++      return { body: { success: true, id: '17889455560000002', post_id: POST_IDS.facebook } };
++    }
++    if (host === 'rupload.facebook.com') return { body: { success: true } };
++    if (host === 'www.linkedin.com') return { status: 201, body: {} };
++    if (host === 'api.linkedin.com') {
++      if (path === '/rest/organizationAcls') {
++        const own = `urn:li:organization:${ORGANIZATION}`;
++        const elements = [{ state: 'APPROVED', role: 'ADMINISTRATOR', organizationTarget: own }];
++        return { body: { paging: { start: 0, count: 10, links: [] }, elements } };
++      }
++      if (path === '/rest/organizationsLookup') {
++        const one = {
++          id: Number(ORGANIZATION),
++          localizedName: said('page name'),
++          vanityName: said('detail'),
++        };
++        return { body: { results: { [ORGANIZATION]: one }, statuses: {}, errors: {} } };
++      }
++      if (path === '/rest/images') {
++        const expires = Date.now() + 3_600_000;
++        const value = {
++          uploadUrlExpiresAt: expires,
++          uploadUrl: state.uploads.image,
++          image: 'urn:li:image:EXAMPLE1',
++        };
++        return { body: { value } };
++      }
++      if (path === '/rest/posts' && method === 'POST') {
++        return { status: 201, body: {}, headers: { 'x-restli-id': POST_IDS.linkedin } };
++      }
++      if (method === 'GET')
++        return { body: { elements: [], paging: { start: 0, count: 10, links: [] } } };
++      return { status: 204, body: {} };
++    }
++    if (host === 'mybusinessaccountmanagement.googleapis.com') {
++      return { body: { accounts: [{ name: GOOGLE_ACCOUNT }] } };
++    }
++    if (host === 'mybusinessbusinessinformation.googleapis.com') {
++      const place = {
++        name: 'locations/2002',
++        title: said('page name'),
++        storefrontAddress: { addressLines: [said('detail')], postalCode: '1000', locality: 'X' },
++        metadata: { hasVoiceOfMerchant: true },
++      };
++      return { body: path.endsWith('/locations') ? { locations: [place] } : place };
++    }
++    if (host === 'mybusiness.googleapis.com') {
++      if (method === 'DELETE') return { body: {} };
++      const post = { name: POST_IDS.google, state: 'LIVE', summary: 'x' };
++      return {
++        body: path.endsWith('/localPosts') && method === 'GET' ? { localPosts: [post] } : post,
++      };
++    }
++    return { body: {} };
++  }
++
++  /** In the words of that network, so that its wire reads a code out of it. */
++  function refusal(status: number, req: RecordedRequest): TestReply {
++    const host = String(req.headers.host);
++    const message = `${said('message')} ${ECHO}`;
++    if (host.endsWith('facebook.com')) {
++      // Meta says of a dead token, and of an account that is gone, `400`.
++      const code = { 400: 190, 401: 190, 403: 200, 429: 4, 500: 2 }[status] ?? 100;
++      const error = {
++        ...{
++          message,
++          code,
++          error_subcode: status === 404 ? 33 : 0,
++          type: said('detail'),
++          error_user_title: said('page name'),
++        },
++        ...{ error_user_msg: message, fbtrace_id: said('detail') },
++      };
++      return json(status, { error }, headers());
++    }
++    if (host.endsWith('linkedin.com')) {
++      return json(
++        status,
++        { status, code: said('detail'), message, serviceErrorCode: 1 },
++        headers(),
++      );
++    }
++    const names: Record<number, string> = {
++      400: 'INVALID_ARGUMENT',
++      401: 'UNAUTHENTICATED',
++      403: 'PERMISSION_DENIED',
++      429: 'RESOURCE_EXHAUSTED',
++    };
++    const details = [{ reason: said('detail'), metadata: { page: said('page name') } }];
++    const error = { code: status, message, status: names[status] ?? 'INTERNAL', details };
++    return json(status, { error }, headers());
++  }
++
++  return {
++    state,
++    /** A good answer with nothing beside it: a door that works at all shows it here. */
++    plain(req: RecordedRequest): TestReply {
++      const { status = 200, body = {}, headers: own = {} } = sized(req, () => known(req));
++      return reply(status, body, own);
++    },
++    /** A good answer that writes everything back beside what was asked for. */
++    good: (req: RecordedRequest): TestReply =>
++      sized(req, () => {
++        const { status = 200, body = {}, headers: own = {} } = known(req);
++        return json(status, { ...body, ...more() }, { ...headers(), ...own });
++      }),
++    refusal: (status: number, req: RecordedRequest): TestReply =>
++      sized(req, () => refusal(status, req)),
++    /** 60,000 signs in one header, which the gate cannot read. */
++    longHeader: (): TestReply => reply(200, {}, { 'x-said': inHeader(text.header) }),
++    /** More than the gate reads of any answer. */
++    longBody: (): TestReply => reply(200, { said: Array.from({ length: 5 }, () => text.message) }),
++    /** A token endpoint that says no to a grant, with all it was sent in its words. */
++    noToken: (): TestReply =>
++      json(
++        400,
++        {
++          ...{ error: 'invalid_grant', error_description: `${text.message.slice(0, 500)} ${ECHO}` },
++          error_uri: text.detail.slice(0, 500),
++        },
++        {},
++      ),
++    /** Not JSON at all. */
++    html: (status: number, req: RecordedRequest): TestReply =>
++      sized(req, () =>
++        reply(
++          status,
++          `<html>${said('message')}${state.values.flatMap(written).join('<br>')}</html>`,
++          {
++            ...headers(),
++            'content-type': 'text/html',
++          },
++        ),
++      ),
++  };
++}
++export type HostileNetworks = ReturnType<typeof hostileNetworks>;
++
++// ---------------------------------------------------------------------------------------------
++// The doors
++// ---------------------------------------------------------------------------------------------
++
++/** Who asks, and with which rows. */
++export interface Caller {
++  db: TenantDb;
++  actor: Actor;
++  channels: Partial<Record<Network, string>>;
++  /** By connector. */
++  signIns: Record<string, string>;
++}
++/** The addresses of the files and of the uploads, made anew for a file and known to the book. */
++export interface Addresses {
++  picture: string;
++  video: string;
++  reel: string;
++  image: string;
++}
++export function addressesFor(book: Book): Addresses {
++  const at = (name: string, start: string): string => {
++    const address = book.secret(name, `${start}${book.addressMark()}`);
++    const { pathname, search } = new URL(address);
++    book.secret(`${name}, its path`, `${pathname}${search}`);
++    return address;
++  };
++  return {
++    picture: at('address of a picture', 'https://files.example/one.jpg?signature='),
++    video: at('address of a video', 'https://files.example/one.mp4?signature='),
++    reel: at(
++      'address of an upload to Meta',
++      'https://rupload.facebook.com/video-upload/v27.0/8001?s=',
++    ),
++    image: at(
++      'address of an upload to LinkedIn',
++      'https://www.linkedin.com/dms-uploads/EXAMPLE1/uploaded-image/0?ut=',
++    ),
++  };
++}
++
++export interface Door {
++  name: string;
++  network: Network;
++  /** Which addresses the network knows and may write back. */
++  knows: readonly (keyof Addresses)[];
++  /** Its answer when all goes well and nothing is written back. */
++  good: RegExp;
++  /** The same when everything is written back beside it. */
++  echoed?: RegExp;
++  /**
++   * What the network made itself and wrote into this answer unasked: it stands in the network's own answer,
++   * which `found.ts` reads, and nowhere else.
++   */
++  given?: readonly string[];
++  call(who: Caller, at: Addresses): Promise<unknown>;
++}
++
++const NOW = '2027-01-04T08:00:00.000Z';
++const TARGET = '0197f000-0000-7000-8000-00000000abcd';
++const accountFor = (network: Network) =>
++  ({
++    facebook: { externalId: '104711471147110', parentExternalId: null },
++    instagram: { externalId: '990011990011990', parentExternalId: '104711471147110' },
++    linkedin: { externalId: ORGANIZATION, parentExternalId: null },
++    google_business: { externalId: 'locations/2002', parentExternalId: GOOGLE_ACCOUNT },
++  })[network as 'facebook'];
++const planFor = (network: Network, more: Partial<SendPlan>): SendPlan => {
++  const account = { ...accountFor(network), facts: NO_ACCOUNT_FACTS };
++  return planOf(account.externalId, { account, now: NOW, text: 'Open on Saturday.', ...more });
++};
++const picture = ({ picture: url }: Addresses): SendMedia =>
++  mediaOf({ mediaId: 'one', url, bytes: 9 });
++const video = ({ video: url }: Addresses): SendMedia =>
++  mediaOf({
++    ...{ mediaId: 'one', kind: 'video', format: 'mp4', width: 1080, height: 1920 },
++    ...{ seconds: 10, url },
++  });
++
++const made = (more: Partial<Prepared>): Prepared => ({ ...NOTHING_PREPARED, ...more });
++const begunReel = ({ reel }: Addresses): Prepared =>
++  made({
++    draftId: POST_IDS.reel,
++    values: { files: '["one"]', begun: NOW },
++    addresses: { reel },
++    keptUntil: '2027-01-05T08:00:00.000Z',
++  });
++const startedImage = ({ image }: Addresses): Prepared =>
++  made({
++    values: { 'image.0': 'urn:li:image:EXAMPLE1' },
++    addresses: { 'image.0': image },
++    keptUntil: '2027-01-05T08:00:00.000Z',
++  });
++
++type AskOf = (at: Addresses) => Record<string, unknown>;
++/** A plain question of a channel. */
++const plainDoor = (network: Network, name: string, ask: AskOf, more: Partial<Door> = {}): Door => ({
++  name: `${network}, ${name}`,
++  network,
++  knows: [],
++  good: /^answered 20\d$/,
++  call: ({ db, actor, channels }, at) =>
++    sendForChannel(db, {
++      actor,
++      channelId: channels[network] as string,
++      ask: ask(at) as never,
++      features: 'now',
++    }),
++  ...more,
++});
++/** A step: the box holds the addresses of what was done before. */
++const stepDoor = (
++  network: Network,
++  name: string,
++  op: 'prepare' | 'publish',
++  media: (at: Addresses) => SendMedia[],
++  { done, ...more }: Partial<Door> & { done?: (at: Addresses) => Prepared },
++): Door => ({
++  name: `${network}, ${name}`,
++  network,
++  knows: [],
++  good: /^prepared$/,
++  call: ({ db, actor, channels }, at) => {
++    const channelId = channels[network] as string;
++    const of = { network, channelId, targetId: TARGET };
++    const kept =
++      done === undefined
++        ? { done: NOTHING_PREPARED, box: null }
++        : sealPrepared(db.tenantId, of, done(at));
++    const plan = planFor(network, { media: media(at) });
++    return sendForChannel(db, {
++      ...{ actor, channelId, features: 'now' },
++      ask: { op, plan, done: kept.done, ...(op === 'publish' ? { key: 'k' } : {}) } as never,
++      upload: { targetId: TARGET, box: kept.box, bytesOf: async () => Buffer.from('some-file') },
++    });
++  },
++  ...more,
++});
++const signInDoor = (network: Network, connector: string, op: 'accounts' | 'granted'): Door => ({
++  name: `${network}, ${op} of ${connector}`,
++  network,
++  knows: [],
++  given: op === 'accounts' ? ['token of a Page'] : [],
++  good: /^answered 200$/,
++  call: ({ db, actor, signIns }) =>
++    sendForSignIn(db, {
++      ...{ actor, network, connectionId: signIns[connector] as string },
++      ask: (op === 'accounts' ? { op, page: null } : { op }) as never,
++    }),
++});
++
++const comments = (part: string, more: object) => () => ({ op: 'comments', part, ...more });
++const looked =
++  (network: Network, more: Partial<SendPlan>, media: (at: Addresses) => SendMedia[]) =>
++  (at: Addresses) => ({
++    ...{ op: 'look', done: NOTHING_PREPARED, step: null },
++    plan: planFor(network, { sentAt: NOW, linkCode: 'ab12cd', media: media(at), ...more }),
++  });
++/** An answer to a look that names the address of a file is given to nobody. */
++const NAMES_FILE = /^lost unreadable$/;
++
++/** Every operation that a request of posting can leave for, at the four networks with a real wire. */
++export const DOORS: readonly Door[] = [
++  signInDoor('facebook', 'meta_social', 'accounts'),
++  signInDoor('facebook', 'meta_social', 'granted'),
++  signInDoor('instagram', 'meta_social', 'accounts'),
++  signInDoor('linkedin', 'linkedin_social', 'accounts'),
++  signInDoor('google_business', 'google_social', 'accounts'),
++
++  plainDoor('facebook', 'facts', () => ({ op: 'facts' })),
++  stepDoor('facebook', 'a picture', 'prepare', (at) => [picture(at)], {
++    knows: ['picture'],
++  }),
++  stepDoor('facebook', 'the start of a Reel', 'prepare', (at) => [video(at)], {
++    knows: ['video', 'reel'],
++  }),
++  stepDoor('facebook', 'the upload of a Reel', 'prepare', (at) => [video(at)], {
++    done: begunReel,
++    knows: ['video', 'reel'],
++  }),
++  stepDoor('facebook', 'a post', 'publish', () => [], {
++    good: /^published$/,
++    knows: ['picture'],
++  }),
++  plainDoor(
++    'facebook',
++    'a look',
++    looked('facebook', {}, (at) => [picture(at)]),
++    {
++      knows: ['picture'],
++      echoed: NAMES_FILE,
++    },
++  ),
++  plainDoor('facebook', 'an edit', () => ({
++    ...{ op: 'edit', externalId: POST_IDS.facebook, text: 'x' },
++  })),
++  plainDoor('facebook', 'a removal', () => ({ op: 'remove', externalId: POST_IDS.facebook })),
++  plainDoor('facebook', 'figures', () => ({ op: 'figures', ids: [POST_IDS.facebook] })),
++  plainDoor(
++    'facebook',
++    'comments',
++    comments('list', { post: POST_IDS.facebook, under: null, page: null }),
++  ),
++  plainDoor(
++    'facebook',
++    'an answer to a comment',
++    comments('answer', {
++      to: { post: POST_IDS.facebook, comment: POST_IDS.comment },
++      text: 'Yes.',
++    }),
++  ),
++  plainDoor(
++    'facebook',
++    'a hidden comment',
++    comments('hide', { comment: POST_IDS.comment, hidden: true }),
++  ),
++  plainDoor('facebook', 'the fields of notices', comments('fields.read', {})),
++
++  plainDoor('instagram', 'facts', () => ({ op: 'facts' })),
++  stepDoor('instagram', 'a picture', 'prepare', (at) => [picture(at)], { knows: ['picture'] }),
++  stepDoor('instagram', 'a video', 'prepare', (at) => [video(at)], { knows: ['video'] }),
++  plainDoor('instagram', 'a removal', () => ({ op: 'remove', externalId: POST_IDS.medium })),
++  plainDoor('instagram', 'the fields of notices', comments('fields.read', {})),
++
++  plainDoor('linkedin', 'facts', () => ({ op: 'facts' })),
++  stepDoor('linkedin', 'the start of a picture', 'prepare', (at) => [picture(at)], {
++    knows: ['picture', 'image'],
++  }),
++  stepDoor('linkedin', 'the upload of a picture', 'prepare', (at) => [picture(at)], {
++    done: startedImage,
++    knows: ['image'],
++  }),
++  stepDoor('linkedin', 'a post', 'publish', () => [], { good: /^published$/ }),
++  plainDoor(
++    'linkedin',
++    'a look',
++    looked('linkedin', { externalId: POST_IDS.linkedin }, (at) => [picture(at)]),
++    { knows: ['picture'], echoed: NAMES_FILE },
++  ),
++  plainDoor('linkedin', 'an edit', () => ({
++    ...{ op: 'edit', externalId: POST_IDS.linkedin, text: 'x' },
++  })),
++  plainDoor('linkedin', 'a removal', () => ({ op: 'remove', externalId: POST_IDS.linkedin })),
++
++  plainDoor('google_business', 'facts', () => ({ op: 'facts' })),
++  stepDoor('google_business', 'a post', 'publish', (at) => [picture(at)], {
++    good: /^published$/,
++    knows: ['picture'],
++  }),
++  plainDoor(
++    'google_business',
++    'a look',
++    looked('google_business', { externalId: POST_IDS.google }, (at) => [picture(at)]),
++    { knows: ['picture'], echoed: NAMES_FILE },
++  ),
++  plainDoor('google_business', 'an edit', () => ({
++    ...{ op: 'edit', externalId: POST_IDS.google, text: 'x' },
++  })),
++  plainDoor('google_business', 'a removal', () => ({ op: 'remove', externalId: POST_IDS.google })),
++];
++
++/** Whether a request of the network goes with the token of a Page, which is read before it. */
++export const asPage = ({ network, name }: Door): boolean =>
++  networkOf(network).vendor === 'meta' && !/ of meta_social$/.test(name);
++export const ownConnector = (network: Network): string => String(networkOf(network).connector);
++
++interface PostAnswerLike {
++  kind: string;
++  status?: number;
++  response?: { status: number };
++  reason?: string;
++  code?: string;
++}
++/** What came of a call, in a word: `answered 200`, `prepared`, `lost timeout`, or what it threw. */
++export async function drive(
++  book: Book,
++  where: string,
++  call: () => Promise<unknown>,
++  ...given: readonly string[]
++): Promise<string> {
++  let answer: PostAnswerLike;
++  try {
++    answer = (await call()) as PostAnswerLike;
++  } catch (error) {
++    book.keepError(where, error);
++    return `threw ${(error as Error).message}`;
++  }
++  const { response: _, ...mine } = answer;
++  book.keepAnswer(where, answer, mine, ...given);
++  if (answer.kind === 'lost') return `lost ${answer.code}`;
++  if (answer.kind === 'not_sent') return `not_sent ${answer.reason}`;
++  if (answer.response !== undefined) return `answered ${answer.response.status}`;
++  const step = ['prepared', 'wait', 'published', 'error'].find((name) => name in answer);
++  return step === 'error' ? `error ${answer.status}` : (step ?? answer.kind);
++}
++
++/** What goes to Meta beside a token: made of it and of our app's secret. */
++export function proofOf(connector: string, token: string): string {
++  const def = getConnector(connector);
++  const [secret] = def === undefined ? [] : clientSecretValues(def);
++  if (secret === undefined) throw new Error(`no app secret for ${connector}`);
++  return appSecretProof(token, secret);
++}
++
++/** The values of our app at a connector, of a token and of a proof, all known to the book. */
++export function valuesOf(
++  book: Book,
++  connector: string,
++  { access, refresh, pageToken }: { access: string; refresh?: string; pageToken?: string },
++): string[] {
++  const def = getConnector(connector);
++  if (def === undefined) throw new Error(`no connector ${connector}`);
++  const app = clientSecretValues(def);
++  if (app.length !== 3) throw new Error(`no app secret for ${connector}`);
++  const [secret = '', form = '', basic = ''] = app;
++  book.secret('app secret', secret);
++  book.secret('app secret in a form', form);
++  book.secret('basic value of the app', basic);
++  book.secret('access token', access);
++  const values = [access, secret, form, basic];
++  if (refresh !== undefined) values.push(book.secret('refresh token', refresh));
++  if (pageToken !== undefined) {
++    book.secret('token of a Page', pageToken);
++    const [own, proof] = [access, pageToken].map((token) =>
++      book.secret('proof', proofOf(connector, token)),
++    );
++    // What is made of a Page's token comes last.
++    values.push(own as string, pageToken, proof as string);
++  }
++  return values;
++}
++
++// ---------------------------------------------------------------------------------------------
++// The ways a call can fail
++// ---------------------------------------------------------------------------------------------
++
++/** Every code of the gate (`EgressErrorCode`); `leak-door.test.ts` holds it against the type's own text. */
++export const CODES: readonly EgressErrorCode[] = [
++  ...(['scheme', 'port', 'ip_literal', 'credentials_in_url', 'host_not_allowed'] as const),
++  ...(['host_blocked', 'self_host', 'dns_failed', 'address_not_public', 'connect_failed'] as const),
++  ...(['tls', 'timeout', 'too_many_redirects', 'response_too_large', 'body_too_large'] as const),
++  ...(['header_not_allowed', 'secret_unknown'] as const),
++];
++export const STATUSES = [400, 401, 403, 404, 429, 500] as const;
++
++/** Which request of a call fails. */
++export type Point = 'page token' | 'token' | 'request';
++export function pointOf({ url }: Pick<EgressRequest, 'url'>): Point {
++  if (/[?&]fields=access_token(?:&|$)/.test(url)) return 'page token';
++  return isTokenCall({ path: url.replace(/\?.*$/, '') }) ? 'token' : 'request';
++}
++
++/**
++ * The gate, but that the request of `point` fails with everything it was given in its error; `nth`: only that
++ * one of them.
++ */
++export function brokenGate(
++  book: Book,
++  real: Egress,
++  point: Point,
++  failure: EgressErrorCode | 'no code',
++  onFail: () => void = () => {},
++  nth: number | null = null,
++): Egress {
++  let asked = 0;
++  return {
++    check: (url, policy) => real.check(url, policy),
++    async request(req, policy) {
++      if (pointOf(req) !== point) return real.request(req, policy);
++      asked += 1;
++      if (nth !== null && asked !== nth) return real.request(req, policy);
++      onFail();
++      const given = { req, secrets: req.secrets };
++      if (failure === 'no code') {
++        throw new Error(`socket: ${JSON.stringify(req)}`, { cause: given });
++      }
++      const { host, pathname } = new URL(req.url.replaceAll('{{', '').replaceAll('}}', ''));
++      const path = `${pathname}/${book.pathMark}`;
++      const call = { method: req.method, host, path };
++      throw Object.assign(new EgressError(failure, call), { cause: given });
++    },
++  };
++}
++
++const WIRES: Partial<Record<Network, PostWire>> = {
++  facebook,
++  instagram,
++  linkedin,
++  google_business: google,
++};
++
++/** The names of all functions of a wire, those one level down as `comments.list.read`. */
++export function functionsOf(network: Network): string[] {
++  const names: string[] = [];
++  const walk = (of: object, before: string) => {
++    for (const [name, member] of Object.entries(of)) {
++      if (typeof member === 'function') names.push(`${before}${name}`);
++      else if (typeof member === 'object' && member !== null && !Array.isArray(member)) {
++        walk(member, `${before}${name}.`);
++      }
++    }
++  };
++  walk(WIRES[network] as object, '');
++  return names;
++}
++
++/**
++ * The real wire at the real hosts, each of whose functions is heard; the one called `throws` throws with all
++ * it was handed. `called` gets the names, in order.
++ */
++export function heardWire(
++  network: Network,
++  called: Set<string>,
++  throws: string | null = null,
++): PostNetworkSeam {
++  const wrap = (of: object, before: string): object =>
++    Object.fromEntries(
++      Object.entries(of).map(([name, member]) => {
++        const path = `${before}${name}`;
++        if (typeof member === 'function') {
++          const heard = (...given: unknown[]) => {
++            called.add(path);
++            if (path === throws) {
++              const all = inspect(given, { depth: 9, maxStringLength: null, maxArrayLength: null });
++              const bytes = given.flatMap((one) => {
++                const { body } = (one ?? {}) as { body?: unknown };
++                return body instanceof Uint8Array ? [Buffer.from(body).toString('utf8')] : [];
++              });
++              throw new Error(`${path}: ${all} ${bytes.join('')}`, { cause: given });
++            }
++            return member.apply(of, given);
++          };
++          return [name, heard];
++        }
++        const isGroup = typeof member === 'object' && member !== null && !Array.isArray(member);
++        return [name, isGroup ? wrap(member, `${path}.`) : member];
++      }),
++    );
++  const { connector, hosts, vendor, price } = networkOf(network);
++  return {
++    ...{ connector: String(connector), hosts, vendor, price },
++    wire: wrap(WIRES[network] as object, '') as PostWire,
++  };
++}
++
++// ---------------------------------------------------------------------------------------------
++// Every door by every failure
++// ---------------------------------------------------------------------------------------------
++
++/** What a test file gives the cases below; asked anew by each. */
++export interface Scene {
++  book: Book;
++  talk: HostileNetworks;
++  world: Networks;
++  who: Caller;
++  at: Addresses;
++  /** What a network knows of the caller (`valuesOf`), by connector. */
++  known: Record<string, string[]>;
++  /** Before each call: the rows as if nothing had happened yet. */
++  before?(): Promise<void>;
++}
++
++/** The cases of `DOORS`. The file sets the gate before each of them, and undoes gate and wires after it. */
++export function doorSuite(scene: () => Scene): void {
++  const connectorOf = ({ network }: Door): string => ownConnector(network);
++  /** From now on the network writes back all it can know of this door's call. */
++  function listen(door: Door): void {
++    const { talk } = scene();
++    const values = scene().known[connectorOf(door)] ?? [];
++    // `valuesOf` puts what is made of a Page's token last: no question of a sign-in goes with one.
++    const all = connectorOf(door) === 'meta_social' && !asPage(door) ? values.slice(0, 6) : values;
++    talk.state.values = [...all, ...door.knows.map((name) => scene().at[name])];
++  }
++  const send = async (door: Door, how: string): Promise<string> => {
++    const { book, who, at, before } = scene();
++    await before?.();
++    return drive(book, `${door.name}, ${how}`, () => door.call(who, at), ...(door.given ?? []));
++  };
++  const pointsOf = (door: Door): Point[] =>
++    asPage(door) ? ['page token', 'request'] : ['request'];
++
++  describe.each(DOORS)('$name', (door) => {
++    it('works, and an answer that writes everything back changes nothing but the look', async () => {
++      const { world, talk, known } = scene();
++      world.onApi = talk.plain;
++      talk.state.values = [];
++      expect(await send(door, 'plain')).toMatch(door.good);
++      // The control: the network got the token of this call, and never the app secret or a refresh token.
++      const got = JSON.stringify(world.api.map(({ url, headers, body }) => [url, headers, body]));
++      const [access = '', secret = '', , , refresh = ''] = known[connectorOf(door)] ?? [];
++      // An address for uploads at LinkedIn takes the bytes without a token.
++      if (door.name !== 'linkedin, the upload of a picture') {
++        expect(got).toContain(access.slice(0, 40));
++      }
++      for (const value of [secret, refresh]) expect(got).not.toContain(value.slice(8, 40));
++
++      listen(door);
++      world.onApi = talk.good;
++      const answer = await send(door, 'everything back');
++      // Google's empty answer to a removal is the only good one, so one with members is no success.
++      expect(answer).toMatch(door.echoed ?? door.good);
++    });
++
++    it.each(pointsOf(door))(
++      'each status, HTML, a header nobody can read, at the %s',
++      async (point) => {
++        const { world, talk } = scene();
++        listen(door);
++        const isPoint = (query: Record<string, string>) =>
++          (query.fields === 'access_token') === (point === 'page token');
++        const answers = (make: (req: RecordedRequest) => TestReply) => {
++          world.onApi = (req) => (isPoint(req.query) ? make(req) : talk.good(req));
++        };
++        for (const [i, status] of STATUSES.entries()) {
++          talk.state.long = KINDS[i % KINDS.length] ?? null;
++          answers((req) => talk.refusal(status, req));
++          const refused = await send(door, `${status} at the ${point}`);
++          expect(refused).not.toMatch(/20\d|prepared|published|too_large/);
++          answers((req) => talk.html(status, req));
++          const page = await send(door, `HTML ${status} at the ${point}`);
++          expect(page).not.toMatch(/20\d|prepared|published|too_large/);
++        }
++        answers((req) => talk.html(200, req));
++        expect(await send(door, `HTML 200 at the ${point}`)).not.toMatch(
++          /prepared|published|too_l/,
++        );
++        for (const [name, make] of [
++          ['header', talk.longHeader],
++          ['body', talk.longBody],
++        ] as const) {
++          answers(make);
++          const answer = await send(door, `too long a ${name} at the ${point}`);
++          // A list of a network may be longer than that.
++          const isRead = name === 'body' && point === 'request' ? '|answered 200|error' : '';
++          expect(answer).toMatch(new RegExp(`^(?:lost|not_sent${isRead})`));
++        }
++      },
++    );
++
++    it.each(pointsOf(door))('each failure of the gate, at the %s', async (point) => {
++      const { world, book } = scene();
++      listen(door);
++      for (const code of [...CODES, 'no code'] as const) {
++        let failed = 0;
++        const gate = brokenGate(book, world.gate(), point, code, () => {
++          failed += 1;
++        });
++        setEgressForTests(gate);
++        const answer = await send(door, `${code} at the ${point}`);
++        expect(answer, `${code} at the ${point}`).toMatch(/^(?:lost|not_sent|threw)/);
++        expect(failed, `${code} at the ${point}`).toBeGreaterThan(0);
++      }
++    });
++
++    it('a wire that throws in any function the call goes through', async () => {
++      listen(door);
++      const { network } = door;
++      // The fields of Instagram's notices stand on the wire of Facebook.
++      const wires: Network[] = network === 'instagram' ? ['instagram', 'facebook'] : [network];
++      let count = 0;
++      for (const wire of wires) {
++        const heard = new Set<string>();
++        setPostNetworkForTests(wire, heardWire(wire, heard));
++        await send(door, 'heard');
++        for (const name of heard) {
++          const again = new Set<string>();
++          setPostNetworkForTests(wire, heardWire(wire, again, name));
++          await send(door, `${name} of ${wire} throws`);
++          expect([...again], name).toContain(name);
++        }
++        setPostNetworkForTests(wire, null);
++        count += heard.size;
++      }
++      // One that builds and one that reads, at least.
++      expect(count).toBeGreaterThan(1);
++    });
++  });
++}
++
++// ---------------------------------------------------------------------------------------------
++// The database
++// ---------------------------------------------------------------------------------------------
++
++/** The error of `postgres` for a refused statement: its hidden fields hold every value of it. */
++export function refusedByDriver(sql: string, params: readonly unknown[]): Error {
++  const error = Object.assign(new Error('new row violates check constraint "x"'), {
++    ...{
++      name: 'PostgresError',
++      code: '23514',
++      detail: `Failing row contains (${params.join(', ')}).`,
++    },
++  });
++  for (const [name, value] of Object.entries({ query: sql, parameters: params, args: params })) {
++    Object.defineProperty(error, name, { value, enumerable: false, configurable: true });
++  }
++  return error;
++}
++
++/** The transaction of a change, but that the database refuses each statement that `refuse.at` names. */
++export function refusedAfter<Tx extends { query: unknown }>(
++  tx: Tx,
++  refuse: { at: RegExp | null; count: number },
++): Tx {
++  const run = tx.query as (sql: string, params?: readonly unknown[]) => Promise<unknown>;
++  const query = async (sql: string, params: readonly unknown[] = []): Promise<unknown> => {
++    if (refuse.at === null || !refuse.at.test(sql)) return run.call(tx, sql, params);
++    refuse.count += 1;
++    throw refusedByDriver(sql, params);
++  };
++  return new Proxy(tx, {
++    get: (of, name) => (name === 'query' ? query : Reflect.get(of, name, of)),
++  });
++}
++
++/** Sign-ins and channels of a company as if nothing had happened to them yet. */
++export const healRows = ({ tenantId }: { tenantId: string }): Promise<unknown> =>
++  inTenant(
++    { tenantId },
++    `with signed as (
++       update tenant.integration_oauth
++          set refresh_failed_at = null, refresh_failed_code = null, refresh_retry_at = null,
++              refresh_tries = 0, refresh_refused_since = null, refresh_refused_code = null,
++              refresh_away_since = null, refresh_lease_id = null, refresh_lease_until = null,
++              expires_at = now() + interval '1 hour'
++        where tenant_id = $1::uuid returning 1)
++     update tenant.post_channels
++        set status = 'active', error_code = null
++      where tenant_id = $1::uuid and connection_id is not null`,
++    [tenantId],
++  );
++
++/** A table of a scan: how many rows of it were read that belong to the companies of the test. */
++export type Live = Map<string, number>;
++
++/**
++ * Every row of every table: those of `tenants` in the schema `tenant`, and all rows of all other schemas,
++ * the queue, the platform's and sign-in's among them. A planted row in each half shows that the search finds
++ * one. The only column left out for the words is `post_channels.name`. The caller stubs his variables again
++ * afterwards: the scan of the other schemas undoes all stubs.
++ */
++export async function scanDatabase(
++  book: Book,
++  tenants: readonly string[],
++  planted: { platform: string },
++): Promise<{ leaks: string[]; isPlantedFound: boolean; live: Live; rowsIn: Live }> {
++  const live: Live = new Map();
++  // All rows of the tables of the other schemas, whoever they belong to.
++  const rowsIn: Live = new Map();
++  const leaks: string[] = [];
++  for (const tenantId of tenants) {
++    const whole = await tenantRows(tenantId);
++    for (const { table, rows } of whole) live.set(table, (live.get(table) ?? 0) + rows);
++    leaks.push(...book.credentials.in(whole));
++    leaks.push(...book.words.in(await tenantRows(tenantId, { post_channels: 'name' })));
++  }
++  const roots = [...book.credentials.roots(), ...book.words.roots()];
++  const control = tenants.map((id) => id.toLowerCase());
++  const scanned = await otherSchemas(roots, control);
++  let isPlantedFound = false;
++  for (const { table, rows, suspects, control: ours } of scanned) {
++    const name = table.replace(/^.*: /, '');
++    live.set(name, (live.get(name) ?? 0) + ours);
++    rowsIn.set(name, (rowsIn.get(name) ?? 0) + rows);
++    for (const text of suspects) {
++      const found = [
++        ...book.credentials.in([{ where: name, text }]),
++        ...book.words.in([{ where: name, text }]),
++      ];
++      if (text.includes(planted.platform.toLowerCase())) isPlantedFound ||= found.length > 0;
++      else leaks.push(...found);
++    }
++  }
++  return { leaks: [...new Set(leaks)], isPlantedFound, live, rowsIn };
++}
++
++/** Pacing knows nothing of the calls before; `scope` goes to `setPaceScopeForTests`. */
++export async function freshPace(tenants: readonly string[]): Promise<string> {
++  await withConn('migrator', 'platform', (c) =>
++    c.query('delete from platform.ads_pace_tenants where tenant_id = any($1::uuid[])', [
++      [...tenants],
++    ]),
++  );
++  return `${newId()}:`;
++}
+diff --git a/packages/server/test/posts/leak.test.ts b/packages/server/test/posts/leak.test.ts
+new file mode 100644
+index 0000000000..364b8b14ce
+--- /dev/null
++++ b/packages/server/test/posts/leak.test.ts
+@@ -0,0 +1,956 @@
++// "Nothing leaks" of posting (step TPO1S18b, design part 58, section 9): no token, no address that lets
++// somebody act and no word of a network is found where it does not belong, in any door, whatever fails. This
++// file has what people and jobs do: the procedures, a sign-in through both hops for each of the three
++// connectors, the check of the sign-ins and its notices, taking a sign-in away with its revoke, and a
++// database that refuses the write after the answer. The door itself, by every operation and every failure, is
++// `leak-door.test.ts` (no database) and `leak-rows.test.ts`.
++//
++// The networks write back all they were sent, in every way they know, and say in words of their own what
++// they like. Every answer is kept with all its headers; the last case searches every table of both schemas.
++import { inspect } from 'node:util';
++import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE, platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { RecordedRequest, TestHandler, TestReply } from '@erp/egress/testing';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { createRoleCache } from '@erp/permissions/server';
++import type { Network } from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { onConnectionDown } from '../../src/connectors/down.ts';
++import {
++  OAUTH_CALLBACK_PATH,
++  OAUTH_FINISH_PATH,
++  oauthStateOwner,
++  openSecrets,
++  type SecretBox,
++  stateHash,
++} from '../../src/connectors/index.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { platformAppHost } from '../../src/domain.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { wantCheckNow } from '../../src/posts/channels/turn.ts';
++import { checkSignIns, takeUnusedSignIns, UNUSED_SIGN_INS_JOB } from '../../src/posts/jobs.ts';
++import { registerPosts } from '../../src/posts/register.ts';
++import { testApp } from '../../src/testing.ts';
++import {
++  type AdsTenant,
++  ALL_ON,
++  mark,
++  markPlain,
++  reply,
++} from '../advertising/transport/support.ts';
++import { captureOutput, tenantRows } from '../connectors/leak-support.ts';
++import { rootsOf } from '../connectors/needles.ts';
++import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
++import { company, contextOf, toldOf } from './check-support.ts';
++import {
++  type Addresses,
++  addressesFor,
++  brokenGate,
++  CODES,
++  freshPace,
++  healRows,
++  hostileNetworks,
++  isTokenCall,
++  ORGANIZATION,
++  openBook,
++  ownConnector,
++  refusedAfter,
++  STATUSES,
++  scanDatabase,
++  valuesOf,
++  written,
++} from './leak-support.ts';
++import {
++  type Account,
++  inTenant,
++  type Networks,
++  PAGE,
++  PLACE,
++  PROFILE,
++  plantChannel,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** Which statement of a change the database refuses; null: none. */
++const refuse = vi.hoisted(() => ({ at: null as RegExp | null, count: 0 }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  const commitChange: typeof real.commitChange = (db, change) =>
++    real.commitChange(db, { ...change, apply: (tx) => change.apply(refusedAfter(tx, refuse)) });
++  return { ...real, commitChange };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const LONG = 60_000;
++const book = openBook('tpo1s18b');
++const talk = hostileNetworks(book);
++const CONNECTORS = ['meta_social', 'linkedin_social', 'google_social'] as const;
++type Connector = (typeof CONNECTORS)[number];
++const COMPANY_PAGE: Account = {
++  ...{ network: 'linkedin', externalId: ORGANIZATION, parentExternalId: null },
++};
++/** What each connector's list names, as `hostileNetworks` answers it. */
++const LISTED: Record<Connector, Account> = {
++  meta_social: PAGE,
++  linkedin_social: COMPANY_PAGE,
++  google_social: PLACE,
++};
++const ON = Object.fromEntries(
++  [
++    ...[...Object.keys(ALL_ON), 'org.units', 'notifications.inbox', 'posts.core'],
++    ...['facebook', 'instagram', 'linkedin', 'google_business'].map((one) => `posts.${one}`),
++  ].map((key) => [key, true]),
++);
++
++let world: Networks;
++let g: GrantWorkspace;
++/** The company of `g`, as the helpers of posting take one. */
++let mine: AdsTenant;
++/** One whose people hear of a lost channel. */
++let theirs: Awaited<ReturnType<typeof company>>;
++let at: Addresses;
++const ours: Record<string, string> = {};
++/**
++ * State and verifier of every sign-in. They are ours, so they share no mark: one sign-in of each case has them
++ * among the needles of the book, the others are searched by `passed`, or the search of the database would take
++ * minutes.
++ */
++const passing: string[] = [];
++const passed = (where: string, text: string): string[] => {
++  const lower = text.toLowerCase();
++  const shows = (value: string) => rootsOf(value).some((root) => lower.includes(root));
++  return passing.filter(shows).map(() => `${where}: state or verifier`);
++};
++/** The errors that reached the reporter of the API. */
++let reported = 0;
++
++const api = testApp({
++  ...{ roles: createRoleCache({ ttlMs: 0 }), now: () => 0, openRouteLimits: [] },
++  // Hundreds of calls in a minute, all of one person.
++  rateStore: {
++    hit: (_: string, limit: number) => ({ ok: true, limit, remaining: limit, resetSeconds: 0 }),
++    peek: (_: string, limit: number) => ({ limit, remaining: limit, resetSeconds: 0 }),
++  },
++  reportError: (error) => {
++    reported += 1;
++    book.keepError('the API', error);
++  },
++});
++
++type Bag = Record<string, unknown>;
++interface Got {
++  status: number;
++  headers: [string, string][];
++  text: string;
++  data: Bag;
++}
++async function gets(request: Request): Promise<Got> {
++  const res = await api.fetch(request);
++  const text = await res.text();
++  let data: Bag = {};
++  try {
++    data = (JSON.parse(text) as { json?: Bag }).json ?? {};
++  } catch {
++    // A redirect has no body, or a line of text.
++  }
++  return { status: res.status, headers: [...res.headers], text, data };
++}
++/** Without what a network may say there: the texts of `found`, the names of `list`. */
++function withoutNames(name: string, { status, headers, data }: Got): unknown {
++  type Rows = Bag[] | undefined;
++  if (name === 'found') {
++    const networks = ((data.networks as Rows) ?? []).map((one) => ({
++      ...one,
++      accounts: ((one.accounts as Rows) ?? []).map(({ name: _, detail: __, ...rest }) => rest),
++    }));
++    return { status, headers, networks };
++  }
++  const channels = ((data.channels as Rows) ?? []).map(({ name: _, ...rest }) => rest);
++  return { status, headers, data: { ...data, channels } };
++}
++/** A call of `posts.channels.*` as the member who holds `customize`, kept with all its headers. */
++async function ask(name: string, input?: unknown, how = ''): Promise<Got> {
++  const { ws } = g;
++  const got = await gets(
++    new Request(`https://${ws.host}/api/rpc/posts/channels/${name}`, {
++      method: 'POST',
++      headers: {
++        ...{ origin: `https://${ws.host}`, cookie: ws.mover.session.cookie },
++        'content-type': 'application/json',
++      },
++      body: JSON.stringify({ json: input }),
++    }),
++  );
++  const where = `${name} ${how}`;
++  if (name === 'connect') {
++    // The address of the sign-in is what this answer is for; `signsIn` looks into it.
++    book.keepAnswer(where, { ...got, text: '', data: { kind: got.data.kind } });
++  } else if (name === 'found' || name === 'list') {
++    book.keepAnswer(where, got, withoutNames(name, got));
++    const may = name === 'found' ? ['page name', 'detail'] : ['page name'];
++    expect(book.words.in([{ where, text: got.text }], ...may)).toEqual([]);
++  } else {
++    book.keepAnswer(where, got);
++  }
++  return got;
++}
++
++const answers = (asked: TestHandler, token: TestHandler = talk.noToken): void => {
++  world.onApi = (req) => (isTokenCall(req) ? token(req) : asked(req));
++  world.onToken = token;
++};
++const healed = async (of: AdsTenant = mine): Promise<void> => {
++  setPaceScopeForTests(await freshPace([of.tenantId]));
++  await healRows(of);
++};
++
++/** A signed-in connection with the channel of what it lists; the networks know all of it. */
++async function planted(connector: Connector | 'meta_ads', of: AdsTenant = mine, account?: Account) {
++  const { connectionId, access, refresh } = await signInTo(of, connector);
++  const isMeta = connector.startsWith('meta');
++  const pageToken = isMeta ? talk.state.pageToken : undefined;
++  const values = valuesOf(book, connector, { access, refresh, pageToken });
++  const its = account ?? (connector === 'meta_ads' ? null : LISTED[connector]);
++  const channelId = its === null ? null : await plantChannel(of, its, connectionId);
++  // No question of a sign-in goes with what is made of a Page's token: `valuesOf` puts it last.
++  return { connectionId, channelId, values: isMeta ? values.slice(0, 6) : values };
++}
++
++beforeAll(async () => {
++  captureOutput({
++    canary: book.canary,
++    consoleLines: book.consoleLines,
++    streamWrites: book.streamWrites,
++  });
++  world = await startNetworks(['www.linkedin.com']);
++  stubPosts();
++  vi.stubEnv('POSTS_FAKE', '');
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
++  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', mark('app'));
++  for (const [name, value] of Object.entries(process.env)) {
++    if (/^(?:OAUTH|POSTS|ADS)_/.test(name)) ours[name] = value ?? '';
++  }
++  at = addressesFor(book);
++  talk.state.uploads = { reel: at.reel, image: at.image };
++  talk.state.pageToken = book.secret('token of a Page', markPlain('page'));
++  g = await grantWorkspace({ features: ON });
++  await g.hold('customize');
++  mine = {
++    ...{ tenantId: g.ws.tenantId, db: g.ws.db },
++    actor: { userId: g.ws.mover.userId, staffId: null, requestId: 'tpo1s18b' },
++  };
++  theirs = await company();
++}, 180_000);
++
++beforeEach(async () => {
++  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
++  world.reset();
++  talk.state.long = 'message';
++  talk.state.values = [];
++  answers(talk.good);
++  setEgressForTests(world.gate());
++  onConnectionDown.length = 0;
++  registerPosts();
++  resetJobs();
++  registerServerJobs();
++  setPaceScopeForTests(await freshPace([mine.tenantId, theirs.tenantId]));
++});
++afterEach(() => {
++  Object.assign(refuse, { at: null, count: 0 });
++  onConnectionDown.length = 0;
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  onConnectionDown.length = 0;
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  resetJobs();
++  await closeJobsHarness();
++  await world?.close();
++}, LONG);
++
++// ---------------------------------------------------------------------------------------------
++// What a person asks of a network
++// ---------------------------------------------------------------------------------------------
++
++describe('the procedures that ask a network', () => {
++  type Made = Awaited<ReturnType<typeof planted>>;
++  const CALLS: Record<string, (made: Made, connector: Connector) => [string, unknown]> = {
++    found: ({ connectionId }) => ['found', { connectionId }],
++    add: ({ connectionId }, connector) => {
++      const { network, externalId } = LISTED[connector];
++      return ['add', { connectionId, network, externalId }];
++    },
++    test: ({ channelId }) => ['test', { channelId }],
++    usable: () => ['usable', { network: 'facebook' }],
++  };
++  /** Each with the number of its requests, so that every one of them fails by itself. */
++  const POINTS: [call: string, connector: Connector, requests: number][] = [
++    ['found', 'meta_social', 2],
++    ['found', 'linkedin_social', 2],
++    ['found', 'google_social', 2],
++    ['add', 'meta_social', 2],
++    ['add', 'linkedin_social', 2],
++    ['add', 'google_social', 2],
++    ['test', 'meta_social', 2],
++    ['test', 'linkedin_social', 2],
++    ['test', 'google_social', 2],
++    ['usable', 'meta_social', 1],
++  ];
++  const each = POINTS.flatMap(([name, connector, requests]) =>
++    Array.from({ length: requests }, (_, i) => [name, connector, i + 1] as const),
++  );
++  async function prepared(name: string, connector: Connector) {
++    const made = await planted(connector);
++    // `usable` looks at the sign-ins of advertising: one alone, or each call asks for all.
++    if (name === 'usable') {
++      await inTenant(
++        mine,
++        `delete from tenant.integration_connections where tenant_id = $1::uuid and connector = 'meta_ads'`,
++        [mine.tenantId],
++      );
++      made.values = (await planted('meta_ads')).values;
++    }
++    talk.state.values = made.values;
++    const [procedure, input] = (CALLS[name] as (typeof CALLS)[string])(made, connector);
++    return {
++      call: async (how: string) => {
++        await healed();
++        return ask(procedure, input, `${connector}, ${how}`);
++      },
++    };
++  }
++
++  it.each(POINTS)('%s, %s: all goes well', async (name, connector, requests) => {
++    const { call } = await prepared(name, connector);
++    const { status, text } = await call('good');
++    expect(status, text).toBe(200);
++    expect(world.api.length).toBeGreaterThanOrEqual(requests);
++    if (name === 'found') {
++      // The control: the words of the network may stand here, and do.
++      expect(text).toContain(talk.state.text['page name'].slice(0, 30));
++      expect(text).not.toMatch(/[\u202e\u2066\u200f]/);
++    }
++    if (name === 'add') expect(text).toContain('"added"');
++    if (name === 'test') expect(text).toContain('"listed"');
++    if (name === 'usable') expect(text).toContain('"meta_ads"');
++  });
++
++  it.each(each)('%s, %s: request %i is refused in every way', async (name, connector, nth) => {
++    const { call } = await prepared(name, connector);
++    const at = (make: TestHandler): void => {
++      let n = 0;
++      answers((req) => {
++        n += 1;
++        return n === nth ? make(req) : talk.good(req);
++      });
++    };
++    for (const status of STATUSES) {
++      at((req) => talk.refusal(status, req));
++      expect((await call(`${status} at ${nth}`)).status).toBe(200);
++      at((req) => talk.html(status, req));
++      expect((await call(`HTML ${status} at ${nth}`)).status).toBe(200);
++    }
++    for (const make of [
++      talk.longHeader,
++      talk.longBody,
++      (r: RecordedRequest) => talk.html(200, r),
++    ]) {
++      at(make);
++      expect((await call(`nonsense at ${nth}`)).status).toBe(200);
++    }
++  });
++
++  it.each(each)('%s, %s: request %i fails at the gate', async (name, connector, nth) => {
++    const { call } = await prepared(name, connector);
++    for (const code of [...CODES, 'no code'] as const) {
++      let failed = 0;
++      const onFail = () => {
++        failed += 1;
++      };
++      setEgressForTests(brokenGate(book, world.gate(), 'request', code, onFail, nth));
++      // An error the gate has no code for is an answer of ours too, never the text of the error.
++      expect([200, 500]).toContain((await call(`${code} at ${nth}`)).status);
++      expect(failed, code).toBeGreaterThan(0);
++    }
++  });
++
++  it.each(CONNECTORS)('%s: the database refuses the row after the answer', async (connector) => {
++    const made = await planted(connector);
++    talk.state.values = made.values;
++    const { network, externalId } = LISTED[connector];
++    const add = { connectionId: made.connectionId, network, externalId };
++    const before = reported;
++    for (const [name, input, statement] of [
++      ['test', { channelId: made.channelId }, /update tenant\.post_channels/i],
++      ['add', add, /update tenant\.post_channels/i],
++      ['add', add, /insert into tenant\.post_channels/i],
++    ] as const) {
++      await healed();
++      if (statement.source.startsWith('insert')) {
++        await inTenant(
++          mine,
++          'delete from tenant.post_channels where tenant_id = $1::uuid and external_id = $2',
++          [mine.tenantId, externalId],
++        );
++      }
++      Object.assign(refuse, { at: statement, count: 0 });
++      expect((await ask(name, input, `${connector}, refused by the database`)).status).toBe(500);
++      expect(refuse.count, `${name}, ${statement.source}`).toBeGreaterThan(0);
++      Object.assign(refuse, { at: null });
++    }
++    // Each of them reached the reporter, whose errors are searched with their hidden fields.
++    expect(reported - before).toBe(3);
++  });
++
++  it('the token of a Page that nobody asked for is in no answer and in no row', async () => {
++    const { connectionId } = await planted('meta_social');
++    await inTenant(mine, 'delete from tenant.post_channels where connection_id = $1::uuid', [
++      connectionId,
++    ]);
++    const added: string[] = [];
++    for (const { network, externalId } of [PAGE, PROFILE]) {
++      const { text, data } = await ask('add', { connectionId, network, externalId }, network);
++      expect(text).toContain('"added"');
++      added.push(String(data.channelId));
++    }
++    // The control: Meta did write it into this very answer.
++    const body = inspect(talk.good(world.api[0] as RecordedRequest), { maxStringLength: null });
++    expect(book.credentials.in([{ where: 'x', text: body }])).toContain(
++      'x: token of a Page (plain)',
++    );
++    const rows = await inTenant(
++      mine,
++      'select c::text as row, facts::text as facts, name from tenant.post_channels c where id = any($1::uuid[])',
++      [added],
++    );
++    expect(rows).toHaveLength(2);
++    for (const row of rows) {
++      expect(book.credentials.in([{ where: 'x', text: JSON.stringify(row) }])).toEqual([]);
++      expect(book.words.in([{ where: 'x', text: String(row.facts) }])).toEqual([]);
++      expect(String(row.name)).toContain(talk.state.text['page name'].slice(0, 30));
++    }
++    const { data } = await ask('list');
++    expect(JSON.stringify(data)).toContain(talk.state.text['page name'].slice(0, 30));
++  });
++
++  it('what a person does with a channel, and what is wrong with a call', async () => {
++    const { channelId } = await planted('google_social');
++    const rev = async () => {
++      const { data } = await ask('list');
++      return (data.channels as { id: string; rev: number }[]).find(({ id }) => id === channelId)
++        ?.rev;
++    };
++    const everybody = { orgUnitIds: 'everybody', automatic: true };
++    expect((await ask('set', { channelId, rev: await rev(), ...everybody })).status).toBe(200);
++    for (const paused of [true, false]) {
++      expect((await ask('pause', { channelId, rev: await rev(), paused })).status).toBe(200);
++    }
++    expect((await ask('removePreview', { channelId })).status).toBe(200);
++    expect((await ask('set', { channelId, rev: 999, automatic: false })).status).toBe(409);
++    expect((await ask('found', { connectionId: newId() })).status).toBe(404);
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// A sign-in through both hops
++// ---------------------------------------------------------------------------------------------
++
++describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
++  let channelId: string;
++  beforeAll(async () => {
++    channelId = String((await planted(connector)).channelId);
++  }, LONG);
++
++  /** Presses, comes back with a code, and says where the browser ends. */
++  async function signsIn(
++    how: string,
++    token: (given: { access: string; refresh: string }) => TestHandler,
++    isKept = true,
++  ): Promise<string> {
++    const pressed = await ask('connect', { channelId }, how);
++    expect(pressed.status, pressed.text).toBe(200);
++    expect(pressed.data.kind, pressed.text).toBe('address');
++    const url = new URL(String(pressed.data.url));
++    const state = url.searchParams.get('state') ?? '';
++    expect(state.length).toBeGreaterThan(20);
++    const hash = stateHash(state);
++    const row = await platformApi().oauth_state_peek(hash);
++    const box = row?.codeVerifierBox as SecretBox;
++    const { verifier = '' } = openSecrets(mine.tenantId, oauthStateOwner(hash), box);
++    expect(verifier.length).toBeGreaterThan(20);
++    passing.push(state, verifier);
++    if (isKept)
++      for (const [name, value] of Object.entries({ state, verifier })) book.secret(name, value);
++    // The address names our app and the state; nothing else that lets somebody act.
++    const address = [{ where: 'address', text: pressed.text }];
++    expect(book.credentials.in(address, 'state')).toEqual([]);
++
++    const code = book.secret('code', mark('code'));
++    const given = {
++      access: book.secret('signed-in access token', markPlain('signed')),
++      refresh: book.secret('signed-in refresh token', markPlain('signedr')),
++    };
++    // The values of our app; the tokens are those of this sign-in.
++    const values = valuesOf(book, connector, given);
++    talk.state.values = [code, verifier, state, ...values];
++    answers(talk.good, token(given));
++
++    const forward = await gets(
++      new Request(
++        `https://${platformAppHost()}${OAUTH_CALLBACK_PATH}?${new URLSearchParams({ state, code })}`,
++        { redirect: 'manual' },
++      ),
++    );
++    expect(forward.status, forward.text).toBe(302);
++    // The address the browser goes on to holds both by design; nothing else of this answer does.
++    const rest = forward.headers.filter(([name]) => name !== 'location');
++    book.keepAnswer(`${connector}, the first hop, ${how}`, { ...forward, headers: rest });
++    const [, next = ''] = forward.headers.find(([name]) => name === 'location') ?? [];
++    expect(new URL(next).pathname).toBe(OAUTH_FINISH_PATH);
++    expect(passed('the first hop', JSON.stringify([rest, forward.text]))).toEqual([]);
++    const { cookie } = g.ws.mover.session;
++    const done = await gets(new Request(next, { headers: { cookie }, redirect: 'manual' }));
++    book.keepAnswer(`${connector}, the end of a sign-in, ${how}`, done);
++    expect(passed('the end', JSON.stringify(done))).toEqual([]);
++    return done.headers.find(([name]) => name === 'location')?.[1] ?? `status ${done.status}`;
++  }
++  const DONE = '/settings/post-channels?oauth=ok';
++  const FAILED = /^\/settings\/post-channels\?oauth=failed&code=[a-z0-9_]{1,40}$/;
++  const granted =
++    (more = '') =>
++    ({ access, refresh }: { access: string; refresh: string }): TestHandler =>
++    () =>
++      reply(200, {
++        ...{ access_token: `${access}${more}`, refresh_token: refresh, expires_in: 3600 },
++        ...{ token_type: 'Bearer', message: talk.state.text.message.slice(0, 5_000) },
++        said: talk.state.values.flatMap(written).join(' '),
++      });
++
++  it('stored, and what the vendor says beside the tokens is nowhere', async () => {
++    expect(await signsIn('granted', granted())).toBe(DONE);
++    await ask('list', undefined, `after ${connector}`);
++  });
++
++  it('refused by the vendor in every way', async () => {
++    for (const status of STATUSES) {
++      const refusing = () => (req: RecordedRequest) => talk.refusal(status, req);
++      const refused = await signsIn(`${status}`, refusing, status === 400);
++      expect(refused, `${status}`).toMatch(FAILED);
++    }
++    const invalid = await signsIn('invalid_grant', () => talk.noToken, false);
++    expect(invalid).toMatch(FAILED);
++  });
++
++  it('answers that are none', async () => {
++    const made: Record<string, (req: RecordedRequest) => TestReply> = {
++      'HTML 200': (req) => talk.html(200, req),
++      'HTML 500': (req) => talk.html(500, req),
++      'too long a header': talk.longHeader,
++      'too long a body': talk.longBody,
++      'no token': () => reply(200, { said: talk.state.values }),
++    };
++    for (const [name, make] of Object.entries(made)) {
++      expect(await signsIn(name, () => make, name === 'HTML 200'), name).toMatch(FAILED);
++    }
++    expect(await signsIn('too long a token', granted('x'.repeat(20_000)), false)).toMatch(FAILED);
++  });
++
++  const HALF = Math.ceil(CODES.length / 2);
++  it.each([
++    ['the first half', CODES.slice(0, HALF)],
++    ['the second half', [...CODES.slice(HALF), 'no code' as const]],
++  ])('the gate fails with each of its codes: %s', async (_, codes) => {
++    for (const code of codes) {
++      let failed = 0;
++      setEgressForTests(
++        brokenGate(book, world.gate(), 'token', code, () => {
++          failed += 1;
++        }),
++      );
++      expect(await signsIn(code, () => talk.noToken, code === codes[0]), code).toMatch(FAILED);
++      expect(failed, code).toBe(1);
++    }
++  });
++
++  it('the database refuses the tokens after the answer', async () => {
++    const refusing =
++      (statement: RegExp) =>
++      (given: { access: string; refresh: string }): TestHandler =>
++      (req) => {
++        // Only what is written after the answer.
++        Object.assign(refuse, { at: statement, count: 0 });
++        return granted()(given)(req);
++      };
++    for (const statement of [
++      /integration_connections[\s\S]*secret_box/i,
++      /(?:insert into|update) tenant\.integration_oauth/i,
++    ]) {
++      const ended = await signsIn(`refused at ${statement.source}`, refusing(statement));
++      expect(refuse.count, statement.source).toBeGreaterThan(0);
++      Object.assign(refuse, { at: null });
++      expect(ended).toMatch(FAILED);
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// Taking a sign-in away
++// ---------------------------------------------------------------------------------------------
++
++describe('a sign-in that is taken away', () => {
++  /** `remove` of a new sign-in that no channel uses, or of the only channel on one. */
++  async function removes(
++    connector: Connector,
++    how: string,
++    answer: TestHandler,
++    isChannel = false,
++  ) {
++    const { connectionId, channelId, values } = await planted(connector);
++    talk.state.values = values;
++    answers(answer);
++    if (!isChannel) {
++      await inTenant(mine, 'delete from tenant.post_channels where connection_id = $1::uuid', [
++        connectionId,
++      ]);
++    }
++    const input = isChannel ? { channelId, rev: 1 } : { connectionId };
++    const { status, data, text } = await ask('remove', input, `${connector}, ${how}`);
++    expect(status, text).toBe(200);
++    expect(data.kind, text).toBe('removed');
++    return data.revoke;
++  }
++  const isRevoke = ({ path }: RecordedRequest) => path === '/revoke';
++  /** The other connections of the company at Google would keep the grant. */
++  beforeEach(async () => {
++    await inTenant(
++      mine,
++      `delete from tenant.integration_connections
++        where tenant_id = $1::uuid and connector = any($2::text[])`,
++      [mine.tenantId, ['google_social', 'google_ads']],
++    );
++  });
++
++  it('Google says yes, no, and nonsense', async () => {
++    expect(await removes('google_social', 'granted', talk.good)).toBe('ok');
++    expect(await removes('google_social', 'granted', talk.good, true)).toBe('ok');
++    expect(world.api.filter(isRevoke)).toHaveLength(2);
++    for (const status of STATUSES) {
++      const answer = await removes('google_social', `${status}`, (req) =>
++        talk.refusal(status, req),
++      );
++      expect(answer).toBe(`http_${status}`);
++    }
++    for (const make of [talk.longHeader, talk.longBody]) {
++      expect(await removes('google_social', 'nonsense', make)).not.toBe('ok');
++    }
++  });
++
++  it('the gate fails with each of its codes', async () => {
++    for (const code of [...CODES, 'no code'] as const) {
++      setEgressForTests(brokenGate(book, world.gate(), 'request', code));
++      const expected = code === 'no code' ? 'revoke_failed' : code;
++      expect(await removes('google_social', code, talk.good)).toBe(expected);
++    }
++  });
++
++  it('at Meta and LinkedIn a person ends it, and nobody is asked', async () => {
++    for (const connector of ['meta_social', 'linkedin_social'] as const) {
++      for (const isChannel of [false, true]) {
++        expect(await removes(connector, 'by hand', talk.good, isChannel)).toBe('by_hand');
++      }
++    }
++    expect(world.api.filter(isRevoke)).toEqual([]);
++  });
++
++  it('the database refuses the removal', async () => {
++    const { connectionId, channelId } = await planted('google_social');
++    Object.assign(refuse, { at: /(?:update|delete from) tenant\./i, count: 0 });
++    const { status } = await ask('remove', { channelId, rev: 1 }, 'refused by the database');
++    expect(status).toBe(500);
++    expect(refuse.count).toBeGreaterThan(0);
++    Object.assign(refuse, { at: null });
++    const [row] = await inTenant(
++      mine,
++      'select count(*)::int as n from tenant.integration_connections where id = $1::uuid',
++      [connectionId],
++    );
++    expect(row?.n).toBe(1);
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// The jobs, the event and the notices
++// ---------------------------------------------------------------------------------------------
++
++describe('the jobs about the sign-ins', () => {
++  const NETS: readonly [Network, Account][] = [
++    ['facebook', PAGE],
++    ['linkedin', COMPANY_PAGE],
++    ['google_business', PLACE],
++  ];
++  const run = async (how: string): Promise<string> => {
++    const ctx = contextOf(theirs, { job: 'posts.channels.check' });
++    try {
++      book.keepAnswer(`check, ${how}`, await checkSignIns(ctx));
++      return 'done';
++    } catch (error) {
++      book.keepError(`check, ${how}`, error);
++      return (error as Error).message;
++    }
++  };
++  /** Every channel is to be looked at again. */
++  const isDue = async () => {
++    await healed(theirs);
++    await inTenant(
++      theirs,
++      `update tenant.post_channels set checked_at = null, check_due_at = null
++        where tenant_id = $1::uuid`,
++      [theirs.tenantId],
++    );
++  };
++  beforeAll(async () => {
++    const values: string[] = [];
++    for (const [network, account] of NETS) {
++      const connector = ownConnector(network) as Connector;
++      values.push(...(await planted(connector, theirs, account)).values);
++    }
++    whatTheyKnow = values;
++  }, LONG);
++  let whatTheyKnow: string[] = [];
++  beforeEach(() => {
++    talk.state.values = whatTheyKnow;
++  });
++
++  it('the check, whatever the networks answer', async () => {
++    for (const status of STATUSES) {
++      await isDue();
++      answers((req) => talk.refusal(status, req));
++      expect(await run(`${status}`)).toBe('done');
++    }
++    await isDue();
++    answers(talk.good);
++    expect(await run('good')).toBe('done');
++    expect(world.api.length).toBeGreaterThan(NETS.length);
++  });
++
++  it.each([
++    ['the first half', CODES.slice(0, 9)],
++    ['the second half', [...CODES.slice(9), 'no code' as const]],
++  ])('the check, whatever the gate says: %s', async (_, codes) => {
++    for (const code of codes) {
++      await isDue();
++      setEgressForTests(brokenGate(book, world.gate(), 'request', code));
++      await run(code);
++    }
++  });
++
++  it('the check with a database that refuses what it writes', async () => {
++    await isDue();
++    answers(talk.good);
++    Object.assign(refuse, { at: /update tenant\.post_channels/i, count: 0 });
++    expect(await run('refused by the database')).toMatch(/^posts\.channels\.check: .*\(\w+\)$/);
++    expect(refuse.count).toBeGreaterThan(0);
++  });
++
++  it('a lost channel: the event has two ids and our code, and people hear of it', async () => {
++    await isDue();
++    answers((req) => talk.refusal(401, req));
++    await run('lost');
++    const events = await inTenant(
++      theirs,
++      `select o.payload from ${OUTBOX_SOURCE} o
++        where o.tenant_id = $1::uuid and o.topic = 'posts.channel.lost'`,
++      [theirs.tenantId],
++    );
++    expect(events.length).toBeGreaterThan(0);
++    for (const { payload } of events) {
++      const { channelId, connectionId, reason, ...more } = payload as Record<string, unknown>;
++      expect(more).toEqual({});
++      expect([channelId, connectionId].join(' ')).toMatch(/^[0-9a-f-]{36} [0-9a-f-]{36}$/);
++      expect(reason).toMatch(/^[a-z_]{1,40}$/);
++    }
++    expect((await toldOf(theirs)).length).toBeGreaterThan(0);
++  });
++
++  it('a wanted check goes through the outbox and the queue', async () => {
++    await healed(theirs);
++    const [row] = await inTenant(
++      theirs,
++      `select connection_id::text as id from tenant.post_channels
++        where tenant_id = $1::uuid and network = 'facebook'`,
++      [theirs.tenantId],
++    );
++    const { actor } = theirs;
++    const about = { actor, connectionId: String(row?.id), network: 'facebook' as const };
++    await inTenant(
++      theirs,
++      `update tenant.post_channels
++          set checked_at = now() - interval '2 hours', check_due_at = now() + interval '8 hours'
++        where tenant_id = $1::uuid`,
++      [theirs.tenantId],
++    );
++    await wantCheckNow(theirs.db, about);
++    answers((req) => talk.refusal(403, req));
++    const ran = await runJobsUntilIdle({ tenantIds: [theirs.tenantId] });
++    for (const one of ran) book.keepAnswer('a run of the queue', one);
++    expect(ran.map(({ job }) => job)).toContain('posts.channels.check');
++  });
++
++  it('the sign-ins nobody uses, with a vendor that refuses and one that hangs up', async () => {
++    // Another sign-in at Google would keep the grant, and nobody would be asked.
++    await inTenant(
++      theirs,
++      `delete from tenant.integration_connections
++        where tenant_id = $1::uuid and connector = 'google_social'`,
++      [theirs.tenantId],
++    );
++    const REFUSALS: [string, () => void][] = [
++      ['refused', () => answers((req) => talk.refusal(400, req))],
++      ['timeout', () => setEgressForTests(brokenGate(book, world.gate(), 'request', 'timeout'))],
++    ];
++    for (const [how, refusesIt] of REFUSALS) {
++      const { connectionId, values } = await planted('google_social', theirs);
++      talk.state.values = values;
++      await inTenant(theirs, 'delete from tenant.post_channels where connection_id = $1::uuid', [
++        connectionId,
++      ]);
++      await inTenant(
++        theirs,
++        `update tenant.integration_oauth set connected_at = now() - interval '8 days'
++          where connection_id = $1::uuid`,
++        [connectionId],
++      );
++      refusesIt();
++      const ctx = contextOf(theirs, { job: UNUSED_SIGN_INS_JOB });
++      book.keepAnswer(`unused, ${how}`, await takeUnusedSignIns(ctx));
++      const left = await inTenant(
++        theirs,
++        'select 1 from tenant.integration_connections where id = $1::uuid',
++        [connectionId],
++      );
++      expect(left, how).toEqual([]);
++    }
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// The end
++// ---------------------------------------------------------------------------------------------
++
++it('nothing leaked: every answer, error, report, line and row, and each sink was read', async () => {
++  expect(book.heard.answers).toBeGreaterThan(700);
++  expect(book.heard.errors).toBeGreaterThan(10);
++  expect(book.heard.reports).toBe(book.heard.errors);
++  expect(book.credentials.uncovered()).toEqual([]);
++  expect(book.words.uncovered()).toEqual([]);
++
++  console.error(book.canary);
++  process.stdout.write(`${book.canary}\n`);
++  process.stderr.write(`${book.canary}\n`);
++  expect(book.consoleLines.filter((line) => line.includes(book.canary))).toHaveLength(1);
++  expect(book.streamWrites.filter((line) => line.includes(book.canary))).toHaveLength(2);
++  expect(book.consoleLines.join('\n')).toContain('connections.grant_left');
++  expect(book.leaks()).toEqual([]);
++  expect(passing.length).toBeGreaterThan(150);
++  expect(passed('lines', [...book.consoleLines, ...book.streamWrites].join('\n'))).toEqual([]);
++  // The control, then every row of the company, and the table the states stand in until they are used.
++  expect(passed('x', Buffer.from(`s=${passing[0]}`).toString('base64'))).not.toEqual([]);
++  for (const { where, text } of await tenantRows(mine.tenantId)) {
++    expect(passed(where, text)).toEqual([]);
++  }
++  const states = await withConn('migrator', 'platform', (c) =>
++    c.query<{ t: string }>('select s::text as t from platform.oauth_states s'),
++  );
++  expect(passed('oauth_states', states.map(({ t }) => t).join('\n'))).toEqual([]);
++
++  // Leaks planted in tables of the company are found: a token inside base64, and a word of a network in
++  // another column than the one it may stand in. Then they are taken away again.
++  const secret = book.secret('planted', mark('planted'));
++  const hidden = Buffer.from(`Bearer ${secret}`).toString('base64');
++  const { connectionId } = await planted('google_social');
++  const name = (to: string) =>
++    inTenant(mine, 'update tenant.integration_connections set name = $2 where id = $1::uuid', [
++      ...[connectionId, to],
++    ]);
++  await name(hidden.slice(0, 100));
++  expect(book.credentials.in(await tenantRows(mine.tenantId))).not.toEqual([]);
++  await name(talk.state.text.message.slice(0, 100));
++  const found = book.words.in(await tenantRows(mine.tenantId, { post_channels: 'name' }));
++  expect(found.length).toBeGreaterThan(0);
++  expect(found.every((one) => one.startsWith('tenant.integration_connections: message'))).toBe(
++    true,
++  );
++  await name('Sign-in');
++  // The name of a channel holds the name of its page, and no other word.
++  const whole = book.words.in(await tenantRows(mine.tenantId));
++  expect(whole.length).toBeGreaterThan(0);
++  expect(whole.every((one) => one.startsWith('tenant.post_channels: page name'))).toBe(true);
++
++  // Rows of the company in the platform's tables of posting: the planted leak stands in one of them.
++  const scope = `tenant:${mine.tenantId}`;
++  const platform = (sql: string, params: unknown[]) =>
++    withConn('migrator', 'platform', (c) => c.query(sql, params));
++  await platform(
++    `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
++     values ($1, $2::uuid, false, $3, $4::uuid)`,
++    [scope, mine.tenantId, hidden, newId()],
++  );
++  await platform(
++    `insert into platform.post_costs (id, purpose, month, tenant_id, reserved_micro_usd, at)
++     values ($1::uuid, 'pictures', '2001-01-01', $2::uuid, 1, '2001-01-01')`,
++    [newId(), mine.tenantId],
++  );
++  await platform(
++    `insert into platform.post_expiries (tenant_id, what, due_at, rev)
++     values ($1::uuid, 'comments', '2099-01-01', 1)`,
++    [mine.tenantId],
++  );
++  // Kept by `list`; this table and that of the ceilings name no company.
++  for (const network of ['facebook', 'linkedin'] as const) {
++    await platformApi('client').post_network_note(network, true);
++  }
++  const { leaks, isPlantedFound, live, rowsIn } = await scanDatabase(
++    book,
++    [mine.tenantId, theirs.tenantId],
++    { platform: scope },
++  ).finally(async () => {
++    for (const table of ['post_switches', 'post_costs', 'post_expiries']) {
++      await platform(`delete from platform.${table} where tenant_id = $1::uuid`, [mine.tenantId]);
++    }
++  });
++  expect(isPlantedFound, 'the planted row').toBe(true);
++  expect(leaks).toEqual([]);
++
++  // Each table that these calls are known to have written was read.
++  for (const table of [
++    ...['post_channels', 'integration_connections', 'integration_oauth', 'outbox', 'change_log'],
++    ...['notifications', 'platform.post_switches', 'platform.post_costs', 'platform.post_expiries'],
++  ]) {
++    expect(live.get(table), table).toBeGreaterThan(0);
++  }
++  expect(rowsIn.get('platform.post_networks')).toBeGreaterThan(0);
++  expect(rowsIn.has('platform.post_cost_limits')).toBe(true);
++  const [audited] = await inTenant(
++    mine,
++    `select count(*)::int as n from ${AUDIT_LOG_SOURCE} a where a.tenant_id = $1::uuid`,
++    [mine.tenantId],
++  );
++  const read = [...live].filter(([table]) => /^audit_log/.test(table));
++  expect(read.reduce((sum, [, rows]) => sum + rows, 0)).toBeGreaterThanOrEqual(Number(audited?.n));
++  const queue = [...rowsIn].filter(([table]) => /^(?:pgboss|jobs)\./.test(table));
++  expect(queue.length, 'the queue').toBeGreaterThan(0);
++}, 120_000);
