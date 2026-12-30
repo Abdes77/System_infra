@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPSS08b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "87c063cbff4c902c100233b811f7b5c13ad7a861",
     "issued": false,
-    "issued_at": "2026-12-30T07:26:34Z"
+    "issued_at": "2026-12-30T07:28:01Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPSS01": {
@@ -143,7 +145,7 @@
     "TIMPSS11",
     "TIMPSS13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Qs526rWaqzk2uXKLfu5HGG",
   "runner_started_at": "2026-12-29T22:06:47Z",
   "taken_over_at": "2026-12-30T07:27:57Z"
 }
