@@ -2,11 +2,14 @@
 // docs/THREAT_MODEL.md, "Purchase orders and goods receipts (track T17O)"). Every command that
 // writes is broken off at its last step, after its rows, its number and its counters were written: by an
 // error, and by a connection that is gone. Nothing of it may be left, and the same command sent again
-// is carried out, with the number the first one would have had.
+// is carried out, with the number the first one would have had. A command whose answer alone is lost was
+// written: sent again it writes nothing more.
+import { inspect } from 'node:util';
 import type { completeCommand } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { envelopeOf } from '../../src/middleware/report.ts';
 import {
   cancelOrder,
   closeOrder,
@@ -40,6 +43,8 @@ vi.hoisted(() => vi.resetModules());
 /** What happens in place of the last step of a command, in its transaction; null: the step itself. */
 const last = vi.hoisted(() => ({
   fault: null as ((tx: Parameters<typeof completeCommand>[0]) => Promise<void>) | null,
+  /** Runs after a change was committed, before the answer reaches who asked for it. */
+  answer: null as (() => void) | null,
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
@@ -48,6 +53,11 @@ vi.mock('@erp/db', async (importOriginal) => {
     completeCommand: async (...args: Parameters<typeof real.completeCommand>) => {
       await last.fault?.(args[0]);
       return real.completeCommand(...args);
+    },
+    commitChange: async (...args: Parameters<typeof real.commitChange>) => {
+      const result = await real.commitChange(...args);
+      last.answer?.();
+      return result;
     },
   };
 });
@@ -62,6 +72,7 @@ beforeAll(async () => {
 }, 120_000);
 afterEach(async () => {
   last.fault = null;
+  last.answer = null;
   usePlacingFaultForTests(null);
   vi.restoreAllMocks();
   await expectConsistentOrders(tenantId);
@@ -281,29 +292,78 @@ describe('a command that does not end leaves nothing, and is carried out when se
   );
 });
 
+describe('a command that was written and whose answer was lost', () => {
+  it.each(COMMANDS)('%s is answered when it is sent again, and written once', async (name) => {
+    const ready = await (READY[name] as () => Promise<Ready>)();
+    const commandId = newId();
+    let lost = 0;
+    last.answer = () => {
+      lost += 1;
+      // What the driver says of a connection that ends while it waits for the answer to COMMIT.
+      throw Object.assign(new Error('write CONNECTION_CLOSED'), { code: 'CONNECTION_CLOSED' });
+    };
+    let error: unknown;
+    try {
+      error = await errorOf(() => ready.run(commandId));
+    } finally {
+      last.answer = null;
+    }
+    expect(error).toMatchObject({ code: 'CONNECTION_CLOSED' });
+    // Not carried out a second time behind the caller's back.
+    expect(lost).toBe(1);
+    expect(await ready.done()).toEqual(ready.expected);
+    const written = await traces(tenantId, ready.order);
+    const answer = await ready.run(commandId);
+    expect(answer).toMatchObject({ id: expect.any(String) });
+    expect(await ready.run(commandId)).toEqual(answer);
+    expect(await traces(tenantId, ready.order)).toEqual(written);
+    await expectEventPerVersion(tenantId, ready.order);
+  });
+});
+
 // ---------- the texts of people ----------
+
+/** Everything a value holds, however deep; `hidden` also what a plain look leaves out. */
+const whole = (part: unknown, hidden = false): string => {
+  if (typeof part === 'string') return part;
+  if (part instanceof Uint8Array) return Buffer.from(part).toString('utf8');
+  return inspect(part, {
+    depth: null,
+    maxArrayLength: null,
+    maxStringLength: null,
+    showHidden: hidden,
+  });
+};
+const STREAMS = ['stdout', 'stderr'] as const;
+const METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
 
 describe('what people write on orders and receipts', () => {
   it('is in no log line, no event, no kept command and no audit row of a command', async () => {
     const MARK = `people-${newId()}`;
-    const said: string[] = [];
-    const heard = (...parts: unknown[]) => {
-      said.push(parts.map((part) => (part instanceof Error ? part.stack : String(part))).join(' '));
-    };
-    for (const stream of [process.stdout, process.stderr]) {
+    const said: { channel: string; text: string }[] = [];
+    const hear =
+      (channel: string) =>
+      (...parts: unknown[]): void => {
+        said.push({ channel, text: parts.map((part) => whole(part)).join(' ') });
+      };
+    for (const name of STREAMS) {
+      const stream = process[name];
       const write = stream.write.bind(stream) as (...args: unknown[]) => boolean;
+      const heard = hear(name);
       vi.spyOn(stream, 'write').mockImplementation(((...args: unknown[]) => {
         heard(args[0]);
         return write(...args);
       }) as typeof stream.write);
     }
-    for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
-      vi.spyOn(console, method).mockImplementation(heard);
+    for (const method of METHODS) {
+      vi.spyOn(console, method).mockImplementation(hear(`console.${method}`));
     }
     const { session } = w.ws.members.admin;
-    // What a server sends to the error tracker is heard too.
+    // The error tracker gets what the product's own reporter makes of an error, not the error.
+    const reported: unknown[] = [];
     const reportError = (error: unknown, info: { requestId: string }) => {
-      heard(error, info.requestId);
+      reported.push(error);
+      hear('tracker')(envelopeOf(error, info.requestId, 'https://key@errors.test/1'));
     };
     const call = async (path: string, input: Record<string, unknown>) => {
       const answer = (await testApp({ reportError })
@@ -336,12 +396,22 @@ describe('what people write on orders and receipts', () => {
     const tooMuch = await post();
     expect(tooMuch.status).toBe(422);
     await to.change('receiptLine', line, { quantity: 4 });
-    // A fault nobody foresaw is logged, and says nothing of the receipt either.
-    const before = said.length;
-    vi.spyOn(hooks, 'receiptStock').mockRejectedValueOnce(new Error('stopped'));
+    // A fault nobody foresaw, by the database itself, on the row that holds the note: the error has
+    // the note with it, and what is told of the error has not.
+    vi.spyOn(hooks, 'receiptStock').mockImplementationOnce(async (c) => {
+      await c.tx.query(
+        `update tenant.rt_purchase_receipt set version = 0, note = $3
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [c.tenantId, receipt.id, `${MARK} note`],
+      );
+      throw new Error('the database took a version of 0');
+    });
     const broken = await post();
     expect(broken.status).toBe(500);
-    expect(said.slice(before).join('\n')).toContain('stopped');
+    expect(only(reported)).toMatchObject({ code: '23514' });
+    expect(whole(only(reported), true)).toContain(MARK);
+    const tracked = said.filter(({ channel }) => channel === 'tracker');
+    expect(only(tracked).text).toContain('violates check constraint');
     await keep(post());
     await keep(call('purchasing.receipts.reverse', { id: receipt.id }));
     await keep(call('purchasing.receipts.fromOrder', { orderId: id }));
@@ -354,7 +424,16 @@ describe('what people write on orders and receipts', () => {
     for (const { data } of [refusal, tooMuch, broken]) {
       expect(JSON.stringify(data)).not.toContain(MARK);
     }
-    expect(said.filter((line) => line.includes(MARK))).toEqual([]);
+    // Each channel is heard to its depth: what the control says on each is found on that one.
+    const CONTROL = `control-${newId()}`;
+    const deep = { a: { b: { c: { d: [{ note: CONTROL }] } } } };
+    for (const name of STREAMS) process[name].write(`${CONTROL}\n`);
+    for (const method of METHODS) console[method]('control', deep);
+    reportError(new Error(CONTROL), { requestId: 'control' });
+    expect(said.filter(({ text }) => text.includes(CONTROL)).map(({ channel }) => channel)).toEqual(
+      [...STREAMS, ...METHODS.map((method) => `console.${method}`), 'tracker'],
+    );
+    expect(said.filter(({ text }) => text.includes(MARK))).toEqual([]);
     const found = await asOwner(tenantId, (c) =>
       c.query<{ place: string; n: number }>(
         `select place, count(*)::int as n from (
