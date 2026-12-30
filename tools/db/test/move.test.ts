@@ -900,6 +900,43 @@ describe('run --watch', () => {
     expect((await move(stuck.moveId)).state).toBe('cleaning');
   });
 
+  it('comes back by itself to a cleaning that waits for an archive run', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env, 'switched');
+    await setHosted(multi.env, tenantId, 'moved', 'active');
+    multi.platform.psql(
+      `update platform.tenants set database_id = 'b' where id = '${tenantId}';
+       insert into platform.archive_runs
+           (database_id, part, period_from, period_to, state, expected)
+         values ('main', 'tenant_time.test', '2020-01-01Z', '2020-02-01Z', 'copied',
+                 '{"${tenantId}": 1}')`,
+    );
+    const endRun = () =>
+      multi.platform.psql(
+        `update platform.archive_runs set state = 'done' where part = 'tenant_time.test'`,
+      );
+    onTestFinished(() => {
+      multi.platform.psql(`delete from platform.archive_runs where part = 'tenant_time.test'`);
+    });
+    await setMove(
+      multi.env,
+      moveId,
+      `stats = '{"sourceMoved": true, "queueRebuilt": true}', switched_at = now(),
+       cleanup_after = now()`,
+    );
+    const watch = watching();
+    await pollUntil(async () => (await move(moveId)).error === 'archive_run_open');
+    // It does the work of others meanwhile.
+    const other = await plantReady(multi.env);
+    await stateIs(other.moveId, 'switched');
+    expect((await move(moveId)).state).toBe('switched');
+    endRun();
+    await watch.idle();
+    watch.turn(2 * MINUTE);
+    await stateIs(moveId, 'done');
+    const { text } = await watch.end();
+    expect(text).not.toContain('needs a person');
+  });
+
   it('moves a tenant with a generated table, and its placed type reads the same', async () => {
     const tenantId = await tenantIn();
     const field = newId();

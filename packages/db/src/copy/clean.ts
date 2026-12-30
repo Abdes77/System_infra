@@ -10,6 +10,11 @@
 // alone first and keeps it until the target's hosting row is what it was: then every lane has ended,
 // as the server itself sees it, and no other can begin. Nobody waits inside a statement for this lock,
 // so it has no place in the order of the locks (`move-guard.ts`).
+//
+// An archive run of old audit months (`../archive-drop.ts`) drops a month part only when it holds
+// exactly the rows that the run has counted. A copy whose rows such a run has counted is therefore not
+// emptied before the run has ended; `../archive-moves.ts` says why that wait ends.
+import { runNamesSql } from '../archive-moves.ts';
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { tryFor } from '../move-guard.ts';
 import {
@@ -20,7 +25,7 @@ import {
   setHosting,
   WindowLockError,
 } from './hosting.ts';
-import type { Move, MoveRefusal } from './move.ts';
+import type { Move, MoveRefusal, MoveStep } from './move.ts';
 import { type EmptyTenantOptions, emptyTenant, MoveSafetyError } from './purge.ts';
 import { ABORT, loadMove, MoveStateError, saveError } from './rows.ts';
 import { later, MINUTE, type Turn } from './turn.ts';
@@ -144,12 +149,35 @@ function notHosted(move: Move, source: string | null, target: string | null): Pr
   });
 }
 
-/** Empties the copy that may go; a turn when its conditions do not hold (any more). */
+/** `error` of a move whose copy an archive run still counts on; no person has to end that. */
+const ARCHIVE_RUN_OPEN = 'archive_run_open';
+
+/** Whether an open archive run of the database has counted rows of the tenant there. */
+async function isArchiving({ platform, row }: Move, databaseId: string): Promise<boolean> {
+  const rows = await platform.query(
+    `select 1 from platform.archive_runs r
+      where r.database_id = $1 and r.state in ('running', 'copied') and ${runNamesSql('r', '$2')}
+      limit 1`,
+    [databaseId, row.tenantId],
+  );
+  return rows.length > 0;
+}
+
+/** Stops `emptyTenant` before a table. */
+class ArchiveRunError extends Error {}
+
+/**
+ * Empties the copy that may go; a turn when its conditions do not hold (any more). `next`: the step
+ * that comes back when an archive run has to end first.
+ */
 async function empty(
   move: Move,
   copy: Pick<EmptyTenantOptions, 'databaseId' | 'expect'>,
+  next: MoveStep,
 ): Promise<Turn | undefined> {
-  const { env, signal, platform } = move;
+  const { env, signal } = move;
+  const waits = () => later(move, ARCHIVE_RUN_OPEN, [], { next });
+  if (await isArchiving(move, copy.databaseId)) return waits();
   try {
     const gone = await emptyTenant({
       ...copy,
@@ -158,14 +186,15 @@ async function empty(
       signal,
       async beforeTable(name) {
         await move.at(`table ${name}`);
-        // Fails when the lock of this runner is gone: another one may be at work.
-        await platform.query('select 1');
+        // The query also fails when the lock of this runner is gone: another one may be at work.
+        if (await isArchiving(move, copy.databaseId)) throw new ArchiveRunError();
       },
     });
     const rows = Object.values(gone).reduce((sum, n) => sum + n, 0);
     move.log('db.move_copy_removed', { database: copy.databaseId, rows });
     return undefined;
   } catch (error) {
+    if (error instanceof ArchiveRunError) return waits();
     if (!(error instanceof MoveSafetyError)) throw error;
     return stop(move, { code: error.code, message: error.message });
   }
@@ -240,7 +269,7 @@ async function emptyTarget(move: Move): Promise<Turn | undefined> {
     // Read after the last lane has ended: that one may have set it.
     if (stateOf(await readHosting(lane, tenantId)) !== 'incoming') return undefined;
     await move.at('target emptied');
-    const kept = await empty(move, { databaseId: toDatabaseId, expect: 'incoming' });
+    const kept = await empty(move, { databaseId: toDatabaseId, expect: 'incoming' }, 'abort');
     if (kept) return kept;
     await move.at('target put back');
     // `prepare` (move.ts) stored it before it set `incoming`.
@@ -264,13 +293,23 @@ async function emptyTarget(move: Move): Promise<Turn | undefined> {
 export const cleanupIsDue = ({ row, now }: Move): boolean =>
   row.cleanupAfter !== null && now() >= row.cleanupAfter.getTime();
 
+/** What a cleaning that has to wait answers as its next step: it is what is left after the switch. */
+const CLEAN_STEP: MoveStep = 'finish';
+
 /** Empties the database the tenant came from; its `moved` row there stays for ever. */
 export async function clean(move: Move): Promise<Turn> {
   const { tenantId, fromDatabaseId } = move.row;
+  // Asked before the state is stored as well: `cleaning` says that rows may be missing already.
+  if (await isArchiving(move, fromDatabaseId)) {
+    return later(move, ARCHIVE_RUN_OPEN, [], { next: CLEAN_STEP });
+  }
   if (move.row.state !== 'cleaning') {
     await move.at('state cleaning');
     await advance(move, 'cleaning', { error: null });
     move.log('db.move_cleaning');
+  } else if (move.row.error !== null) {
+    // It goes on: what the last run ended with is over, or is stored again.
+    await saveError(move.platform, move.id, null);
   }
   await move.closeSides();
   // Where the tenant is not served from the target, the old copy may be the only good one.
@@ -280,7 +319,7 @@ export async function clean(move: Move): Promise<Turn> {
     return notHosted(move, here, there);
   }
   await move.at('source emptied');
-  const kept = await empty(move, { databaseId: fromDatabaseId, expect: 'moved' });
+  const kept = await empty(move, { databaseId: fromDatabaseId, expect: 'moved' }, CLEAN_STEP);
   if (kept) return kept;
   await move.at('state done');
   await advance(move, 'done', { error: null });

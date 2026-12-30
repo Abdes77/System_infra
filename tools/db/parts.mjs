@@ -10,7 +10,8 @@
 // After the parts of every database it finishes the archive runs of old audit months
 // (`finishArchiveRuns`, T11FS09): the month the lifecycle tick copied into retained files is
 // dropped when those hold exactly its rows, with one line per run; a refusal leaves the part as it
-// is and makes the command exit 1 at its end, so the schedule shows it. A copied month of a database
+// is and makes the command exit 1 at its end, so the schedule shows it. A run whose database a tenant
+// is moving from or to waits, and the next command looks again. A copied month of a database
 // without a migrator URL here (one only the registry names) stays; one line per run says so. Once staff found and fixed
 // the cause, `--retry-archive <database id>:<part>` only puts that failed run back to `queued`: the
 // next ticks copy the month again and the next `pnpm db:parts` drops it.
@@ -81,6 +82,7 @@ export function formatActions(databaseId, rows) {
 
 const WAITS = {
   deletion: 'waits for a deletion',
+  move: 'waits for the move of a tenant from or to this database',
   lock: 'waits for a lock',
   other_run: 'waits for another run',
 };

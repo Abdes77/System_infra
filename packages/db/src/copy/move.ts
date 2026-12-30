@@ -165,7 +165,7 @@ export interface MoveLimits {
 /**
  * What a move needs next. `window`: what comes after `ready`, at the time of the window; `finish`:
  * what is left to do after the switch; `abort`: the rest of an abort. A cleaning is no step: it is due
- * from `cleanup_after` on.
+ * from `cleanup_after` on. One that is due and has to wait for an archive run answers `finish`.
  */
 export type MoveStep = 'start' | 'copy' | 'round' | 'window' | 'finish' | 'abort';
 

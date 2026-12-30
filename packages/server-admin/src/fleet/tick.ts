@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
+import { DATABASE_RULES } from '../databases/alert-rules.ts';
 import { experimentsPart } from '../experiments/tick.ts';
 import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
 import { revenuePart } from '../revenue/index.ts';
@@ -232,7 +233,7 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 export function defaultFleetParts(): FleetPart[] {
   return [
     isolationPart(),
-    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES]),
+    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES, ...DATABASE_RULES]),
     experimentsPart(),
     creditsPart(),
     revenuePart(),

@@ -515,12 +515,23 @@ async function stepsRunning(platform: SqlRunner): Promise<string[]> {
   return rows.map((row) => row.id).filter((id) => known.has(id));
 }
 
-/** The archived month parts of the target that hold an audit row of the tenant in the source. */
-async function archivedMonths({ platform, source, move }: MovePreflightOptions): Promise<string[]> {
+/**
+ * The archived month parts of the target that hold an audit row of the tenant in the source. Once the
+ * move has begun, a run that has not ended is none of them: it waits for the move (`archive-moves.ts`)
+ * and then finds the rows there. Every hour such a run is made for the old parts that the move itself
+ * made in the target, and a window that waited for it would wait for ever.
+ */
+async function archivedMonths({
+  platform,
+  source,
+  move,
+  resuming,
+}: MovePreflightOptions): Promise<string[]> {
   const runs = await platform.query<{ part: string; from: string; to: string }>(
     `select part, period_from::text as from, period_to::text as to
-       from platform.archive_runs where database_id = $1`,
-    [move.toDatabaseId],
+       from platform.archive_runs
+      where database_id = $1 and (state in ('done', 'failed') or not $2::boolean)`,
+    [move.toDatabaseId, resuming],
   );
   if (runs.length === 0) return [];
   const within = `a.tenant_id = $1::uuid
