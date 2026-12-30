@@ -1,2 +1,152 @@
 On: TPO1S18b: review (uncommitted work, not checked)
 
+diff --git a/packages/server/test/posts/leak-rows.test.ts b/packages/server/test/posts/leak-rows.test.ts
+index 0eba944a48..e0ea678d8f 100644
+--- a/packages/server/test/posts/leak-rows.test.ts
++++ b/packages/server/test/posts/leak-rows.test.ts
+@@ -78,6 +78,18 @@ vi.mock('@erp/db', async (importOriginal) => {
+   return { ...real, commitChange };
+ });
+ 
++const pace = vi.hoisted(() => ({ renew: async (_tenantId: string) => {} }));
++/**
++ * A company gets one call a second at LinkedIn and Google. Here the rows of pacing are written as ever, but
++ * instead of waiting for the next second a call begins a new window.
++ */
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>();
++  const takeSlot: typeof real.takeSlot = (input) =>
++    real.takeSlot(input, { sleep: () => pace.renew(input.tenantId) });
++  return { ...real, takeSlot };
++});
++
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+ vi.hoisted(() => vi.resetModules());
+ afterAll(async () => {
+@@ -111,6 +123,7 @@ const answers = (api: TestHandler, token: TestHandler): void => {
+ const refusedToken = talk.noToken;
+ 
+ beforeAll(async () => {
++  pace.renew = async (tenantId) => setPaceScopeForTests(await freshPace([tenantId]));
+   captureOutput({
+     canary: book.canary,
+     consoleLines: book.consoleLines,
+diff --git a/packages/server/test/posts/leak-support.ts b/packages/server/test/posts/leak-support.ts
+index 49256953d3..b93f10423b 100644
+--- a/packages/server/test/posts/leak-support.ts
++++ b/packages/server/test/posts/leak-support.ts
+@@ -102,7 +102,7 @@ class Family {
+     const core = coreOf(value);
+     // The middle in base64 and hex too: a value that was escaped before it was coded shows only that.
+     const forms = [...formsOf(name, value), ...formsOf(`${name} (middle)`, core)];
+-    const mine = [...new Map(forms.map((form) => [form.value, form])).values()];
++    const mine = forms.filter((one, i) => forms.findIndex((f) => f.value === one.value) === i);
+     this.needles.push(...mine);
+     this.cores.add(core);
+     // A value of its own, such as a proof: nothing it shares would lead to it.
+diff --git a/packages/server/test/posts/leak.test.ts b/packages/server/test/posts/leak.test.ts
+index 017814e458..82b05e3351 100644
+--- a/packages/server/test/posts/leak.test.ts
++++ b/packages/server/test/posts/leak.test.ts
+@@ -86,6 +86,18 @@ vi.mock('@erp/db', async (importOriginal) => {
+   return { ...real, commitChange };
+ });
+ 
++const pace = vi.hoisted(() => ({ renew: async (_tenantId: string) => {} }));
++/**
++ * A company gets one call a second at LinkedIn and Google. Here the rows of pacing are written as ever, but
++ * instead of waiting for the next second a call begins a new window.
++ */
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>();
++  const takeSlot: typeof real.takeSlot = (input) =>
++    real.takeSlot(input, { sleep: () => pace.renew(input.tenantId) });
++  return { ...real, takeSlot };
++});
++
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+ vi.hoisted(() => vi.resetModules());
+ afterAll(async () => {
+@@ -124,6 +136,10 @@ let mine: AdsTenant;
+ let theirs: Awaited<ReturnType<typeof company>>;
+ let at: Addresses;
+ const ours: Record<string, string> = {};
++/** Also for a `beforeAll` further down: the case before it has undone all stubs. */
++const stubOurs = (): void => {
++  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
++};
+ /**
+  * State and verifier of every sign-in. They are ours, so they share no mark: one sign-in of each case has them
+  * among the needles of the book, the others are searched by `passed`, or the search of the database would take
+@@ -231,6 +247,7 @@ async function planted(connector: Connector | 'meta_ads', of: AdsTenant = mine,
+ }
+ 
+ beforeAll(async () => {
++  pace.renew = async (tenantId) => setPaceScopeForTests(await freshPace([tenantId]));
+   captureOutput({
+     canary: book.canary,
+     consoleLines: book.consoleLines,
+@@ -257,7 +274,7 @@ beforeAll(async () => {
+ }, 180_000);
+ 
+ beforeEach(async () => {
+-  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
++  stubOurs();
+   world.reset();
+   talk.state.long = 'message';
+   talk.state.values = [];
+@@ -353,14 +370,20 @@ describe('the procedures that ask a network', () => {
+   });
+ 
+   it.each(each)('%s, %s: request %i is refused in every way', async (name, connector, nth) => {
+-    const { call } = await prepared(name, connector);
++    const { call: asks } = await prepared(name, connector);
++    let n = 0;
+     const at = (make: TestHandler): void => {
+-      let n = 0;
++      n = 0;
+       answers((req) => {
+         n += 1;
+         return n === nth ? make(req) : talk.good(req);
+       });
+     };
++    const call = async (how: string) => {
++      const got = await asks(how);
++      expect(n, how).toBeGreaterThanOrEqual(nth);
++      return got;
++    };
+     for (const status of STATUSES) {
+       at((req) => talk.refusal(status, req));
+       expect((await call(`${status} at ${nth}`)).status).toBe(200);
+@@ -432,6 +455,7 @@ describe('the procedures that ask a network', () => {
+     }
+     // The control: Meta did write it into this very answer.
+     const body = inspect(talk.good(world.api[0] as RecordedRequest), { maxStringLength: null });
++    (await import('node:fs')).writeFileSync('/tmp/claude-0/s/787819634212/scratchpad/s18b-review/body.txt', JSON.stringify(book.credentials.in([{ where: 'x', text: body }])) + body.slice(0, 3000));
+     expect(book.credentials.in([{ where: 'x', text: body }])).toContain(
+       'x: token of a Page (plain)',
+     );
+@@ -475,6 +499,7 @@ describe('the procedures that ask a network', () => {
+ describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
+   let channelId: string;
+   beforeAll(async () => {
++    stubOurs();
+     channelId = String((await planted(connector)).channelId);
+   }, LONG);
+ 
+@@ -726,6 +751,7 @@ describe('the jobs about the sign-ins', () => {
+     );
+   };
+   beforeAll(async () => {
++    stubOurs();
+     const values: string[] = [];
+     for (const [network, account] of NETS) {
+       const connector = ownConnector(network) as Connector;
+@@ -893,6 +919,7 @@ it('nothing leaked: every answer, error, report, line and row, and each sink was
+   expect(book.consoleLines.filter((line) => line.includes(book.canary))).toHaveLength(1);
+   expect(book.streamWrites.filter((line) => line.includes(book.canary))).toHaveLength(2);
+   expect(book.consoleLines.join('\n')).toContain('connections.grant_left');
++  (await import('node:fs')).writeFileSync('/tmp/claude-0/s/787819634212/scratchpad/s18b-review/lines.txt', book.consoleLines.filter((l) => book.credentials.in([{ where: 'x', text: l }]).length + book.words.in([{ where: 'x', text: l }]).length > 0).join('\n=====\n'));
+   expect(book.leaks()).toEqual([]);
+   expect(passing.length).toBeGreaterThan(150);
+   expect(passed('lines', [...book.consoleLines, ...book.streamWrites].join('\n'))).toEqual([]);
