@@ -77,8 +77,11 @@ beforeAll(async () => {
   }
 }, 120_000);
 afterAll(async () => {
-  await Promise.all(Object.values(vendors).map((v) => v.close()));
-  await release?.();
+  try {
+    await Promise.all(Object.values(vendors).map((v) => v.close()));
+  } finally {
+    await release?.();
+  }
 });
 beforeEach(async () => {
   vi.stubEnv('ADS_MANAGER_PUBLIC_KEY', encoded(pair.publicKey.export({ format: 'jwk' })));

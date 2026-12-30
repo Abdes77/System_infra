@@ -183,6 +183,7 @@ export function scimRouteWith({
         failedAuthLimiter({
           max: SCIM_FAILURES_PER_MINUTE,
           windowSeconds: 60,
+          keyByHost: true,
           refuse: (_c, seconds) => errorAnswer(tooManyScimRequests(seconds)),
         }),
       );
