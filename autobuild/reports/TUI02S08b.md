@@ -56,3 +56,18 @@ Review items:
 - `sales@nordic.test` gets another role in `access-rules.spec.ts` before its first request. No other browser test uses this member; one that does later has to come more than 30 s after it.
 
 Skipped: none.
+
+## Checked again on 81db1c8f51
+
+The code of this step was already in the branch (fe1428e887, 982a4d0f1d). Nothing outside `autobuild/` was changed: `git diff 81db1c8f51 -- . ':!autobuild'` is empty and there is no untracked file. Each item was compared with the code and its tests.
+
+- GitHub run 52748507493 (`ci`, pull request): success on head 81db1c8f51; its test merge 343df7ad4c has the same tree as 81db1c8f51 (bb71764ca8). `verify`, `static`, `tests (1)` to `(8)`, `browser (1)` to `(3)`, `second-factor` and `e2e` are green; `migrate` and `deploy` are skipped, as they run on main only.
+- Unit tests, run here: `pnpm test packages/builder packages/blocks/test/list packages/runtime apps/client/test/members-refusals.test.tsx apps/client/test/page-data-chunks.test.tsx`: `258 passed (258)` files, `6448 passed (6448)` tests. The larger counts above come from runs with more packages.
+- Cases, found in the test files: one role, several, a removed one, `last_admin`, an unknown code, kept after the reload, emptied by the next success (`refusals.test.tsx`); refusals of roles on rollback, kept with the form and emptied by the next success (`versions.test.tsx`); the PDF with allow false, a condition the record meets and one it does not, `opaque`, absent (`print-refused.test.tsx`); the Export button by the export answer, and "You may not export this list." (`csv.test.tsx`); the dialog and the invitation form (`members-refusals.test.tsx`).
+- No path, code or id: true of the sentences about roles, members, export and PDF. Main's line for what is no role keeps its path and code, as the brief says ("They keep main's words"); see "Review items".
+- Browser specs, not run here, read in the logs of that run: access-rules 5 passed, a11y/access 5, members 2, builder-roles 1, extras/pdf 3, extras/csv 4. The case of the lesser admin asks for 422 `VALIDATION` with `exceeds_own_rights` at the role for publish, rollback and `members.setRoles`; `records.exportCsv` answers 403 `FORBIDDEN`.
+- Pictures: `role-refusal` and `member-roles-refusal` are stored in both widths; the two phone pictures were looked at, and the sentences wrap at their role.
+- `pnpm bundle:report`, run here: exit 0. `node autobuild/steps/tui02-checks.mjs shell 1.5`: `shell 340.84 kB, at most 349.80 (main 348.3 + 1.5)`, exit 0. The merge base is now 37dc321c4c, and the check takes 348.3 from its `kpi.json`; there is no fresh measurement of that commit, so this limit is loose. The reading is also below the 345.74 kB of the brief and the 342.25 kB of the earlier check. The chunks of the builder (with `refusals.ts`), the members page, the list block and `printPage` are all loaded on demand.
+- Known and accepted, goes into TUI02S09: a rollback refused at a field that has a name still shows main's technical line.
+
+Not run here: the browser suites and the full verify; the GitHub run above stands for them.
