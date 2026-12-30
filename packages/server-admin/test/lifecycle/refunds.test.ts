@@ -471,7 +471,7 @@ describe('refunds nobody knows the end of', () => {
       },
     });
     await expectWaits(w, 1);
-    // Past `check`, as one that waits for a move of the tenant, which nobody cancels or opens.
+    // Past `check`, but not past its line any more: it has not begun, whatever it waits for.
     expect((await row(w)).cursor.phase).toBe('retain');
     expect(await deletionRunning(t.tenantId)).toBe(false);
     const app = adminTestApp({
@@ -488,6 +488,52 @@ describe('refunds nobody knows the end of', () => {
       [w.opId],
     );
     expect(owed).toEqual({ ended: true });
+  }, 60_000);
+
+  it('one that waits for a move as well says both, and has not begun: staff open it and stop it', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const w = await deletionOf(t, 'staff');
+    await go(w, { afterLine: async () => void (await askRefund(p)) });
+    await expectWaits(w, 1);
+    const database = `rf${newId().replaceAll('-', '').slice(-16)}`;
+    await sql(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'eu', 'retired', false)`,
+      [database],
+    );
+    try {
+      await sql(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+         values ($1::uuid, $2::uuid, 'main', $3, 'copying', now(), 'refunds test')`,
+        [newId(), t.tenantId, database],
+      );
+      expect(await go(w)).toBe('queued');
+      expect((await row(w)).cursor.phase).toBe('retain');
+      expect((await row(w)).progress).toMatchObject({
+        waiting: 'move_open',
+        waitingFor: 'refunds',
+        refunds: 1,
+      });
+      expect(await deletionRunning(t.tenantId)).toBe(false);
+      const app = adminTestApp({
+        session: { staffId, roleKey: 'owner', secondFactor: true, signedInAt: new Date() },
+      });
+      const opened = await app.call('payments.refunds.open', { tenantId: t.tenantId });
+      expect(opened).toMatchObject({ status: 200, data: { total: 1 } });
+      const reason = 'the tenant comes back';
+      const cancelled = await app.call('lifecycle.cancel', { operationId: w.opId, reason });
+      expect(cancelled, JSON.stringify(cancelled.data)).toMatchObject({ status: 200 });
+      const [owed] = await sql<{ ended: boolean }>(
+        'select lease_until <= now() as ended from platform.tenant_operations where id = $1::uuid',
+        [w.opId],
+      );
+      expect(owed).toEqual({ ended: true });
+    } finally {
+      await sql('delete from platform.tenant_moves where to_database_id = $1', [database]);
+      await sql('delete from platform.databases where id = $1', [database]);
+    }
   }, 60_000);
 
   it('no answer about them: nothing is removed, and it says so', async () => {

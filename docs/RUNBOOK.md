@@ -1922,6 +1922,10 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    closed workspace it can be the automatic deletion that waits its 7 days: do not cancel that one
    (a cancelled one is never made again until the workspace is closed anew), but give the workspace
    more time with `lifecycle.setRetention`, a day more than 7 days away, which ends it without that.
+   Nor does a restore or a preview start while the workspace is being moved to another database, until the
+   old copy is removed seven days after the switch, or in the 2 minutes after a switch (`move_open`); see
+   the move with `pnpm db:move list --open`. A moment before the move is refused (`moved_since`), in the
+   preview already: the present database holds nothing of the workspace from then.
 6. **Follow, and cancel before the swap.** The run goes through the states `requested`,
    `snapshot`, `checking`, `counting`, `staging`, `swapping`, `auth`, `finishing` and ends
    `done`, `failed` or `cancelled`. A staff job (`staff.tenant_restore.run`, queue `staff`) does
@@ -3984,7 +3988,7 @@ rollups, or run `pnpm feed:reset -- --tenant <workspace id>`, which makes all of
 
 ## Delete a tenant (track T11F)
 
-Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`). **A tenant with posted financial documents** answers `CONFLICT` `posted_documents` with their number in `fields`: ask again with `confirmPostedDocuments` set to that number (in the dialog: tick the box). When its database cannot say how many there are, the answer is `posted_unreadable` and nothing is asked for: see why the database does not answer. A queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
+Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first), a move to another database that has not switched yet (`move_open`: the next run of `pnpm db:move run --watch` or `run --id <move>` gives it up, because the workspace is closed; then ask again) and a running deletion (`operation_open`). A move that has switched is waited for: the deletion says `waiting: move_open` in its progress, and that same command removes the old copy, now and not after seven days. **A tenant with posted financial documents** answers `CONFLICT` `posted_documents` with their number in `fields`: ask again with `confirmPostedDocuments` set to that number (in the dialog: tick the box). When its database cannot say how many there are, the answer is `posted_unreadable` and nothing is asked for: see why the database does not answer. A queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
 
 **What each phase does** (`progress.phase` of the operation):
 

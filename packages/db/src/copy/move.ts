@@ -23,6 +23,7 @@ import {
   askIfGivenUp,
   clean,
   cleanupIsDue,
+  giveUpIfClosed,
   isGivenUp,
   joinCopy,
   requestAbort,
@@ -763,6 +764,11 @@ async function run(move: Move): Promise<Outcome> {
         turn = await abort(move);
       } else {
         const early = state === 'scheduled' || state === 'copying' || state === 'ready';
+        // Before the checks and the waits as well: they would put off for ever what ends here.
+        if (early && (await giveUpIfClosed(platform, id))) {
+          move.log('db.move_tenant_closed');
+          continue;
+        }
         const missing = looked || !early ? undefined : await clientUrlsMissing(move);
         looked = true;
         turn = missing ?? (await turnOf(move, onSaved));
@@ -986,7 +992,8 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
 /**
  * Takes the move `moveId` as far as it can go, through its window until the tenant is switched, or
  * does one unit of that (`deps.wait: false`), and answers what comes next. From `cleanup_after` on it
- * removes the old copy, and a move with `abort_requested` it gives up before anything else (clean.ts).
+ * removes the old copy, and a move with `abort_requested` it gives up before anything else (clean.ts), as
+ * it does one whose tenant is closed before its window opens (`error` is `tenant_closed` then).
  * A cause that keeps the move from going on is in `error`, there and in the row; an error nobody
  * foresaw is thrown as well, without a URL or a password. In every case the next run goes on from what
  * is stored.

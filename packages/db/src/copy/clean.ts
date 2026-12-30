@@ -80,6 +80,32 @@ export async function requestAbort(platform: SqlRunner, id: string): Promise<Mov
   return found;
 }
 
+/** What a run stores as `abort_requested`, and then as `error`, of a move it gives up by itself. */
+const TENANT_CLOSED = 'tenant_closed';
+
+/**
+ * Gives up a move whose tenant is closed and whose window has not opened: nobody waits for it, and a
+ * deletion of the tenant waits for its end, while the checks of the move refuse to go on beside that
+ * deletion. Stored as `requestAbort` does it, in one update with the look at the tenant, so a run that
+ * ends during the abort is followed by one that finishes it, also when the tenant was opened again
+ * since. True when this call stored it.
+ */
+export async function giveUpIfClosed(platform: SqlRunner, id: string): Promise<boolean> {
+  const changed = await platform.query(
+    `update platform.tenant_moves m
+        set cursor = jsonb_set(m.cursor, '{${ABORT}}', to_jsonb($2::text)), updated_at = now(),
+            error = case when m.state = 'scheduled' then $2::text else m.error end,
+            state = case when m.state = 'scheduled' then 'aborted' else m.state end
+      where m.id = $1::uuid and m.state in ('scheduled', 'copying', 'ready')
+        and not m.cursor ? '${ABORT}'
+        and exists (select 1 from platform.tenants t
+                     where t.id = m.tenant_id and t.status = 'closed')
+      returning m.id`,
+    [id, TENANT_CLOSED],
+  );
+  return changed.length > 0;
+}
+
 // ---------- the lanes of a copy ----------
 
 const copyLock = async (lane: SqlRunner, id: string, shared: '_shared' | ''): Promise<boolean> => {
@@ -158,13 +184,14 @@ const TARGETS: readonly (HostingState | null)[] = [null, 'moved', 'incoming'];
  * the source, the target holds no row of it and its hosting row there is that of before the move.
  */
 export async function abort(move: Move): Promise<Turn> {
-  const { state } = move.row;
+  const { state, cursor } = move.row;
   if (state !== 'scheduled') {
     const kept = (await openSource(move)) ?? (await emptyTarget(move));
     if (kept) return kept;
   }
   await move.at('state aborted');
-  await advance(move, 'aborted', { error: null });
+  const error = cursor[ABORT] === TENANT_CLOSED ? TENANT_CLOSED : null;
+  await advance(move, 'aborted', { error });
   move.log('db.move_aborted');
   return ENDED;
 }

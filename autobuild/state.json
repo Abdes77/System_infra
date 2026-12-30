@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmkD8xyLyKCUfAGWwyY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS11b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "1b66d88cb3cbaf623e5b1e25f3a387329e6d0947",
+    "issued": true,
+    "issued_at": "2026-12-30T04:04:54Z"
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -155,7 +162,7 @@
     },
     "TS6DS11b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6DS11c": {
       "status": "todo",
@@ -296,6 +303,5 @@
   ],
   "watchdog": "trig_01JqS6xPr9Rf8Jskt7aBmKer",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-29T19:55:18Z",
-  "reason": "merge of main 18e051dd6 goes in before TS6DS11b"
+  "taken_over_at": "2026-12-29T19:55:18Z"
 }

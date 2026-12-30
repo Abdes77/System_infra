@@ -13,7 +13,7 @@
 //            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
 //            7 days since its notice, are not over: wait; one whose tenant has a posted financial
 //            document: `cancelled` `posted_documents` (below). Then: no ops store: `failed` `no_store`; an
-//            open move of the tenant: wait (below); an export of it `running`: wait a minute (`queued`
+//            open move of the tenant: asked to end, and wait (below); an export of it `running`: wait a minute (`queued`
 //            again); a refund of the tenant's own payments that nobody knows the end of: wait (below);
 //            its Stripe subscriptions are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing
 //            removed yet). It fixes the retain bound (now minus RETAIN_LAG_MS) and the years the audit
@@ -111,6 +111,9 @@
 //
 // A move of the tenant between databases (TS6DS06c): while one is open, and for MOVE_SETTLE_MS after
 // a switch, the runner does nothing and waits, `queued` again with `progress.waiting` `move_open`.
+// In `check`, after every look that can end the deletion, it asks the move to end (`endOpenMove`,
+// TS6DS11b): the export, the refunds and Stripe come only once it has. A wait before the line is no
+// beginning (`deletionBegunSql`): staff cancel the deletion, and open the tenant.
 // It looks in `check` and at the start of every later slice, for an open move also at the line, and then
 // goes on in the database the tenant lives in now. A wait that comes after the retain tail is followed by a further tail
 // (`-tail-2` and so on) of the audit rows written since the wait began. An automatic one that waited before
@@ -169,7 +172,7 @@ import {
   sameStanding,
   standingOf,
 } from './kept-tables.ts';
-import { switchSettlesAt, WAITING_FOR_MOVE } from './move-settle.ts';
+import { hasOpenMove, switchSettlesAt, WAITING_FOR_MOVE } from './move-settle.ts';
 import {
   DELETE_REFUND_WAIT_MS,
   earlierRemoval,
@@ -524,23 +527,6 @@ export async function hasOpenRestoreRun(
 }
 
 /**
- * True while the tenant has an open move between databases (part 30): one whose state is not
- * `done`, `aborted` or `failed`. The deletion runner waits for its end.
- */
-export async function hasOpenMove(
-  tenantId: string,
-  runner: SqlRunner = authDb('admin'),
-): Promise<boolean> {
-  const [open] = await runner.query(
-    `select 1 as one from platform.tenant_moves
-      where tenant_id = $1::uuid and state not in ('done', 'aborted', 'failed')
-      limit 1`,
-    [tenantId],
-  );
-  return open !== undefined;
-}
-
-/**
  * `hasOpenRestoreRun` after a run that is being started at this moment is written: asked under the
  * tenant's lock, which `requestRun` holds while it looks at the tenant's operations and writes its
  * row (docs/DECISIONS.md F12-19). `then` runs under the same lock, only when no run is open.
@@ -559,7 +545,7 @@ export async function withoutRestoreRun<T>(
 
 // ---------- the runner ----------
 
-export { MOVE_SETTLE_MS, WAITING_FOR_MOVE } from './move-settle.ts';
+export { hasOpenMove, MOVE_SETTLE_MS, WAITING_FOR_MOVE } from './move-settle.ts';
 
 export type DeletePhase = 'check' | 'retain' | 'documents' | 'objects' | 'purge' | 'platform';
 
@@ -828,6 +814,32 @@ async function exportRunning(tenantId: string): Promise<boolean> {
 async function moveWait(tenantId: string, now: Date): Promise<Date | null> {
   if (await hasOpenMove(tenantId)) return new Date(now.getTime() + DELETE_MOVE_WAIT_MS);
   return switchSettlesAt(tenantId, now);
+}
+
+/**
+ * Asks the open move of a tenant that is deleted to end; its runner (`pnpm db:move run`) does the
+ * work. Before `switching` it is given up, as `requestAbort` of `@erp/db/copy` stores it: one that is
+ * `scheduled` has copied nothing and is `aborted` here. One that has switched removes its old copy now,
+ * not after seven days: the deletion empties only the database the tenant lives in. In `switching`
+ * nothing can be asked, so the next look finds it `switched`. `tx` holds the tenant's row
+ * (`tenant-lock.ts`). Asked twice, the second changes nothing.
+ */
+async function endOpenMove(tx: SqlRunner, tenantId: string): Promise<void> {
+  await tx.query(
+    `update platform.tenant_moves
+        set cursor = jsonb_set(cursor, '{abort_requested}', 'true'), updated_at = now(),
+            error = case when state = 'scheduled' then null else error end,
+            state = case when state = 'scheduled' then 'aborted' else state end
+      where tenant_id = $1::uuid and not cursor ? 'abort_requested'
+        and state in ('scheduled', 'copying', 'ready', 'read_only', 'verifying')`,
+    [tenantId],
+  );
+  await tx.query(
+    `update platform.tenant_moves set cleanup_after = now(), updated_at = now()
+      where tenant_id = $1::uuid and state = 'switched'
+        and (cleanup_after is null or cleanup_after > now())`,
+    [tenantId],
+  );
 }
 
 /** The database the tenant lives in now, read from the platform; null when the tenant is gone. */
@@ -1396,15 +1408,10 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       switch (c.phase) {
         case 'check': {
           const now = await ctx.databaseNow();
+          const posted = await askPosted(operation);
           let look: DeletionLook;
           try {
-            look = await mayDelete(
-              authDb('admin'),
-              operation,
-              c.closing,
-              now,
-              await askPosted(operation),
-            );
+            look = await mayDelete(authDb('admin'), operation, c.closing, now, posted);
           } catch (error) {
             if (!(error instanceof LifecycleError) || error.code !== 'posted_unreadable')
               throw error;
@@ -1441,9 +1448,15 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // Before Stripe is asked: without a store the audit log cannot be kept.
           if (!opsStore()) return { failed: 'no_store' };
-          if ((await withoutRestoreRun(tenantId, {}, async () => null)).open) {
-            return { failed: 'restore_open' };
-          }
+          // Asked once more under the lock on the tenant: the move of one that was opened again since
+          // the look above is not touched.
+          const asked = await withoutRestoreRun(tenantId, {}, async (tx) => {
+            const still = await mayDelete(tx, operation, c.closing, now, posted);
+            if (still.ok) await endOpenMove(tx, tenantId);
+            return still.ok;
+          });
+          if (asked.open) return { failed: 'restore_open' };
+          if (!asked.value) continue;
           const until = await moveWait(tenantId, ctx.now);
           if (until) return waitForMove(until);
           if (await exportRunning(tenantId)) {

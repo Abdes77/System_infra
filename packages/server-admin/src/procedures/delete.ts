@@ -1,7 +1,9 @@
 // `tenants.delete` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS05): ends a
 // closed tenant for good. The checks stay those of before: the tenant exists, it is `closed`, the
 // typed subdomain is its own (`VALIDATION`), the control plane's region serves it (`CONFLICT`
-// `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`), and staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
+// `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`) and no
+// move to another database that has not switched yet (`CONFLICT` `move_open`; one that has is waited
+// for by the deletion), and staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
 // `posted_documents` with their number until the request repeats that number (`confirmPostedDocuments`),
 // and `posted_unreadable` when its database cannot say. The deletion keeps them in the ops store
 // (`../lifecycle/documents.ts`); the staff audit row holds the number. Then the deletion is an operation of kind `delete` of the lifecycle tick
@@ -19,6 +21,7 @@ import { authDb } from '@erp/db';
 import { scrubError } from '@erp/server/adapters';
 import { hasOpenRestoreRun } from '../lifecycle/delete.ts';
 import { countPosted } from '../lifecycle/documents.ts';
+import { hasOpenMove, WAITING_FOR_MOVE } from '../lifecycle/move-settle.ts';
 import {
   closingToDelete,
   createOperation,
@@ -49,15 +52,21 @@ export const REQUEST_BUDGET_MS = 8_000;
  * else a new one is made. `operation_open` when one is `running` (or became so meanwhile). One
  * transaction under the lock on the tenant (`closingToDelete`): a tenant that was reopened meanwhile
  * answers `not_closed` and nothing is written, and the closing staff asked about replaces an older one.
+ * `move_open` while a move of the tenant has not switched: none is scheduled under this lock either.
  */
 async function deletionToRun(
   tenantId: string,
   staffId: string,
   now: Date,
-): Promise<{ id: string } | { refused: 'operation_open' | 'not_closed' }> {
+): Promise<
+  { id: string } | { refused: 'operation_open' | 'not_closed' | typeof WAITING_FOR_MOVE }
+> {
   try {
     return await authDb('admin').transaction(async (tx) => {
       const closing = await closingToDelete(tx, tenantId, staffId);
+      if (await hasOpenMove(tenantId, tx, { beforeSwitch: true })) {
+        return { refused: WAITING_FOR_MOVE };
+      }
       const [taken] = await tx.query<{ id: string }>(
         `update platform.tenant_operations
             set not_before = $3::timestamptz, requested_by = $2::uuid,
@@ -110,6 +119,10 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   if (await hasOpenRestoreRun(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });
   }
+  // Said before staff are asked to confirm anything; asked again under the lock (`deletionToRun`).
+  if (await hasOpenMove(tenantId, undefined, { beforeSwitch: true })) {
+    throw errors.CONFLICT({ data: { reason: WAITING_FOR_MOVE } });
+  }
   let posted: number;
   try {
     posted = await countPosted(tenantId);
@@ -127,7 +140,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
     if (asked.refused === 'not_closed') {
       throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
     }
-    throw errors.CONFLICT({ data: { reason: 'operation_open' } });
+    throw errors.CONFLICT({ data: { reason: asked.refused } });
   }
   const operationId = asked.id;
 

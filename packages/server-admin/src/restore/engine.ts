@@ -47,6 +47,7 @@ import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
+import { hasOpenMove, switchSettlesAt, WAITING_FOR_MOVE } from '../lifecycle/move-settle.ts';
 import {
   lifecycleOperationGuard,
   OTHER_REGION,
@@ -515,6 +516,15 @@ export async function requestRun(
         // that begin later take the same lock and find the run.
         const open = await lifecycleOperationGuard({ tenantId: tenant.id, livePlatform: tx });
         if (open !== null) throw new RestoreError('CONFLICT', open);
+      }
+      // A move, for a dry run too: it would read a database that the tenant leaves, and for a while after
+      // the switch this process may still take the old one for the tenant's. None is scheduled while
+      // the run is open (`openOperations` of `@erp/db`, under the same lock).
+      if (
+        (await hasOpenMove(tenant.id, tx)) ||
+        (await switchSettlesAt(tenant.id, now, tx)) !== null
+      ) {
+        throw new RestoreError('CONFLICT', WAITING_FOR_MOVE);
       }
       await tx.query(
         `insert into platform.tenant_restore_runs

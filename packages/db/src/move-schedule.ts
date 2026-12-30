@@ -236,16 +236,20 @@ export async function lockMoveDatabases(
 
 /**
  * Schedules a move of the tenant from the database it lives in now, or answers every reason against
- * it, with nothing written. Of two calls at once the unique index lets one through; the other gets
- * `open_move`, and no error that would end the caller's transaction. The insert locks the tenant's
- * row first (the order of `tenant-lock.ts` of `@erp/server-admin`), so a closing under way is waited
- * for and then seen.
+ * it, with nothing written. Called in a transaction, it holds the tenant's row from before it looks
+ * until the move's row is committed (the order of `tenant-lock.ts` of `@erp/server-admin`, which this
+ * package may not import): a closing, a deletion or a restore of the tenant under way is waited for
+ * and then seen, and one that comes later finds the move. Of two calls at once one gets `open_move`,
+ * and no error that would end its transaction; outside a transaction the unique index sees to that.
  */
 export async function scheduleTenantMove(
   platform: SqlRunner,
   input: ScheduleMoveInput,
   deps: ScheduleMoveDeps,
 ): Promise<{ id: string } | { problems: MoveProblem[] }> {
+  await platform.query('select 1 from platform.tenants where id = $1::uuid for no key update', [
+    input.tenantId,
+  ]);
   const problems = await moveProblems(platform, input, deps);
   if (problems.length > 0) return { problems };
   const { tenantId, toDatabaseId, windowAt, reason, expectedMinutes, staffId } = input;

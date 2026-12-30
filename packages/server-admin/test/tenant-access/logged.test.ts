@@ -1366,6 +1366,7 @@ describe('while the deletion of the tenant runs', () => {
     state: 'queued' | 'running',
     fn: () => Promise<T>,
     phase?: string,
+    more: Record<string, unknown> = {},
   ): Promise<T> {
     const id = newId();
     await withConn('migrator', 'platform', (conn) =>
@@ -1374,7 +1375,7 @@ describe('while the deletion of the tenant runs', () => {
            (id, tenant_id, kind, state, not_before, lease_until, cursor)
          values ($1::uuid, $2::uuid, 'delete', $3, now() + interval '1 day',
                  case when $3 = 'running' then now() + interval '1 day' end, $4::text::jsonb)`,
-        [id, a.tenantId, state, JSON.stringify(phase ? { phase } : {})],
+        [id, a.tenantId, state, JSON.stringify(phase ? { phase, ...more } : {})],
       ),
     );
     try {
@@ -1503,10 +1504,33 @@ describe('while the deletion of the tenant runs', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
   });
 
-  // A deletion past `check` that waits for a move of the tenant is `queued` (TS6DS06c): it may have
+  // A deletion that waits for a move of the tenant is `queued` (TS6DS06c). Past its line it may have
   // kept the tail of the log already, so a row written now could be purged unkept, as while it runs.
-  it.each(['retain', 'objects', 'purge', 'platform'])(
+  it.each([
+    ['objects', { removalStartedAt: '2026-12-30T10:00:00.000Z' }],
+    ['purge', {}],
+    ['platform', {}],
+  ])(
     'is refused, unlogged and unopened, while a deletion that has begun waits in %s',
+    async (phase, more) => {
+      const before = (await accessRows(a.tenantId)).length;
+      const from = opened.length;
+      const res = await whileDeleting(
+        'queued',
+        () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
+        phase,
+        more,
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(409);
+      expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
+      expect(await accessRows(a.tenantId)).toHaveLength(before);
+      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toEqual([]);
+    },
+  );
+
+  // The tail is written past the line only (TS6DS11b), so it will hold the row of this look.
+  it.each(['retain', 'documents', 'objects'])(
+    'is logged and opened while a deletion waits in %s, before its line',
     async (phase) => {
       const before = (await accessRows(a.tenantId)).length;
       const from = opened.length;
@@ -1514,11 +1538,11 @@ describe('while the deletion of the tenant runs', () => {
         'queued',
         () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie),
         phase,
+        { removalStartedAt: null },
       );
-      expect(res.status, JSON.stringify(res.data)).toBe(409);
-      expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
-      expect(await accessRows(a.tenantId)).toHaveLength(before);
-      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toEqual([]);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(await accessRows(a.tenantId)).toHaveLength(before + 1);
+      expect(opened.slice(from).filter((e) => e.tenantId === a.tenantId)).toHaveLength(1);
     },
   );
 

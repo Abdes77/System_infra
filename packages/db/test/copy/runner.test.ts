@@ -631,6 +631,86 @@ describe('the checks before a move', () => {
   });
 });
 
+// ---------- a tenant that is closed ----------
+
+describe('a tenant closed before the window of its move', () => {
+  const setStatus = (tenantId: string, status: string) =>
+    sql('platform', `update platform.tenants set status = '${status}' where id = '${tenantId}'`)();
+  const queueDeletion = (tenantId: string) =>
+    sql(
+      'platform',
+      `insert into platform.tenant_operations (id, tenant_id, kind, state)
+       values (gen_random_uuid(), '${tenantId}', 'delete', 'queued')`,
+    )();
+
+  it.each([
+    ['scheduled', false],
+    ['scheduled', true],
+    ['copying', false],
+    ['copying', true],
+    ['ready', false],
+    ['ready', true],
+  ] as const)('one that is %s is given up (beside a deletion: %s)', async (state, deletion) => {
+    const { moveId, tenantId } =
+      state === 'scheduled' ? await plantMove(multi.env) : await plantCopied(state);
+    if (state !== 'scheduled') await addRows(side('b'), RECORDS, [newRow(RECORDS, tenantId)]);
+    setStatus(tenantId, 'closed');
+    if (deletion) queueDeletion(tenantId);
+    const run = await turn(moveId);
+    expect(run).toMatchObject({ state: 'aborted', next: null, error: 'tenant_closed' });
+    expect(run.refusals).toEqual([]);
+    expect(eventsOf('db.move_tenant_closed')).toHaveLength(1);
+    expect(await rowsOf(side('b'), tenantId, RECORDS)).toEqual([]);
+    expect(await hosted('b', tenantId)).toBeNull();
+    // Nothing is left to do.
+    expect(await turn(moveId)).toMatchObject({ state: 'aborted', error: 'tenant_closed' });
+  });
+
+  it('whose window is due is given up as well, and never read-only', async () => {
+    const { moveId, tenantId } = await plantCopied('ready', { passAt: Date.now() });
+    multi.platform.psql(
+      `update platform.tenant_moves set notice_hours = 0, window_at = now() where id = '${moveId}'`,
+    );
+    setStatus(tenantId, 'closed');
+    expect(await turn(moveId, { rebuildPointers: async () => {} })).toMatchObject({
+      state: 'aborted',
+      error: 'tenant_closed',
+    });
+    expect((await move(moveId)).readOnlyStartedAt).toBeNull();
+  });
+
+  it('is asked before what the environment lacks', async () => {
+    const { moveId, tenantId } = await plantMove(multi.env);
+    const env: Env = {
+      ...multi.env,
+      REPORTING_TENANT_DATABASE_URL_B: 'postgres://erp_client:Hidden_4d@localhost:1/copy',
+    };
+    delete env.CLIENT_PLATFORM_DATABASE_URL;
+    delete env.CLIENT_TENANT_DATABASE_URL;
+    setStatus(tenantId, 'closed');
+    const run = await turn(moveId, { env });
+    expect(run).toMatchObject({ state: 'aborted', error: 'tenant_closed' });
+  });
+
+  it('opened again during the abort: the next run finishes the abort and copies nothing', async () => {
+    const { moveId, tenantId } = await plantCopied('copying');
+    setStatus(tenantId, 'closed');
+    const stopped = turn(
+      moveId,
+      {},
+      {
+        at: async (point) => {
+          if (point === 'target emptied') throw new Error('test stop');
+        },
+      },
+    );
+    await expect(stopped).rejects.toThrow('test stop');
+    setStatus(tenantId, 'active');
+    expect(await turn(moveId)).toMatchObject({ state: 'aborted', error: 'tenant_closed' });
+    expect(await hosted('b', tenantId)).toBeNull();
+  });
+});
+
 // ---------- others at work ----------
 
 describe('beside others', () => {

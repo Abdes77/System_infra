@@ -1876,6 +1876,25 @@ describe('an automatic deletion that waits for a move of its tenant', () => {
       databaseNow: async () => T0,
     });
 
+  /** The operations of the tenant whose cleanup the next tick runs. */
+  async function cleanedByTick(w: World): Promise<string[]> {
+    const cleaned: string[] = [];
+    const runner = { ...runnerOf(), cleanup: async (op: Operation) => void cleaned.push(op.id) };
+    await runLifecycleTick({
+      budgetMs: 60_000,
+      now: at(HOUR),
+      clock: () => 0,
+      seams: {
+        tenantIds: [w.id],
+        runners: { delete: runner },
+        cursorPrefix: PREFIX,
+        perTick: [],
+        hourly: {},
+      },
+    });
+    return cleaned;
+  }
+
   /**
    * Runs `w` until `phase` comes next, where a move of the tenant opens; answers how to end it.
    * `goesOn`: the same slice goes on into `phase`, so nothing but the line itself sees the move.
@@ -1968,6 +1987,96 @@ describe('an automatic deletion that waits for a move of its tenant', () => {
     await endMove();
     expect((await go(w)).state).toBe('done');
     await expectEnd(w, 'done', null);
+  });
+
+  // Nothing is removed before the line, whatever the deletion waits for (TS6DS11b).
+  it.each([
+    ['retain', false],
+    ['documents', false],
+    ['objects', true],
+  ] as const)(
+    'before the line, in %s, staff open the tenant and end the deletion, and the tick cleans up',
+    async (phase, goesOn) => {
+      const w = await byStaff();
+      const endMove = await waitingBefore(w, phase, goesOn);
+      const opened = await app.call('audit.list', { tenantId: w.id }, owner.cookie);
+      expect(opened.status, JSON.stringify(opened.data)).toBe(200);
+      const input = { operationId: w.op.id, reason: 'the tenant comes back' };
+      const res = await app.call('lifecycle.cancel', input, owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      await expectEnd(w, 'cancelled', 'staff');
+      expect((await readOperationRow(w.op.id))?.lease_until).not.toBeNull();
+      expect(await cleanedByTick(w)).toEqual([w.op.id]);
+      await endMove();
+    },
+  );
+
+  it('past it nobody ends it, and the tenant stays shut', async () => {
+    const w = await byStaff();
+    const endMove = await waitingBefore(w, 'purge');
+    const opened = await app.call('audit.list', { tenantId: w.id }, owner.cookie);
+    expect(opened.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
+    const input = { operationId: w.op.id, reason: 'the tenant comes back' };
+    const res = await app.call('lifecycle.cancel', input, owner.cookie);
+    expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'not_cancellable' } });
+    await endMove();
+    expect((await go(w)).state).toBe('done');
+    await expectEnd(w, 'done', null);
+  });
+
+  it('a row that staff leave in its log before the line is in a file that is kept', async () => {
+    const w = await byStaff();
+    const endMove = await waitingBefore(w, 'documents');
+    const opened = await app.call('audit.list', { tenantId: w.id }, owner.cookie);
+    expect(opened.status, JSON.stringify(opened.data)).toBe(200);
+    await endMove();
+    expect((await go(w)).state).toBe('done');
+    await expectEnd(w, 'done', null);
+    const actions: unknown[] = [];
+    for (const f of await registered(w.id)) {
+      if (f.kind !== 'audit') continue;
+      actions.push(...(await retainedLines(f.object_key)).map((line) => line.action));
+    }
+    expect(actions.filter((action) => action === 'staff_access.audit_read')).toHaveLength(1);
+  });
+
+  it.each([
+    ['retain', 'cancelled', 'extended'],
+    ['purge', 'queued', null],
+  ] as const)('a longer retention for one that waits in %s: %s', async (phase, state, code) => {
+    const w = await byItself();
+    const endMove = await waitingBefore(w, phase);
+    const input = { tenantId: w.id, closedKeepDays: 3_650, reason: 'asked by the tenant' };
+    const res = await app.call('lifecycle.setRetention', input, owner.cookie);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await operationRow(w.op.id)).toMatchObject({ state, error_code: code });
+    if (code !== null) expect(await cleanedByTick(w)).toEqual([w.op.id]);
+    await endMove();
+  });
+
+  it('that ends for a posted document has not asked the move to end', async () => {
+    const w = await byItself();
+    await plantInvoice(w.id, 'posted');
+    const id = newId();
+    const database = `ln${id.replaceAll('-', '').slice(-16)}`;
+    await sql(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'eu', 'retired', false)`,
+      [database],
+    );
+    await sql(
+      `insert into platform.tenant_moves
+         (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+       values ($1::uuid, $2::uuid, 'main', $3, 'scheduled', now(), 'line test')`,
+      [id, w.id, database],
+    );
+    expect((await go(w)).state).toBe('cancelled');
+    await expectEnd(w, 'cancelled', 'posted_documents');
+    expect(
+      await sql('select state, cursor from platform.tenant_moves where id = $1::uuid', [id]),
+    ).toEqual([{ state: 'scheduled', cursor: {} }]);
+    await sql('delete from platform.tenant_moves where id = $1::uuid', [id]);
+    await sql('delete from platform.databases where id = $1', [database]);
   });
 
   it('before the line its own look ends it when its key was switched off', async () => {

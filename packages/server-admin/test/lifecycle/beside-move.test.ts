@@ -5,7 +5,7 @@
 // goes on reading the database its branch was made of; an export from the live database begins
 // again on the new one, also when the switch comes after the last table; a deletion that meets an
 // open move, or one switched less than 2 minutes ago, waits without touching a row or a file, and
-// what refuses a running deletion refuses one that waits halfway.
+// what refuses a running deletion refuses one that waits past its line (TS6DS11b).
 // TS6DS06e: an export from the live database opens nothing until 2 minutes after its tenant's last
 // switch, because a process may read the old database by the route it keeps for a minute.
 import { readdirSync, statSync } from 'node:fs';
@@ -768,11 +768,20 @@ describe('a deletion whose tenant moves (TS6DS06c)', () => {
     expect(waiting?.cursor.phase).toBe(phase);
     expect(await everything(tenantId)).toEqual(before);
 
-    // It has begun: no export starts beside it, and nobody cancels it halfway.
-    expect(await deletionRunning(tenantId)).toBe(true);
-    await expect(cancelOperation(op.id, 'staff_cancelled')).rejects.toMatchObject({
-      code: 'not_cancellable',
+    // Past its line it has begun: no export starts beside it, and nobody cancels it halfway. Before it
+    // nothing is removed, and staff may (tried in a transaction that is undone, so that it goes on).
+    const begun = phase === 'purge';
+    expect(await deletionRunning(tenantId)).toBe(begun);
+    const cancelled = withConn('admin', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        return (await cancelOperation(op.id, 'staff_cancelled', { db: c })).state;
+      } finally {
+        await c.query('rollback');
+      }
     });
+    if (begun) await expect(cancelled).rejects.toMatchObject({ code: 'not_cancellable' });
+    else expect(await cancelled).toBe('cancelled');
 
     // An hour later the move is still open.
     const second = new Date(START.getTime() + DELETE_MOVE_WAIT_MS);
