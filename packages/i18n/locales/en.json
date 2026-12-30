@@ -3992,7 +3992,6 @@
       "voice_seconds_month": "Seconds of speech per month",
       "voice_user_day_seconds": "Seconds of speech per person and day",
       "portal_users": "Portal users",
-      "portal_links": "Open public links",
       "portal_links": "Public links",
       "portal_rolesPerUser": "Roles per portal user",
       "intake_rows": "Rows of one import project",
