@@ -1,8 +1,11 @@
 // What a public link's configuration holds (permissions.md §5.9, "No member"; T20DS04d): the portal
 // resolution for the link's role, cut down to the link's page and the record types it reads, by a list
-// of what may stand in it. What stands in no list goes, so a part added to configurations later is
-// closed until somebody puts it on one: the lists are held to the types here (`satisfies`), to the API
-// schema (`packages/api-contract/test/link-config.test.ts`) and to the settings of the blocks
+// of what may stand in it. What stands in no list takes along what holds it: the block, the action,
+// the record type or the page (T20Dlinkviews). Left out alone it could be the very part that narrows
+// what is shown, as a saved view does and the feature of a tab. So only what a list names as `left out`
+// goes alone, and a part added to configurations later is closed until somebody puts it on one: the
+// lists are held to the types here (`satisfies`), to the API schema
+// (`packages/api-contract/test/link-config.test.ts`) and to the settings of the blocks
 // (`packages/blocks/test/link-config.test.ts`). Then what names a member goes, and every id of
 // something the configuration does not hold, each as a part that names a hidden field does (§5.9 of
 // configuration.md). Pure. Not in the index of the package: only the server's `portal-link.ts` uses it.
@@ -26,7 +29,10 @@ import { type Hidden, ID_IN_TEXT, pageHead, trimBlocks } from './resolve.ts';
 
 // ---------- the lists ----------
 
-/** What becomes of a part: kept whole, left out, or kept with the members its own list keeps. */
+/**
+ * What becomes of a part: kept whole, left out alone (only where what holds it shows no more without
+ * it), or kept with the members its own list keeps.
+ */
 export type Rule = 'kept' | 'left out' | Parts;
 export interface Parts {
   readonly [member: string]: Rule;
@@ -45,7 +51,7 @@ export const LINK_CONFIG = {
   heldRoleIds: 'empty',
   grants: 'empty',
   homePageId: 'left out',
-  // No setting of a portal block names a view. One that does gets no place below before views have one.
+  // A block that names a view is not shown (`viewId` below), so nothing told asks for one.
   views: 'left out',
   dataSources: 'left out',
 } as const satisfies Record<keyof ResolvedConfig, 'kept' | 'left out' | 'empty'>;
@@ -63,7 +69,7 @@ export const LINK_PARAM = {
   required: 'kept',
 } as const satisfies PartsOf<PageParam>;
 
-/** `initial` only for the types of `LINK_INITIAL`. */
+/** `initial` only for the types of `LINK_INITIAL`; what reads a variable that lost it goes (`linkPage`). */
 export const LINK_VARIABLE = {
   name: 'kept',
   type: 'kept',
@@ -99,6 +105,7 @@ export const LINK_NODE = {
   visibleWhen: 'kept',
   children: 'kept',
   slots: 'kept',
+  // The portal resolution has judged them and leaves none.
   roles: 'left out',
 } as const satisfies PartsOf<BlockNode>;
 
@@ -152,7 +159,8 @@ export const LINK_FIELD = {
   // Never given to the portal.
   defaultValue: 'left out',
   tags: 'left out',
-  // Only a condition that names no member and no foreign id (`withConditions`).
+  // Only a condition that names no member and no foreign id (`withConditions`). A form of the page
+  // does not show a field whose condition is not told (`listedNode`).
   showWhen: { formula: 'kept' } satisfies PartsOf<NonNullable<ResolvedField['showWhen']>>,
   orgUnitDefault: 'kept',
   readonly: 'kept',
@@ -184,9 +192,12 @@ export const LINK_TYPE = {
  * What becomes of one path of a block's settings. `kept`: a plain value, a list of plain values, or an
  * object or a list whose members have paths of their own. `whole`: a language map or an expression, one
  * path whatever it holds. `needed`: as `kept`, a list the block is faulty without: where it is empty
- * the block goes.
+ * the block goes. `left out`: goes alone, for the block shows no more without it. `not shown`: a block
+ * that has it goes, whatever the value is. `feature`: a feature key; what it stands on (the element of
+ * the nearest list, else the block) goes unless the feature is on, and the key itself is not told. A
+ * path in no list, and a value of another form than its path has, is `not shown`.
  */
-export type SettingRule = 'kept' | 'whole' | 'needed' | 'left out';
+export type SettingRule = 'kept' | 'whole' | 'needed' | 'left out' | 'not shown' | 'feature';
 export interface LinkBlock {
   /** Which blocks under it the block draws (its definition's `slots`; for tabs, one slot per tab). */
   readonly draws: 'nothing' | 'children' | 'slots';
@@ -213,6 +224,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       pageSize: 'kept',
       // The portal converts nothing: its totals take no `convert`.
       convertMoney: 'left out',
+      // A link is given no view, and without its filter the block would show more than its author chose.
+      viewId: 'not shown',
     },
   },
   button: { draws: 'nothing', settings: { label: 'whole', style: 'kept' } },
@@ -231,6 +244,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       label: 'whole',
       // The portal converts nothing: its totals take no `convert`.
       convertMoney: 'left out',
+      // A link is given no view, and without its filter the block would show more than its author chose.
+      viewId: 'not shown',
     },
   },
   detail: {
@@ -244,6 +259,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       'sections[].title': 'whole',
       'sections[].fields': 'needed',
       showPdf: 'kept',
+      // A link writes nothing.
+      showDelete: 'left out',
     },
   },
   figure: {
@@ -258,6 +275,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       format: 'kept',
       // The portal converts nothing: its totals take no `convert`.
       convertMoney: 'left out',
+      // A link is given no view, and without its filter the block would show more than its author chose.
+      viewId: 'not shown',
     },
   },
   form: {
@@ -278,6 +297,14 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       'defaults[].from.value': 'left out',
       'defaults[].from.var': 'left out',
       'defaults[].from.field': 'left out',
+      copyFrom: 'left out',
+      'copyFrom[].typeId': 'left out',
+      'copyFrom[].recordId': 'left out',
+      'copyFrom[].recordId.value': 'left out',
+      'copyFrom[].recordId.var': 'left out',
+      'copyFrom[].fields': 'left out',
+      'copyFrom[].fields[].from': 'left out',
+      'copyFrom[].fields[].to': 'left out',
     },
   },
   list: {
@@ -293,8 +320,12 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       'sort[].dir': 'kept',
       pageSize: 'kept',
       userFilter: 'kept',
+      // The text of a button that makes a record; a link makes none.
+      createLabel: 'left out',
       // The portal converts nothing: its totals take no `convert`.
       convertMoney: 'left out',
+      // A link is given no view, and without its filter the block would show more than its author chose.
+      viewId: 'not shown',
     },
   },
   tabs: {
@@ -303,6 +334,7 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       tabs: 'needed',
       'tabs[].id': 'kept',
       'tabs[].label': 'whole',
+      'tabs[].feature': 'feature',
       variable: 'kept',
     },
   },
@@ -318,72 +350,117 @@ const isPlain = (v: unknown): boolean => v === null || typeof v !== 'object';
 const entryOf = <T>(list: Readonly<Record<string, T>>, name: string): T | undefined =>
   Object.hasOwn(list, name) ? list[name] : undefined;
 
-/** `value` by its rule; undefined when nothing of it stays. A list is judged element by element. */
+/** What holds this part goes: it stands in no list, or not in the form its list knows. */
+const UNKNOWN: unique symbol = Symbol('unknown');
+/** The element that holds this feature key goes: the feature is not on. */
+const OFF: unique symbol = Symbol('off');
+
+/** `value` by its rule; undefined when nothing of it stays, `UNKNOWN` when what holds it goes too. */
 function part(value: unknown, rule: Rule | undefined): unknown {
+  if (value === undefined) return undefined;
+  if (rule === undefined) return UNKNOWN;
+  if (rule === 'left out') return undefined;
   if (rule === 'kept') return value;
-  if (rule === undefined || rule === 'left out') return undefined;
-  if (Array.isArray(value)) return value.map((x) => part(x, rule)).filter((x) => x !== undefined);
-  if (!isObject(value)) return undefined;
+  if (Array.isArray(value)) {
+    const kept = value.map((x) => part(x, rule)).filter((x) => x !== undefined);
+    return kept.includes(UNKNOWN) ? UNKNOWN : kept;
+  }
+  if (!isObject(value)) return UNKNOWN;
   const kept = Object.entries(value).flatMap(([name, x]) => {
     const its = part(x, entryOf(rule, name));
     return its === undefined ? [] : [[name, its] as const];
   });
+  if (kept.some(([, x]) => x === UNKNOWN)) return UNKNOWN;
   return kept.length === 0 ? undefined : Object.fromEntries(kept);
 }
 
 type SettingList = LinkBlock['settings'];
+type Goes = typeof UNKNOWN | typeof OFF;
+type Features = ReadonlySet<string>;
 
 /** The members of an object of settings by `list`, whose paths under it start with `prefix`. */
-const settingsUnder = (holder: Record<string, unknown>, prefix: string, list: SettingList) =>
-  Object.fromEntries(
-    Object.entries(holder).flatMap(([name, value]) => {
-      // A name written like a path (`columns[].field`) is not the member that path means.
-      const kept = /[.[]/.test(name) ? undefined : setting(value, `${prefix}${name}`, list);
-      return kept === undefined ? [] : [[name, kept]];
-    }),
-  );
+function settingsUnder(
+  holder: Record<string, unknown>,
+  prefix: string,
+  list: SettingList,
+  features: Features,
+): Record<string, unknown> | Goes {
+  const kept = Object.entries(holder).flatMap(([name, value]) => {
+    // A name written like a path (`columns[].field`) is not the member that path means.
+    const its = /[.[]/.test(name) ? UNKNOWN : setting(value, `${prefix}${name}`, list, features);
+    return its === undefined ? [] : [[name, its] as const];
+  });
+  for (const goes of [UNKNOWN, OFF] as const) if (kept.some(([, x]) => x === goes)) return goes;
+  return Object.fromEntries(kept);
+}
 
-/** The value of the setting at `path` by `list`, the settings of its block; undefined when it goes. */
-function setting(value: unknown, path: string, list: SettingList): unknown {
+/** The setting at `path` by `list`, the settings of its block; undefined when it goes alone. */
+function setting(value: unknown, path: string, list: SettingList, features: Features): unknown {
+  if (value === undefined) return undefined;
   const rule = entryOf(list, path);
-  if (rule === undefined || rule === 'left out') return undefined;
+  if (rule === undefined || rule === 'not shown') return UNKNOWN;
+  if (rule === 'left out') return undefined;
+  if (rule === 'feature') {
+    return typeof value === 'string' && features.has(value) ? undefined : OFF;
+  }
   if (rule === 'whole') return value;
   const holds = (prefix: string) => Object.keys(list).some((p) => p.startsWith(prefix));
   if (holds(`${path}[].`)) {
-    if (!Array.isArray(value)) return undefined;
-    return value.filter(isObject).map((x) => settingsUnder(x, `${path}[].`, list));
+    if (!Array.isArray(value)) return UNKNOWN;
+    const kept = value
+      .map((x) => (isObject(x) ? settingsUnder(x, `${path}[].`, list, features) : UNKNOWN))
+      .filter((x) => x !== OFF);
+    return kept.includes(UNKNOWN) ? UNKNOWN : kept;
   }
-  if (holds(`${path}.`))
-    return isObject(value) ? settingsUnder(value, `${path}.`, list) : undefined;
-  if (Array.isArray(value)) return value.filter(isPlain);
-  return isPlain(value) ? value : undefined;
+  if (holds(`${path}.`)) {
+    return isObject(value) ? settingsUnder(value, `${path}.`, list, features) : UNKNOWN;
+  }
+  return (Array.isArray(value) ? value : [value]).every(isPlain) ? value : UNKNOWN;
 }
 
 const isBlock = (node: BlockNode | null): node is BlockNode => node !== null;
 
+/** What the blocks of a page are judged by, besides the lists. */
+interface Ground {
+  /** The feature keys that are on. */
+  features: Features;
+  /** The fields that have a show-when condition the link is not told, by id. */
+  unconditional: ReadonlySet<string>;
+}
+
 /** A node with everything under it by the lists; null for a block a link is not shown. */
-function listedNode(node: BlockNode): BlockNode | null {
+function listedNode(stored: BlockNode, ground: Ground): BlockNode | null {
+  // Only a form asks for a show-when condition, and without it would show the field in every case.
+  const hidden = { ids: ground.unconditional, keys: new Set<string>() };
+  const node = stored.type === 'form' ? trimBlocks(stored, NO_ROLES, hidden) : stored;
+  if (node === null) return null;
   const block = entryOf(LINK_BLOCKS, node.type);
   if (block === undefined) return null;
   // A form for a new record. One without `mode` edits, and through a link only shows, its record.
   const { mode } = node.settings;
   if (node.type === 'form' && mode !== undefined && mode !== 'edit') return null;
-  const { settings, on, children, slots, ...rest } = part(node, LINK_NODE) as BlockNode;
-  const out: BlockNode = {
-    ...rest,
-    settings: settingsUnder(settings, '', block.settings) as JsonObject,
-  };
+  // Of two tabs with one id it cannot be told whose the slot is, nor so which feature it needs.
+  const ids = node.type === 'tabs' ? valuesAt(node.settings, 'tabs[].id').map(String) : [];
+  if (new Set(ids).size !== ids.length) return null;
+  const listed = part(node, LINK_NODE);
+  const told = settingsUnder(node.settings, '', block.settings, ground.features);
+  if (listed === UNKNOWN || told === UNKNOWN || told === OFF) return null;
+  const { settings: _settings, on, children, slots, ...rest } = listed as BlockNode;
+  const out: BlockNode = { ...rest, settings: told as JsonObject };
+  const listedIn = (list: readonly BlockNode[]) =>
+    list.map((x) => listedNode(x, ground)).filter(isBlock);
   const actions = Object.entries(on ?? {}).flatMap(([event, action]) => {
+    // One in no list goes alone: without it an event does less, and the page stays as it opened.
     const kept = part(action, entryOf(LINK_ACTIONS, action.do));
-    return kept === undefined ? [] : [[event, kept as Action] as const];
+    return kept === undefined || kept === UNKNOWN ? [] : [[event, kept as Action] as const];
   });
   if (actions.length > 0) out.on = Object.fromEntries(actions);
   if (children !== undefined && block.draws === 'children') {
-    out.children = children.map(listedNode).filter(isBlock);
+    out.children = listedIn(children);
   }
   if (slots !== undefined && block.draws === 'slots') {
     out.slots = Object.fromEntries(
-      Object.entries(slots).map(([name, list]) => [name, list.map(listedNode).filter(isBlock)]),
+      Object.entries(slots).map(([name, list]) => [name, listedIn(list)]),
     );
   }
   return out;
@@ -494,6 +571,18 @@ function pageWithout(page: ResolvedPage, hidden: Hidden): ResolvedPage | null {
 }
 
 /**
+ * The variables of `page` that have a first value and `now` tells without it, as conditions name them.
+ * Such a variable reads as empty, and `ne` and `not` hold for an empty value (records.md §4.5): a
+ * filter by it would let through what its author kept out.
+ */
+const unsetIn = (now: ResolvedPage, page: ResolvedPage): string[] => {
+  const set = new Set(now.vars.flatMap((v) => (v.initial === undefined ? [] : [v.name])));
+  return page.vars.flatMap((v) =>
+    v.initial === undefined || set.has(v.name) ? [] : [`vars.${v.name}`],
+  );
+};
+
+/**
  * The link's page, or null when nothing of it is left to show: it goes whole, or `stored`, its root as
  * the author wrote it, has blocks under it and none is left. `known`: the ids of the record types
  * the configuration holds, their fields and options.
@@ -502,22 +591,30 @@ function linkPage(
   page: ResolvedPage,
   stored: BlockNode,
   known: ReadonlySet<string>,
+  ground: Ground,
 ): ResolvedPage | null {
-  const listed = part(page, LINK_PAGE) as ResolvedPage;
+  const parts = part(page, LINK_PAGE);
+  if (parts === UNKNOWN) return null;
+  const listed = parts as ResolvedPage;
   const vars = listed.vars.map(({ initial, ...rest }) =>
     initial === undefined || entryOf(LINK_INITIAL, rest.type) !== 'kept'
       ? rest
       : { ...rest, initial },
   );
-  const first = listedNode(listed.root);
+  const first = listedNode(listed.root, ground);
   let now: ResolvedPage | null = first && { ...listed, vars, root: first };
   while (now !== null) {
     const held = heldBy(now, known);
     const foreign = [...idsIn(now)].filter((id) => !held.has(id));
-    const hidden = { ids: new Set([...MEMBER_NAMES, ...foreign]), keys: MEMBER_WORDS };
+    const unset = unsetIn(now, page);
+    const hidden = { ids: new Set([...MEMBER_NAMES, ...foreign, ...unset]), keys: MEMBER_WORDS };
     const next = pageWithout(now, hidden);
-    // A block that went is no longer held, so what names it goes in the next round.
-    const same = next !== null && blocksOf(next.root).length === blocksOf(now.root).length;
+    // A block that went is no longer held, so what names it goes in the next round; so does what reads
+    // a variable that lost its first value in this one.
+    const same =
+      next !== null &&
+      blocksOf(next.root).length === blocksOf(now.root).length &&
+      unsetIn(next, page).length === unset.length;
     now = next;
     if (same) break;
   }
@@ -532,14 +629,14 @@ const heldBy = (page: ResolvedPage, known: ReadonlySet<string>): Set<string> =>
 /** Whether the show-when condition of a field names a member (`memberJudge` of `portal-link.ts`). */
 export type NamesMember = (field: ResolvedField, formula: string) => boolean;
 
-/** The record types by their list, without a condition that names a member or an id not in `held`. */
+/** The record types by their list, without a condition that names a member or an id not in `known`. */
 function withConditions(
   types: readonly ResolvedRecordType[],
-  held: ReadonlySet<string>,
+  known: ReadonlySet<string>,
   namesMember: NamesMember,
 ): ResolvedRecordType[] {
   const stays = (field: ResolvedField, formula: string) =>
-    [...idsIn(formula)].every((id) => held.has(id)) && !namesMember(field, formula);
+    [...idsIn(formula)].every((id) => known.has(id)) && !namesMember(field, formula);
   return types.map((type) => ({
     ...type,
     fields: type.fields.map((field) => {
@@ -549,32 +646,49 @@ function withConditions(
   }));
 }
 
+/** What `linkConfig` asks besides the configuration. */
+export interface LinkGround {
+  /** The root of the page as its author wrote it. */
+  stored: BlockNode;
+  /** The feature keys that are on and that a portal is told of (`portalFeaturesOf`). */
+  features: readonly string[];
+  /** The fields that have a show-when condition as published, by id. */
+  conditional: ReadonlySet<string>;
+  namesMember: NamesMember;
+}
+
 /**
  * What a link on the page `pageId` is told of `config`, the portal resolution within the link's policy;
- * null when `config` has no such page or nothing of it is left. `stored` is the root of the page as
- * its author wrote it. The result holds nothing of the link itself, as `config` does not.
+ * null when `config` has no such page or nothing of it is left. The result holds nothing of the link
+ * itself, as `config` does not.
  */
 export function linkConfig(
   config: ResolvedConfig,
   pageId: string,
-  stored: BlockNode,
-  namesMember: NamesMember,
+  { stored, features, conditional, namesMember }: LinkGround,
 ): ResolvedConfig | null {
   const from = config.pages.find((p) => p.id === pageId);
   if (from === undefined) return null;
   const types = config.recordTypes
     .filter((type) => type.access.read.allow)
-    .map((type) => part(type, LINK_TYPE) as ResolvedRecordType);
+    .map((type) => part(type, LINK_TYPE))
+    .filter((type) => type !== UNKNOWN) as ResolvedRecordType[];
   const known = idsIn(
     types.flatMap((type) => [
       type.id,
       ...type.fields.flatMap((f) => [f.id, ...(f.options ?? []).map((o) => o.id)]),
     ]),
   );
-  const page = linkPage(from, stored, known);
+  const recordTypes = withConditions(types, known, namesMember);
+  const unconditional = new Set(conditional);
+  for (const { fields } of recordTypes) {
+    for (const { id, showWhen } of fields) if (showWhen !== undefined) unconditional.delete(id);
+  }
+  const ground = { features: new Set(features), unconditional };
+  const page = linkPage(from, stored, known, ground);
   if (page === null) return null;
   const told: ToldConfig = {
-    recordTypes: withConditions(types, heldBy(page, known), namesMember),
+    recordTypes,
     pages: [page],
     navigation: [],
     roles: [],

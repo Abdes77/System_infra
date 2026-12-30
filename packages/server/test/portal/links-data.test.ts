@@ -681,6 +681,121 @@ describe('the configuration of a link', () => {
   });
 });
 
+/** A workspace whose published pages and views are these from its second version on. */
+async function workspaceWith(pages: ConfigObject[], features: Record<string, boolean> = {}) {
+  const own = await workspace(features);
+  await commitVersion(own.db, system, {
+    source: 'upgrade',
+    expectedVersion: 1,
+    pins: [],
+    doc: { schemaVersion: 2, objects: configWith(viewerRules, pages) },
+  });
+  return own;
+}
+
+describe('what narrows a block a link is not told of', () => {
+  const configOf = (ask: Ask) => read<ResolvedConfig>(ask, 'config');
+  const block = (type: string, settings: Body, more: Body = {}) => ({
+    ...{ id: newId(), type, v: 2, settings },
+    ...more,
+  });
+  const say = (text: string) => block('text', { text: en(text) }, { v: 1 });
+
+  it('a list and a figure that name a view are no block of a link, and nothing tells of the view', async () => {
+    const VIEW = newId();
+    const view = entry(VIEW, 'view', 'x_open_lines', {
+      name: en('Only the first'),
+      typeId: LINE,
+      roles: [VIEWER],
+      filter: compare('eq', line.amount.id, 1),
+      columns: [line.text.id],
+    });
+    const [list, figure] = [
+      block('list', { typeId: LINE, columns: [], viewId: VIEW }),
+      block('figure', { typeId: LINE, measure: { fn: 'count' }, viewId: VIEW }),
+    ];
+    const pages = [pageOf(PAGE, 'x_link_page', [...shownBlocks, list, figure]), view];
+    const own = await workspaceWith(pages, { 'views.core': true });
+    const user = await signedIn(own, 'viewing');
+    const theirs = await configOf((procedure, input) =>
+      app.as(user, own.host).call(`portal.${procedure}`, input),
+    );
+    // The premise: a portal user of the role is given both blocks and the view.
+    expect(theirs.views?.map((v) => v.id)).toEqual([VIEW]);
+    expect(theirs.pages[0]?.root.children).toHaveLength(4);
+
+    const ask = byLink((await linkTo(own, own.mine.id)).token, own);
+    const config = await configOf(ask);
+    expect(config.pages[0]?.root.children).toEqual(shownBlocks);
+    expect(config.views).toBeUndefined();
+    for (const told of [VIEW, list.id, figure.id, 'viewId', 'x_open_lines', 'Only the first']) {
+      expect(JSON.stringify(config)).not.toContain(told);
+    }
+
+    // No call reads a view: the API passes over a member it does not know, so the answer is that of
+    // the link's policy, the same with the view, with an id of nothing, and without either.
+    const plain = { typeId: LINE, filter: compare('eq', line.quote.id, own.mine.id) };
+    for (const [procedure, input] of [
+      ['records.list', plain],
+      ['records.totals', { ...plain, measures: count }],
+    ] as const) {
+      const without = await ask(procedure, input);
+      expect(without.status).toBe(200);
+      for (const viewId of [VIEW, newId()]) {
+        expect(await ask(procedure, { ...input, viewId }), procedure).toEqual(without);
+      }
+    }
+    expect((await rowsOf(ask, LINE, { viewId: VIEW })).map((row) => row.id).sort()).toEqual(
+      [...own.mine.lines].sort(),
+    );
+  });
+
+  it('a tab of a feature that is off, or that no portal knows, is not told of', async () => {
+    const tab = (id: string, feature?: string) => ({
+      ...{ id, label: en(`Tab ${id}`) },
+      ...(feature === undefined ? {} : { feature }),
+    });
+    const names = ['open', 'domains', 'views', 'files', 'none'];
+    const tabs = block(
+      'tabs',
+      {
+        // The tenant has `views.core` and `files.attachments`, but no portal is told of them.
+        tabs: [
+          tab('open'),
+          tab('domains', 'portal.domains'),
+          tab('views', 'views.core'),
+          tab('files', 'files.attachments'),
+          tab('none', 'x.none'),
+        ],
+        variable: 'tab',
+      },
+      { v: 1, slots: Object.fromEntries(names.map((name) => [name, [say(`In ${name}`)]])) },
+    );
+    const body = pageOf(PAGE, 'x_link_page', [tabs]);
+    Object.assign(body, { body: { ...body.body, vars: [{ name: 'tab', type: 'text' }] } });
+    const own = await workspaceWith([body], { 'views.core': true, 'portal.domains': true });
+    const its = (await linkTo(own, own.mine.id)).token;
+    /** In an app of its own, which has read no feature yet. */
+    const told = async () => {
+      const on = portalApp().asLink(its, own.host);
+      const config = await configOf((procedure) => on.call(`portal.${procedure}`));
+      const [left] = config.pages[0]?.root.children ?? [];
+      const text = JSON.stringify(config);
+      for (const name of names) {
+        const shown = Object.hasOwn(left?.slots ?? {}, name);
+        expect(text.includes(`Tab ${name}`), name).toBe(shown);
+        expect(text.includes(`In ${name}`), name).toBe(shown);
+      }
+      return Object.keys(left?.slots ?? {});
+    };
+    expect(await told()).toEqual(['open', 'domains']);
+    await overrideFeatures(own.tenantId, { 'portal.domains': false });
+    expect(await told()).toEqual(['open']);
+    await overrideFeatures(own.tenantId, { 'portal.domains': true });
+    expect(await told()).toEqual(['open', 'domains']);
+  });
+});
+
 describe('the files of a link', () => {
   const [PAPERS, SECRET] = [quote.papers.id, quote.secret.id];
   const at = (recordId: string, fieldId: string, fileId?: string) => ({

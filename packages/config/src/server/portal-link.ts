@@ -31,7 +31,7 @@ import {
   type ResolvedPage,
 } from '../index.ts';
 import { linkConfig, type NamesMember } from '../link-config.ts';
-import { portalConfigFeatures } from '../portal.ts';
+import { portalConfigFeatures, portalFeaturesOf } from '../portal.ts';
 import { portalPolicy } from '../portal-policy.ts';
 import {
   effectiveOf,
@@ -110,7 +110,8 @@ interface VersionFacts {
   showWhenNames: NamesMember;
   /**
    * What a link is told (`linkConfig`), by the portal resolution it is made of and the page; null for
-   * a page of which nothing is left. The resolution may live longer than this version object does.
+   * a page of which nothing is left. A resolution belongs to one set of features (`resolvedKey`), so
+   * what is told of them does too. The resolution may live longer than this version object does.
    */
   configs: WeakMap<ResolvedConfig, Map<string, ResolvedConfig | null>>;
 }
@@ -491,11 +492,14 @@ interface Told {
  * What a link with this access is told on the page `pageId`: its page and the record types it reads
  * (`linkConfig`); null when the role has no such page or nothing of it is left for a link. Made once
  * per configuration and page, for every link alike, and frozen like the configuration it is made of.
+ * `features`: those of the tenant that are on; the page is judged by those a portal is told of, which
+ * are among the ones it was resolved with.
  */
 function toldOn(
   live: LoadedConfig,
   { config, schema }: PortalAccess,
   pageId: string | undefined,
+  features: readonly string[],
 ): Told | null {
   const { configs, showWhenNames } = versionFacts(live, schema);
   if (pageId === undefined || !config.pages.some((p) => p.id === pageId)) return null;
@@ -505,7 +509,17 @@ function toldOn(
   if (told === undefined) {
     const stored = effectiveOf(live).objects.find((o) => o.id === pageId);
     if (stored?.kind !== 'page') return null;
-    const made = linkConfig(config, pageId, stored.body.root, showWhenNames);
+    const made = linkConfig(config, pageId, {
+      stored: stored.body.root,
+      // What `portal.me` tells a browser of the portal, which judges the tabs of a session by it.
+      features: portalFeaturesOf(features),
+      conditional: new Set(
+        schema.types.flatMap((type) =>
+          type.fields.flatMap((f) => (f.showWhen === undefined ? [] : [f.id])),
+        ),
+      ),
+      namesMember: showWhenNames,
+    });
     told = made && deepFreeze(structuredClone(made));
     byPage.set(pageId, told);
   }
@@ -537,7 +551,7 @@ export async function loadLinkAccess(input: LinkAccessInput): Promise<LinkAccess
   const through = await throughRole(live, input);
   if (!through.ok) return through;
   const { access } = through;
-  const told = toldOn(live, access, input.link.pageId ?? access.config.homePageId);
+  const told = toldOn(live, access, input.link.pageId ?? access.config.homePageId, input.features);
   if (told === null) return { ok: false, fault: 'unknown_page' };
   const { config, page } = told;
   const paramName = recordParam(page, input.link.paramName);
@@ -600,7 +614,7 @@ export async function linkChoices(input: LinkChoicesInput): Promise<LinkChoices>
     }
     const { access, shownTypeIds, leftOutTypeIds } = through;
     const { pages: ofRole, homePageId } = access.config;
-    const shown = ofRole.flatMap(({ id }) => toldOn(live, access, id) ?? []);
+    const shown = ofRole.flatMap(({ id }) => toldOn(live, access, id, features) ?? []);
     const usable = shown.filter(({ page }) => recordParam(page, undefined) !== undefined);
     const [first] = usable;
     if (first === undefined) {

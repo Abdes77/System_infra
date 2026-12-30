@@ -9146,9 +9146,13 @@ store applies `effectivePolicy` last. Every step only narrows.
 record types it reads, by a list of what may stand in it. Of the blocks: `board`, `button`, `chart`, `detail`,
 `figure`, `form` (only showing its record), `list`, `tabs`, `text`; of the actions `setVariable`. An id of
 something the configuration does not hold is taken out. **A new part of a configuration, a new block setting or
-a new portal block needs a line there**, or a link is not told it; three tests fail by its name
+a new portal block needs a line there**. Without one a link is not shown the block that has the setting (the
+part takes along what holds it, since it may be what narrows it); three tests fail by its name
 (`config/test/server/portal-link.test.ts`, `api-contract/test/link-config.test.ts`,
-`blocks/test/link-config.test.ts`). `autoNumber` and `convertMoney` are left out.
+`blocks/test/link-config.test.ts`). Left out alone, because a block shows no more without them: `autoNumber`,
+`convertMoney`, `showDelete`, `copyFrom`, `defaults`, `createLabel`. A block that names a saved view (`viewId`) is
+no block of a link. A tab with a `feature` is there only while the feature is on for the tenant and is one a
+portal is told of (`portalFeaturesOf`: `core`, `portal*`), as in a session of the portal.
 
 **What ends a link.** For good: its end (1 hour to `portal.linkMaxDays` days after it was made), `revoke`, and
 the removal of its creator from the workspace (`revokeLinksOf`, `auth/left-roles.ts`; a change of roles only
@@ -9188,6 +9192,10 @@ from the address, send it as `x-portal-link` with every call, and no cookie is n
   answers then too, with `locked: true`, and needs no link.
 - `portal.config` holds that one page and the types it reads; `navigation`, `roles`, `heldRoleIds` are empty, every
   grant false, no `homePageId`, `views` or `dataSources`. A form is drawn read-only; a row click does nothing.
+- A page whose blocks name saved views shows less through a link than to a portal user: a `list`, `board`, `chart`
+  or `figure` with a `viewId` is not there, and neither is a tab whose feature is off or is none of the portal's. A
+  page of such blocks only is no page of a link (`portalLinks.options` does not offer it). Say so where the
+  page of a link is chosen; the author writes the filter into the block instead.
 - Data by `portal.records.*` (`list` has `nextCursor`, never `notice`) and `portal.files.info` / `.download`
   (the address works for 60 s).
 - On `NOT_FOUND` of `portal.linkOpen` show "This link has ended"; `429`, `TENANT_LOCKED` and `TENANT_MOVING` are
