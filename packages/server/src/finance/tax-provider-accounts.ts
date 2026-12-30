@@ -83,6 +83,25 @@ export async function providerAccount(
   return row === null || row.accountRef === null ? null : { ...row, accountRef: row.accountRef };
 }
 
+/** The entities of the tenant with the same account as `legalEntityId`, itself among them if it has one. */
+export async function entitiesWithSameAccount(
+  db: TenantDb,
+  legalEntityId: string,
+): Promise<string[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select other.legal_entity_id::text as id
+         from tenant.tax_provider_accounts own
+         join tenant.tax_provider_accounts other
+           on other.tenant_id = own.tenant_id and other.provider = own.provider
+          and other.account_ref = own.account_ref
+        where own.tenant_id = $1::uuid and own.legal_entity_id = $2::uuid`,
+      [tx.tenantId, legalEntityId],
+    ),
+  );
+  return rows.map(({ id }) => id);
+}
+
 /** `finance.taxProvider.get`: the account of an entity, `version` 0 before it had one. */
 export async function getProviderAccount(
   ctx: Pick<MoneyCallContext, 'db'>,

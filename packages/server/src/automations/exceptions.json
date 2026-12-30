@@ -94,6 +94,10 @@
         "payments.daily",
         "screens.share.expire"
       ]
+    },
+    {
+      "reason": "posts an invoice a person or a role already asked to post, with their rights of now, once its tax provider answers; it decides nothing itself",
+      "jobs": ["invoicing.tax_retry"]
     }
   ]
 }

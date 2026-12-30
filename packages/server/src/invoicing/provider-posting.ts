@@ -29,6 +29,11 @@ export interface PostDeps extends VatDeps {
 export interface RetryDeps extends PostDeps {
   /** The wait as the job read it. */
   retryOf?: TaxWait;
+  /**
+   * Whether the principal may still post the document, read anew: asked once more when everything is
+   * read and the provider has answered, right before the change.
+   */
+  stillAllowed?: () => Promise<boolean>;
 }
 
 /** What a posting that waits answers: the document is a draft still and has no number. */

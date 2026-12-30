@@ -491,6 +491,25 @@ describe('an attempt that throws', () => {
     expect(tried).toHaveLength(2);
     expect('error' in ended && ended.error).toBe(late);
   });
+
+  it('its error is thrown also when an abort ends the run in a later attempt without an error', async () => {
+    const f = await fresh();
+    const waits = await openMany(f, 4);
+    const stop = new AbortController();
+    const error = new Error('first');
+    const { tried, ended } = await run(
+      f,
+      (wait, n) => {
+        if (n === 1) return fail(f, wait, error);
+        stop.abort();
+        return settle(f, wait);
+      },
+      { signal: stop.signal },
+    );
+    expect(tried).toHaveLength(2);
+    expect('error' in ended && ended.error).toBe(error);
+    expect(await statesOf(f, waits)).toEqual(['waiting', 'done', 'waiting', 'waiting']);
+  });
 });
 
 describe('no lock and no transaction while an attempt runs', () => {

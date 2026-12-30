@@ -1586,6 +1586,9 @@ async function carryOut<W>(
       }
       prepared = null;
     }
+    if (prepared !== null && deps.stillAllowed && !(await deps.stillAllowed())) {
+      throw new ForbiddenError();
+    }
     await writePosting(ctx, types, call, prepared, deps.now?.() ?? new Date());
   } catch (error) {
     throw await forPoster(ctx, types, id, error);
@@ -1739,12 +1742,13 @@ export async function createCreditDraft(
  * now. It posts only what they asked for: the wait must still be open with their command, and the
  * draft must have its hash. `provider_unavailable`: the provider does not answer, and nothing was
  * written; the wait is the job's to postpone. `InvoicingTotalChanged` when the total is not the one
- * they were shown; every other refusal is that of `postInvoice`.
+ * they were shown; every other refusal is that of `postInvoice`. `stillAllowed` is asked after the
+ * provider's answer: nobody waits for this posting, so a right lost meanwhile stops it.
  */
 export async function retryPosting(
   ctx: InvoicingContext,
   wait: TaxWait,
-  deps: VatDeps = {},
+  deps: VatDeps & Pick<RetryDeps, 'stillAllowed'> = {},
 ): Promise<RecordRow | 'provider_unavailable'> {
   const { documentId, commandId, exchangeRate, expectedTotal, principal } = wait;
   const input: PostInput = {
