@@ -169,9 +169,23 @@ export function applyPersonalOps(
   const known = knownIds(base, places, own);
   const entries = new Map(Object.entries(layout));
   const groups: KeptGroups | null = 'nav' in base ? keptGroups(base.nav, entries, keep) : null;
-  /** Marks without effect because a group had nothing else left; hiding one anew makes it count. */
+  /** Marks without effect, because a group that must stay had nothing else left. */
   const opened = new Set(groups?.opened);
   const placings = new Map<string, Placing>();
+  /** An entry that says nothing goes. */
+  const put = (key: string, entry: PersonalOrder) => {
+    if (entry.order.length + entry.hidden.length > 0) entries.set(key, entry);
+    else entries.delete(key);
+  };
+  /** Takes the marks of `opened` away: what they name is drawn, and stays so. */
+  const settle = () => {
+    for (const [key, entry] of opened.size > 0 ? entries : []) {
+      const here = places.get(key)?.groupOf;
+      const hidden = entry.hidden.filter((one) => !(here?.has(one) && opened.has(one)));
+      if (hidden.length < entry.hidden.length) put(key, { ...entry, hidden });
+    }
+    opened.clear();
+  };
 
   for (const op of ops) {
     const { container, id } = op;
@@ -183,36 +197,39 @@ export function applyPersonalOps(
 
     const entry = entries.get(container) ?? { order: [], hidden: [] };
     const laid = laidOut(place, entry);
-    const stays = (one: string) => keep.has(stayId(container, place, one)) || opened.has(one);
+    const kept = (one: string) => keep.has(stayId(container, place, one));
     const hidden = hiddenOf(
       place,
       laid,
-      entry.hidden.filter((one) => !stays(one)),
+      entry.hidden.filter((one) => !kept(one) && !opened.has(one)),
     );
-
-    if (op.op === 'place') {
-      const placed = placeIn(place, entry, hidden, op, placings.get(container));
-      if (typeof placed === 'string') return { issue: placed };
-      placings.set(container, placed.placing);
-      entries.set(container, placed.entry);
-    } else if (op.op === 'hide') {
-      if (keep.has(stayId(container, place, id))) return { issue: 'must_stay' };
+    if (op.op === 'hide') {
+      if (kept(id)) return { issue: 'must_stay' };
       if (hidden.has(id)) continue;
       const lasting = lastingOf(place, laid);
       const visible = lasting.filter((one) => !hidden.has(one)).length;
       if (lasting.includes(id) && visible <= place.min) return { issue: 'must_stay' };
       if (groups?.hide(id) === false) return { issue: 'must_stay' };
-      opened.delete(id);
-      const marked = marks([...entry.hidden, id]);
-      if (marked.length > PERSONAL_ORDER_IDS) return { issue: 'too_large' };
-      entries.set(container, { ...entry, hidden: marked });
-    } else if (entry.hidden.includes(id)) {
+    } else if (op.op === 'show') {
+      if (!entry.hidden.includes(id)) continue;
       groups?.show(id);
-      const marked = marks(entry.hidden.filter((one) => one !== id));
-      entries.set(container, { ...entry, hidden: marked });
     }
-    const now = entries.get(container);
-    if (now && now.order.length + now.hidden.length === 0) entries.delete(container);
+
+    // What is drawn although it is marked, as the last one, is not to go when another is shown or
+    // comes before it: a change takes its mark. Marks of what the company keeps stay as they are.
+    settle();
+    const marked = entry.hidden.filter((one) => hidden.has(one) || kept(one));
+    if (op.op === 'place') {
+      const from = { ...entry, hidden: marked };
+      const placed = placeIn(place, from, hidden, op, placings.get(container));
+      if (typeof placed === 'string') return { issue: placed };
+      placings.set(container, placed.placing);
+      put(container, placed.entry);
+    } else if (op.op === 'hide') {
+      const now = marks([...marked, id]);
+      if (now.length > PERSONAL_ORDER_IDS) return { issue: 'too_large' };
+      put(container, { ...entry, hidden: now });
+    } else put(container, { ...entry, hidden: marks(marked.filter((one) => one !== id)) });
   }
 
   let changed: PersonalLayout = Object.fromEntries(entries);

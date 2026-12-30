@@ -722,6 +722,44 @@ describe('what must stay', () => {
     const paged = nav(item('g', items('a'), 'own-page'));
     expect(change(paged, [hide('g', 'a')], { keep: ['g'] })).toHaveProperty('layout');
   });
+
+  it('stay 16: what is drawn although it is marked, as the last one, does not go with a change', () => {
+    // The third column is gone, and the two that are left are both marked: x is drawn.
+    const base = on(list('l', ['x', 'y']), tabs('t', ['a', 'b'], { b: 'orders' }));
+    const layout = { 'l#columns': said([], ['gone', 'x', 'y']), 't#tabs': said([], ['a']) };
+    const drawn = (by: PersonalLayout) =>
+      columnsOf(applyPersonalPage(base.page, cut(base, by), NOTHING_OWN), 'l');
+    expect(drawn(layout)).toEqual(['x']);
+    const shown = after(base, [show('l#columns', 'y')], { layout });
+    expect(shown).toEqual({ ...layout, 'l#columns': said([], ['gone']) });
+    expect(drawn(shown)).toEqual(['x', 'y']);
+    const placed = after(base, [place('l#columns', 'x', 'y')], { layout });
+    expect(drawn(placed)).toEqual(['x']);
+    expect(placed['l#columns']).toEqual(said(['y', 'x'], ['gone', 'y']));
+    // Sent twice, with a first operation that changes nothing the first time.
+    const ops = [show('t#tabs', 'b'), hide('t#tabs', 'b')];
+    const once = after(base, ops, { layout });
+    expect(once['t#tabs']).toEqual(said([], ['b']));
+    expect(after(base, ops, { layout: once })).toEqual(once);
+
+    // The same in a group that is kept: a stands for it, two groups down.
+    const menu = nav(item('g', [item('h', items('a', 'b')), item('c')]), item('d'));
+    const keep = kept(menu, 'g');
+    const emptied = { g: said([], ['c', 'h']), h: said([], ['a', 'b']) };
+    const text = (by: PersonalLayout) =>
+      menuText(applyPersonalNav(menu.nav, cut(menu, by, { keep }), NOTHING_OWN));
+    const more = (op: PersonalOp) => text(after(menu, [op], { layout: emptied, keep }));
+    expect(text(emptied)).toBe('g(h(a)) d');
+    expect(more(show('g', 'c'))).toBe('g(h(a) c) d');
+    expect(more(show('h', 'b'))).toBe('g(h(a b)) d');
+    expect(more(place('g', 'c', null))).toBe('g(h(a)) d');
+    expect(more(place('h', 'a', 'b'))).toBe('g(h(a)) d');
+    // The mark of what the company keeps stays, for the day it need not stay any more.
+    const marked = { layout: { root: said([], ['g']) }, keep };
+    expect(after(menu, [place('root', 'd', null)], marked)).toEqual({
+      root: said(['d', 'g'], ['g']),
+    });
+  });
 });
 
 describe('cutting', () => {
