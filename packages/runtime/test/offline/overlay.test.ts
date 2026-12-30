@@ -168,6 +168,14 @@ describe('pendingView', () => {
     expect([...(view.get('task')?.created.keys() ?? [])]).toEqual(['x']);
   });
 
+  it('shows a field a create names as `null` as empty, as the server row will', () => {
+    const items = [create(1, 'n', { [TITLE]: 'New', [STATUS]: null, [REGION]: null })];
+    const made = () => pendingView(items).get('deal')?.created.get('n')?.values;
+    expect(made()).toStrictEqual({ [TITLE]: 'New' });
+    items.push(update(2, 'n', { [REGION]: 'north' }));
+    expect(made()).toStrictEqual({ [TITLE]: 'New', [REGION]: 'north' });
+  });
+
   it('shares no object with the items and leaves them as they were', () => {
     const tagsA = ['a'];
     const tagsB = ['b'];

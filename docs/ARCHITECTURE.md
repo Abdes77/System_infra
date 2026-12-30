@@ -97,7 +97,7 @@ permissions   -> records (only /expr and /model), db (only from permissions/serv
 config        -> records (/expr, /model, /formula), permissions, db (only from config/server), workflow, formula (index, parse, check)
 print         -> records (/expr, /model), config, formula (/parse, /check, /eval)
 api-contract  -> records (/expr, /model), permissions, config
-blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
+blocks        -> ui, i18n, records (/expr, /model, /formula without /formula/server), formula (index, eval, print), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
@@ -299,8 +299,9 @@ encode the text again and store a JSON string. The check `json-types`
 tools that send no JSON; `packages/db/test/json-encoding.test.ts` holds what each kind of
 connection stores. pg-boss opens its own connections with another driver, which also sends a text
 as it is. Rows that staff saved before (`platform.plans.description`,
-`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` and `billing_state` of
-`platformApi` and the staff readers accept both forms until those rows are repaired.
+`platform.trial_offers.limits`) may still hold a JSON string: `plans_public` of `platformApi`,
+`applyTrial` (`billing_state` gives the limits as stored) and the staff readers accept both forms
+through `storedMap`, which logs such a row, until those rows are repaired (migration 5984).
 
 Grants: the first migration of each kind revokes the default `EXECUTE` on functions from
 `PUBLIC`; functions are granted by name. Default privileges give both app roles
@@ -328,7 +329,7 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `features` | `key text`, `description`, `created_at` |
 | `plans`, `plan_features` | `key`, `name`, `stripe_price_id`, `limits jsonb`; (`plan_key`, `feature_key`) |
 | `tenant_overrides` | `tenant_id`, `features jsonb` (key to boolean), `limits jsonb`, `grace_days` (default 14), `grace_until` |
-| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at` |
+| `tenant_billing` | `tenant_id`, `billing_user_id`, `past_due_since`, `updated_at`; `checkout_session_id`, `checkout_terms`, `checkout_version` (the one open Checkout session, migration 5980) |
 | `signups` | `id`, `email`, `user_id`, `company_name`, `subdomain`, `plan_key`, `seats`, `status` (`started`, `paid`, `provisioned`), `tenant_id`, `created_at` |
 | `funnel_events` | `id`, `signup_id`, `tenant_id`, `event`, `at`; unique (`signup_id`, `event`) |
 | `handoffs` | `id`, `token_hash` unique, `kind` (`self`, `support`), `user_id`, `tenant_id`, `staff_id`, `expires_at`, `used_at` |
@@ -2833,7 +2834,7 @@ A run as a service role has no user. `buildServicePolicy(roles)` (`@erp/permissi
 
 `publish` and `rollback` of `@erp/config/server` take the check `workflowPublishIssues` (`packages/server/src/workflows/publish-check.ts`) and run it inside the write's `validate`, under the lock, with the published and the new stack and the acting user's role ids read in the same transaction, so nothing is written on a refusal. The holder is the acting user in the published configuration, never `ctx.policy`, which a preview header replaces. A new or changed workflow, or one whose service role changed, is `run_as_exceeds` when the holder does not hold all of its role or a condition of that role names a field hidden from the holder (`hiddenFor(holder)(typeId, fieldId)`, one predicate shared with `workflows.check`), and `invalid_formula` when a formula names what the holder cannot see; an unchanged workflow is `invalid_formula` too when the write's schema change makes a formula name such a field. `too_many_active` (path `objects`, message `workflows.active`) is reported for everyone when more enabled workflows are live than the limit `workflows.active`, default 50. A template workflow is exempt when neither it nor its service role has an entry in the tenant document, and a staff actor (`actor.staffId` set) is exempt from everything but the limit. `upgrades.rollback` of staff has no check.
 
-The grant `config.edit.workflows` opens draft operations on workflows (`grantOfKind` and `forbiddenOp`), the procedure `workflows.check` and the procedures `connections.*`; `customize` implies it. Five feature keys, all off for a tenant until granted, gate the rest: `workflows.core` (the kind, the check, the editor), `workflows.schedule`, `workflows.incoming`, `workflows.approvals` and `workflows.connectors`. `workflows.check` (`packages/server/src/procedures/workflows.ts`, feature `workflows.core`) takes `id` and `body` and answers `{ issues, features }`: the formula and tree issues with paths and character positions against the caller's draft, with the record types and fields hidden from the caller answered as missing ones, and the feature keys the body needs that are off. It writes nothing.
+The grant `config.edit.workflows` opens draft operations on workflows (`grantOfKind` and `forbiddenOp`), the procedure `workflows.check` and the procedures `connections.*`; `customize` implies it. Five feature keys, all off for a tenant until granted, gate the rest: `workflows.core` (the kind, the check, the editor), `workflows.schedule`, `workflows.incoming`, `workflows.approvals` and `workflows.connectors`. `workflows.check` (`packages/server/src/procedures/workflows.ts`, feature `workflows.core`) takes `id` and `body` and answers `{ issues, features }`: the formula and tree issues with paths and character positions against the caller's draft, with the record types and fields hidden from the caller answered as missing ones, and the feature keys the body needs that are off. It writes nothing. It judges the draft as `formulas.check` does (`draftPolicy`, `packages/server/src/workflows/draft-policy.ts`): a field the published configuration hides from the caller stays missing wherever the draft moved it and whatever formula the draft gave it, and a record type that stands only in the draft is known to a holder of `config.edit.data` where the feature `builder` is on. A field that the published version does not hold is known only where `builder` is on.
 
 `packages/config/package.json` has `"sideEffects": false`. The client shell must not hold the formula parser: a static import of it from `@erp/config` raised the shell from 278.16 kB to 317.94 kB gzip. With the flag the bundler drops `workflow-check.ts` from the shell, because nothing the first load imports calls it, and `tools/bundle/report.mjs` refuses a shell that holds the parser (`parserInShell`). Nothing changes on a screen in this track: the editor is track T08D and the engine track T08E.
 
@@ -3171,7 +3172,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `inbox.ai.settings` (feature `inbox.ai.reply`, grant `customize`) | `get`, `set` (TINB3S08, design part 36 §5: `get` answers `{ settings, version, issues }` through `readAiSettings`, the defaults with the AI off and the issues for a stored value that no longer parses; `set` takes `{ expectedVersion, settings }`, refuses what `parseAiSettings` refuses as `VALIDATION` with the path under `settings`, a stale version as `CONFLICT`, and writes the row in one `commitChange` whose audit names the changed sections, never a value; the version is the inbox settings row's) |
 | `inbox.conversations` (feature `inbox.ai.reply`, no grant) | `takeOver`, `release` (TINB3S08, `packages/server/src/inbox/ai/drafts.ts`: the caller must read the conversation through `ctx.store`, else `NOT_FOUND`, and hold the update right on it as the store decides it, `mayWrite` of `@erp/records`, else `FORBIDDEN`; `takeOver` holds the lead with `pauseLead`, reason `member`, for `handoff.autoReleaseMinutes` or `until: 'released'`; `release` runs `releaseLead` on the lead's held threads the caller may read and update, a hold out of reach keeps the lead `paused`, otherwise a turn starts where a customer message is unanswered) |
 | `inbox.messages` (feature `inbox.ai.reply`, no grant) | `approveDraft`, `discardDraft` (TINB3S08: the rights of `takeOver`, the message record from `ctx.store` and an outbound `draft` row, else `inbox_not_draft`; `approveDraft` writes the edited text and the author fields through the inbox's system store after those checks, then sets the row `queued` with the send job's event and the conversation answered; `discardDraft` sets the row `skipped` and removes the record) |
-| `settings.module` (feature `settings.module`, grant `customize`) | `get`, `set`, `reset` (track TSET, design part 37 §4: `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
+| `settings.module` (feature `settings.module`, grant `customize`) | `list`, `get`, `set`, `reset` (track TSET, design part 37 §4: `list`, of TUI08S01, answers the modules `get` answers for, each with the count of its settings and of those a tenant may change, and reads no tenant row; `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
 | `schedule.settings` (feature `schedule.core`, grant `customize`) | `get`, `set`, `bind` (track TSCH, `docs/design/part-37.md` §4: `get` answers `{ rules, version, binding: { bound, issues }, calendly: { connected, connectionId, syncedAt, errorCode } }`, never a route key, URI or key; `set` takes `{ rules, expectedVersion }` and answers as `get`, `CONFLICT` reason `schedule_settings_version` on a stale version; `bind` stores the ids of the published type `schedule_booking` and answers `{ binding }`, or `VALIDATION` with one issue per key) |
 | `schedule.calendly` (feature `schedule.calendly`, grant `customize`) | `connect`, `disconnect` (track TSCH, `docs/design/part-37.md` §4: `connect` takes a `calendly` connection of the tenant (`NOT_FOUND` otherwise), claims the route, seals the signing key and subscribes, `CONFLICT` `schedule_calendly_connected` when linked; `disconnect` deletes the subscription, releases the route and removes the link; both answer `{ connected, connectionId, syncedAt, errorCode }`; a failed Calendly call is `VALIDATION` `schedule_calendly_call_failed`) |
 | `schedule.calendars` (feature `schedule.calendars`, grant `customize`) | `list`, `connect`, `choose`, `disconnect` (track TSCH2, `autobuild/archive/TSCH2/SPEC.md` Q37.54, `packages/server/src/schedule/calendars/link.ts`: `list` answers `{ connected, provider, connectionId, calendarId, timeZone, syncedAt, errorCode, signedIn, calendars }`, `calendars` null when not signed in, in a read-only workspace or, with `schedule_calendar_call_failed`, when the vendor fails; `connect` takes a `google_calendar` or `microsoft_calendar` connection of the tenant (`NOT_FOUND` otherwise, `schedule_calendar_connector` for another connector), also needs the grant `config.edit.workflows` and the feature `connectors.oauth`, replaces the link of another connection, leaves the link of the same one as it is (a renewed sign-in keeps the calendar and its busy time, and emits no `schedule.calendars.changed`) and answers `{ url }`, the sign-in page of `startOAuthFlow`; `choose` takes `{ calendarId }`, one the vendor lists now as writable (`schedule_calendar_unknown`), makes the coming bookings get their event in it; `disconnect` removes the link only; both answer the link without `calendars`; a new link and `choose` emit `schedule.calendars.changed`, which runs the sync at once; no answer holds a token) |
@@ -3547,13 +3548,91 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
   (an event that says the end is saved as it is); the non-payment clock starts when the
   failed payment is owed there (`failureOwed`), and it is cleared only by proof that nothing is owed
-  (`settled`): no invoice of the workspace's own subscriptions is open after an attempt or written
-  off by Stripe itself. The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24". Own
-  is a subscription with a row here; the first row is made only for one that runs and names the
-  workspace in its metadata, while the workspace runs on no other. After either write Stripe is asked once more, because another event may
-  have been applied in between; a read that fails releases the event. An event that is never done stays in the claims table and
-  raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
-  changed: a build that still calls it records an event before its work, and does not see claims.
+  (`nothingOwed`): no invoice of the workspace's own subscriptions is open after an attempt or past its
+  due date, none was written off by Stripe itself, and none that is overdue has a draft as its newest
+  invoice (but for an `unpaid` one the workspace left behind: it runs on another that it bought and that was paid). The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24", with the lines "TUI08
+  merge (29 December 2026)". Own is a subscription with a row here; the first row is made only for one
+  that runs and names the workspace in its metadata, while the workspace runs on no other; an invoice
+  without a subscription is none of the clock's. The clock is written over the state that was read
+  (`billing_clock_save`), and the look starts again when that changed; a failed payment looks once more
+  after it started the clock. A read that fails releases the event. An event that is never done stays in
+  the claims table and raises the staff alert `billing_event_open` after an hour. `billing_event_once` is
+  not changed: a build that still calls it records an event before its work, and does not see claims.
+- Inside its claim a payment event is applied first and recorded after (TUI08S12c, migration
+  `platform/5981_billing_signup_once.sql`; the head comment of `packages/server/src/billing/events.ts`
+  is the design, with a table of every kind of event). `billing_event_state` says whether the id is in
+  `platform.billing_events`; the end of the claim puts it there once the event was applied, so a failure
+  is delivered again by Stripe. Applying twice is harmless for every kind. No time of an event decides
+  about the clock: every failed payment, the first run too, asks Stripe what is owed now.
+  `tenant_billing.clock_event_at` tells a save that the clock changed since it was read. The end of the
+  claim (`billing_event_finish`) records the event; for an invoice that was paid or voided
+  `billing_event_done` does both and notes that invoice, in one step; an event about a subscription is recorded by `billing_event_applied` with the state that was read.
+  `billing_subscription_save` and `billing_clock_save` write only over the state that was read, and the
+  first keeps one current subscription per workspace. An id recorded before that release counts as applied.
+- The order of the events of a subscription (TUI08S13b, migration `platform/5983_billing_event_order.sql`).
+  `platform.billing_subscription_marks` names the last event applied by Stripe's time and id, the Checkout
+  event that attached the subscription first (its row was read after that event was made). An older one
+  is recorded with `billing_events.outcome` = `older` (`billing_event_older`) and answered as received. The
+  end of a subscription is final and applied as the event says it; for every other event Stripe is asked
+  and what it says now is saved, then `billing_event_applied` records the event. What an event says is
+  never written by itself. The read (`readSubscription`, `billing/stripe.ts`) uses the client of every other
+  billing call and waits 10 s; it reads no amount. When it fails, nothing is saved, the event is noted in
+  `platform.billing_event_failures`, the webhook answers 500 and Stripe delivers it again. When Stripe has no
+  such subscription, and that is certain, the row is ended (`outcome` = `missing`). The token of `billing_event_state` changes with every save and every event, so
+  `billing_subscription_save` refuses an answer of Stripe from before one (`changed`).
+- A change of plan or seats beside another change (TUI08S13c; the order is the comment of
+  `applyPlanChange`, `billing/change.ts`). The token of the subscription is read before Stripe is and
+  again before the change is sent: another one, or another state at Stripe, is `changed_meanwhile` and
+  nothing is sent. The token is also the idempotency key at Stripe, so of two changes decided on one state
+  one is made. Seats and plan are then saved in one step by `keepSubscription` over that token
+  (`billing_subscription_save`, no longer `tenant_set_plan`); when an event came first, Stripe is asked
+  what it has and that is saved. A change that was made and overtaken is audited and answered
+  `changed_meanwhile` too, so that text never says that nothing was changed or charged.
+- One subscription per workspace (TUI08S12a, migration `platform/5980_billing_checkout_once.sql`).
+  `openCheckoutOnce` (`packages/server/src/billing/open-checkout.ts`; its head comment is the
+  design, with every race) keeps the workspace's one Checkout session in `tenant_billing` and hands
+  an address out only after storing it from the version it read (`billing_checkout_session`,
+  `billing_checkout_store`); no lock is held while Stripe is asked. The same plan and seats get the
+  same session back, others expire it first, and a paid session whose event is not here yet is
+  refused: `VALIDATION`, `subscription`, `payment_processing` (`BILLING_CHECKOUT_REFUSALS` of
+  `@erp/api-contract`). A second paid subscription that gets through is cancelled at once by
+  `attachTenantCheckout`, with the audit row `billing.duplicate_cancelled` and a trace for staff: a
+  row of `platform.alerts` with rule and code `billing_duplicate`, key
+  `billing_duplicate:<subscription>`, subject the tenant, params `tenantId`, `keptSubscriptionId`,
+  `duplicateSubscriptionId`, `invoiceId` (or `none`), `kind` and `state` (`not_cancelled_yet`, severity
+  critical; `cancelled`, warning, open until staff refunded by hand; `kept`, resolved). The webhook
+  writes it (`billing_duplicate_open`, `billing_duplicate_settle`), no rule of the fleet tick
+  evaluates it, so it is listed by `alerts.list` but not mailed.
+  An `unpaid` or `paused` subscription that is
+  paid or resumed after the workspace bought another is cancelled in the same way, from its own
+  `customer.subscription.updated` or `invoice.paid` (`secondInEvent`, applied before the event is
+  recorded). `kind` is `second_checkout`, or `late_payment` for such an old subscription, whose alert
+  has the code `billing_duplicate_late` (same rule and key) and is not simply refunded; the audit row
+  names it too. A paid subscription that can be neither attached nor cancelled opens the alert
+  `billing_unattached` (key `billing_unattached:<subscription>`, critical, params `tenantId`,
+  `subscriptionId`, `invoiceId` or `none`, `reason`: `workspace_closed`, `other_customer` or
+  `customer_of_another_workspace`); it is resolved when that subscription is attached or cancelled
+  by the webhook after all.
+- One subscription per signup (TUI08S12c): `openSignupCheckoutOnce` is the same for the Checkout of a
+  signup, its session kept in `platform.signup_checkouts` (`signup_checkout_session`,
+  `signup_checkout_store`; none is stored once the signup is no longer `started`). `signup.status`
+  answers a paid session whose event is not here yet with `status: 'started'` and `payment:
+  'processing'` (`SIGNUP_PAYMENTS`), and ten minutes after the payment applies it itself. A second paid
+  session of a signup makes no second workspace; its subscription is cancelled with the trace above,
+  whose subject is the workspace. A paid signup whose workspace cannot be made opens the alert
+  `billing_unprovisioned` (key `billing_unprovisioned:<signup>`, critical, subject kind `platform`, params
+  `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `address_taken` or `failed`), resolved
+  once it is made and has its subscription; `alerts.list` shows it, nothing mails it. A paid session makes
+  the workspace of a signup only when our metadata (`signupId`) names it and what was paid is what it
+  bought: the session stored for it, or a subscription that names it too, at its plan's price and with
+  its seats (`applySignupCheckout`, compared before `signup_mark_paid`). Any other payment that names a
+  signup, also by `client_reference_id` alone or through a payment link (`payment_link` of the session),
+  makes nothing and opens the alert `billing_unmatched`
+  (migration `5987`; key `billing_unmatched:<session>`, critical, subject kind `platform`, params
+  `sessionId`, `signupId`, `subscriptionId`, `invoiceId` or `none`, `reason`: `other_reference`,
+  `unknown_signup`, `other_subscription` or `other_purchase`), which staff close by hand. When `signup.status` finishes the workspace
+  it attaches the subscription too (`finishSignupPayment`). It asks Stripe at most
+  `STRIPE_ASKS_PER_MINUTE` times a minute for one user.
 - What a company paid (track TAB2, `billing/revenue.ts`): `invoice.paid`, `charge.refunded`,
   `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and
   `charge.dispute.funds_reinstated` (`REVENUE_EVENTS`) go through `revenueOfEvent` first of all
@@ -3582,13 +3661,15 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `started`, `paid` or `provisioned` (with a hand-off URL once the workspace is made and while the
   owner is a member; a founder who is no member any more reads `paid`); for a paid signup whose
   workspace is still not made after `RESUME_AFTER_MS` (15 s) it runs `provision` again
-  (`resumeProvision`), because the webhook's retry would be skipped as already processed. A
+  (`resumeProvision`), because Stripe's next delivery of the event can take an hour. A
   signup that is not paid is never provisioned. The first `me.get` on the tenant host records
   `workspace_first_opened`.
 - Non-payment: a failed-payment webhook sets `past_due_since` (`billing_set_past_due`);
   `locked` is computed as `now > coalesce(grace_until, past_due_since + grace_days)` (default
   14). Only `billing_user_id` gets `me.get.billingAlert` (with `daysLeft` and `lockAt`); other
-  members see the payer in `billing.status`. A paid invoice clears the clock. Each payment or
+  members see the payer in `billing.status`. A paid invoice clears the clock once Stripe,
+  asked while it runs, says that nothing is owed any more (`nothingOwed`); a voided invoice, and a
+  subscription that Stripe calls active again, are asked about in the same way. Each payment or
   subscription change bumps a process-local counter (`noteBillingChange`) that makes the request
   path drop its 30 s tenant-state cache, so unlocking and new seat counts apply at once in that
   process (other instances within 30 s).
@@ -3613,6 +3694,12 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   `overrides.setGrace` with `shutDays` (days after the start of the overdue payment, 0 to 3650)
   or `shutUntil` (a date, or null to clear it); `overrides.get` returns `shutDays`, `shutUntil`,
   `stage`, `restrictedAt` and `shutAt` inside `billing`.
+  A fixed date (`grace_until`, `shut_until`) belongs to one debt: the triggers
+  `tenant_billing_clock_turned` and `tenant_billing_clock_begun` (migration
+  `platform/5985_billing_fixed_dates_settled.sql`, TUI08S07b) clear both when the clock stops, and
+  those before the start of the new debt when it starts, whoever writes the clock. The day counts and
+  the policy stay, and so do the shut date of a trial that ended unpaid and a date given in advance.
+  Without it a later failed payment met a date in the past and had no grace period.
 - Service credits (track T11C; `packages/server-admin/src/credits/`): a month that falls below a
   band of `platform.credit_schedule` earns each paying tenant a credit, applied as a negative
   Stripe customer balance that Stripe takes off the next invoice.
@@ -3798,7 +3885,7 @@ by `owner` and `support`) and `jobs.manage` (held by `owner` only) join the thir
   audited) until `exportExpiry` removes it 7 days after it finished; the stream path is gone.
   `delete` takes only a closed tenant and its typed subdomain,
   runs `purgeTenantData`, removes its platform and sign-in rows and records the Stripe ids in the
-  audit row; cancelling at Stripe is a human action.
+  audit row (it cancels its subscriptions first: "Deleting a tenant cancels its subscriptions").
 - **Templates and upgrades**: the template store of `server-admin/src/config/`; `upgrades.plan`
   writes nothing, `apply` runs `applyUpgrade` per tenant, `rollback` undoes only the newest
   upgrade of one tenant.
@@ -4012,7 +4099,17 @@ days? }`), `alerts.list` and `isolation.checks` need `fleet.read`; `alerts.ackno
 `1205`, `STAFF_ROLES.support`). The four reads are in `READ_ONLY_PROCEDURES`. The two writes leave
 one audit row each (`alerts.acknowledge` target `alert:<id>`, `isolation.run` target
 `isolation_check:<id>`); a malformed id or cursor answers `VALIDATION` before any lookup. No
-procedure returns record data. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
+procedure returns record data. A seventh, `alerts.resolve` (`{ id, note }`, `alerts.manage`,
+TUI08S12d), closes by hand an alert that only a person can settle and no other (`CLOSED_BY_PERSON` in
+`fleet/alerts.ts`: `billing_duplicate` and `billing_duplicate_late` in state `cancelled`,
+`billing_unattached`, `billing_unmatched`, `billing_unprovisioned` with reason `address_taken`; an alert says it itself with
+`resolvable`). The alert is judged under its row lock, and its audit row (target `alert:<id>`,
+`detail.note` the note of 3 to 500 characters) is written in the same transaction; refusals are
+`CONFLICT` `already_resolved` or `not_allowed`. The alert keeps the param `resolvedBy: 'staff'`, by
+which the trigger `alerts_billing_settled` (migration `platform/5982_billing_alert_settled.sql`; for
+`billing_unmatched` its twin of `5987`) drops
+the same condition when a payment event meets it again; another reason, another subscription, or an
+alert that ended by itself, opens a new one. `tenants.list` gets the optional input `health: 'ok'|'watch'|'bad'`
 (it narrows to active tenants whose snapshot has that state; `total`, the cursor and the paging
 keep their meaning) and each summary gets the optional field `health: { state, reasons } | null`
 (null without a snapshot; a closed tenant is never in a `health` filter result). `isolation.run`
@@ -7855,6 +7952,8 @@ the database's clock, and still not done; the condition carries their number; ke
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
 of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`),
+`signup_plan_unavailable` (critical, platform, every 5 minutes, only where self-signup is on: the plan of a
+signup that names none is missing, retired or not public; key `signup_plan_unavailable:<state>`; TUI08S14),
 `oauth_client_refused` (critical, platform, every 5 minutes, `fleet/oauth-rules.ts`: within two hours a
 vendor refused the platform's own OAuth client at a refresh; one row per connector in
 `platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`),
@@ -8039,15 +8138,17 @@ The value in force is the first of: the tenant's own value (only for a `tenantEd
 
 | Procedure | Feature | Grant or staff permission | Input | Output |
 | --- | --- | --- | --- | --- |
+| `settings.module.list` (TUI08S01) | `settings.module` | `customize` | none | `{ modules: [{ module, settings, editable }] }` in the order of the registry: two counts, no tenant row read |
 | `settings.module.get` | `settings.module` | `customize` | `{ module }` | `{ module, hash, settings[], issues[] }`; each setting has `key`, `labelKey`, `helpKey`, `field`, `default`, `scopes`, `tenantEditable`, `value`, `source`, `inherited`, `tenant`, `tenantVersion` |
 | `settings.module.set` | `settings.module` | `customize` | `{ module, key, value, expectedVersion \| null }` | `{ version, changed }` |
 | `settings.module.reset` | `settings.module` | `customize` | `{ module, key, expectedVersion }` | `{ removed }` |
+| `staff.settingPresets.modules` (TUI08S02) | staff | `tenants.read` | none | `{ modules: [{ module, settings[] }] }`: every module of the registry with each setting's `key`, `labelKey`, `helpKey`, `field` (JSON), `default`, `scopes`; no stored value is read |
 | `staff.settingPresets.list` | staff | `tenants.read` | `{ preset, cursor?, limit? }` | `{ rows[], nextCursor, presets[] }` |
 | `staff.settingPresets.set` | staff | `plans.write` | `{ preset, module, key, value }` | `{ preset, module, key }` |
 | `staff.settingPresets.remove` | staff | `plans.write` | `{ preset, module, key }` | `{ removed }` |
 | `staff.settingPresets.assign` | staff | `plans.write` | `{ tenantId, preset \| null }` | `{ tenantId, preset }` |
 
-`settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit.
+`settings.module` starts off for every tenant. The tenant always comes from the request. A `plan:` preset cannot be assigned. Staff writes are validated against the declaration and audited in the staff audit. Which named preset a workspace has is `settingPreset` in the answer of `overrides.get` and `overrides.setStage` (null: its plan's; TUI08S02).
 
 ### Documentation and checks
 
@@ -8188,7 +8289,7 @@ of the scope `<period>|<per>` in `tenant.record_counter_scopes` in the create's 
 
 | Procedure | Feature | Grant | Does |
 | --- | --- | --- | --- |
-| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen` |
+| `formulas.check` | `records.formulas` | `config.edit.data` | checks a formula against the caller's draft; returns `ok`, `resultType`, `mode`, `issues`, and `expr` for purpose `showWhen`; a record type that stands only in the draft is known to it for a member who reads the draft in the builder (feature `builder`), every other type and field by the member's published rights, also where the draft moved the field to another type |
 | `formulas.functions` | `records.formulas` | none | the function list |
 | `formulas.plans` | `core` | none | plans the caller may see in full; a rule over something hidden comes with `plan: null` and its message |
 | `formulas.status` | `records.formulas` | `config.edit.data` | `computed_fields` states with `done`, `total`, `error` |
@@ -9293,15 +9394,25 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **Staff procedures** (`packages/api-contract-admin`, `packages/server-admin/src/procedures`). `plans.list`, `get`, `save`, `setFeature`, `setLimit` (`plans.write`; `setFeature` refuses the override-only `staff` entitlement); `billingPolicies.list` and `save` (optimistic `expectedUpdatedAt`); `overrides.setStage` (`billing.override`: policy, grace and shut days, `until`, a reason of 1 to 500 characters, stored with who and when); `trials.offers.list` (`tenants.read`), `trials.offers.save` and `trials.offers.end` (`plans.write`), `trials.extend` (`billing.override`; only a card-less trial that never paid; the decision is read from `billing_state`). Every write is audited (`plan:<key>`, `billing_policy:<key>`, `trial_offer:<id>`, `tenant:<id>`). `overrides.get` and the tenant view compute grace days and dates from `billing_state`. The screens are deferred (`autobuild/UI_DEFERRED.md`), except the Plans pages below.
 
+**No silent overwriting of plans and offers** (TUI08S02). `Plan.version` and `TrialOffer.version` are a hash of the columns a save writes (`packages/server-admin/src/row-version.ts`; not a plan's features, limits or tenant count, not an offer's `uses`). `plans.save` takes `expectedVersion` (`new` or the version read), `trials.offers.save` takes it with `id`; it is compared under the row's lock in the transaction of the write, and a mismatch is `CONFLICT` with reason `plan_exists` or `stale`, with nothing written and no audit row. It is optional: a save without it overwrites.
+
+**The guards of a trial offer** (TUI08S06). `trials.offers.save` stores the default of each limit of `TRIAL_DEFAULTS` (`@erp/config`, equal to the column defaults of `trial_offers`) that is absent from the limits it was given or, when none were given, from the stored ones: in a trial an absent limit is the workspace's own. An explicit value stands. The audit row's `stored` holds the limits and the features off as stored. An offer is read live by `billing_state`, never copied into a trial, so a change of its limits holds for the trials that run on it within 30 seconds. Stored limits that are no map are logged (`platform.not_a_map`, `storedMap` of `@erp/db`) and give the trial those defaults.
+
 **The Plans pages of the admin app** (owner, 19 December 2026). `/plans` (`apps/admin/src/routes/plans/page.tsx`, sidebar entry "Plans" for roles that hold `tenants.read`) lists the plans (`plans.list`: name, key, status, number of features and of workspaces); `/plans/$planKey` lists every feature of `FEATURES` (`@erp/config`) with its description and a switch "On the plan" that calls `plans.setFeature` and puts the answered plan in both cached answers (`storePlan`, `routes/plans/queries.ts`). `admin.core` and the override-only `staff` are not listed. Without `plans.write` the switches are disabled and the page says so. A workspace gets a feature its plan gained within the 30 s cache of its state, new workspaces at once; a workspace's own override still wins. Editing a plan's other fields, limits, billing policies and trial offers stays deferred. Test: `e2e/admin/plans.spec.ts` (with accessibility scans).
 
-**Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the first `x-forwarded-for` entry) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
+**Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the address our own proxies wrote, `clientIp`; an IPv6 address by its /64) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
 
-**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase, `create_prorations` for a decrease; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price`, `metered_interval` (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+**Which plan a signup may take** (TUI08S14). One rule, `judgeSale` (`packages/server/src/billing/sale.ts`), for `signup.start`, `billing.checkout`, `billing.preview` and `billing.change`: the plan is active and public (`plans_public`) and the seats are inside its bounds. Only a signup may also take an active plan that is not public, with an offer for exactly that plan bound to the code it names or to its own address (`plan_by_offer`, migration `5986`; it answers the key and the seat bounds, nothing else). A plan-wide offer opens nothing. A workspace may also take the plan it is on (`openOwnPlan`; `tenant_own_plan`, migration `5988`: key, active or not, seat bounds and feature keys, by the tenant id the server passes): `billing.checkout` while the plan is active, `billing.preview` and `billing.change` also once it is retired, as long as the subscription runs on it. `billing.plans` lists it first, with its key as its name and no description, exactly when it can be chosen. `signup.start` judges the plan, the seats and (unless the trial needs no card) the price before its first write, so a refusal leaves nothing. Its issues: `planKey/unknown` (does not exist, retired, not public, or the code does not open it: one answer), `planKey/standard_unavailable` (no plan named and `standard` is not sold; no other plan is taken, and an alert is opened), `planKey/no_price`, `seats/too_few` and `seats/too_many` with the bound as `message`. `signup.start` takes 60 calls a minute per user (`STARTS_PER_MINUTE`), 20 of them with an offer code (`OFFER_TRIES_PER_MINUTE`), and 60 tries with a code from one client address (`OFFER_TRIES_PER_ADDRESS`, by `clientAddressHash`), counted before anything is looked up, whatever plan is named; above that `signup/too_many_tries`. The plan and seats are judged again (`assertSignupSale`; for a stored offer that is still valid `signup_plan_by_offer`) right before a new payment page is made and before a trial's code is consumed, never for a signup that was paid. A signup's payment page is always made with the price Stripe has now (`priceObjectOf` with `fresh`); another price than the open session's expires that session. A payment page that is open when its plan is retired or gets a new price can still be paid at the price it shows, until it runs out: every payment page, of a signup and of a workspace, gets an `expires_at` 60 to 70 minutes ahead (`PAGE_LIFE_SECONDS` in `billing/open-checkout.ts`), and one with less than ten minutes left is replaced when it is asked for again.
 
-**The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
+**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` and the workspace's own plan with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase and for every change to a price of another interval, `create_prorations` for a decrease within the same interval; the preview is asked with the same parameters, `changeParams`; with the `dueNow` the customer saw, another amount is refused as `amount_changed`; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price`, `metered_interval`, then `plan_not_available` again for a price in another currency than the subscription's (`sameCurrency`; `billing.plans` marks such a plan `otherCurrency`) (`billing/change.ts`). The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+
+**The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored; when Stripe gave the key to a newer price since, the plan that was sold with this very price: `planKey` and `priceId` in the metadata of a tenant's session, or the change itself), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
+
+**A subscription that is over or set to end** (review E3, 25 December 2026). State and stage are those of a paying workspace (`active`, `ok`); only the pages tell them apart, from our own row and without a call to Stripe. The webhook keeps `cancel_at_period_end` (also when Stripe gives the end of the period as `cancel_at`), `period_end` and `ended_at`. `billing.status` gives everyone `endsAt` while every current subscription is cancelled to the end of its period (`subscriptionEndsAt`), and a member `subscribed: false` once a workspace with a payment customer pays for nothing any more. The staff's `tenants.get` and `overrides.get` give `billing.subscription` (`{ ended, at }`, `packages/server-admin/src/auth/subscription-end.ts`). Without these fields the pages say what they said before. Where a page cannot know of a subscription (a member's `/billing`, the staff's overview and billing tab) the words of a customer without a debt are "No payment is overdue", which is true of a free workspace and of one billed outside Stripe too. The reminder `trial_ending` has three texts, chosen when it is sent: a trial without a card is asked for a payment method; one with a card reads that it is charged (`trial_card`), or, when it was cancelled, that nothing is (`trial_cancelled`).
 
 **The sweep and the notices.** `billingAdvanceJob` (`billing/advance-job.ts`, entry `billing-advance` of the cron list in `packages/server/src/cron.ts`) runs at most once in ten minutes for the whole installation (a cursor `billing.advance` and process memory; it ignores the tenant id). It calls `billing_advance(200)` until nothing is returned (stored state follows the computed one; an ended card-less trial is closed, a failed payment never closes) and `billing_notices_claim(200)`: each due notice (`payment_failed`, `trial_ending`, `restricted`, `shut`, `closed`; key date a UTC day; only the newest passed reminder day is claimed) is claimed once, again after an hour without `billing_notice_sent`, three times at most. For each, one `commitChange` (action `billing.notice`) starts the job `billing.notice` (`jobs/billing-notice.ts`, registered by `registerServerJobs`), which mails the billing user and admins from `emails/billing-notice.tsx` with the catalog texts `billingMail` of `emails/locales/en.json`; the idempotency key is `billing-notice:<tenantId>:<notice key>:<recipient>`, so a repeat never mails twice. A notice of a tenant that is not active is mailed without the workspace link, and for a tenant closed a moment ago the sweep mails it itself, because the job queue skips closed tenants. The notices of before the migration were inserted as sent. KB3 proves 0 claimed or mailed twice and 0 unsent over 200 tenants, 50 sweeps and 5 worker kills.
+
+**A closed workspace is opened again** (track TUI08). Closing, by the sweep or by `tenants.close`, changes `tenants.status` and `closed_at` and the stored billing state, nothing else. `tenants.reopen` (`packages/server-admin/src/procedures/reopen.ts`, `tenants.write`) sets them back under the lock of the tenant row, for the closing the person saw (`expectedClosedAt`, else `CONFLICT` `stale`), with a reason in `staff_audit` and the `override_*` columns. A card-less trial needs `until`, its new `trial_ends_at` (`tenants.get` says so: `reopen.needsUntil`), and a call with `until` needs `billing.override` as well, as `trials.extend` does; every other tenant takes none. It stores the computed state at once, because `billing_advance` closes only on a change of the stored one, and calls `rebuildPointers` for the events whose jobs the queue skipped. It locks the tenant's row first (`tenant-lock.ts`), ends the open deletion that has removed nothing (`queued`, by staff too, or `running` in `check` or `retain`) as `cancelled` `not_closed`, and answers `CONFLICT` `deletion_started` once one has begun (`removalBegun`: phase `objects` while `running` or once `filesRemoved` is in the cursor, `purge`, `platform`, of any deletion of the tenant whatever its state, or a certificate) and `restore_open` while a restore runs. A deletion that is open at that moment removes nothing any more: phase `objects` begins with a checkpoint, which waits for the row lock of the opening and then finds the operation ended. One that `tenants.delete` would make between that and the commit waits (`createOperation` takes no lock on the tenant, so the opening locks `tenant_operations` against new rows until it commits) and then finds the tenant open. `tenants.mine` answers `closed` beside `tenants`: id, name, `closedAt` and `reason` (`trial_ended` or `closed`) of the closed workspaces the person is a member of (`closed_tenants_of`); a trial that ended counts from that moment, before the sweep stored it. A hand-off to one is `NOT_FOUND`.
 
 **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
 
@@ -11032,7 +11143,7 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
 
 - A hidden column alone goes (a list column, a card field, a field of a detail section, a calendar entry's end, title or colour field) and counts one. A section left without fields goes and counts one in all.
 - Anything else that is hidden or unreadable (the type, a sort key, a group, a measure, a filter, a record) takes the block, which counts one. A calendar loses the one source at fault, not the block, until the last source goes.
-- A block the person is not offered, of another version than the catalogue's or otherwise refused by the check goes. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
+- A block the person is not offered, of a version that is neither the catalogue's nor named for it in `SCREEN_OLDER_VERSIONS` (`assistant/screen-versions.ts`), or otherwise refused by the check goes. One of a named older version is judged by today's rules and keeps its `v`; the client migrates it when it draws it. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
 - With nothing left the answer is `screen: null`. `removed` says how much went, never whether it was hidden, deleted or unknown.
 
 **Made ids.** The server makes them: `newId()` for each node, `tab1`, `tab2`, ... for tabs (their slots renamed) and the tabs variable from the node's id. What `checkScreen` or `trimScreen` gives back therefore has new ids every time.
@@ -13010,6 +13121,15 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Org units in blocks (track TUI02)
+
+`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` (`packages/blocks/src/fields/units.ts`, in the first load) and `searchUnits` (`unit-search.ts`, loaded with the field) are the pure functions behind them.
+
+- One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
+- The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
+- The `orgUnit` widgets (`packages/blocks/src/fields/UnitPicker.tsx`): `FieldInput` draws a combobox of the tree (or a read-only input without the lookup), `FieldValue` the unit's name, and the list's filter chooses its value with the same input. No widget shows a unit's id. The form shows a save's `unknown_org_unit` and `archived_org_unit` at the field.
+- `@erp/blocks` declares `sideEffects: false`, so a bundle keeps only what it uses; a module that registers something by being imported alone does not belong in that package.
 
 ## The public door and safe pictures (track TWS18)
 
@@ -15442,6 +15562,49 @@ and a new sign-in on the same connection may choose another account; the default
 only when something answers 404 in between. **A whole read that is `done` without a row and with the notices
 `default_folder_unknown` and `changes_not_kept` says nothing about who is there**: nobody is taken for deleted by it.
 When an import is over, disable or remove the connection: the refresh job keeps it alive for as long as it is active.
+
+## The builder screens for formulas, views and AI help (track TUI05)
+
+The logic of all three was already there (tracks T07D, T09B, T13E). This track built the screens,
+so the sentences of those sections that call them deferred or not built no longer hold. It adds no
+migration, no online step, no feature key, no variable and no new procedure.
+
+**Formulas.** The editor is the subpath `@erp/ui/formula-editor` (`FormulaEditor`); the builder loads
+it through `packages/builder/src/formulas/LazyFormulaEditor.tsx`, so none of it is in the first load.
+`FormulaToolsProvider` and `useFormulaTools` (`formulas/tools.tsx`) give the check, the function list
+and the state of stored calculations from the `formulas` procedures; `useFormulaTools`
+answers null without the feature `records.formulas`, without the grant `config.edit.data` or without
+`api.formulas` (both editors of the staff app). The field form
+(`schema-editor/FormulaSection.tsx`), `RulesEditor` and `forms/ExprWithFormula.tsx` use them. In the
+client, the blocks show computed values as BLOCKS.md says ("Computed values in blocks"), with
+`ComputedValue`.
+
+**Saved views.** The builder's section "Views" (`views-editor/`, feature `views.core`, grant
+`config.edit.pages`) is loaded when first opened. Its filter is the shared `ConditionEditor`
+(`condition/`, track TUI02). `ViewPreview` draws the view in the page runtime over the builder's
+preview client, whose writes are never sent (`readingApi`, `views-editor/preview-config.ts`).
+`lookupsOf` (`page-editor/lookups.ts`) gives the block settings the views and field modes;
+`BuilderProps.viewsNote` is the line the staff template editor shows under the pickers. How a block
+reads a view is in "Views in the configuration (track T09B)" and BLOCKS.md; `expandView` now also
+sends the view's `thenBy`.
+
+**AI help.** "Describe it" in the builder's header (`assist/entry.tsx`, `AssistPanel`) asks
+`aiBuilder.propose` (staff: `templates.aiPropose`); `ProposalView` lists what would change and its
+problems; `ProposedPage` shows the proposed pages, read-only. `resolveProposed` of `@erp/config`
+(`resolve.ts`) works out what this person would see of the proposal from the server's own preview
+answer (`assist/proposed-api.ts`). "Apply to the draft" (`assist/apply.tsx`) sends the operations
+through `builder.draftApply` (staff: `templates.draftApply`) in one call, only on the draft the
+proposal was made on, with each block it adds or changes raised to that block's current version
+(`raise-ops.ts`); publishing stays a separate act.
+
+**Server changes.** `formulas.check` and `workflows.check` judge a draft with `draftPolicy`
+(`packages/server/src/workflows/draft-policy.ts`, described above for `workflows.check`). The
+assistant's screens take version 1 of the four blocks with a view beside version 2
+(`assistant/screen-versions.ts`) and refuse `viewId` (`assistant/screen-refs.ts`).
+
+**Shell.** The builder's menu entry is registered by `registerShellEntries` in
+`procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
+(`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.
 
 ## Channels, AI replies, knowledge and the website chat (track TUI18)
 

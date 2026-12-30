@@ -16,6 +16,7 @@ export type WidgetKind =
   | 'fieldList'
   | 'recordPanelList'
   | 'page'
+  | 'view'
   | 'expression'
   | 'operand'
   | 'action'
@@ -70,6 +71,7 @@ export function widgetOf(schema: Schema): WidgetKind {
   // A data source (a text), the values of its parameters (an object) or its columns (a list).
   if (hint === 'dataSource') return 'dataSource';
   if (hint === 'page' && type === 'string') return 'page';
+  if (hint === 'view' && type === 'string') return 'view';
   if (hint === 'field' && type === 'string') return 'field';
   if (hint === 'field' && type === 'array' && items && typeOf(items) === 'string')
     return 'fieldList';
