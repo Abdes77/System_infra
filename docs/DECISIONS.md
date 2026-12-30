@@ -18384,7 +18384,6 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TUI04S10 review: the plain lists of fields of the workflow editor ("Fields to watch" in the drawer and in the dialog of a new workflow, "Values") offer what `useShown` says too, by the lookups `workflow-editor/inputs/offered.tsx` hands on. A stored field the person may not see is said as "a field you may not see" and stays stored as it is: also for the people of the record, in the list's column "Starts", on the page and on a card. This replaces "What is stored already keeps its name, as in the saved views" of the line of TUI04S10 above.
 - TUI04S10 review: what is not masked: the workflow's own formulas and texts, which hold keys and can only be edited as they are, with the problems that quote them; the names of record types, which `config.resolved` gives every member; and the missing right of a refused publish, which names the field by the server's own message (TUI04S09b).
 - TUI04S10 review: `test/workflow-editor/wait.ts` looks again after an `act` of its own each time. A wait inside one `act` sees nothing React draws meanwhile, so the first version waited its 4 s in vain whenever an answer had not come before it began.
-<<<<<<< ours
 
 
 ## TADY-F8: the Stripe webhook leaves the sign-in limits (30 December 2026)
@@ -18416,7 +18415,6 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - T20D-F10: the database is named twice: by its id with the `MIGRATOR_*` variables (no other variable, local default or registry stands in, for the registry of a restored platform database may name live databases), and for a real run by `--confirm <host>/<database>`, because a restored copy mostly has the id and the name of the live one. A database that says in `hosting.settings` that it has another id is refused.
 - T20D-F10: a batch is a workspace: one transaction, one audit row. So a run that is cut off is run again without a position kept anywhere. The staff member is looked up by address in the platform database it runs on; no permission is asked, for whoever holds the migrator's address can write any row.
 - T20D-F10: the step is not among the commands `standby:switch` runs by itself: only the portal project opens links, which that switch does not move, and nothing should end customers' links without a person's word.
-=======
 - TUI04S11: after a decision the page goes back to the list ("Open", focus on its heading), unless the person has gone elsewhere meanwhile; the brief asks for the focus on the list's heading, and a decided approval asks nothing more on its own page.
 - TUI04S11: a command id is kept after a press that got no answer (no code, or a 5xx) and is used again only for the same decision with the same comment; any answer of the server drops it.
 - TUI04S11: the loader of `/approvals` reads the open list only (a loader is not told `?tab=`); the decided list is read by the page when its tab opens.
@@ -18424,4 +18422,3 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TUI04S11: the pages draw the settings pages' `PageFrame` and states and `formatWhen` of the connections page, as the brief names them; the screens are two chunks of their own, not in the first load.
 - TUI04S11 review: a person asked for an approval whom the server gives no name (a member without one, or one who has left: it answers `''` for both) is "Someone", as in the drawn titles; the reader without a name is called by the e-mail, as in the user menu. "Someone who has left" was wrong for every member without a name.
 - TUI04S11 review: after an accepted decision the buttons stay busy until the list has replaced the page; a refusal is said right above the form and is scrolled to, and takes the focus when the form goes with a conflict.
->>>>>>> theirs
