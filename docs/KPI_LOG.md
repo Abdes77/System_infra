@@ -3372,3 +3372,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TUI18S24 | K6 | navigation p95 57.3 ms; shell 344.85 kB gzip | target met; visited p95 57.3 ms, hovered p95 52 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TUI18 | K6 | navigation p95 73.7 ms; shell 345.44 kB gzip | target met; visited p95 73.7 ms, hovered p95 68.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TPO10S15 | TPO10-K1 | 38 of 38 (100 %) | target met; packages/posts-wire-meta/test/recorded.test.ts; Meta was not called |
+| 2026-12-30 | TUI19S15b | K6 | navigation p95 112 ms; shell 340.58 kB gzip | target met; visited p95 95.2 ms, hovered p95 112 ms; browser test e2e/perf/navigation.spec.ts |
