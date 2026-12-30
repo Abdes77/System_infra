@@ -7,10 +7,11 @@
   "current": {
     "id": "TIP10S07",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "e78d6dc6290d67e4f0e81eb33ab392f256a825a7",
     "issued": true,
-    "issued_at": "2026-12-29T21:34:36Z"
+    "issued_at": "2026-12-30T06:58:10Z",
+    "idle": 0
   },
   "steps": {
     "TIP10S01": {
@@ -55,7 +56,11 @@
     },
     "TIP10S07": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "merge_settled_protected": [
+        "pnpm-workspace.yaml",
+        "tools/bundle/report.mjs"
+      ]
     },
     "TIP10S06": {
       "status": "todo",
@@ -96,5 +101,13 @@
   ],
   "watchdog": "trig_01ENGEzZbvbihcncQ9WjNW1V",
   "runner_started_at": "2026-12-24T23:50:09Z",
-  "taken_over_at": "2026-12-29T21:24:37Z"
+  "taken_over_at": "2026-12-29T21:24:37Z",
+  "last_failure": {
+    "id": "TIP10S07",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: packages/db/test/experiments-functions.test.ts, packages/server-admin/test/lifecycle/writer.test.ts, packages/server/test/isolation/platform-api.test.ts, packages/server/test/sites/door/review-order41.test.ts, packages/server/test/voice/harden-bill.test.ts, tools/contract-frozen.json, tools/test/count-baseline.json, tools/test/verify-no-browser.test.ts, tools/test/work.test.ts, tools/test/work.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 1921e96c9075b32f42cdaeb3c2e11aa3988163d8 (git show 1921e96c9075b32f42cdaeb3c2e11aa3988163d8:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-30T06:58:10Z"
+  }
 }
