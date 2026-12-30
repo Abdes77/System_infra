@@ -396,7 +396,8 @@ describe('a turn of six steps', () => {
 
 // ---------- proposals ----------
 
-const BY_SWITCH: Begin = { decidedBy: 'switch', also: async () => {} };
+// Begun by a call that holds the turn. What the switch begins needs a permit: `turn-autosave.test.ts`.
+const BEGUN = { decidedBy: 'words', also: async () => {} } as unknown as Begin;
 /** A create of the turn that began in the call that made it, and was not carried out yet. */
 async function running(turn: Held, name = 'Acme') {
   const recordId = newId();
@@ -407,7 +408,7 @@ async function running(turn: Held, name = 'Acme') {
     toolRun(turn),
     { name: 'propose_create', input: { typeId: FIRM, values } },
     { id: newId(), commandId: newId(), action },
-    { dependsOn: [], begin: BY_SWITCH },
+    { dependsOn: [], begin: BEGUN },
   );
   return row;
 }
@@ -427,7 +428,7 @@ async function savesOf({ commandId }: ProposalRow): Promise<number> {
 /** The save is made, and the call dies before it says so. */
 async function savedAndKilled(turn: Held, row: ProposalRow) {
   before.set('ai.action_confirm', dies);
-  const by = { decidedBy: 'switch', lease: turn.lease, begun: 'now' } as const;
+  const by = { decidedBy: 'words', lease: turn.lease, begun: 'now' } as const;
   await expect(confirmProposal(me, row.id, by)).rejects.toThrow('killed');
   expect(await savesOf(row)).toBe(1);
 }
@@ -447,7 +448,7 @@ describe('a proposal that is `running`', () => {
         expect(got.holdsValues).toBe(true);
       }
       expect(await savesOf(row)).toBe(1);
-      expect(await proposalsOf(turn)).toMatchObject([{ state: 'confirmed', decidedBy: 'switch' }]);
+      expect(await proposalsOf(turn)).toMatchObject([{ state: 'confirmed', decidedBy: 'words' }]);
     },
   );
 

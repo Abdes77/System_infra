@@ -106,7 +106,7 @@ class StoredBefore extends Error {
 }
 
 /**
- * For TAS1S08: the row begins `running` in the same transaction; `also` marks the permit. What it
+ * The row begins `running` in the same transaction; `also` marks the permit (`autosave.ts`). What it
  * throws rolls everything back and comes out of `storeInTurn` as it is.
  */
 export type Begin = {

@@ -222,7 +222,8 @@ async function propose(
   });
   return row;
 }
-const BY_SWITCH: Begin = { decidedBy: 'switch', also: async () => {} };
+// Begun by a call that holds the turn. What the switch begins needs a permit: `turn-autosave.test.ts`.
+const BEGUN = { decidedBy: 'words', also: async () => {} } as unknown as Begin;
 
 /** The turn has its answer now and nobody works on it. */
 async function end(run: ToolRun, overflow = false) {
@@ -514,7 +515,7 @@ describe('the role taken away in between', () => {
 
 describe('a proposal of a working turn', () => {
   const inTurn = (run: ToolRun, more: Partial<ConfirmedBy> = {}): ConfirmedBy => ({
-    decidedBy: 'switch',
+    decidedBy: 'words',
     lease: run.held.lease,
     ...more,
   });
@@ -524,11 +525,11 @@ describe('a proposal of a working turn', () => {
     const row = await propose(run, newFirm());
     const answer = await confirmProposal(me, row.id, inTurn(run));
     expect(answer).toEqual({ typeId: FIRM, recordId: row.recordId, version: 1 });
-    expect(await rowOf(row)).toMatchObject({ state: 'confirmed', decidedBy: 'switch' });
+    expect(await rowOf(row)).toMatchObject({ state: 'confirmed', decidedBy: 'words' });
     expect((await auditOf(row)).at(-1)?.detail).toMatchObject({
       conversationId: null,
       turnId: turnIdOf(run),
-      decidedBy: 'switch',
+      decidedBy: 'words',
     });
   });
 
@@ -571,7 +572,7 @@ describe('a proposal of a working turn', () => {
 
   it('begun before the cancel: it is finished', async () => {
     const run = await turn();
-    const row = await propose(run, newFirm(), { begin: BY_SWITCH });
+    const row = await propose(run, newFirm(), { begin: BEGUN });
     await cancelTurn(ws.db, user.actor, turnIdOf(run));
     const answer = await confirmProposal(me, row.id, inTurn(run, { begun: 'now' }));
     expect(answer).toMatchObject({ recordId: row.recordId, version: 1 });
@@ -581,7 +582,7 @@ describe('a proposal of a working turn', () => {
   it('stored as `running`: its first run and the repeat of the next call save once', async () => {
     for (const kind of KINDS) {
       const run = await turn();
-      const row = await propose(run, await actionOf(kind), { begin: BY_SWITCH });
+      const row = await propose(run, await actionOf(kind), { begin: BEGUN });
       let asked = 0;
       const also = async () => {
         asked += 1;
@@ -593,7 +594,7 @@ describe('a proposal of a working turn', () => {
       expect(answer).toEqual(await answerOf(row));
       expect([await savesOf(row), asked]).toEqual([1, 0]);
       expect(await writesOf(row)).toEqual([CONFIRM]);
-      expect(await rowOf(row)).toMatchObject({ state: 'confirmed', decidedBy: 'switch' });
+      expect(await rowOf(row)).toMatchObject({ state: 'confirmed', decidedBy: 'words' });
     }
   });
 
@@ -603,9 +604,9 @@ describe('a proposal of a working turn', () => {
     for (const kind of KINDS) {
       const run = await turn();
       const [saved, lost] = [
-        await propose(run, await actionOf(kind), { begin: BY_SWITCH }),
+        await propose(run, await actionOf(kind), { begin: BEGUN }),
         // Another change of the kind, or the turn would answer the first.
-        await propose(run, newFirm('Lost'), { begin: BY_SWITCH }),
+        await propose(run, newFirm('Lost'), { begin: BEGUN }),
       ];
       before.set(CONFIRM as string, dies);
       await expect(confirmProposal(me, saved.id, inTurn(run, { begun: 'now' }))).rejects.toThrow(
@@ -645,7 +646,7 @@ describe('a proposal of a working turn', () => {
     const run = await turn();
     const other = await turn();
     const open = await propose(run, newFirm());
-    const begun = await propose(run, newFirm('Begun'), { begin: BY_SWITCH });
+    const begun = await propose(run, newFirm('Begun'), { begin: BEGUN });
     for (const { id } of [open, begun]) {
       expect(await failure(confirmProposal(me, id))).toBe('not_open');
       expect(await failure(dismissProposal(me, id))).toBe('not_open');
@@ -678,7 +679,7 @@ describe('a proposal of a working turn', () => {
     );
     for (const row of Object.values(of)) await untouched(row);
     // Begun already: not saved with other rights than the turn had, and a repeat ends it.
-    const begun = await propose(otherRights, newFirm('Begun'), { begin: BY_SWITCH });
+    const begun = await propose(otherRights, newFirm('Begun'), { begin: BEGUN });
     for (const [first, state] of [
       ['now', 'running'],
       ['before', 'failed'],
@@ -885,7 +886,7 @@ describe('through `ai.actionConfirm`', () => {
     const run = await turn();
     const [open, begun] = [
       await propose(run, newFirm()),
-      await propose(run, newFirm('Begun'), { begin: BY_SWITCH }),
+      await propose(run, newFirm('Begun'), { begin: BEGUN }),
     ];
     const both = async () => {
       expect(await press(open)).toMatchObject(refusedWith('not_open'));
@@ -956,8 +957,8 @@ describe('the hour and the quota', () => {
     const run = await turn();
     const lease = run.held.lease;
     const open = await propose(run, newFirm('Open'));
-    const first = await propose(run, newFirm('First'), { begin: BY_SWITCH });
-    const repeat = await propose(run, newFirm('Repeat'), { begin: BY_SWITCH });
+    const first = await propose(run, newFirm('First'), { begin: BEGUN });
+    const repeat = await propose(run, newFirm('Repeat'), { begin: BEGUN });
     const full = await now(ws.members.sales, {
       limits: { 'records.count': 5, 'limits.enforce': 1 },
     });
@@ -967,7 +968,7 @@ describe('the hour and the quota', () => {
         read: async () => [{ metric: 'records', latestDay, latest: 5, monthSum: 5 }],
       }),
     );
-    const by = { decidedBy: 'switch', lease } as const;
+    const by = { decidedBy: 'words', lease } as const;
     try {
       expect(await failure(confirmProposal(full, open.id, by))).toBe('quota');
       expect(await failure(confirmProposal(full, first.id, { ...by, begun: 'now' }))).toBe('quota');
@@ -1019,9 +1020,9 @@ describe('a proposal that depends on another', () => {
     const firm = await propose(run, newFirm());
     const deal = await propose(run, newDeal(firm.recordId as string), {
       dependsOn: [firm],
-      begin: BY_SWITCH,
+      begin: BEGUN,
     });
-    const by = { decidedBy: 'switch', lease: run.held.lease } as const;
+    const by = { decidedBy: 'words', lease: run.held.lease } as const;
     for (const begun of ['now', 'before'] as const) {
       expect(await failure(confirmProposal(me, deal.id, { ...by, begun }))).toBe('confirm_first');
       expect([await stateOf(deal), await savesOf(deal)]).toEqual(['running', 0]);

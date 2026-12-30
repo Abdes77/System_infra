@@ -66,9 +66,12 @@ import { assistantTools, countedCalls, reasonOf, type ToolRun } from './tools.ts
 export interface TurnDeps {
   /**
    * May the assistant go on now? The staff's stop and the tenant's features, read again; `fresh`
-   * before a save, past every cache of features.
+   * before a save, past every cache of features. `autosave`: the tenant has the feature
+   * `assistant.autosave`; left out it has not.
    */
-  state(o?: { fresh?: boolean }): Promise<{ mode: AssistantMode; featuresOn: boolean }>;
+  state(o?: {
+    fresh?: boolean;
+  }): Promise<{ mode: AssistantMode; featuresOn: boolean; autosave?: boolean }>;
   /** A catalog text in the user's language. */
   text(key: 'stopped'): Promise<string>;
   /** The clock, in milliseconds (tests). */

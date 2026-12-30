@@ -12055,6 +12055,22 @@ also writes the entry `yes`; a call that goes on finds that entry, finishes the 
 Another sentence is given anew and asked again; in every other case the user presses Confirm. The answer
 carries the grounds of the history, so it is withheld with the answer it confirms.
 
+**Saving without asking** (TAS1S08, `packages/server/src/assistant/turns/autosave.ts`): with the user's
+switch off and the feature `assistant.autosave` on, a proposed create or update that the one closed
+sentence of the message orders is saved at once; every other proposal is a card, and so is one where
+anything fails while it is decided. `saveOrPropose` asks what is cheap first (the switch, the mode and the
+features, `reactsTo`) and only then for the permit, the day's count (200) and `stillMeant`: each typed name
+still means the same id, the record has exactly the proposed version, and nobody has changed it since the
+message. One transaction takes the entry of the permit (`takeCovered`), adds one to `saves` and stores the
+proposal as `running` with `decided_by: 'switch'`; when the turn under its lock does not allow it any more,
+nothing of it stays and an open card is stored. `confirmProposal` then asks all of it once more
+(`mayStillSave`) directly before the write. What it refuses is opened again with a new hour
+(`finishUnasked`, `reopenProposal`). The next call of a killed turn does the same: saved already is
+`confirmed`, else it is decided with the values of now. The audit row is `ai.action_auto` with the ids,
+the command id of the store's own version and `decidedBy: 'switch'` (event `ai.action_auto_saved`).
+A press that finishes such a row before anything was saved makes it the user's. `one-path.test.ts` fails
+when anything but `confirmProposal` carries out an action with an approval.
+
 **Any other action** (kind `action`, TAS1S06b) runs through `runAction` and gives `{ done: true }`: no
 output, id or value of it is kept or answered. How it is repeated follows `repeat` of its rule:
 

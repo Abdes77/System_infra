@@ -14,6 +14,9 @@
 // saved can be opened again (`reopenProposal`); one of the kind `action` of which nobody can say it is
 // `unknown` (TAS1S06b). Locks are taken in the order
 // conversation, turn, proposals by id (`../assistant/turns/store.ts`).
+//
+// What was saved without a question has an audit action of its own, `ai.action_auto`: the store's own row
+// names the user only. The two are joined by the command id and the record.
 import { commitChange, type TenantDb, type TenantWriteTx, type ValidationIssue } from '@erp/db';
 import type { RecordRow, ValuesPatch } from '@erp/records';
 import { type Lease, lockTurn, readTurn } from '../assistant/turns/store.ts';
@@ -440,6 +443,8 @@ export function refuseUnlessProposed(row: ProposalRow): void {
 const TOPICS = {
   'ai.action_start': 'ai.action_started',
   'ai.action_confirm': 'ai.action_confirmed',
+  /** Saved by the user's words and their switch, with no question (TAS1S08). */
+  'ai.action_auto': 'ai.action_auto_saved',
   'ai.action_fail': 'ai.action_failed',
   'ai.action_dismiss': 'ai.action_dismissed',
   'ai.action_unknown': 'ai.action_unknown',
@@ -618,7 +623,8 @@ async function lockOpen(
  * began it or finished it, and the lease of the caller is not asked then: what was begun before a
  * cancel is finished. Answers the row as it is now: a `confirmed` one has its result and is not to
  * be performed again. `started`: this very call changed the row from open to begun, which one call
- * alone can say.
+ * alone can say. A press that finishes what the switch began, and nothing had saved, is the user's
+ * "yes": the row says so from then on.
  */
 export async function beginProposal(
   ctx: TenantContext,
@@ -639,7 +645,13 @@ export async function beginProposal(
     // Asked of one that was stored as `running` too: the store takes a link to a record that is not
     // there. It stays as it is.
     if (!ready) throw new ProposalRefusal('confirm_first');
-    if (!isOpen) return null;
+    const isTaken =
+      now.state === 'running' && now.decidedBy === 'switch' && by.decidedBy === 'user';
+    if (!isOpen && !(isTaken && (await evidenceOf(tx, now)) === null)) return null;
+    if (isTaken) {
+      found = await takeOver(tx, now);
+      return { row: found, detail: { decidedBy: by.decidedBy } };
+    }
     const ofTurn = row.turnId !== null;
     const to = ofTurn
       ? { state: 'running' as const, decidedBy: by.decidedBy }
@@ -654,10 +666,23 @@ export async function beginProposal(
   return { row: found, started };
 }
 
+/** A `running` proposal is the user's from now on, whoever began it. */
+async function takeOver(tx: TenantWriteTx, row: ProposalRow): Promise<ProposalRow> {
+  const [raw] = await tx.query<RawProposal>(
+    `update tenant.ai_proposals set decided_by = 'user'
+      where tenant_id = $1::uuid and id = $2::uuid and state = 'running'
+      returning ${COLUMNS}`,
+    [tx.tenantId, row.id],
+  );
+  if (!raw) throw new Error('the locked proposal was not found');
+  return rowOf(raw);
+}
+
 /**
  * Opens a begun proposal of a turn again, when nothing of it was run or saved: nobody decided it, so it
  * can be confirmed or dismissed as before. Only one that is `running` and has left no evidence, both
- * looked at under the locks; with `lease` only while the caller holds that turn (`TurnLostError`).
+ * looked at under the locks; with `lease` only while the caller holds that turn (`TurnLostError`). One
+ * that the switch began gets a new hour: the user has never seen its card.
  * Answers what the action gave when it was carried out after all, which is marked then; else null.
  */
 export async function reopenProposal(
@@ -672,10 +697,12 @@ export async function reopenProposal(
     if (done !== null || now?.state !== 'running') return null;
     const [raw] = await tx.query<RawProposal>(
       `update tenant.ai_proposals
-          set state = 'proposed', decided_at = null, decided_by = null, result = null
+          set state = 'proposed', decided_at = null, decided_by = null, result = null,
+              expires_at = case when decided_by = 'switch'
+                                then now() + make_interval(mins => $3::int) else expires_at end
         where tenant_id = $1::uuid and id = $2::uuid and state = 'running'
         returning ${COLUMNS}`,
-      [tx.tenantId, row.id],
+      [tx.tenantId, row.id, PROPOSAL_MINUTES],
     );
     return raw ? { row: rowOf(raw) } : null;
   });
@@ -747,7 +774,8 @@ async function markConfirmed(
   // One of a turn that was begun without a name for it was begun by a press.
   const decidedBy = row.turnId === null ? null : (row.decidedBy ?? 'user');
   let result = done;
-  await decide(ctx, row.id, 'ai.action_confirm', async (tx) => {
+  const action = decidedBy === 'switch' ? 'ai.action_auto' : 'ai.action_confirm';
+  await decide(ctx, row.id, action, async (tx) => {
     const now = await lockProposal(tx, row);
     result = (now && resultOf(now)) ?? (await evidenceOf(tx, row)) ?? done;
     if (now?.state === 'confirmed') return null;

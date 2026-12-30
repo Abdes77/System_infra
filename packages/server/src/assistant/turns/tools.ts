@@ -39,15 +39,10 @@ import { actionOf, type ProposalRow } from '../../ai/proposals.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { hostingRefusal } from '../../middleware/hosting.ts';
 import { actionTools } from './action-tools.ts';
+import { saveOrPropose } from './autosave.ts';
 import { type CallClock, TURN_LIMITS } from './budget.ts';
 import type { TurnDeps } from './call.ts';
-import {
-  inTurn,
-  NotStoredError,
-  PROPOSALS_PER_TURN,
-  storeInTurn,
-  turnProposals,
-} from './proposals.ts';
+import { inTurn, NotStoredError, PROPOSALS_PER_TURN, turnProposals } from './proposals.ts';
 import {
   type Lease,
   type NewCall,
@@ -268,6 +263,21 @@ export function proposalAnswer(row: ProposalRow, note: unknown): ToolAnswer {
   };
 }
 
+const NOT_KNOWN = 'not known yet whether it was saved, do not propose it again';
+const SAID: Partial<Record<ProposalRow['state'], string>> = {
+  proposed: 'proposed: waits for the user',
+  confirmed: 'confirmed: saved',
+  running: NOT_KNOWN,
+  unknown: NOT_KNOWN,
+};
+/** What the model is told of the state of a proposal that was, or may have been, decided. */
+export const saidOf = (state: ProposalRow['state'], code = 'unknown'): string =>
+  state === 'failed' ? `failed: ${code}` : (SAID[state] ?? state);
+
+/** `saidOf` for a row that this call tried to save. */
+const toldState = ({ state, result }: ProposalRow): string =>
+  saidOf(state, result && 'code' in result ? result.code : undefined);
+
 /** Confirm checks again what a proposal rests on, which it cannot do once too much was read. */
 const readTooMuch = () =>
   failure(
@@ -277,7 +287,8 @@ const readTooMuch = () =>
 
 /**
  * The one path of every proposal of a turn: checked as the chat checks it, with a card the user can be
- * shown, and stored at once. The same change is proposed once: a repeat answers the first one.
+ * shown, and stored at once; `saveOrPropose` says whether the user is asked. The same change is proposed
+ * once: a repeat answers the first one.
  */
 async function proposeInTurn(
   ctx: TenantContext,
@@ -310,10 +321,13 @@ async function proposeInTurn(
   // A read beside this call that ends before the write does must fit too, or nobody could confirm.
   const held = needsGrounds(draft) ? 1 : 0;
   run.storing = (run.storing ?? 0) + held;
-  const { row, created } = await storeInTurn(ctx, run, call, draft, { dependsOn }).finally(() => {
-    run.storing = (run.storing ?? 0) - held;
-  });
+  const { row, created, tried } = await saveOrPropose(ctx, run, call, draft, dependsOn).finally(
+    () => {
+      run.storing = (run.storing ?? 0) - held;
+    },
+  );
   const answer = { ...proposalAnswer(row, NOTE), grounds };
+  if (tried) answer.output = { ...(answer.output as object), state: toldState(row) };
   return created ? { ...answer, stored: true } : answer;
 }
 

@@ -44,6 +44,7 @@ import { isBegun, type ProposalRow } from '../../ai/proposals.ts';
 import { showParts } from '../../ai/shown.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { readUserSettings } from '../../notifications/prefs.ts';
+import { finishUnasked } from './autosave.ts';
 import { CALL_MS, type CallClock, NO_NEW_STEP_AFTER_MS, READS_AGAIN_MS } from './budget.ts';
 import { turnMessage } from './prompt.ts';
 import { turnProposals } from './proposals.ts';
@@ -62,6 +63,7 @@ import {
   noteGiven,
   proposalAnswer,
   readAgain,
+  saidOf,
   type ToolAnswer,
 } from './tools.ts';
 
@@ -88,7 +90,8 @@ export type Resumed =
 /**
  * The proposals of the turn as they are now. What an earlier call began is finished first, with its
  * own command id, so it is done once. One that is refused for now stays `running`: staff has stopped the
- * assistant (`confirmProposal` asks), or it is an action that may run only once.
+ * assistant (`confirmProposal` asks), or it is an action that may run only once. What the switch began
+ * and nothing has saved is asked again with values of now (`finishUnasked`).
  */
 async function settledProposals(
   ctx: TenantContext,
@@ -98,9 +101,14 @@ async function settledProposals(
   const read = () => turnProposals(ctx.db, ctx.user.id, lease.turnId);
   const rows = await read();
   const begun = rows.filter(isBegun);
-  for (const { id, decidedBy } of begun) {
+  for (const row of begun) {
+    const { id, decidedBy } = row;
     // The next call finishes what this one has no time for.
     if (!clock.maySave()) break;
+    if (decidedBy === 'switch') {
+      await finishUnasked(ctx, row, { lease, begun: 'before' });
+      continue;
+    }
     try {
       await confirmProposal(ctx, id, { decidedBy: decidedBy ?? 'user', lease, begun: 'before' });
     } catch (error) {
@@ -130,14 +138,6 @@ function callOf(row: ProposalRow): NewCall {
   }
 }
 
-const NOT_KNOWN = 'not known yet whether it was saved, do not propose it again';
-const SAID: Partial<Record<ProposalRow['state'], string>> = {
-  proposed: 'proposed: waits for the user',
-  confirmed: 'confirmed: saved',
-  running: NOT_KNOWN,
-  unknown: NOT_KNOWN,
-};
-
 /** What the model is told of each proposal, by id: its state of now, as its card shows it. */
 async function toldOf(
   ctx: TenantContext,
@@ -152,8 +152,7 @@ async function toldOf(
       // One that is `running` still is never told as saved, whatever its card says.
       const state = row.state === 'running' || card?.begun ? 'running' : (card?.state ?? row.state);
       const { output } = proposalAnswer({ ...row, state }, undefined);
-      const said = state === 'failed' ? `failed: ${card?.code ?? 'unknown'}` : SAID[state];
-      return [row.id, { ...(output as object), state: said ?? state }];
+      return [row.id, { ...(output as object), state: saidOf(state, card?.code) }];
     }),
   );
 }

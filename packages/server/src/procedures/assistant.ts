@@ -26,6 +26,15 @@ import { countDailyKey } from '../ai-limit.ts';
 import { checkFile } from '../assistant/files/store.ts';
 import { assistantMode } from '../assistant/mode.ts';
 import { outsideAssistant } from '../assistant/run.ts';
+import {
+  type AssistantSettings,
+  AUTOSAVE_FEATURE,
+  assistantState,
+  hasParts,
+  readSettings,
+  type SettingsRow,
+  settingsOf,
+} from '../assistant/state.ts';
 import { assistantText } from '../assistant/text.ts';
 import { reportRunError, runCall } from '../assistant/turns/call.ts';
 import { type Lease, readTurn, type TurnRow, takeLease } from '../assistant/turns/store.ts';
@@ -38,8 +47,7 @@ import {
   workOn,
 } from '../assistant/turns/work.ts';
 import { previewAsked } from '../device/mode.ts';
-import { type TenantContext, type TenantState, tenantContext } from '../middleware/context.ts';
-import { stageRefusal } from '../middleware/stage.ts';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { unstorableText } from '../storable-text.ts';
 import { localeOf } from './approvals.ts';
 import { answered } from './assistant-files.ts';
@@ -48,18 +56,6 @@ import { impl } from './base.ts';
 // ---------- the turns ----------
 
 type SendErrors = Parameters<Parameters<typeof impl.assistant.send.handler>[0]>[0]['errors'];
-
-/** What the assistant works with; without one of them no turn starts. */
-const PARTS = ['ai.chat', 'ai.history', 'ai.actions'];
-const hasParts = ({ features }: Pick<TenantContext, 'features'>): boolean =>
-  PARTS.every((key) => features.includes(key));
-
-/** Whether a tenant in this state may use the assistant: what the request path asks, once more. */
-const mayWork = (now: TenantState | null | undefined): boolean =>
-  now?.status === 'active' &&
-  stageRefusal({}, now.billing.stage) === null &&
-  now.features.includes('assistant.core') &&
-  hasParts(now);
 
 /** The limits of a day (`countTurn`), as the codes of their refusal. */
 const DAY_LIMITS = ['user_day', 'tenant_day'] as const satisfies schemas.TurnRefusal[];
@@ -79,21 +75,9 @@ function ownContext(errors: SendErrors, context: Parameters<typeof tenantContext
   return t;
 }
 
-/**
- * May the assistant go on now (`TurnDeps.state`)? The answer may be as old as the caches behind it:
- * the mode 5 s, the features 30 s, or as new as a read with `fresh`. The mode is asked on both sides
- * of the features, so that no read of the one makes the other older than that: the first may take 4 s
- * and stands before the features, the second comes from memory unless the features were just read.
- */
-async function stateOf(t: TenantContext, o?: { fresh?: boolean }) {
-  await assistantMode();
-  const featuresOn = mayWork(await t.runtimeNow?.(o));
-  return { mode: await assistantMode(), featuresOn };
-}
-
 const depsOf = (t: TenantContext): WorkDeps => ({
   run: runCall,
-  state: (o) => stateOf(t, o),
+  state: (o) => assistantState(t, o),
   text: async (key) => assistantText(`assistant.turn.${key}`, await localeOf(t)),
 });
 
@@ -182,29 +166,15 @@ async function checkGiven(
 
 // ---------- the switch ----------
 
-interface Settings {
-  askBeforeSaving: boolean;
-  speakAnswers: boolean;
-}
-type Row = { ask_before_saving: boolean; speak_answers: boolean };
-
-/** The settings of a user without a row: the column defaults of migration 4600. */
-const DEFAULTS: Settings = { askBeforeSaving: true, speakAnswers: false };
-
-const settingsOf = (row: Row | undefined): Settings =>
-  row
-    ? { askBeforeSaving: row.ask_before_saving, speakAnswers: row.speak_answers }
-    : { ...DEFAULTS };
-
 /** Whether the workspace has the feature that lets a save go unasked. */
-const mayNotAsk = (t: TenantContext): boolean => t.runtime.features.includes('assistant.autosave');
+const mayNotAsk = (t: TenantContext): boolean => t.runtime.features.includes(AUTOSAVE_FEATURE);
 /** The settings as they count now. */
-const counting = (t: TenantContext, settings: Settings): Settings =>
+const counting = (t: TenantContext, settings: AssistantSettings): AssistantSettings =>
   mayNotAsk(t) ? settings : { ...settings, askBeforeSaving: true };
 
 /** Thrown inside the change when the stored settings already are the asked ones: rolls back. */
 class NothingToChange extends Error {
-  constructor(readonly settings: Settings) {
+  constructor(readonly settings: AssistantSettings) {
     super('the assistant settings are unchanged');
   }
 }
@@ -261,14 +231,7 @@ export const assistant = {
 
   settingsGet: impl.assistant.settingsGet.handler(async ({ context }) => {
     const t = tenantContext(context);
-    const rows = await t.db.read((tx) =>
-      tx.query<Row>(
-        `select ask_before_saving, speak_answers from tenant.assistant_settings
-          where tenant_id = $1::uuid and user_id = $2::uuid`,
-        [tx.tenantId, t.user.id],
-      ),
-    );
-    return counting(t, settingsOf(rows[0]));
+    return counting(t, await readSettings(t.db, t.user.id));
   }),
 
   settingsSet: impl.assistant.settingsSet.handler(async ({ context, input, errors }) => {
@@ -286,7 +249,7 @@ export const assistant = {
           // Makes the row with its defaults or locks the one there, and answers it: of two sets
           // that arrive together, also two first ones, the second waits here and reads what the
           // first stored, so each keeps the member it does not name.
-          const [row] = await tx.query<Row>(
+          const [row] = await tx.query<SettingsRow>(
             `insert into tenant.assistant_settings (tenant_id, user_id)
              values ($1::uuid, $2::uuid)
              on conflict (tenant_id, user_id) do update set user_id = excluded.user_id
@@ -294,7 +257,7 @@ export const assistant = {
             [tx.tenantId, t.user.id],
           );
           const before = settingsOf(row);
-          const changed: Partial<Settings> = {};
+          const changed: Partial<AssistantSettings> = {};
           for (const key of ['askBeforeSaving', 'speakAnswers'] as const) {
             const value = input[key];
             if (value !== undefined && value !== before[key]) changed[key] = value;
