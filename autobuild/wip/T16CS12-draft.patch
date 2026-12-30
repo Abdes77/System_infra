@@ -1,3 +1,115 @@
+diff --git a/autobuild/reports/T16CS12.md b/autobuild/reports/T16CS12.md
+new file mode 100644
+index 0000000000..b3cafe21de
+--- /dev/null
++++ b/autobuild/reports/T16CS12.md
+@@ -0,0 +1,106 @@
++STATUS: BLOCKED
++
++One "Done when" item is open: `pnpm kpi:k1 --gate` has not exited 0. It ran three times, and each time it was red from time limits alone, in files this step did not touch; no case found a leak. The orchestrator measures it again on a quiet machine. All else is done.
++
++T16CS12: the isolation cases of stock, K1 cases 3 to 8 and the rest of case 1, in `packages/server/test/isolation/part-16.test.ts`. It was built ahead of its turn on the finished T16CS10. Every command with a database ran against
++the PostgreSQL of the orchestrator's namespace with one worker, beside other work (a full verify among it).
++
++**No leak was found.** No product code was changed.
++
++## Done when
++
++1. `pnpm kpi:k1 --gate`: exit 1 in three runs, see "The three runs of K1". Covered in each: 4,930 cases; tenant tables 166 of 166, tenant procedures 368 of 368, tenant jobs 81 of 81, so the six tables, the six
++   procedures and the job of stock are counted. No case of `part-16.test.ts` failed in any of them.
++2. `node tools/verify.mjs --only typecheck` (60 of 60), `--only lint`, `--only check`: exit 0 each, on the final content. `node tools/checks/frozen.mjs`: exit 0, `54 frozen files match the manifest`.
++3. No full `pnpm verify` was started; it is the orchestrator's.
++
++`part-16.test.ts` alone: 18 passed (14 of them new), twice in a row, and in two orders of its cases drawn by lot.
++
++**The seconds of the suite.** `pnpm test packages/server/test/isolation --maxWorkers=1`, whole, before and after; both beside other work, load average 4 to 8:
++
++| | files | cases | duration |
++|---|---|---|---|
++| before | 92 passed | 4,916 passed | 898 s |
++| after | 92 passed | 4,930 passed | 918 s |
++
++The new cases take 3.1 s together (67 to 405 ms each), under the 5 s of the brief. The rest of the 20 s is the difference between two runs on a loaded machine: the tests themselves took a smaller part of the second run. The file builds the one world it
++built before. The 313 s of T15D are from more workers and cannot be compared. No limit was raised.
++
++## The cases
++
++| Case | What is sent in A | Control |
++|---|---|---|
++| 1 | nothing new: the factories of `rt_stock_move` and `rt_stock_move_line` exist and the case names all six tables since T16CS07a | |
++| 3 | `preview`, `post`, `reverse`, `fillCount`, each with B's draft, posted move and count: the `NOT_FOUND` of a random id, word for word; nothing of A or B changed | A's own move, for `post` and `reverse` under a command id B used before |
++| 4 | drafts of A with B's product, B's warehouse, B's warehouse as the target of a transfer: preview, posting by a person and by the system, equal to a random id | the draft with A's ids is posted |
++| 4 | `createStockMove` with B's warehouse; with a source and a command id B has used | A gets its own move; the second one in A is `already_exists` |
++| 4 | `insertDraftLines` and `lockForPosting` with B's draft, while a change of B holds all its locks | A's own draft beside it |
++| 5 | B has a balance of 700, an entry and a reorder rule (minimum 900) under A's warehouse and product id: preview, refusal, receipt, issue and count in A know only A's stock | A's balance, entry and count |
++| 5 | `readSystemRows` (eight conditions, with and without lock), `lockSystemRowByKey`, `lockSystemRowsByKey`, `writeSystemRows`, while B holds the rows | the same reads in B find B's rows; A's own key |
++| 6 | client role: a line inserted into or moved to B's draft, B's posted move, a random id: `DOCUMENT_PARENT`; update and delete of an entry of A, of B, of nobody: `42501` | the line stays writable on A's draft; the role reads A's entry and may insert one |
++| 7 | the job with A's events naming B's rule (three topics) and B's balance, the payload naming B as tenant too; `syncReorder` with B's pair | A's rule sets A's balance to its own minimum |
++| 8 | three postings in A, one of them while a posting of B holds B's counter; B has a counter under A's very scope | A's numbers follow each other, B's next number is its last plus one |
++
++B is compared whole, every table with its versions, before and after, the control included.
++
++**The server functions that take ids.** `createStockMove` (and `createMoveInChange` under it), `insertDraftLines`, `lockForPosting`: case 4. `postMoveInChange`: case 8. `reverseInChange` and `postGivenInChange`: through `reverse` in case 3.
++`minimumsFor`: case 5. `syncReorder`: case 7. Not reached: the option `reverses` of `createMoveInChange` with an id of B; its only caller, `reverse.ts`, has locked that move before and answers `NOT_FOUND` when it is B's.
++
++## Planted faults
++
++One at a time, each taken out again; at the end no policy, grant or trigger of them was left and `git diff` showed no product file. "Open" is a policy for `erp_client` on the table that allows every row; "condition" is the tenant condition of the statement taken out.
++
++| Fault | Failed |
++|---|---|
++| row security of `rt_stock_move_line` off | 1, and nine others |
++| `rt_stock_move` open | 3 (all four), 4 (`insertDraftLines`, `lockForPosting`) |
++| the record tables, so products, open | 4 (product) |
++| the settings of warehouses: open, condition | 4 (warehouse, transfer, `createStockMove`) |
++| the lock of `lockForPosting` without the tenant | 4 (waits for B) |
++| `readSystemRows`: balances and entries open, condition | 5 (both), 6, 7 |
++| `lockSystemRowsByKey`: balances open, condition | 5 (both) |
++| the rules open, condition of `readSystemRows` | 5 (both), 7 |
++| all five stock tables open | 3 (all four), 4, 5 (both), 6 |
++| `update, delete` on entries granted | 6 |
++| the guard of the lines off | 6 |
++| the job in the tenant its payload names | 7 |
++| the counters open, and a posting that advances the scope in other tenants | 8 |
++
++- **Two layers.** With only the condition of `readSystemRows` or `lockSystemRowsByKey` gone all cases stay green: row security holds alone. So a review that takes out the condition only sees nothing fail.
++- The job in the tenant of its payload made case 7 fail at its control only, before the comparison of B was reached. The case now compares B before the control, and fails there.
++- Two cases passed in the written order only (they rested on settings and drafts another case had left); found by running them in another order, corrected.
++
++## The three runs of K1
++
++`VITEST_MAX_WORKERS=1 pnpm kpi:k1 --gate`. Each failed on time (5 s a case; in the second run also the 10 s of a tenant transaction).
++
++| Run | Load average | What failed | The same alone |
++|---|---|---|---|
++| 1 | 7 to 10 | `tenant table experiment_units: with no tenant set, no row is reached` (`tables.test.ts`) | passed, 16 ms |
++| 1 | | `part 19 case 11: the client entry and createApp without the option answer 404 at WORKSPACE_HOST` (`workspace.test.ts`) | passed, 673 ms |
++| 2 | 12 falling to 2 | `signin: 12. SIGNIN_REQUIRED on every tenant procedure: inbox.leads.list to money.context` (`cross-cutting.test.ts`) | passed, 103 ms |
++| 2 | | `email.test.ts` did not start: "the tenant transaction ran past its limit of 10000 ms" | passed |
++| 3 | 2 to 5 | `part 19 case 11: the client entry and createApp ...` again | passed, 1,007 ms |
++
++All of them passed in the two whole runs of `pnpm test` above. **The case of `workspace.test.ts` failed twice, once at a low load, so load alone may not explain it.** It empties the modules and imports the whole client server anew. With one worker K1 runs all 92
++files in one process (`tools/kpi/k1.vitest.config.ts`), where `pnpm test` takes a process per file; that may be what makes the import slow. This was not proven. A run with K1's own number of workers would show it.
++
++Deviations:
++1. `isolation/world.ts` and `isolation-inputs/{inventory,types}.ts` needed no change.
++2. The cases use the helpers of `packages/server/test/inventory/support.ts` with a tenant of the world.
++3. Case 7 calls the handler itself; `jobs.test.ts` runs the job through the runner.
++4. `pnpm kpi:k1` ran with `VITEST_MAX_WORKERS=1` in place of its own number of workers (5 here), for the memory of the machine.
++
++Outside "Owns": nothing but this report and `docs/DECISIONS.md`. `autobuild/kpi.json` and `docs/KPI_LOG.md` are as they were; the official readings are the acceptance's. `part-16.test.ts` names no planted fault of the self-test. No test title was changed.
++
++For the reviewer:
++- Several statements of the stock path have no tenant condition of their own and rest on row security: `lockedLines` in `packages/records/src/store/documents.ts` and the reads of the record store. That is how the store is built and no leak, but there the one
++  layer is all there is.
++- To see a case fail, open the table for `erp_client` (`create policy ... using (true)`), and for the statements above take out the condition too.
++- `takenBack` runs a change of A inside an open one of B: the cases that say "does not wait" rest on it, with a `lock_timeout` of 2 s in A.
++- Case 5 of `readSystemRows` compares by the company of B, not by its warehouse: drafts of A in case 4 name B's warehouse, and those rows are A's.
++
++Skipped: none.
++
++Existing code searched (rule 14): none; the step is platform-specific.
++NOT FROM BLOCKS: no screen in this step.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index 2ddabcb2e6..917ea4d13f 100644
 --- a/docs/DECISIONS.md
