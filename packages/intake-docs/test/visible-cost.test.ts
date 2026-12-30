@@ -3,6 +3,7 @@
 // large pictures, and that each part of the work stops when the time for it is over.
 import { deflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Matrix } from '../src/pdf/glyphs.ts';
 import { type OpenPdf, openPdf } from '../src/pdf/open.ts';
 import { lookAtPage } from '../src/pdf/runs.ts';
 import { Smaller } from '../src/pdf/smaller.ts';
@@ -152,7 +153,23 @@ describe('the memory of a page', () => {
     expect([render.mock.calls.length, fresh.mock.calls.length]).toEqual([0, 0]);
   });
 
+  /** About 7 million pixels, of one bit each. */
+  const large: Add = (writer) => {
+    const [width, height] = [2_600, 2_600];
+    const picture = writer.stream(
+      `/Type /XObject /Subtype /Image /ImageMask true /Width ${width} /Height ${height} ` +
+        '/BitsPerComponent 1 /Filter /FlateDecode',
+      deflateSync(new Uint8Array((width / 8) * height).fill(170)),
+    );
+    const words = Array.from({ length: 60 }, (_, i) =>
+      write('Printed on a scan', 40, 40 + 12 * i, '.9 g', 10),
+    );
+    const content = `q .9 g 595 0 0 842 0 0 cm /P Do Q ${words.join('')}`;
+    return { content, box: [0, 0, 595, 842], resources: `/XObject << /P ${picture} >>` };
+  };
+
   it.each([
+    ['decoded, being a stencil', large],
     ['decoded', scan(5_800, 8_200, 1)],
     ['drawn', scan(4_000, 5_600, 1, 10)],
   ])(
@@ -170,9 +187,7 @@ describe('a picture drawn with fewer pixels', () => {
   const page = { objs: new Map(), commonObjs: new Map() } as unknown as ConstructorParameters<
     typeof Smaller
   >[0];
-  type Pictures = ConstructorParameters<typeof Smaller>[1];
-  const drawn = [{ matrix: [2, 0, 0, 1, 0, 0] }] as unknown as Pictures;
-  const smaller = new Smaller(page, drawn, 1);
+  const smaller = new Smaller(page, [[2, 0, 0, 1, 0, 0]], 1);
   const size = { width: 4, height: 2 };
   const dataOf = (picture: object) => (smaller.of(picture) as { data: unknown }).data;
 
@@ -192,6 +207,24 @@ describe('a picture drawn with fewer pixels', () => {
     expect(dataOf({ ...size, kind: 3, data: Uint8Array.from([...clear, ...clear]) })).toEqual(
       Uint8ClampedArray.of(200, 100, 0, 128, 0, 0, 0, 0),
     );
+  });
+
+  it.each<[string, Matrix, number, number]>([
+    ['upright', [4, 0, 0, 8, 0, 0], 4, 8],
+    ['by 90 degrees', [0, 4, -8, 0, 0, 0], 4, 8],
+    ['by about 30 degrees', [6.93, 4, -4, 6.93, 0, 0], 9, 9],
+  ])('is as large as it is drawn, turned or not: %s', (_title, place, width, height) => {
+    const large = { width: 40, height: 40, kind: 2, data: new Uint8Array(4_800) };
+    expect(new Smaller(page, [place], 1).of(large)).toMatchObject({ width, height });
+  });
+
+  it('is drawn as it is when its size is not known', () => {
+    const large = { width: 40, height: 40, kind: 2, data: new Uint8Array(4_800) };
+    const places: Matrix[] = [
+      [Number.NaN, 0, 0, 1, 0, 0],
+      [2, 0, 0, Number.NaN, 0, 0],
+    ];
+    expect(new Smaller(page, places, 1).of(large)).toBeNull();
   });
 
   it('is drawn as it is when that has hardly more', () => {
@@ -277,6 +310,65 @@ describe('letters on a picture that is drawn with fewer pixels', () => {
       expect(asItIs).toHaveBeenCalled();
     },
   );
+});
+
+describe('letters on a picture that is turned', () => {
+  // Two quarters are grey and two are white.
+  const quarters = (writer: PdfWriter) => {
+    const side = 2_400;
+    const row = (isGrey: boolean) =>
+      Buffer.alloc(side, isGrey ? 128 : 255).fill(isGrey ? 255 : 128, side / 2);
+    const rows = Array.from({ length: side }, (_, y) => row(y < side / 2));
+    return writer.stream(
+      `/Type /XObject /Subtype /Image /BitsPerComponent 8 /Width ${side} /Height ${side} ` +
+        '/ColorSpace /DeviceGray /Filter /FlateDecode',
+      deflateSync(Buffer.concat(rows), { level: 1 }),
+    );
+  };
+
+  it.each<[string, string, [x: number, y: number][]]>([
+    [
+      'by 90 degrees',
+      '0 180 -380 0 390 110',
+      [
+        [80, 150],
+        [280, 240],
+        [280, 150],
+        [80, 240],
+      ],
+    ],
+    [
+      'by about 30 degrees',
+      '173.2 100 -100 173.2 150 15',
+      [
+        [106, 166],
+        [243, 129],
+        [156, 79],
+        [193, 216],
+      ],
+    ],
+  ])('are told by the part they stand on: %s', async (_title, place, [one, two, three, four]) => {
+    const at = (text: string, [x, y]: [number, number] = [0, 0]) => write(text, x, y, '1 g');
+    const writer = new PdfWriter();
+    const content =
+      `${write('Under', ...(one as [number, number]))}q ${place} cm /P Do Q\n` +
+      at('One', one) +
+      at('Two', two) +
+      at('Three', three) +
+      at('Four', four);
+    const bytes = writer
+      .page(content, { resources: `/XObject << /P ${quarters(writer)} >>` })
+      .bytes();
+    const pdf = await openPdf(bytes, { maxPages: 1, maxPixels: 50_000_000 });
+    if (typeof pdf === 'string') throw new Error(pdf);
+    const { runs, doubt } = await lookAtPage(pdf, 1);
+    await pdf.close();
+    expect(doubt).toBeUndefined();
+    expect(runs.map(({ text, maybeHidden }) => [text, maybeHidden ?? false]).sort()).toEqual([
+      ['One', false],
+      ['Two', false],
+    ]);
+  });
 });
 
 describe('the time of a page', () => {

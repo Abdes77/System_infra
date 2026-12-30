@@ -56,8 +56,6 @@ const MASK = new RegExp(
 /** So many bytes are searched at once, and so many more are looked at for the end of a name. */
 const AT_ONCE = 1_000_000;
 const MORE = 64;
-/** An entry is followed so far to the end of what it is an entry of. */
-const MAX_ENTRIES = 20_000;
 /** So many bytes in all are looked at to follow entries, in one search of a file. Where that is not
  * enough, the answer is the careful one. */
 const MAX_FOLLOWED = 3_000_000;
@@ -79,7 +77,7 @@ const BETWEEN = codes('\0\t\n\f\r ()<>[]{}/%');
 const codeOf = (character: string) => character.charCodeAt(0);
 const [PERCENT, OPEN, CLOSE] = [codeOf('%'), codeOf('('), codeOf(')')];
 const [LESS, GREATER, SLASH] = [codeOf('<'), codeOf('>'), codeOf('/')];
-const [ESCAPE, LIST] = [codeOf('\\'), codeOf('[')];
+const [ESCAPE, LIST, LIST_END] = [codeOf('\\'), codeOf('['), codeOf(']')];
 
 /** Behind all bytes that are, or are not, of these. */
 function past(all: Buffer, from: number, end: number, these: Uint8Array, is = 1) {
@@ -121,39 +119,47 @@ function listAt(all: Buffer, from: number, end: number): [is: boolean, at: numbe
   return [at > from && all[at] === codeOf('R'), at];
 }
 
-/** Goes on from an entry to the end of those around it, each byte once. `from`: behind its name. */
+/** Goes on from an entry to the end of those around it, as pdf.js reads them, each byte once. `from`:
+ * behind its name. What is no value counts as one, and what stands where a name should is skipped. */
 function follow(all: Buffer, from: number, end: number): [is: 'stream' | 'ID' | null, at: number] {
   const [isList, begin] = listAt(all, pastBlanks(all, from, end), end);
   if (!isList) return [null, begin];
-  let [at, depth] = [begin, 0];
+  // Whether each of those that this is in is a list, and whether a name was read whose value is next.
+  const lists = [false];
+  let [at, isValue] = [begin, true];
   while (at < end) {
-    const [one, next] = [all[at] as number, all[at + 1]];
-    if (one === PERCENT) at = pastBlanks(all, at, end);
-    else if (one === OPEN) at = pastString(all, at, end);
-    else if (one === SLASH) at = past(all, at + 1, end, BETWEEN, 0);
-    else if (one === LESS && next === LESS) {
-      depth++;
-      at += 2;
+    const [one, next, inList] = [all[at] as number, all[at + 1], lists.at(-1) === true];
+    const isNamed = isValue;
+    isValue = false;
+    if (one === OPEN) at = pastString(all, at, end);
+    // pdf.js reads none of it then.
+    else if (one === CLOSE) return [null, at];
+    else if (one === SLASH) {
+      at = past(all, at + 1, end, BETWEEN, 0);
+      isValue = !inList && !isNamed;
+    } else if (one === LIST || (one === LESS && next === LESS)) {
+      at += one === LIST ? 1 : 2;
+      if (inList || isNamed) lists.push(one === LIST);
     } else if (one === LESS) at = past(all, at, end, HEX_END, 0) + 1;
-    else if (one === GREATER && next === GREATER) {
-      at += 2;
-      if (depth-- > 0) continue;
-      at = pastBlanks(all, at, end);
-      return [all.toString('latin1', at, at + 6) === 'stream' ? 'stream' : null, at];
+    else if (one === LIST_END) {
+      at++;
+      if (inList) lists.pop();
+    } else if (one === GREATER && next === GREATER) {
+      at = pastBlanks(all, at + 2, end);
+      if (inList || isNamed) continue;
+      if (all.toString('latin1', at, at + 6) === 'stream') return ['stream', at];
+      lists.pop();
+      if (lists.length === 0) return [null, at];
     } else if (BETWEEN[one]) at++;
-    else if (IN_NUMBER[one]) at = past(all, at, end, IN_NUMBER);
     else {
+      const word = at;
+      at = past(all, at, end, BETWEEN, 0);
       // pdf.js ends a word that it knows, whatever comes behind it.
-      const word = all.toString('latin1', at, Math.min(at + 5, end));
-      const known = /^(?:true|false|null)/.exec(word)?.[0].length;
-      const behind = past(all, at, end, BETWEEN, 0);
-      const isPlace = word[0] === 'R' && behind === at + 1;
-      if (depth === 0 && !known && !isPlace) return [word.startsWith('ID') ? 'ID' : null, behind];
-      at = known ? at + known : behind;
+      if (lists.length === 1 && all.toString('latin1', word, at).includes('ID')) return ['ID', at];
     }
+    at = pastBlanks(all, at, end);
   }
-  // One that goes on for longer can be a picture's.
-  return [end < all.length ? 'ID' : null, at];
+  return [null, at];
 }
 
 function has(
@@ -171,11 +177,11 @@ function has(
       // the operators.
       const after = () => {
         const end = from + found.index + found[0].length;
-        const [is, at] = follow(all, end, Math.min(all.length, end + MAX_ENTRIES));
+        const [is, at] = follow(all, end, Math.min(all.length, end + left));
         left -= EACH + at - end;
         return is;
       };
-      if (isIt(found, after) || left < 0) return true;
+      if (isIt(found, after) || left <= 0) return true;
     }
   }
   return false;
