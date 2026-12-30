@@ -3,6 +3,10 @@
 // for platforms read through their connection, by the key of the source. The entry of each process
 // that runs the jobs hands them over, so what is not named here is known to nobody.
 import template from '../template.json' with { type: 'json' };
+import googleContactsConnected from './connected/google_contacts.json' with { type: 'json' };
+import jobberConnected from './connected/jobber.json' with { type: 'json' };
+import microsoftContactsConnected from './connected/microsoft_contacts.json' with { type: 'json' };
+import pipedriveConnected from './connected/pipedrive.json' with { type: 'json' };
 import googleContacts from './profiles/google-contacts.json' with { type: 'json' };
 import hubspot from './profiles/hubspot.json' with { type: 'json' };
 import jobber from './profiles/jobber.json' with { type: 'json' };
@@ -19,7 +23,12 @@ interface Profiles {
 
 const profiles: Profiles = {
   files: [googleContacts, hubspot, jobber, outlookContacts, pipedrive, salesforce, vcard, zohoCrm],
-  connected: {},
+  connected: {
+    google_contacts: googleContactsConnected,
+    jobber: jobberConnected,
+    microsoft_contacts: microsoftContactsConnected,
+    pipedrive: pipedriveConnected,
+  },
 };
 
 /** By the id of the template. */

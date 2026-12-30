@@ -1,0 +1,358 @@
+{
+  "id": "google_contacts-connected",
+  "version": 1,
+  "system": {
+    "name": "Google contacts",
+    "kind": "address_book"
+  },
+  "tables": [
+    {
+      "id": "contacts",
+      "recognise": {
+        "required": [["contact source id"], ["resourcename"], ["familyname"]],
+        "optional": [
+          ["displayname"],
+          ["honorificprefix"],
+          ["givenname"],
+          ["middlename"],
+          ["honorificsuffix"],
+          ["nickname"],
+          ["email"],
+          ["emailaddresses"],
+          ["phone"],
+          ["phonenumbers"],
+          ["organization"],
+          ["jobtitle"],
+          ["department"],
+          ["organizations"],
+          ["address"],
+          ["streetaddress"],
+          ["extendedaddress"],
+          ["pobox"],
+          ["postalcode"],
+          ["city"],
+          ["region"],
+          ["country"],
+          ["addresses"],
+          ["birthday"],
+          ["birthdaytext"],
+          ["note"],
+          ["url"],
+          ["urls"],
+          ["events"],
+          ["relations"],
+          ["userdefined"],
+          ["memberships"],
+          ["updatetime"]
+        ],
+        "fileNames": ["contacts"]
+      },
+      "object": {
+        "source": "contacts",
+        "target": {
+          "typeKey": "contact"
+        },
+        "sourceId": "contact source id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "newField": {
+                "key": "salutation",
+                "type": "text",
+                "label": "Salutation"
+              }
+            },
+            "from": {
+              "column": "honorificprefix"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "columns": ["givenname", "middlename"],
+              "join": " "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "familyname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "name_suffix",
+                "type": "text",
+                "label": "Name suffix"
+              }
+            },
+            "from": {
+              "column": "honorificsuffix"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "nickname",
+                "type": "text",
+                "label": "Nickname"
+              }
+            },
+            "from": {
+              "column": "nickname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "email"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_emails",
+                "type": "text",
+                "label": "More emails"
+              }
+            },
+            "from": {
+              "column": "emailaddresses"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "phone"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_phones",
+                "type": "text",
+                "label": "More phones"
+              }
+            },
+            "from": {
+              "column": "phonenumbers"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_name",
+                "type": "text",
+                "label": "Company name"
+              }
+            },
+            "from": {
+              "column": "organization"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "job_title"
+            },
+            "from": {
+              "column": "jobtitle"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "department",
+                "type": "text",
+                "label": "Department"
+              }
+            },
+            "from": {
+              "column": "department"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "column": "address"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_address",
+                "type": "longText",
+                "label": "Other address"
+              }
+            },
+            "from": {
+              "column": "addresses"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "notes",
+                "type": "longText",
+                "label": "Notes"
+              }
+            },
+            "from": {
+              "column": "note"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website",
+                "type": "url",
+                "label": "Website"
+              }
+            },
+            "from": {
+              "column": "url"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "custom_fields",
+                "type": "longText",
+                "label": "Custom fields"
+              }
+            },
+            "from": {
+              "column": "userdefined"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "tags"
+            },
+            "from": {
+              "column": "memberships"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": "|",
+              "map": {
+                "Customer": {
+                  "optionId": "customer"
+                },
+                "Partner": {
+                  "optionId": "partner"
+                },
+                "VIP": {
+                  "optionId": "vip"
+                },
+                "Newsletter": {
+                  "optionId": "newsletter"
+                },
+                "Cold": {
+                  "optionId": "cold"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "contact_groups",
+      "recognise": {
+        "required": [["resourcename"], ["grouptype"]],
+        "optional": [["name"], ["membercount"], ["updatetime"]],
+        "fileNames": ["contact groups"]
+      },
+      "leaveOut": true,
+      "reason": "Labels: each contact brings its own as tags, and the CRM template has no record type for a label."
+    }
+  ]
+}

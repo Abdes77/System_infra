@@ -1,0 +1,515 @@
+{
+  "id": "microsoft_contacts-connected",
+  "version": 1,
+  "system": {
+    "name": "Outlook contacts",
+    "kind": "address_book"
+  },
+  "tables": [
+    {
+      "id": "contacts",
+      "recognise": {
+        "required": [["id"], ["surname"], ["parentfolderid"]],
+        "optional": [
+          ["folder"],
+          ["displayname"],
+          ["fileas"],
+          ["givenname"],
+          ["middlename"],
+          ["nickname"],
+          ["initials"],
+          ["title"],
+          ["generation"],
+          ["yomigivenname"],
+          ["yomisurname"],
+          ["yomicompanyname"],
+          ["email"],
+          ["emailaddresses"],
+          ["phone"],
+          ["mobilephone"],
+          ["businessphones"],
+          ["homephones"],
+          ["businessstreet"],
+          ["businesscity"],
+          ["businessstate"],
+          ["businesspostalcode"],
+          ["businesscountryorregion"],
+          ["homestreet"],
+          ["homecity"],
+          ["homestate"],
+          ["homepostalcode"],
+          ["homecountryorregion"],
+          ["otherstreet"],
+          ["othercity"],
+          ["otherstate"],
+          ["otherpostalcode"],
+          ["othercountryorregion"],
+          ["companyname"],
+          ["department"],
+          ["jobtitle"],
+          ["officelocation"],
+          ["profession"],
+          ["businesshomepage"],
+          ["manager"],
+          ["assistantname"],
+          ["spousename"],
+          ["children"],
+          ["imaddresses"],
+          ["categories"],
+          ["birthday"],
+          ["birthdaytext"],
+          ["personalnotes"],
+          ["createddatetime"],
+          ["lastmodifieddatetime"]
+        ],
+        "fileNames": ["contacts"]
+      },
+      "object": {
+        "source": "contacts",
+        "target": {
+          "typeKey": "contact"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "newField": {
+                "key": "salutation",
+                "type": "text",
+                "label": "Salutation"
+              }
+            },
+            "from": {
+              "column": "title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "columns": ["givenname", "middlename"],
+              "join": " "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "surname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "name_suffix",
+                "type": "text",
+                "label": "Name suffix"
+              }
+            },
+            "from": {
+              "column": "generation"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "nickname",
+                "type": "text",
+                "label": "Nickname"
+              }
+            },
+            "from": {
+              "column": "nickname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "phonetic_name",
+                "type": "text",
+                "label": "Phonetic name"
+              }
+            },
+            "from": {
+              "columns": ["yomigivenname", "yomisurname"],
+              "join": " "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "email"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_emails",
+                "type": "text",
+                "label": "More emails"
+              }
+            },
+            "from": {
+              "column": "emailaddresses"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "phone"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "business_phone",
+                "type": "phone",
+                "label": "Business phone"
+              }
+            },
+            "from": {
+              "column": "businessphones"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "home_phone",
+                "type": "phone",
+                "label": "Home phone"
+              }
+            },
+            "from": {
+              "column": "homephones"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "columns": [
+                "businessstreet",
+                "businesscity",
+                "businessstate",
+                "businesspostalcode",
+                "businesscountryorregion"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "home_address",
+                "type": "longText",
+                "label": "Home address"
+              }
+            },
+            "from": {
+              "columns": [
+                "homestreet",
+                "homecity",
+                "homestate",
+                "homepostalcode",
+                "homecountryorregion"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_address",
+                "type": "longText",
+                "label": "Other address"
+              }
+            },
+            "from": {
+              "columns": [
+                "otherstreet",
+                "othercity",
+                "otherstate",
+                "otherpostalcode",
+                "othercountryorregion"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_name",
+                "type": "text",
+                "label": "Company name"
+              }
+            },
+            "from": {
+              "column": "companyname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "department",
+                "type": "text",
+                "label": "Department"
+              }
+            },
+            "from": {
+              "column": "department"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "job_title"
+            },
+            "from": {
+              "column": "jobtitle"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "office_location",
+                "type": "text",
+                "label": "Office location"
+              }
+            },
+            "from": {
+              "column": "officelocation"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "profession",
+                "type": "text",
+                "label": "Profession"
+              }
+            },
+            "from": {
+              "column": "profession"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "website",
+                "type": "url",
+                "label": "Website"
+              }
+            },
+            "from": {
+              "column": "businesshomepage"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "manager",
+                "type": "text",
+                "label": "Manager"
+              }
+            },
+            "from": {
+              "column": "manager"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "assistant",
+                "type": "text",
+                "label": "Assistant"
+              }
+            },
+            "from": {
+              "column": "assistantname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "chat",
+                "type": "text",
+                "label": "Chat"
+              }
+            },
+            "from": {
+              "column": "imaddresses"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "notes",
+                "type": "longText",
+                "label": "Notes"
+              }
+            },
+            "from": {
+              "column": "personalnotes"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "tags"
+            },
+            "from": {
+              "column": "categories"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": "|",
+              "map": {
+                "Customer": {
+                  "optionId": "customer"
+                },
+                "Partner": {
+                  "optionId": "partner"
+                },
+                "VIP": {
+                  "optionId": "vip"
+                },
+                "Newsletter": {
+                  "optionId": "newsletter"
+                },
+                "Cold": {
+                  "optionId": "cold"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "contact_groups",
+      "recognise": {
+        "required": [["id"], ["members"]],
+        "optional": [
+          ["displayname"],
+          ["notes"],
+          ["categories"],
+          ["createddatetime"],
+          ["lastmodifieddatetime"]
+        ],
+        "fileNames": ["contact groups"]
+      },
+      "leaveOut": true,
+      "reason": "Lists of contacts: the CRM template has no record type for them."
+    }
+  ]
+}

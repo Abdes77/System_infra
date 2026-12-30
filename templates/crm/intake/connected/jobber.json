@@ -1,0 +1,741 @@
+{
+  "id": "jobber-connected",
+  "version": 1,
+  "system": {
+    "name": "Jobber",
+    "kind": "field_service"
+  },
+  "tables": [
+    {
+      "id": "clients",
+      "recognise": {
+        "required": [["id"], ["firstname"], ["lastname"]],
+        "optional": [
+          ["iscompany"],
+          ["companyname"],
+          ["title"],
+          ["name"],
+          ["secondaryname"],
+          ["emails"],
+          ["emails all"],
+          ["phones"],
+          ["phones all"],
+          ["billingaddress street1"],
+          ["billingaddress street2"],
+          ["billingaddress city"],
+          ["billingaddress province"],
+          ["billingaddress postalcode"],
+          ["billingaddress country"],
+          ["islead"],
+          ["isarchived"],
+          ["balance"],
+          ["tags"],
+          ["createdat"],
+          ["updatedat"],
+          ["jobberweburi"]
+        ],
+        "fileNames": ["clients"]
+      },
+      "object": {
+        "source": "clients",
+        "target": {
+          "typeKey": "contact"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "newField": {
+                "key": "is_company",
+                "type": "boolean",
+                "label": "Is company"
+              }
+            },
+            "from": {
+              "column": "iscompany"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["true"],
+              "falseValues": ["false"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_name",
+                "type": "text",
+                "label": "Company name"
+              }
+            },
+            "from": {
+              "column": "companyname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "salutation",
+                "type": "text",
+                "label": "Salutation"
+              }
+            },
+            "from": {
+              "column": "title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "column": "firstname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "lastname"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "emails"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_emails",
+                "type": "text",
+                "label": "More emails"
+              }
+            },
+            "from": {
+              "column": "emails all"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "phones"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_phones",
+                "type": "text",
+                "label": "More phones"
+              }
+            },
+            "from": {
+              "column": "phones all"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "billing_address",
+                "type": "longText",
+                "label": "Billing address"
+              }
+            },
+            "from": {
+              "columns": [
+                "billingaddress street1",
+                "billingaddress street2",
+                "billingaddress city",
+                "billingaddress province",
+                "billingaddress postalcode",
+                "billingaddress country"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "archived",
+                "type": "boolean",
+                "label": "Archived"
+              }
+            },
+            "from": {
+              "column": "isarchived"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["true"],
+              "falseValues": ["false"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "account_balance",
+                "type": "money",
+                "label": "Account balance"
+              }
+            },
+            "from": {
+              "column": "balance"
+            },
+            "transform": {
+              "kind": "money",
+              "decimal": ".",
+              "currency": {
+                "fixed": ""
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "tags"
+            },
+            "from": {
+              "column": "tags"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": "|",
+              "map": {
+                "Customer": {
+                  "optionId": "customer"
+                },
+                "Partner": {
+                  "optionId": "partner"
+                },
+                "VIP": {
+                  "optionId": "vip"
+                },
+                "Newsletter": {
+                  "optionId": "newsletter"
+                },
+                "Cold": {
+                  "optionId": "cold"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "properties",
+      "recognise": {
+        "required": [["id"], ["client"], ["isbillingaddress"]],
+        "optional": [
+          ["name"],
+          ["address street1"],
+          ["address street2"],
+          ["address city"],
+          ["address province"],
+          ["address postalcode"],
+          ["address country"]
+        ],
+        "fileNames": ["properties"]
+      },
+      "leaveOut": true,
+      "reason": "Places of work: the CRM template has no record type for them, and as contacts they would be the same clients a second time."
+    },
+    {
+      "id": "requests",
+      "recognise": {
+        "required": [["id"], ["requeststatus"]],
+        "optional": [
+          ["title"],
+          ["source"],
+          ["client"],
+          ["property"],
+          ["contactname"],
+          ["companyname"],
+          ["email"],
+          ["phone"],
+          ["createdat"],
+          ["updatedat"]
+        ],
+        "fileNames": ["requests"]
+      },
+      "object": {
+        "source": "requests",
+        "target": {
+          "typeKey": "deal"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "name"
+            },
+            "from": {
+              "column": "title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "stage"
+            },
+            "from": {
+              "column": "requeststatus"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "lead_source",
+                "type": "choice",
+                "label": "Lead source"
+              }
+            },
+            "from": {
+              "column": "source"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "client"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "clients",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "quotes",
+      "recognise": {
+        "required": [["id"], ["quotestatus"]],
+        "optional": [
+          ["quotenumber"],
+          ["title"],
+          ["message"],
+          ["client"],
+          ["property"],
+          ["request"],
+          ["amounts subtotal"],
+          ["amounts discountamount"],
+          ["amounts taxamount"],
+          ["amounts depositamount"],
+          ["amounts total"],
+          ["discount rate"],
+          ["discount type"],
+          ["sentat"],
+          ["createdat"],
+          ["updatedat"]
+        ],
+        "fileNames": ["quotes"]
+      },
+      "object": {
+        "source": "quotes",
+        "target": {
+          "typeKey": "quote"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "notes"
+            },
+            "from": {
+              "columns": ["title", "message"],
+              "join": "\n"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "status"
+            },
+            "from": {
+              "column": "quotestatus"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {
+                "draft": {
+                  "optionId": "draft"
+                },
+                "awaiting_response": {
+                  "optionId": "sent"
+                },
+                "approved": {
+                  "optionId": "accepted"
+                },
+                "converted": {
+                  "optionId": "accepted"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "client"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "clients",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "deal"
+            },
+            "from": {
+              "column": "request"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "requests",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "issued_on"
+            },
+            "from": {
+              "column": "sentat"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd'T'HH:mm:ss'Z'"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "quote_lines",
+      "recognise": {
+        "required": [["id"], ["quote"], ["unitprice"]],
+        "optional": [
+          ["name"],
+          ["description"],
+          ["quantity"],
+          ["totalprice"],
+          ["category"],
+          ["taxable"],
+          ["optional"],
+          ["recommended"],
+          ["textonly"]
+        ],
+        "fileNames": ["quote lines"]
+      },
+      "object": {
+        "source": "quote_lines",
+        "target": {
+          "typeKey": "quote_line"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "quote"
+            },
+            "from": {
+              "column": "quote"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "quotes",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "product"
+            },
+            "from": {
+              "column": "name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "description"
+            },
+            "from": {
+              "column": "description"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "quantity"
+            },
+            "from": {
+              "column": "quantity"
+            },
+            "transform": {
+              "kind": "number",
+              "decimal": "."
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "unit_price"
+            },
+            "from": {
+              "column": "unitprice"
+            },
+            "transform": {
+              "kind": "money",
+              "decimal": ".",
+              "currency": {
+                "fixed": ""
+              }
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "jobs",
+      "recognise": {
+        "required": [["id"], ["jobnumber"]],
+        "optional": [
+          ["title"],
+          ["instructions"],
+          ["jobstatus"],
+          ["jobtype"],
+          ["billingtype"],
+          ["client"],
+          ["property"],
+          ["quote"],
+          ["request"],
+          ["startat"],
+          ["endat"],
+          ["completedat"],
+          ["total"],
+          ["createdat"],
+          ["updatedat"]
+        ],
+        "fileNames": ["jobs"]
+      },
+      "leaveOut": true,
+      "reason": "Jobs: the CRM template has no record type for them."
+    },
+    {
+      "id": "visits",
+      "recognise": {
+        "required": [["id"], ["visitstatus"]],
+        "optional": [
+          ["title"],
+          ["instructions"],
+          ["startat"],
+          ["endat"],
+          ["allday"],
+          ["iscomplete"],
+          ["completedat"],
+          ["job"],
+          ["client"],
+          ["property"],
+          ["invoice"],
+          ["assignedusers"],
+          ["createdat"]
+        ],
+        "fileNames": ["visits"]
+      },
+      "leaveOut": true,
+      "reason": "Visits: the CRM template has no record type for them."
+    },
+    {
+      "id": "invoices",
+      "recognise": {
+        "required": [["id"], ["invoicenumber"]],
+        "optional": [
+          ["subject"],
+          ["message"],
+          ["invoicestatus"],
+          ["issueddate"],
+          ["duedate"],
+          ["receiveddate"],
+          ["client"],
+          ["jobs"],
+          ["amounts subtotal"],
+          ["amounts discountamount"],
+          ["amounts taxamount"],
+          ["amounts depositamount"],
+          ["amounts tipstotal"],
+          ["amounts paymentstotal"],
+          ["amounts invoicebalance"],
+          ["amounts total"],
+          ["createdat"],
+          ["updatedat"]
+        ],
+        "fileNames": ["invoices"]
+      },
+      "leaveOut": true,
+      "reason": "Invoices: the CRM template has no record type for them."
+    },
+    {
+      "id": "users",
+      "recognise": {
+        "required": [["id"], ["isaccountowner"]],
+        "optional": [
+          ["name first"],
+          ["name last"],
+          ["name full"],
+          ["email"],
+          ["phone"],
+          ["status"],
+          ["isaccountadmin"]
+        ],
+        "fileNames": ["users"]
+      },
+      "leaveOut": true,
+      "reason": "Colleagues are members of the workspace, not records."
+    },
+    {
+      "id": "client_notes",
+      "recognise": {
+        "required": [["id"], ["client"], ["message"]],
+        "optional": [["createdat"]],
+        "fileNames": ["client notes"]
+      },
+      "object": {
+        "source": "client_notes",
+        "target": {
+          "typeKey": "note"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "client"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "clients",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "body"
+            },
+            "from": {
+              "column": "message"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    }
+  ]
+}

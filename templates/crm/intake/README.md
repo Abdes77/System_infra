@@ -1,9 +1,10 @@
 # Import data of the CRM template
 
-What an import into this template needs to know beside the record types of `objects/`. The template itself does not read this folder: `tools/seed/template-intake.ts` does.
+What an import into this template needs to know beside the record types of `objects/`. The template itself does not read this folder. The client and the worker take the profiles from `connected.ts`, and a profile that file does not name is used by nobody; `tools/seed/template-intake.ts` reads the concepts and the profiles of files for the tests.
 
 - `concepts.json`: which field holds which general concept of the header dictionary.
 - `profiles/`: one file for each known system, saying what the columns of its export become.
+- `connected/`: one file for each platform read through its connection, saying what the columns of its objects become.
 - `fixtures/`: export files as these systems write them, with the values a careful person would want in the records. They measure the profiles.
 
 ## Fixtures
@@ -225,6 +226,8 @@ A profile is data: `profiles/<id>.json`, in the format of `profileSchema` of `@e
 A column nobody names in a table a profile knows is not left alone: in a workspace that allows new fields the rules make one of it. That is right for the customer's own columns and wrong for a birthday, so private columns are named here even when the notes lack them.
 
 "memory" in `From` means that no page of the notes has the name. Such a name is a further alias, a column of its own or a second choice for a field; it never goes before a name of the notes. The notes are in `docs/design/part-40-vendors/`; a name they mark [M] comes from a third party or from memory and was not seen at the vendor.
+
+A connected profile, `connected/<source>.json` with the id `<source>-connected`, has a section of that name too, and `tools/seed/crm-connected.test.ts` holds it as above. Its columns are those of the source, so `From` names the file of `packages/server/src/intake` that writes them. Two words more say why a column has no field: `none: no place` (the template has no field or record type for it) and `none: open` (it has one, which a plan cannot fill from this column). Such a profile reads ids, never names: a link by `sourceId`, a person by the vendor’s id.
 
 
 ## hubspot
@@ -1716,3 +1719,390 @@ The table is known by `full_name`, `email_1`, `phone_1_type` and `uid`; all its 
 Limits:
 
 - missing-required: a contact without a last name (one word as a name, or a company only) is refused by the store.
+
+## pipedrive-connected
+
+No live account was available. The columns are the keys of the standard fields as the source writes them; a custom field has its label and goes to the rules.
+
+### organizations
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/pipedrive.ts` |
+| `name` | | `name` | `sources/pipedrive.ts` |
+| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
+| `address` | | `address` | `sources/pipedrive.ts` |
+| `address_country` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_admin_area_level_1` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_admin_area_level_2` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_locality` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_sublocality` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_route` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_street_number` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_subpremise` | | none: duplicate | `sources/pipedrive.ts` |
+| `address_postal_code` | | none: duplicate | `sources/pipedrive.ts` |
+| `website` | | `website` | `sources/pipedrive.ts` |
+| `annual_revenue` | | `annual_revenue` | `sources/pipedrive.ts` |
+| `employee_count` | | `employees` | `sources/pipedrive.ts` |
+| `label_ids` | | `tags` | `sources/pipedrive.ts` |
+| `add_time` | | none: system | `sources/pipedrive.ts` |
+| `update_time` | | none: system | `sources/pipedrive.ts` |
+
+### persons
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/pipedrive.ts` |
+| `name` | | none: duplicate | `sources/pipedrive.ts` |
+| `first_name` | | `first_name` | `sources/pipedrive.ts` |
+| `last_name` | | `last_name` | `sources/pipedrive.ts` |
+| `org_id` | | `company` | `sources/pipedrive.ts` |
+| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
+| `emails` | | `email` | `sources/pipedrive.ts` |
+| `emails_all` | | `more_emails` | `sources/pipedrive.ts` |
+| `phones` | | `phone` | `sources/pipedrive.ts` |
+| `phones_all` | | `more_phones` | `sources/pipedrive.ts` |
+| `label_ids` | | `tags` | `sources/pipedrive.ts` |
+| `add_time` | | none: system | `sources/pipedrive.ts` |
+| `update_time` | | none: system | `sources/pipedrive.ts` |
+
+### deals
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/pipedrive.ts` |
+| `title` | | `name` | `sources/pipedrive.ts` |
+| `value` | | `amount` | `sources/pipedrive.ts` |
+| `value_currency` | | `currency` | `sources/pipedrive.ts` |
+| `currency` | | none: duplicate | `sources/pipedrive.ts` |
+| `status` | | `stage` | `sources/pipedrive.ts` |
+| `pipeline_id` | | `pipeline` | `sources/pipedrive.ts` |
+| `stage_id` | | `stage` | `sources/pipedrive.ts` |
+| `person_id` | | `contact` | `sources/pipedrive.ts` |
+| `org_id` | | `company` | `sources/pipedrive.ts` |
+| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
+| `expected_close_date` | | `expected_close` | `sources/pipedrive.ts` |
+| `won_time` | | `won_at` | `sources/pipedrive.ts` |
+| `lost_time` | | `lost_at` | `sources/pipedrive.ts` |
+| `lost_reason` | | `lost_reason` | `sources/pipedrive.ts` |
+| `label_ids` | | `tags` | `sources/pipedrive.ts` |
+| `add_time` | | none: system | `sources/pipedrive.ts` |
+| `update_time` | | none: system | `sources/pipedrive.ts` |
+| `is_archived` | | none: no place | `sources/pipedrive.ts` |
+
+### leads
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/pipedrive.ts` |
+| `title` | | `name` | `sources/pipedrive.ts` |
+| `value` | | `amount` | `sources/pipedrive.ts` |
+| `value_currency` | | `currency` | `sources/pipedrive.ts` |
+| `person_id` | | `contact` | `sources/pipedrive.ts` |
+| `organization_id` | | `company` | `sources/pipedrive.ts` |
+| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
+| `expected_close_date` | | `expected_close` | `sources/pipedrive.ts` |
+| `source_name` | | `lead_source` | `sources/pipedrive.ts` |
+| `add_time` | | none: system | `sources/pipedrive.ts` |
+| `update_time` | | none: system | `sources/pipedrive.ts` |
+| `label_ids` | | `tags` | `sources/pipedrive.ts` |
+| `is_archived` | | none: no place | `sources/pipedrive.ts` |
+
+### activities
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/pipedrive.ts` |
+| `subject` | | `title` | `sources/pipedrive.ts` |
+| `type` | | `activity_type` | `sources/pipedrive.ts` |
+| `due_date` | | `due` | `sources/pipedrive.ts` |
+| `due_time` | | none: no place | `sources/pipedrive.ts` |
+| `done` | | `done` | `sources/pipedrive.ts` |
+| `deal_id` | | `deal` | `sources/pipedrive.ts` |
+| `person_id` | | `contact` | `sources/pipedrive.ts` |
+| `org_id` | | `company` | `sources/pipedrive.ts` |
+| `note` | | `description` | `sources/pipedrive.ts` |
+| `add_time` | | none: system | `sources/pipedrive.ts` |
+| `update_time` | | none: system | `sources/pipedrive.ts` |
+| `lead_id` | | none: open | `sources/pipedrive.ts` |
+| `owner_id` | | `assignee`, `ownerId` | `sources/pipedrive.ts` |
+| `priority` | | `priority` | `sources/pipedrive.ts` |
+
+### notes
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/pipedrive.ts` |
+| `content` | | `body` | `sources/pipedrive.ts` |
+| `user_id` | | `author`, `ownerId` | `sources/pipedrive.ts` |
+| `person_id` | | `contact` | `sources/pipedrive.ts` |
+| `org_id` | | `company` | `sources/pipedrive.ts` |
+| `add_time` | | none: system | `sources/pipedrive.ts` |
+| `update_time` | | none: system | `sources/pipedrive.ts` |
+| `deal_id` | | `deal` | `sources/pipedrive.ts` |
+| `lead_id` | | none: open | `sources/pipedrive.ts` |
+
+| Left out | Reason |
+| --- | --- |
+| `products` | A price list: the CRM template has no record type for products. |
+| `deal_products` | The products of a deal: the CRM template keeps lines only in a quote. |
+
+- `stage_id` and `pipeline_id` hold the vendor’s ids. A word `Won` or `Lost` of `status` decides the stage; any other deal gets its `stage_id` as a new option until the names of the stages are put in its place.
+- A lead becomes a deal in the stage `lead`: it has no stage of its own, and a deal without one is refused.
+- `emails_all` and `phones_all` are the whole list as JSON text, the main address or number among them.
+- The text of a note and of an activity is HTML and stays so.
+- `lead_id` of an activity or a note leads to a deal as `deal_id` does, but to rows of another table, and one field reads one table: the link to a lead stays open.
+- `owner_id` and `priority` of activities are in the fields of a real account; the fake names neither.
+
+Limits:
+
+- split-parent: a link is made only to an object that is read into the same project; without it the column stays open.
+- missing-required: a person without a last name, an organization without a name, a deal or lead without a title, a deal without a stage, an activity without a subject and a note without text are refused by the store.
+- currency: the annual revenue of an organization has no currency column, and a value may come without one; the currency of the workspace is taken.
+
+## jobber-connected
+
+No live account was available. The columns are those of the source; a custom field has its label and goes to the rules.
+
+### clients
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/jobber-fields.ts` |
+| `isCompany` | | `is_company` | `sources/jobber-fields.ts` |
+| `companyName` | | `company_name` | `sources/jobber-fields.ts` |
+| `title` | | `salutation` | `sources/jobber-fields.ts` |
+| `firstName` | | `first_name` | `sources/jobber-fields.ts` |
+| `lastName` | | `last_name` | `sources/jobber-fields.ts` |
+| `name` | | none: duplicate | `sources/jobber-fields.ts` |
+| `secondaryName` | | none: duplicate | `sources/jobber-fields.ts` |
+| `emails` | | `email` | `sources/jobber-fields.ts` |
+| `emails_all` | | `more_emails` | `sources/jobber-fields.ts` |
+| `phones` | | `phone` | `sources/jobber-fields.ts` |
+| `phones_all` | | `more_phones` | `sources/jobber-fields.ts` |
+| `billingAddress_street1` | | `billing_address` | `sources/jobber-fields.ts` |
+| `billingAddress_street2` | | `billing_address` | `sources/jobber-fields.ts` |
+| `billingAddress_city` | | `billing_address` | `sources/jobber-fields.ts` |
+| `billingAddress_province` | | `billing_address` | `sources/jobber-fields.ts` |
+| `billingAddress_postalCode` | | `billing_address` | `sources/jobber-fields.ts` |
+| `billingAddress_country` | | `billing_address` | `sources/jobber-fields.ts` |
+| `isLead` | | none: no place | `sources/jobber-fields.ts` |
+| `isArchived` | | `archived` | `sources/jobber-fields.ts` |
+| `balance` | | `account_balance` | `sources/jobber-fields.ts` |
+| `tags` | | `tags` | `sources/jobber-fields.ts` |
+| `createdAt` | | none: system | `sources/jobber-fields.ts` |
+| `updatedAt` | | none: system | `sources/jobber-fields.ts` |
+| `jobberWebUri` | | none: system | `sources/jobber-fields.ts` |
+
+### requests
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/jobber-fields.ts` |
+| `title` | | `name` | `sources/jobber-fields.ts` |
+| `requestStatus` | | `stage` | `sources/jobber-fields.ts` |
+| `source` | | `lead_source` | `sources/jobber-fields.ts` |
+| `client` | | `contact` | `sources/jobber-fields.ts` |
+| `property` | | none: no place | `sources/jobber-fields.ts` |
+| `contactName` | | none: no place | `sources/jobber-fields.ts` |
+| `companyName` | | none: no place | `sources/jobber-fields.ts` |
+| `email` | | none: no place | `sources/jobber-fields.ts` |
+| `phone` | | none: no place | `sources/jobber-fields.ts` |
+| `createdAt` | | none: system | `sources/jobber-fields.ts` |
+| `updatedAt` | | none: system | `sources/jobber-fields.ts` |
+
+### quotes
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/jobber-fields.ts` |
+| `quoteNumber` | | none: no place | `sources/jobber-fields.ts` |
+| `title` | | `notes` | `sources/jobber-fields.ts` |
+| `message` | | `notes` | `sources/jobber-fields.ts` |
+| `quoteStatus` | | `status` | `sources/jobber-fields.ts` |
+| `client` | | `contact` | `sources/jobber-fields.ts` |
+| `property` | | none: no place | `sources/jobber-fields.ts` |
+| `request` | | `deal` | `sources/jobber-fields.ts` |
+| `amounts_subtotal` | | none: no place | `sources/jobber-fields.ts` |
+| `amounts_discountAmount` | | none: no place | `sources/jobber-fields.ts` |
+| `amounts_taxAmount` | | none: no place | `sources/jobber-fields.ts` |
+| `amounts_depositAmount` | | none: no place | `sources/jobber-fields.ts` |
+| `amounts_total` | | none: no place | `sources/jobber-fields.ts` |
+| `discount_rate` | | none: no place | `sources/jobber-fields.ts` |
+| `discount_type` | | none: no place | `sources/jobber-fields.ts` |
+| `sentAt` | | `issued_on` | `sources/jobber-fields.ts` |
+| `createdAt` | | none: system | `sources/jobber-fields.ts` |
+| `updatedAt` | | none: system | `sources/jobber-fields.ts` |
+
+### quote_lines
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/jobber-fields.ts` |
+| `quote` | | `quote` | `sources/jobber-fields.ts` |
+| `name` | | `product` | `sources/jobber-fields.ts` |
+| `description` | | `description` | `sources/jobber-fields.ts` |
+| `quantity` | | `quantity` | `sources/jobber-fields.ts` |
+| `unitPrice` | | `unit_price` | `sources/jobber-fields.ts` |
+| `totalPrice` | | none: duplicate | `sources/jobber-fields.ts` |
+| `category` | | none: no place | `sources/jobber-fields.ts` |
+| `taxable` | | none: no place | `sources/jobber-fields.ts` |
+| `optional` | | none: no place | `sources/jobber-fields.ts` |
+| `recommended` | | none: no place | `sources/jobber-fields.ts` |
+| `textOnly` | | none: no place | `sources/jobber-fields.ts` |
+
+### client_notes
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/jobber-fields.ts` |
+| `client` | | `contact` | `sources/jobber-fields.ts` |
+| `message` | | `body` | `sources/jobber-fields.ts` |
+| `createdAt` | | none: system | `sources/jobber-fields.ts` |
+
+| Left out | Reason |
+| --- | --- |
+| `properties` | Places of work: the CRM template has no record type for them, and as contacts they would be the same clients a second time. |
+| `jobs` | Jobs: the CRM template has no record type for them. |
+| `visits` | Visits: the CRM template has no record type for them. |
+| `invoices` | Invoices: the CRM template has no record type for them. |
+| `users` | Colleagues are members of the workspace, not records. |
+
+- The statuses of a quote become ours where they say the same: `awaiting_response` is `sent`, `approved` and `converted` are `accepted`. A status of a request becomes a new stage of the same word.
+- The day a quote was sent is the day in UTC.
+- A client has no service address here: those are the rows of `properties`, which are left out. The clients file of Jobber brings them.
+
+Limits:
+
+- split-parent: a link is made only to an object that is read into the same project; without it the column stays open.
+- missing-required: a client without a last name (a company entered without a person), a request without a title, a quote line without its quote, name, quantity or price, and a note without text are refused by the store.
+- currency: Jobber names no currency; every amount is in that of the workspace.
+
+## google_contacts-connected
+
+No live account was available. The columns are those of the source.
+
+### contacts
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `contact_source_id` | | `sourceId` | `sources/google_contacts.ts` |
+| `resourceName` | | none: duplicate | `sources/google_contacts.ts` |
+| `displayName` | | none: duplicate | `sources/google_contacts.ts` |
+| `honorificPrefix` | | `salutation` | `sources/google_contacts.ts` |
+| `givenName` | | `first_name` | `sources/google_contacts.ts` |
+| `middleName` | | `first_name` | `sources/google_contacts.ts` |
+| `familyName` | | `last_name` | `sources/google_contacts.ts` |
+| `honorificSuffix` | | `name_suffix` | `sources/google_contacts.ts` |
+| `nickname` | | `nickname` | `sources/google_contacts.ts` |
+| `email` | | `email` | `sources/google_contacts.ts` |
+| `emailAddresses` | | `more_emails` | `sources/google_contacts.ts` |
+| `phone` | | `phone` | `sources/google_contacts.ts` |
+| `phoneNumbers` | | `more_phones` | `sources/google_contacts.ts` |
+| `organization` | | `company_name` | `sources/google_contacts.ts` |
+| `jobTitle` | | `job_title` | `sources/google_contacts.ts` |
+| `department` | | `department` | `sources/google_contacts.ts` |
+| `organizations` | | none: duplicate | `sources/google_contacts.ts` |
+| `address` | | `address` | `sources/google_contacts.ts` |
+| `streetAddress` | | none: duplicate | `sources/google_contacts.ts` |
+| `extendedAddress` | | none: duplicate | `sources/google_contacts.ts` |
+| `poBox` | | none: duplicate | `sources/google_contacts.ts` |
+| `postalCode` | | none: duplicate | `sources/google_contacts.ts` |
+| `city` | | none: duplicate | `sources/google_contacts.ts` |
+| `region` | | none: duplicate | `sources/google_contacts.ts` |
+| `country` | | none: duplicate | `sources/google_contacts.ts` |
+| `addresses` | | `other_address` | `sources/google_contacts.ts` |
+| `birthday` | | none: private | `sources/google_contacts.ts` |
+| `birthdayText` | | none: private | `sources/google_contacts.ts` |
+| `note` | | `notes` | `sources/google_contacts.ts` |
+| `url` | | `website` | `sources/google_contacts.ts` |
+| `urls` | | none: open | `sources/google_contacts.ts` |
+| `events` | | none: private | `sources/google_contacts.ts` |
+| `relations` | | none: private | `sources/google_contacts.ts` |
+| `userDefined` | | `custom_fields` | `sources/google_contacts.ts` |
+| `memberships` | | `tags` | `sources/google_contacts.ts` |
+| `updateTime` | | none: system | `sources/google_contacts.ts` |
+
+| Left out | Reason |
+| --- | --- |
+| `contact_groups` | Labels: each contact brings its own as tags, and the CRM template has no record type for a label. |
+
+- `emailAddresses`, `phoneNumbers`, `addresses` and `userDefined` are whole lists as JSON text.
+- `urls` is a list of web addresses as JSON text, and a field for one address would refuse every value of it: it stays open. `url` brings the main one.
+
+Limits:
+
+- missing-required: a contact without a family name is refused by the store.
+
+## microsoft_contacts-connected
+
+No live account was available. The columns are those of the source.
+
+### contacts
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `id` | | `sourceId` | `sources/microsoft-contacts-parts.ts` |
+| `parentFolderId` | | none: system | `sources/microsoft-contacts-parts.ts` |
+| `folder` | | none: system | `sources/microsoft-contacts-parts.ts` |
+| `displayName` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
+| `fileAs` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
+| `givenName` | | `first_name` | `sources/microsoft-contacts-parts.ts` |
+| `middleName` | | `first_name` | `sources/microsoft-contacts-parts.ts` |
+| `surname` | | `last_name` | `sources/microsoft-contacts-parts.ts` |
+| `nickName` | | `nickname` | `sources/microsoft-contacts-parts.ts` |
+| `initials` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
+| `title` | | `salutation` | `sources/microsoft-contacts-parts.ts` |
+| `generation` | | `name_suffix` | `sources/microsoft-contacts-parts.ts` |
+| `yomiGivenName` | | `phonetic_name` | `sources/microsoft-contacts-parts.ts` |
+| `yomiSurname` | | `phonetic_name` | `sources/microsoft-contacts-parts.ts` |
+| `yomiCompanyName` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
+| `email` | | `email` | `sources/microsoft-contacts-parts.ts` |
+| `emailAddresses` | | `more_emails` | `sources/microsoft-contacts-parts.ts` |
+| `phone` | | `phone` | `sources/microsoft-contacts-parts.ts` |
+| `mobilePhone` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
+| `businessPhones` | | `business_phone` | `sources/microsoft-contacts-parts.ts` |
+| `homePhones` | | `home_phone` | `sources/microsoft-contacts-parts.ts` |
+| `businessStreet` | | `address` | `sources/microsoft-contacts-parts.ts` |
+| `businessCity` | | `address` | `sources/microsoft-contacts-parts.ts` |
+| `businessState` | | `address` | `sources/microsoft-contacts-parts.ts` |
+| `businessPostalCode` | | `address` | `sources/microsoft-contacts-parts.ts` |
+| `businessCountryOrRegion` | | `address` | `sources/microsoft-contacts-parts.ts` |
+| `homeStreet` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
+| `homeCity` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
+| `homeState` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
+| `homePostalCode` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
+| `homeCountryOrRegion` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
+| `otherStreet` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
+| `otherCity` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
+| `otherState` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
+| `otherPostalCode` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
+| `otherCountryOrRegion` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
+| `companyName` | | `company_name` | `sources/microsoft-contacts-parts.ts` |
+| `department` | | `department` | `sources/microsoft-contacts-parts.ts` |
+| `jobTitle` | | `job_title` | `sources/microsoft-contacts-parts.ts` |
+| `officeLocation` | | `office_location` | `sources/microsoft-contacts-parts.ts` |
+| `profession` | | `profession` | `sources/microsoft-contacts-parts.ts` |
+| `businessHomePage` | | `website` | `sources/microsoft-contacts-parts.ts` |
+| `manager` | | `manager` | `sources/microsoft-contacts-parts.ts` |
+| `assistantName` | | `assistant` | `sources/microsoft-contacts-parts.ts` |
+| `spouseName` | | none: private | `sources/microsoft-contacts-parts.ts` |
+| `children` | | none: private | `sources/microsoft-contacts-parts.ts` |
+| `imAddresses` | | `chat` | `sources/microsoft-contacts-parts.ts` |
+| `categories` | | `tags` | `sources/microsoft-contacts-parts.ts` |
+| `birthday` | | none: private | `sources/microsoft-contacts-parts.ts` |
+| `birthdayText` | | none: private | `sources/microsoft-contacts-parts.ts` |
+| `personalNotes` | | `notes` | `sources/microsoft-contacts-parts.ts` |
+| `createdDateTime` | | none: system | `sources/microsoft-contacts-parts.ts` |
+| `lastModifiedDateTime` | | none: system | `sources/microsoft-contacts-parts.ts` |
+
+| Left out | Reason |
+| --- | --- |
+| `contact_groups` | Lists of contacts: the CRM template has no record type for them. |
+
+- `businessPhones` and `homePhones` are lists as JSON text. One number is read; two or more are refused as `invalid_phone` and named in the row.
+- `emailAddresses` is the whole list as JSON text, the main address among them.
+
+Limits:
+
+- missing-required: a contact without a surname is refused by the store.

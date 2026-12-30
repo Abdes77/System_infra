@@ -1,0 +1,1140 @@
+{
+  "id": "pipedrive-connected",
+  "version": 1,
+  "system": {
+    "name": "Pipedrive",
+    "kind": "crm"
+  },
+  "tables": [
+    {
+      "id": "organizations",
+      "recognise": {
+        "required": [["id"], ["name"], ["address"]],
+        "optional": [
+          ["owner id"],
+          ["address country"],
+          ["address admin area level 1"],
+          ["address admin area level 2"],
+          ["address locality"],
+          ["address sublocality"],
+          ["address route"],
+          ["address street number"],
+          ["address subpremise"],
+          ["address postal code"],
+          ["website"],
+          ["annual revenue"],
+          ["employee count"],
+          ["label ids"],
+          ["add time"],
+          ["update time"]
+        ],
+        "fileNames": ["organizations"]
+      },
+      "object": {
+        "source": "organizations",
+        "target": {
+          "typeKey": "company"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "name"
+            },
+            "from": {
+              "column": "name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "owner"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "system": "ownerId"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "address"
+            },
+            "from": {
+              "column": "address"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "website"
+            },
+            "from": {
+              "column": "website"
+            },
+            "transform": {
+              "kind": "url"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "annual_revenue",
+                "type": "money",
+                "label": "Annual revenue"
+              }
+            },
+            "from": {
+              "column": "annual revenue"
+            },
+            "transform": {
+              "kind": "money",
+              "decimal": ".",
+              "currency": {
+                "fixed": ""
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "employees",
+                "type": "number",
+                "label": "Number of employees"
+              }
+            },
+            "from": {
+              "column": "employee count"
+            },
+            "transform": {
+              "kind": "number",
+              "decimal": "."
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "tags",
+                "type": "multiChoice",
+                "label": "Tags"
+              }
+            },
+            "from": {
+              "column": "label ids"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": "|",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "persons",
+      "recognise": {
+        "required": [["id"], ["first name"], ["emails"]],
+        "optional": [
+          ["name"],
+          ["last name"],
+          ["org id"],
+          ["owner id"],
+          ["emails all"],
+          ["phones"],
+          ["phones all"],
+          ["label ids"],
+          ["add time"],
+          ["update time"]
+        ],
+        "fileNames": ["persons"]
+      },
+      "object": {
+        "source": "persons",
+        "target": {
+          "typeKey": "contact"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "column": "first name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "last name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "org id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "owner"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "system": "ownerId"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "emails"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_emails",
+                "type": "text",
+                "label": "More emails"
+              }
+            },
+            "from": {
+              "column": "emails all"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "phones"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "more_phones",
+                "type": "text",
+                "label": "More phones"
+              }
+            },
+            "from": {
+              "column": "phones all"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "tags"
+            },
+            "from": {
+              "column": "label ids"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": "|",
+              "map": {
+                "Customer": {
+                  "optionId": "customer"
+                },
+                "Partner": {
+                  "optionId": "partner"
+                },
+                "VIP": {
+                  "optionId": "vip"
+                },
+                "Newsletter": {
+                  "optionId": "newsletter"
+                },
+                "Cold": {
+                  "optionId": "cold"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "deals",
+      "recognise": {
+        "required": [["id"], ["title"], ["stage id"]],
+        "optional": [
+          ["value"],
+          ["value currency"],
+          ["currency"],
+          ["status"],
+          ["pipeline id"],
+          ["person id"],
+          ["org id"],
+          ["owner id"],
+          ["expected close date"],
+          ["won time"],
+          ["lost time"],
+          ["lost reason"],
+          ["label ids"],
+          ["add time"],
+          ["update time"],
+          ["is archived"]
+        ],
+        "fileNames": ["deals"]
+      },
+      "object": {
+        "source": "deals",
+        "target": {
+          "typeKey": "deal"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "name"
+            },
+            "from": {
+              "column": "title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "amount"
+            },
+            "from": {
+              "column": "value"
+            },
+            "transform": {
+              "kind": "money",
+              "decimal": ".",
+              "currency": {
+                "column": "value currency"
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "pipeline",
+                "type": "choice",
+                "label": "Pipeline"
+              }
+            },
+            "from": {
+              "column": "pipeline id"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "stage"
+            },
+            "from": {
+              "column": "stage id"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {
+                "Lead": {
+                  "optionId": "lead"
+                },
+                "Qualified": {
+                  "optionId": "qualified"
+                },
+                "Proposal": {
+                  "optionId": "proposal"
+                },
+                "Negotiation": {
+                  "optionId": "negotiation"
+                },
+                "Won": {
+                  "optionId": "won"
+                },
+                "Lost": {
+                  "optionId": "lost"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "person id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "persons",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "org id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "owner"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "system": "ownerId"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "expected_close"
+            },
+            "from": {
+              "column": "expected close date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "won_at",
+                "type": "dateTime",
+                "label": "Won time"
+              }
+            },
+            "from": {
+              "column": "won time"
+            },
+            "transform": {
+              "kind": "dateTime",
+              "format": "yyyy-MM-dd'T'HH:mm:ss'Z'",
+              "zone": "UTC"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "lost_at",
+                "type": "dateTime",
+                "label": "Lost time"
+              }
+            },
+            "from": {
+              "column": "lost time"
+            },
+            "transform": {
+              "kind": "dateTime",
+              "format": "yyyy-MM-dd'T'HH:mm:ss'Z'",
+              "zone": "UTC"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "lost_reason",
+                "type": "text",
+                "label": "Lost reason"
+              }
+            },
+            "from": {
+              "column": "lost reason"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "tags",
+                "type": "multiChoice",
+                "label": "Tags"
+              }
+            },
+            "from": {
+              "column": "label ids"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": "|",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      },
+      "override": [
+        {
+          "to": "stage",
+          "by": "status",
+          "map": {
+            "won": "won",
+            "lost": "lost"
+          }
+        }
+      ]
+    },
+    {
+      "id": "leads",
+      "recognise": {
+        "required": [["id"], ["title"], ["organization id"]],
+        "optional": [
+          ["value"],
+          ["value currency"],
+          ["person id"],
+          ["owner id"],
+          ["expected close date"],
+          ["source name"],
+          ["add time"],
+          ["update time"],
+          ["label ids"],
+          ["is archived"]
+        ],
+        "fileNames": ["leads"]
+      },
+      "object": {
+        "source": "leads",
+        "target": {
+          "typeKey": "deal"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "name"
+            },
+            "from": {
+              "column": "title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "amount"
+            },
+            "from": {
+              "column": "value"
+            },
+            "transform": {
+              "kind": "money",
+              "decimal": ".",
+              "currency": {
+                "column": "value currency"
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "stage"
+            },
+            "from": {
+              "constant": "lead"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {
+                "lead": {
+                  "optionId": "lead"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "person id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "persons",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "organization id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "owner"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "system": "ownerId"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "expected_close"
+            },
+            "from": {
+              "column": "expected close date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "lead_source",
+                "type": "choice",
+                "label": "Lead source"
+              }
+            },
+            "from": {
+              "column": "source name"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "tags",
+                "type": "multiChoice",
+                "label": "Tags"
+              }
+            },
+            "from": {
+              "column": "label ids"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": "|",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "activities",
+      "recognise": {
+        "required": [["id"], ["subject"], ["due date"]],
+        "optional": [
+          ["type"],
+          ["due time"],
+          ["done"],
+          ["deal id"],
+          ["person id"],
+          ["org id"],
+          ["note"],
+          ["add time"],
+          ["update time"],
+          ["lead id"],
+          ["owner id"],
+          ["priority"]
+        ],
+        "fileNames": ["activities"]
+      },
+      "object": {
+        "source": "activities",
+        "target": {
+          "typeKey": "task"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "title"
+            },
+            "from": {
+              "column": "subject"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "activity_type",
+                "type": "choice",
+                "label": "Activity type"
+              }
+            },
+            "from": {
+              "column": "type"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "due"
+            },
+            "from": {
+              "column": "due date"
+            },
+            "transform": {
+              "kind": "date",
+              "format": "yyyy-MM-dd"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "done"
+            },
+            "from": {
+              "column": "done"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["Done", "Yes", "True", "1"],
+              "falseValues": ["To do", "No", "False", "0"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "deal"
+            },
+            "from": {
+              "column": "deal id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "deals",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "person id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "persons",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company",
+                "type": "reference",
+                "label": "Company"
+              }
+            },
+            "from": {
+              "column": "org id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "description",
+                "type": "longText",
+                "label": "Description"
+              }
+            },
+            "from": {
+              "column": "note"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "assignee"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "system": "ownerId"
+            },
+            "from": {
+              "column": "owner id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "priority"
+            },
+            "from": {
+              "column": "priority"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {
+                "Low": {
+                  "optionId": "low"
+                },
+                "Medium": {
+                  "optionId": "medium"
+                },
+                "High": {
+                  "optionId": "high"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "notes",
+      "recognise": {
+        "required": [["id"], ["content"]],
+        "optional": [
+          ["user id"],
+          ["person id"],
+          ["org id"],
+          ["add time"],
+          ["update time"],
+          ["deal id"],
+          ["lead id"]
+        ],
+        "fileNames": ["notes"]
+      },
+      "object": {
+        "source": "notes",
+        "target": {
+          "typeKey": "note"
+        },
+        "sourceId": "id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "fieldKey": "body"
+            },
+            "from": {
+              "column": "content"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "author"
+            },
+            "from": {
+              "column": "user id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "system": "ownerId"
+            },
+            "from": {
+              "column": "user id"
+            },
+            "transform": {
+              "kind": "user",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "contact"
+            },
+            "from": {
+              "column": "person id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "persons",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "company"
+            },
+            "from": {
+              "column": "org id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "organizations",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "deal"
+            },
+            "from": {
+              "column": "deal id"
+            },
+            "transform": {
+              "kind": "reference",
+              "object": "deals",
+              "by": "sourceId"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    },
+    {
+      "id": "products",
+      "recognise": {
+        "required": [["id"], ["code"]],
+        "optional": [
+          ["name"],
+          ["description"],
+          ["unit"],
+          ["tax"],
+          ["prices"],
+          ["add time"],
+          ["update time"]
+        ],
+        "fileNames": ["products"]
+      },
+      "leaveOut": true,
+      "reason": "A price list: the CRM template has no record type for products."
+    },
+    {
+      "id": "deal_products",
+      "recognise": {
+        "required": [["id"], ["deal id"], ["product id"]],
+        "optional": [
+          ["name"],
+          ["quantity"],
+          ["item price"],
+          ["item price currency"],
+          ["discount"],
+          ["sum"],
+          ["sum currency"],
+          ["add time"],
+          ["update time"]
+        ],
+        "fileNames": ["deal products"]
+      },
+      "leaveOut": true,
+      "reason": "The products of a deal: the CRM template keeps lines only in a quote."
+    }
+  ]
+}
