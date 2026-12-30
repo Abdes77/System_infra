@@ -1,7 +1,7 @@
 From 9b2246643c8059536fefd79d67ad78fdd98b5fa1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:14:50 +0000
-Subject: [PATCH 1/2] TPO1S14: build
+Subject: [PATCH 1/3] TPO1S14: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S14.md b/autobuild/reports/TPO1S14.md
 new file mode 100644
-index 000000000..35ab01174
+index 0000000000..35ab011744
 --- /dev/null
 +++ b/autobuild/reports/TPO1S14.md
 @@ -0,0 +1,43 @@
@@ -67,7 +67,7 @@ index 000000000..35ab01174
 +For the live check: none
 +Plan changes needed: none
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index b739e59dd..842e24dcc 100644
+index b739e59dd1..842e24dcc1 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -7638,7 +7638,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
@@ -80,7 +80,7 @@ index b739e59dd..842e24dcc 100644
  5. Refresh: `callConnector` refreshes a token that runs out within 60 seconds before the call; the job `connections.oauth.refresh` refreshes every token that runs out within the hour. Client-credentials connections get their token the same way, with no person. Start, finish, refresh, the job and every `callConnector` of an OAuth connector apply one feature rule, `oauthFlowUsable` (`registry.ts`): `connectors.core`, `connectors.oauth` and the connector's own feature; with `connectors.core` off nothing is refreshed and the vendor is not called (chain review S2). Revoke on `connections.remove` needs only the procedure's own `connectors.core`: it is not gated on `connectors.oauth`, so a tenant that lost that feature can still end its grants at the vendor.
  6. Revoke: removing the connection calls the connector's `revokeUrl` (RFC 7009) when it has one, then deletes the tokens with the connection.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 21b1ac389..f888fd1a0 100644
+index 21b1ac3890..f888fd1a05 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -16500,3 +16500,6 @@ The corrections of the payment events after their required review (R14c), decide
@@ -91,7 +91,7 @@ index 21b1ac389..f888fd1a0 100644
 +- TPO1S14: the closed table of key and page (`OAUTH_BACK_PATHS`) stands once, in `connectors/oauth/start.ts`, which `callback.ts` already imports; the start checks against it and the finish reads the constant from it. The outcome carries the page, not the key, and gets it in one place, after everything that can refuse, so that a later refusal cannot forget it.
 +- TPO1S14: a box sealed with a key of 2,000 characters cannot be stored: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that a key of 1,000 characters, which fits, goes to `/settings/connections`.
 diff --git a/packages/server/src/connectors/oauth/callback.ts b/packages/server/src/connectors/oauth/callback.ts
-index 9f6104983..917d9e702 100644
+index 9f6104983d..917d9e702c 100644
 --- a/packages/server/src/connectors/oauth/callback.ts
 +++ b/packages/server/src/connectors/oauth/callback.ts
 @@ -15,6 +15,10 @@
@@ -224,7 +224,7 @@ index 9f6104983..917d9e702 100644
    if (connection !== null && !targetFits(target, connection)) {
      return failed('oauth_state_invalid');
 diff --git a/packages/server/src/connectors/oauth/start.ts b/packages/server/src/connectors/oauth/start.ts
-index d0daf336b..0336f2e47 100644
+index d0daf336b1..0336f2e479 100644
 --- a/packages/server/src/connectors/oauth/start.ts
 +++ b/packages/server/src/connectors/oauth/start.ts
 @@ -16,6 +16,11 @@
@@ -306,7 +306,7 @@ index d0daf336b..0336f2e47 100644
    try {
      box = {
 diff --git a/packages/server/src/routes/oauth-callback.ts b/packages/server/src/routes/oauth-callback.ts
-index e5f4d4846..64c8ff3c2 100644
+index e5f4d4846a..64c8ff3c29 100644
 --- a/packages/server/src/routes/oauth-callback.ts
 +++ b/packages/server/src/routes/oauth-callback.ts
 @@ -6,10 +6,11 @@
@@ -369,7 +369,7 @@ index e5f4d4846..64c8ff3c2 100644
      });
 diff --git a/packages/server/test/connectors/oauth-return.test.ts b/packages/server/test/connectors/oauth-return.test.ts
 new file mode 100644
-index 000000000..8a988075d
+index 0000000000..8a988075d2
 --- /dev/null
 +++ b/packages/server/test/connectors/oauth-return.test.ts
 @@ -0,0 +1,945 @@
@@ -1327,7 +1327,7 @@ base-commit: 97de28d637f8f6081756cc83ca850eae2a209412
 From 1f89276e7553b4f94da99ac032c222a1ba31a95c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:19:50 +0000
-Subject: [PATCH 2/2] TPO1S14: review
+Subject: [PATCH 2/3] TPO1S14: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -1338,7 +1338,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S14.review.md b/autobuild/reports/TPO1S14.review.md
 new file mode 100644
-index 000000000..1cfce9753
+index 0000000000..1cfce97530
 --- /dev/null
 +++ b/autobuild/reports/TPO1S14.review.md
 @@ -0,0 +1,24 @@
@@ -1366,6 +1366,2392 @@ index 000000000..1cfce9753
 +Open points: `/settings/post-channels` does not exist until TPO1S15. No code starts a flow with the key before TPO1S06c, so nobody is sent there yet.
 +For Fable: `connectCalendar` (`packages/server/src/schedule/calendars/link.ts`) spreads its input into `startOAuthFlow`. It is safe today; look again if a later step lets a caller pass more members.
 +For Fable: the page comes from the box read at the peek, not at the take. Both are the row of the same state hash and no deployed code rewrites a box, so they cannot differ in use; please confirm.
+-- 
+2.43.0
+
+
+From 62a1741130544602fd0aa0b4cb07492b09080cf7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 01:05:03 +0000
+Subject: [PATCH 3/3] TPO1S10: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S10.md                  |  42 ++
+ docs/DECISIONS.md                             |   7 +
+ packages/api-contract-admin/src/contract.ts   |   2 +
+ packages/api-contract-admin/src/index.ts      |  12 +
+ packages/api-contract-admin/src/posts.ts      | 124 ++++++
+ packages/api-contract-admin/src/roles.ts      |   8 +-
+ .../api-contract-admin/test/contract.test.ts  |  62 ++-
+ .../platform/5807_posts_staff_permissions.sql |  13 +
+ packages/db/test/platform/staff-roles.test.ts | 110 +++++-
+ packages/i18n/locales/ar-XB.json              |   8 +
+ packages/i18n/locales/en.json                 |   8 +
+ packages/server-admin/src/audit.ts            |   1 +
+ packages/server-admin/src/procedures/index.ts |   2 +
+ packages/server-admin/src/procedures/posts.ts | 328 +++++++++++++++
+ packages/server-admin/test/coverage.test.ts   |   8 +-
+ packages/server-admin/test/gate/gate.test.ts  |  10 +-
+ .../test/overrides/no-record-data.test.ts     |  12 +
+ .../server-admin/test/posts/costs.test.ts     | 373 ++++++++++++++++++
+ packages/server-admin/test/posts/inputs.ts    |  15 +
+ packages/server-admin/test/posts/support.ts   |  50 +++
+ .../server-admin/test/posts/switch.test.ts    | 307 ++++++++++++++
+ .../test/staff-roles/matrix.test.ts           |   7 +-
+ .../test/trials/lock-order.test.ts            |  40 ++
+ packages/server/src/posts/switches.ts         | 109 +++++
+ packages/server/test/posts/switches.test.ts   | 289 ++++++++++++++
+ tools/seed/platform.test.ts                   |   2 +
+ 26 files changed, 1936 insertions(+), 13 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S10.md
+ create mode 100644 packages/api-contract-admin/src/posts.ts
+ create mode 100644 packages/db/migrations/platform/5807_posts_staff_permissions.sql
+ create mode 100644 packages/server-admin/src/procedures/posts.ts
+ create mode 100644 packages/server-admin/test/posts/costs.test.ts
+ create mode 100644 packages/server-admin/test/posts/inputs.ts
+ create mode 100644 packages/server-admin/test/posts/support.ts
+ create mode 100644 packages/server-admin/test/posts/switch.test.ts
+ create mode 100644 packages/server/src/posts/switches.ts
+ create mode 100644 packages/server/test/posts/switches.test.ts
+
+diff --git a/autobuild/reports/TPO1S10.md b/autobuild/reports/TPO1S10.md
+new file mode 100644
+index 0000000000..9559ba4382
+--- /dev/null
++++ b/autobuild/reports/TPO1S10.md
+@@ -0,0 +1,42 @@
++STATUS: DONE
++
++Verify: shared, not run by the builder
++
++Built: the reader `isPostingOff(tenantId, network)` (`packages/server/src/posts/switches.ts`), the staff procedures `posts.status`, `posts.switch` and `posts.costs.set` (`packages/api-contract-admin/src/posts.ts`, `packages/server-admin/src/procedures/posts.ts`), the permissions `posts.read` and `posts.manage` with their texts, and migration 5807 (`posts.read` for `support`). Nothing asks the reader yet (TPO1S07). 5800 and 5804 are unchanged; nothing in them was found wrong.
++
++Commands:
++- The gate's test command, on the finished work: `Test Files 22 passed (22)`, `Tests 786 passed (786)`.
++- `pnpm test packages/server-admin packages/db/test packages/api-contract-admin packages/i18n apps/admin tools/seed/platform.test.ts`: 451 files passed, 1 failed, 3 skipped; 8,668 tests passed, 1 failed, 8 skipped, 872 s. The failed one is `packages/server-admin/test/restore/imports.test.ts`, first open point below. The skipped ones were not looked at.
++- `pnpm test` of `packages/server/test/isolation/{staff,limits,fleet,rollouts}.test.ts` (they read the staff permissions), `packages/server/test/posts` and three restore files: 344 passed. The rest of `packages/server/test` was not run: the package got one new file, which nothing imports yet.
++- `pnpm test tools/test/vitest-projects.test.ts` alone: 85 passed. Beside typecheck and the other suites, one of its cases ran into its limit of 5 s once.
++- `pnpm db:migrate`, twice in a row: exit 0, nothing left to apply.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, on the finished work: exit 0 each.
++
++## Done when
++
++- **Fake clocks, both** (`packages/server/test/posts/switches.test.ts`, 21 cases): 9.9 s after a read with the database away the answer is used, at 10.0 s it is off without a rejection, and once the database is back the next call reads. A hanging read is off at 2 s. The wall clock set back by an hour, and set ahead by an hour while the monotonic one stood still: read anew. Set back by 8.9 s after 9 s: used until 10 s by the monotonic clock, then read anew.
++- **100 calls with a read that hangs**: one read, 100 times off; its late "on" is used by nobody, and the next call reads again.
++- **Refusals** (`packages/server-admin/test/posts/{switch,costs}.test.ts`): `network:facebok` is `VALIDATION`, an unknown tenant `NOT_FOUND`, an upper-case id is stored in lower case. Another's `staffId` is `CONFLICT` `other_staff` and a missing one `VALIDATION`, in both procedures. No row and no audit row in any of them.
++- **Deletion and switch** (`lock-order.test.ts`, `interleaved`): the deletion first: 404 and no row; the switch first: both end and no row is left.
++- **The audit row fails**: no switch, no ceiling, also no row of a new month. **Two with the same `rev`**: one 200, one `CONFLICT` `stale`, one audit row. **20 begins beside a lower ceiling**: what is booked matches the ceiling in force at each begin. **The month changes** while the change waits for the lock, and while it waits for the row: `month_over`, no row changed.
++- **Only last month's row, or none**: `posts.costs.set` with what `posts.status` answered succeeds (`rev` 4 after 3, and 1 after 0).
++- **The page of last month**, its `rev` right: `CONFLICT` `month_over`, no row changed or made. **Set to 0 beside the first begin**, both orders: the month's ceiling is 0, and a begin after it gets null.
++- **The staff matrix** covers the three: `support` passes the gate of `posts.status` and gets 403 from the two others. **The counts** are right for a feature of a plan, one given and one taken by staff, one without `posts.core`, and a closed company (one repeatable-read transaction, rolled back).
++
++Do the tests catch a fault? 20 were planted one at a time in the reader and the procedures; 18 made a case fail. The two others: the first of the two looks at the month (the second look catches the same; the transaction is undone), and a row of a month to come, for which `costs.test.ts` got a line afterwards; that fault was not planted again. The sources had the same checksum before and after.
++
++Searched for existing code (rule 14): not applicable, platform-specific code.
++
++Deviations: an answer later than 2 s after its read began counts for nobody, also not for one who came later; who comes between the 2nd and the 10th second of a hanging read hears "off" at once (DECISIONS line). The brief can also be read as 2 s for each caller.
++Deviations: a switch that cannot be read is reported to our own error log, one per code in ten minutes, without a company's id. The brief asks for no notice and no reason; neither is given (DECISIONS line).
++Deviations: `posts.status` calls the numbers of companies `tenants`, because `no-crm-code` refuses the identifier `companies`.
++Deviations: `staffId` is optional in the shape and required by the handler, as in `support.start`; else its absence would be a bare 400 and not `VALIDATION`. An unknown member, a negative or broken ceiling and an unknown purpose are the 400 of the schema.
++Deviations: the audit row of a ceiling also holds the one before it.
++Skipped: none
++
++Open points: `packages/server-admin/test/restore/imports.test.ts` ("with no hook registered but `intake.stop`") failed once in the long run and passes alone. It expects two replay hooks and found a third, `voice.keep_recordings.off`, which `registerTenantRestoreJob` registers for the whole worker. A scratch test (removed) that called that function first and then loaded the file failed in the same way, so it depends on which file ran before in the worker. None of that code is touched by this step; which file ran before it in the long run was not looked up. Its owner could give it fresh modules.
++Open points: `posts.status` lists every company that is switched off, without pages.
++For Fable: please read `isWithin` and `begin` in `packages/server/src/posts/switches.ts` for a way in which an error, a hang or a clock counts as "on".
++For Fable: "in all" counts companies with `posts.core`, also those without any network, and does not ask `connectors.core`, `connectors.oauth` or whether a company has paid. Is that the number the question before a switch should name?
++For the live check: none
++Plan changes needed: TPO1S17: `posts.status` answers `{ switches, tenants, networks: [{ network, configured, configuredAt, tenants }], costs: [{ purpose, month, ceilingMicroUsd, usedMicroUsd, unsettledMicroUsd, rev }] }`; `month` is `YYYY-MM` and goes back as it came; `switches` holds only those in force, with `tenantName` and `setByName` (null when unknown).
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index f888fd1a05..b97d7ebdd9 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -16503,3 +16503,10 @@ The corrections of the payment events after their required review (R14c), decide
+ - TPO1S14: the way back `connections` is the default and is written nowhere, neither in the sealed box nor in the outcome of the finish, although Q58.112 names it as a key: two unchanged tests compare both exactly (`connections-oauth.test.ts`, `oauth-golden.json`), and a state of the release before then has the form of a default one. `startOAuthFlow` refuses the word `connections` like any other text that is no key; who wants the default leaves `back` out.
+ - TPO1S14: the closed table of key and page (`OAUTH_BACK_PATHS`) stands once, in `connectors/oauth/start.ts`, which `callback.ts` already imports; the start checks against it and the finish reads the constant from it. The outcome carries the page, not the key, and gets it in one place, after everything that can refuse, so that a later refusal cannot forget it.
+ - TPO1S14: a box sealed with a key of 2,000 characters cannot be stored: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that a key of 1,000 characters, which fits, goes to `/settings/connections`.
++- TPO1S10: taking a post back does not pass a switch either. The design lets a removal pass a missing feature, not a switch (part 58, 7.3 and 14.4): while posting is off, what is public is taken off at the network. A switch that let one kind of request through would not hold when that request is the trouble.
++- TPO1S10: `posts.status` is an addition: the spec names two procedures that write, and a page that shows more. It holds the switches in force, what is known of each network, both ceilings, and for how many companies posting is on; no figure of a single company.
++- TPO1S10: "for how many companies" counts companies that are not closed, as `platform_api.tenant_runtime` reads their features: in all those with `posts.core`, per network those with `posts.core` and the network's own. `connectors.core` and `connectors.oauth` are not asked, nor whether a company has paid: a question before a switch may name one too many, never one too few. The answer calls the figure `tenants`, since `companies` is a word of the CRM (`no-crm-code`).
++- TPO1S10: `month` is `YYYY-MM`, as in the service credits, and `staffId` is optional in the shape only, as in `support.start`: a missing one answers `VALIDATION` (`staffId`, `required`) and not the bare 400 of the schema.
++- TPO1S10: an answer that comes more than 2 seconds after its read began counts for nobody, also not for one who came later and has waited less; who comes between the second and the tenth second of a read that hangs hears "off" at once. The brief allows a second reading (each waits its own 2 seconds); this one can only stop more.
++- TPO1S10: a switch that cannot be read is reported to our own error log (`throttledReport`, one per code in ten minutes, no id of a company): nothing is sent then for anybody, and the reader itself says no reason. No company and no person is told.
++- TPO1S10: the audit row of a ceiling also holds the one before it (`previousCeilingMicroUsd`), and the one of a switch its reason whole; the summary of the input cuts it at 200 characters.
+diff --git a/packages/api-contract-admin/src/contract.ts b/packages/api-contract-admin/src/contract.ts
+index 3e21aef0af..812ed26072 100644
+--- a/packages/api-contract-admin/src/contract.ts
++++ b/packages/api-contract-admin/src/contract.ts
+@@ -10,6 +10,7 @@ import { advertisingManagers } from './advertising/managers.ts';
+ import { finder } from './finder.ts';
+ import { intakeProfiles } from './intake-profiles.ts';
+ import { adminProcedure } from './meta.ts';
++import { posts } from './posts.ts';
+ import { recordTypeMovesContract } from './record-type-moves.ts';
+ import { STAFF_PERMISSIONS } from './roles.ts';
+ 
+@@ -2507,5 +2508,6 @@ export const adminContract = {
+   finder,
+   advertisingManagers,
+   payments,
++  posts,
+ };
+ export type AdminContract = typeof adminContract;
+diff --git a/packages/api-contract-admin/src/index.ts b/packages/api-contract-admin/src/index.ts
+index 88290bbae0..84a1629f10 100644
+--- a/packages/api-contract-admin/src/index.ts
++++ b/packages/api-contract-admin/src/index.ts
+@@ -178,6 +178,18 @@ export {
+ } from './finder.ts';
+ export { STAFF_ONLY_MARKER } from './marker';
+ export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
++export {
++  type PostCost,
++  type PostSwitch,
++  type PostSwitchInForce,
++  type PostsStatus,
++  postCostPurposeSchema,
++  postCostSchema,
++  postNetworkSchema,
++  postSwitchInForceSchema,
++  postSwitchSchema,
++  postsStatusSchema,
++} from './posts.ts';
+ export {
+   type RecordTypeMoveItem,
+   type RecordTypeMoveSettings,
+diff --git a/packages/api-contract-admin/src/posts.ts b/packages/api-contract-admin/src/posts.ts
+new file mode 100644
+index 0000000000..978ebffb53
+--- /dev/null
++++ b/packages/api-contract-admin/src/posts.ts
+@@ -0,0 +1,124 @@
++// `posts.*` of the staff API (track TPO1; docs/design/part-58.md section 10 and 14.3, screen 8):
++// where posting on social networks is switched off, and the ceiling of what it may cost. The handlers
++// are packages/server-admin/src/procedures/posts.ts.
++//
++// The inputs of the two changing procedures are strict: the staff audit keeps the raw request
++// (`summarizeInput` of @erp/server-admin), so a member nobody knows would be stored there.
++// `staffId` is who typed it: when the session is another's by now (two people, one browser), the
++// answer is `CONFLICT` `other_staff` and nothing is written. Optional in the shape only, so that its
++// absence answers `VALIDATION` (`staffId`, `required`) like every other refused field.
++import { z } from 'zod';
++import { adminProcedure } from './meta.ts';
++
++/** The networks in the order they are shown: `NETWORKS` of `@erp/posts`, which a test compares. */
++export const postNetworkSchema = z.enum([
++  'facebook',
++  'instagram',
++  'linkedin',
++  'google_business',
++  'tiktok',
++  'x',
++  'youtube',
++]);
++/** What a ceiling of costs stands for: requests to X, and pictures made by a model. */
++export const postCostPurposeSchema = z.enum(['x', 'pictures']);
++
++/** One switch: posting is off (or on again) for `all`, `network:<network>` or `tenant:<id>`. */
++export const postSwitchSchema = z.object({
++  scope: z.string(),
++  /** The company of `tenant:<id>`, in lower case; null for the others. */
++  tenantId: z.string().nullable(),
++  off: z.boolean(),
++  reason: z.string(),
++  setBy: z.string(),
++  at: z.string(),
++});
++/** A switch in force (off), with the names a page shows; null for somebody or something gone. */
++export const postSwitchInForceSchema = postSwitchSchema.omit({ off: true }).extend({
++  tenantName: z.string().nullable(),
++  setByName: z.string().nullable(),
++});
++
++/**
++ * The ceiling of one purpose in one month, for all companies together, in millionths of a US dollar.
++ * No ceiling (null) means that nothing is spent, never that there is no limit.
++ */
++export const postCostSchema = z.object({
++  purpose: postCostPurposeSchema,
++  /** `YYYY-MM`, in UTC. */
++  month: z.string(),
++  ceilingMicroUsd: z.number().int().nullable(),
++  /** What is spent and what is reserved, together. */
++  usedMicroUsd: z.number().int(),
++  /** Counts the changes of the ceiling; 0 when none was ever set. */
++  rev: z.number().int(),
++});
++
++export const postsStatusSchema = z.object({
++  /** Those in force: `all` first, then the networks, then the companies, the newest first. */
++  switches: z.array(postSwitchInForceSchema),
++  /** For how many companies posting is on (`posts.core`). */
++  tenants: z.number().int(),
++  /** Every network, always all seven. */
++  networks: z.array(
++    z.object({
++      network: postNetworkSchema,
++      /** Whether our app is set up for it; null while no process has said so yet. */
++      configured: z.boolean().nullable(),
++      /** When that was last said. */
++      configuredAt: z.string().nullable(),
++      /** For how many companies posting on it is on (`posts.core` and `posts.<network>`). */
++      tenants: z.number().int(),
++    }),
++  ),
++  /** Both purposes, always for the month that is now. */
++  costs: z.array(
++    postCostSchema.extend({
++      /** The part of `usedMicroUsd` that is reserved and not settled. */
++      unsettledMicroUsd: z.number().int(),
++    }),
++  ),
++});
++export type PostSwitch = z.infer<typeof postSwitchSchema>;
++export type PostSwitchInForce = z.infer<typeof postSwitchInForceSchema>;
++export type PostCost = z.infer<typeof postCostSchema>;
++export type PostsStatus = z.infer<typeof postsStatusSchema>;
++
++export const posts = {
++  /** What the staff page shows; no figure of a single company. */
++  status: adminProcedure('posts.read').output(postsStatusSchema),
++  /**
++   * Switches posting off or on again, within ten seconds everywhere. `scope`: `all`,
++   * `network:<network>` or `tenant:<id>`; `reason` 3 to 500 characters. An unknown company is
++   * `NOT_FOUND`.
++   */
++  switch: adminProcedure('posts.manage')
++    .input(
++      z.strictObject({
++        scope: z.string(),
++        off: z.boolean(),
++        reason: z.string(),
++        staffId: z.string().optional(),
++      }),
++    )
++    .output(postSwitchSchema),
++  costs: {
++    /**
++     * Sets the ceiling of one purpose for the month that is now; null takes it away, so that nothing
++     * is spent. `month` and `rev` are those the page showed (`posts.status`). `CONFLICT` with its
++     * reason, and nothing changed: `month_over` (another month is now), `stale` (somebody changed the
++     * ceiling meanwhile), `other_staff`.
++     */
++    set: adminProcedure('posts.manage')
++      .input(
++        z.strictObject({
++          purpose: postCostPurposeSchema,
++          month: z.string(),
++          ceilingMicroUsd: z.number().int().min(0).nullable(),
++          rev: z.number().int().min(0),
++          staffId: z.string().optional(),
++        }),
++      )
++      .output(postCostSchema),
++  },
++};
+diff --git a/packages/api-contract-admin/src/roles.ts b/packages/api-contract-admin/src/roles.ts
+index 64829f78d2..1597b5a2c8 100644
+--- a/packages/api-contract-admin/src/roles.ts
++++ b/packages/api-contract-admin/src/roles.ts
+@@ -32,6 +32,8 @@ export const STAFF_PERMISSIONS = [
+   'experiments.limits',
+   'staff.manage',
+   'totals.manage',
++  'posts.read',
++  'posts.manage',
+   'advertising.read',
+   'advertising.manage',
+   'advertising.money',
+@@ -46,8 +48,9 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
+  * alerts and runs the isolation check (`alerts.manage`), sees the moves of large record types
+  * (`recordTypeMoves.read`) without acting on them (`recordTypeMoves.manage`), reads the tests with
+  * real visitors (`experiments.read`) without moving them or switching them off
+- * (`experiments.manage`), and sees advertising, its managers, funds and fees, and lead finding
+- * (`advertising.read`) without changing how they run (`advertising.manage`) or their money
++ * (`experiments.manage`), sees where posting is switched off and what it may cost (`posts.read`)
++ * without changing either (`posts.manage`), and sees advertising, its managers, funds and fees,
++ * and lead finding (`advertising.read`) without changing how they run (`advertising.manage`) or their money
+  * (`advertising.money`). A name added here for `support` reaches existing databases through a
+  * migration, since the seed never changes a row.
+  */
+@@ -66,6 +69,7 @@ export const STAFF_ROLES = {
+     'alerts.manage',
+     'recordTypeMoves.read',
+     'experiments.read',
++    'posts.read',
+     'advertising.read',
+   ],
+ } as const satisfies Record<string, readonly StaffPermission[]>;
+diff --git a/packages/api-contract-admin/test/contract.test.ts b/packages/api-contract-admin/test/contract.test.ts
+index c030c22c17..27cdb114d4 100644
+--- a/packages/api-contract-admin/test/contract.test.ts
++++ b/packages/api-contract-admin/test/contract.test.ts
+@@ -3,10 +3,12 @@
+ import { oc } from '@orpc/contract';
+ import { describe, expect, it } from 'vitest';
+ import type { z } from 'zod';
++import { NETWORKS } from '../../posts/src/rules.ts';
+ import {
+   adminContract,
+   contractToJson,
+   permissionProblems,
++  postNetworkSchema,
+   procedurePaths,
+   ROLE_VOCABULARY,
+   STAFF_PERMISSIONS,
+@@ -18,7 +20,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
+ const jobFailuresInput = inputOf(adminContract.jobs.failures);
+ 
+ describe('staff contract', () => {
+-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and payments', () => {
++  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and posts', () => {
+     expect(Object.keys(adminContract).sort()).toEqual(
+       [
+         'advertisingManagers',
+@@ -41,6 +43,7 @@ describe('staff contract', () => {
+         'overrides',
+         'payments',
+         'plans',
++        'posts',
+         'recordStorage',
+         'recordTypeMoves',
+         'totalsRollups',
+@@ -191,6 +194,7 @@ describe('staff roles', () => {
+         'experiments.read',
+         'fleet.read',
+         'jobs.read',
++        'posts.read',
+         'recordTypeMoves.read',
+         'support.signin',
+         'templates.read',
+@@ -237,6 +241,62 @@ describe('staff roles', () => {
+   });
+ });
+ 
++describe('the posts group', () => {
++  const inputs = {
++    'posts.switch': inputOf(adminContract.posts.switch),
++    'posts.costs.set': inputOf(adminContract.posts.costs.set),
++  };
++  const valid = {
++    'posts.switch': { scope: 'all', off: true, reason: 'why', staffId: 's' },
++    'posts.costs.set': {
++      purpose: 'x',
++      month: '2026-12',
++      ceilingMicroUsd: 0,
++      rev: 0,
++      staffId: 's',
++    },
++  };
++
++  it('is read with posts.read (owner and support) and changed with posts.manage (owner only)', () => {
++    const json = contractToJson(adminContract).procedures.filter((p) =>
++      p.path.startsWith('posts.'),
++    );
++    expect(Object.fromEntries(json.map((p) => [p.path, p.meta]))).toEqual({
++      'posts.status': { feature: 'admin.core', permission: 'posts.read' },
++      'posts.switch': { feature: 'admin.core', permission: 'posts.manage' },
++      'posts.costs.set': { feature: 'admin.core', permission: 'posts.manage' },
++    });
++    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['posts.read', 'posts.manage']));
++    expect(STAFF_ROLES.support).toContain('posts.read');
++    expect(STAFF_ROLES.support).not.toContain('posts.manage');
++  });
++
++  it('names the networks of the rules, in their order', () => {
++    expect(postNetworkSchema.options).toEqual([...NETWORKS]);
++  });
++
++  it.each(['posts.switch', 'posts.costs.set'] as const)(
++    '%s refuses a member nobody knows',
++    (path) => {
++      expect(inputs[path].safeParse(valid[path]).success).toBe(true);
++      expect(inputs[path].safeParse({ ...valid[path], note: 'x' }).success).toBe(false);
++    },
++  );
++
++  it('a ceiling is a whole number from 0 or null, and never left out', () => {
++    const takes = (over: Record<string, unknown>) =>
++      inputs['posts.costs.set'].safeParse({ ...valid['posts.costs.set'], ...over }).success;
++    for (const ceilingMicroUsd of [0, 12_340_000, Number.MAX_SAFE_INTEGER, null]) {
++      expect(takes({ ceilingMicroUsd }), String(ceilingMicroUsd)).toBe(true);
++    }
++    for (const ceilingMicroUsd of [-1, 0.1, Number.MAX_SAFE_INTEGER + 1, '5', undefined]) {
++      expect(takes({ ceilingMicroUsd }), String(ceilingMicroUsd)).toBe(false);
++    }
++    expect(takes({ purpose: 'facebook' })).toBe(false);
++    expect(takes({ rev: -1 })).toBe(false);
++  });
++});
++
+ describe('the payments group', () => {
+   it('needs payments.refunds for both, held by owner only', () => {
+     const json = contractToJson(adminContract).procedures.filter((p) =>
+diff --git a/packages/db/migrations/platform/5807_posts_staff_permissions.sql b/packages/db/migrations/platform/5807_posts_staff_permissions.sql
+new file mode 100644
+index 0000000000..c8726f1adf
+--- /dev/null
++++ b/packages/db/migrations/platform/5807_posts_staff_permissions.sql
+@@ -0,0 +1,13 @@
++-- The staff permission `posts.read` (track TPO1, docs/design/part-58.md section 10) for the seeded row
++-- `support` of `staff.roles` (`STAFF_ROLES.support`; docs/HOWTO.md, "Add a staff permission"),
++-- written like `3310_record_type_moves_staff_permissions.sql`: the name is only added, never removed;
++-- a row that holds it already is left alone, so running the file twice changes nothing; a changed row
++-- gets a new version, so a role form opened before the change cannot save over it. No role of staff's
++-- own is changed. `owner` holds this name and `posts.manage` by definition, without a row.
++
++update staff.roles
++   set permissions = array(select distinct unnest(permissions || '{posts.read}')),
++       version = version + 1,
++       updated_at = now()
++ where key = 'support'
++   and not (permissions @> '{posts.read}');
+diff --git a/packages/db/test/platform/staff-roles.test.ts b/packages/db/test/platform/staff-roles.test.ts
+index 3ffeb367bd..f89f26b405 100644
+--- a/packages/db/test/platform/staff-roles.test.ts
++++ b/packages/db/test/platform/staff-roles.test.ts
+@@ -19,7 +19,8 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
+  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
+  * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
+  * tests with real visitors of track TAB1, `advertising.money` of track TADH, `intake.profiles` of
+- * TIMPL1, `payments.refunds` of TWS9-F1, `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S, docs/DECISIONS.md).
++ * TIMPL1, `payments.refunds` of TWS9-F1, `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S, `posts.read` and
++ * `posts.manage` of track TPO1, docs/DECISIONS.md).
+  */
+ const OWNER_BY_DEFINITION: readonly string[] = [
+   'tenants.restore',
+@@ -33,6 +34,8 @@ const OWNER_BY_DEFINITION: readonly string[] = [
+   'recordTypeMoves.read',
+   'recordTypeMoves.manage',
+   'payments.refunds',
++  'posts.read',
++  'posts.manage',
+ ];
+ /** The names the migrations write into the row `owner`. */
+ const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
+@@ -176,6 +179,13 @@ const MIGRATION_4302 = readFileSync(
+   new URL('../../migrations/platform/4302_experiments_staff_permissions.sql', import.meta.url),
+   'utf8',
+ );
++// Migration platform/5807 (track TPO1): `posts.read` for `support`.
++const MIGRATION_5807 = readFileSync(
++  new URL('../../migrations/platform/5807_posts_staff_permissions.sql', import.meta.url),
++  'utf8',
++);
++const POSTS_READ = 'posts.read';
++const POSTS_MANAGE = 'posts.manage';
+ // Migration platform/3901 (track TLFC): `advertising.read` for `owner` and `support`,
+ // `advertising.manage` for `owner`. The file first creates a table, which cannot run again: these
+ // cases run its end, the two statements of the grant.
+@@ -274,6 +284,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
+         await c.query(GRANT_3901);
+         await c.query(GRANT_4101);
+         await c.query(MIGRATION_4302);
++        await c.query(MIGRATION_5807);
+         return await c.query(
+           `select key, permissions, version from staff.roles where key in ('owner', 'support')`,
+         );
+@@ -282,12 +293,12 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
+       }
+     });
+     // What 1200 wrote lacks exactly the four names of 1201, the two of 1205, the two of 3901 (`support`:
+-    // one) and, for `support`, the one of 3310 and of 4302, so this case reaches every update of these files.
++    // one) and, for `support`, the one of 3310, of 4302 and of 5807, so this case reaches every update of these files.
+     // 4101 gives `support` the name 3901 gave it before, so it changes nothing here.
+     expect(twelve).toHaveLength(
+       OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length - ADVERTISING_NAMES.length,
+     );
+-    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 3);
++    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 4);
+     const role = (key: string) => result.find((r) => r.key === key);
+     const owner = role('owner')?.permissions as string[];
+     const support = role('support')?.permissions as string[];
+@@ -297,7 +308,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
+     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
+     expect(new Set(support).size).toBe(support.length);
+     expect(role('owner')?.version).toBe(4);
+-    expect(role('support')?.version).toBe(6);
++    expect(role('support')?.version).toBe(7);
+   });
+ 
+   // A database of `main` before the track: its seed wrote every name of that time into `owner`
+@@ -749,3 +760,94 @@ describe('staff.roles and recordTypeMoves.read (migration 3310)', () => {
+     expect(support?.permissions).not.toContain(MOVES_MANAGE);
+   });
+ });
++
++// Migration platform/5807 (TPO1S10): `posts.read` reaches the row `support` of a database that exists
++// already, only added, once. `owner` holds both names by definition and is not written.
++describe('staff.roles and posts.read (migration 5807)', () => {
++  type Row = { key: string; name: string; permissions: string[]; version: number; at: string };
++  const custom = `tpo1-custom-${Math.random().toString(36).slice(2, 10)}`;
++  const BEFORE = STAFF_ROLES.support.filter((p) => p !== POSTS_READ);
++
++  /**
++   * The rows `owner`, `support` and one custom role before, after one run and after two runs of
++   * 5807, in a transaction that is rolled back. `support` starts with `permissions`, the display
++   * name `name` and version 7; every row was last changed a day ago.
++   */
++  const run = (permissions: readonly string[], name = 'Support') =>
++    withConn('migrator', 'platform', async (c) => {
++      await c.query('begin');
++      try {
++        await c.query(`set local lock_timeout = '5s'`);
++        // In the order every case of this file takes the rows: `owner`, then `support`.
++        await c.query(
++          `update staff.roles set version = 4, updated_at = now() - interval '1 day'
++            where key = 'owner'`,
++        );
++        await c.query(
++          `update staff.roles set permissions = $1::text[], name = $2, version = 7,
++                  updated_at = now() - interval '1 day'
++            where key = 'support'`,
++          [permissions, name],
++        );
++        await c.query(
++          `insert into staff.roles (key, name, permissions, version, updated_at)
++           values ($1, $1, '{tenants.read}', 2, now() - interval '1 day')`,
++          [custom],
++        );
++        const read = async () => {
++          const rows = await c.query<Row>(
++            `select key, name, permissions, version, updated_at::text as at from staff.roles
++              where key = any($1::text[])`,
++            [['owner', 'support', custom]],
++          );
++          return (key: string) => rows.find((r) => r.key === key);
++        };
++        const before = await read();
++        await c.query(MIGRATION_5807);
++        const once = await read();
++        await c.query(MIGRATION_5807);
++        return { before, once, twice: await read() };
++      } finally {
++        await c.query('rollback');
++      }
++    });
++
++  it('migration 5807 gives support the read name once, and a second run changes nothing', async () => {
++    const { before, once, twice } = await run(BEFORE);
++    expect(before('support')?.permissions).not.toContain(POSTS_READ);
++    expect(sorted(once('support')?.permissions ?? [])).toEqual(sorted(STAFF_ROLES.support));
++    expect(once('support')?.version).toBe(8);
++    expect(once('support')?.at).not.toBe(before('support')?.at);
++    expect(twice('support')).toEqual(once('support'));
++  });
++
++  it('migration 5807 keeps an edit of support', async () => {
++    // Edited by staff: `audit.read` taken away, `templates.write` given, another display name.
++    const edited = [...BEFORE.filter((p) => p !== 'audit.read'), 'templates.write'];
++    const { once } = await run(edited, 'Help desk');
++    expect(sorted(once('support')?.permissions ?? [])).toEqual(sorted([...edited, POSTS_READ]));
++    expect(once('support')?.name).toBe('Help desk');
++    expect(once('support')?.version).toBe(8);
++    // A row staff gave the name already is untouched, its version and time included.
++    const held = await run([POSTS_READ, 'usage.read'], 'Help desk');
++    expect(held.before('support')?.permissions).toEqual([POSTS_READ, 'usage.read']);
++    expect(held.once('support')).toEqual(held.before('support'));
++  });
++
++  it('migration 5807 leaves owner and a custom role unchanged', async () => {
++    const { before, once, twice } = await run(BEFORE);
++    // The file did write in this run.
++    expect(once('support')?.permissions).toContain(POSTS_READ);
++    for (const key of ['owner', custom]) {
++      expect(before(key), key).toBeDefined();
++      expect(once(key), key).toEqual(before(key));
++      expect(twice(key), key).toEqual(before(key));
++    }
++  });
++
++  it('the test database gives support read and not manage', async () => {
++    const [support] = await sql(`select permissions from staff.roles where key = 'support'`);
++    expect(support?.permissions).toContain(POSTS_READ);
++    expect(support?.permissions).not.toContain(POSTS_MANAGE);
++  });
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 71cfc52b3b..30aa360202 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -2462,6 +2462,14 @@
+         "label": "⟦Ṁáñáĝé þŕé-çöɱþüţéð ţöţáļš⟧",
+         "description": "⟦Åðð, ŕéƀüíļð áñð šŵíţçĥ öñ öŕ öƒƒ ţĥé þŕé-çöɱþüţéð ţöţáļš öƒ á ţéñáñţ.⟧"
+       },
++      "posts.read": {
++        "label": "⟦Šéé þöšţíñĝ öñ šöçíáļ ñéţŵöŕķš⟧",
++        "description": "⟦Šéé ŵĥéŕé þöšţíñĝ íš šŵíţçĥéð öƒƒ, ŵĥíçĥ ñéţŵöŕķš áŕé šéţ üþ áñð ŵĥáţ þöšţíñĝ çöšţš ţĥíš ɱöñţĥ.⟧"
++      },
++      "posts.manage": {
++        "label": "⟦Šţöþ þöšţíñĝ áñð šéţ íţš çöšţ çéíļíñĝ⟧",
++        "description": "⟦Šŵíţçĥ þöšţíñĝ öƒƒ áñð öñ ƒöŕ éṽéŕýƀöðý, öñé ñéţŵöŕķ öŕ öñé ŵöŕķšþáçé, áñð šéţ ţĥé ɱöñţĥļý çéíļíñĝ öƒ ŵĥáţ íţ ɱáý çöšţ.⟧"
++      },
+       "advertising.money": {
+         "label": "⟦Ṁáñáĝé áðṽéŕţíšíñĝ ɱöñéý⟧",
+         "description": "⟦Šéţ ɱáñáĝéŕ çŕéðéñţíáļš, ƒééš áñð ŕéƒüñðš.⟧"
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 43c8f30a7f..a750ec6e1d 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -2462,6 +2462,14 @@
+         "label": "Manage pre-computed totals",
+         "description": "Add, rebuild and switch on or off the pre-computed totals of a tenant."
+       },
++      "posts.read": {
++        "label": "See posting on social networks",
++        "description": "See where posting is switched off, which networks are set up and what posting costs this month."
++      },
++      "posts.manage": {
++        "label": "Stop posting and set its cost ceiling",
++        "description": "Switch posting off and on for everybody, one network or one workspace, and set the monthly ceiling of what it may cost."
++      },
+       "advertising.money": {
+         "label": "Manage advertising money",
+         "description": "Set manager credentials, fees and refunds."
+diff --git a/packages/server-admin/src/audit.ts b/packages/server-admin/src/audit.ts
+index 467ae2c463..2ae95594d3 100644
+--- a/packages/server-admin/src/audit.ts
++++ b/packages/server-admin/src/audit.ts
+@@ -85,6 +85,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
+   'finder.removals.list',
+   'advertisingManagers.list',
+   'payments.refunds.open',
++  'posts.status',
+ ]);
+ 
+ /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
+diff --git a/packages/server-admin/src/procedures/index.ts b/packages/server-admin/src/procedures/index.ts
+index d5f2c48d06..a4bfcde14c 100644
+--- a/packages/server-admin/src/procedures/index.ts
++++ b/packages/server-admin/src/procedures/index.ts
+@@ -97,6 +97,7 @@ import {
+ import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
+ import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
+ import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
++import { postsCostsSet, postsStatus, postsSwitch } from './posts.ts';
+ import { recordStorageTenant } from './record-storage.ts';
+ import {
+   recordTypeMovesCancel,
+@@ -372,6 +373,7 @@ export const implemented: Tree = {
+   payments: {
+     refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
+   },
++  posts: { status: postsStatus, switch: postsSwitch, costs: { set: postsCostsSet } },
+ };
+ 
+ type Implementer = {
+diff --git a/packages/server-admin/src/procedures/posts.ts b/packages/server-admin/src/procedures/posts.ts
+new file mode 100644
+index 0000000000..4083df26f1
+--- /dev/null
++++ b/packages/server-admin/src/procedures/posts.ts
+@@ -0,0 +1,328 @@
++// `posts.*` of the staff API (track TPO1, docs/design/part-58.md section 10): the switches that stop
++// posting for everybody, for one network or for one company, and the ceiling of what posting may cost
++// the owner's company. Staff read and write the tables of the migrations 5800, 5804 and 5806 directly;
++// the functions beside them are the client role's alone. A change and its `platform.staff_audit` row
++// are one transaction.
++//
++// Every refusal comes before anything is written, and a `CONFLICT` always says why: `other_staff`
++// (another one's session than of the person who typed), `stale` (another `rev`) or `month_over`.
++import {
++  type PostCost,
++  type PostsStatus,
++  postCostPurposeSchema,
++  postNetworkSchema,
++} from '@erp/api-contract-admin';
++import { authDb, type PostCostPurpose, type PostNetworkKey, type SqlRunner } from '@erp/db';
++import { staffNames } from '../auth/names.ts';
++import { lockTenant } from '../tenant-lock.ts';
++import { type AdminContext, impl } from './base.ts';
++import { idIssues } from './fleet.ts';
++import { cleanReason } from './overrides.ts';
++import { conflict, type Issue, refuse } from './plans.ts';
++
++const NETWORKS: readonly PostNetworkKey[] = postNetworkSchema.options;
++const PURPOSES: readonly PostCostPurpose[] = postCostPurposeSchema.options;
++const CORE = 'posts.core';
++const featureOf = (network: PostNetworkKey) => `posts.${network}`;
++
++const REASON_MIN = 3;
++const REASON_MAX = 500;
++const NETWORK_SCOPE = 'network:';
++const TENANT_SCOPE = 'tenant:';
++const MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/;
++
++const iso = (value: unknown): string => new Date(value as string | Date).toISOString();
++/** An int8 or a sum arrives as text; the checks of the tables keep it a whole number of JavaScript. */
++const amount = (value: unknown): number => Number(value);
++const amountOrNull = (value: unknown): number | null => (value === null ? null : amount(value));
++
++/** Refuses a change nobody signed (`VALIDATION`), then one another staff member typed. */
++function refuseTyped(
++  errors: unknown,
++  { staff }: AdminContext,
++  staffId: string | undefined,
++  issues: Issue[],
++): void {
++  const unsigned = staffId === undefined ? [{ path: 'staffId', code: 'required' }] : [];
++  refuse(errors, [...issues, ...unsigned]);
++  if (staffId !== staff.staffId) conflict(errors, 'other_staff');
++}
++
++// ---- the switches ----
++
++/** The scope of a switch as it is stored, with the company it names; null when it is none. */
++function scopeOf(given: string): { scope: string; tenantId: string | null } | null {
++  if (given === 'all') return { scope: given, tenantId: null };
++  if (given.startsWith(NETWORK_SCOPE)) {
++    const network = given.slice(NETWORK_SCOPE.length);
++    return NETWORKS.some((n) => n === network) ? { scope: given, tenantId: null } : null;
++  }
++  if (!given.startsWith(TENANT_SCOPE)) return null;
++  const tenantId = given.slice(TENANT_SCOPE.length).toLowerCase();
++  return idIssues(tenantId, 'scope').length > 0
++    ? null
++    : { scope: `${TENANT_SCOPE}${tenantId}`, tenantId };
++}
++
++/** The reason as it is stored, and what is wrong with its length in characters, as the table counts. */
++function reasonOf(given: string): { reason: string; issues: Issue[] } {
++  const reason = cleanReason(given);
++  const length = [...reason].length;
++  const fits = length >= REASON_MIN && length <= REASON_MAX;
++  return { reason, issues: fits ? [] : [{ path: 'reason', code: 'length' }] };
++}
++
++export const postsSwitch = impl.posts.switch.handler(async ({ input, errors, context }) => {
++  const { reason, issues } = reasonOf(input.reason);
++  const found = scopeOf(input.scope);
++  refuseTyped(errors, context, input.staffId, [
++    ...(found ? [] : [{ path: 'scope', code: 'format' }]),
++    ...issues,
++  ]);
++  const { scope, tenantId } = found as NonNullable<typeof found>;
++  return authDb('admin').transaction(async (tx) => {
++    // The deletion of the company takes its switch away after its row: it waits, or there is none.
++    if (tenantId !== null && !(await lockTenant(tx, tenantId, 'no key update'))) {
++      throw errors.NOT_FOUND();
++    }
++    const [row] = await tx.query<{ set_by: string; at: Date }>(
++      `insert into platform.post_switches (scope, tenant_id, off, reason, set_by, at)
++       values ($1, $2::uuid, $3, $4, $5::uuid, clock_timestamp())
++       on conflict (scope) do update
++          set off = excluded.off, reason = excluded.reason, set_by = excluded.set_by,
++              at = clock_timestamp()
++       returning set_by::text as set_by, at`,
++      [scope, tenantId, input.off, reason, context.staff.staffId],
++    );
++    if (!row) throw new Error('posts.switch: the row was not written');
++    // The reason whole: the summary of the input cuts a long text.
++    await context.audit.record(tx, { target: `post_switch:${scope}`, detail: { reason } });
++    return { scope, tenantId, off: input.off, reason, setBy: row.set_by, at: iso(row.at) };
++  });
++});
++
++// ---- the page ----
++
++async function switchesInForce(): Promise<PostsStatus['switches']> {
++  const rows = await authDb('admin').query<{
++    scope: string;
++    tenant_id: string | null;
++    tenant_name: string | null;
++    reason: string;
++    set_by: string;
++    at: Date;
++  }>(
++    `select s.scope, s.tenant_id::text as tenant_id, t.name as tenant_name, s.reason,
++            s.set_by::text as set_by, s.at
++       from platform.post_switches s
++       left join platform.tenants t on t.id = s.tenant_id
++      where s.off
++      order by s.scope <> 'all', s.tenant_id is not null, s.at desc, s.scope`,
++  );
++  const names = await staffNames(rows.map((r) => r.set_by));
++  return rows.map((r) => ({
++    scope: r.scope,
++    tenantId: r.tenant_id,
++    tenantName: r.tenant_name,
++    reason: r.reason,
++    setBy: r.set_by,
++    setByName: names.get(r.set_by) ?? null,
++    at: iso(r.at),
++  }));
++}
++
++/**
++ * For how many companies that are not closed `posts.core` is on, alone and with each other key; by
++ * key. What is on is said as `platform_api.tenant_runtime` says it: a feature of the plan that staff
++ * did not take, or one that staff gave.
++ */
++async function tenantsByFeature(): Promise<Map<string, number>> {
++  const rows = await authDb('admin').query<{ key: string; n: number }>(
++    `with granted as materialized (
++       select t.id, k.key
++         from platform.tenants t
++        cross join unnest($1::text[]) as k (key)
++         left join platform.tenant_overrides o on o.tenant_id = t.id
++         left join platform.plan_features f on f.plan_key = t.plan_key and f.feature_key = k.key
++        where t.status = 'active'
++          and case coalesce(o.features -> k.key, 'null'::jsonb)
++                when 'true'::jsonb then true
++                when 'false'::jsonb then false
++                else f.feature_key is not null
++              end
++     )
++     select g.key, count(*)::int as n
++       from granted g
++       join granted core on core.id = g.id and core.key = $2
++      group by g.key`,
++    [[CORE, ...NETWORKS.map(featureOf)], CORE],
++  );
++  return new Map(rows.map((r) => [r.key, r.n]));
++}
++
++async function networksKnown(): Promise<Map<string, { configured: boolean; at: Date }>> {
++  const rows = await authDb('admin').query<{ network: string; configured: boolean; at: Date }>(
++    'select network, configured, at from platform.post_networks',
++  );
++  return new Map(rows.map((r) => [r.network, r]));
++}
++
++/** The first day of the month now, in UTC: `platform.post_month` (5804), which nobody may call. */
++const MONTH_NOW = `date_trunc('month', clock_timestamp() at time zone 'UTC')::date`;
++
++/**
++ * Both purposes in the month now, in one statement, so that what is used and what of it is not settled
++ * belong together. Without a row of this month nothing is used, and ceiling and `rev` are those of the
++ * newest earlier row, which the first change or reservation carries on.
++ */
++async function costsNow(): Promise<PostsStatus['costs']> {
++  const rows = await authDb('admin').query(
++    `with now as materialized (select ${MONTH_NOW} as month)
++     select p.purpose, to_char(n.month, 'YYYY-MM') as month, l.ceiling_micro_usd as ceiling,
++            coalesce(l.rev, 0) as rev,
++            case when l.month = n.month then l.used_micro_usd else 0 end as used,
++            case when l.month = n.month then (
++              select coalesce(sum(c.reserved_micro_usd), 0) from platform.post_costs c
++               where c.purpose = p.purpose and c.month = n.month and c.cost_micro_usd is null
++            ) else 0 end as unsettled
++       from now n
++      cross join unnest($1::text[]) with ordinality as p (purpose, place)
++       left join lateral (
++         select * from platform.post_cost_limits o
++          where o.purpose = p.purpose and o.month <= n.month
++          order by o.month desc limit 1
++       ) l on true
++      order by p.place`,
++    [PURPOSES],
++  );
++  return rows.map((r) => ({
++    purpose: r.purpose as PostCostPurpose,
++    month: r.month as string,
++    ceilingMicroUsd: amountOrNull(r.ceiling),
++    usedMicroUsd: amount(r.used),
++    unsettledMicroUsd: amount(r.unsettled),
++    rev: amount(r.rev),
++  }));
++}
++
++export const postsStatus = impl.posts.status.handler(async () => {
++  const [switches, tenants, known, costs] = await Promise.all([
++    switchesInForce(),
++    tenantsByFeature(),
++    networksKnown(),
++    costsNow(),
++  ]);
++  return {
++    switches,
++    tenants: tenants.get(CORE) ?? 0,
++    networks: NETWORKS.map((network) => {
++      const said = known.get(network);
++      return {
++        network,
++        configured: said?.configured ?? null,
++        configuredAt: said ? iso(said.at) : null,
++        tenants: tenants.get(featureOf(network)) ?? 0,
++      };
++    }),
++    costs,
++  };
++});
++
++// ---- the ceiling ----
++
++async function monthNow(tx: SqlRunner): Promise<string> {
++  const [row] = await tx.query<{ month: string }>(`select ${MONTH_NOW}::text as month`);
++  return row?.month as string;
++}
++
++/**
++ * Sets the ceiling of `month` (its first day) in the transaction `tx`, or says why not; the caller's
++ * transaction must then end without a trace. `before` is the ceiling it replaced.
++ *
++ * The lock of the purpose is the one every reservation takes (5804), so nobody reserves while the
++ * ceiling changes, and a new month cannot copy the old one meanwhile. No lock on an id and no row of
++ * `platform.post_costs`. The month is asked before its row is made and again after the last wait.
++ */
++async function setCeiling(
++  tx: SqlRunner,
++  change: { purpose: PostCostPurpose; month: string; ceiling: number | null; rev: number },
++  staffId: string,
++): Promise<{ cost: PostCost; before: number | null } | 'month_over' | 'stale'> {
++  const { purpose, month, ceiling, rev } = change;
++  // Every request that costs waits for this lock: a process that is killed in between gives it back.
++  await tx.query(`set local idle_in_transaction_session_timeout = '5s'`);
++  await tx.query(
++    `select pg_advisory_xact_lock(hashtextextended('platform.post_costs:' || $1::text, 0))`,
++    [purpose],
++  );
++  if ((await monthNow(tx)) !== month) return 'month_over';
++  const key = [purpose, month];
++  // As `post_cost_begin` makes it.
++  await tx.query(
++    `insert into platform.post_cost_limits
++       (purpose, month, ceiling_micro_usd, used_micro_usd, rev, set_by, at)
++     select l.purpose, $2::date, l.ceiling_micro_usd, 0, l.rev, l.set_by, l.at
++       from platform.post_cost_limits l
++      where l.purpose = $1 and l.month < $2::date
++      order by l.month desc
++      limit 1
++     on conflict (purpose, month) do nothing`,
++    key,
++  );
++  const [row] = await tx.query(
++    `select ceiling_micro_usd as ceiling, rev from platform.post_cost_limits
++      where purpose = $1 and month = $2::date for update`,
++    key,
++  );
++  if ((await monthNow(tx)) !== month) return 'month_over';
++  if ((row ? amount(row.rev) : 0) !== rev) return 'stale';
++  // Without a row there was never a ceiling: this one begins at `rev` 1.
++  const [stored] = await tx.query(
++    row
++      ? `update platform.post_cost_limits
++            set ceiling_micro_usd = $3::bigint, rev = rev + 1, set_by = $4::uuid,
++                at = clock_timestamp()
++          where purpose = $1 and month = $2::date
++          returning used_micro_usd as used, rev`
++      : `insert into platform.post_cost_limits (purpose, month, ceiling_micro_usd, set_by)
++         values ($1, $2::date, $3::bigint, $4::uuid)
++         on conflict (purpose, month) do nothing
++         returning used_micro_usd as used, rev`,
++    [...key, ceiling, staffId],
++  );
++  if (!stored) return 'stale';
++  return {
++    before: row ? amountOrNull(row.ceiling) : null,
++    cost: {
++      purpose,
++      month: month.slice(0, 7),
++      ceilingMicroUsd: ceiling,
++      usedMicroUsd: amount(stored.used),
++      rev: amount(stored.rev),
++    },
++  };
++}
++
++export const postsCostsSet = impl.posts.costs.set.handler(async ({ input, errors, context }) => {
++  const { purpose, month, ceilingMicroUsd, rev } = input;
++  refuseTyped(
++    errors,
++    context,
++    input.staffId,
++    MONTH.test(month) ? [] : [{ path: 'month', code: 'format' }],
++  );
++  return authDb('admin').transaction(async (tx) => {
++    const set = await setCeiling(
++      tx,
++      { purpose, month: `${month}-01`, ceiling: ceilingMicroUsd, rev },
++      context.staff.staffId,
++    );
++    // Thrown inside the transaction, which takes back a row it made.
++    if (typeof set === 'string') conflict(errors, set);
++    await context.audit.record(tx, {
++      target: `post_costs:${purpose}`,
++      detail: { previousCeilingMicroUsd: set.before },
++    });
++    return set.cost;
++  });
++});
+diff --git a/packages/server-admin/test/coverage.test.ts b/packages/server-admin/test/coverage.test.ts
+index 873bb36b09..e6911a29ed 100644
+--- a/packages/server-admin/test/coverage.test.ts
++++ b/packages/server-admin/test/coverage.test.ts
+@@ -19,6 +19,7 @@ import { setIsolationCheckForTests } from '../src/fleet/isolation.ts';
+ import { implemented } from '../src/procedures/index.ts';
+ import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+ import { fakeIsolationSeam } from './fleet/isolation-seam.ts';
++import { REFUSED_POSTS } from './posts/inputs.ts';
+ import { REFUSED_SETTINGS } from './record-type-moves/inputs.ts';
+ 
+ type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
+@@ -48,9 +49,11 @@ function sample(schema: Schema | null): unknown {
+ const procedures = contractToJson(adminContract).procedures.map((p) => ({
+   path: p.path,
+   meta: p.meta as unknown as AdminMeta,
+-  // Never the generated input there: it is valid and would change the shared settings row.
++  // Never the generated input there: it is valid and would change rows every file shares.
+   input:
+-    p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
++    p.path === 'recordTypeMoves.settingsSet'
++      ? REFUSED_SETTINGS
++      : (REFUSED_POSTS[p.path] ?? sample(p.input as Schema | null)),
+ }));
+ 
+ /** The dotted paths of the procedures that have a handler. */
+@@ -124,6 +127,7 @@ describe('support is held to its permissions', () => {
+       'jobs.manage',
+       'payments.refunds',
+       'plans.write',
++      'posts.manage',
+       'recordTypeMoves.manage',
+       'staff.manage',
+       'templates.write',
+diff --git a/packages/server-admin/test/gate/gate.test.ts b/packages/server-admin/test/gate/gate.test.ts
+index 175bc9b2f4..3df3a06545 100644
+--- a/packages/server-admin/test/gate/gate.test.ts
++++ b/packages/server-admin/test/gate/gate.test.ts
+@@ -17,6 +17,7 @@ import { createAdminApp } from '../../src/app.ts';
+ import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
+ import { implemented } from '../../src/procedures/index.ts';
+ import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
++import { REFUSED_POSTS } from '../posts/inputs.ts';
+ import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
+ 
+ type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
+@@ -47,9 +48,11 @@ const procedures = contractToJson(adminContract).procedures.map((p) => ({
+   path: p.path,
+   permission: (p.meta as unknown as AdminMeta).permission,
+   /** An input the procedure accepts, so it gets past validation to its handler. */
+-  // Never the generated input there: it is valid and would change the shared settings row.
++  // Never the generated input there: it is valid and would change rows every file shares.
+   input:
+-    p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
++    p.path === 'recordTypeMoves.settingsSet'
++      ? REFUSED_SETTINGS
++      : (REFUSED_POSTS[p.path] ?? sample(p.input as Schema | null)),
+ }));
+ 
+ /** The dotted paths of the procedures that have a handler. */
+@@ -233,6 +236,9 @@ describe('the gate', () => {
+       'plans.save',
+       'plans.setFeature',
+       'plans.setLimit',
++      'posts.costs.set',
++      'posts.status',
++      'posts.switch',
+       'recordStorage.tenant',
+       'recordTypeMoves.cancel',
+       'recordTypeMoves.confirm',
+diff --git a/packages/server-admin/test/overrides/no-record-data.test.ts b/packages/server-admin/test/overrides/no-record-data.test.ts
+index ef6aae6d72..aaebd556eb 100644
+--- a/packages/server-admin/test/overrides/no-record-data.test.ts
++++ b/packages/server-admin/test/overrides/no-record-data.test.ts
+@@ -33,6 +33,7 @@ import {
+ } from '../../src/testing.ts';
+ import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
+ import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
++import { REFUSED_POSTS } from '../posts/inputs.ts';
+ import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
+ import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
+ 
+@@ -422,6 +423,9 @@ describe('no record data in a staff answer', () => {
+       'finder.removals.list': {},
+       // Refused too: a dataset without the id in it.
+       'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
++      // Posting holds switches, counts and one ceiling for all: read; both changes are refused.
++      'posts.status': undefined,
++      ...REFUSED_POSTS,
+     };
+     // A procedure added to the contract must be listed here.
+     const paths = procedurePaths(adminContract).filter(
+@@ -564,6 +568,14 @@ describe('no record data in a staff answer', () => {
+       ]),
+     );
+ 
++    // No switch and no ceiling was stored.
++    expect(succeeded).toContain('posts.status');
++    expect(refusal('posts.switch')).toMatchObject({ status: 422, data: issue('scope', 'format') });
++    expect(refusal('posts.costs.set')).toMatchObject({
++      status: 422,
++      data: issue('month', 'format'),
++    });
++
+     // No move was asked for and the settings stay: only the two reads succeeded.
+     expect(succeeded).toEqual(
+       expect.arrayContaining(['recordTypeMoves.list', 'recordTypeMoves.settings']),
+diff --git a/packages/server-admin/test/posts/costs.test.ts b/packages/server-admin/test/posts/costs.test.ts
+new file mode 100644
+index 0000000000..ac7f75c83c
+--- /dev/null
++++ b/packages/server-admin/test/posts/costs.test.ts
+@@ -0,0 +1,373 @@
++// `posts.costs.set` and the costs of `posts.status` (TPO1S10, design part 58 section 8, "Costs"): the
++// ceiling of the month now, changed under the lock every reservation takes. The whole test database
++// shares it, so this file holds the lock of post-costs-lock.ts. The month turns by a clock put into
++// the statements: `clock.at` stands for `clock_timestamp()` in every statement sent from then on.
++import type { PostCost, PostsStatus } from '@erp/api-contract-admin';
++import { platformApi, type SqlRunner } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { withPostCosts } from '../../../db/test/post-costs-lock.ts';
++import { type Person, person, sql } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++const clock = vi.hoisted(() => ({ at: null as string | null }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  const timed = (conn: SqlRunner): SqlRunner => ({
++    query: (text, params) =>
++      conn.query(
++        clock.at ? text.replaceAll('clock_timestamp()', `'${clock.at}'::timestamptz`) : text,
++        params,
++      ),
++  });
++  return {
++    ...real,
++    authDb: (...args: Parameters<typeof real.authDb>) => {
++      const db = real.authDb(...args);
++      return {
++        ...timed(db),
++        transaction: <T>(fn: (tx: SqlRunner) => Promise<T>) =>
++          db.transaction((tx) => fn(timed(tx))),
++      };
++    },
++  };
++});
++
++/** The first day of the UTC month `months` after the one now. */
++const dayOf = (months = 0, now = new Date()): string =>
++  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + months, 1))
++    .toISOString()
++    .slice(0, 10);
++const monthOf = (months = 0) => dayOf(months).slice(0, 7);
++
++let tenantId = '';
++let release: (() => Promise<void>) | undefined;
++const owner = person();
++beforeAll(async () => {
++  release = await withPostCosts();
++  tenantId = (await createTestTenant()).tenantId;
++}, 120_000);
++beforeEach(async () => {
++  clock.at = null;
++  await sql('delete from platform.post_cost_limits');
++  await sql('delete from platform.post_costs where tenant_id = $1::uuid', [tenantId]);
++});
++afterAll(async () => {
++  await sql('delete from platform.post_costs where tenant_id = $1::uuid', [tenantId]);
++  await release?.();
++});
++
++const plant = (months: number, ceiling: number | null, used = 0, rev = 1) =>
++  sql(
++    `insert into platform.post_cost_limits
++       (purpose, month, ceiling_micro_usd, used_micro_usd, rev, set_by)
++     values ('x', $1::date, $2::bigint, $3::bigint, $4::bigint, $5::uuid)`,
++    [dayOf(months), ceiling, used, rev, newId()],
++  );
++/** Every row of X as `[month, ceiling, used, rev]`, the oldest first. */
++const rows = async () =>
++  (
++    await sql(
++      `select to_char(l.month, 'YYYY-MM') as month, ceiling_micro_usd as ceiling,
++              used_micro_usd as used, rev
++         from platform.post_cost_limits l where purpose = 'x' order by l.month`,
++    )
++  ).map((r) => [
++    r.month,
++    r.ceiling === null ? null : Number(r.ceiling),
++    Number(r.used),
++    Number(r.rev),
++  ]);
++const costX = async () => {
++  const { costs } = await owner.ok<PostsStatus>('posts.status');
++  expect(costs.map((c) => c.purpose)).toEqual(['x', 'pictures']);
++  return costs[0] as PostsStatus['costs'][number];
++};
++const inputOf = (ceiling: number | null, rev: number, over: Record<string, unknown> = {}) => ({
++  purpose: 'x',
++  month: monthOf(),
++  ceilingMicroUsd: ceiling,
++  rev,
++  ...over,
++});
++const set = (ceiling: number | null, rev: number, by: Person = owner) =>
++  by.ok<PostCost>('posts.costs.set', { ...inputOf(ceiling, rev), staffId: by.staffId });
++const refusedSet = (input: Record<string, unknown>, by: Person = owner) =>
++  by.refused('posts.costs.set', { staffId: by.staffId, ...input });
++const begin = (amount: number, id = newId()) =>
++  platformApi('client').post_cost_begin(id, tenantId, 'x', amount);
++
++/**
++ * Holds what `lock` takes, starts each of `calls` once the one before waits, runs `then`, lets go and
++ * answers how they ended.
++ */
++async function whileHeld<T extends readonly (() => Promise<unknown>)[]>(
++  lock: (c: SqlRunner) => Promise<unknown>,
++  calls: T,
++  then: () => void = () => {},
++): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
++  return withConn('migrator', 'platform', async (c) => {
++    const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++    await c.query('begin');
++    const started: Promise<unknown>[] = [];
++    try {
++      await lock(c);
++      for (const call of calls) {
++        const running = call();
++        running.catch(() => {});
++        started.push(running);
++        await vi.waitFor(
++          async () =>
++            expect(
++              await sql(
++                `select distinct pid from pg_locks
++                  where not granted and $1::int = any(pg_blocking_pids(pid))`,
++                [own?.pid],
++              ),
++            ).toHaveLength(started.length),
++          { timeout: 4_000, interval: 20 },
++        );
++      }
++      then();
++    } finally {
++      await c.query('rollback');
++    }
++    return (await Promise.all(started)) as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
++  });
++}
++/** In the words of migration 5804. */
++const purposeLock = (c: SqlRunner) =>
++  c.query(`select pg_catalog.pg_advisory_xact_lock(
++             pg_catalog.hashtextextended('platform.post_costs:' || 'x', 0))`);
++
++describe('the ceiling', () => {
++  it('is set for the first time with what the page showed: no ceiling, `rev` 0', async () => {
++    const by = person();
++    const shown = await costX();
++    expect(shown).toEqual({
++      purpose: 'x',
++      month: monthOf(),
++      ceilingMicroUsd: null,
++      usedMicroUsd: 0,
++      unsettledMicroUsd: 0,
++      rev: 0,
++    });
++    const stored = await set(12_340_000, shown.rev, by);
++    expect(stored).toEqual({
++      purpose: 'x',
++      month: monthOf(),
++      ceilingMicroUsd: 12_340_000,
++      usedMicroUsd: 0,
++      rev: 1,
++    });
++    expect(await rows()).toEqual([[monthOf(), 12_340_000, 0, 1]]);
++    expect(await costX()).toEqual({ ...stored, unsettledMicroUsd: 0 });
++    expect(await by.audit()).toEqual([
++      {
++        action: 'posts.costs.set',
++        target: 'post_costs:x',
++        detail: expect.objectContaining({
++          input: { ...inputOf(12_340_000, 0), staffId: by.staffId },
++          previousCeilingMicroUsd: null,
++        }),
++      },
++    ]);
++  });
++
++  it('with only the row of an earlier month: shown with nothing used, and changed in a row of its own', async () => {
++    await plant(-3, 5, 5, 2);
++    await plant(-1, 100, 40, 3);
++    // Only a change by hand can write one of a month to come.
++    await plant(1, 9, 9, 9);
++    const shown = await costX();
++    expect(shown).toMatchObject({
++      month: monthOf(),
++      ceilingMicroUsd: 100,
++      usedMicroUsd: 0,
++      unsettledMicroUsd: 0,
++      rev: 3,
++    });
++    expect(await set(70, shown.rev)).toMatchObject({
++      ceilingMicroUsd: 70,
++      usedMicroUsd: 0,
++      rev: 4,
++    });
++    expect(await rows()).toEqual([
++      [monthOf(-3), 5, 5, 2],
++      [monthOf(-1), 100, 40, 3],
++      [monthOf(), 70, 0, 4],
++      [monthOf(1), 9, 9, 9],
++    ]);
++  });
++
++  it('never changes what is used, and shows what of it is not settled', async () => {
++    await set(100, 0);
++    const settled = newId();
++    await begin(40, settled);
++    await begin(30);
++    expect(await platformApi('client').post_cost_end(settled, tenantId, 25)).toBe(true);
++    expect(await costX()).toMatchObject({ usedMicroUsd: 55, unsettledMicroUsd: 30, rev: 1 });
++    // Lower than what is used: nothing more is spent from now on.
++    expect(await set(10, 1)).toMatchObject({ ceilingMicroUsd: 10, usedMicroUsd: 55, rev: 2 });
++    expect(await begin(1)).toBeNull();
++    expect(await set(null, 2)).toMatchObject({ ceilingMicroUsd: null, usedMicroUsd: 55, rev: 3 });
++    expect(await begin(1)).toBeNull();
++    expect(await rows()).toEqual([[monthOf(), null, 55, 3]]);
++  });
++
++  it('refuses the page of last month, whose `rev` is right, and changes no row', async () => {
++    await plant(-1, 100, 40, 3);
++    const by = person();
++    expect(await refusedSet(inputOf(0, 3, { month: monthOf(-1) }), by)).toEqual([
++      'CONFLICT',
++      'month_over',
++    ]);
++    expect(await rows()).toEqual([[monthOf(-1), 100, 40, 3]]);
++    expect(await by.audit()).toEqual([]);
++  });
++
++  it('two staff members with the same `rev`: one change, one `stale`', async () => {
++    await set(100, 0);
++    const people = [person(), person()];
++    const answers = await Promise.all(
++      people.map((by, i) =>
++        by.app.call('posts.costs.set', { ...inputOf(200 + i, 1), staffId: by.staffId }),
++      ),
++    );
++    expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
++    const lost = answers.find((a) => a.status === 409);
++    expect(lost?.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'stale' } });
++    const won = answers.findIndex((a) => a.status === 200);
++    expect(await rows()).toEqual([[monthOf(), 200 + won, 0, 2]]);
++    expect(await Promise.all(people.map(async (by) => (await by.audit()).length))).toEqual(
++      won === 0 ? [1, 0] : [0, 1],
++    );
++  });
++
++  it('a wrong `rev` leaves no row behind, also not the one of a new month', async () => {
++    expect(await refusedSet(inputOf(5, 1))).toEqual(['CONFLICT', 'stale']);
++    expect(await rows()).toEqual([]);
++    await plant(-1, 100, 40, 3);
++    for (const rev of [0, 2, 4]) {
++      expect(await refusedSet(inputOf(5, rev)), String(rev)).toEqual(['CONFLICT', 'stale']);
++    }
++    expect(await rows()).toEqual([[monthOf(-1), 100, 40, 3]]);
++  });
++
++  it('refuses a change another one typed, one nobody signed, and what is no input', async () => {
++    const by = person();
++    expect(await refusedSet({ ...inputOf(5, 0), staffId: owner.staffId }, by)).toEqual([
++      'CONFLICT',
++      'other_staff',
++    ]);
++    expect(await by.refused('posts.costs.set', inputOf(5, 0))).toEqual([
++      'VALIDATION',
++      'staffId required',
++    ]);
++    for (const month of ['', '2026-13', '2026-1', dayOf()]) {
++      expect(await refusedSet(inputOf(5, 0, { month }), by), month).toEqual([
++        'VALIDATION',
++        'month format',
++      ]);
++    }
++    const { ceilingMicroUsd: _, ...without } = inputOf(5, 0);
++    for (const input of [
++      without,
++      inputOf(-1, 0),
++      inputOf(0.5, 0),
++      { ...inputOf(5, 0), note: 'x' },
++    ]) {
++      const { status } = await by.app.call('posts.costs.set', { ...input, staffId: by.staffId });
++      expect(status, JSON.stringify(input)).toBe(400);
++    }
++    expect(await rows()).toEqual([]);
++    expect(await by.audit()).toEqual([]);
++  });
++
++  it('stores no ceiling when its audit row fails, and gives its lock back when it is left alone', async () => {
++    let limit: unknown;
++    const by = person({
++      audit: async (_, conn) => {
++        limit = (await conn?.query(`show idle_in_transaction_session_timeout`))?.[0];
++        throw new Error('the audit row cannot be written');
++      },
++    });
++    await plant(-1, 100, 40, 3);
++    const { status } = await by.app.call('posts.costs.set', {
++      ...inputOf(0, 3),
++      staffId: by.staffId,
++    });
++    expect(status).toBe(500);
++    expect(limit).toEqual({ idle_in_transaction_session_timeout: '5s' });
++    expect(await rows()).toEqual([[monthOf(-1), 100, 40, 3]]);
++  });
++});
++
++describe('the ceiling beside reservations', () => {
++  it('set beside 20 begins: none passes the ceiling in force when it began', async () => {
++    await set(150, 0);
++    const [booked, change] = await Promise.all([
++      Promise.all(Array.from({ length: 20 }, () => begin(10))),
++      set(50, 1),
++    ]);
++    // Before the change up to 150 fit, after it only what 50 leaves.
++    const used = Math.max(change.usedMicroUsd, 50);
++    expect(change.usedMicroUsd).toBeLessThanOrEqual(150);
++    expect(booked.filter((id) => id !== null)).toHaveLength(used / 10);
++    expect(await rows()).toEqual([[monthOf(), 50, used, 2]]);
++  });
++
++  it('set to 0 before the first begin of a month: the begin waits and gets nothing', async () => {
++    await plant(-1, 100, 40, 3);
++    const [change, booked] = await whileHeld(purposeLock, [() => set(0, 3), () => begin(10)]);
++    expect(change).toMatchObject({ ceilingMicroUsd: 0, usedMicroUsd: 0, rev: 4 });
++    expect(booked).toBeNull();
++    expect(await rows()).toEqual([
++      [monthOf(-1), 100, 40, 3],
++      [monthOf(), 0, 0, 4],
++    ]);
++  });
++
++  it('set to 0 after the first begin of a month: that one is booked, the next gets nothing', async () => {
++    await plant(-1, 100, 40, 3);
++    const id = newId();
++    const [booked, change] = await whileHeld(purposeLock, [() => begin(10, id), () => set(0, 3)]);
++    expect(booked).toBe(id);
++    expect(change).toMatchObject({ ceilingMicroUsd: 0, usedMicroUsd: 10, rev: 4 });
++    expect(await begin(1)).toBeNull();
++    expect(await rows()).toEqual([
++      [monthOf(-1), 100, 40, 3],
++      [monthOf(), 0, 10, 4],
++    ]);
++  });
++
++  it.each([
++    ['the lock of the purpose', purposeLock],
++    [
++      'the row of the month',
++      (c: SqlRunner) =>
++        c.query('select 1 from platform.post_cost_limits where month = $1::date for update', [
++          dayOf(),
++        ]),
++    ],
++  ])(
++    'the month ends while the change waits for %s: `month_over`, no row changed',
++    async (_, lock) => {
++      await plant(0, 100, 40, 3);
++      const by = person();
++      const [said] = await whileHeld(lock, [() => refusedSet(inputOf(0, 3), by)], () => {
++        clock.at = `${dayOf(1)}T00:00:00Z`;
++      });
++      expect(said).toEqual(['CONFLICT', 'month_over']);
++      expect(await rows()).toEqual([[monthOf(), 100, 40, 3]]);
++      expect(await by.audit()).toEqual([]);
++    },
++  );
++});
+diff --git a/packages/server-admin/test/posts/inputs.ts b/packages/server-admin/test/posts/inputs.ts
+new file mode 100644
+index 0000000000..1a6522a0f5
+--- /dev/null
++++ b/packages/server-admin/test/posts/inputs.ts
+@@ -0,0 +1,15 @@
++/**
++ * Inputs the two changing procedures of `posts.*` refuse (`VALIDATION`), for the tests that call every
++ * procedure of the staff contract on the shared `erp_test`: a valid one, sent as owner, would switch
++ * posting off or set a ceiling for every file that runs beside them.
++ */
++export const REFUSED_POSTS: Readonly<Record<string, Record<string, unknown>>> = {
++  'posts.switch': { scope: 'nobody', off: true, reason: 'refused by its scope', staffId: 'nobody' },
++  'posts.costs.set': {
++    purpose: 'x',
++    month: 'never',
++    ceilingMicroUsd: null,
++    rev: 0,
++    staffId: 'nobody',
++  },
++};
+diff --git a/packages/server-admin/test/posts/support.ts b/packages/server-admin/test/posts/support.ts
+new file mode 100644
+index 0000000000..076e4a8d33
+--- /dev/null
++++ b/packages/server-admin/test/posts/support.ts
+@@ -0,0 +1,50 @@
++// The staff API as `posts.*` is asked in the tests of this folder: a session of one staff member, the
++// audit rows they left, and what a refusal says.
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { expect } from 'vitest';
++import { type AdminTestOptions, adminTestApp } from '../../src/testing.ts';
++
++export type Json = Record<string, unknown>;
++
++export const sql = <R extends Json = Json>(text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query<R>(text, params));
++
++/** One staff member of the role `owner` at the staff API; `staffId` goes along with every change. */
++export function person(deps: Omit<AdminTestOptions, 'session'> = {}) {
++  const staffId = newId();
++  const app = adminTestApp({
++    session: { staffId, roleKey: 'owner', secondFactor: true },
++    reportError: () => {},
++    ...deps,
++  });
++  return {
++    staffId,
++    app,
++    async ok<T = Json>(path: string, input?: unknown): Promise<T> {
++      const { status, data } = await app.call(path, input);
++      expect(status, `${path}: ${JSON.stringify(data)}`).toBe(200);
++      return data as T;
++    },
++    /** What a refusal says: its code, then its reason or its issues as `path code`. */
++    async refused(path: string, input: unknown): Promise<string[]> {
++      const { status, data } = await app.call(path, input);
++      expect(status, `${path} was not refused`).toBeGreaterThanOrEqual(400);
++      const { code, data: more } = data as {
++        code: string;
++        data?: { reason?: string; issues?: { path: string; code: string }[] };
++      };
++      return [
++        code,
++        ...(more?.reason ? [more.reason] : []),
++        ...(more?.issues ?? []).map((i) => `${i.path} ${i.code}`),
++      ];
++    },
++    audit: () =>
++      sql<{ action: string; target: string; detail: Json }>(
++        'select action, target, detail from platform.staff_audit where staff_id = $1::uuid order by id',
++        [staffId],
++      ),
++  };
++}
++export type Person = ReturnType<typeof person>;
+diff --git a/packages/server-admin/test/posts/switch.test.ts b/packages/server-admin/test/posts/switch.test.ts
+new file mode 100644
+index 0000000000..4cf4d3d002
+--- /dev/null
++++ b/packages/server-admin/test/posts/switch.test.ts
+@@ -0,0 +1,307 @@
++// `posts.switch` and `posts.status` of the staff API (TPO1S10, design part 58 sections 10 and 14.3):
++// the switches with their audit rows, what is refused, and for how many companies posting is on. Test
++// files share one database: a switch for everybody or for a network, and everything that is counted,
++// stays in a transaction that is rolled back.
++import type { PostSwitch, PostsStatus } from '@erp/api-contract-admin';
++import { platformApi, type SqlRunner } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { person, sql } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++/** `authDb` works in this transaction, which the case rolls back; null: as it is. */
++const shared = vi.hoisted(() => ({ tx: null as SqlRunner | null }));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  return {
++    ...real,
++    authDb: (...args: Parameters<typeof real.authDb>) => {
++      const db = real.authDb(...args);
++      return {
++        query: (text: string, params?: unknown[]) => (shared.tx ?? db).query(text, params),
++        transaction: <T>(fn: (tx: SqlRunner) => Promise<T>) =>
++          shared.tx ? fn(shared.tx) : db.transaction(fn),
++      };
++    },
++  };
++});
++/** Runs `fn` in one transaction of the admin role that leaves nothing behind. */
++const rolledBack = (begin: string, fn: (tx: SqlRunner) => Promise<void>) =>
++  withConn('admin', 'platform', async (c) => {
++    await c.query(begin);
++    shared.tx = c;
++    try {
++      await fn(c);
++    } finally {
++      shared.tx = null;
++      await c.query('rollback');
++    }
++  });
++
++const REASON = 'The network blocked our app';
++const owner = person();
++// Its audit rows are not kept: the app writes each once more on a connection of its own, which would
++// wait for the transaction of the case.
++const quiet = person({ audit: async () => {} });
++
++let mine = '';
++let other = '';
++beforeAll(async () => {
++  mine = (await createTestTenant()).tenantId;
++  other = (await createTestTenant()).tenantId;
++});
++afterAll(() =>
++  sql('delete from platform.post_switches where tenant_id = any($1::uuid[])', [[mine, other]]),
++);
++
++const turn = (scope: string, off: boolean, by = owner, reason = REASON) =>
++  by.ok<PostSwitch>('posts.switch', { scope, off, reason, staffId: by.staffId });
++const rowsOf = (tenantId: string) =>
++  sql('select scope, off, reason, set_by from platform.post_switches where tenant_id = $1::uuid', [
++    tenantId,
++  ]);
++const isOff = (tenantId: string) => platformApi('client').post_switch(tenantId, 'linkedin');
++
++describe('posts.switch', () => {
++  it('switches one company off and on again, with one audit row each, and no neighbour', async () => {
++    const reason = `Asked for by the customer. ${'More. '.repeat(60)}`.trim();
++    const scope = `tenant:${mine}`;
++    const first = await turn(`tenant:${mine.toUpperCase()}`, true, owner, `  ${reason} `);
++    const expected = { scope, tenantId: mine, off: true, reason, setBy: owner.staffId };
++    expect(first).toEqual({ ...expected, at: expect.any(String) });
++    expect(await rowsOf(mine)).toEqual([{ scope, off: true, reason, set_by: owner.staffId }]);
++    expect([await isOff(mine), await isOff(other)]).toEqual([true, false]);
++
++    const second = await turn(scope, false);
++    expect(Date.parse(second.at)).toBeGreaterThan(Date.parse(first.at));
++    // The row stays.
++    expect(await rowsOf(mine)).toEqual([
++      { scope, off: false, reason: REASON, set_by: owner.staffId },
++    ]);
++    expect(await isOff(mine)).toBe(false);
++    // The reason whole, though the summary of the input cuts it.
++    expect((await owner.audit()).map((r) => [r.action, r.target, r.detail.reason])).toEqual([
++      ['posts.switch', `post_switch:${scope}`, reason],
++      ['posts.switch', `post_switch:${scope}`, REASON],
++    ]);
++  });
++
++  it('switches a network and everything off and on again', async () => {
++    await rolledBack('begin', async (tx) => {
++      const answers = async () => {
++        const [row] = await tx.query(
++          `select bool_or(off) filter (where scope = 'network:x') as x,
++                  bool_or(off) filter (where scope = 'all') as every
++             from platform.post_switches`,
++        );
++        return [row?.x, row?.every];
++      };
++      expect(await turn('network:x', true, quiet)).toMatchObject({
++        scope: 'network:x',
++        tenantId: null,
++        off: true,
++      });
++      await turn('all', true, quiet);
++      expect(await answers()).toEqual([true, true]);
++      await turn('network:x', false, quiet);
++      await turn('all', false, quiet);
++      expect(await answers()).toEqual([false, false]);
++    });
++  });
++
++  it('refuses what is no scope, a reason too short or too long, and an unknown company', async () => {
++    const by = person();
++    const tries = (scope: string, reason = REASON) =>
++      by.refused('posts.switch', { scope, off: true, reason, staffId: by.staffId });
++    const before = await sql('select count(*)::int as n from platform.post_switches');
++    for (const scope of [
++      '',
++      'All',
++      'network:',
++      'network:facebok',
++      'network:Facebook',
++      'network:x ',
++      'tenant:',
++      'tenant:x',
++      `TENANT:${mine}`,
++      mine,
++    ]) {
++      expect(await tries(scope), scope).toEqual(['VALIDATION', 'scope format']);
++    }
++    const scope = `tenant:${other}`;
++    for (const reason of ['', '  no  ', 'r'.repeat(501), '\u{1F6D1}'.repeat(2)]) {
++      expect(await tries(scope, reason), reason).toEqual(['VALIDATION', 'reason length']);
++    }
++    expect(await tries(`tenant:${newId()}`)).toEqual(['NOT_FOUND']);
++    expect(await rowsOf(other)).toEqual([]);
++    expect(await sql('select count(*)::int as n from platform.post_switches')).toEqual(before);
++    expect(await by.audit()).toEqual([]);
++  });
++
++  it('refuses a change another one typed, one nobody signed, and a member nobody knows', async () => {
++    const by = person();
++    const input = { scope: `tenant:${other}`, off: true, reason: REASON };
++    expect(await by.refused('posts.switch', { ...input, staffId: owner.staffId })).toEqual([
++      'CONFLICT',
++      'other_staff',
++    ]);
++    expect(await by.refused('posts.switch', input)).toEqual(['VALIDATION', 'staffId required']);
++    const extra = await by.app.call('posts.switch', { ...input, staffId: by.staffId, note: 'x' });
++    expect(extra.status).toBe(400);
++    expect(await rowsOf(other)).toEqual([]);
++    expect(await by.audit()).toEqual([]);
++  });
++
++  it('stores no switch when its audit row fails', async () => {
++    const by = person({
++      audit: async () => {
++        throw new Error('the audit row cannot be written');
++      },
++    });
++    const { status } = await by.app.call('posts.switch', {
++      scope: `tenant:${other}`,
++      off: true,
++      reason: REASON,
++      staffId: by.staffId,
++    });
++    expect(status).toBe(500);
++    expect(await rowsOf(other)).toEqual([]);
++  });
++});
++
++describe('posts.status', () => {
++  const status = () => quiet.ok<PostsStatus>('posts.status');
++
++  it('shows the switches in force with their names, and what is known of each network', async () => {
++    await rolledBack('begin', async (tx) => {
++      await tx.query('delete from platform.post_switches');
++      await tx.query('delete from platform.post_networks');
++      await tx.query(
++        `insert into platform.post_networks (network, configured, at)
++         values ('x', true, '2026-12-01T10:00:00Z'), ('tiktok', false, '2026-12-02T10:00:00Z')`,
++      );
++      await turn(`tenant:${mine}`, true, quiet);
++      await turn(`tenant:${other}`, true, quiet);
++      await turn('network:x', true, quiet);
++      await turn('network:tiktok', false, quiet);
++      await turn('all', true, quiet);
++      const { switches, networks } = await status();
++      expect(switches.map((s) => s.scope)).toEqual([
++        'all',
++        'network:x',
++        `tenant:${other}`,
++        `tenant:${mine}`,
++      ]);
++      const [tenant] = await sql('select name from platform.tenants where id = $1::uuid', [mine]);
++      expect(switches[3]).toEqual({
++        scope: `tenant:${mine}`,
++        tenantId: mine,
++        tenantName: tenant?.name,
++        reason: REASON,
++        setBy: quiet.staffId,
++        // Nobody of that id signed in.
++        setByName: null,
++        at: expect.any(String),
++      });
++      const said = networks.map((n) => [n.network, n.configured, n.configuredAt]);
++      expect(said).toEqual([
++        ['facebook', null, null],
++        ['instagram', null, null],
++        ['linkedin', null, null],
++        ['google_business', null, null],
++        ['tiktok', false, '2026-12-02T10:00:00.000Z'],
++        ['x', true, '2026-12-01T10:00:00.000Z'],
++        ['youtube', null, null],
++      ]);
++    });
++  });
++
++  it('names who switched', async () => {
++    const [who] = await sql<{ id: string; name: string }>(
++      `select id::text as id, coalesce(nullif(name, ''), email) as name from staff."user" limit 1`,
++    );
++    if (!who) throw new Error('no staff member in the test database');
++    await rolledBack('begin', async (tx) => {
++      await tx.query(
++        `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
++         values ('tenant:' || $1::text, $1::uuid, true, 'off for a test', $2::uuid)
++         on conflict (scope) do update set off = true, set_by = excluded.set_by`,
++        [mine, who.id],
++      );
++      const { switches } = await status();
++      expect(switches.find((s) => s.tenantId === mine)).toMatchObject({
++        setBy: who.id,
++        setByName: who.name,
++      });
++    });
++  });
++
++  it('counts the companies posting is on for: by plan, given by staff, taken by staff', async () => {
++    const keys = ['posts.core', 'posts.linkedin', 'posts.x'];
++    await sql(
++      'insert into platform.features (key) select unnest($1::text[]) on conflict do nothing',
++      [keys],
++    );
++    const made = async (closed = false) =>
++      (await createTestTenant(closed ? { status: 'closed' } : {})).tenantId;
++    const [byPlan, taken, coreTaken, given, withoutCore, closed] = [
++      await made(),
++      await made(),
++      await made(),
++      await made(),
++      await made(),
++      await made(true),
++    ];
++    // One picture of the database from the first count on: what other files change is not in it.
++    await rolledBack('begin isolation level repeatable read', async (tx) => {
++      const before = await status();
++      const plan = `tpo1-${newId().slice(-12)}`;
++      await tx.query(`insert into platform.plans (key, name) values ($1, 'Posting')`, [plan]);
++      await tx.query(
++        `insert into platform.plan_features (plan_key, feature_key)
++         values ($1, 'posts.core'), ($1, 'posts.linkedin')`,
++        [plan],
++      );
++      await tx.query('update platform.tenants set plan_key = $1 where id = any($2::uuid[])', [
++        plan,
++        [byPlan, taken, coreTaken, closed],
++      ]);
++      const overrides = {
++        [byPlan]: { 'posts.linkedin': null },
++        [taken]: { 'posts.linkedin': false },
++        [coreTaken]: { 'posts.core': false },
++        [given]: { 'posts.core': true, 'posts.x': true },
++        [withoutCore]: { 'posts.x': true },
++      };
++      for (const [tenantId, features] of Object.entries(overrides)) {
++        await tx.query(
++          `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::text::jsonb)
++           on conflict (tenant_id) do update set features = excluded.features`,
++          [tenantId, JSON.stringify(features)],
++        );
++      }
++      const after = await status();
++      // By plan, one that lost LinkedIn alone, and the one it was given to.
++      expect(after.tenants - before.tenants).toBe(3);
++      const more = after.networks.map(
++        (n, i) => [n.network, n.tenants - (before.networks[i]?.tenants ?? 0)] as const,
++      );
++      expect(Object.fromEntries(more)).toEqual({
++        facebook: 0,
++        instagram: 0,
++        linkedin: 1,
++        google_business: 0,
++        tiktok: 0,
++        x: 1,
++        youtube: 0,
++      });
++    });
++  });
++});
+diff --git a/packages/server-admin/test/staff-roles/matrix.test.ts b/packages/server-admin/test/staff-roles/matrix.test.ts
+index 6f9642c229..de9b867b8a 100644
+--- a/packages/server-admin/test/staff-roles/matrix.test.ts
++++ b/packages/server-admin/test/staff-roles/matrix.test.ts
+@@ -17,6 +17,7 @@ import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
+ import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
+ import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+ import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
++import { REFUSED_POSTS } from '../posts/inputs.ts';
+ import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
+ 
+ type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
+@@ -46,9 +47,11 @@ function sample(schema: Schema | null): unknown {
+ const procedures = contractToJson(adminContract).procedures.map((p) => ({
+   path: p.path,
+   permission: (p.meta as unknown as AdminMeta).permission,
+-  // Never the generated input there: it is valid and would change the shared settings row.
++  // Never the generated input there: it is valid and would change rows every file shares.
+   input:
+-    p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
++    p.path === 'recordTypeMoves.settingsSet'
++      ? REFUSED_SETTINGS
++      : (REFUSED_POSTS[p.path] ?? sample(p.input as Schema | null)),
+ }));
+ 
+ const sql = (text: string, params: unknown[] = []) =>
+diff --git a/packages/server-admin/test/trials/lock-order.test.ts b/packages/server-admin/test/trials/lock-order.test.ts
+index 67c60a6451..7644c83f69 100644
+--- a/packages/server-admin/test/trials/lock-order.test.ts
++++ b/packages/server-admin/test/trials/lock-order.test.ts
+@@ -267,6 +267,46 @@ describe('two staff transactions on one tenant', () => {
+     expect(await left(tenantId)).toBe(0);
+   });
+ 
++  it('posts.switch and a deletion, whoever comes first: the switch finds no tenant or goes with it', async () => {
++    const turn = (tenantId: string) =>
++      staff.call(
++        'posts.switch',
++        {
++          scope: `tenant:${tenantId}`,
++          off: true,
++          reason: 'Asked for by the customer',
++          staffId: owner.staffId,
++        },
++        owner.cookie,
++      );
++    const switches = (tenantId: string) =>
++      sql('select off from platform.post_switches where tenant_id = $1::uuid', [tenantId]);
++
++    const late = await trialTenant();
++    const [deleted, turned] = await interleaved(
++      'tenant_domains',
++      late,
++      () => remove(late),
++      () => turn(late),
++    );
++    expect(deleted).toMatchObject({ status: 'fulfilled' });
++    expect(turned).toMatchObject({ status: 'fulfilled', value: { status: 404 } });
++    expect([await left(late), await switches(late)]).toEqual([0, []]);
++
++    // Its row is there already, so that the second change is held at it, with the tenant in hand.
++    const early = await trialTenant();
++    expect((await turn(early)).status).toBe(200);
++    const [again, gone] = await interleaved(
++      'post_switches',
++      early,
++      () => turn(early),
++      () => remove(early),
++    );
++    expect(again).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
++    expect(gone).toMatchObject({ status: 'fulfilled' });
++    expect([await left(early), await switches(early)]).toEqual([0, []]);
++  });
++
+   it('a deletion under way and trials.extend: the tenant goes, the extension finds none', async () => {
+     const tenantId = await trialTenant();
+     const [deleted, extended] = await interleaved(
+diff --git a/packages/server/src/posts/switches.ts b/packages/server/src/posts/switches.ts
+new file mode 100644
+index 0000000000..2212ee233b
+--- /dev/null
++++ b/packages/server/src/posts/switches.ts
+@@ -0,0 +1,109 @@
++// Whether staff stopped posting (track TPO1, docs/design/part-58.md section 10, Q58.109; migration
++// 5800): for everybody, for one network or for one company, asked before every request to a network.
++// Whatever is not a clear "no, not switched off", read less than ten seconds ago, counts as off: an
++// error, a database that hangs, a strange answer. An old answer is never used in the place of a
++// missing one.
++import { type PostNetworkKey, platformApi } from '@erp/db';
++import { reportableError, throttledReport } from '@erp/jobs';
++import { reportError } from '../middleware/report.ts';
++
++/** For how long an answer is used, counted from the start of its read. */
++const USED_MS = 10_000;
++/** How long a read may take, counted from its start; an answer that comes later counts for nobody. */
++const WAIT_MS = 2_000;
++
++interface Read {
++  /** The start of the read by the two clocks. */
++  readonly wall: number;
++  readonly steady: number;
++  /** Settles within `WAIT_MS` and never rejects; true: off. */
++  readonly off: Promise<boolean>;
++}
++/**
++ * The last read of each company and network, the oldest start first. One without a usable answer goes
++ * as soon as it has ended, so that the next call reads again; one that hangs stays until it is
++ * `USED_MS` old, and until then nobody starts another beside it.
++ */
++const reads = new Map<string, Read>();
++
++/**
++ * Whether less than `ms` passed since the start of a read. Both clocks have to say so: the wall clock
++ * can be set back, and the monotonic one can stand still while the process is frozen.
++ */
++function isWithin({ wall, steady }: Pick<Read, 'wall' | 'steady'>, ms: number): boolean {
++  const byWall = Date.now() - wall;
++  const bySteady = performance.now() - steady;
++  return byWall >= 0 && byWall < ms && bySteady >= 0 && bySteady < ms;
++}
++
++/** A code safe to log: short and made of plain characters. */
++function codeOf(error: unknown): string {
++  const code = (error as { code?: unknown } | null | undefined)?.code;
++  return typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : 'unknown';
++}
++
++/** For our own log, by a code alone: with the database away every read fails, and nothing is sent. */
++function reportUnread(code: string, error?: unknown): void {
++  throttledReport(
++    reportError,
++    `posts.switch:${code}`,
++    reportableError(error, `posts: the switch was not read, so nothing is sent (${code})`),
++    { requestId: 'posts.switch' },
++  );
++}
++
++function begin(key: string, tenantId: string, network: PostNetworkKey): Read {
++  const start = { wall: Date.now(), steady: performance.now() };
++  const off = new Promise<boolean>((answer) => {
++    const timer = setTimeout(() => {
++      reportUnread('late');
++      answer(true);
++    }, WAIT_MS);
++    const ask = async (): Promise<unknown> => platformApi().post_switch(tenantId, network);
++    /** Without a usable answer; a read that began meanwhile keeps its place. */
++    const forget = (): void => {
++      if (reads.get(key) === read) reads.delete(key);
++      answer(true);
++    };
++    ask()
++      .then(
++        (said) => {
++          if (typeof said === 'boolean' && isWithin(start, WAIT_MS)) answer(said);
++          else forget();
++        },
++        (error: unknown) => {
++          forget();
++          reportUnread(codeOf(error), error);
++        },
++      )
++      .finally(() => clearTimeout(timer));
++  });
++  const read: Read = { ...start, off };
++  return read;
++}
++
++/**
++ * Whether posting is off for this company on this network (true: off). It never rejects, and says no
++ * reason: a call that finds it off is `not_sent` with `switched_off`, no channel turns and nobody is
++ * told. Off holds for taking a post back too.
++ *
++ * **The ten seconds within which a switch holds run to the moment the request leaves.** So whoever
++ * sends asks this last, after the state of the channel and the reservation of its cost, and waits for
++ * nothing between the answer and the request.
++ *
++ * An answer is used for less than ten seconds from the start of its read. Those who ask during a read
++ * share it, and nobody waits longer than two seconds.
++ */
++export async function isPostingOff(tenantId: string, network: PostNetworkKey): Promise<boolean> {
++  const key = `${network}:${tenantId}`;
++  const last = reads.get(key);
++  if (last && isWithin(last, USED_MS)) return last.off;
++  for (const [old, read] of reads) {
++    if (isWithin(read, USED_MS)) break;
++    reads.delete(old);
++  }
++  reads.delete(key);
++  const read = begin(key, tenantId, network);
++  reads.set(key, read);
++  return read.off;
++}
+diff --git a/packages/server/test/posts/switches.test.ts b/packages/server/test/posts/switches.test.ts
+new file mode 100644
+index 0000000000..9a3ead7252
+--- /dev/null
++++ b/packages/server/test/posts/switches.test.ts
+@@ -0,0 +1,289 @@
++// Whether posting is switched off, as a sender asks it (TPO1S10, design part 58 section 10): how long
++// an answer is used by the two clocks, that every failure counts as off, and that a read that hangs is
++// one read. The clocks and timers are fake and the read is a stand-in; the last part asks the database.
++import { newId } from '@erp/db/id';
++import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { isPostingOff } from '../../src/posts/switches.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++/** What stands in the place of `platform_api.post_switch`; null: the real one. */
++const seam = vi.hoisted(() => ({
++  read: null as ((tenantId: string, network: string) => unknown) | null,
++}));
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  return {
++    ...real,
++    platformApi: (...args: Parameters<typeof real.platformApi>) =>
++      seam.read ? { post_switch: seam.read } : real.platformApi(...args),
++  };
++});
++
++const T0 = Date.parse('2026-12-30T10:00:00.000Z');
++const HOUR = 3_600_000;
++/** Moves both clocks, and the timers with them. */
++const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
++/** Moves the wall clock alone; the monotonic one stands. */
++const setWall = (by: number) => vi.setSystemTime(Date.now() + by);
++
++let begun = 0;
++/** Every read from now on is answered so. */
++const reads = (answer: () => unknown) => {
++  seam.read = async () => {
++    begun += 1;
++    return answer();
++  };
++};
++const away = () => {
++  throw Object.assign(new Error('secret words'), { code: 'ECONNREFUSED' });
++};
++/** Reads that hang, in the order they began. */
++let hanging: { answer(off: unknown): void; fail(error: Error): void }[] = [];
++const hang = () => {
++  seam.read = () => {
++    begun += 1;
++    return new Promise((answer, fail) => hanging.push({ answer, fail }));
++  };
++};
++/** What a call says once it says something, without moving a clock. */
++const told = (call: Promise<boolean>) => {
++  const seen: { off?: boolean; error?: unknown } = {};
++  call.then(
++    (off) => {
++      seen.off = off;
++    },
++    (error: unknown) => {
++      seen.error = error;
++    },
++  );
++  return seen;
++};
++
++let tenantId = '';
++const off = () => isPostingOff(tenantId, 'linkedin');
++
++describe('the answer and its age', () => {
++  beforeEach(() => {
++    vi.useFakeTimers({ now: T0 });
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    begun = 0;
++    hanging = [];
++    tenantId = newId();
++  });
++  afterEach(() => {
++    seam.read = null;
++    vi.useRealTimers();
++    vi.restoreAllMocks();
++  });
++
++  it('is used for less than ten seconds, then the database is asked: away means off', async () => {
++    reads(() => false);
++    expect(await off()).toBe(false);
++    reads(away);
++    await pass(9_900);
++    expect(await off()).toBe(false);
++    expect(begun).toBe(1);
++    await pass(100);
++    expect(await off()).toBe(true);
++    // Nothing of the failure is kept: each call reads again, and the first answer counts at once.
++    expect(await off()).toBe(true);
++    expect(begun).toBe(3);
++    reads(() => false);
++    expect(await off()).toBe(false);
++    expect(begun).toBe(4);
++  });
++
++  it('an "off" is used as long, and no longer', async () => {
++    reads(() => true);
++    expect(await off()).toBe(true);
++    reads(() => false);
++    await pass(9_999);
++    expect(await off()).toBe(true);
++    await pass(1);
++    expect(await off()).toBe(false);
++  });
++
++  it('counts from the start of the read, not from its end', async () => {
++    hang();
++    const first = told(off());
++    await pass(1_900);
++    hanging[0]?.answer(false);
++    await pass(0);
++    expect(first).toEqual({ off: false });
++    await pass(8_099);
++    expect(await off()).toBe(false);
++    expect(begun).toBe(1);
++    reads(() => true);
++    await pass(1);
++    expect(await off()).toBe(true);
++  });
++
++  it.each([
++    ['set back by an hour', 1_000, -HOUR],
++    ['set ahead by an hour while the monotonic clock stood still', 0, HOUR],
++  ])('the wall clock %s: read anew', async (_, after, by) => {
++    reads(() => false);
++    expect(await off()).toBe(false);
++    reads(() => true);
++    await pass(after);
++    setWall(by);
++    expect(await off()).toBe(true);
++    expect(begun).toBe(2);
++  });
++
++  it('the wall clock set back by 8.9 s after 9 s lengthens nothing', async () => {
++    reads(() => false);
++    expect(await off()).toBe(false);
++    reads(() => true);
++    await pass(9_000);
++    setWall(-8_900);
++    await pass(999);
++    expect(await off()).toBe(false);
++    await pass(1);
++    expect(await off()).toBe(true);
++    expect(begun).toBe(2);
++  });
++
++  it.each([undefined, null, 0, '', 'f', 'false', {}])(
++    'an answer that is no boolean (%j) is off and is not kept',
++    async (strange) => {
++      reads(() => strange);
++      expect(await off()).toBe(true);
++      reads(() => false);
++      expect(await off()).toBe(false);
++      expect(begun).toBe(2);
++    },
++  );
++
++  it('a call that fails before it asks is off too', async () => {
++    seam.read = () => away();
++    expect(await off()).toBe(true);
++  });
++
++  it('answers each company and each network for itself', async () => {
++    const other = newId();
++    seam.read = async (tenant, network) => tenant === other || network === 'x';
++    expect(await isPostingOff(tenantId, 'linkedin')).toBe(false);
++    expect(await isPostingOff(tenantId, 'x')).toBe(true);
++    expect(await isPostingOff(other, 'linkedin')).toBe(true);
++    expect(await isPostingOff(tenantId, 'linkedin')).toBe(false);
++  });
++});
++
++describe('a read that hangs', () => {
++  beforeEach(() => {
++    vi.useFakeTimers({ now: T0 });
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    begun = 0;
++    hanging = [];
++    tenantId = newId();
++    hang();
++  });
++  afterEach(() => {
++    seam.read = null;
++    vi.useRealTimers();
++    vi.restoreAllMocks();
++  });
++
++  it('100 calls are one read, each off after two seconds, and its late "on" is used by nobody', async () => {
++    const calls = Array.from({ length: 100 }, () => told(off()));
++    await pass(1_999);
++    expect(calls.every((c) => c.off === undefined)).toBe(true);
++    await pass(1);
++    expect(calls.map((c) => c.off)).toEqual(Array(100).fill(true));
++    expect(begun).toBe(1);
++    // Who comes while it still runs does not wait for it, and starts no other.
++    const later = told(off());
++    await pass(0);
++    expect(later).toEqual({ off: true });
++    expect(begun).toBe(1);
++    hanging[0]?.answer(false);
++    await pass(0);
++    const after = told(off());
++    await pass(0);
++    expect(after).toEqual({});
++    expect(begun).toBe(2);
++    hanging[1]?.answer(true);
++    await pass(0);
++    expect(after).toEqual({ off: true });
++  });
++
++  it('who comes during the read waits for no more than the rest of its two seconds', async () => {
++    const first = told(off());
++    await pass(1_500);
++    const second = told(off());
++    await pass(500);
++    expect([first, second]).toEqual([{ off: true }, { off: true }]);
++    expect(begun).toBe(1);
++  });
++
++  it('holds up a new read for ten seconds only, and its end does not disturb the new one', async () => {
++    void off();
++    await pass(9_999);
++    expect(await off()).toBe(true);
++    expect(begun).toBe(1);
++    await pass(1);
++    const second = told(off());
++    expect(begun).toBe(2);
++    // The old one ends now, whatever it says: nobody hears it, and the new one goes on alone.
++    hanging[0]?.answer(false);
++    await pass(0);
++    const third = told(off());
++    await pass(0);
++    expect([second, third]).toEqual([{}, {}]);
++    expect(begun).toBe(2);
++    hanging[1]?.answer(false);
++    await pass(0);
++    expect([second, third]).toEqual([{ off: false }, { off: false }]);
++    expect(await off()).toBe(false);
++    expect(begun).toBe(2);
++  });
++
++  it('an error after the two seconds rejects nothing', async () => {
++    const first = told(off());
++    await pass(3_000);
++    hanging[0]?.fail(new Error('gone'));
++    await pass(0);
++    expect(first).toEqual({ off: true });
++  });
++
++  it('a process frozen during the read does not use its answer', async () => {
++    const first = told(off());
++    setWall(HOUR);
++    hanging[0]?.answer(false);
++    await pass(0);
++    expect(first).toEqual({ off: true });
++    void off();
++    expect(begun).toBe(2);
++  });
++});
++
++describe('with the database', () => {
++  const sql = (text: string, params: unknown[]) =>
++    withConn('migrator', 'platform', (c) => c.query(text, params));
++
++  it('a company staff switched off is off on every network, and its neighbour is not', async () => {
++    const [mine, other] = [await createTestTenant(), await createTestTenant()];
++    try {
++      await sql(
++        `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
++         values ('tenant:' || $1::text, $1::uuid, true, 'off for a test', $2::uuid)`,
++        [mine.tenantId, newId()],
++      );
++      expect(await isPostingOff(mine.tenantId, 'facebook')).toBe(true);
++      expect(await isPostingOff(mine.tenantId, 'x')).toBe(true);
++      expect(await isPostingOff(other.tenantId, 'facebook')).toBe(false);
++    } finally {
++      await sql('delete from platform.post_switches where tenant_id = $1::uuid', [mine.tenantId]);
++    }
++  });
++});
+diff --git a/tools/seed/platform.test.ts b/tools/seed/platform.test.ts
+index e19085a1c7..899f9d0fb2 100644
+--- a/tools/seed/platform.test.ts
++++ b/tools/seed/platform.test.ts
+@@ -34,6 +34,8 @@ const OWNER_BY_DEFINITION: readonly string[] = [
+   'advertising.money',
+   'intake.profiles',
+   'payments.refunds',
++  'posts.read',
++  'posts.manage',
+ ];
+ 
+ const EIGHT = [
 -- 
 2.43.0
 
