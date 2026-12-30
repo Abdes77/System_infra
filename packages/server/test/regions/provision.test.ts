@@ -205,6 +205,13 @@ describe('a signup for na', () => {
     expect(tablesNaming(regions.naDatabase, made.tenantId)).toEqual(
       expect.arrayContaining(['tenant.config_state', 'tenant.legal_entities', 'tenant.audit_log']),
     );
+    // The platform, which has no region, knows what is published there (T12HS06).
+    expect(
+      await sql(
+        'select published_version as version from platform.tenant_config_state where tenant_id = $1::uuid',
+        [made.tenantId],
+      ),
+    ).toEqual([{ version: 1 }]);
     // Again: the same one, and nothing is written.
     expect((await provision(signup.id)).tenantId).toBe(made.tenantId);
     expect(versions.asked).toBe(1);

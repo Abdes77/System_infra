@@ -6,6 +6,8 @@
 //   tick and the rollback of one.
 // - What neither can put right, the next health refresh does: a tick that stopped between the upgrade
 //   and its report, and a version a client forged.
+// - Neither looks at a closed workspace, so its row may be old; it is right again once staff open it
+//   (`tenants.reopen`): by the event that waited, and by the health refresh where there is none.
 import type { DraftOp } from '@erp/config';
 import {
   applyDraftOps,
@@ -36,6 +38,7 @@ import {
   runRolloutTick,
   startRollout,
 } from '../../../server-admin/src/fleet/rollouts/index.ts';
+import { signInStaff, staffApp } from '../../../server-admin/src/testing.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { CONFIG_STATE_REPORT_JOB } from '../../src/jobs/config-state-report.ts';
 import { provision } from '../../src/provision.ts';
@@ -344,6 +347,60 @@ describe('the health refresh', () => {
     await runReports(db);
     expect(await rowOf(db)).toMatchObject({ version: FORGED, by: 'erp_client' });
     await refresh(db);
+    await expectRight(db, 2, 'erp_admin');
+  }, 60_000);
+});
+
+describe('a workspace that staff closed and open again', () => {
+  const staff = staffApp();
+  /** Closes the workspace; resolves to what opens it again, as the staff page does both. */
+  async function closed({ tenantId }: TenantDb): Promise<() => Promise<void>> {
+    const { cookie } = await signInStaff('owner');
+    const call = async <T>(name: string, input: unknown): Promise<T> => {
+      const answer = await staff.call(name, input, cookie);
+      expect(answer.status, `${name}: ${JSON.stringify(answer.data)}`).toBe(200);
+      return answer.data as T;
+    };
+    await call('tenants.close', { tenantId });
+    const seen = await call<{ closedAt: string }>('tenants.get', { tenantId });
+    return async () => {
+      await call('tenants.reopen', {
+        tenantId,
+        expectedClosedAt: seen.closedAt,
+        reason: 'They asked us to go on',
+      });
+    };
+  }
+
+  it('the publish whose event waited is reported once it is open again', async () => {
+    const db = await tenant();
+    await runReports(db);
+    await publishField(db);
+    const open = await closed(db);
+    // The queue takes the pointer and passes the closed workspace over.
+    expect(await runReports(db)).not.toContain('done');
+    expect(await rowOf(db)).toMatchObject({ version: 1 });
+    await open();
+    expect(await runReports(db)).toEqual(['done']);
+    await expectRight(db, 2, 'erp_client');
+  }, 60_000);
+
+  it('an old row that no event puts right is refreshed with the next health refresh', async () => {
+    const db = await tenant();
+    await publishField(db);
+    await runReports(db);
+    await expectRight(db, 2, 'erp_client');
+    await platform(
+      `update platform.tenant_config_state set published_version = 1, pins = '[]'
+        where tenant_id = $1::uuid`,
+      [db.tenantId],
+    );
+    const open = await closed(db);
+    expect(await refresh(db)).toEqual({ refreshed: 0, unreadable: 0 });
+    expect(await rowOf(db)).toMatchObject({ version: 1, pins: [] });
+    await open();
+    expect(await runReports(db)).toEqual([]);
+    expect(await refresh(db)).toEqual({ refreshed: 1, unreadable: 0 });
     await expectRight(db, 2, 'erp_admin');
   }, 60_000);
 });

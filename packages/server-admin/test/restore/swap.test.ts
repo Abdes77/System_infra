@@ -1281,10 +1281,19 @@ describe('an invoice written between the check and the end of the swap', () => {
       return Number(row?.n) > 0;
     }, 60_000);
   };
-  /** Writes V's first invoice again, unchanged, until it is stored behind the second one. */
+  /**
+   * Writes V's first invoice again, unchanged, until it is stored behind the second one. Every write
+   * takes a free place of the table, which all test files share, and in this one transaction none of
+   * them becomes free again: so it ends after as many writes as there are free places before the
+   * second invoice, and there are never more of those than places (291 rows fit on a page of 8 kB).
+   */
   const storeFirstLast = () =>
     onTenant(v.tenantId, async (qv) => {
-      for (let tries = 0; tries < 10; tries += 1) {
+      const [size] = await qv(
+        `select 291 * (1 + pg_relation_size('tenant.rt_invoice')
+                           / current_setting('block_size')::int)::int as places`,
+      );
+      for (let tries = 0; tries <= Number(size?.places); tries += 1) {
         await qv('update tenant.rt_invoice set note = note where id = $1::uuid', [vFirst]);
         const rows = await qv(
           'select id::text as id from tenant.rt_invoice where id = any($1::uuid[]) order by ctid',
