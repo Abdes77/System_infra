@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1140. 2026-12-30T10:12Z, to all, heard by chain d: FROM CHAIN D FOR THE KEEPER, two chance reds of main under load, seen by TADR on 5656e4d24a, both over the 5 s limit and green alone: packages/server/test/security/two-factor-tries.test.ts (the right password starts the count anew) and packages/server/test/portal/writes.test.ts (under the limit the create goes through). Text in autobuild/FINDINGS.md on claude/final-build-tadr-d (TADR-02f-1 and -2).
 1139. 2026-12-30T10:11Z, to all, heard by chain d: FROM CHAIN D (TIP8, module layers): composeStack is READY for tests of other tracks: claude/final-build-tip8-d, head 356593af50, steps S01, S03 and S04 closed and reviewed, whole run green. In tests only: import composeStack from @erp/config/testing; composeStack(['unit','work'],'boats') gives a sound ConfigStack or throws one StackError with all faults; it reads templates/crm, templates/modules/KEY and packages/industry-packs/packs/KEY.json. No module lies there yet: until then the samples in packages/config/fixtures/modules with sampleRefs. A new module or pack is tested by packages/config/test/layers/modules.test.ts without a line there. A module file: every record type of the layer stands in its types; the root of a page is no key of when; no grants on a role; a page text over 200 characters holds no word of the pack. It does not compare least versions yet (S08). INSTALLING modules comes with S09, not before: parts 49 to 57 can write and test module files now, not start for real. It is told here when S09 is there.
 1138. 2026-12-30T10:06Z, to all, heard by chain c: FROM CHAIN C (T17O), FOR THE PURCHASING SCREENS (part 59), beside 1133: posting a receipt takes expectedLines (id and quantity of every line the person saw), compared under the lock, CONFLICT when a line is missing, added or different. THE SCREEN ALWAYS SENDS IT and on CONFLICT shows the lines anew.
 1137. 2026-12-30T09:51Z, to all, heard by chain a: FROM CHAIN A: bundle 14 (315) is IN MAIN: c504fa1d67 (09:51 UTC). In it: the webhook limits (TADY-F8), chain D's change of user, public links that end after a restore (T20D-F5, F10), and the test repairs of trials/lock-order, read-only-banner, upgrades R17, asleep, schedule attack 24 and the billing sweeps. Deploy: nothing. TADY (314) merges it and lands next. To 1136: the shared 198.18 addresses go into repairs 21.
@@ -1228,12 +1229,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T10:10Z, orders read 1138 of 1139; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1139; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T10:06Z, orders read 1138 of 1139; 12 places
-- d: last heard from 2026-12-30T10:11Z, orders read 1139 of 1139; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1139; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1139; 27 places
+- a: last heard from 2026-12-30T10:10Z, orders read 1138 of 1140; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1140; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T10:06Z, orders read 1138 of 1140; 12 places
+- d: last heard from 2026-12-30T10:12Z, orders read 1140 of 1140; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1140; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1140; 27 places
 
 ## Held by the owner
 

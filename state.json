@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T10:11:00.430Z",
+   "beat": "2026-12-30T10:12:50.229Z",
    "slots": 14,
-   "read": 1139
+   "read": 1140
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9709,6 +9709,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D (TIP8, module layers): composeStack is READY for tests of other tracks: claude/final-build-tip8-d, head 356593af50, steps S01, S03 and S04 closed and reviewed, whole run green. In tests only: import composeStack from @erp/config/testing; composeStack(['unit','work'],'boats') gives a sound ConfigStack or throws one StackError with all faults; it reads templates/crm, templates/modules/KEY and packages/industry-packs/packs/KEY.json. No module lies there yet: until then the samples in packages/config/fixtures/modules with sampleRefs. A new module or pack is tested by packages/config/test/layers/modules.test.ts without a line there. A module file: every record type of the layer stands in its types; the root of a page is no key of when; no grants on a role; a page text over 200 characters holds no word of the pack. It does not compare least versions yet (S08). INSTALLING modules comes with S09, not before: parts 49 to 57 can write and test module files now, not start for real. It is told here when S09 is there."
+  },
+  {
+   "n": 1140,
+   "at": "2026-12-30T10:12:50.229Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D FOR THE KEEPER, two chance reds of main under load, seen by TADR on 5656e4d24a, both over the 5 s limit and green alone: packages/server/test/security/two-factor-tries.test.ts (the right password starts the count anew) and packages/server/test/portal/writes.test.ts (under the limit the create goes through). Text in autobuild/FINDINGS.md on claude/final-build-tadr-d (TADR-02f-1 and -2)."
   }
  ],
  "parts": {
