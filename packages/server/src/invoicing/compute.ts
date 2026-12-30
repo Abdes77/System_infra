@@ -36,7 +36,7 @@ const NO_COUNTRY: ReadonlySet<string> = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', '
  * Any other pair of letters would count as a country outside the EU, and the sale as an export
  * without VAT: `EL`, which a Greek VAT number starts with but whose country is `GR`.
  */
-const isCountry = (code: string): boolean =>
+export const isCountry = (code: string): boolean =>
   code === 'XI' ||
   (COUNTRY.test(code) &&
     !NO_COUNTRY.has(code) &&

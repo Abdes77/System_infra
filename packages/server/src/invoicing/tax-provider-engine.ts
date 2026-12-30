@@ -20,6 +20,7 @@ import {
   currencyOf,
   type InvoiceInput,
   inOrder,
+  isCountry,
   MAX_LINES,
   type ProviderFacts,
   type ReadLine,
@@ -383,10 +384,17 @@ export async function askTaxProvider(
     lines: asked.lines,
   });
   const planned = plan.ok ? [] : plan.issues;
+  // The plan judges only the form of a country: `UK` or `EL` would be an export without tax.
+  const { country } = asked.shipTo;
+  const noCountry =
+    country !== null &&
+    !isCountry(country) &&
+    !planned.some(({ code }) => code === 'invalid_country');
   const found = listed(
     all,
     [
       ...issues.header,
+      ...(noCountry ? [{ path: 'buyer_country', code: 'invalid_country' }] : []),
       ...planned.flatMap(({ lineId, field, code }) =>
         lineId === null ? [{ path: field, code }] : [],
       ),

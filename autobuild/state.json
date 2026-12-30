@@ -9,8 +9,8 @@
     "phase": "review",
     "attempt": 2,
     "base": "2283e0201fe4b09d3a0d1883c37d512b57c35c41",
-    "issued": false,
-    "issued_at": "2026-12-30T04:30:35Z",
+    "issued": true,
+    "issued_at": "2026-12-30T04:39:52Z",
     "idle": 0,
     "review_try": 1
   },

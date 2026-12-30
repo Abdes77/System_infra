@@ -341,6 +341,26 @@ describe('what stands against the question', () => {
     expect(us.provider.calls).toEqual([]);
   });
 
+  it('a country that is none: refused as on every invoice, never an export without tax', async () => {
+    const product = await us.product('software-as-a-service');
+    for (const country of ['UK', 'EL', 'XX']) {
+      const refused = issue('buyer_country', 'invalid_country');
+      const theirs = await us.draft({ country }, [{}, { product }]);
+      const own = await us.draft(ADDRESS.CA, [{}], { buyer_country: country });
+      for (const { id } of [theirs, own]) {
+        for (const mode of ['draft', 'quote', 'post'] as const) {
+          expect(await ask(id, mode)).toEqual(refused);
+        }
+      }
+      expect(await calculateInvoice(us.admin, theirs.id, { now: () => NOON })).toMatchObject({
+        taxTotal: null,
+        total: null,
+        issues: refused.issues,
+      });
+    }
+    expect(us.provider.calls).toEqual([]);
+  });
+
   it('101 lines for the provider, more than 1,000 of any kind, and a sum no amount holds', async () => {
     const input = await inputOf((await us.draft(ADDRESS.CA)).id);
     const [line] = input.lines as [InvoiceLine];
