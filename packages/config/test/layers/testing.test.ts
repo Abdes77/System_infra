@@ -146,6 +146,18 @@ describe('composeStack', () => {
     expect(refusalOf(() => composeStack(['alpha'], broken, opts)).faults[0]?.layer).toBe('broken');
   });
 
+  it('composeStack: a module.json that holds no object is a fault of its module', () => {
+    const root = mkdtempSync(join(tmpdir(), 'layers-'));
+    try {
+      mkdirSync(join(root, 'odd', 'objects'), { recursive: true });
+      writeFileSync(join(root, 'odd', 'module.json'), 'null');
+      const { faults } = refusalOf(() => composeStack(['odd'], null, { folders: [root] }));
+      expect(faults).toEqual([{ layer: 'odd', path: 'file', code: 'invalid_shape' }]);
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  });
+
   it('composeStack: the order of the list does not matter, nor a key named twice', () => {
     const pack = samplePack();
     const stack = composeStack(['alpha', 'beta'], pack, opts);

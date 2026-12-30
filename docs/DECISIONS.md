@@ -15603,6 +15603,7 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S04: a missing required module, an unknown module, base or pack and a module folder found twice are faults of the same `StackError` as the issues of `stackIssues`; a pack given as an object is judged by `checkPack` too.
 - TIP8S04: `composeStack` has no option for another root folder; `baseFolder(root, name?)` is exported beside it, and the case of a root with a base and `modules` is shown on it.
 - TIP8S04: in the shared suite `modules.test.ts` the samples are paired among themselves only: they stand on lists of their own and use the neutral types `unit` and `work_order` of real modules.
+- TIP8S04: (review, 30 December 2026) the description of a workflow is measured by its own limit, 1000 characters, when a word is put in: with 200 a longer one, which `parseConfigDoc` opens, kept its placeholder. Publishing still refuses one above 200 (contract 9.4).
 
 ## TIMPS1S12 (25 December 2026)
 

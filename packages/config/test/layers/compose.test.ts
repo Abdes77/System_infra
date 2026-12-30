@@ -361,6 +361,20 @@ describe('a text that cannot be made', () => {
     expect(nameOf('alpha_title')).toBe(`${'\u{1F600}'.repeat(160)}${'w'.repeat(40)}`);
     expect(faults).toEqual([]);
   });
+
+  it('knows that the description of a workflow may have 1000 characters', () => {
+    const [flow] = baseObjects().filter((o) => o.kind === 'workflow') as [Json];
+    const described = (plain: number) => {
+      flow.body.description = { en: `${'a'.repeat(plain)}$t(words:unit.one)` };
+      const faults: ComposeFault[] = [];
+      const layer = { ...baseLayer(null), doc: docOf([flow]), manifest: { when: {}, words: true } };
+      const [made] = composeLayers([layer, longWord(40)], (fault) => faults.push(fault));
+      expect(() => parseConfigDoc(made?.doc)).not.toThrow();
+      return { end: find(made, 'tell_members')?.body.description.en.slice(plain), faults };
+    };
+    expect(described(960)).toEqual({ end: 'w'.repeat(40), faults: [] });
+    expect(described(961)).toMatchObject({ end: 'unit', faults: [{ objectId: BASE.flow }] });
+  });
 });
 
 describe('any layer', () => {

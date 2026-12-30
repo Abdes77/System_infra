@@ -157,6 +157,8 @@ function fillOptions(body: Place, list: unknown, packs: readonly (IndustryPack |
 const PLACEHOLDER = '$t(words:';
 /** The language of a text in `settings` that stands in no language map. */
 const PLAIN_LANGUAGE = 'en';
+/** The most characters of a workflow's description; every other language map takes `TEXT_MAX`. */
+const DESCRIPTION_MAX = 1000;
 /** The text with its words in; `max` is the most characters its place takes. */
 type MakeText = (text: string, language: string, max: number) => string;
 
@@ -190,6 +192,7 @@ function textMaker(pack: IndustryPack | null): (fault: () => void) => MakeText {
 function putWords(kind: string, body: Place, make: MakeText): void {
   if (!isPlain(body.now)) return;
   const maps = new Set(languageMapsOf({ kind, body: body.now }));
+  const description = kind === 'workflow' ? own(body.now, 'description') : undefined;
   const settings = new Set(
     kind === 'page' ? nodesIn(body.now).map((node) => own(node, 'settings')) : [],
   );
@@ -201,11 +204,12 @@ function putWords(kind: string, body: Place, make: MakeText): void {
     const isMap = maps.has(value);
     const inSettings = next.inSettings || settings.has(value);
     const byLanguage = isMap || (inSettings && isLanguageMap(value));
+    const mapMax = value === description ? DESCRIPTION_MAX : TEXT_MAX;
+    const max = isMap ? mapMax : Number.POSITIVE_INFINITY;
     for (const [key, member] of Object.entries(value)) {
       const at = placeOf(place, key, member);
       if (typeof member !== 'string') open.push({ place: at, inSettings });
       else if (byLanguage || inSettings) {
-        const max = isMap ? TEXT_MAX : Number.POSITIVE_INFINITY;
         const text = make(member, byLanguage ? key : PLAIN_LANGUAGE, max);
         if (text !== member) put(at, text);
       }

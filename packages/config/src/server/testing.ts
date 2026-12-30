@@ -212,7 +212,8 @@ function readModules(
   }
   const requires: ModuleRefs['requires'] = {};
   for (const [key, { file }] of inputs) {
-    requires[key] = (file as Partial<ParsedModule['module']>).requires ?? {};
+    // Any JSON may stand in the file: the parser below names what is wrong with it.
+    requires[key] = (own(file, 'requires') ?? {}) as Record<string, number>;
   }
   const refs: ModuleRefs = {
     ranks: MODULE_RANKS,
