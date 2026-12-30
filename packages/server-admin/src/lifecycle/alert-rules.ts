@@ -24,7 +24,8 @@
 //   deletion_stuck    warning, tenant   3600 s  a closed tenant with the key that can be told should have
 //                                                 had its deletion made a day ago, or should have been
 //                                                 deleted a day ago, and nothing holds it off: its database
-//                                                 does not say whether it has posted documents, say
+//                                                 does not say whether it has posted documents, say, or
+//                                                 it waits for money at an advertising platform
 //   deletion_undone   critical, tenant    3600 s  a deleted tenant stands in the platform database
 //                                                 again (it was put back from a backup); it is
 //                                                 found on the list in the ops store (`deleted.ts`)
@@ -264,8 +265,8 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
     // one its switch holds, nor one nobody was told about whose address is gone or whose first day
     // passed: they delete nothing, and `deletion_untold` speaks of the latter. Nor one that waits for
     // refunds: its next look is no day of a deletion, and `deletion_refunds` speaks of it. One that
-    // waits for money at an advertising platform (`ads_money`) stays, its day moving on: no other
-    // rule speaks of it.
+    // waits for money at an advertising platform (`ads_money`) stays, its day moving on; this rule
+    // sends nothing, so `deletion_stuck` speaks of it too, a day past its time.
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
       `select o.tenant_id::text as tenant_id,
               to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD') as day
@@ -411,9 +412,10 @@ export const DELETION_STUCK_RULE: AlertRule = defineAlertRule({
   async evaluate(ctx) {
     // Platform rows alone, for the tenant's own database may be what gives no answer. Either no deletion
     // was made though the hourly part would make one (`dueSql`, `blockedSql`, asked for a day ago), or one
-    // whose notice went out waits a day past its time, but not for refunds (`deletion_refunds`) or for money at an
-    // advertising platform (`deletion_due`). What changed within the last day has its day first: the
-    // switch, the retention, a deletion that ended.
+    // whose notice went out waits a day past its time, but not for refunds (`deletion_refunds`). One that
+    // waits for money at an advertising platform (`ads_money`) is meant: the customer was told a day,
+    // nothing is deleted, and no other rule that sends anything speaks of it. What changed within the
+    // last day has its day first: the switch, the retention, a deletion that ended.
     const late = `make_interval(secs => ${DELETION_STUCK_MS / 1000})`;
     const lead = `make_interval(secs => ${NOTICE_LEAD_MS / 1000})`;
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
@@ -437,7 +439,7 @@ export const DELETION_STUCK_RULE: AlertRule = defineAlertRule({
                            where o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
                              and o.requested_by is null and o.reason = '${AUTOMATIC_REASON}'
                              and not ${switchedOffSql('o')}
-                             and not coalesce(o.progress ? 'waitingFor', false)
+                             and o.progress->>'waitingFor' is distinct from 'refunds'
                              and greatest(${DELETE_AT_SQL}, o.notice_sent_at + ${lead}) <= $1::timestamptz
                              and o.notice_sent_at is not null))
         order by t.id`,

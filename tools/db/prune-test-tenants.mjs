@@ -36,21 +36,35 @@ const ID_TIME = `to_timestamp(('x' || lpad(left(replace(t.id::text, '-', ''), 12
  * `BACKDATED_PLAN` is as old as its id: by its `created_at` a vitest process that starts would close
  * the tenants of a restore test running in another one, whose jobs then end `skipped`. Holds the
  * prune lock of the database (`TEST_LOCKS`) for its one transaction.
+ *
+ * An account at an advertising platform of a closed tenant is watched until it has ended
+ * (`platform.ads_slots_watched`, migration 4126), so closing makes the opposite of what it is for:
+ * the tests that read every watched account get one more with each tenant closed here, until it
+ * is deleted an hour or two later (`SETUP_DELETE`). The accounts of every closed tenant that old
+ * are therefore ended in the same statement, those it closes itself and those a test closed.
  */
 export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTES) {
   if (!Number.isInteger(olderThanMinutes) || olderThanMinutes < 1) {
     throw new Error(`olderThanMinutes must be a positive whole number, got ${olderThanMinutes}`);
   }
+  const old = `t.created_at < now() - make_interval(mins => ${olderThanMinutes})
+          and (t.plan_key <> ${literal(BACKDATED_PLAN)}
+               or ${ID_TIME} < now() - make_interval(mins => ${olderThanMinutes}))`;
   const out = psql(
     lockedSql(
       'prune',
       `with closed as (
        update platform.tenants t
           set status = 'closed', closed_at = now()
-        where t.status = 'active'
-          and t.created_at < now() - make_interval(mins => ${olderThanMinutes})
-          and (t.plan_key <> ${literal(BACKDATED_PLAN)}
-               or ${ID_TIME} < now() - make_interval(mins => ${olderThanMinutes}))
+        where t.status = 'active' and ${old}
+        returning t.id),
+     ended as (
+       update platform.ads_slots s
+          set ended_at = now()
+         from platform.tenants t
+        where t.id = s.tenant_id and ${old}
+          and (t.status = 'closed' or t.id in (select c.id from closed c))
+          and s.state in ('used', 'freed') and s.external_id is not null and s.ended_at is null
         returning 1)
      select count(*) from closed`,
     ),

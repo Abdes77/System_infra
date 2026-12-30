@@ -126,6 +126,71 @@ describe('pruneTestTenants', () => {
     expect(await closedAt(left)).not.toBeNull();
   });
 
+  // A closed tenant's account at an advertising platform is watched until it has ended (migration
+  // 4126): the tenants closed here would otherwise fill the list of every test that reads all of
+  // them (`ads_watch_next` of the isolation suite read 180 of an earlier run and ran out of time).
+  it('ends the advertising accounts of the old tenants it closes and of old closed ones, and of no other', async () => {
+    const [toClose, wasClosed, justClosed, active] = await Promise.all(
+      [0, 1, 2, 3].map(async () => (await createTestTenant()).tenantId),
+    );
+    const mine = [toClose, wasClosed, justClosed, active] as string[];
+    const state = () =>
+      withConn('migrator', 'platform', async (conn) => {
+        const rows = await conn.query(
+          `select s.tenant_id::text as tenant, s.ended_at is not null as ended,
+                  exists (select 1 from platform.ads_slots_watched w where w.slot_id = s.id) as watched
+             from platform.ads_slots s where s.tenant_id = any($1::uuid[])`,
+          [mine],
+        );
+        const of = (id: string | undefined) => {
+          const row = rows.find((r) => r.tenant === id);
+          return row && { ended: row.ended, watched: row.watched };
+        };
+        return {
+          toClose: of(toClose),
+          wasClosed: of(wasClosed),
+          justClosed: of(justClosed),
+          active: of(active),
+        };
+      });
+    await withConn('migrator', 'platform', async (conn) => {
+      for (const id of mine) {
+        await conn.query(
+          `insert into platform.ads_slots
+             (id, platform, tenant_id, state, asked_at, seen_at, taken_at, external_id)
+           values ($1::uuid, 'google', $2::uuid, 'used', now(), now(), now(), $3)`,
+          [newId(), id, `prune-slot-${id}`],
+        );
+      }
+      await conn.query(
+        `update platform.tenants set created_at = now() - interval '3 days'
+          where id = any($1::uuid[])`,
+        [[toClose, wasClosed]],
+      );
+      await conn.query(
+        `update platform.tenants set status = 'closed', closed_at = now()
+          where id = any($1::uuid[])`,
+        [[wasClosed, justClosed]],
+      );
+    });
+    expect(await state()).toEqual({
+      toClose: { ended: false, watched: false },
+      wasClosed: { ended: false, watched: true },
+      justClosed: { ended: false, watched: true },
+      active: { ended: false, watched: false },
+    });
+
+    pruneTestTenants(testPlatformDatabase(), 2 * 24 * 60);
+    expect(await closedAt(toClose as string)).not.toBeNull();
+    expect(await state()).toEqual({
+      toClose: { ended: true, watched: false },
+      wasClosed: { ended: true, watched: false },
+      // Closed by a test that may still run, and a living tenant: as they were.
+      justClosed: { ended: false, watched: true },
+      active: { ended: false, watched: false },
+    });
+  });
+
   it('was run by the global setup of this run', () => {
     const n = inject('staleTenantsClosed');
     expect(Number.isInteger(n)).toBe(true);

@@ -757,8 +757,18 @@ describe('the rules of the data lifecycle', () => {
     const under = await told(60, -8 * DAY, `, state = 'running'`);
     // `deletion_refunds` speaks of one that waits for refunds.
     const waits = await told(60, -8 * DAY, `, progress = '{"waitingFor":"refunds"}'`);
-    const tenantIds = [late, notYet, itsDay, itsDayLate, untold, paused, taken, under, waits];
+    // No rule that sends anything speaks of one that waits for money at an advertising platform
+    // (track TADM): it is meant here, a day past its time like any other.
+    const money = await told(60, -8 * DAY, `, progress = '{"waitingFor":"ads_money"}'`);
+    const moneyNotYet = await told(60, -8 * DAY + 1, `, progress = '{"waitingFor":"ads_money"}'`);
+    const tenantIds = [
+      ...[late, notYet, itsDay, itsDayLate, untold, paused, taken, under, waits],
+      ...[money, moneyNotYet],
+    ];
     const conditions = await DELETION_STUCK_RULE.evaluate({ now: NOW, tenantIds });
-    expect(conditions.map((c) => c.subjectId)).toEqual([late, itsDayLate, paused].sort());
+    expect(conditions.map((c) => c.subjectId)).toEqual([late, itsDayLate, paused, money].sort());
+    expect(alertText('deletion_stuck', { tenantId: money, day: '2027-01-01' }).body).toContain(
+      'ads_money',
+    );
   });
 });
