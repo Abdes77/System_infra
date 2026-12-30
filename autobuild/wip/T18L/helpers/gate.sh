@@ -1,7 +1,7 @@
 #!/bin/bash
 # gate.sh <step>: build gate of a group step from the final stack, then its review gate with the shared run's proof
 set -e; s=$1; P=/home/user/pg2; cd /home/user/System_infra
-C=$(git -C /home/user/wt-int log $(cat $P/group-top6) -9 --format=%H --grep="^stack: $s\$")
+C=$(git -C /home/user/wt-int log $(cat $P/group-top7) -9 --format=%H --grep="^stack: $s\$")
 node autobuild/ab.mjs status | grep "Current: $s build"
 $P/apply.sh $s $C > $P/apply-$s.txt 2>&1; rm -f autobuild/reports/$s.review.md
 grep -l "^<<<<<<<\|^>>>>>>>" docs/*.md docs/contracts/*.md && exit 9
