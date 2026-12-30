@@ -1340,5 +1340,16 @@
     "test": "packages/server/test/inbox/dead-run.test.ts (F-TINB4-1: of a customer's message whose last run died, staff are told, once)",
     "step": "TINB4S09",
     "closedBy": "packages/server/test/inbox/dead-run.test.ts"
+  },
+  {
+    "id": "F-TINB4-2",
+    "title": "A workspace's own rule on leads stopped a merge half-way for good",
+    "severity": "medium",
+    "boundary": "Leads of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/leads/merge.ts",
+    "fix": "When a rule of the workspace that names no field, or one the kept lead broke already, refused what the merged lead gives, step 6 of a merge failed on every run: people, bookings and conversations had moved, the merged lead was not marked, and both leads were refused for any other merge. Closed by the review of TINB4S09: the kept lead stays as it is then and the merge ends.",
+    "test": "packages/server/test/inbox/leads-merge-refused.test.ts (F-TINB4-2: a rule that names no field refuses what the merged lead gives)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/leads-merge-refused.test.ts"
   }
 ]

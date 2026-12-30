@@ -1090,7 +1090,9 @@ async function moveUnread(run: MergeRun): Promise<undefined> {
  * Fills the kept lead, then marks the merged one; each under its command id of the cursor. A kept
  * lead that is gone by now ends the merge: the other one must not leave the lists for it. A value the
  * store refuses there (a unique field: the merged lead still holds it; a rule of the workspace) stays
- * on the merged lead only, or the merge would stop here for good with everything moved already.
+ * on the merged lead only, or the merge would stop here for good with everything moved already. A rule
+ * that names none of the values, as one over several fields, or one the kept lead broke before, leaves
+ * the kept lead as it is.
  */
 async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeResult | undefined> {
   const { store, bindings, lead } = records;
@@ -1099,11 +1101,14 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
   const refused = new Set<string>();
   /** The kept lead's fields that were marked and have a value now that is not. */
   const confirmed = new Set<string>();
+  /** The store takes no change of the kept lead at all. */
+  let asItIs = false;
   for (;;) {
     let filled: string[] = [];
     try {
       await updateOnce(run, store, typeId, run.keepId, 'fill', async (keep) => {
         there = true;
+        if (asItIs) return {};
         const merge = await store.get(typeId, run.mergeId);
         confirmed.clear();
         const patch = merge ? await fillPatch(run, records, keep, merge, refused, confirmed) : {};
@@ -1116,7 +1121,11 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
         error instanceof ValidationError
           ? error.issues.map((issue) => issue.path).filter((path) => filled.includes(path))
           : [];
-      if (named.length === 0) throw error;
+      if (named.length === 0) {
+        if (!(error instanceof ValidationError) || asItIs) throw error;
+        asItIs = true;
+        confirmed.clear();
+      }
       for (const fieldId of named) refused.add(fieldId);
     }
   }

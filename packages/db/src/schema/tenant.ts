@@ -1678,6 +1678,9 @@ export const inboxIdentityKeys = tenantSchema.table(
     check('inbox_identity_keys_source_check', sql`${t.source} in ('channel', 'conversation')`),
     check('inbox_identity_keys_kind_check', sql`${t.kind} in ('email', 'phone')`),
     index('inbox_identity_keys_value_idx').on(t.tenantId, t.kind, t.value),
+    index('inbox_identity_keys_lead_idx')
+      .on(t.tenantId, t.leadId)
+      .where(sql`${t.leadId} is not null`),
   ],
 );
 
