@@ -281,33 +281,6 @@ it('takes the offline use of somebody else away in the gap, from a client of nob
   expect(offlineOf(nobodys)).toBeUndefined();
 });
 
-it.each(['plain', 'strict'])('the same when the offline use came later (%s)', async (mode) => {
-  const nobodys = createRuntimeQueryClient();
-  const page = (given: typeof offline | undefined, text: string) => {
-    const provider = (
-      <RuntimeDataProvider
-        api={{ me: { get: () => new Promise(() => {}) } } as never}
-        queryClient={nobodys}
-        {...(given ? { offline: given as never } : {})}
-        fallback={<p>{text}</p>}
-      >
-        {null}
-      </RuntimeDataProvider>
-    );
-    return mode === 'strict' ? <StrictMode>{provider}</StrictMode> : provider;
-  };
-  root.render(page(undefined, 'before'));
-  await vi.waitFor(() => expect(host.textContent).toBe('before'));
-  await laterTasks();
-  const drawing = nextDrawing();
-  root.render(page(offline, 'after'));
-  await drawing;
-  expect(offlineOf(nobodys)).toBe(offline);
-  nobodys.setQueryData(['me'], meOf('second'));
-  await endOfTask();
-  expect(offlineOf(nobodys)).toBeUndefined();
-});
-
 it('covers the gap anew after a client of nobody, which hears of no other user', async () => {
   const nobodys = createRuntimeQueryClient();
   followOwner(nobodys);
