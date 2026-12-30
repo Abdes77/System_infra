@@ -77,7 +77,14 @@ export {
 } from './merge.ts';
 export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
+export { applyPersonalNav, applyPersonalPage } from './personal/apply.ts';
 export { appIds } from './personal/ids.ts';
+export type {
+  PersonalBase,
+  PersonalLayout,
+  PersonalOp,
+  PersonalOrder,
+} from './personal/layout.ts';
 export { PERSONAL_LIMITS } from './personal/limits.ts';
 export { PERSONAL_LISTS, type PersonalList } from './personal/lists.ts';
 export type { PersonalOwn } from './personal/own.ts';
