@@ -1,19 +1,32 @@
 // Q41.1504, Q41.2204: a speaker is not kinder than its platform. One check for all: `hearingProblems` lets
 // a speaker hear the recorded requests of its wire and those the wire builds now, and gives one sentence
-// for each thing that is wrong with the speaker, the wire or the lists.
+// for each thing that is wrong with the speaker, the wire or the lists. `sayingProblems` lets it answer,
+// with every recorded value and those given beside them, and lets the real wire read that.
 //
-// What it cannot see: that a search no longer compares its marker, which does not leave (TADRS07b); an
+// What hearing cannot see: that a search no longer compares its marker, which does not leave (TADRS07b); an
 // amount named unheard that stands in the request in millionths, or a value that stands there as another
 // word (`calls` as `TRAFFIC`), when the speaker does not say it either; and whether an id may be used,
-// which is for the door and the frame to say (TADRS06b).
-import type { WireContext, WireRequest } from '../../../../src/advertising/transport/wire-types.ts';
+// which is for the door and the frame to say (TADRS06b). What saying cannot see: a lost member that stands
+// in a packed file, of which only the columns are compared; and the name the wire gives a code, which may
+// be its own.
+import type {
+  WireContext,
+  WireError,
+  WireErrorClass,
+  WireRequest,
+  WireResponse,
+} from '../../../../src/advertising/transport/wire-types.ts';
 import { type Case, foreignProblems, hearOnce, hearWith, idsIn, namedBy } from './check/heard.ts';
 import { expectedOf, listProblems } from './check/lists.ts';
-import { formsOf, type Places, placesOf, spoiledRequests, standsAt } from './check/request.ts';
-import { asJson, type Branch, messageOf, textsOf, valuesAt } from './check/values.ts';
+import { refusalProblems } from './check/refused.ts';
+import { formsOf, placesOf, type Shown, spoiledRequests, standsAnyway } from './check/request.ts';
+import { valueProblems } from './check/said.ts';
+import { asJson, type Branch, messageOf, textsOf } from './check/values.ts';
 import type { RecordedFixture } from './fixtures.ts';
 import type { SpeakerKit } from './kit.ts';
-import type { Heard, Speaker } from './speaker.ts';
+import type { Heard, Json, Speaker } from './speaker.ts';
+
+export { csvForm } from './check/form.ts';
 
 /** Keys: '<operation>', or '<operation>/<file>.json' for one fixture alone. Paths: `.` into objects, `[]` into every element, '' for the whole input. */
 export interface HearingLists {
@@ -75,6 +88,41 @@ export interface HearingSubject {
   notHeld: Readonly<Record<string, string>>;
 }
 
+export interface SayingSubject extends HearingSubject {
+  /**
+   * PROBES: values the platform gives beside those of the `answer*` fixtures, so that no operation rests on
+   * what happened to be recorded. `reads`: what the wire must read, where that is not the value. What
+   * `ctx` leaves out comes from `<operation>/build.json`, or from the operation's first build fixture.
+   */
+  given: readonly {
+    name: string;
+    operation: string;
+    ctx?: Partial<WireContext>;
+    input: Readonly<Record<string, unknown>>;
+    value: Json;
+    reads?: Json;
+    received?: number;
+  }[];
+  /** Members of a value that no answer carries: paths by operation, held to the rules of `unheard`. */
+  lost: Readonly<Record<string, readonly string[]>>;
+  /** What the platform's codes mean, at each operation they are said at. */
+  errors: readonly {
+    operation: string;
+    code: string;
+    class: WireErrorClass;
+    outcome: WireError['outcome'];
+    /** The platform's own message as the wire must give it on; the field it blames; the wait it names. Field or wait left out: the wire must give null. */
+    message?: string;
+    field?: string;
+    retryAfterMs?: number;
+  }[];
+  /**
+   * A body that is no JSON, as a value whose members and types are compared. Default (also where it gives
+   * undefined): JSON, and CSV by `csvForm`.
+   */
+  formOf?(operation: string, response: WireResponse): unknown;
+}
+
 function* spoiledProblems(subject: HearingSubject, item: Case): Generator<string> {
   const { ctx, name } = item.fixture;
   const own = [ctx.accountId, ctx.managerId, ctx.identityId].filter((id) => id !== null);
@@ -99,20 +147,21 @@ function heardOf(subject: HearingSubject, item: Case, request: WireRequest): Hea
 }
 
 /**
- * What a list says is not heard, and stands in the request all the same. A place does not count when
- * another fixture has another value of that member and the same text there. What `changed` and `alike`
+ * What a list says is not heard, and stands in the request all the same. What `changed` and `alike`
  * replace may be heard elsewhere (a first day that is the cursor), so it counts only where it is not; one
  * digit alone is no evidence for them.
  */
 function* standingProblems(
   subject: HearingSubject,
   item: Case,
-  others: readonly Case[],
-  requestOf: (item: Case) => Places | null,
+  shownOf: ReadonlyMap<Case, Shown>,
 ): Generator<string> {
-  const places = requestOf(item);
-  if (places === null) return;
+  const shown = shownOf.get(item);
+  if (!shown) return;
   const { ctx, name, operation } = item.fixture;
+  const others = [...shownOf].flatMap(([other, its]) =>
+    other !== item && other.fixture.operation === operation ? [its] : [],
+  );
   const heard = new Set(
     [
       ...textsOf(item.expected.wanted),
@@ -123,18 +172,9 @@ function* standingProblems(
   );
   for (const { list, key, path, value } of item.expected.gone) {
     for (const text of new Set(textsOf(value))) {
-      const forms = formsOf(text, ctx);
-      if (list !== 'unheard' && (/^\d$/.test(text) || forms.some((one) => heard.has(one))))
-        continue;
-      for (const { place, form } of standsAt(places, forms)) {
-        const byChance = others.some((other) => {
-          if (other === item || other.fixture.operation !== operation) return false;
-          const values = valuesAt(other.input, path);
-          const itsForms = textsOf(values).flatMap((one) => formsOf(one, other.fixture.ctx));
-          const sameText = requestOf(other)?.get(place)?.has(form) === true;
-          return values.length > 0 && !itsForms.includes(form) && sameText;
-        });
-        if (byChance) continue;
+      const elsewhere = () => formsOf(text, ctx).some((one) => heard.has(one));
+      if (list !== 'unheard' && (/^\d$/.test(text) || elsewhere())) continue;
+      for (const place of standsAnyway(shown, path, text, others)) {
         yield `${list}: ${key} names "${path}", and ${text} of it stands in the request of ${name} at ${place}`;
       }
     }
@@ -215,10 +255,14 @@ export function hearingProblems(subject: HearingSubject): string[] {
   };
   for (const one of listProblems({ lists, rules }, known, used)) problems.add(one);
   for (const which of ['recorded', 'built'] as const) {
-    const places = new Map(held.map((item) => [item, item[which] && placesOf(item[which])]));
+    const shown = new Map(
+      held.flatMap((item): [Case, Shown][] => {
+        const { fixture, input: root, [which]: request } = item;
+        return request ? [[item, { ctx: fixture.ctx, root, places: placesOf(request) }]] : [];
+      }),
+    );
     for (const item of held) {
-      const found = standingProblems(subject, item, held, (one) => places.get(one) ?? null);
-      for (const one of found) problems.add(one);
+      for (const one of standingProblems(subject, item, shown)) problems.add(one);
     }
   }
 
@@ -230,4 +274,9 @@ export function hearingProblems(subject: HearingSubject): string[] {
       problems.add(`malformed: "${wrong}" is heard, with the look of ${hears.fixture.name}`);
   }
   return [...problems];
+}
+
+/** One sentence for each finding, with the fixture, the value or the error; none when all is right. */
+export function sayingProblems(subject: SayingSubject): string[] {
+  return [...new Set([...valueProblems(subject), ...refusalProblems(subject)])];
 }

@@ -6,7 +6,7 @@ import type {
   WireRequest,
 } from '../../../../../src/advertising/transport/wire-types.ts';
 import type { RecordedFixture } from '../fixtures.ts';
-import { type Heard, OBJECT_KINDS, type ObjectKind } from '../speaker.ts';
+import { type Heard, OBJECT_KINDS, type ObjectKind, type Speaker } from '../speaker.ts';
 import type { ForeignId, HearingSubject } from '../speaker-check.ts';
 import { type Expected, without } from './lists.ts';
 import { type Places, placesOf, stands } from './request.ts';
@@ -32,35 +32,43 @@ export interface Case {
   built: WireRequest | null;
 }
 
+/** What a speaker is made for: a fixture, or a value that is given beside them. */
+export type Asked = Pick<RecordedFixture, 'name' | 'operation' | 'ctx' | 'input'>;
+
 export function hearWith(
   subject: HearingSubject,
-  { fixture }: Case,
+  { fixture }: { fixture: Asked },
   request: WireRequest,
   foreign?: ForeignId,
 ): Heard {
-  const { ctx } = fixture;
-  const speaker = subject.speakerFor(fixture, foreign);
-  return speaker.hear(request, { asPage: pageOf(speaker.platform, ctx), now: ctx.now });
+  return hearBy(subject.speakerFor(fixture, foreign), fixture.ctx, request);
 }
+export const hearBy = (speaker: Speaker, ctx: WireContext, request: WireRequest): Heard =>
+  speaker.hear(request, { asPage: pageOf(speaker.platform, ctx), now: ctx.now });
 /** Only at Meta a request carries the token of a Page (`Heard.asPage`). */
 const pageOf = (platform: string, ctx: WireContext) =>
   platform === 'meta' ? ctx.identityId : null;
 
-/** Each place where what was heard is not what was asked. */
-function* differences(got: unknown, wanted: unknown, path: string): Generator<string> {
+/** Each place where what was heard, or read, is not what was asked or given. */
+export function* differences(
+  got: unknown,
+  wanted: unknown,
+  path: string,
+  how: 'heard' | 'read' = 'heard',
+): Generator<string> {
   if (isDeepStrictEqual(got, wanted)) return;
   const lists = Array.isArray(got) && Array.isArray(wanted) && got.length === wanted.length;
   if (isBranch(got) && isBranch(wanted) && (lists || (isObject(got) && isObject(wanted)))) {
     for (const name of new Set([...Object.keys(wanted), ...Object.keys(got)])) {
       const here = lists ? `${path}[${name}]` : [path, name].filter(Boolean).join('.');
-      yield* differences(got[name], wanted[name], here);
+      yield* differences(got[name], wanted[name], here, how);
     }
     return;
   }
   const sameText = !isBranch(got) && !isBranch(wanted) && String(got) === String(wanted);
   yield sameText
-    ? `"${path}" is heard as the ${typeof got} ${show(got)}, not as the ${typeof wanted}`
-    : `"${path}" is heard as ${show(got)}, not as ${show(wanted)}`;
+    ? `"${path}" is ${how} as the ${typeof got} ${show(got)}, not as the ${typeof wanted}`
+    : `"${path}" is ${how} as ${show(got)}, not as ${show(wanted)}`;
 }
 
 /** What a member's name says its id is. A dataset is where Meta counts a conversion. */

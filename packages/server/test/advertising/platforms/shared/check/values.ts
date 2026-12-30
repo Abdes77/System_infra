@@ -8,12 +8,16 @@ export const isObject = (x: unknown): x is Branch =>
   typeof x === 'object' && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array);
 export const isBranch = (x: unknown): x is Branch => Array.isArray(x) || isObject(x);
 
-/** As JSON; bytes in the form the fixtures write them, `{ $bytes: <base64> }`. */
+/**
+ * As JSON; bytes in the form the fixtures write them, `{ $bytes: <base64> }`. What is no number (NaN) is
+ * its name: JSON would make null of it, and null has a meaning.
+ */
 export const asJson = (value: unknown): unknown =>
   JSON.parse(
-    JSON.stringify(value, (_key, part: unknown) =>
-      part instanceof Uint8Array ? { $bytes: Buffer.from(part).toString('base64') } : part,
-    ),
+    JSON.stringify(value, (_key, part: unknown) => {
+      if (part instanceof Uint8Array) return { $bytes: Buffer.from(part).toString('base64') };
+      return typeof part === 'number' && !Number.isFinite(part) ? String(part) : part;
+    }),
   );
 
 const stepsOf = (path: string): string[] =>

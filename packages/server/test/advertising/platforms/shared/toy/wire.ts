@@ -208,6 +208,8 @@ export const toyOperations: ReadonlyMap<string, AnyOperation> = new Map([
           name: text(one.name),
           status: text(one.status).toLowerCase(),
           dailyMinor: one.daily_budget === null ? null : minorOf(one.daily_budget, currencyDigits),
+          // The contract has a bid, and the toy says none.
+          bidMinor: null,
         };
       },
     ),
@@ -251,16 +253,18 @@ export const toyOperations: ReadonlyMap<string, AnyOperation> = new Map([
           },
         }),
       (_ctx, { results }, response) => {
-        const { failed } = jsonOf(response);
+        const { received, failed } = jsonOf(response);
         const errors = new Map(listOf(failed).map((one) => [one.index, one]));
+        const isWhole = received === results.length - errors.size;
         return results.map(({ key }, at) => {
           const error = errors.get(at);
-          return { key, error: error ? errorOf(error, 'not_applied') : null };
+          if (error) return { key, error: errorOf(error, 'not_applied') };
+          return { key, error: isWhole ? null : unreadable('another count of results') };
         });
       },
     ),
   ],
-  // Beside the wire: what the business has in its account.
+  // Beside the wire: what the business has in its account, and the last day it is good for.
   [
     'toyAds.extra',
     operation<Record<string, never>>(
@@ -269,9 +273,15 @@ export const toyOperations: ReadonlyMap<string, AnyOperation> = new Map([
         request('GET', `accounts/${accountId}/balance`, {
           headers: { 'toy-business': managerId ?? '' },
         }),
-      ({ currencyDigits }, _input, response) => ({
-        balanceMinor: minorOf(jsonOf(response).balance, currencyDigits),
-      }),
+      ({ timeZone }, _input, response) => {
+        const { balance_minor: balance, ends_at: ends } = jsonOf(response);
+        // Reads a text too: that the toy writes a number is for the speaker's check to see.
+        const balanceMinor = Number(balance);
+        if (!Number.isSafeInteger(balanceMinor)) throw new Unreadable('no amount');
+        const last = Date.parse(text(ends)) - 1;
+        const day = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' });
+        return { balanceMinor, endDay: day.format(last) };
+      },
     ),
   ],
   // An answer that is CSV.

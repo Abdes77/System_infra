@@ -7,11 +7,13 @@
       "content-type": "application/json"
     },
     "body": {
-      "balance": "340.25",
-      "currency": "USD"
+      "balance_minor": 34025,
+      "currency": "USD",
+      "ends_at": "2027-02-01T05:00:00.000Z"
     }
   },
   "value": {
-    "balanceMinor": 34025
+    "balanceMinor": 34025,
+    "endDay": "2027-01-31"
   }
 }

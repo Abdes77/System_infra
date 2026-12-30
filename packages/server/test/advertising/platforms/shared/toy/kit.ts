@@ -4,7 +4,7 @@ import type { WireContext } from '../../../../../src/advertising/transport/wire-
 import { type FixtureSource, readFixtures } from '../fixtures.ts';
 import type { SpeakerKit } from '../kit.ts';
 import type { AccountFacts, SpeakerLook } from '../speaker.ts';
-import type { ForeignId, HearingRule, HearingSubject } from '../speaker-check.ts';
+import type { ForeignId, HearingRule, HearingSubject, SayingSubject } from '../speaker-check.ts';
 import { makeToySpeaker } from './speaker.ts';
 import { HOST, toyOperations } from './wire.ts';
 
@@ -109,4 +109,122 @@ export const toySubject = (): HearingSubject => ({
     },
   ],
   notHeld: {},
+});
+
+/** The input of a build fixture, with other members where a value asks for them. */
+const inputOf = (name: string, more: Readonly<Record<string, unknown>> = {}) => ({
+  ...readFixtures(toySource).find((one) => one.name === name)?.input,
+  ...more,
+});
+
+const account = (accountId: string, name: string, currency: string, timeZone: string) => ({
+  ...{ accountId, name, currency, timeZone },
+  usable: true,
+});
+const CLINIC = account('1005', 'Example Clinic [k3x9m2p7q4wd]', 'EUR', 'Europe/Berlin');
+const SHOP = { ...account('1006', 'Example Shop [e5d4c3b2a1f0]', 'USD', 'UTC'), usable: false };
+const JOB = {
+  ...{ kind: 'ad_group', id: '5001', parentId: '4001', name: 'Night roofs', status: 'active' },
+  ...{ dailyMinor: 205, bidMinor: null },
+};
+const DAY = { day: '2026-12-05', id: '4002', spendMinor: 5, clicks: 1 };
+
+const MESSAGES = {
+  TOKEN_EXPIRED: 'The access token is no longer valid.',
+  TOO_MANY_CALLS: 'Too many calls. Wait and try again.',
+  INVALID_FIELD: 'A field has a value we do not take.',
+  DOWN: 'We are working on it.',
+  BAD_HASH: 'This is no hash of an address.',
+} as const;
+const refused = { outcome: 'not_applied', retryAfterMs: null, field: null } as const;
+const badHash = { class: 'invalid', code: 'BAD_HASH', message: MESSAGES.BAD_HASH, ...refused };
+const uncounted = {
+  ...{ class: 'unknown', code: 'unreadable', message: 'another count of results' },
+  ...{ retryAfterMs: null, field: null, outcome: 'unknown' },
+};
+
+type Entry = SayingSubject['errors'][number];
+const expired = (operation: string): Entry => ({
+  ...{ operation, code: 'TOKEN_EXPIRED', class: 'auth', outcome: 'not_applied' },
+  message: MESSAGES.TOKEN_EXPIRED,
+});
+const down = (operation: string): Entry => ({
+  ...{ operation, code: 'DOWN', class: 'transient', outcome: 'unknown' },
+  message: MESSAGES.DOWN,
+});
+const tooMany = (operation: string, retryAfterMs: number): Entry => ({
+  ...{ operation, code: 'TOO_MANY_CALLS', class: 'rate', outcome: 'not_applied' },
+  ...{ message: MESSAGES.TOO_MANY_CALLS, retryAfterMs },
+});
+
+export const toySaying = (): SayingSubject => ({
+  ...toySubject(),
+  given: [
+    {
+      ...{ name: 'another ad group', operation: 'createAdGroup' },
+      ...{ input: inputOf('createAdGroup/build.json'), value: { id: '5009' } },
+    },
+    {
+      ...{ name: 'an amount below one, and a bid', operation: 'getObject' },
+      ...{ input: inputOf('getObject/build.json'), value: { ...JOB, bidMinor: 250 } },
+    },
+    {
+      ...{ name: 'yen', operation: 'getObject', ctx: { currency: 'JPY', currencyDigits: 0 } },
+      ...{ input: inputOf('getObject/build.json'), value: { ...JOB, dailyMinor: 2050 } },
+    },
+    {
+      ...{ name: 'a page in the middle', operation: 'listAccounts', input: { cursor: 'c2' } },
+      value: { items: [CLINIC, SHOP], nextCursor: 'c4' },
+    },
+    {
+      ...{ name: 'one of two is ours', operation: 'manager.findAccounts' },
+      input: { cursor: 'c2', marker: 'k3x9m2p7q4wd' },
+      value: { items: [CLINIC, SHOP], nextCursor: 'c4' },
+      reads: { items: [CLINIC], nextCursor: 'c4' },
+    },
+    {
+      ...{ name: 'the first one fails', operation: 'sendResults' },
+      input: inputOf('sendResults/build.json'),
+      value: [
+        { key: 'result-1', error: badHash },
+        { key: 'result-2', error: null },
+      ],
+    },
+    {
+      ...{ name: 'one is not counted', operation: 'sendResults', received: 1 },
+      input: inputOf('sendResults/build.json'),
+      value: [
+        { key: 'result-1', error: null },
+        { key: 'result-2', error: null },
+      ],
+      reads: [
+        { key: 'result-1', error: uncounted },
+        { key: 'result-2', error: uncounted },
+      ],
+    },
+    {
+      ...{ name: 'a day without summer time', operation: 'toyAds.extra', input: {} },
+      value: { balanceMinor: 7, endDay: '2027-07-04' },
+    },
+    {
+      ...{ name: 'another day', operation: 'readFigures' },
+      ...{ input: inputOf('readFigures/build.json'), value: [DAY] },
+    },
+  ],
+  lost: { getObject: ['bidMinor'] },
+  errors: [
+    {
+      ...{ operation: 'createAdGroup', code: 'INVALID_FIELD', class: 'invalid' },
+      ...{ outcome: 'not_applied', message: MESSAGES.INVALID_FIELD, field: 'daily_budget' },
+    },
+    tooMany('createAdGroup', 30_000),
+    down('createAdGroup'),
+    expired('getObject'),
+    down('getObject'),
+    expired('listAccounts'),
+    expired('manager.findAccounts'),
+    down('sendResults'),
+    expired('toyAds.extra'),
+    tooMany('readFigures', 60_000),
+  ],
 });

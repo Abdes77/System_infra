@@ -25,6 +25,7 @@
     "parentId": "4001",
     "name": "Spring roofs [k3x9m2p7q4wd]",
     "status": "paused",
-    "dailyMinor": 1550
+    "dailyMinor": 1550,
+    "bidMinor": null
   }
 }

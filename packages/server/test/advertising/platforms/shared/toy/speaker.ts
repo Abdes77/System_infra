@@ -1,5 +1,6 @@
 // The toy as it hears and answers. It takes nothing from the wire: what the toy knows is written here a
 // second time, as every speaker does it (Q41.1504).
+import { startOfLocalDay } from '@erp/scheduling';
 import type {
   WireRequest,
   WireResponse,
@@ -185,13 +186,18 @@ export function makeToySpeaker(look: SpeakerLook): Speaker {
   }
 
   /** The body of a success. */
-  function answerOf({ operation, input, accountId }: Heard, value: Json): string {
+  function answerOf(
+    { operation, input, accountId }: Heard,
+    { value, received }: Extract<SayResult, { ok: true }>,
+  ): string {
     const facts = () => accountOf(accountId ?? refuse('an answer without an account'));
     const one = value as Members;
     if (operation === 'createAdGroup') return JSON.stringify({ id: one.id });
     if (operation === 'toyAds.extra') {
-      const { currency } = facts();
-      return JSON.stringify({ balance: amountOut(one.balanceMinor, facts()), currency });
+      const { currency, timeZone } = facts();
+      const next = new Date(Date.parse(String(one.endDay)) + 86_400_000).toISOString().slice(0, 10);
+      const ends_at = startOfLocalDay(next, timeZone).toISOString();
+      return JSON.stringify({ balance_minor: one.balanceMinor, currency, ends_at });
     }
     if (operation === 'getObject') {
       const { id, parentId, name, status, dailyMinor } = one;
@@ -223,7 +229,7 @@ export function makeToySpeaker(look: SpeakerLook): Speaker {
         return error === null ? [] : [{ index, code, message }];
       });
       const { results } = input as { results: readonly Json[] };
-      return JSON.stringify({ received: results.length - failed.length, failed });
+      return JSON.stringify({ received: received ?? results.length - failed.length, failed });
     }
     const rows = (value as readonly Members[]).map(({ day, id, spendMinor, clicks }) =>
       [day, id, amountOut(spendMinor, facts()), clicks].join(','),
@@ -249,7 +255,7 @@ export function makeToySpeaker(look: SpeakerLook): Speaker {
       }
       const csv = heard.operation === 'readFigures' ? { 'content-type': 'text/csv' } : undefined;
       const status = heard.operation === 'createAdGroup' ? 201 : 200;
-      return respond(status, answerOf(heard, result.value), csv);
+      return respond(status, answerOf(heard, result), csv);
     },
   };
 }

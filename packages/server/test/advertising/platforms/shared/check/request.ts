@@ -4,7 +4,7 @@ import type {
   WireContext,
   WireRequest,
 } from '../../../../../src/advertising/transport/wire-types.ts';
-import { type Branch, isBranch, isObject, wholesOf } from './values.ts';
+import { type Branch, isBranch, isObject, textsOf, valuesAt, wholesOf } from './values.ts';
 
 type Reviver = Parameters<typeof JSON.parse>[1];
 /** Node has it; the library types do not know it yet. */
@@ -139,6 +139,34 @@ export function* standsAt(places: Places, forms: readonly string[]) {
   for (const [place, there] of places) {
     const form = forms.find((one) => there.has(one));
     if (form !== undefined) yield { place, form };
+  }
+}
+
+/** A value that was given, and what was made of it: the input with its request, or an answer's value with the answer. */
+export interface Shown {
+  ctx: WireContext;
+  root: unknown;
+  places: Places;
+}
+
+/**
+ * Where a text of the member at `path` stands all the same. A place does not count when another one has
+ * another value of that member and the same text there.
+ */
+export function* standsAnyway(
+  { ctx, places }: Shown,
+  path: string,
+  text: string,
+  others: readonly Shown[],
+): Generator<string> {
+  for (const { place, form } of standsAt(places, formsOf(text, ctx))) {
+    const byChance = others.some((other) => {
+      const values = valuesAt(other.root, path);
+      const itsForms = textsOf(values).flatMap((one) => formsOf(one, other.ctx));
+      const sameText = other.places.get(place)?.has(form) === true;
+      return values.length > 0 && !itsForms.includes(form) && sameText;
+    });
+    if (!byChance) yield place;
   }
 }
 export const stands = (places: Places, id: string): boolean =>
