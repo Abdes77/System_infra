@@ -12,8 +12,8 @@
 import type { BlockRegistry } from '@erp/blocks';
 import type { LocalizedText, ResolvedConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
-import { AppRuntime, type RuntimeApi } from '@erp/runtime';
-import { Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
+import { AppRuntime, openablePages, type RuntimeApi } from '@erp/runtime';
+import { InlineActions, Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
 import { type CSSProperties, useEffect, useId, useMemo, useState } from 'react';
 import { RolePicker } from '../forms/RolePicker.tsx';
 import { describeError } from '../store.ts';
@@ -63,6 +63,8 @@ export interface PreviewProps {
    * published colours.
    */
   colors?: ThemeColors | undefined;
+  /** What the banner says; by default that this is the draft. */
+  banner?: string | undefined;
 }
 
 export function Preview({
@@ -75,6 +77,7 @@ export function Preview({
   features = [],
   roles = [],
   colors,
+  banner,
 }: PreviewProps) {
   const { t, i18n } = useTranslation('builder');
   const liveId = useId();
@@ -114,6 +117,13 @@ export function Preview({
   const answered = config ? viewing.filter((r) => config.heldRoleIds.includes(r.id)) : [];
   const ignored = config ? viewing.filter((r) => !config.heldRoleIds.includes(r.id)) : [];
 
+  // The runtime draws no page at `/`: without a page to open first it is the home page, or, when no
+  // role names one, the first page that opens.
+  const home = useMemo(() => {
+    const first = config ? (config.homePageId ?? [...openablePages(config)][0]) : undefined;
+    return first === undefined ? '/' : `/p/${first}`;
+  }, [config]);
+
   useEffect(() => {
     let current = true;
     setConfig(null);
@@ -134,7 +144,7 @@ export function Preview({
         data-slot="preview-banner"
         className="m-0 rounded-md border border-ring bg-accent px-3 py-2 text-sm"
       >
-        {t('previewBanner')}
+        {banner ?? t('previewBanner')}
       </p>
       <div data-slot="preview-bar" className="flex flex-wrap items-center gap-3 text-sm">
         {isLive ? (
@@ -195,14 +205,16 @@ export function Preview({
           data-preview-roles={viewingKey}
           style={themeStyle}
         >
-          <AppRuntime
-            key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}
-            config={config}
-            registry={registry}
-            api={client}
-            location={href}
-            navigate={setHref}
-          />
+          <InlineActions>
+            <AppRuntime
+              key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}
+              config={config}
+              registry={registry}
+              api={client}
+              location={href === '/' ? home : href}
+              navigate={setHref}
+            />
+          </InlineActions>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">{t('previewLoading')}</p>

@@ -1,6 +1,7 @@
 // The attack case of the door's table for managed accounts (Q41.1284, point 4): our Business Center
 // named at the door of a tenant, whose request carries our token (step TADMS07b).
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
@@ -20,6 +21,19 @@ import {
   stubManagerKey,
 } from '../transport/support.ts';
 import { managedCase } from './attacks/cases.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ACCOUNT = '7111111111111111111';
 const CENTER = '7000000000000000001';

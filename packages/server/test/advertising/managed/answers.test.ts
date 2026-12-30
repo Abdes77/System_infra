@@ -2,7 +2,8 @@
 // Q41.1241, Q41.1251): every line by name, and that nothing in doubt is ever called "not done".
 import { readdirSync, readFileSync } from 'node:fs';
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   afterClose,
   afterCreate,
@@ -17,6 +18,19 @@ import {
 import { MANAGED_PLATFORMS } from '../../../src/advertising/managed/rules.ts';
 import { TASKS } from '../../../src/advertising/managed/tasks.ts';
 import type { WireError, WireErrorClass } from '../../../src/advertising/transport/wire-types.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Failed = Exclude<ManagerAnswer<never>, { kind: 'ok' }>;
 

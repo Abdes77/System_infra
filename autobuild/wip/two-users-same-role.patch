@@ -1,0 +1,27 @@
+diff --git a/e2e/two-users.spec.ts b/e2e/two-users.spec.ts
+index 5f5b0f846..9fda28f3f 100644
+--- a/e2e/two-users.spec.ts
++++ b/e2e/two-users.spec.ts
+@@ -485,6 +485,22 @@ test('the same role: once the shell knows, no entry of the first person is serve
+   await tabIsSales2s(page, answers);
+ });
+ 
++test('the same role: the focus of the window empties the tab before the shell knows', async ({
++  context,
++}) => {
++  test.setTimeout(120_000);
++  const page = await openLists(context, 'guest');
++  const answers = await sales2SignsIn(context, page);
++  await focusWindow(page);
++  await runtimeEmptied(page);
++  await go(page, 'second');
++  await expect(row(page, 'sales2')).toBeVisible();
++  await expect(dealRows(page)).toHaveCount(1);
++  await nothingOfTheFirst(page);
++  await shellLearns(page, 31_000);
++  await tabIsSales2s(page, answers);
++});
++
+ test('the preview of the builder: another role, then a preview of the second person', async ({
+   context,
+ }) => {

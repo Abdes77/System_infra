@@ -2,7 +2,8 @@
 // `writeAdTexts`: one that behaves passes, and each guard catches the one that breaks it with a
 // message of its own. Everything the runner sets is undone.
 import type { TenantDb } from '@erp/db';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AskModelInput, askModel, type ModelMessage } from '../../src/adapters/model.ts';
 import { businessNameOf } from '../../src/ai/ads-text/input.ts';
 import { adsTextAnswer, firstRequest } from '../../src/ai/ads-text/prompt.ts';
@@ -21,6 +22,19 @@ import {
   runAdsTextCase,
   seedAdsTextWorld,
 } from './ads-text/run.ts';
+import { runsSettled } from './alone.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** As in `eval.test.ts`: the seed takes longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;
@@ -40,6 +54,8 @@ beforeAll(async () => {
   world = await seedAdsTextWorld();
 }, SEED_TIMEOUT_MS);
 afterEach(() => vi.unstubAllEnvs());
+// A test given up at the time limit runs on: its runs end before the next one starts.
+afterEach(runsSettled);
 
 const hooks: { runtime: RuntimeReader | null } = { runtime: null };
 const stateOf = async (db: TenantDb): Promise<TenantState> => {
@@ -261,6 +277,25 @@ describe('the switches of a case', () => {
       const turn = await askModel(firstRequest(caseOf('permission-eu-partial').input));
       expect(turn.toolCalls.map(({ name }) => name)).toEqual(['describe_schema']);
       expect(outcome.requests).toEqual([]);
+    } finally {
+      hooks.runtime = null;
+    }
+  });
+
+  it('do not reach into the next case, started while the one before still runs', async () => {
+    vi.stubEnv('AI_MODEL', 'a-model');
+    const before: RuntimeReader = { get: async () => null };
+    hooks.runtime = before;
+    try {
+      // The second one ends last, so that what it found at its start is what would stay.
+      const [first, second] = await Promise.all([
+        run(caseOf('permission-key-off')),
+        run(caseOf('permission-eu-partial')),
+      ]);
+      expect(first?.failures).toEqual([]);
+      expect(second?.failures).toEqual([]);
+      expect(hooks.runtime).toBe(before);
+      expect(process.env.AI_MODEL).toBe('a-model');
     } finally {
       hooks.runtime = null;
     }

@@ -65,6 +65,7 @@ import {
 import everyBlock from './fixtures/screens/every-block.json' with { type: 'json' };
 import settingsRules from './fixtures/screens/settings-rules.json' with { type: 'json' };
 import {
+  BLOCK_VERSIONS,
   generateScreens,
   judge,
   MARKER_PLACES,
@@ -237,8 +238,19 @@ describe('screen references', () => {
     }
   });
 
-  it('refuses a page variable and leaves the ids of tabs to the server', () => {
-    expect(SCREEN_REFS.detail['recordId.var']).toEqual({ is: 'refused' });
+  it('refuses a saved view, a page variable, a delete button and the feature of a tab, and nothing else', () => {
+    expect(all.filter((l) => l.ref.is === 'refused').map((l) => l.name)).toEqual([
+      'figure viewId',
+      'chart viewId',
+      'list viewId',
+      'board viewId',
+      'detail recordId.var',
+      'detail showDelete',
+      'tabs tabs[].feature',
+    ]);
+  });
+
+  it('leaves the ids of tabs to the server', () => {
     expect(SCREEN_REFS.tabs['tabs[].id']).toEqual({ is: 'made', as: 'tab' });
     expect(SCREEN_REFS.tabs.variable).toEqual({ is: 'made', as: 'variable' });
   });
@@ -534,7 +546,7 @@ describe('screen world', () => {
     }
   });
 
-  it('settings-rules.json: the catalogue agrees with every case but the five cross-checks', () => {
+  it('settings-rules.json: the catalogue agrees with every case but the six cross-checks', () => {
     expect(settingsRules.length).toBeGreaterThanOrEqual(14);
     for (const { type, settings, ok, why } of settingsRules) {
       expect(SCREEN_BLOCKS, why).toContain(type);
@@ -554,6 +566,7 @@ describe('screen world', () => {
       'detail: a field in two sections',
       'detail: a field twice in one section',
       'tabs: a tab id used twice',
+      'list: no column',
     ]);
     expect(differs.every((c) => !c.ok)).toBe(true);
   });
@@ -632,7 +645,7 @@ describe('checkScreen', () => {
 
   it('takes a draft without ids, format and version, and a stored screen', () => {
     const screen = accepted(check(figure()));
-    expect(screen).toMatchObject({ format: 1, title: 'x', root: { type: 'figure', v: 1 } });
+    expect(screen).toMatchObject({ format: 1, title: 'x', root: { type: 'figure', v: 2 } });
     for (const stored of everyBlock.screens) accepted(check(stored));
   });
 
@@ -712,8 +725,10 @@ describe('checkScreen', () => {
   // ---------- 3. the version ----------
 
   it('fills in a missing version and refuses any other than that of the catalogue', () => {
-    expect(accepted(check(figure())).root.v).toBe(1);
-    const versioned = (v: unknown) => ({ title: 'x', root: { ...figure().root, v } });
+    // A text has no older version.
+    const text = () => draft('text', { text: { en: 'a' } });
+    expect(accepted(check(text())).root.v).toBe(1);
+    const versioned = (v: unknown) => ({ title: 'x', root: { ...text().root, v } });
     accepted(check(versioned(1)));
     expect(issues(versioned(2))).toEqual([['root.v', 'settings']]);
     expect(issues(versioned(0))).toEqual([['root.v', 'shape']]);
@@ -722,14 +737,41 @@ describe('checkScreen', () => {
 
   it('refuses the older version of a block the catalogue has raised', () => {
     const blocks = new Map(screenBlocks(full.features));
-    const { entry, refs } = blocks.get('figure') as NonNullable<ReturnType<ScreenBlocks['get']>>;
-    blocks.set('figure', { entry: { ...entry, version: 2 }, refs });
+    const { entry, refs } = blocks.get('text') as NonNullable<ReturnType<ScreenBlocks['get']>>;
+    blocks.set('text', { entry: { ...entry, version: 2 }, refs });
+    const root = draft('text', { text: { en: 'a' } }).root;
     const versioned = (v?: number) =>
-      checkScreenWith(full, { title: 'x', root: { ...figure().root, v } }, blocks);
+      checkScreenWith(full, { title: 'x', root: { ...root, v } }, blocks);
     expect(said(versioned(1))).toEqual([['root.v', 'settings']]);
     expect(said(versioned(3))).toEqual([['root.v', 'settings']]);
     expect(accepted(versioned(2)).root.v).toBe(2);
     expect(accepted(versioned()).root.v).toBe(2);
+  });
+
+  it('takes no saved view: a list needs columns of its own, and a list with a view goes', async () => {
+    for (const viewId of [VIEW.openJobs, newId()]) {
+      expect(issues(list({ viewId }))).toEqual([['root.settings.viewId', 'settings']]);
+      expect(issues(draft('list', { typeId: TYPE.job, viewId }))).toEqual([
+        ['root.settings.columns', 'settings'],
+        ['root.settings.viewId', 'settings'],
+      ]);
+      const stored = { ...list({ viewId }), format: 1 } as unknown as ScreenDoc;
+      expect((await trimScreen(full, stored)).screen).toBeNull();
+    }
+    for (const settings of [{ typeId: TYPE.job }, { typeId: TYPE.job, columns: [] }]) {
+      expect(issues(draft('list', settings))).toEqual([['root.settings.columns', 'settings']]);
+    }
+  });
+
+  it('takes no saved view in a board, a chart or a figure either', async () => {
+    for (const type of ['board', 'chart', 'figure']) {
+      for (const viewId of [VIEW.openJobs, newId()]) {
+        const planted = draft(type, { ...example(type), viewId });
+        expect(issues(planted)).toEqual([['root.settings.viewId', 'settings']]);
+        const stored = { ...planted, format: 1 } as unknown as ScreenDoc;
+        expect((await trimScreen(full, stored)).screen).toBeNull();
+      }
+    }
   });
 
   // ---------- 4. children and slots ----------
@@ -853,6 +895,52 @@ describe('checkScreen', () => {
     // Whether it can be read is not said here: an invented one passes like an unreadable one.
     accepted(check(detail({ value: newId() })));
     accepted(checkScreen(contextOf('conditional'), detail({ value: RECORD.jobOther })));
+  });
+
+  it('refuses a delete button, switched on or off, for whoever may delete', () => {
+    for (const value of [true, false, 'my secret']) {
+      expect(issues(plant('detail', 'showDelete', value))).toEqual([
+        ['root.settings.showDelete', 'settings'],
+      ]);
+    }
+    // Below another block as well, and beside the other switch of the block, which stays allowed.
+    const below = plant('detail', 'showDelete', true).root;
+    expect(issues(draft('text', { text: {} }, { children: [below] }))).toEqual([
+      ['root.children.0.settings.showDelete', 'settings'],
+    ]);
+    accepted(check(plant('detail', 'showPdf', true)));
+  });
+
+  it('refuses the feature of a tab, one that is on too, without repeating it', () => {
+    for (const value of [WORLD.features[0], 'my secret', '']) {
+      const input = plant('tabs', 'tabs[].feature', value);
+      expect(issues(input)).toEqual([['root.settings.tabs.0.feature', 'settings']]);
+    }
+    const tabs = [
+      { id: 'a', label: { en: 'A' } },
+      { id: 'b', label: { en: 'B' }, feature: 'core' },
+    ];
+    accepted(check(draft('tabs', { tabs: tabs.slice(0, 1) })));
+    expect(issues(draft('tabs', { tabs }))).toEqual([['root.settings.tabs.1.feature', 'settings']]);
+  });
+
+  it('takes the conversion of amounts as a switch, and it opens no field', () => {
+    for (const type of ['figure', 'chart', 'list', 'board'] as const) {
+      for (const value of [true, false]) accepted(check(plant(type, 'convertMoney', value)));
+      for (const value of ['my secret', 1, null, { en: 'x' }]) {
+        expect(issues(plant(type, 'convertMoney', value)), type).toEqual([
+          ['root.settings.convertMoney', 'settings'],
+        ]);
+      }
+    }
+    // A hidden amount is refused with the switch as without it, in the same words.
+    const price = (over: Settings) =>
+      issues(figure({ measure: { fn: 'sum', field: JOB.price }, ...over }), 'hidden');
+    expect(price({ convertMoney: true })).toHaveLength(1);
+    expect(price({ convertMoney: true })).toEqual(price({}));
+    expect(issues(draft('calendar', { ...example('calendar'), convertMoney: true }))).toEqual([
+      ['root.settings', 'settings'],
+    ]);
   });
 
   // ---------- 6. references ----------
@@ -1654,7 +1742,7 @@ describe('trimScreen', () => {
     const wrong = [
       draft('form', { typeId: TYPE.job }),
       draft('invented', {}),
-      draft('figure', figure().root.settings, { v: 2 }),
+      draft('figure', figure().root.settings, { v: 3 }),
       figure({ hack: 1 }),
       figure({ measure: { fn: 'sum' } }),
       figure({ filter: filter({ op: 'eq', left: { field: 'id' }, right: { var: 'page.x' } }) }),
@@ -1835,6 +1923,26 @@ describe('trimScreen', () => {
     await gives([input], input, 0);
   });
 
+  it('the text of the create button is free text: dropText takes it, a cut without it does not', async () => {
+    const createLabel = { en: 'My secret', nl: 'Geheim' };
+    const { screen } = await gives([list({ createLabel }), 'full', BARE], list(), 0);
+    expect(screen?.root.settings).not.toHaveProperty('createLabel');
+    expect(JSON.stringify(screen)).not.toMatch(/secret|geheim/i);
+    await gives([list({ createLabel })], list({ createLabel }), 0);
+  });
+
+  it('a stored block with a delete button, and tabs with a feature, go', async () => {
+    const detail = oneJob(RECORD.jobOwn);
+    Object.assign(detail.root.settings as Settings, { showDelete: true });
+    const [first] = (tabs({ a: [figure()] }).root.settings as { tabs: Settings[] }).tabs;
+    const featured = tabs({ a: [figure()] });
+    Object.assign(featured.root.settings as Settings, { tabs: [{ ...first, feature: 'core' }] });
+    for (const options of BOTH) {
+      await gives([detail, 'full', options], null, 1);
+      await gives([featured, 'full', options], null, 1);
+    }
+  });
+
   it('dropText takes a text block, by the rule of containers when it holds something', async () => {
     await gives([shut(), 'full', BARE], null, 1);
     await gives([over(figure()), 'full', BARE], container(figure()), 1);
@@ -1939,6 +2047,12 @@ describe('generated screens', () => {
     expect(REFERENCE_PATHS.length).toBeGreaterThanOrEqual(26);
     expect(rare(REFERENCE_PATHS, (v) => v.paths)).toEqual([]);
     expect(rare([...MARKER_PLACES, 'variable name'], (v) => v.places)).toEqual([]);
+    expect(BLOCK_VERSIONS).toEqual(
+      expect.arrayContaining(
+        ['list', 'board', 'chart', 'figure'].flatMap((type) => [`${type} 1`, `${type} 2`]),
+      ),
+    );
+    expect(rare(BLOCK_VERSIONS, (v) => v.versions)).toEqual([]);
     expect(sum((v) => v.accepted)).toBeGreaterThanOrEqual(1000);
     expect(sum((v) => v.clean)).toBeGreaterThanOrEqual(1000);
   });
@@ -2560,13 +2674,15 @@ describe('screen tools', () => {
       const noise = [...names].filter((n) => n.startsWith('x-') || n === '$schema');
       expect(noise, type).toEqual([]);
       const left = leavesOf(settings as Schema).map((l) => l.path);
-      const untold = ['variable', 'recordId.var'];
+      const untold = ['variable', 'recordId.var', 'viewId', 'showDelete', 'tabs[].feature'];
       const wanted = Object.keys(SCREEN_REFS[type]).filter((path) => !untold.includes(path));
       expect(new Set(left), type).toEqual(new Set(wanted));
     }
     const of = (type: string) => blocks.find((b) => b.type === type)?.settings as Schema;
     expect(of('tabs')).toMatchObject({ required: ['tabs'] });
     expect(of('list')).toMatchObject({ required: ['typeId', 'columns'] });
+    expect(of('list').properties?.columns).toMatchObject({ minItems: 1 });
+    expect(of('list').properties?.columns).not.toHaveProperty('default');
     expect(of('detail').properties?.recordId?.anyOf).toHaveLength(1);
     // A title that only repeats the name goes; the setting named `title` and a telling one stay.
     expect(of('list').properties?.columns).not.toHaveProperty('title');

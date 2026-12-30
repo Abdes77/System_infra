@@ -17,12 +17,12 @@
 // job itself with a scripted model); sends run the send job on the test transport.
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../src/adapters/model.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
@@ -51,6 +51,13 @@ import {
   unique,
 } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Member, objectOf, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
@@ -660,6 +667,22 @@ describe('inbox.messages.approveDraft and discardDraft', () => {
     expect(transport.deliveries.map((d) => d.message)).toEqual([
       expect.objectContaining({ text: 'We can come by on Monday.' }),
     ]);
+  });
+
+  it('takes the AI’s own text, which the form always sends, for no edit', async () => {
+    const lead = await twoChannelLead();
+    // As a model writes it: the blanks around it are not stored.
+    const draftId = await draftIn(lead.test, '  Hello,\n\nwe can come by.\n');
+    const shown = field(await messageRecord(draftId), 'body') as string;
+    expect(shown).toBe('Hello,\n\nwe can come by.');
+    await ok('inbox.messages.approveDraft', { messageId: draftId, text: shown });
+    const record = await messageRecord(draftId);
+    expect(field(record, 'body')).toBe(shown);
+    expect(field(record, 'author')).toBe('ai');
+    expect((await auditOf('inbox.message.approve')).slice(-1)[0]).toEqual({
+      conversationId: lead.test,
+      edited: false,
+    });
   });
 
   it('approves an edited draft: the text replaced, the caller its author, the edited text sent', async () => {

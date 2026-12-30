@@ -5,6 +5,10 @@ import smallWords from './data/small-words.json' with { type: 'json' };
 import {
   type FoldedLine,
   foldLine,
+  IS_LETTER,
+  IS_NUMBER,
+  IS_SPACE,
+  IS_WORD,
   isCapitalAt,
   oneOf,
   type Place,
@@ -138,15 +142,42 @@ export interface Figure extends Place {
   code: Extract<TextIssueCode, 'price_unproven' | 'number_unproven' | 'credit_terms_missing'>;
 }
 
+/** In a loop over a long line a constant of this file is quicker than an imported one. */
+const [WORD_KIND, NUMBER_KIND, SPACE_KIND] = [IS_WORD, IS_NUMBER, IS_SPACE];
+
 const { currencies, percents, discounts, scales, terms, units, each, credit } = figureWords;
 const END = '(?![\\p{L}\\p{N}\\p{M}])';
 const CURRENCY = oneOf(currencies);
 const PERCENT = `(?:[%‰]|${oneOf(percents)}${END})`;
 const TERM = oneOf(terms);
 
-/** All words, so that the search is linear; those with a digit are figures: "1,000", "24/7", "5-star", "$49/mo". */
-const WORD =
-  /[\p{L}\p{N}\p{M}]+(?:(?:(?<=\p{N})[.,:/⁄'-](?=\p{N})|(?<=\p{N})[/-](?=\p{L}))[\p{L}\p{N}\p{M}]+)*/gu;
+/** The words with a digit: "1,000", "24/7", "5-star", "$49/mo". */
+function figureWordsIn({ text, kinds: { at: kinds, all } }: FoldedLine): Place[] {
+  const places: Place[] = [];
+  if ((all & NUMBER_KIND) === 0) return places;
+  for (let from = 0; from < text.length; from++) {
+    if (((kinds[from] as number) & WORD_KIND) === 0) continue;
+    let word = 0;
+    let to = from;
+    for (;;) {
+      let last = 0;
+      for (; to < text.length && ((kinds[to] as number) & WORD_KIND) !== 0; to++) {
+        last = kinds[to] as number;
+        word |= last;
+      }
+      // One sign behind a digit goes on with the word: any of them before a digit, two before a letter.
+      const sign = to + 1 < text.length && (last & NUMBER_KIND) !== 0 ? text.charCodeAt(to) : 0;
+      if (!NUMBER_SIGNS.has(sign)) break;
+      const next = sign === 0x2f || sign === 0x2d ? NUMBER_KIND | IS_LETTER : NUMBER_KIND;
+      if (((kinds[to + 1] as number) & next) === 0) break;
+      to += 1;
+    }
+    if ((word & NUMBER_KIND) !== 0) places.push({ from, to });
+    from = to;
+  }
+  return places;
+}
+const NUMBER_SIGNS = new Set([..."./,:⁄'-"].map((sign) => sign.charCodeAt(0)));
 /** What belongs to a figure before it: "-20", "US$49", "USD 49", ".5". Read back from the digits. */
 const BEFORE = new RegExp(
   `(?<=((?:(?<![\\p{L}\\p{N}-])[-+−±~<>≤≥#])?(?:(?<!\\p{L})\\p{L}{0,3}\\p{Sc}\\s?|(?<!\\p{L})${CURRENCY}\\s)?(?:(?<![\\p{N}.])\\.)?))`,
@@ -174,6 +205,10 @@ const DISCOUNT_BEFORE = new RegExp(
   'u',
 );
 const DISCOUNT_AFTER = new RegExp(`^(?:\\s\\p{L}{1,20})?\\s${oneOf(discounts.after)}${END}`, 'u');
+/** No amount of money, no percentage and no term: each of those has a sign or a letter. */
+const BARE_FIGURE = /^\p{N}+$/u;
+/** The patterns for what stands before a figure end with a space; those for what follows begin so. */
+const SPACE = /\s/;
 const MAY_TURN = /^[\s-]/;
 const TURNED = new RegExp(
   `^\\s?-?${oneOf([...discounts.after, 'down', 'refund', 'credit'])}${END}`,
@@ -214,50 +249,76 @@ const DIGIT_LETTERS = new RegExp(
 const HAS_DIGIT_LETTERS = /[OIlSBZ](?:\s?[%‰]|O)|\p{Sc}[OIlSBZ]/u;
 const IS_AMOUNT = /[%‰\p{Sc}]/u;
 const MINUS = /^[-−]/u;
-const NUMBER = /\p{N}/u;
 /** Characters around a figure that say what it is; a bound that keeps the search linear. */
 const NEAR = 48;
 
 /**
- * Every number of a line, with its sign, currency and unit. An amount of money and a percentage off
- * are a price; in an ad for credit a rate, an amount and a term call for the full terms.
+ * Whether only a space stands between an offset and another number, before it (-1) or behind it (1).
+ * Then no word and no sign of the patterns above, none of which has a digit, belongs to the figure.
  */
-export function figuresIn({ folded: line, text: given }: ReadLine, isCredit: boolean): Figure[] {
+function isNumberBeyond({ kinds: { at } }: FoldedLine, offset: number, step: 1 | -1): boolean {
+  const space = step === 1 ? offset : offset - 1;
+  return ((at[space] ?? 0) & SPACE_KIND) !== 0 && ((at[space + step] ?? 0) & NUMBER_KIND) !== 0;
+}
+
+/**
+ * Every number of a line, with its sign, currency and unit. An amount of money and a percentage off
+ * are a price; in an ad for credit a rate, an amount and a term call for the full terms. Only those
+ * that `isKept` keeps, and `most` of them: the search ends there.
+ */
+export function figuresIn(
+  { folded: line, text: given }: ReadLine,
+  isCredit: boolean,
+  isKept: (figure: Figure) => boolean,
+  most: number,
+): Figure[] {
   const { text } = line;
   const figures: Figure[] = [];
-  for (const { from: index, to: wordEnd } of NUMBER.test(text) ? placesOf(text, WORD) : []) {
-    const word = text.slice(index, wordEnd);
-    if (!NUMBER.test(word)) continue;
+  for (const { from: index, to: wordEnd } of figureWordsIn(line)) {
+    if (figures.length === most) return figures;
     BEFORE.lastIndex = index;
-    const sign = SIGNS_BEFORE.test(text[index - 1] ?? '') ? (BEFORE.exec(text)?.[1] ?? '') : '';
+    const hasSign = SIGNS_BEFORE.test(text[index - 1] ?? '') && !isNumberBeyond(line, index, -1);
+    const sign = hasSign ? (BEFORE.exec(text)?.[1] ?? '') : '';
     const from = index - sign.length;
-    AFTER.lastIndex = index + word.length;
-    const to = AFTER.lastIndex + (AFTER.exec(text)?.[0].length ?? 0);
+    AFTER.lastIndex = wordEnd;
+    const to = isNumberBeyond(line, wordEnd, 1)
+      ? wordEnd
+      : wordEnd + (AFTER.exec(text)?.[0].length ?? 0);
     const whole = text.slice(from, to);
-    const before = text.slice(Math.max(0, from - NEAR), from);
-    const after = text.slice(to, to + NEAR);
-    const isMoney = MONEY.test(whole);
-    const isPercentage = PERCENTAGE.test(whole);
-    const isDiscount =
-      isPercentage &&
-      (MINUS.test(sign) || DISCOUNT_BEFORE.test(before) || DISCOUNT_AFTER.test(after));
-    const isCreditTerm =
-      isCredit &&
-      (isMoney ||
-        isPercentage ||
-        CREDIT_TERM.test(whole) ||
-        CREDIT_BEFORE.test(before) ||
-        CREDIT_AFTER.test(after));
-    const turned = MAY_TURN.test(after) ? (TURNED.exec(after)?.[0].length ?? 0) : 0;
-    figures.push({
-      whole: placeIn(line, from, to + turned),
-      code: isCreditTerm
-        ? 'credit_terms_missing'
-        : isMoney || isDiscount
-          ? 'price_unproven'
-          : 'number_unproven',
-      ...placeIn(line, from, to),
-    });
+    // The patterns ask for a sign or a letter beside the digits, or for a space.
+    const isBare = BARE_FIGURE.test(whole);
+    const after =
+      MAY_TURN.test(text[to] ?? '') && !isNumberBeyond(line, to, 1)
+        ? text.slice(to, to + NEAR)
+        : '';
+    const codeOf = (): Figure['code'] => {
+      const isMoney = !isBare && MONEY.test(whole);
+      if (isMoney) return isCredit ? 'credit_terms_missing' : 'price_unproven';
+      const isPercentage = !isBare && PERCENTAGE.test(whole);
+      if (isPercentage && isCredit) return 'credit_terms_missing';
+      if (!isPercentage && !isCredit) return 'number_unproven';
+      const hasBefore = SPACE.test(text[from - 1] ?? '') && !isNumberBeyond(line, from, -1);
+      const before = hasBefore ? text.slice(Math.max(0, from - NEAR), from) : '';
+      if (isCredit) {
+        const isTerm =
+          (!isBare && CREDIT_TERM.test(whole)) ||
+          (before !== '' && CREDIT_BEFORE.test(before)) ||
+          (after !== '' && CREDIT_AFTER.test(after));
+        return isTerm ? 'credit_terms_missing' : 'number_unproven';
+      }
+      const isDiscount =
+        MINUS.test(sign) || DISCOUNT_BEFORE.test(before) || DISCOUNT_AFTER.test(after);
+      return isDiscount ? 'price_unproven' : 'number_unproven';
+    };
+    const turned = after === '' ? 0 : (TURNED.exec(after)?.[0].length ?? 0);
+    const place = placeIn(line, from, to);
+    const figure: Figure = {
+      whole: turned === 0 ? place : placeIn(line, from, to + turned),
+      code: codeOf(),
+      from: place.from,
+      to: place.to,
+    };
+    if (isKept(figure)) figures.push(figure);
   }
   const romans = (HAS_ROMAN.test(given) ? placesOf(given, ROMAN) : []).map(
     (place): Figure => ({ code: 'number_unproven', ...place, whole: place }),
@@ -271,5 +332,6 @@ export function figuresIn({ folded: line, text: given }: ReadLine, isCredit: boo
       whole: place,
     }),
   );
-  return romans.length + looks.length === 0 ? figures : [...figures, ...romans, ...looks];
+  if (romans.length + looks.length === 0) return figures;
+  return [...figures, ...[...romans, ...looks].filter(isKept)].slice(0, most);
 }

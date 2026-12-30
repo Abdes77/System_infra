@@ -6,10 +6,10 @@
 // change with its audit row and event; the deliver job marks the queued states `skipped`.
 import { getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { enqueueJob } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import {
@@ -18,6 +18,7 @@ import {
   NOTIFICATIONS_DELIVER_JOB,
   type NotifyInput,
   notify,
+  notifyAll,
 } from '../../src/notifications/notify.ts';
 import { writeDefaults, writePrefs } from '../../src/notifications/prefs.ts';
 import {
@@ -27,6 +28,17 @@ import {
   rowsOf,
   setVapid,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Row {
   id: string;
@@ -168,6 +180,35 @@ describe('notify: who gets a row', () => {
     });
     expect(result.created).toBe(200);
   });
+
+  it('notifyAll tells a longer list in groups, each person once, without the actor', async () => {
+    // A tenant without email and push: no job of this case waits for the ones below.
+    const many = Array.from({ length: 402 }, () => newId());
+    const n = {
+      kind: 'system.test',
+      userIds: [...many, (many[0] as string).toUpperCase()],
+      actorUserId: many[7] as string,
+      dedupeKey: `all:${newId()}`,
+    };
+    const result = await inChange(inboxOnly.tenantId, (tx) => notifyAll(tx, n));
+    expect(result.created).toBe(401);
+    expect(new Set(result.ids).size).toBe(401);
+    const told = await rowsOfUsers(inboxOnly.tenantId, many);
+    expect(told.map((r) => r.user_id).sort()).toEqual(many.filter((_, i) => i !== 7).sort());
+    expect((await inChange(inboxOnly.tenantId, (tx) => notifyAll(tx, n))).created).toBe(0);
+    expect(
+      await inChange(inboxOnly.tenantId, (tx) => notifyAll(tx, { ...n, userIds: [] })),
+    ).toEqual({
+      created: 0,
+      ids: [],
+    });
+    // Without a dedupe key only the list itself keeps a person of two groups from two rows.
+    const twice = many.slice(0, 201);
+    const again = await inChange(inboxOnly.tenantId, (tx) =>
+      notifyAll(tx, { kind: 'system.test', userIds: [...twice, ...twice] }),
+    );
+    expect(again.created).toBe(201);
+  }, 30_000);
 
   it('refuses ids that are not uuids, record data in a subject too large and author text for a kind without it', async () => {
     const u = newId();

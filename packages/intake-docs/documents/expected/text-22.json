@@ -1,0 +1,76 @@
+{
+  "id": "text-22",
+  "group": "text",
+  "language": "sv",
+  "file": "files/text-22.txt",
+  "format": "text",
+  "hint": "text",
+  "tables": [
+    {
+      "table": {
+        "name": "Kunder kattpensionatet",
+        "columns": ["Kund", "Katt", "Telefon", "E-post", "Foder"],
+        "rows": [
+          ["Maria Ek", "Sotis", "070-174 06 41", null, "torrfoder"],
+          ["Johan Brännström", "Findus och Pettson", null, "johan.b@example.com", "kyckling"],
+          ["Lisbeth", "Fröken Snus", "070-174 06 43", null, "våtfoder"],
+          ["Familjen Cederlöf", "Tiger", "070-174 06 44", "cederlof@example.com", null],
+          ["Omar Farah", "Doris", null, "omar@farahbygg.example", "seniorfoder"],
+          ["Rut Hellgren", "Murre", null, null, null],
+          ["Agneta von Platen", "Kejsaren", "070-174 06 47", null, "kokt torsk"]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 2, "from": 0, "to": 8 },
+          { "page": 1, "line": 2, "from": 16, "to": 21 },
+          { "page": 1, "line": 2, "from": 24, "to": 37 },
+          null,
+          { "page": 1, "line": 3, "from": 7, "to": 16 }
+        ],
+        [
+          { "page": 1, "line": 4, "from": 0, "to": 16 },
+          { "page": 1, "line": 4, "from": 18, "to": 36 },
+          null,
+          { "page": 1, "line": 5, "from": 0, "to": 19 },
+          { "page": 1, "line": 6, "from": 10, "to": 18 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 14, "to": 21 },
+          { "page": 1, "line": 8, "from": 7, "to": 18 },
+          { "page": 1, "line": 7, "from": 0, "to": 13 },
+          null,
+          { "page": 1, "line": 8, "from": 20, "to": 28 }
+        ],
+        [
+          { "page": 1, "line": 9, "from": 0, "to": 17 },
+          { "page": 1, "line": 10, "from": 32, "to": 37 },
+          { "page": 1, "line": 10, "from": 15, "to": 28 },
+          { "page": 1, "line": 11, "from": 0, "to": 20 },
+          null
+        ],
+        [
+          { "page": 1, "line": 12, "from": 0, "to": 10 },
+          { "page": 1, "line": 12, "from": 13, "to": 18 },
+          null,
+          { "page": 1, "line": 14, "from": 5, "to": 27 },
+          { "page": 1, "line": 13, "from": 0, "to": 11 }
+        ],
+        [
+          { "page": 1, "line": 15, "from": 0, "to": 12 },
+          { "page": 1, "line": 15, "from": 18, "to": 23 },
+          null,
+          null,
+          null
+        ],
+        [
+          { "page": 1, "line": 16, "from": 0, "to": 17 },
+          { "page": 1, "line": 16, "from": 25, "to": 33 },
+          { "page": 1, "line": 16, "from": 36, "to": 49 },
+          null,
+          { "page": 1, "line": 17, "from": 0, "to": 10 }
+        ]
+      ]
+    }
+  ]
+}

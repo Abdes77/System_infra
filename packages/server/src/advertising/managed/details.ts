@@ -20,7 +20,7 @@ import Stripe from 'stripe';
 import { customerOfTenant } from '../../billing/store.ts';
 import { stripeClient } from '../../billing/stripe.ts';
 import type { BillingDeps } from '../../billing/types.ts';
-import { listSources } from '../../knowledge/sources.ts';
+import { advertisingReader, readKnowledge } from '../../knowledge/index.ts';
 import { instant } from './look-times.ts';
 import { DETAIL_MEMBERS, type DetailMember, REQUIRED_MEMBERS } from './members.ts';
 import type { ManagedPlatform } from './rules.ts';
@@ -185,11 +185,15 @@ async function ofStripe(tenantId: string, deps: DetailsDeps): Promise<Found> {
   }
 }
 
-/** The first custom domain that works, else the first address the crawl reads. */
+/**
+ * The first custom domain that works, else the first address the crawl reads, as far as advertising
+ * may have it (`readKnowledge`): without `knowledge.core`, or with `ai.sends` off, it is not known.
+ */
 async function websiteOf(db: TenantDb, deps: DetailsDeps): Promise<string | undefined> {
   const domains = await (deps.platform ?? platformApi()).domain_list(db.tenantId);
   const domain = domains.find((d) => d.status === 'active');
-  return domain ? `https://${domain.hostname}` : (await listSources(db))[0]?.url;
+  if (domain) return `https://${domain.hostname}`;
+  return (await readKnowledge(db, advertisingReader, { website: true })).website?.url;
 }
 
 /**

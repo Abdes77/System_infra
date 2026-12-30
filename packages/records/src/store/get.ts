@@ -12,6 +12,7 @@ import {
   ForbiddenError,
   type TenantDb,
   type TenantReadTx,
+  type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import {
@@ -38,12 +39,15 @@ export interface StoreContext {
   policy: AccessPolicy;
   actor: Actor;
   now: () => Date;
+  /** `RecordStoreDeps.beforeWrite`; asked by `withCommand`, before the command is claimed. */
+  beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
   /** The creator's primary org unit (`RecordStoreDeps.actorOrgUnitId`); absent: not loaded. */
   actorOrgUnitId?: string | null;
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+/** The form of a table name that may stand in SQL text. */
+export const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
 /** The type of `typeId` in the schema of the store; `NotFoundError` otherwise (§6.1). */
 export function typeOf(ctx: StoreContext, typeId: unknown): RecordTypeDef {
@@ -89,9 +93,13 @@ export function tableOf(type: RecordTypeDef): string {
   return `tenant."${type.table}"`;
 }
 
-/** A `timestamptz` as the stored date-time form of §2.1: UTC, milliseconds, `Z`. */
-const utcText = (sql: string) =>
-  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+/**
+ * SQL of a `timestamptz` as UTC text ending in `Z`: `MS` is the stored date-time form of §2.1,
+ * milliseconds, which every row shows; `US` is the whole value, microseconds, for what is compared
+ * with the column again (the cursor of `list`, `cursor.ts`).
+ */
+export const utcText = (sql: string, precision: 'MS' | 'US' = 'MS') =>
+  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.${precision}"Z"')`;
 
 /** SQL of one field value in its stored JSON form (§2.1); `NULL` without a value. */
 function storedJson(f: FieldSql): string {

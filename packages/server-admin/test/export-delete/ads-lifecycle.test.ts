@@ -7,8 +7,9 @@
 // meta, where no other file looks over a whole platform. Then TADMS05e: money that may lie at TikTok
 // holds the deletion up (staff who ask for one: ../lifecycle/delete.test.ts), an account counts as
 // closed since the tenant was, and no file that is kept holds a note of staff.
+import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
@@ -21,10 +22,13 @@ import {
   createDeleteRunner,
   DELETE_EXPORT_WAIT_MS,
   type DeletePhase,
+  type DeleteRunnerOptions,
+  removalBegun,
 } from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import {
+  giveBillingUser,
   inTenant,
   newTenant,
   operationRow,
@@ -32,9 +36,23 @@ import {
   registered,
   retainedLines,
   runToEnd,
+  setAutoDelete,
   setStatus,
   stubStores,
 } from '../lifecycle/delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RUN = newId().slice(-12);
 /** Long ago, so that no file that counts who waits or what was charged meets these rows. */
@@ -54,8 +72,8 @@ const sql = (text: string, params: unknown[] = []) =>
 beforeAll(() => {
   stubStores();
 });
+// Before the one above, which closes the connections: hooks run last to first.
 afterAll(async () => {
-  vi.unstubAllEnvs();
   // A slot with an account id is never deleted, and the test database lives on.
   await sql(
     `with s as (delete from platform.ads_slots
@@ -73,11 +91,7 @@ interface Customer {
   freed: string;
 }
 
-/**
- * Puts the closing of a tenant 40 days back. From then on the hourly part, run for every tenant by
- * whoever runs beside this file, finds it due and opens a deletion of its own; so one that this file
- * deletes has its deletion first (`automatic`).
- */
+/** Puts the closing of a tenant 40 days back: nothing but its key keeps it from being deleted by itself. */
 const closedLongAgo = (tenantId: string) =>
   sql(`update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`, [
     tenantId,
@@ -123,15 +137,24 @@ async function customer(label: string): Promise<Customer> {
   return c;
 }
 
-/** An automatic deletion of the tenant, closed 40 days ago, whose notice went 8 days ago. */
+/**
+ * An automatic deletion of the tenant that may run now: closed 40 days ago, its key on, made 10 days
+ * ago and told 8 days ago. The two times change in one statement: between them the hourly part of
+ * another file would withdraw it (closed since it was made) or tell somebody.
+ */
 async function automatic(tenantId: string) {
+  await giveBillingUser(tenantId);
+  await setAutoDelete(tenantId);
   const op = await createOperation(tenantId, 'delete', { reason: AUTOMATIC_REASON });
   await sql(
-    `update platform.tenant_operations set notice_sent_at = now() - interval '8 days'
+    `with t as (update platform.tenants set closed_at = now() - interval '40 days'
+                 where id = $2::uuid)
+     update platform.tenant_operations
+        set created_at = now() - interval '10 days', notice_sent_at = now() - interval '8 days',
+            not_before = now() - interval '1 day'
       where id = $1::uuid`,
-    [op.id],
+    [op.id, tenantId],
   );
-  await closedLongAgo(tenantId);
   return op;
 }
 
@@ -175,7 +198,6 @@ it('an automatic deletion, stopped after every phase and inside the last transac
       if (stops.includes(next)) return;
       stops.push(next);
       // The last stop is inside the last transaction: the certificate cannot be written, at its end.
-      // (Five throws in a row would end the operation as failed.)
       if (next === 'platform') {
         await sql(
           `insert into platform.deletion_certificates
@@ -199,6 +221,12 @@ it('an automatic deletion, stopped after every phase and inside the last transac
         rows: Object.values(counts).reduce((x, y) => x + y, 0),
         platform: await platformRows(a),
       });
+      // Five throws in a row end a deletion as failed; as after a slice that ran out of time.
+      if (phase === 'documents') {
+        await sql('update platform.tenant_operations set attempts = 0 where id = $1::uuid', [
+          op.id,
+        ]);
+      }
       if (phase === 'platform') {
         await sql('delete from platform.deletion_certificates where tenant_id = $1::uuid', [
           a.tenantId,
@@ -208,12 +236,13 @@ it('an automatic deletion, stopped after every phase and inside the last transac
   });
   vi.mocked(console.error).mockRestore();
   expect(state).toBe('done');
-  expect(stops).toEqual(['retain', 'objects', 'purge', 'platform']);
+  expect(stops).toEqual(['retain', 'documents', 'objects', 'purge', 'platform']);
   // Nothing goes before `purge`, only the tenant's own rows in it, and what the platform holds goes
   // with the last transaction or not at all.
   expect(seen).toEqual(
     [
       ['retain', 11],
+      ['documents', 11],
       ['objects', 11],
       ['purge', 11],
       ['platform', 0],
@@ -273,17 +302,26 @@ async function atTiktok(label: string, deposit: object, balance: number | null) 
   return { tenantId, set, rows };
 }
 const HELD = { ads_deposits: 1, ads_balances: 1 };
-const small = (afterPhase?: (next: DeletePhase) => Promise<void>) =>
-  createDeleteRunner({ onlyTables: ADS_TABLES, ...(afterPhase ? { afterPhase } : {}) });
+const small = (options: DeleteRunnerOptions = {}) =>
+  createDeleteRunner({ onlyTables: ADS_TABLES, ...options });
+/** One slice at `now`, on both clocks of the deletion. */
 const slice = (id: string, now: Date, runner = small()) =>
-  runOperationInline(id, 60_000, { now, clock: () => 0, seams: { runners: { delete: runner } } });
+  runOperationInline(id, 60_000, {
+    now,
+    clock: () => 0,
+    seams: { runners: { delete: runner }, databaseNow: async () => now },
+  });
 /** A minute from now, so that an operation made in the meantime is due. */
 const soon = () => Date.now() + 60_000;
 /** One slice at `now` that has to stop at the money: when it looks again, and what staff see. */
 async function waits(id: string, now: Date, phase: DeletePhase, runner = small()) {
   expect(await slice(id, now, runner)).toBe('queued');
   const row = await operationRow(id);
-  expect(row).toMatchObject({ error_code: null, progress: { phase, waitsFor: 'ads_money' } });
+  expect(row).toMatchObject({ error_code: null, progress: { phase, waitingFor: 'ads_money' } });
+  expect(typeof row?.progress.waitingSince).toBe('string');
+  // It never came to the line, as far as anybody can see: the tenant may be opened again.
+  expect(row?.progress).not.toHaveProperty('removalStartedAt');
+  expect(row?.cursor).toMatchObject({ removalStartedAt: null, filesRemoved: null });
   expect(row?.not_before.getTime()).toBe(now.getTime() + ADS_MONEY_WAIT_MS);
 }
 
@@ -296,22 +334,25 @@ it('an automatic deletion does not pass money: it waits a day at a time with not
   await closedLongAgo(b.tenantId);
   const op = await automatic(a.tenantId);
   // More looks than an operation has attempts, each a day later.
+  const since = new Set<unknown>();
   for (let day = 0; day < 6; day++) {
     const now = new Date(start + day * DAY);
     await waits(op.id, now, 'check');
+    since.add((await operationRow(op.id))?.progress.waitingSince);
     // Staff are told as long as it waits: the alert stays open, its day moving on.
     const next = new Date(now.getTime() + ADS_MONEY_WAIT_MS).toISOString().slice(0, 10);
     expect(await DELETION_DUE_RULE.evaluate({ now, tenantIds: [a.tenantId] })).toEqual([
       expect.objectContaining({ params: { tenantId: a.tenantId, day: next } }),
     ]);
   }
+  expect([...since]).toEqual([new Date(start).toISOString()]);
   expect(await a.rows()).toEqual(HELD);
   expect(await registered(a.tenantId)).toEqual([]);
 
   // The money of another tenant holds up nobody.
   await a.set(NOTHING, 0);
   expect(await slice(op.id, new Date(start + 6 * DAY))).toBe('done');
-  expect((await operationRow(op.id))?.progress).not.toHaveProperty('waitsFor');
+  expect((await operationRow(op.id))?.progress).not.toHaveProperty('waitingFor');
   expect(await a.rows()).toEqual({ ads_deposits: 0, ads_balances: 0 });
   expect(await sql('select 1 from platform.tenants where id = $1::uuid', [a.tenantId])).toEqual([]);
   expect(await b.rows()).toEqual(HELD);
@@ -344,8 +385,10 @@ it('money that arrives while the audit log is written stops the deletion before 
   const start = soon();
   const t = await atTiktok('l', NOTHING, 0);
   const op = await automatic(t.tenantId);
-  const late = small(async (next) => {
-    if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
+  const late = small({
+    async afterPhase(next) {
+      if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
+    },
   });
   await waits(op.id, new Date(start), 'objects', late);
   expect(await t.rows()).toEqual(HELD);
@@ -353,12 +396,57 @@ it('money that arrives while the audit log is written stops the deletion before 
   expect(await slice(op.id, new Date(start + DAY))).toBe('done');
 });
 
+it.each(['automatic', 'staff'] as const)(
+  'money that arrives after the mark of the removal undoes it, and the tenant takes writes again: %s',
+  async (kind) => {
+    const start = soon();
+    const t = await atTiktok('m', NOTHING, 0);
+    const op =
+      kind === 'automatic'
+        ? await automatic(t.tenantId)
+        : await createOperation(t.tenantId, 'delete', { requestedBy: newId() });
+    let marks = 0;
+    const late = small({
+      async afterLine() {
+        marks += 1;
+        expect((await operationRow(op.id))?.cursor.removalStartedAt).not.toBeNull();
+        await t.set({ ...SENT, state: 'sending' }, 0);
+      },
+    });
+    if (kind === 'automatic') await waits(op.id, new Date(start), 'objects', late);
+    else {
+      expect(await slice(op.id, new Date(start), late)).toBe('failed');
+      const row = await operationRow(op.id);
+      expect(row).toMatchObject({ error_code: 'ads_money', progress: { phase: 'objects' } });
+      expect(row?.progress).not.toHaveProperty('waitingFor');
+      expect(row?.progress).not.toHaveProperty('removalStartedAt');
+      expect(await removalBegun(t.tenantId, authDb('admin'))).toBe(false);
+    }
+    expect(marks).toBe(1);
+    expect(await t.rows()).toEqual(HELD);
+    const [hosted] = await inTenant(t.tenantId, (q) =>
+      q('select state from hosting.tenants where tenant_id = $1::uuid', [t.tenantId]),
+    );
+    expect(hosted?.state).not.toBe('read_only');
+
+    await t.set(NOTHING, 0);
+    const again =
+      kind === 'automatic'
+        ? op
+        : await createOperation(t.tenantId, 'delete', { requestedBy: newId() });
+    expect(await slice(again.id, new Date(start + DAY))).toBe('done');
+    expect(await t.rows()).toEqual({ ads_deposits: 0, ads_balances: 0 });
+  },
+);
+
 it('an export that staff start while the deletion waits before the first removal is waited for: nothing goes under it', async () => {
   const start = soon();
   const t = await atTiktok('e', NOTHING, 0);
   const op = await automatic(t.tenantId);
-  const late = small(async (next) => {
-    if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
+  const late = small({
+    async afterPhase(next) {
+      if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
+    },
   });
   await waits(op.id, new Date(start), 'objects', late);
   await t.set(NOTHING, 0);
@@ -390,8 +478,10 @@ it('a tenant that is reopened while its deletion waits for money is kept, whoeve
     // The money is gone too: nothing but the tenant's own state holds the deletion back.
     await t.set(NOTHING, 0);
     if (first === 'hourly') {
+      const now = new Date(start + DAY);
       await autoDeletions({
-        now: new Date(start + DAY),
+        now,
+        databaseNow: async () => now,
         left: () => 60_000,
         cursorPrefix: `adl-${RUN}`,
         tenantIds: [t.tenantId],

@@ -26,6 +26,7 @@ const row = (id: string, more: Json = {}): Json => ({
   ...more,
 });
 const clientRows = (ids: readonly string[]) => ({
+  fieldMask: 'customerClient.id',
   results: ids.map((id) => ({ customerClient: row(id) })),
 });
 const failed = (code: string, status = 403) => {
@@ -76,7 +77,8 @@ for (const [name, wire] of Object.entries({ listAccounts, getAccount })) {
 }
 
 describe('getAccount', () => {
-  const read = (body: unknown) => getAccount.parse(CONTEXT, {}, answered(body));
+  const read = (body: unknown) =>
+    getAccount.parse(CONTEXT, {}, answered({ fieldMask: 'customer.id', ...(body as Json) }));
 
   it('names the account of the context', () => {
     expect(accountOf(getAccount.build(CONTEXT, {}))).toBe(CLIENT);
@@ -150,7 +152,10 @@ function google(accounts: {
     if (shut.includes(account)) return failed('authorizationError.CUSTOMER_NOT_ENABLED');
     const { query } = jsonBody(request) as { query: string };
     if (readQuery(query).from === 'customer') {
-      return answered({ results: [{ customer: row(account, { manager: account in clients }) }] });
+      return answered({
+        fieldMask: 'customer.id',
+        results: [{ customer: row(account, { manager: account in clients }) }],
+      });
     }
     const after = BigInt(/customer_client\.id > (\d+)/.exec(query)?.[1] as string);
     const rows = (clients[account] ?? []).filter((id) => BigInt(id) > after).slice(0, 500);
@@ -247,13 +252,18 @@ describe('listAccounts, one turn', () => {
 
   it('is unknown for an answer it cannot read, so that no account is lost', () => {
     const account = accountCursor(CLIENT);
-    expect(parsed(account, answered({}))).toEqual(unreadable(': results has no row'));
-    expect(parsed(account, answered({ results: [{ customer: row(MANAGER) }] }))).toEqual(
-      unreadable(': id is of another account'),
+    expect(parsed(account, answered({ fieldMask: 'customer.id' }))).toEqual(
+      unreadable(': results has no row'),
     );
-    expect(parsed(clientsCursor(`${MANAGER}:0:`), answered({ results: [{}] }))).toEqual(
-      unreadable(': customerClient is missing'),
-    );
+    expect(
+      parsed(
+        account,
+        answered({ fieldMask: 'customer.id', results: [{ customer: row(MANAGER) }] }),
+      ),
+    ).toEqual(unreadable(': id is of another account'));
+    expect(
+      parsed(clientsCursor(`${MANAGER}:0:`), answered({ fieldMask: 'customer.id', results: [{}] })),
+    ).toEqual(unreadable(': customerClient is missing'));
     for (const name of [5, null, CLIENT, 'customers/', 'customers/0', 'customers/5/ads/6']) {
       expect(parsed(null, answered({ resourceNames: [`customers/${CLIENT}`, name] }))).toEqual(
         unreadable(': resourceNames holds a name that is not of an account'),

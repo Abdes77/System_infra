@@ -19,8 +19,11 @@ export function snapshotType(client: RecordCache, tenantId: string, typeId: stri
   return client.getQueriesData({ queryKey: typeKey(tenantId, typeId) });
 }
 
+/** Puts a snapshot back, but nothing that left the cache meanwhile (a refusal, a new role). */
 export function restore(client: RecordCache, snapshot: Snapshot): void {
-  for (const [key, data] of snapshot) client.setQueryData(key, data);
+  for (const [key, data] of snapshot) {
+    if (client.getQueryData(key) !== undefined) client.setQueryData(key, data);
+  }
 }
 
 /** The values of a patch applied to a row's values: `null` clears a field. */

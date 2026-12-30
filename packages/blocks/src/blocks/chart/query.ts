@@ -1,12 +1,20 @@
 // Pure helpers of the chart block: the totals query and the rows of the chart and its table.
+import type { ResolvedView } from '@erp/config';
 import type { Scope } from '@erp/records/expr';
 import type { DataNeed, TotalsQuery } from '../../contract.ts';
 import type { TotalsGroupState } from '../../hooks.ts';
-import { toMeasure } from '../figure/query.ts';
+import { toMeasure, viewedSettings } from '../figure/query.ts';
 import { bindScope } from '../list/query.ts';
+import { chartWithView } from '../view.ts';
 import type { ChartSettings } from './settings.ts';
 
-export function chartQuery(settings: ChartSettings, scope: Scope): TotalsQuery {
+/** Settings a chart can be drawn from: its own or its view's grouping is there. */
+export type GroupedSettings = ChartSettings & { groupBy: NonNullable<ChartSettings['groupBy']> };
+
+export const isGrouped = (settings: ChartSettings): settings is GroupedSettings =>
+  settings.groupBy !== undefined;
+
+export function chartQuery(settings: GroupedSettings, scope: Scope): TotalsQuery {
   const filter = bindScope(settings.filter, scope);
   return {
     typeId: settings.typeId,
@@ -19,7 +27,17 @@ export function chartQuery(settings: ChartSettings, scope: Scope): TotalsQuery {
   };
 }
 
-export function chartNeeds(settings: ChartSettings, scope: Scope): DataNeed[] {
+/** A chart that names a view reads nothing without it, and one without a grouping nothing. */
+export function chartNeeds(
+  own: ChartSettings,
+  scope: Scope,
+  _recordTypes?: unknown,
+  views?: readonly ResolvedView[],
+): DataNeed[] {
+  const settings = viewedSettings(own, views, chartWithView);
+  if (!settings || !isGrouped(settings)) return [];
+  // As the figure's: a converted total is not read before the money context has answered.
+  if (settings.convertMoney) return [];
   return [{ source: 'records', kind: 'totals', ...chartQuery(settings, scope) }];
 }
 
@@ -43,6 +61,8 @@ export interface ChartData {
 export function chartData(
   groups: readonly TotalsGroupState[],
   name: (key: TotalsGroupState['key']) => string,
+  /** The series of money groups that hold no amount at all (a converted total without any). */
+  fallback?: string,
 ): ChartData {
   const currencies = new Set<string>();
   for (const g of groups) {
@@ -50,6 +70,7 @@ export function chartData(
     if (Array.isArray(v)) for (const m of v) currencies.add(m.currency);
   }
   const money = groups.some((g) => Array.isArray(g.values[0]));
+  if (money && currencies.size === 0 && fallback) currencies.add(fallback);
   const series: Series[] = money
     ? [...currencies].sort().map((currency) => ({ key: `c:${currency}`, currency }))
     : [{ key: 'value' }];

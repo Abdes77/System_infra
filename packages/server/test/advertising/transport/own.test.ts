@@ -3,7 +3,7 @@
 // Then the door on the real database, gate and sockets, where our manager's credential could reach
 // the account of every tenant.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wire as google } from '../../../../ads-wire-google/src/index.ts';
 import { wire as linkedin } from '../../../../ads-wire-linkedin/src/index.ts';
@@ -36,6 +36,19 @@ import {
   stubAds,
   stubManagerKey,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const WIRES = { google, meta, microsoft, tiktok, linkedin };
 

@@ -2,7 +2,7 @@
 // exported here is what other folders may use.
 export { fitsField, type WantedField, type WantedOption, wantedField } from './fields.ts';
 export { proposeSetup, reviseSetup } from './match.ts';
-export { type WishKeys, wishKeys } from './names.ts';
+export { labelKey, type WishKeys, wishKeys } from './names.ts';
 export { setupOps } from './ops.ts';
 export { parseTemplateHints } from './template.ts';
 export type {

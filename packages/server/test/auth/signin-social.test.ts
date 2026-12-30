@@ -9,8 +9,10 @@
 // signin-takeover.test.ts. The stay-signed-in choice crosses the redirect in the step cookie, the
 // hand-off takes a provider sign-in back to the workspace it started from (Q5.21), and a founder
 // signed in with Google reaches the workspace they just made (the note of T05S05).
+
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { BUILT_METHODS } from '../../src/auth/signin-methods.ts';
@@ -32,6 +34,13 @@ import {
   socialSetup,
 } from './social-support.ts';
 import { sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const REDEEM = /^https:\/\/([^/]+)\/api\/handoff\/redeem\?token=([0-9a-f]{64})(&next=.*)?$/;
 const TOKEN_COLUMNS = [

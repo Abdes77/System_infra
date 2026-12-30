@@ -4,7 +4,14 @@
 import { inspect } from 'node:util';
 import { getTenantDb, platformApi, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
@@ -22,6 +29,19 @@ import {
 import { type ManagedPlatform, PLATFORM_RULES } from '../../../src/advertising/managed/rules.ts';
 import { createStripeClient } from '../../../src/billing/stripe.ts';
 import { managedCase } from './attacks/cases.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOW = '2027-03-01T10:00:00.000Z';
 const PLATFORMS = Object.keys(PLATFORM_RULES) as ManagedPlatform[];
@@ -110,13 +130,22 @@ async function setDomain(t: TestTenant, hostname: string, active = true): Promis
   await platformApi().domain_request(t.tenantId, hostname);
   if (active) await platformApi().domain_activate(t.tenantId, hostname);
 }
-const setKnowledge = (t: TestTenant, host: string) =>
-  admin(
+/** A website that the crawl reads; `core`: whether the workspace has `knowledge.core`. */
+async function setKnowledge(t: TestTenant, host: string, core = true): Promise<void> {
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1::uuid, jsonb_build_object('knowledge.core', $2::boolean))`,
+      [t.tenantId, core],
+    ),
+  );
+  await admin(
     t,
     `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, status)
      values ($1::uuid, $2::uuid, 'website', $3, $4, 'ready')`,
     [t.tenantId, newId(), `https://${host}/`, host],
   );
+}
 const save = (db: TenantDb, values: Parameters<typeof saveDetails>[2]['values']) =>
   saveDetails(db, actor, { values, source: 'tenant', now: NOW });
 
@@ -335,6 +364,22 @@ describe('where each member comes from', () => {
     expect(await website()).toEqual({ value: HELD.tenant.website_url, source: 'tenant' });
     await save(db, { website_url: null });
     expect(await website()).toEqual(domain);
+  });
+
+  it('a website of the knowledge base is not known where advertising may not read it', async () => {
+    const website = async (db: TenantDb) => (await readDetails(db, { stripe })).members.website_url;
+    const off = await fresh();
+    await setKnowledge(off.t, 'crawled.example', false);
+    expect(await website(off.db)).toEqual({ value: null, source: null });
+    const kept = await fresh();
+    await setKnowledge(kept.t, 'crawled.example');
+    await admin(
+      kept.t,
+      `insert into tenant.module_settings (tenant_id, module, key, value)
+       values ($1::uuid, 'knowledge', 'ai.sends', '"off"'::jsonb)`,
+      [kept.t.tenantId],
+    );
+    expect(await website(kept.db)).toEqual({ value: null, source: null });
   });
 
   it('a value that cannot be used is not known, and the next source counts', async () => {

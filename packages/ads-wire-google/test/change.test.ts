@@ -5,7 +5,7 @@ import { setBid, setBudget, setEndDay, setStatus } from '../src/change.ts';
 import type { JsonObject } from '../src/read.ts';
 import type { WireBid, WireOperation, WireResponse } from '../src/wire.ts';
 import { jsonBody, unknownNames } from './fields.ts';
-import { CONTEXT, expectRequest, fixturesOf, responseOf } from './fixtures.ts';
+import { CONTEXT, currencyWith, expectRequest, fixturesOf, responseOf } from './fixtures.ts';
 
 type InputOf<T> = T extends WireOperation<infer I, infer _O> ? I : never;
 type StatusInput = InputOf<typeof setStatus>;
@@ -89,7 +89,7 @@ describe.each(FOLDERS)('%s, the fixtures', (folder, operation) => {
   });
 
   it('names in each mask exactly the members sent', () => {
-    for (const f of fixtures.filter(({ file }) => !/not_supported/.test(file))) {
+    for (const f of fixtures.filter(({ file }) => !/not_supported|amount_too_small/.test(file))) {
       for (const { update, updateMask, remove } of sentBy(operation, f.input, f.context)) {
         if (update === undefined) {
           expect(remove, f.file).toMatch(/^customers\/1234567890\//);
@@ -208,7 +208,7 @@ describe('setBudget', () => {
     [3, 12345, '12345000'],
     [2, Number.MAX_SAFE_INTEGER, '90071992547409910000'],
   ])('with %i digits sends %i as %s micros', (currencyDigits, dailyMinor, micros) => {
-    const ctx = { ...CONTEXT, currencyDigits };
+    const ctx = { ...CONTEXT, ...currencyWith(currencyDigits) };
     const [budget] = sentBy(setBudget, { ...BUDGET, dailyMinor }, ctx);
     expect(budget?.update?.amountMicros).toBe(micros);
   });
@@ -296,7 +296,7 @@ describe('setBid', () => {
     [2, '1800000'],
     [3, '180000'],
   ])('with %i digits sends 180 as %s micros', (currencyDigits, micros) => {
-    const ctx = { ...CONTEXT, currencyDigits };
+    const ctx = { ...CONTEXT, ...currencyWith(currencyDigits) };
     expect(sentBy(setBid, CAMPAIGN, ctx)[0]?.update?.targetSpend).toEqual({
       cpcBidCeilingMicros: micros,
     });

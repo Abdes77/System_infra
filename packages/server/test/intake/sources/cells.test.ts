@@ -1,6 +1,7 @@
 // The pure helpers from a vendor's values to cells, with fixed cases. The expected values are
 // written out by hand; nothing here is computed by the code under test.
-import { describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   cellOf,
   choiceCell,
@@ -10,6 +11,17 @@ import {
   type SourceField,
   uniqueColumns,
 } from '../../../src/intake/sources/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HIGH = '\uD83D';
 const LOW = '\uDE00';

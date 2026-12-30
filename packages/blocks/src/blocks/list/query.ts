@@ -1,10 +1,20 @@
 // Pure helpers of the list block: what it asks the record store for, computed from its settings,
 // the page scope and what the user chose (sort, filter). No React here.
-import type { ResolvedField, ResolvedRecordType } from '@erp/config';
-import type { Expr, ExprNode, Operand, Scope, ScopeValue } from '@erp/records/expr';
+import type { ResolvedField, ResolvedRecordType, ResolvedView } from '@erp/config';
+import {
+  type Expr,
+  ExprError,
+  type ExprNode,
+  type Operand,
+  parseExpr,
+  type Scope,
+  type ScopeValue,
+} from '@erp/records/expr';
 import { FIELD_TYPES, SYSTEM_FIELDS } from '@erp/records/model';
 import type { DataNeed, RecordMeasure, RecordSort, TotalsQuery } from '../../contract.ts';
 import type { WidgetField } from '../../fields/index.ts';
+import { type ComputedModes, queryable } from '../../fields/modes.ts';
+import { listWithView } from '../view.ts';
 import type { ListColumn, ListSettings } from './settings.ts';
 
 type SystemName = keyof typeof SYSTEM_FIELDS;
@@ -39,11 +49,12 @@ export function fieldOf(type: ResolvedRecordType, ref: string): ListField | unde
 
 /**
  * The fields the user may filter on: every field of the type the user sees, without those only
- * the draft has (a preview).
+ * the draft has (a preview) and, given the computed modes, without those the record store cannot
+ * filter by (`queryable`).
  */
-export function filterableFields(type: ResolvedRecordType): ListField[] {
+export function filterableFields(type: ResolvedRecordType, modes?: ComputedModes): ListField[] {
   return type.fields
-    .filter((f) => !f.unpublished)
+    .filter((f) => !f.unpublished && (modes === undefined || queryable(f, modes)))
     .map((f) => ({ ref: f.id, system: false, name: f.name, field: f }));
 }
 
@@ -53,17 +64,24 @@ export function filterableFields(type: ResolvedRecordType): ListField[] {
  * draft has (a preview), or no field at all; the record store refuses a sort on a field it does
  * not know. The list block reads with
  * this sort and the prefetch of a page (`@erp/runtime`) warms the same query, so both use it.
+ * Given the computed modes, a field known to be computed on read is left out too.
  */
-export function knownSort(type: ResolvedRecordType, sort: readonly RecordSort[]): RecordSort[] {
+export function knownSort(
+  type: ResolvedRecordType,
+  sort: readonly RecordSort[],
+  modes?: ComputedModes,
+): RecordSort[] {
   return sort.filter((s) => {
     const field = fieldOf(type, s.field);
-    return field !== undefined && !field.unpublished;
+    return field !== undefined && !field.unpublished && modes?.[s.field] !== 'read';
   });
 }
 
-export function isSortable(field: ListField): boolean {
+export function isSortable(field: ListField, modes?: ComputedModes): boolean {
   if (field.unpublished) return false;
-  return field.ref === 'id' || FIELD_TYPES[field.field.type].sortable;
+  if (modes !== undefined && !queryable(field.field, modes)) return false;
+  // A field type this code does not know is not sorted by.
+  return field.ref === 'id' || (FIELD_TYPES[field.field.type]?.sortable ?? false);
 }
 
 /**
@@ -114,11 +132,50 @@ export function andExpr(a: Expr | undefined, b: Expr | undefined): Expr | undefi
   return { v: 1, root: { op: 'and', args: [...args(a), ...args(b)] } };
 }
 
+/** Why the store would refuse `expr` (`parseExpr`, records.md §4.1, §4.8), or null when it takes it. */
+function refusal(expr: Expr): ExprError['reason'] | 'invalid' | null {
+  try {
+    parseExpr(expr);
+    return null;
+  } catch (error) {
+    return error instanceof ExprError ? error.reason : 'invalid';
+  }
+}
+
+/**
+ * Two filters joined by `and` (a view's and the block's, the list's and the reader's), or
+ * `too_complex`. `andExpr` joins `and` lists flat; when the flat list is one the store refuses
+ * although it would take the two filters (an `and` holds at most 100 arguments, records.md §4.1),
+ * the two are joined as the two arguments of one `and` instead, so two filters the store takes
+ * never become one it refuses. Only the size is judged here: a filter the store refuses for any
+ * other reason is sent, and the store's refusal is the block's error, as for a block's own filter.
+ */
+export function joinFilters(
+  a: Expr | undefined,
+  b: Expr | undefined,
+): Expr | undefined | 'too_complex' {
+  const flat = andExpr(a, b);
+  if (!flat) return flat;
+  const flatRefusal = refusal(flat);
+  if (flatRefusal === null) return flat;
+  if (flatRefusal === 'too_complex') return 'too_complex';
+  if (!a || !b) return flat;
+  const nested: Expr = { v: 1, root: { op: 'and', args: [a.root, b.root] } };
+  const nestedRefusal = refusal(nested);
+  if (nestedRefusal === null) return nested;
+  return nestedRefusal === 'too_complex' ? 'too_complex' : flat;
+}
+
 /** The measure of a column's total, or `undefined` when the column has none it can compute. */
-export function measureOf(column: ListColumn, field?: ListField): RecordMeasure | undefined {
+export function measureOf(
+  column: ListColumn,
+  field?: ListField,
+  modes?: ComputedModes,
+): RecordMeasure | undefined {
   if (!column.total) return undefined;
+  if (field && modes !== undefined && !queryable(field.field, modes)) return undefined;
   if (column.total === 'count') return { fn: 'count' };
-  if (field && !FIELD_TYPES[field.field.type].totalable) return undefined;
+  if (field && !FIELD_TYPES[field.field.type]?.totalable) return undefined;
   return { fn: column.total, field: column.field };
 }
 
@@ -127,11 +184,12 @@ export function totalsQuery(
   typeId: string,
   filter: Expr | undefined,
   columns: readonly { column: ListColumn; field?: ListField }[],
+  modes?: ComputedModes,
 ): { query: TotalsQuery; index: Map<string, number> } | undefined {
   const measures: RecordMeasure[] = [];
   const index = new Map<string, number>();
   for (const { column, field } of columns) {
-    const m = measureOf(column, field);
+    const m = measureOf(column, field, modes);
     if (!m) continue;
     index.set(column.field, measures.length);
     measures.push(m);
@@ -140,8 +198,25 @@ export function totalsQuery(
   return { query: { typeId, ...(filter ? { filter } : {}), measures }, index };
 }
 
-/** What the list reads before the user changes anything (`BlockDefinition.data`). */
-export function listNeeds(settings: ListSettings, scope: Scope): DataNeed[] {
+/**
+ * What the list reads before the user changes anything (`BlockDefinition.data`). A list that names
+ * a view reads nothing without it: when it is not among `views`, is of another record type, or its
+ * filter is too large with the list's own.
+ */
+export function listNeeds(
+  own: ListSettings,
+  scope: Scope,
+  recordTypes?: readonly ResolvedRecordType[],
+  views?: readonly ResolvedView[],
+): DataNeed[] {
+  let settings = own;
+  if (own.viewId !== undefined) {
+    const view = views?.find((v) => v.id === own.viewId);
+    const type = recordTypes?.find((t) => t.id === own.typeId);
+    const out = view && listWithView(own, view, type);
+    if (!out || 'problem' in out) return [];
+    settings = out.settings;
+  }
   const filter = bindScope(settings.filter, scope);
   const needs: DataNeed[] = [
     {
@@ -158,7 +233,9 @@ export function listNeeds(settings: ListSettings, scope: Scope): DataNeed[] {
     filter,
     settings.columns.map((column) => ({ column })),
   );
-  if (totals) needs.push({ source: 'records', kind: 'totals', ...totals.query });
+  // A converted total is not read before the money context has answered.
+  if (totals && !settings.convertMoney)
+    needs.push({ source: 'records', kind: 'totals', ...totals.query });
   return needs;
 }
 

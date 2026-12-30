@@ -277,4 +277,85 @@ describe('buildReportSheets', () => {
       calculatedInvalid: 0,
     });
   });
+
+  describe('how old the data is', () => {
+    const at = new Date('2026-03-04T05:06:07.000Z');
+    const params = () => node('toy.params', { rows: [['Owner', 'Ann', 'Bob']] });
+    const lineOf = (c: ReturnType<typeof ctx>) => [
+      'Data as of',
+      c.format({ type: 'dateTime' }, at.toISOString()),
+    ];
+
+    it('data-as-of: with report parameters the line is the last row of Parameters, nothing else changes', () => {
+      const root = page(sheetNode('One'), params());
+      const plain = buildReportSheets(root, walk(), ctx());
+      const c = ctx();
+      const dated = buildReportSheets(root, walk(), c, at);
+      expect(lineOf(c)[1]).toContain('2026');
+      expect(dated.sheets.map((s) => s.name)).toEqual(['Parameters', 'One']);
+      expect(dated.sheets[0]).toEqual({
+        ...plain.sheets[0],
+        rows: [['Owner', 'Ann', 'Bob'], lineOf(c)],
+      });
+      expect(dated.sheets.slice(1)).toEqual(plain.sheets.slice(1));
+      expect(dated.leftOut).toBe(plain.leftOut);
+      // Without an instant the workbook is the one of before.
+      expect(buildReportSheets(root, walk(), ctx(), null)).toEqual(plain);
+    });
+
+    it('data-as-of: without report parameters the sheet Parameters is made for it, first', () => {
+      const root = page(sheetNode('One'), sheetNode('Two'));
+      const plain = buildReportSheets(root, walk(), ctx());
+      expect(plain.sheets.map((s) => s.name)).toEqual(['One', 'Two']);
+      const c = ctx();
+      const dated = buildReportSheets(root, walk(), c, at);
+      expect(dated.sheets).toEqual([
+        {
+          name: 'Parameters',
+          columns: [{ title: 'Parameter' }, { title: 'Value' }],
+          rows: [lineOf(c)],
+        },
+        ...plain.sheets,
+      ]);
+      expect(dated.leftOut).toBe(0);
+    });
+
+    it('data-as-of: 19 data sheets without report parameters leave room for the sheet', () => {
+      const root = page(...Array.from({ length: 19 }, (_, i) => sheetNode(`S${i}`)));
+      const { sheets, leftOut } = buildReportSheets(root, walk(), ctx(), at);
+      expect(sheets).toHaveLength(20);
+      expect(sheets[0]?.name).toBe('Parameters');
+      expect(sheets[19]?.name).toBe('S18');
+      expect(leftOut).toBe(0);
+    });
+
+    it.each([20, 23])(
+      'data-as-of: %i data sheets without report parameters: none is lost for it, the line is in the first',
+      (count) => {
+        const root = page(...Array.from({ length: count }, (_, i) => sheetNode(`S${i}`)));
+        const plain = buildReportSheets(root, walk(), ctx());
+        const c = ctx();
+        const dated = buildReportSheets(root, walk(), c, at);
+        expect(dated.sheets.map((s) => s.name)).toEqual(
+          Array.from({ length: 20 }, (_, i) => `S${i}`),
+        );
+        expect(dated.sheets[0]?.rows).toEqual([['S0'], lineOf(c)]);
+        expect(dated.sheets.slice(1)).toEqual(plain.sheets.slice(1));
+        expect(dated.leftOut).toBe(plain.leftOut);
+        expect(dated.leftOut).toBe(count - 20);
+        expect(() => buildXlsx(dated.sheets)).not.toThrow();
+      },
+    );
+
+    it('data-as-of: with report parameters 20 data sheets are cut as without the line', () => {
+      const root = page(params(), ...Array.from({ length: 20 }, (_, i) => sheetNode(`S${i}`)));
+      const plain = buildReportSheets(root, walk(), ctx());
+      const c = ctx();
+      const dated = buildReportSheets(root, walk(), c, at);
+      expect(dated.sheets.map((s) => s.name)).toEqual(plain.sheets.map((s) => s.name));
+      expect(dated.sheets[0]?.rows.at(-1)).toEqual(lineOf(c));
+      expect(dated.leftOut).toBe(1);
+      expect(plain.leftOut).toBe(1);
+    });
+  });
 });

@@ -1,0 +1,36 @@
+$ git apply autobuild/wip/two-users-same-role.patch && pnpm test:e2e e2e/two-users.spec.ts -g "same role" --trace off   (on 15db2044a, product unchanged; 2026-12-24, about 21:50 UTC; red in 2 of 2 runs)
+
+  ✓  1 [chromium] › e2e/two-users.spec.ts:477:1 › the same role: once the shell knows, no entry of the first person is served (7.3s)
+  ✘  2 [chromium] › e2e/two-users.spec.ts:488:1 › the same role: the focus of the window empties the tab before the shell knows (8.1s)
+  ✓  3 [chromium] › e2e/two-users.spec.ts:566:3 › with the change feed › the same role: a navigation after 30 s gives the tab to the second person (3.5s)
+  ✓  4 [chromium] › e2e/two-users.spec.ts:579:3 › with the change feed › the same role: a tab left alone learns by the poll of 300 s (19.6s)
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+      Object {
+    -   "held": Array [],
+    +   "held": Array [
+    +     "two616748ff22 deal of guest",
+    +   ],
+        "runtime": "sales2@acme.test",
+        "shown": Array [],
+      }
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      353 |       return { runtime, shown, held };
+      354 |     })
+    > 355 |     .toEqual({ runtime: people.sales2.email, shown: [], held: [] });
+          |      ^
+      356 |   await noted(page);
+      357 | }
+      358 |
+        at runtimeEmptied (/home/user/System_infra/e2e/two-users.spec.ts:355:6)
+        at /home/user/System_infra/e2e/two-users.spec.ts:495:9
+
+  1 failed
+  3 passed (1.7m)

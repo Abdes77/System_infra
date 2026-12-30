@@ -1,9 +1,17 @@
 // The stand-in's subscription change, preview, cancel and trial routes (T06BS05), and the events
 // they send, through the product's own Stripe client.
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createStripeClient } from '../../../packages/server/src/billing/index.ts';
 import { startStripeMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startStripeMock>>;
 interface Sent {
@@ -73,6 +81,26 @@ async function refusal(call: Promise<unknown>) {
 }
 
 describe('POST /v1/subscriptions/:id', () => {
+  it('replays a change with the same idempotency key and refuses the key for another one', async () => {
+    const { sub } = await subscribe(2);
+    const change = (quantity: number) =>
+      stripe.subscriptions.update(
+        sub.id,
+        { items: [{ id: itemOf(sub).id, quantity }], proration_behavior: 'always_invoice' },
+        { idempotencyKey: `change-${sub.id}` },
+      );
+    const n = sent.length;
+    expect((await change(5)).lastResponse.headers['idempotent-replayed']).toBeUndefined();
+    const events = since(n).length;
+    const again = await change(5);
+    expect(again.lastResponse.headers['idempotent-replayed']).toBe('true');
+    expect(itemOf(again).quantity).toBe(5);
+    const other = await refusal(change(6));
+    expect([other.statusCode, other.type]).toEqual([400, 'StripeIdempotencyError']);
+    expect(since(n)).toHaveLength(events);
+    expect(itemOf(await stripe.subscriptions.retrieve(sub.id)).quantity).toBe(5);
+  });
+
   it('an increase with always_invoice invoices the net proration at once', async () => {
     const { sub } = await subscribe(3);
     const item = itemOf(sub);
@@ -232,6 +260,65 @@ describe('POST /v1/invoices/create_preview', () => {
   });
 });
 
+describe('a price with another interval', () => {
+  const YEAR = 365 * DAY;
+  let yearly: Stripe.Price;
+  beforeAll(async () => {
+    const res = await control('/mock/prices', {
+      lookup_key: 'yearly-change',
+      unit_amount: 12_000,
+      interval: 'year',
+    });
+    yearly = (await res.json()) as Stripe.Price;
+  });
+  /** The same change as a preview and as an update, at half of the period. */
+  async function toYear(
+    mode: 'classic' | 'flexible',
+    behavior: 'always_invoice' | 'create_prorations',
+  ) {
+    const { sub } = await subscribe(1);
+    mock.state.subscriptions.get(sub.id).billing_mode = { type: mode };
+    const items = [{ id: itemOf(sub).id, price: yearly.id, quantity: 1 }];
+    const how = { items, proration_behavior: behavior, proration_date: midpoint(sub) };
+    const preview = await stripe.invoices.createPreview({
+      subscription: sub.id,
+      subscription_details: how,
+    });
+    const invoices = mock.state.invoices.size;
+    const updated = await stripe.subscriptions.update(sub.id, how);
+    return { sub, preview, updated, invoiced: mock.state.invoices.size - invoices };
+  }
+
+  it('classic starts a new period now and invoices the whole of it, whatever the behaviour', async () => {
+    for (const behavior of ['always_invoice', 'create_prorations'] as const) {
+      const { preview, updated, invoiced } = await toYear('classic', behavior);
+      expect(preview.lines.data.map((l) => l.amount)).toEqual([-750, 12_000]);
+      expect(preview.lines.data[1]?.parent?.subscription_item_details?.proration).toBe(false);
+      expect(invoiced).toBe(1);
+      const item = itemOf(updated);
+      expect(item.current_period_end - item.current_period_start).toBe(YEAR);
+      expect(updated.billing_cycle_anchor).toBe(item.current_period_start);
+      expect(mock.state.invoices.get(updated.latest_invoice as string).total).toBe(11_250);
+    }
+  });
+
+  it('flexible keeps the billing date: only prorations, invoiced now or waiting', async () => {
+    const { sub, preview, updated, invoiced } = await toYear('flexible', 'always_invoice');
+    // The year counts from the billing date, 15 days before: 350 of its 365 days are left.
+    const rest = Math.round(12_000 * (350 / 365));
+    expect(preview.lines.data.map((l) => l.amount)).toEqual([-750, rest]);
+    expect(invoiced).toBe(1);
+    expect(updated.billing_cycle_anchor).toBe(sub.billing_cycle_anchor);
+    expect(itemOf(updated).current_period_end).toBe(sub.billing_cycle_anchor + YEAR);
+
+    const later = await toYear('flexible', 'create_prorations');
+    expect(later.preview.lines.data.map((l) => l.amount)).toEqual([-750, rest, 12_000]);
+    expect(later.preview.lines.data[2]?.period.start).toBe(later.sub.billing_cycle_anchor + YEAR);
+    expect(later.invoiced).toBe(0);
+    expect(mock.state.pending.get(later.sub.id)).toHaveLength(2);
+  });
+});
+
 describe('DELETE /v1/subscriptions/:id', () => {
   it('cancels once, refuses a second cancel and an unknown id', async () => {
     const { sub } = await subscribe(2);
@@ -358,5 +445,131 @@ describe('GET /v1/subscriptions', () => {
 
     const unknown = await refusal(stripe.subscriptions.list({ customer: 'cus_unknown' }));
     expect(unknown.code).toBe('resource_missing');
+  });
+});
+
+describe('an invoice that failed', () => {
+  it('stays open when a later renewal is paid, and its own payment makes the subscription active', async () => {
+    const { sub } = await subscribe(2);
+    const renewal = async (outcome: 'failed' | 'paid') =>
+      (await (
+        await control(`/mock/subscriptions/${sub.id}/invoice`, { outcome })
+      ).json()) as Stripe.Invoice;
+    const statusOf = async (id: string) => (await stripe.invoices.retrieve(id)).status;
+    const older = await renewal('failed');
+    const newer = await renewal('failed');
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('past_due');
+
+    // An older one is paid: the status follows the most recent invoice, which is still open.
+    const before = sent.length;
+    expect((await control(`/mock/invoices/${older.id}/pay`, {})).status).toBe(200);
+    expect(since(before).map((e) => e.type)).toEqual(['invoice.paid']);
+    expect(await statusOf(older.id)).toBe('paid');
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('past_due');
+
+    // A paid renewal pays its own invoice only: the one that failed before it stays open.
+    await renewal('paid');
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('active');
+    expect(await statusOf(newer.id)).toBe('open');
+    const open = await stripe.invoices.list({ subscription: sub.id, status: 'open' });
+    expect(open.data.map((invoice) => invoice.id)).toEqual([newer.id]);
+
+    // The most recent one fails and is paid then: the subscription is active again.
+    const last = await renewal('failed');
+    const from = sent.length;
+    expect((await control(`/mock/invoices/${last.id}/pay`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'invoice.paid',
+      'customer.subscription.updated',
+    ]);
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('active');
+    // An invoice that is not open cannot be paid, an unknown one is not found.
+    expect((await control(`/mock/invoices/${last.id}/pay`, {})).status).toBe(400);
+    expect((await control('/mock/invoices/in_unknown/pay', {})).status).toBe(404);
+  });
+});
+
+describe('an invoice that nobody pays', () => {
+  const statusOf = async (id: string) => (await stripe.subscriptions.retrieve(id)).status;
+
+  it('void: only an open or uncollectible one, for good; the invoice before it decides the status', async () => {
+    const { sub } = await subscribe(2);
+    const failed = await mock.renew(sub.id, 'failed');
+    expect(await statusOf(sub.id)).toBe('past_due');
+    const from = sent.length;
+    expect((await control(`/mock/invoices/${failed.id}/void`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'invoice.voided',
+      'customer.subscription.updated',
+    ]);
+    expect(since(from)[0]?.data.object).toMatchObject({ id: failed.id, status: 'void' });
+    expect(await statusOf(sub.id)).toBe('active');
+    for (const next of ['void', 'pay', 'uncollectible']) {
+      expect((await control(`/mock/invoices/${failed.id}/${next}`, {})).status, next).toBe(400);
+    }
+  });
+
+  it('uncollectible with its reason: forgiven by hand settles, a write-off by Stripe leaves the status', async () => {
+    const { sub } = await subscribe(2);
+    const failed = await mock.renew(sub.id, 'failed');
+    const off = await control(`/mock/invoices/${failed.id}/uncollectible`, {
+      reason: 'max_payment_attempts',
+    });
+    expect(off.status).toBe(200);
+    expect(sent.at(-1)?.type).toBe('invoice.marked_uncollectible');
+    const read = await stripe.invoices.retrieve(failed.id);
+    expect(read.status).toBe('uncollectible');
+    expect(read.status_details?.uncollectible?.reason).toBe('max_payment_attempts');
+    expect(await statusOf(sub.id)).toBe('past_due');
+    // It can still be paid.
+    expect((await control(`/mock/invoices/${failed.id}/pay`, {})).status).toBe(200);
+    expect(await statusOf(sub.id)).toBe('active');
+
+    const second = await mock.renew(sub.id, 'failed');
+    expect(
+      (await control(`/mock/invoices/${second.id}/uncollectible`, { reason: 'bored' })).status,
+    ).toBe(400);
+    expect((await control(`/mock/invoices/${second.id}/uncollectible`, {})).status).toBe(200);
+    const forgiven = await stripe.invoices.retrieve(second.id);
+    expect(forgiven.status_details?.uncollectible?.reason).toBe('user_forgiven');
+    expect(await statusOf(sub.id)).toBe('active');
+  });
+
+  it('a declined first payment: `incomplete` with an open, attempted invoice, then expired and void', async () => {
+    const session = async () =>
+      stripe.checkout.sessions.create({
+        mode: 'subscription',
+        line_items: [{ price: (await standardPrice()).id, quantity: 2 }],
+        customer_email: 'owner@example.test',
+        success_url: 'https://app.erp.test/done',
+      });
+    const left = await session();
+    let from = sent.length;
+    expect((await control(`/mock/sessions/${left.id}/decline`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'customer.subscription.created',
+      'invoice.payment_failed',
+    ]);
+    const invoice = since(from)[1]?.data.object as unknown as Stripe.Invoice;
+    expect(invoice).toMatchObject({ status: 'open', attempted: true });
+    const id = invoice.parent?.subscription_details?.subscription as string;
+    expect(await statusOf(id)).toBe('incomplete');
+    // The session is over: paying it would make a second subscription.
+    await expect(mock.pay(left.id)).rejects.toMatchObject({ status: 400 });
+
+    from = sent.length;
+    expect((await control(`/mock/subscriptions/${id}/expire`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'customer.subscription.updated',
+      'invoice.voided',
+    ]);
+    expect(await statusOf(id)).toBe('incomplete_expired');
+    expect((await stripe.invoices.retrieve(invoice.id as string)).status).toBe('void');
+    expect((await control(`/mock/subscriptions/${id}/expire`, {})).status).toBe(400);
+
+    // Paid within the 23 hours instead: active.
+    const other = await mock.decline((await session()).id);
+    await mock.payInvoice(other.invoice.id);
+    expect(await statusOf(other.subscription.id)).toBe('active');
   });
 });

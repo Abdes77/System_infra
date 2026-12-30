@@ -15,7 +15,6 @@ import {
   isEuCountry,
   lineNet,
   normalizeVatNumber,
-  starterCodes,
   swedishOrgNumberOk,
   TAX_CATEGORIES,
   TaxCalcError,
@@ -55,7 +54,6 @@ describe('public surface', () => {
     expect(Object.keys(tax).sort()).toEqual([
       'EU_COUNTRIES',
       'EXEMPTION_CODES',
-      'STARTER_CHECKED_ON',
       'TAX_CATEGORIES',
       'TaxCalcError',
       'calculateDocument',
@@ -68,7 +66,6 @@ describe('public surface', () => {
       'nexusPeriod',
       'nexusStatus',
       'normalizeVatNumber',
-      'starterCodes',
       'swedishOrgNumberOk',
       'toDecimalString',
       'vatNumberShapeOk',
@@ -717,52 +714,5 @@ describe('determineTax', () => {
         buyer: { country: 'de', vatNumber: null, vatValid: null },
       }),
     ).toThrow(RangeError);
-  });
-});
-
-describe('starterCodes', () => {
-  it('is not changed by changing a returned array, object, name or rate row', () => {
-    const first = starterCodes('SE');
-    const snapshot = JSON.stringify(first);
-    const s25 = first[0];
-    if (s25 === undefined) throw new Error('no SE codes');
-    s25.code = 'CHANGED';
-    s25.name.sv = 'ändrad';
-    s25.name.xx = 'new language';
-    (s25.rates[0] as { rate: string }).rate = '99';
-    s25.rates.push({ validFrom: '2030-01-01', rate: '1' });
-    const ae = first.find((c) => c.category === 'AE');
-    if (ae?.exemptionText) ae.exemptionText.en = 'changed';
-    first.reverse();
-    first.push({ ...s25, code: 'EXTRA' });
-
-    expect(JSON.stringify(starterCodes('SE'))).toBe(snapshot);
-
-    const de = starterCodes('DE');
-    const deSnapshot = JSON.stringify(de);
-    const deRate = de[0]?.rates[0];
-    if (deRate === undefined) throw new Error('no DE rate');
-    deRate.rate = '7';
-    (de[0] as { name: Record<string, string> }).name.en = 'changed';
-    de.length = 0;
-    expect(JSON.stringify(starterCodes('DE'))).toBe(deSnapshot);
-  });
-
-  it('gives new objects all the way down on each call', () => {
-    const a = starterCodes('FI');
-    const b = starterCodes('FI');
-    expect(a).toEqual(b);
-    expect(a).not.toBe(b);
-    expect(a[0]).not.toBe(b[0]);
-    expect(a[0]?.name).not.toBe(b[0]?.name);
-    expect(a[0]?.rates).not.toBe(b[0]?.rates);
-    expect(a[0]?.rates[0]).not.toBe(b[0]?.rates[0]);
-    expect(a[1]?.exemptionText).not.toBe(b[1]?.exemptionText);
-  });
-
-  it('answers [] for lower case, XI, prototype names and values from untyped JavaScript', () => {
-    for (const country of ['se', 'XI', 'GB', '__proto__', 'constructor', '', null, 46, {}]) {
-      expect(starterCodes(country as unknown as string)).toEqual([]);
-    }
   });
 });

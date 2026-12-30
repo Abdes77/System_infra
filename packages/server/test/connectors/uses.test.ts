@@ -21,8 +21,8 @@ import {
 } from '@erp/config/server';
 import { commitChange, getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { tenantDatabases, withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, tenantDatabases, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import {
   configUse,
@@ -41,6 +41,13 @@ import { seedTenant, testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, DEAL } from '../procedures/support.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: null, staffId: null, requestId: 'connection-uses-test' };
 const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
@@ -585,6 +592,22 @@ describe('the other kinds', () => {
     await addChannel(db, conn, 'disabled');
     await addChannel(db, newId());
     expect(await usesOf(db, conn)).toEqual([{ kind: 'inbox', count: 2 }]);
+  });
+
+  it('TIMPS1 counts every import project that reads through it, a closed one too', async () => {
+    const conn = newId();
+    const db = await workspace();
+    await plant(db, (tx) =>
+      tx.query(
+        `insert into tenant.intake_projects
+           (tenant_id, id, name, owner_user_id, source_kind, connection_id, state)
+         values ($1::uuid, $2::uuid, 'Planted', $5::uuid, 'connector', $6::uuid, 'open'),
+                ($1::uuid, $3::uuid, 'Planted', $5::uuid, 'connector', $6::uuid, 'closed'),
+                ($1::uuid, $4::uuid, 'Planted', $5::uuid, 'files', null, 'open')`,
+        [tx.tenantId, newId(), newId(), newId(), newId(), conn],
+      ),
+    );
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'intake_project', count: 2 }]);
   });
 
   it('U-12 answers nothing for a connection nothing uses, without a configuration too', async () => {

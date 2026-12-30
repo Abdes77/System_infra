@@ -9,11 +9,17 @@ import './meta-messaging.ts';
 import './google-calendar.ts';
 import './microsoft-calendar.ts';
 import './pipedrive.ts';
+import './airtable.ts';
+import './monday.ts';
+import './notion.ts';
+import './jobber.ts';
+import './google.ts';
 import './google-ads.ts';
 import './meta-ads.ts';
 import './microsoft-ads.ts';
 import './tiktok-ads.ts';
 import './linkedin-ads.ts';
+import './microsoft.ts';
 
 export {
   type ConnectionView,
@@ -24,4 +30,5 @@ export {
   connectorTypes,
   type DeclaredOutput,
   getConnector,
+  shownHosts,
 } from '../registry.ts';

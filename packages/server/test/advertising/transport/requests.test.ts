@@ -58,7 +58,7 @@ const OPERATIONS: Readonly<Record<BuiltAdsPlatform, string[]>> = {
     readFigures createCampaign createAdGroup createAd startImageUpload uploadImage setStatus
     setBudget setEndDay setBid listLeadForms createLeadForm listLeads listConversions
     createConversion sendResults createAccount findAccounts requestIdentity identityState
-    closeAccount imageState`),
+    closeAccount imageState tieConversion`),
 };
 
 const KINDS: Readonly<Record<BuiltAdsPlatform, SampleKind[]>> = {
@@ -298,8 +298,6 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
           if (s.request.body !== undefined)
             expect(whats).toContain(`method override: body member ${member}`);
         }
-      // LinkedIn's upload address is opaque: nothing in it is searched for ids.
-      if (s.request.url.includes('/dms-uploads/')) continue;
       for (const id of idsOf(s)) {
         if (count(text(s.request), id) === 0) continue;
         const own = whats.filter((w) => w.includes(` ${id} in `));

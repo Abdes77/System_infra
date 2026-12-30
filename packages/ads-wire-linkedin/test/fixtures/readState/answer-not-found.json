@@ -1,0 +1,26 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "An object that does not exist is an answer, not an error. Status, code and message are the page's.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Not Found",
+      "status": 404,
+      "code": "NOT_FOUND"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": null
+  }
+}

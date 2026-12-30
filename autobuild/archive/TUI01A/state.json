@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T19:33:18Z",
+  "runner": "01LiNewz43o7ws1dgsUygVmn",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUI01S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:53:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI01S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:57:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI01S03": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T04:21:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI01S04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test packages/ui packages/runtime/test/render apps/admin/test"
+      ],
+      "done_at": "2026-12-24T07:51:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI01S05": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-24T22:39:43Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI01S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:19:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI01S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:33:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI01S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:16:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TUI01S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:28:54Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI01S05b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T06:27:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUI01S01",
+    "TUI01S02",
+    "TUI01S03",
+    "TUI01S04",
+    "TUI01S05",
+    "TUI01S06",
+    "TUI01S07",
+    "TUI01S08",
+    "TUI01S09"
+  ],
+  "watchdog": "trig_01TZRxjqyHdHpu45CGtCWeoa",
+  "runner_started_at": "2026-12-23T19:33:20Z",
+  "taken_over_at": "2026-12-25T08:30:22Z",
+  "finished_at": "2026-12-25T13:29:05Z"
+}

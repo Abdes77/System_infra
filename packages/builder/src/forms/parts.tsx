@@ -21,16 +21,19 @@ export function useLabelOf(): (schema: Schema, name: string) => string {
 export function ErrorList({ id, errors }: { id?: string; errors: readonly string[] }) {
   if (errors.length === 0) return null;
   return (
-    <ul
+    // The alert stands around the list: with the role on it, it would be no list any more.
+    <div
       {...(id ? { id } : {})}
       data-slot="field-errors"
       role="alert"
       className="text-sm text-destructive"
     >
-      {errors.map((e) => (
-        <li key={e}>{e}</li>
-      ))}
-    </ul>
+      <ul>
+        {errors.map((e) => (
+          <li key={e}>{e}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

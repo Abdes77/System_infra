@@ -14,7 +14,7 @@ import {
 } from '@erp/api-contract-admin';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv } from '@erp/db/testing';
 import {
   type ManagedPlatform,
   managedText,
@@ -25,7 +25,7 @@ import {
   TASKS,
   taskRule,
 } from '@erp/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -35,6 +35,19 @@ import {
 import { REDACTED } from '../../src/audit.ts';
 import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
 import { adminTestApp, createStaffUser } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Every statement of the staff's connection to the platform, outside a transaction. */
 const asked = vi.hoisted(() => [] as string[]);
