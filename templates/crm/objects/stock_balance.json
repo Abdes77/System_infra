@@ -1,0 +1,177 @@
+{
+  "objects": [
+    {
+      "id": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+      "kind": "record_type",
+      "key": "stock_balance",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Stock balance"
+        },
+        "pluralName": {
+          "en": "Stock balances"
+        },
+        "storage": "table",
+        "table": "rt_stock_balance"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70de-a0f4-5e716ca2bd35",
+      "kind": "field",
+      "key": "warehouse",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "orgUnit",
+        "name": {
+          "en": "Warehouse"
+        },
+        "order": 10,
+        "column": "warehouse_id",
+        "indexed": true
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70df-8668-37eba9ef2e1f",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "legalEntity",
+        "name": {
+          "en": "Legal entity"
+        },
+        "order": 20,
+        "column": "legal_entity_id"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e0-8206-6e38abfeaed2",
+      "kind": "field",
+      "key": "product",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "reference",
+        "name": {
+          "en": "Product"
+        },
+        "order": 30,
+        "column": "product_id",
+        "indexed": true,
+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e1-994e-e4b5f44e7a83",
+      "kind": "field",
+      "key": "on_hand",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "number",
+        "name": {
+          "en": "On hand"
+        },
+        "order": 40,
+        "column": "on_hand"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e2-aa11-57079b653e73",
+      "kind": "field",
+      "key": "value",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "money",
+        "name": {
+          "en": "Value"
+        },
+        "order": 50,
+        "column": "value",
+        "tags": ["financial"]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e3-9d66-4685d3a3d398",
+      "kind": "field",
+      "key": "average_cost",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "money",
+        "name": {
+          "en": "Average cost"
+        },
+        "order": 60,
+        "column": "average_cost",
+        "tags": ["financial"]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e4-9da5-11e45ac4e37b",
+      "kind": "field",
+      "key": "cost_rate",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "text",
+        "name": {
+          "en": "Cost rate"
+        },
+        "order": 70,
+        "column": "cost_rate",
+        "tags": ["financial"]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e5-afaf-f67add60fa27",
+      "kind": "field",
+      "key": "min_quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "number",
+        "name": {
+          "en": "Minimum quantity"
+        },
+        "order": 80,
+        "column": "min_quantity"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e6-a470-8d8b0c7bbb84",
+      "kind": "field",
+      "key": "below_minimum",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "boolean",
+        "name": {
+          "en": "Below minimum"
+        },
+        "order": 90,
+        "column": "below_minimum"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e7-b7da-87c2dcefb229",
+      "kind": "field",
+      "key": "last_entry_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4",
+        "type": "dateTime",
+        "name": {
+          "en": "Last entry at"
+        },
+        "order": 100,
+        "column": "last_entry_at"
+      }
+    }
+  ]
+}

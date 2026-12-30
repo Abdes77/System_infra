@@ -18,6 +18,7 @@ import {
 import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+import { saveOrgUnit } from '@erp/permissions/server';
 import {
   buildUniqueKeys,
   createRecordStore,
@@ -29,6 +30,7 @@ import {
   type Values,
 } from '@erp/records';
 import { formulaIssues, plansOf } from '@erp/records/formula/server';
+import { typedTableOf } from '@erp/records/model';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
@@ -562,6 +564,13 @@ describe('product', () => {
   const PRODUCT = doc.objects.find((o) => o.kind === 'record_type' && o.key === 'product')
     ?.id as string;
   const UNIT_PRICE = fieldId(PRODUCT, 'unit_price');
+  const STANDARD_COST = fieldId(PRODUCT, 'standard_cost');
+  /** What a role that reads products does not see of them: no role but `admin` sees a cost. */
+  const HIDDEN: Record<RoleKey, string[]> = {
+    admin: [],
+    sales: [STANDARD_COST],
+    viewer: [UNIT_PRICE, STANDARD_COST],
+  };
   const CODE = fieldId(PRODUCT, 'code');
   const NAME = fieldId(PRODUCT, 'name');
   const COUNTRY = fieldId(COMPANY, 'country');
@@ -589,6 +598,7 @@ describe('product', () => {
     [fieldId(PRODUCT, 'tax_code')]: 'S',
     [fieldId(PRODUCT, 'kind')]: 'service',
     [fieldId(PRODUCT, 'active')]: true,
+    [STANDARD_COST]: { amount: 1234, currency: 'EUR' },
   });
 
   beforeAll(async () => {
@@ -632,6 +642,7 @@ describe('product', () => {
       ['tax_code', 'text', false, false],
       ['kind', 'choice', false, false],
       ['active', 'boolean', false, false],
+      ['standard_cost', 'money', false, false],
     ]);
     expect(shape(COMPANY).slice(8)).toEqual([
       ['vat_number', 'text', false, false],
@@ -664,7 +675,7 @@ describe('product', () => {
     ]);
   });
 
-  it('lets admin do all, sales and viewer only read; viewer gets no unit price', async () => {
+  it('lets admin do all, sales and viewer only read; viewer gets no unit price, neither a cost', async () => {
     for (const role of ROLE_KEYS) {
       const may = role === 'admin';
       const attempt = async (work: () => Promise<unknown>) => {
@@ -679,14 +690,17 @@ describe('product', () => {
       const record = await sys().create(PRODUCT, { values: valuesOf(`${role} ${n}`) });
       const store = as(role);
       const row = await store.get(PRODUCT, record.id);
-      const seen = Object.keys(record.values).filter(
-        (id) => role !== 'viewer' || id !== UNIT_PRICE,
-      );
+      expect(record.values[STANDARD_COST]).toEqual({ amount: 1234, currency: 'EUR' });
+      const hidden = buildAccessPolicy([roleOf(role)], { id: USER }).types[PRODUCT]?.hidden;
+      expect([...(hidden ?? [])].sort(), `${role} hides`).toEqual([...HIDDEN[role]].sort());
+      const seen = Object.keys(record.values).filter((id) => !HIDDEN[role].includes(id));
       expect(Object.keys(row.values).sort(), `${role} reads`).toEqual(seen.sort());
       expect(UNIT_PRICE in row.values, `${role} price`).toBe(role !== 'viewer');
+      expect(STANDARD_COST in row.values, `${role} cost`).toBe(role === 'admin');
       const page = await store.list({ typeId: PRODUCT });
       expect(page.rows.map((r) => r.id)).toContain(record.id);
       expect(page.rows.every((r) => UNIT_PRICE in r.values === (role !== 'viewer'))).toBe(true);
+      expect(page.rows.some((r) => STANDARD_COST in r.values)).toBe(role === 'admin');
 
       expect(
         await attempt(() => store.create(PRODUCT, { values: valuesOf(`${role} made`) })),
@@ -752,5 +766,258 @@ describe('product', () => {
         values: { [COUNTRY]: 'se' },
       }),
     ).rejects.toMatchObject({ issues: refused });
+  });
+});
+
+// ---------- stock (step T16CS03; docs/design/part-16.md 3.1) ----------
+
+describe('the stock types', () => {
+  const STOCK_KEYS = [
+    'stock_balance',
+    'stock_entry',
+    'stock_move',
+    'stock_move_line',
+    'stock_reorder',
+  ] as const;
+  type StockKey = (typeof STOCK_KEYS)[number];
+  const typeByKey = (key: string) => {
+    const found = schema.types.find((t) => t.key === key);
+    if (!found) throw new Error(`the schema has no type ${key}`);
+    return found;
+  };
+  const idOf = (key: string) => typeByKey(key).id;
+  /** [key, type, column, required, indexed], in `order`: the tables of design 3.1. */
+  const FIELDS: Record<StockKey, [string, string, string, boolean, boolean][]> = {
+    stock_move: [
+      ['kind', 'choice', 'kind', true, false],
+      ['status', 'choice', 'status', false, false],
+      ['number', 'text', 'number', false, false],
+      // Required against the design: the pattern of T16CS07a counts per legal entity.
+      ['legal_entity', 'legalEntity', 'legal_entity_id', true, false],
+      ['warehouse', 'orgUnit', 'warehouse_id', true, true],
+      ['to_warehouse', 'orgUnit', 'to_warehouse_id', false, false],
+      ['move_date', 'date', 'move_date', false, false],
+      ['reason', 'choice', 'reason', false, false],
+      ['reference', 'text', 'reference', false, false],
+      ['note', 'longText', 'note', false, false],
+      ['currency', 'text', 'currency', false, false],
+      ['exchange_rate', 'number', 'exchange_rate', false, false],
+      ['total_value', 'money', 'total_value', false, false],
+      ['reverses', 'reference', 'reverses_id', false, true],
+      ['source_type', 'text', 'source_type_id', false, false],
+      ['source', 'text', 'source_id', false, false],
+      ['posted_at', 'dateTime', 'posted_at', false, false],
+      ['posted_by', 'user', 'posted_by', false, false],
+    ],
+    stock_move_line: [
+      ['move', 'reference', 'move_id', true, true],
+      ['position', 'number', 'position', false, false],
+      ['product', 'reference', 'product_id', true, true],
+      ['quantity', 'number', 'quantity', false, false],
+      ['counted_quantity', 'number', 'counted_quantity', false, false],
+      ['unit_cost', 'money', 'unit_cost', false, false],
+      ['note', 'text', 'note', false, false],
+      ['unit', 'text', 'unit', false, false],
+      ['expected_quantity', 'number', 'expected_quantity', false, false],
+      ['quantity_delta', 'number', 'quantity_delta', false, false],
+      ['value', 'money', 'value', false, false],
+      ['source_line', 'text', 'source_line_id', false, false],
+      ['given_value', 'money', 'given_value', false, false],
+    ],
+    stock_entry: [
+      ['move', 'reference', 'move_id', false, true],
+      ['line', 'reference', 'line_id', false, false],
+      ['legal_entity', 'legalEntity', 'legal_entity_id', false, false],
+      ['warehouse', 'orgUnit', 'warehouse_id', false, true],
+      ['product', 'reference', 'product_id', false, true],
+      ['entry_date', 'date', 'entry_date', false, true],
+      ['kind', 'choice', 'kind', false, false],
+      ['entry_type', 'choice', 'entry_type', false, false],
+      ['reason', 'choice', 'reason', false, false],
+      ['quantity', 'number', 'quantity', false, false],
+      ['value', 'money', 'value', false, false],
+      ['quantity_after', 'number', 'quantity_after', false, false],
+      ['value_after', 'money', 'value_after', false, false],
+      ['source_type', 'text', 'source_type_id', false, false],
+      ['source', 'text', 'source_id', false, false],
+    ],
+    stock_balance: [
+      ['warehouse', 'orgUnit', 'warehouse_id', false, true],
+      ['legal_entity', 'legalEntity', 'legal_entity_id', false, false],
+      ['product', 'reference', 'product_id', false, true],
+      ['on_hand', 'number', 'on_hand', false, false],
+      ['value', 'money', 'value', false, false],
+      ['average_cost', 'money', 'average_cost', false, false],
+      ['cost_rate', 'text', 'cost_rate', false, false],
+      ['min_quantity', 'number', 'min_quantity', false, false],
+      ['below_minimum', 'boolean', 'below_minimum', false, false],
+      ['last_entry_at', 'dateTime', 'last_entry_at', false, false],
+    ],
+    stock_reorder: [
+      ['warehouse', 'orgUnit', 'warehouse_id', true, true],
+      ['product', 'reference', 'product_id', true, true],
+      ['min_quantity', 'number', 'min_quantity', true, false],
+      ['reorder_quantity', 'number', 'reorder_quantity', false, false],
+      ['note', 'text', 'note', false, false],
+    ],
+  };
+  const everyField = schema.types.flatMap((t) =>
+    t.fields.map((f) => ({ at: `${t.key}.${f.key}`, f })),
+  );
+
+  it('stand on their tables, with the fields of the design, every column mapped by one', () => {
+    expect(stackIssues(stack)).toEqual([]);
+    expect(
+      schema.types
+        .filter((t) => t.storage === 'table')
+        .map((t) => t.key)
+        .sort(),
+    ).toEqual(STOCK_KEYS);
+    for (const key of STOCK_KEYS) {
+      const type = typeByKey(key);
+      expect(type, key).toMatchObject({ storage: 'table', table: `rt_${key}` });
+      expect(
+        type.fields.map((f) => [f.key, f.type, f.column, f.required === true, f.indexed === true]),
+        key,
+      ).toEqual(FIELDS[key]);
+      const columns = Object.keys(typedTableOf(type)?.columns ?? {});
+      expect(columns.length, key).toBeGreaterThan(0);
+      expect(type.fields.map((f) => f.column).sort(), key).toEqual(columns.sort());
+    }
+    expect(typeByKey('stock_move').labelFieldId).toBe(fieldId(idOf('stock_move'), 'number'));
+  });
+
+  it('tag every cost and value `financial`, and nothing else', () => {
+    expect(
+      everyField.filter(({ f }) => f.tags !== undefined).map(({ at, f }) => [at, f.tags]),
+    ).toEqual(
+      [
+        'product.standard_cost',
+        'stock_balance.value',
+        'stock_balance.average_cost',
+        'stock_balance.cost_rate',
+        'stock_entry.value',
+        'stock_entry.value_after',
+        'stock_move.total_value',
+        'stock_move_line.unit_cost',
+        'stock_move_line.value',
+        'stock_move_line.given_value',
+      ].map((at) => [at, ['financial']]),
+    );
+  });
+
+  it('say of every reference what a delete of its record does', () => {
+    const keyOf = new Map(schema.types.map((t) => [t.id, t.key]));
+    const references = STOCK_KEYS.flatMap((key) =>
+      typeByKey(key)
+        .fields.filter((f) => f.type === 'reference' || f.type === 'multiReference')
+        .map((f) => [`${key}.${f.key}`, keyOf.get(f.targetTypeId ?? ''), f.onDelete]),
+    );
+    expect(references).toEqual([
+      ['stock_balance.product', 'product', 'block'],
+      ['stock_entry.move', 'stock_move', 'block'],
+      ['stock_entry.line', 'stock_move_line', 'block'],
+      ['stock_entry.product', 'product', 'block'],
+      ['stock_move.reverses', 'stock_move', 'block'],
+      ['stock_move_line.move', 'stock_move', 'cascade'],
+      ['stock_move_line.product', 'product', 'block'],
+      ['stock_reorder.product', 'product', 'cascade'],
+    ]);
+  });
+
+  it('offer the choices the tables take, and default the day and the kind of a move only', () => {
+    const options = (key: StockKey, field: string) =>
+      typeByKey(key)
+        .fields.find((f) => f.key === field)
+        ?.options?.map((o) => o.id);
+    const kinds = ['receipt', 'issue', 'transfer', 'adjustment', 'count'];
+    const reasons = [
+      ...['purchase', 'sale', 'return', 'production', 'scrap', 'internal_use'],
+      ...['correction', 'count', 'other'],
+    ];
+    expect(options('stock_move', 'kind')).toEqual(kinds);
+    expect(options('stock_entry', 'kind')).toEqual(kinds);
+    expect(options('stock_move', 'reason')).toEqual(reasons);
+    expect(options('stock_entry', 'reason')).toEqual(reasons);
+    expect(options('stock_move', 'status')).toEqual(['draft', 'posted', 'reversed']);
+    expect(options('stock_entry', 'entry_type')).toEqual(['move', 'revaluation']);
+    const fields = everyField.filter(({ at }) => at.startsWith('stock_'));
+    expect(
+      fields
+        .filter(({ f }) => f.defaultValue !== undefined)
+        .map(({ at, f }) => [at, f.defaultValue?.formula]),
+    ).toEqual([
+      ['stock_move.kind', '"receipt"'],
+      ['stock_move.move_date', 'TODAY()'],
+    ]);
+    // The number gets its pattern with the posting that takes it (T16CS07a).
+    expect(
+      fields.filter(({ f }) => f.autoNumber !== undefined || f.computed !== undefined),
+    ).toEqual([]);
+  });
+
+  it('are read by admin alone, who writes none of them', () => {
+    for (const role of ROLE_KEYS) {
+      const { rules } = roleOf(role);
+      for (const key of STOCK_KEYS) {
+        expect(rules[idOf(key)], `${role} ${key}`).toEqual(
+          role === 'admin' ? { read: { allow: true } } : undefined,
+        );
+      }
+    }
+  });
+
+  describe('a draft move', () => {
+    const MOVE = idOf('stock_move');
+    const f = (key: string) => fieldId(MOVE, key);
+    let tenant: TestTenant;
+    let db: TenantDb;
+    let warehouse: string;
+    const storeOf = (policy = systemPolicy(), userId = OTHER) =>
+      createRecordStore({ db, schema, policy, actor: actorOf(userId) });
+    const as = (role: RoleKey) => storeOf(buildAccessPolicy([roleOf(role)], { id: USER }), USER);
+
+    beforeAll(async () => {
+      tenant = await createTestTenant();
+      db = getTenantDb(tenant.tenantId);
+      const unit = await saveOrgUnit(db, actorOf(OTHER), {
+        parentId: null,
+        kind: 'warehouse',
+        name: { en: 'North' },
+      });
+      warehouse = unit.id;
+    }, 30_000);
+    afterAll(async () => {
+      await purgeTenant(tenant.tenantId);
+    });
+
+    it('is created without a legal entity, as a receipt of today, and has no number', async () => {
+      const before = new Date().toISOString().slice(0, 10);
+      const made = await storeOf().create(MOVE, { values: { [f('warehouse')]: warehouse } });
+      const after = new Date().toISOString().slice(0, 10);
+      const { values } = await storeOf().get(MOVE, made.id);
+      expect(values[f('warehouse')]).toBe(warehouse);
+      expect(values[f('kind')]).toBe('receipt');
+      expect([before, after]).toContain(values[f('move_date')]);
+      expect(values[f('status')]).toBe('draft');
+      expect(values[f('legal_entity')] ?? null).toBeNull();
+      expect(values[f('number')] ?? null).toBeNull();
+      // The warehouse is what a person must give.
+      await expect(storeOf().create(MOVE, { values: {} })).rejects.toMatchObject({
+        issues: [{ path: f('warehouse'), code: 'required' }],
+      });
+    });
+
+    it('is shown to admin, who may not write one, and to no other role', async () => {
+      const made = await storeOf().create(MOVE, { values: { [f('warehouse')]: warehouse } });
+      expect((await as('admin').get(MOVE, made.id)).id).toBe(made.id);
+      for (const role of ROLE_KEYS) {
+        const create = as(role).create(MOVE, { values: { [f('warehouse')]: warehouse } });
+        await expect(create, role).rejects.toBeInstanceOf(ForbiddenError);
+        if (role === 'admin') continue;
+        await expect(as(role).list({ typeId: MOVE }), role).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(as(role).get(MOVE, made.id), role).rejects.toThrow();
+      }
+    });
   });
 });

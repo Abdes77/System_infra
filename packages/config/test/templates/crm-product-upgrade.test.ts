@@ -33,9 +33,20 @@ const find = (kind: ConfigObject['kind'], key: string, typeId?: string): ConfigO
 };
 const PRODUCT = find('record_type', 'product').id;
 const COMPANY = find('record_type', 'company').id;
+/** The stock types (step T16CS03) refer to products, so a CRM without products has none of them. */
+const STOCK_FIELDS = {
+  stock_balance: 10,
+  stock_entry: 15,
+  stock_move: 18,
+  stock_move_line: 13,
+  stock_reorder: 5,
+};
+const STOCK = Object.keys(STOCK_FIELDS).map((key) => find('record_type', key).id);
+const NEW_TYPES = [PRODUCT, ...STOCK];
 const VIEWER = find('role', 'viewer').id;
 const PHONE = find('field', 'phone', COMPANY).id;
 const UNIT_PRICE = find('field', 'unit_price', PRODUCT).id;
+const STANDARD_COST = find('field', 'standard_cost', PRODUCT).id;
 const COMPANY_FIELDS = [
   'vat_number',
   'registration_number',
@@ -51,10 +62,15 @@ interface Rules {
   rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
 }
 
-/** The CRM document as it was before this step. */
+/** The CRM document as it was before this step, and so before the stock types too. */
 function withoutProduct(doc: ConfigDoc): ConfigDoc {
   const objects = doc.objects
-    .filter((o) => o.id !== PRODUCT && typeIdOf(o) !== PRODUCT && !NEW_FIELDS.includes(o.id))
+    .filter(
+      (o) =>
+        !NEW_TYPES.includes(o.id) &&
+        !NEW_TYPES.includes(typeIdOf(o) ?? '') &&
+        !NEW_FIELDS.includes(o.id),
+    )
     .map((o) => {
       if (o.id === COMPANY) {
         const { rules: _rules, ...body } = o.body as Record<string, unknown>;
@@ -62,7 +78,9 @@ function withoutProduct(doc: ConfigDoc): ConfigDoc {
       }
       if (o.kind !== 'role') return o;
       const body = o.body as Rules;
-      const rules = Object.fromEntries(Object.entries(body.rules).filter(([id]) => id !== PRODUCT));
+      const rules = Object.fromEntries(
+        Object.entries(body.rules).filter(([id]) => !NEW_TYPES.includes(id)),
+      );
       return { ...o, body: { ...body, rules } } as ConfigObject;
     });
   return { ...doc, objects };
@@ -133,12 +151,17 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
     const plan = planUpgrade(current, target);
     expect(plan.issues).toEqual([]);
     const added = plan.items.filter((i) => i.change === 'added');
-    expect(added.filter((i) => i.kind === 'record_type').map((i) => i.key)).toEqual(['product']);
+    expect(
+      added
+        .filter((i) => i.kind === 'record_type')
+        .map((i) => i.key)
+        .sort(),
+    ).toEqual(['product', ...Object.keys(STOCK_FIELDS)]);
     expect(added.filter((i) => i.kind === 'field').map((i) => i.key)).toEqual(
       expect.arrayContaining(COMPANY_FIELDS),
     );
-    // Eight fields of `product` and seven of `company`.
-    expect(added).toHaveLength(1 + 8 + 7);
+    // Nine fields of `product`, seven of `company` and those of the five stock types.
+    expect(added).toHaveLength(1 + 9 + 7 + 5 + (10 + 15 + 18 + 13 + 5));
     expect(
       plan.items
         .filter((i) => i.change !== 'added')
@@ -157,14 +180,33 @@ describe('the CRM upgrade that brings products and the invoicing fields of a com
     expect(company.rules).toEqual(
       (find('record_type', 'company').body as { rules?: unknown[] }).rules,
     );
-    expect(live.filter((o) => o.kind === 'field' && typeIdOf(o) === PRODUCT)).toHaveLength(8);
+    expect(live.filter((o) => o.kind === 'field' && typeIdOf(o) === PRODUCT)).toHaveLength(9);
+    for (const [key, count] of Object.entries(STOCK_FIELDS)) {
+      const { id } = find('record_type', key);
+      expect(
+        live.filter((o) => o.kind === 'field' && typeIdOf(o) === id),
+        key,
+      ).toHaveLength(count);
+    }
     expect(live.find((o) => o.id === source)?.key).toBe('x_source');
     const { rules } = (live.find((o) => o.id === VIEWER) as ConfigObject).body as Rules;
     expect(rules[COMPANY]?.fields).toEqual({ [PHONE]: 'hidden' });
     expect(rules[PRODUCT]).toEqual({
       read: { allow: true },
-      fields: { [UNIT_PRICE]: 'hidden' },
+      fields: { [UNIT_PRICE]: 'hidden', [STANDARD_COST]: 'hidden' },
     });
+    // The cost of a product comes hidden for every role but `admin`, and the stock types for no one else.
+    const rulesOf = (key: string) =>
+      (live.find((o) => o.id === find('role', key).id) as ConfigObject).body as Rules;
+    expect(rulesOf('sales').rules[PRODUCT]).toEqual({
+      read: { allow: true },
+      fields: { [STANDARD_COST]: 'hidden' },
+    });
+    for (const id of STOCK) {
+      expect(rulesOf('admin').rules[id]).toEqual({ read: { allow: true } });
+      expect(rulesOf('sales').rules).not.toHaveProperty(id);
+      expect(rules).not.toHaveProperty(id);
+    }
   });
 
   it('refuses a tenant the bare keys, so its own country and VAT number stand beside', () => {

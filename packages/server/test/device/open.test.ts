@@ -262,6 +262,20 @@ function consoleLines(): string[] {
   return lines;
 }
 
+/** The fields of the CRM template with the tag `financial`, by type. */
+const FINANCIAL = Object.fromEntries(
+  Object.entries({
+    product: ['standard_cost'],
+    stock_move: ['total_value'],
+    stock_move_line: ['unit_cost', 'value', 'given_value'],
+    stock_entry: ['value', 'value_after'],
+    stock_balance: ['value', 'average_cost', 'cost_rate'],
+  }).map(([key, fields]) => {
+    const { id } = objectOf('record_type', key);
+    return [id, fields.map((field) => objectOf('field', field, id).id).sort()];
+  }),
+);
+
 describe('device.open', () => {
   it('gives a first call a 43-character key and a 22-character store id, and fresh: true', async () => {
     const o = await opened(a.members.admin.session, a.host);
@@ -281,10 +295,12 @@ describe('device.open', () => {
     // Every type the admin may read, each with a digest of 16 hex characters.
     const ids = o.types.map((t) => t.typeId);
     expect(ids).toEqual(expect.arrayContaining([DEAL, COMPANY]));
-    for (const t of o.types) {
-      expect(t.digest).toMatch(/^[0-9a-f]{16}$/);
-      expect(t.offDevice).toEqual([]);
-    }
+    for (const t of o.types) expect(t.digest).toMatch(/^[0-9a-f]{16}$/);
+    // Kept off the device: the fields the template tags `financial` (T16CS03), of no other type.
+    const offDevice = o.types.filter((t) => t.offDevice.length > 0);
+    expect(Object.fromEntries(offDevice.map((t) => [t.typeId, [...t.offDevice].sort()]))).toEqual(
+      FINANCIAL,
+    );
   });
 
   it('answers fresh, and asks the store nothing, for a store id of another profile although the index opens', async () => {

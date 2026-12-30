@@ -215,7 +215,7 @@ describe('templates', () => {
     ]);
   });
 
-  it('crm has the thirteen record types, json storage, and three roles', () => {
+  it('crm has the eighteen record types, json storage but for the stock types, and three roles', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const types = doc.objects.filter((o) => o.kind === 'record_type');
@@ -232,9 +232,27 @@ describe('templates', () => {
       'quote',
       'quote_line',
       'schedule_booking',
+      'stock_balance',
+      'stock_entry',
+      'stock_move',
+      'stock_move_line',
+      'stock_reorder',
       'task',
     ]);
-    for (const o of types) expect((o.body as { storage: string }).storage).toBe('json');
+    // The five stock types (T16CS03) stand on the tables of their own, every other type is json.
+    const tables = Object.fromEntries(
+      types.flatMap((o) => {
+        const { storage, table } = o.body as { storage: string; table?: string };
+        return storage === 'json' && table === undefined ? [] : [[o.key, [storage, table]]];
+      }),
+    );
+    expect(tables).toEqual({
+      stock_balance: ['table', 'rt_stock_balance'],
+      stock_entry: ['table', 'rt_stock_entry'],
+      stock_move: ['table', 'rt_stock_move'],
+      stock_move_line: ['table', 'rt_stock_move_line'],
+      stock_reorder: ['table', 'rt_stock_reorder'],
+    });
     expect(
       doc.objects
         .filter((o) => o.kind === 'role')

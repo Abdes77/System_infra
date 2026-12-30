@@ -127,7 +127,7 @@ describe('the loader', () => {
     ]);
   });
 
-  it('loader: every type and field of the template is a target; no field type is left out', () => {
+  it('loader: every type and field of the template is a target; only a legal entity is left out', () => {
     const { objects } = readTemplate(crm).doc as {
       objects: {
         id: string;
@@ -144,7 +144,12 @@ describe('the loader', () => {
         .filter((o) => !fieldOf(type.key, o.key))
         .map((o) => `${type.key}.${o.key}: ${o.body.type}`),
     );
-    expect(leftOut).toEqual([]);
+    // A plan cannot name a field of the type `legalEntity` (`PLAN_TYPES` of the server's targets).
+    expect(leftOut.sort()).toEqual([
+      'stock_balance.legal_entity: legalEntity',
+      'stock_entry.legal_entity: legalEntity',
+      'stock_move.legal_entity: legalEntity',
+    ]);
   });
 
   it('loader: the bindings arrive in the concepts of the fields, and only there', () => {

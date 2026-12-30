@@ -1,6 +1,7 @@
 // The generic seed against the CRM template (T10DS03): quotes, quote lines and interactions get
 // their required values and references, and every type is seeded after the types it requires. The
-// types acme's inbox demo makes (TUI17S17a) get no generic record, every other type its ten.
+// types acme's inbox demo makes (TUI17S17a) and the types on tables of their own (T16CS03) get no
+// generic record, every other type its ten.
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -170,16 +171,24 @@ describe('generic records beside the inbox demo', () => {
   };
   const options = { ownerId: 'user-1', perType: 10, only: undefined, leaveOut: INBOX_DEMO_TYPES };
 
-  it('leaves the four demo types as they are and gives every other type its ten', async () => {
+  it('leaves the four demo types as they are, gives a type on a table none and every other its ten', async () => {
     const store = memoryStore();
     const types = [visit, ...schema.types];
+    const onTables = schema.types.filter((t) => t.storage === 'table');
+    expect(onTables.map((t) => t.key)).toEqual([
+      'stock_balance',
+      'stock_entry',
+      'stock_move',
+      'stock_move_line',
+      'stock_reorder',
+    ]);
+    const wanted = (key: string) =>
+      INBOX_DEMO_TYPES.includes(key) ? 1 : onTables.some((t) => t.key === key) ? 0 : 10;
     const made = await fillRecords(store, types, options);
     for (const type of types) {
-      expect(store.of(type.id), type.key).toHaveLength(
-        INBOX_DEMO_TYPES.includes(type.key) ? 1 : 10,
-      );
+      expect(store.of(type.id), type.key).toHaveLength(wanted(type.key));
     }
-    expect(made).toBe((types.length - INBOX_DEMO_TYPES.length) * 10);
+    expect(made).toBe((types.length - INBOX_DEMO_TYPES.length - onTables.length) * 10);
     expect(await fillRecords(store, types, options)).toBe(0);
   });
 

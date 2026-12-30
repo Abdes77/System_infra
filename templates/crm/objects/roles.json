@@ -195,6 +195,31 @@
             "delete": {
               "allow": true
             }
+          },
+          "01a2c4de-6ad6-7381-a285-9af3763a28ba": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c4de-6ad6-7382-8b13-2cd99c418100": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c4de-6ad6-7383-9f1c-a0fda254988f": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c4de-6ad6-7384-9837-0bdf2d1c9eb4": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c4de-6ad6-7385-be0a-27fe585a4d92": {
+            "read": {
+              "allow": true
+            }
           }
         }
       }
@@ -687,6 +712,9 @@
           "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
             "read": {
               "allow": true
+            },
+            "fields": {
+              "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa": "hidden"
             }
           }
         }
@@ -778,7 +806,8 @@
               "allow": true
             },
             "fields": {
-              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
+              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden",
+              "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa": "hidden"
             }
           }
         }

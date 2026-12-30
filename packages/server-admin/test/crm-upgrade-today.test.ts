@@ -5,7 +5,13 @@
 // first in the menu, both fields are indexed and the tenant's own work is kept. The template is the
 // test's own, made from the `templates/crm` folder, as in `crm-upgrade.test.ts`.
 import { join } from 'node:path';
-import { type ConfigDoc, type ConfigObject, parseConfigDoc, stackIssues } from '@erp/config';
+import {
+  type ConfigDoc,
+  type ConfigObject,
+  DRAFT_OPS_MAX,
+  parseConfigDoc,
+  stackIssues,
+} from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
@@ -55,12 +61,25 @@ interface Outcome {
 let owner: StaffTestSession;
 let tenantId = '';
 let templateId = '';
+let draftRev = 0;
 const OWN_ITEM = newId();
 
 async function ok<T>(name: string, input: unknown): Promise<T> {
   const r = await app.call(name, input, owner.cookie);
   expect(r.status, `${name} ${JSON.stringify(r.data)}`).toBe(200);
   return r.data as T;
+}
+/** One call takes at most `DRAFT_OPS_MAX` operations; the CRM template has more objects. */
+async function draftApply(from: ConfigDoc, to: ConfigDoc): Promise<void> {
+  const ops = opsBetween(from, to);
+  for (let i = 0; i < ops.length; i += DRAFT_OPS_MAX) {
+    await ok('templates.draftApply', {
+      templateId,
+      draftRev,
+      ops: ops.slice(i, i + DRAFT_OPS_MAX),
+    });
+    draftRev += 1;
+  }
 }
 const upgradeInput = () => ({ tenantIds: [tenantId], target: { templateId, version: 2 } });
 const bodyOf = (id: string) =>
@@ -71,7 +90,7 @@ beforeAll(async () => {
   const key = `crmtoday_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
   templateId = (await ok<{ id: string }>('templates.create', { key, name: key })).id;
   const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  await ok('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) });
+  await draftApply(empty, before);
   await ok('templates.publish', { templateId });
 
   ({ tenantId } = await createTestTenant());
@@ -102,7 +121,7 @@ beforeAll(async () => {
   });
   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
 
-  await ok('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) });
+  await draftApply(before, after);
   await ok('templates.publish', { templateId });
 }, 60_000);
 

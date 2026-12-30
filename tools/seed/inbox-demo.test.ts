@@ -286,8 +286,16 @@ describe('the clock of an answer', () => {
   });
 });
 
+const STOCK_TYPES = [
+  'stock_balance',
+  'stock_entry',
+  'stock_move',
+  'stock_move_line',
+  'stock_reorder',
+];
+
 describe('seeding again', () => {
-  it('makes nothing more, and the four types hold the demo only beside ten of every other type', async () => {
+  it('makes nothing more, and the four types hold the demo only beside ten of every other json type', async () => {
     const later = new Date(now.getTime() + HOUR);
     expect(await seedInboxDemo({ tenantId, members, now: later })).toEqual({
       messages: 0,
@@ -308,6 +316,8 @@ describe('seeding again', () => {
     for (const type of schema.types) counts[type.key] = (await rowsOf(type.key)).length;
     expect(counts).toEqual({
       ...Object.fromEntries(schema.types.map((t) => [t.key, 10])),
+      // The types on tables of their own get no generic record.
+      ...Object.fromEntries(STOCK_TYPES.map((key) => [key, 0])),
       lead: DEMO_LEADS.length,
       inbox_conversation: DEMO_LEADS.length,
       inbox_message: LINES,

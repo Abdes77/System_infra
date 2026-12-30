@@ -245,6 +245,16 @@ describe('existing documents', () => {
       '0190f200-0000-7000-8000-000000036201': 'cascade',
       // A quote line goes with its quote (step T10DS01, design part 10, 4.5).
       '0190f200-0000-7000-8000-000000011701': 'cascade',
+      // The stock types (step T16CS03, design part 16, 3.1): lines go with their draft, reorder
+      // rules with their product; what a posted row names is never deleted.
+      '01a2c4de-6ad7-72dd-91bc-c391b1651ba8': 'block', // stock_move.reverses
+      '01a2c4de-6ad9-734d-9c29-bb5d18ae88d4': 'cascade', // stock_move_line.move
+      '01a2c4de-6ad9-734f-beae-e9361eaf1acc': 'block', // stock_move_line.product
+      '01a2c4de-6ad9-735a-acf2-22004a1d5b3e': 'block', // stock_entry.move
+      '01a2c4de-6ad9-735b-8631-bab4446d64fa': 'block', // stock_entry.line
+      '01a2c4de-6ad9-735e-9f4a-b43925a2deca': 'block', // stock_entry.product
+      '01a2c4de-6ada-70e0-8206-6e38abfeaed2': 'block', // stock_balance.product
+      '01a2c4de-6ada-70e9-99b7-5d7e30a3ba47': 'cascade', // stock_reorder.product
     },
   };
   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).

@@ -320,8 +320,16 @@ async function seed(): Promise<void> {
 async function readRecords(): Promise<void> {
   const { tenantId } = w.a.ids;
   schema = await publishedSchema(tenantId);
-  // Every type of the world and of the CRM template keeps its records in the one record table.
-  expect(schema.types.filter((t) => t.storage !== 'json').map((t) => t.key)).toEqual([]);
+  // Every type of the world and of the CRM template keeps its records in the one record table, but
+  // for the stock types (T16CS03): each has a table of its own, read below with the same care.
+  const onTables = schema.types.filter((t) => t.storage !== 'json');
+  expect(onTables.map((t) => [t.key, t.table])).toEqual([
+    ['stock_balance', 'rt_stock_balance'],
+    ['stock_entry', 'rt_stock_entry'],
+    ['stock_move', 'rt_stock_move'],
+    ['stock_move_line', 'rt_stock_move_line'],
+    ['stock_reorder', 'rt_stock_reorder'],
+  ]);
   const { records: table } = await recordTablesOf(w.a.db);
   const rows = await asTableOwner(
     tenantId,
@@ -330,6 +338,16 @@ async function readRecords(): Promise<void> {
   for (const r of rows) {
     const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
     records.set(r.id as string, { typeId: r.type_id as string, texts });
+  }
+  for (const type of onTables) {
+    const own = await asTableOwner(
+      tenantId,
+      `select id::text as id, to_jsonb(t) as data from tenant.${type.table} t`,
+    );
+    for (const r of own) {
+      const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
+      records.set(r.id as string, { typeId: type.id, texts });
+    }
   }
 }
 

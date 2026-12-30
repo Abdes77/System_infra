@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import {
   type ConfigDoc,
   type ConfigObject,
+  DRAFT_OPS_MAX,
   effectiveConfig,
   parseConfigDoc,
   rolesOf,
@@ -83,6 +84,7 @@ interface Outcome {
 
 let owner: StaffTestSession;
 let templateId = '';
+let draftRev = 0;
 /** A tenant that left the role alone, and one that replaced it with its own. */
 let plain = '';
 let changed = '';
@@ -93,6 +95,21 @@ async function ok<T>(res: Promise<{ status: number; data: unknown }>, label: str
   return r.data as T;
 }
 const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
+/** One call takes at most `DRAFT_OPS_MAX` operations; the CRM template has more objects. */
+async function draftApply(from: ConfigDoc, to: ConfigDoc, label: string): Promise<void> {
+  const ops = opsBetween(from, to);
+  for (let i = 0; i < ops.length; i += DRAFT_OPS_MAX) {
+    await ok(
+      call('templates.draftApply', {
+        templateId,
+        draftRev,
+        ops: ops.slice(i, i + DRAFT_OPS_MAX),
+      }),
+      label,
+    );
+    draftRev += 1;
+  }
+}
 const upgradeInput = () => ({ tenantIds: [plain, changed], target: { templateId, version: 2 } });
 /** The policy a member with the role `sales` alone gets for a quote line, from what is published. */
 async function salesLinePolicy(tenantId: string) {
@@ -122,10 +139,7 @@ beforeAll(async () => {
   );
   templateId = made.id;
   const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) }),
-    'draftApply v1',
-  );
+  await draftApply(empty, before, 'draftApply v1');
   expect(await ok(call('templates.publish', { templateId }), 'publish v1')).toMatchObject({
     version: 1,
   });
@@ -139,10 +153,7 @@ beforeAll(async () => {
     ops: [{ op: 'update', id: SALES, body: { ...body, name: { en: 'Field sales' } } }] as never,
   });
   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) }),
-    'draftApply v2',
-  );
+  await draftApply(before, after, 'draftApply v2');
   expect(await ok(call('templates.publish', { templateId }), 'publish v2')).toMatchObject({
     version: 2,
   });

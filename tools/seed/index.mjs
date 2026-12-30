@@ -195,7 +195,9 @@ export function valueFor(field, type, i, ctx) {
 /**
  * Fills every record type of `types` through `store` until it has `perType` records, with
  * `valueFor`; answers how many it made. `only`: just the type of that key. `leaveOut`: the keys of
- * the types that get none; a reference to one of them takes a record it has already.
+ * the types that get none; a reference to one of them takes a record it has already. A type on a
+ * table of its own (`storage: 'table'`) gets none either: its rows need what the seed does not make
+ * (a unit, a legal entity) or are written by the system only.
  */
 export async function fillRecords(store, types, { ownerId, perType, only, leaveOut = [] }) {
   const ordered = seedOrder(types).filter((t) => !only || t.key === only);
@@ -209,7 +211,7 @@ export async function fillRecords(store, types, { ownerId, perType, only, leaveO
   }
   let made = 0;
   for (const type of ordered) {
-    if (leaveOut.includes(type.key)) continue;
+    if (leaveOut.includes(type.key) || type.storage === 'table') continue;
     const ids = created.get(type.id);
     const ctx = { created, ownerId, labelFieldId: type.labelFieldId };
     for (let i = ids.length; i < perType; i++) {

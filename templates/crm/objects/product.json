@@ -193,6 +193,21 @@
         },
         "order": 80
       }
+    },
+    {
+      "id": "01a2c4de-6ada-70ed-b0b7-e8308d4a7eaa",
+      "kind": "field",
+      "key": "standard_cost",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "money",
+        "name": {
+          "en": "Standard cost"
+        },
+        "order": 90,
+        "tags": ["financial"]
+      }
     }
   ]
 }

@@ -1,0 +1,413 @@
+{
+  "objects": [
+    {
+      "id": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+      "kind": "record_type",
+      "key": "stock_move",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Stock move"
+        },
+        "pluralName": {
+          "en": "Stock moves"
+        },
+        "storage": "table",
+        "table": "rt_stock_move",
+        "labelFieldId": "01a2c4de-6ad7-72d2-bdd4-e6805544e155"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d0-886e-e8add3e1f02a",
+      "kind": "field",
+      "key": "kind",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "choice",
+        "name": {
+          "en": "Kind"
+        },
+        "order": 10,
+        "column": "kind",
+        "required": true,
+        "options": [
+          {
+            "id": "receipt",
+            "label": {
+              "en": "Receipt"
+            }
+          },
+          {
+            "id": "issue",
+            "label": {
+              "en": "Issue"
+            }
+          },
+          {
+            "id": "transfer",
+            "label": {
+              "en": "Transfer"
+            }
+          },
+          {
+            "id": "adjustment",
+            "label": {
+              "en": "Adjustment"
+            }
+          },
+          {
+            "id": "count",
+            "label": {
+              "en": "Count"
+            }
+          }
+        ],
+        "defaultValue": {
+          "formula": "\"receipt\""
+        }
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d1-bc34-0ffc307c9b29",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 20,
+        "column": "status",
+        "options": [
+          {
+            "id": "draft",
+            "label": {
+              "en": "Draft"
+            }
+          },
+          {
+            "id": "posted",
+            "label": {
+              "en": "Posted"
+            }
+          },
+          {
+            "id": "reversed",
+            "label": {
+              "en": "Reversed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d2-bdd4-e6805544e155",
+      "kind": "field",
+      "key": "number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "text",
+        "name": {
+          "en": "Number"
+        },
+        "order": 30,
+        "column": "number"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d3-8abb-57687833fd35",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "legalEntity",
+        "name": {
+          "en": "Legal entity"
+        },
+        "order": 40,
+        "column": "legal_entity_id",
+        "required": true
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d4-90d2-4b9c6694a26f",
+      "kind": "field",
+      "key": "warehouse",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "orgUnit",
+        "name": {
+          "en": "Warehouse"
+        },
+        "order": 50,
+        "column": "warehouse_id",
+        "required": true,
+        "indexed": true
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d5-b22e-cfc05cf094de",
+      "kind": "field",
+      "key": "to_warehouse",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "orgUnit",
+        "name": {
+          "en": "To warehouse"
+        },
+        "order": 60,
+        "column": "to_warehouse_id"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d6-9eb4-6e59b391da06",
+      "kind": "field",
+      "key": "move_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "date",
+        "name": {
+          "en": "Move date"
+        },
+        "order": 70,
+        "column": "move_date",
+        "defaultValue": {
+          "formula": "TODAY()"
+        }
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d7-8050-11f019394dd8",
+      "kind": "field",
+      "key": "reason",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "choice",
+        "name": {
+          "en": "Reason"
+        },
+        "order": 80,
+        "column": "reason",
+        "options": [
+          {
+            "id": "purchase",
+            "label": {
+              "en": "Purchase"
+            }
+          },
+          {
+            "id": "sale",
+            "label": {
+              "en": "Sale"
+            }
+          },
+          {
+            "id": "return",
+            "label": {
+              "en": "Return"
+            }
+          },
+          {
+            "id": "production",
+            "label": {
+              "en": "Production"
+            }
+          },
+          {
+            "id": "scrap",
+            "label": {
+              "en": "Scrap"
+            }
+          },
+          {
+            "id": "internal_use",
+            "label": {
+              "en": "Internal use"
+            }
+          },
+          {
+            "id": "correction",
+            "label": {
+              "en": "Correction"
+            }
+          },
+          {
+            "id": "count",
+            "label": {
+              "en": "Count"
+            }
+          },
+          {
+            "id": "other",
+            "label": {
+              "en": "Other"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d8-a00a-29f5f7d94095",
+      "kind": "field",
+      "key": "reference",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "text",
+        "name": {
+          "en": "Reference"
+        },
+        "order": 90,
+        "column": "reference"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72d9-ade7-99a05fe75c48",
+      "kind": "field",
+      "key": "note",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "longText",
+        "name": {
+          "en": "Note"
+        },
+        "order": 100,
+        "column": "note"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72da-9dfa-305b8ad09009",
+      "kind": "field",
+      "key": "currency",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "text",
+        "name": {
+          "en": "Currency"
+        },
+        "order": 110,
+        "column": "currency"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72db-8e2b-c9f9e8146484",
+      "kind": "field",
+      "key": "exchange_rate",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "number",
+        "name": {
+          "en": "Exchange rate"
+        },
+        "order": 120,
+        "column": "exchange_rate"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72dc-9241-445761a3fd9d",
+      "kind": "field",
+      "key": "total_value",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "money",
+        "name": {
+          "en": "Total value"
+        },
+        "order": 130,
+        "column": "total_value",
+        "tags": ["financial"]
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72dd-91bc-c391b1651ba8",
+      "kind": "field",
+      "key": "reverses",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "reference",
+        "name": {
+          "en": "Reverses"
+        },
+        "order": 140,
+        "column": "reverses_id",
+        "indexed": true,
+        "targetTypeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72de-b17a-5ca9dfdd1298",
+      "kind": "field",
+      "key": "source_type",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "text",
+        "name": {
+          "en": "Source type"
+        },
+        "order": 150,
+        "column": "source_type_id"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72df-aa3e-ff8951e128de",
+      "kind": "field",
+      "key": "source",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "text",
+        "name": {
+          "en": "Source"
+        },
+        "order": 160,
+        "column": "source_id"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72e0-9981-a7e20e46ee4c",
+      "kind": "field",
+      "key": "posted_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "dateTime",
+        "name": {
+          "en": "Posted at"
+        },
+        "order": 170,
+        "column": "posted_at"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad7-72e1-98fc-07ec88f5d5eb",
+      "kind": "field",
+      "key": "posted_by",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "type": "user",
+        "name": {
+          "en": "Posted by"
+        },
+        "order": 180,
+        "column": "posted_by"
+      }
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "objects": [
+    {
+      "id": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+      "kind": "record_type",
+      "key": "stock_reorder",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Reorder rule"
+        },
+        "pluralName": {
+          "en": "Reorder rules"
+        },
+        "storage": "table",
+        "table": "rt_stock_reorder"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e8-a128-fd785dd77466",
+      "kind": "field",
+      "key": "warehouse",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+        "type": "orgUnit",
+        "name": {
+          "en": "Warehouse"
+        },
+        "order": 10,
+        "column": "warehouse_id",
+        "required": true,
+        "indexed": true
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70e9-99b7-5d7e30a3ba47",
+      "kind": "field",
+      "key": "product",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+        "type": "reference",
+        "name": {
+          "en": "Product"
+        },
+        "order": 20,
+        "column": "product_id",
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "onDelete": "cascade"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70ea-ac59-57632d0993b8",
+      "kind": "field",
+      "key": "min_quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+        "type": "number",
+        "name": {
+          "en": "Minimum quantity"
+        },
+        "order": 30,
+        "column": "min_quantity",
+        "required": true
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70eb-a629-0dae69a766da",
+      "kind": "field",
+      "key": "reorder_quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+        "type": "number",
+        "name": {
+          "en": "Reorder quantity"
+        },
+        "order": 40,
+        "column": "reorder_quantity"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70ec-9b8b-1a8208c101af",
+      "kind": "field",
+      "key": "note",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7385-be0a-27fe585a4d92",
+        "type": "text",
+        "name": {
+          "en": "Note"
+        },
+        "order": 50,
+        "column": "note"
+      }
+    }
+  ]
+}

@@ -8,7 +8,13 @@
 // template, and the tenant's own field and page change are kept. The template is the test's own,
 // made from the `templates/crm` folder, so the shared `crm` template other files seed is untouched.
 import { join } from 'node:path';
-import { type ConfigDoc, type ConfigObject, parseConfigDoc, stackIssues } from '@erp/config';
+import {
+  type ConfigDoc,
+  type ConfigObject,
+  DRAFT_OPS_MAX,
+  parseConfigDoc,
+  stackIssues,
+} from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
@@ -96,6 +102,7 @@ const rolesOf = (table: Record<string, string[]>): RoleCache => ({
 
 let owner: StaffTestSession;
 let templateId = '';
+let draftRev = 0;
 let tenantId = '';
 const OWN_FIELD = newId();
 const OWN_TITLE = 'Our sales dashboard';
@@ -106,6 +113,21 @@ async function ok<T>(res: Promise<{ status: number; data: unknown }>, label: str
   return r.data as T;
 }
 const call = (name: string, input: unknown) => app.call(name, input, owner.cookie);
+/** One call takes at most `DRAFT_OPS_MAX` operations; the CRM template has more objects. */
+async function draftApply(from: ConfigDoc, to: ConfigDoc, label: string): Promise<void> {
+  const ops = opsBetween(from, to);
+  for (let i = 0; i < ops.length; i += DRAFT_OPS_MAX) {
+    await ok(
+      call('templates.draftApply', {
+        templateId,
+        draftRev,
+        ops: ops.slice(i, i + DRAFT_OPS_MAX),
+      }),
+      label,
+    );
+    draftRev += 1;
+  }
+}
 const upgradeInput = () => ({ tenantIds: [tenantId], target: { templateId, version: 2 } });
 
 beforeAll(async () => {
@@ -118,10 +140,7 @@ beforeAll(async () => {
   templateId = made.id;
   // Version 1: the CRM as it was before this track.
   const empty = { schemaVersion: after.schemaVersion, objects: [] };
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 0, ops: opsBetween(empty, before) }),
-    'draftApply v1',
-  );
+  await draftApply(empty, before, 'draftApply v1');
   expect(await ok(call('templates.publish', { templateId }), 'publish v1')).toMatchObject({
     version: 1,
   });
@@ -156,10 +175,7 @@ beforeAll(async () => {
   await publish(db, tenantUser, { baseVersion: 1, expectedRev: draft.rev });
 
   // Version 2: the CRM folder as it is now; the procedures bump each changed object's `rev`.
-  await ok(
-    call('templates.draftApply', { templateId, draftRev: 1, ops: opsBetween(before, after) }),
-    'draftApply v2',
-  );
+  await draftApply(before, after, 'draftApply v2');
   expect(await ok(call('templates.publish', { templateId }), 'publish v2')).toMatchObject({
     version: 2,
   });

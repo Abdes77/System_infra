@@ -1,0 +1,359 @@
+{
+  "objects": [
+    {
+      "id": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+      "kind": "record_type",
+      "key": "stock_entry",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Stock entry"
+        },
+        "pluralName": {
+          "en": "Stock entries"
+        },
+        "storage": "table",
+        "table": "rt_stock_entry"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad9-735a-acf2-22004a1d5b3e",
+      "kind": "field",
+      "key": "move",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "reference",
+        "name": {
+          "en": "Stock move"
+        },
+        "order": 10,
+        "column": "move_id",
+        "indexed": true,
+        "targetTypeId": "01a2c4de-6ad6-7381-a285-9af3763a28ba",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad9-735b-8631-bab4446d64fa",
+      "kind": "field",
+      "key": "line",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "reference",
+        "name": {
+          "en": "Stock move line"
+        },
+        "order": 20,
+        "column": "line_id",
+        "targetTypeId": "01a2c4de-6ad6-7382-8b13-2cd99c418100",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad9-735c-b401-0a8df08db106",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "legalEntity",
+        "name": {
+          "en": "Legal entity"
+        },
+        "order": 30,
+        "column": "legal_entity_id"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad9-735d-b37a-225442afb1ce",
+      "kind": "field",
+      "key": "warehouse",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "orgUnit",
+        "name": {
+          "en": "Warehouse"
+        },
+        "order": 40,
+        "column": "warehouse_id",
+        "indexed": true
+      }
+    },
+    {
+      "id": "01a2c4de-6ad9-735e-9f4a-b43925a2deca",
+      "kind": "field",
+      "key": "product",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "reference",
+        "name": {
+          "en": "Product"
+        },
+        "order": 50,
+        "column": "product_id",
+        "indexed": true,
+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "onDelete": "block"
+      }
+    },
+    {
+      "id": "01a2c4de-6ad9-735f-9c8f-85955afd6767",
+      "kind": "field",
+      "key": "entry_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "date",
+        "name": {
+          "en": "Entry date"
+        },
+        "order": 60,
+        "column": "entry_date",
+        "indexed": true
+      }
+    },
+    {
+      "id": "01a2c4de-6ad9-7360-a8b3-941e8d6debb3",
+      "kind": "field",
+      "key": "kind",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "choice",
+        "name": {
+          "en": "Kind"
+        },
+        "order": 70,
+        "column": "kind",
+        "options": [
+          {
+            "id": "receipt",
+            "label": {
+              "en": "Receipt"
+            }
+          },
+          {
+            "id": "issue",
+            "label": {
+              "en": "Issue"
+            }
+          },
+          {
+            "id": "transfer",
+            "label": {
+              "en": "Transfer"
+            }
+          },
+          {
+            "id": "adjustment",
+            "label": {
+              "en": "Adjustment"
+            }
+          },
+          {
+            "id": "count",
+            "label": {
+              "en": "Count"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70d6-8bb7-0d6ef11aee3a",
+      "kind": "field",
+      "key": "entry_type",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "choice",
+        "name": {
+          "en": "Entry type"
+        },
+        "order": 80,
+        "column": "entry_type",
+        "options": [
+          {
+            "id": "move",
+            "label": {
+              "en": "Move"
+            }
+          },
+          {
+            "id": "revaluation",
+            "label": {
+              "en": "Revaluation"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70d7-aa01-2a1100cbd776",
+      "kind": "field",
+      "key": "reason",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "choice",
+        "name": {
+          "en": "Reason"
+        },
+        "order": 90,
+        "column": "reason",
+        "options": [
+          {
+            "id": "purchase",
+            "label": {
+              "en": "Purchase"
+            }
+          },
+          {
+            "id": "sale",
+            "label": {
+              "en": "Sale"
+            }
+          },
+          {
+            "id": "return",
+            "label": {
+              "en": "Return"
+            }
+          },
+          {
+            "id": "production",
+            "label": {
+              "en": "Production"
+            }
+          },
+          {
+            "id": "scrap",
+            "label": {
+              "en": "Scrap"
+            }
+          },
+          {
+            "id": "internal_use",
+            "label": {
+              "en": "Internal use"
+            }
+          },
+          {
+            "id": "correction",
+            "label": {
+              "en": "Correction"
+            }
+          },
+          {
+            "id": "count",
+            "label": {
+              "en": "Count"
+            }
+          },
+          {
+            "id": "other",
+            "label": {
+              "en": "Other"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70d8-9886-33af5f2b0b9d",
+      "kind": "field",
+      "key": "quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "number",
+        "name": {
+          "en": "Quantity"
+        },
+        "order": 100,
+        "column": "quantity"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70d9-9f1b-38be05c0cb2d",
+      "kind": "field",
+      "key": "value",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "money",
+        "name": {
+          "en": "Value"
+        },
+        "order": 110,
+        "column": "value",
+        "tags": ["financial"]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70da-b0e5-57935d56a2c4",
+      "kind": "field",
+      "key": "quantity_after",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "number",
+        "name": {
+          "en": "Quantity after"
+        },
+        "order": 120,
+        "column": "quantity_after"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70db-b791-9e7f8ad1a64f",
+      "kind": "field",
+      "key": "value_after",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "money",
+        "name": {
+          "en": "Value after"
+        },
+        "order": 130,
+        "column": "value_after",
+        "tags": ["financial"]
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70dc-9b9b-6a145e4def65",
+      "kind": "field",
+      "key": "source_type",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "text",
+        "name": {
+          "en": "Source type"
+        },
+        "order": 140,
+        "column": "source_type_id"
+      }
+    },
+    {
+      "id": "01a2c4de-6ada-70dd-ac77-faaad0097a64",
+      "kind": "field",
+      "key": "source",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c4de-6ad6-7383-9f1c-a0fda254988f",
+        "type": "text",
+        "name": {
+          "en": "Source"
+        },
+        "order": 150,
+        "column": "source_id"
+      }
+    }
+  ]
+}
