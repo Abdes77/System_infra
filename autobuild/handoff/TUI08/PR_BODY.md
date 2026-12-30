@@ -40,7 +40,7 @@ docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with it
 - 6266d89d95: typecheck and `pnpm check` pass; component tests of both apps and i18n 2,834 passed; browser journeys of plans, signup, non-payment, limits and the staff's list of workspaces 21 passed. First load 346.58 kB of 350.
 - Money, on 5283e669c8 and again in part on 00823a1270: the billing tests pass, with the slow table of the clock's model; each repair taken out turns its test red.
 - The server's tests over all four node projects run on e87bde4a4f now; the result is not here yet.
-- Pictures of ten screens at two widths and in the test language, one sentence each: `autobuild/reports/TUI08S16c.md`. What they showed was repaired, but for two things: the badge of a customer says "Active" also while the workspace is read-only, and signup does not name the plan of a link.
+- Pictures of ten screens at two widths and in the test language, one sentence each: `autobuild/reports/TUI08S16c.md`. What they showed was repaired, but for the two things under "Known, owed".
 
 ## Not verified on the merged code
 - Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
@@ -50,6 +50,7 @@ docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with it
 - Nothing was checked against the real Stripe, only against its written pages and `tools/stripe-mock`.
 
 ## Known, owed
+- The badge of a customer in the staff console says "Active" also while the workspace is read-only. Signup does not name the plan of a link, since the client has its key only.
 - A subscription cancelled to a day other than the period's end still reads as paid (needs a migration). Its other ends are said truly.
 - After a subscription has ended, access stays as it was, and seats and trial limits become "no limit": the owner answered C6-1 differently, not built here (above). The pages say that there is no subscription.
 - A second subscription bought for a workspace that another region serves is cancelled and staff are alerted, but its audit row is only logged.
