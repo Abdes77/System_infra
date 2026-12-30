@@ -264,6 +264,42 @@ describe('what wins over every choice', () => {
     }
   });
 
+  it('opened again by staff (TUI08): the website is back, with what its stage and the choice say', async () => {
+    const m = await company();
+    await chooseUnpaid(m.t.tenantId, 'keep');
+    const { clock, said } = gateOn();
+    for (const [days, mode] of [
+      [null, 'open'],
+      [DAYS.restricted, 'presentation'],
+      [DAYS.shut, 'pages'],
+    ] as const) {
+      await setOverdue(m.t.tenantId, days);
+      await setTenantStatus(m.t.tenantId, 'closed');
+      clock.now += SITE_RUNTIME_TTL_MS;
+      expect(await said(m.host), mode).toBe('off: closed');
+      await setTenantStatus(m.t.tenantId, 'active');
+      clock.now += SITE_RUNTIME_TTL_MS;
+      expect(await said(m.host)).toBe(mode);
+    }
+  });
+
+  it('a shut date staff gave ends with its debt (5985): the next debt has its own days', async () => {
+    const m = await company();
+    await setOverdue(m.t.tenantId, DAYS.restricted);
+    expect(await now(m.host)).toEqual(both('presentation'));
+    await platformSql(
+      `insert into platform.tenant_overrides (tenant_id, shut_until)
+       values ($1::uuid, now() - '1 hour'::interval)
+       on conflict (tenant_id) do update set shut_until = excluded.shut_until`,
+      [m.t.tenantId],
+    );
+    expect(await now(m.host)).toEqual(both('off: shut'));
+    await setOverdue(m.t.tenantId, null);
+    expect(await now(m.host)).toEqual(both('open'));
+    await setOverdue(m.t.tenantId, DAYS.restricted);
+    expect(await now(m.host)).toEqual(both('presentation'));
+  });
+
   it('a deleted company, whose name a gate still keeps', async () => {
     const m = await company();
     await chooseUnpaid(m.t.tenantId, 'keep');
