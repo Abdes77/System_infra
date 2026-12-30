@@ -10,21 +10,34 @@ the spec; read the ones your brief names in full, not the whole file.
 
 A full `pnpm verify` takes about **3,650 s** on this container (TADSS01, 25 December 2026; 1,150 to 1,900 s before), longer than a gate may (1,000 s;
 `autobuild/CHAIN_C.md`, difference 8). So the gate of a step runs the step's own checks, then
-`node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for proof of one full run
-that the **builder** made:
+`node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for proof of one full run of exactly this code.
+**Since 30 December 2026 (order 1031) that run is the session's, not the builder's.** This wins over every brief, also over one that still says `save` "builder only" (TADSS10d).
 
-- `pg_ctlcluster 16 main start` first. **Once, last**, when every other "Done when" item holds:
-  `mkdir -p .tmp; nohup flock .tmp/machine.lock node autobuild/steps/tads-checks.mjs save <step id> > .tmp/save.log 2>&1 &`
-  (the lock waits for the short runs of the second lane and keeps them out while the full run goes). Wait for it in
-  calls of under ten minutes; never end your turn while it runs. It writes `autobuild/reports/<step id>.verify.json`
-  (never edit it) and prints `Verify: exit 0 in <s> s (…)`: copy that line to the start of a line of your report.
-  A code change after it makes it void (`verified` fails); a change of a document does not.
+**The builder** starts `pg_ctlcluster 16 main start`, runs the step's own checks, the three `--only` phases and every test file it touched or added, the last ones **in all node projects** (`pnpm test <files>` or `tads-checks.mjs tests <files>`; never `--project node` alone, which leaves out the files of the
+other node projects). It neither starts nor waits for a full run. Its report says `STATUS: DONE` when everything else holds, with the line `Full run: left to the session` at the start of a line.
+
+**The session** makes the full run between the builder's end and the gate, in one of two ways. Both write `autobuild/reports/<step id>.verify.json` (never edit it) and put `Verify: exit 0 in <s> s (…)` where the builder's line stood. A change of code after it makes it void (`verified` fails); a change of a document does not.
+
+- **Here:** `mkdir -p .tmp; nohup flock .tmp/machine.lock node autobuild/steps/tads-checks.mjs save <step id> > .tmp/save.log 2>&1 &`
+  (the lock keeps the short runs of a second lane out while the full run goes); wait in calls of under ten minutes.
+- **By GitHub:** the step's work is committed and pushed first, on a branch with an open pull request to `main` (GitHub runs nothing else). In this order:
+  1. The builder has ended with its report; the gate is not started. `git status` shows the step's files alone. Do not touch `autobuild/state.json`; it is committed as it stands.
+  2. `git add -A && git commit -m "<step id>: <title of the step>"` (with the closing lines), `git push`, `sha=$(git rev-parse HEAD)`. The first line begins with the step id.
+  3. Push nothing more until the run has ended: a second push cancels its browser parts. A pull request in conflict with `main` gets no run at all: then the run is made here.
+  4. `node autobuild/steps/tads-checks.mjs github <step id> $sha`: again until it no longer says `has not ended`. It asks for every job of `ci.yml` (static, all parts of tests and browser, second-factor, e2e, verify), ended and green, the newest run of each, and for the same code here as in that commit.
+  5. Only then `node autobuild/ab.mjs gate --wait 90`. It makes its own commit on top (state, report, record).
+  6. Red: the builder repairs it, new commit, new push, new `sha`, from 2. A step that ends **blocked** after such a commit leaves its work on the branch (`ab.mjs` parks only what is not committed): `git revert` it, and say so in the hand-over.
+- What an early commit changes for `ab.mjs`: nothing. "No work" is asked only when there is no report; `base` is the commit at the issue and `built` that of the gate, so the reviewer's `git diff base built` holds the early commit too. For that reason merge `main` never between the issue and the gate. `only`, `scope`, `free` and the hash
+  of `verified` read commits and working tree together.
+- GitHub tests the branch **merged with `main`**, not the branch alone. A red there that comes from `main` is still a red.
+- A known red (below) never counts as green, here or there.
+
 - **Before every full run the local databases are made anew** (section 5; order 165 of 24 December 2026): `erp_test` grows with every run
   and slows the tests that read every tenant's rows. Never while another test run or server of this checkout is up.
 - A test closes the connections it opens when it ends, not when the file ends: the server has 100 for all files (TADS-F5).
 - A run with a failing test is not `exit 0`. A failing test of this track is fixed at its cause. A test the track
   does not touch: run that file alone; when it passes alone, write it at the end of `autobuild/FINDINGS.md` (id
-  `TADS-F<n>`, file, test, how many runs) and in the report, and run `save` again. A step never closes on a red run.
+  `TADS-F<n>`, file, test, how many runs) and in the report, and make the full run again (at GitHub: the failed jobs again). A step never closes on a red run.
 - A full run has the container to itself: no second test run, server or browser beside it. One step is built at a time.
 - **Slow commands side by side** (chain C, 23 December 2026). Every test and check still runs, as often as before; only the waiting gets
   shorter. Commands that do not depend on each other go into one call, each with its own log and exit code:
@@ -67,7 +80,7 @@ done. The gate still runs `needs`. What `main` has under another name than the s
 from the specs", TADSS01) and in autobuild/PLAN_REVIEW.md, "Replan of 25 December 2026"; the merged code wins over a brief.
 `main` 4117a9995 was merged on 29 December 2026 (autobuild/reports/TADS-merge-main-2.md and its review).
 Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
-- Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b, and the files TADSS07e and TADSS07f name),
+- Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b, and the files TADSS07e names),
   `advertising/funds/**`, `packages/server/src/advertising/platforms/**` and `packages/server/test/advertising/platforms/**` (TADL2's, in `main`), `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
   `templates/crm/**`, `tools/checks/**`, `docs/design/**`, `docs/plan/**`, `autobuild/specs/**`, an applied migration of
   another track. A need there: `STATUS: BLOCKED` with the exact need.
@@ -119,8 +132,8 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
   `erp_test` is "put back afterwards": another file reads it in between.
 - **A test file that changes process-wide things** (mocks a module, stubs or writes the environment, moves the clock, fills a registry or a seam) starts with `vi.hoisted(() => vi.resetModules())` and undoes everything in `afterAll`, `vi.resetModules()` last: copy the block of
   `packages/server/test/advertising/linear.test.ts`; one that writes `process.env` also takes the copy `envBefore` and calls `restoreProcessEnv(envBefore)` (`vitest.config.ts`, `FRESH_MODULE_REASONS`). No gate wants it, but without it the file gets a process of its own and costs about two seconds more.
-- **The count baseline** (`tools/test/count-baseline.json`) is written anew by every step that adds, renames or moves tests, **before** `save`, because the file counts as code: run the test files you added or changed with vitest's JSON reporter and put their entries in place, in the form `node tools/test/count.mjs --write` gives. After the full run
-  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` (`docs/HOWTO.md`, "Keep pnpm verify under its limit") shows that nothing is missing or skipped more; a name that is gone is named in the report with its reason.
+- **The count baseline** (`tools/test/count-baseline.json`) is written anew by every step that adds, renames or moves tests, **before** the full run, because the file counts as code: run the test files you added or changed with vitest's JSON reporter and put their entries in place, in the form `node tools/test/count.mjs --write` gives. After the full run
+  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` (`docs/HOWTO.md`, "Keep pnpm verify under its limit") shows that nothing is missing or skipped more; a name that is gone is named in the report with its reason. After a run of GitHub there is no `.tmp/verify`: the builder then makes the comparison for the files it touched, and the next full run here makes the whole one.
 - **Time in tests of the platform functions.** They refuse a time more than 5 minutes from the real one. Outside a scratch database with
   the row of `platform.ads_test_clock` keep `now` real and move the stored times back as the migrator.
 - **Runs that `ads_due` asks for**: put wakes, begin takes, done moves later. `ads_due_begin` is the first act of a run, before it
@@ -218,9 +231,9 @@ Written for TADY, TADA and TADO too.
 | --- | --- | --- |
 | our jobs (`runJob`, and the schedules before it) | the job's feature in `tenant_runtime`: plan and override, for a job that `records` **not** the billing stage, a trial's offer or `readonly_features` | a plan or override without the key. For a job that `waits` the stage and a trial's offer count too (`packages/jobs/src/account.ts`). A closed tenant runs only jobs that `settles`, until its deletion begins to remove rows |
 | our procedures | stage first (`lockExempt` passes), then the feature, reduced by a trial's offer and in stage `restricted` by `readonly_features`, but never by a key that a `lockExempt` procedure names | all of these; a tenant that is closed, or whose trial has run out, answers `NOT_FOUND` |
-| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; without them only **pauses and removals** leave (no lower budget, cap or end day), and two reads for a purpose the caller names and the door checks: **the read-back of a pause under way**, of that one campaign (TADSS07e), and **the spending figures of an account this workspace holds** (TADSS07f) |
+| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; without them only **pauses and removals** leave (no lower budget, cap or end day), and two reads for a purpose the caller names and the door checks: **the read-back of a pause under way**, of that one campaign (TADSS07e), and **the spending figures of an account this workspace holds** (TADSS07e, part 2) |
 
-**Reads without the features** (decided on 23 December 2026, docs/DECISIONS.md, "reads for a workspace that lost the feature"; TADH left it unbuilt, TADSS07e and 07f build it). The door in `main` 4117a9995 lets none out: `closedFor` in `transport/connected.ts` skips the features for `onlyReduces` alone. With the two steps it lets two reads out, each for **a purpose the caller names and the
+**Reads without the features** (decided on 23 December 2026, docs/DECISIONS.md, "reads for a workspace that lost the feature"; TADH left it unbuilt, TADSS07e builds it). The door in `main` 4117a9995 lets none out: `closedFor` in `transport/connected.ts` skips the features for `onlyReduces` alone. With that step it lets two reads out, each for **a purpose the caller names and the
 door checks**; without a named purpose a read stays refused.
 - **The read-back of a pause or removal under way** (`readBackOf`, the id of the change): the door looks it up in `ads_changes` itself: this workspace, this account, this campaign, state `sending` or `unknown`, `open_step` set. So it is sent **before** the step is recorded.
 - **The spending figures of an account** (`readsFigures`): by the door's own list of whole requests per platform, levels `account` and `campaign` alone; the account must have its route in `platform.ads_routes` for this row, and Microsoft's poll and download a report of this account under way in `ads_reads`. So `report_id` is stored before the first poll.

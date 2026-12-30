@@ -13,8 +13,11 @@
 // proof <name> [<step>] a long proof (KAD1, KAD2, KAD2-planted, KAD3, KAD11, KAD12): a recorded run on exactly this code
 //                       counts, with <step> only one made in that step; else it runs now and is recorded
 // report <step> <l>...  the step report has a line that starts with each given text
-// save <step>           (builder) runs the full `pnpm verify` to its end and records exit, time, counts and a hash of
+// save <step>           (session) runs the full `pnpm verify` to its end and records exit, time, counts and a hash of
 //                       the changed code in autobuild/reports/<step>.verify.json
+// github <step> <sha>   (session) the same record from GitHub's run of that pushed commit: every job there, ended and green, on the
+//                       code as it is now. Self-test: node autobuild/steps/tads-checks-github.selftest.mjs
+//                       Both put the line `Verify: exit 0 in <s> s ...` in the place of the report's `Full run: left to the session`
 // verified <step>       that record says exit 0 and is of the code as it is now (or as the reviewer left it)
 // owed <step>           after the review: a review planned on fable says which model it ran on (`Review model:`), and one that ran on
 //                       Opus has its line in autobuild/FABLE_OWED.md; any other review asked here says `Fable owed:`, `none` or files
@@ -58,11 +61,12 @@ const changedFiles = () => {
   for (const l of lines(git('status', '--porcelain', '--untracked-files=all', '--no-renames'))) files.add(l.slice(3));
   return [...files].sort();
 };
+const isCode = (f) => !/^(docs|autobuild)\//.test(f) && !f.endsWith('.md');
 /** SHA-256 per changed code file; documents and the run's own files do not count. */
 const codeFiles = () => {
   const out = {};
   for (const f of changedFiles()) {
-    if (/^(docs|autobuild)\//.test(f) || f.endsWith('.md')) continue;
+    if (!isCode(f)) continue;
     out[f] = existsSync(f) && statSync(f).isFile() ? sum(f) : null;
   }
   return out;
@@ -78,7 +82,51 @@ const treeHash = () => {
   }
   return hashOf(Object.entries(files).filter(([f]) => !f.endsWith('.md')).sort(([a], [b]) => (a < b ? -1 : 1)));
 };
+/** The same record of `files` as they are in a commit. */
+const codeFilesAt = (sha, files) => Object.fromEntries(files.map((f) => {
+  const r = spawnSync('git', ['cat-file', 'blob', `${sha}:${f}`], { maxBuffer: 64 * 1024 * 1024 });
+  return [f, r.status === 0 ? createHash('sha256').update(r.stdout).digest('hex') : null];
+}));
 const hashOf = (files) => createHash('sha256').update(JSON.stringify(files)).digest('hex');
+
+const REPO = 'Abdes77/System_infra';
+/** Jobs a pull request must have run, and those ci.yml itself leaves out there (they run on a push to `main` alone). */
+const JOBS = ['static', 'tests', 'verify', 'browser', 'second-factor', 'e2e'];
+const LEFT_OUT = ['migrate', 'deploy'];
+/** The names of GitHub's check runs that commit must have: each job of its ci.yml, one name per part of a job in parts. */
+const jobsOf = (sha) => {
+  const text = git('show', `${sha}:.github/workflows/ci.yml`);
+  const blocks = text.slice(text.search(/^jobs:/m)).split(/^ {2}(?=[a-z][a-z0-9-]*:$)/m).slice(1);
+  const jobs = Object.fromEntries(blocks.map((b) => [b.slice(0, b.indexOf(':')), b]));
+  for (const j of JOBS) need(jobs[j], `ci.yml of ${sha} has no job ${j}: this check no longer knows the workflow`);
+  return Object.entries(jobs).filter(([j]) => !LEFT_OUT.includes(j)).flatMap(([j, b]) => {
+    if (!/^ {6}matrix:/m.test(b)) return [j];
+    const parts = /^ {8}shard: \[([0-9, ]+)\]$/m.exec(b)?.[1].split(',').map((x) => x.trim()) ?? [];
+    need(parts.length > 0, `ci.yml of ${sha}: the parts of job ${j} cannot be read`);
+    return parts.map((n) => `${j} (${n})`);
+  });
+};
+/** Every check run GitHub has for a commit. */
+const checkRuns = (sha) => {
+  const all = [];
+  for (let page = 1; ; page += 1) {
+    const r = spawnSync('gh', ['api', `repos/${REPO}/commits/${sha}/check-runs?per_page=100&page=${page}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (r.status !== 0) throw new Error(`GitHub does not answer for ${sha} (is it pushed?): ${(r.stderr || r.error?.message || '').trim()}`);
+    const x = JSON.parse(r.stdout);
+    all.push(...x.check_runs);
+    if (all.length >= x.total_count) return all;
+    if (x.check_runs.length === 0) throw new Error(`GitHub gave ${all.length} of ${x.total_count} check runs of ${sha}`);
+  }
+};
+/** The line of the full run, in the place where the builder left it to the session. */
+const tellReport = (step, line) => {
+  const f = `autobuild/reports/${step}.md`;
+  const t = read(f);
+  const open = /^[ >*_`-]*Full run:[ *_`]*left to the session.*$/m;
+  if (open.test(t)) writeFileSync(f, t.replace(open, () => line));
+  else if (!t.split('\n').includes(line)) console.log(`${f} has no line "Full run: left to the session": put the next line in it by hand`);
+  console.log(line);
+};
 
 // What the track may touch (autobuild/SPEC.md, "Existing files the track edits", and the plan's additions).
 const ALLOWED = [
@@ -86,7 +134,7 @@ const ALLOWED = [
   /^packages\/server\/src\/advertising\/transport\/wire-types\.ts$/,
   /^packages\/server\/test\/advertising\/(?!transport\/|funds\/|platforms\/)/,
   /^packages\/server\/test\/advertising\/transport\/wire-types\.test\.ts$/,
-  // TADSS07e and TADSS07f alone, held to their files by `only`: the two reads without the features (docs/DECISIONS.md, replan of 29 December 2026).
+  // TADSS07e alone, held to its files by `only`: the two reads without the features (docs/DECISIONS.md, replan of 29 December 2026).
   /^packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts$/,
   // The assistant's rule rows for the procedures TADSS25c mounts (check `assistant-actions`).
   /^packages\/server\/src\/assistant\/rules\//,
@@ -115,11 +163,9 @@ const ALLOWED = [
   /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|LANE_2\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/|handoff\/TADS\/HANDOVER\.md$)/,
 ];
 
-/** Steps held to their own files (all but 07e and 07f can land on `main` alone, contract section 16), reports and FINDINGS.md aside. */
+/** Steps held to their own files (all but 07e can land on `main` alone, contract section 16), reports and FINDINGS.md aside. */
 const ONLY = {
-  TADSS07e: /^(packages\/server\/(src\/advertising\/transport\/(index|connected|read-back)|test\/advertising\/transport\/(send-wire|managed|read-back)\.test)\.ts|docs\/(ARCHITECTURE|DECISIONS)\.md|tools\/test\/count-baseline\.json)$/,
-  // `read-back` too: the review of 07f reads both steps and repairs what it finds in 07e.
-  TADSS07f: /^(packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts|docs\/(ARCHITECTURE|DECISIONS)\.md|packages\/server\/test\/advertising\/attacks\/door\.json|tools\/test\/count-baseline\.json)$/,
+  TADSS07e: /^(packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts|docs\/(ARCHITECTURE|DECISIONS)\.md|packages\/server\/test\/advertising\/attacks\/door\.json|tools\/test\/count-baseline\.json)$/,
   TADSS02c: /^packages\/ads\/(src\/(capabilities|plan-rules)|test\/(capabilities|plan-rules)\.test)\.ts$/,
   TADSS02d: /^packages\/ads\/(src\/(guard|index)|test\/(spend-effect|exports|hostile)\.test)\.ts$/,
   TADSS25a: /^(packages\/api-contract\/(src\/(schemas\/(advertising|index)|contract\/advertising\/core|index)|test\/advertising-schemas\.test)|packages\/api-contract-admin\/(src\/(advertising\/(schemas|tenant|plans|changes)|index)|test\/advertising-schemas\.test))\.ts$/,
@@ -131,6 +177,9 @@ const commands = {
     const mine = ONLY[step];
     if (!mine) { bad.push(`${step} is no step held to its own files`); return; }
     const files = new Set(lines(git('log', '--first-parent', '--no-merges', '--format=', '--name-only', `--grep=^${step}\\b`, `${base()}..HEAD`)));
+    // Under way, every commit since the step was issued is its work, whatever its first line says (contract section 1, "By GitHub").
+    const current = existsSync('autobuild/state.json') ? json('autobuild/state.json')?.current : null;
+    if (current?.id === step && current.base) for (const f of lines(git('log', '--first-parent', '--no-merges', '--format=', '--name-only', `${current.base}..HEAD`))) files.add(f);
     for (const l of lines(git('status', '--porcelain', '--untracked-files=all', '--no-renames'))) files.add(l.slice(3));
     const code = [...files].filter((f) => !f.startsWith('autobuild/')).sort();
     for (const f of code) need(mine.test(f), `${step} may not change ${f}`);
@@ -283,24 +332,62 @@ const commands = {
     need(same, 'code changed while it ran: run it again');
     const record = { step, at: new Date(at).toISOString(), exit: r.status, seconds, files: j?.testResults?.length ?? 0, tests: j?.numTotalTests ?? 0, failedTests: j?.numFailedTests ?? null, failedFiles: failed, hash: hashOf(before), code: before };
     if (same) writeFileSync(out, `${JSON.stringify(record, null, 1)}\n`);
-    if (!bad.length) console.log(`Verify: exit 0 in ${seconds} s (${record.files} test files, ${record.tests} tests)`);
+    if (!bad.length) tellReport(step, `Verify: exit 0 in ${seconds} s (${record.files} test files, ${record.tests} tests)`);
+  },
+
+  github(step, ref) {
+    if (!STEP.test(step ?? '') || !/^[0-9a-f]{40}$/.test(ref ?? '')) throw new Error('github <step id> <the full 40 characters of the pushed commit>');
+    const out = `autobuild/reports/${step}.verify.json`;
+    git('cat-file', '-e', `${ref}^{commit}`);
+    // The same code: what we changed, by its hash, and nothing else that differs, such as a merge of `main` made since.
+    const code = codeFiles();
+    const there = codeFilesAt(ref, Object.keys(code));
+    const differ = new Set(Object.keys(code).filter((f) => code[f] !== there[f]));
+    for (const f of lines(git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', ref))) if (isCode(f)) differ.add(f);
+    for (const f of lines(git('-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard'))) if (isCode(f)) differ.add(f);
+    need(differ.size === 0 && hashOf(code) === hashOf(there), `the code of ${ref} is not the code here (${differ.size} files): ${[...differ].sort().slice(0, 20).join(', ')}`);
+    // Every job, its newest run (GitHub's ids grow).
+    const newest = new Map();
+    for (const c of checkRuns(ref)) {
+      if (c.head_sha !== ref) { bad.push(`check run "${c.name}" is of ${c.head_sha}, not of ${ref}`); continue; }
+      if (!newest.has(c.name) || c.id > newest.get(c.name).id) newest.set(c.name, c);
+    }
+    const asked = jobsOf(ref);
+    for (const n of asked) need(newest.get(n)?.app?.slug === 'github-actions', `job "${n}" is missing`);
+    for (const [n, c] of newest) {
+      if (c.status !== 'completed') bad.push(`job "${n}" has not ended: ${c.status}`);
+      else need(c.conclusion === 'success' || (c.conclusion === 'skipped' && LEFT_OUT.includes(n)), `job "${n}" ended with ${c.conclusion}`);
+    }
+    if (bad.length) return;
+    const ran = [...newest.values()].filter((c) => c.conclusion === 'success');
+    const from = Math.min(...ran.map((c) => Date.parse(c.started_at)));
+    const seconds = Math.round((Math.max(...ran.map((c) => Date.parse(c.completed_at))) - from) / 1000);
+    const jobs = Object.fromEntries([...newest].sort(([a], [b]) => (a < b ? -1 : 1)).map(([n, c]) => [n, c.conclusion]));
+    mkdirSync('autobuild/reports', { recursive: true });
+    writeFileSync(out, `${JSON.stringify({ step, source: 'github', sha: ref, at: new Date(from).toISOString(), exit: 0, seconds, jobs, failedTests: 0, failedFiles: [], hash: hashOf(code), code }, null, 1)}\n`);
+    tellReport(step, `Verify: exit 0 in ${seconds} s (GitHub, ${ref}, ${ran.length} jobs)`);
   },
 
   verified(step) {
     const f = `autobuild/reports/${step}.verify.json`;
     const x = existsSync(f) ? json(f) : null;
-    if (!x) { bad.push(`${f} is missing: the builder runs "node autobuild/steps/tads-checks.mjs save ${step}"`); return; }
+    if (!x) { bad.push(`${f} is missing: the session runs "node autobuild/steps/tads-checks.mjs save ${step}" or "github ${step} <sha>" (contract section 1)`); return; }
     need(x.step === step && x.exit === 0 && x.failedTests === 0, `${f}: exit ${x.exit}, failed tests ${x.failedTests}`);
-    need(x.files > 1000, `${f}: only ${x.files} test files, so it is not a full run`);
+    const line = /^[\s>*_`-]*Verify:[\s*_`]*exit 0 in ([0-9]+) s.*/m.exec(read(`autobuild/reports/${step}.md`));
+    if (x.source === 'github') {
+      if (!/^[0-9a-f]{40}$/.test(x.sha ?? '')) { bad.push(`${f} names no commit`); return; }
+      for (const n of jobsOf(x.sha)) need(x.jobs?.[n] === 'success', `${f}: job "${n}" is ${x.jobs?.[n] ?? 'missing'}`);
+      need(hashOf(codeFilesAt(x.sha, Object.keys(x.code))) === x.hash, `${f}: the code it names is not that of ${x.sha}`);
+      need(line?.[0].includes('GitHub') && line[0].includes(x.sha), `the report of ${step} does not say that the full run is GitHub's, of ${x.sha}`);
+    } else need(x.files > 1000, `${f}: only ${x.files} test files, so it is not a full run`);
     need(hashOf(x.code) === x.hash, `${f} was edited`);
-    const line = /^[\s>*_`-]*Verify:[\s*_`]*exit 0 in ([0-9]+) s/m.exec(read(`autobuild/reports/${step}.md`));
     need(line && Number(line[1]) === x.seconds, `the report of ${step} lacks the line "Verify: exit 0 in ${x.seconds} s"`);
     const now = codeFiles();
     if (hashOf(now) === x.hash) return;
     const changed = [...new Set([...Object.keys(now), ...Object.keys(x.code)])].filter((k) => now[k] !== x.code[k]).sort();
     const current = existsSync('autobuild/state.json') ? json('autobuild/state.json')?.current : null;
     if (current?.id !== step || current?.phase !== 'review') {
-      bad.push(`the code changed after the full run (${changed.join(', ')}): run save again`);
+      bad.push(`the code changed after the full run (${changed.join(', ')}): a new full run is needed (contract section 1)`);
       return;
     }
     const review = read(`autobuild/reports/${step}.review.md`);

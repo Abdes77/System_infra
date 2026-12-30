@@ -56,8 +56,7 @@ There is a place for what a platform's fee cost us per day and country, and for 
 - `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-platform-fees.test.ts packages/server/test/advertising/keep.test.ts
   packages/server/test/advertising/locks.test.ts packages/server/test/advertising/linear.test.ts` passes
 - `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS04b` exit 0; last, **builder only**,
-  `node autobuild/steps/tads-checks.mjs save TADSS04b` (contract section 1); the report has `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  --step TADSS04b` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`, `Provides:`
 
 ## Out of scope
 

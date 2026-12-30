@@ -1,4 +1,4 @@
-# TADS, lane 2: a second session for six steps
+# TADS, lane 2: a second session for five steps (six before 30 December 2026)
 
 Written by the planner on 25 December 2026. For two readers: the session of lane 2, which reads this file first, and the session of lane 1, which joins the two. Lane 1 is
 `claude/final-build-tads-e`, lane 2 is `claude/final-build-tads-e2`. **Begin:** the commit lane 1 names to the chain session: the `autobuild: replan` right after TADSS07b was closed, so that the plan edits made with it are in; not before, because every step below needs `binding.ts`.
@@ -18,8 +18,7 @@ Written by the planner on 25 December 2026. For two readers: the session of lane
 | --- | --- | --- | --- |
 | TADSS07c | the platforms' own fees: table, rounding, spending by country | opus/high | **fable/high** (money) |
 | TADSS08a | the simulated platform: frame and Google | opus/high | opus/high |
-| TADSS08c | Meta, with its cap | opus/high | opus/high |
-| TADSS08b | Microsoft, TikTok, LinkedIn | opus/high | opus/high |
+| TADSS08c | Meta, with its cap; Microsoft, TikTok, LinkedIn (joined with TADSS08b on 30 December 2026) | opus/high | opus/high |
 | TADSS09a | the next request of a change | opus/high | **fable/high** (a pause must never count as done) |
 | TADSS09c | the raising request last; LinkedIn's one exception | opus/high | **fable/high** (money) |
 
@@ -41,21 +40,21 @@ dependency and every "Owns"); 34 no number of sessions can go below. The next se
 ## How two runs keep their state (no change of `ab.mjs`)
 
 `ab.mjs` knows one plan, one state and one runner **per branch**: it refuses another branch than `plan.branch` and another session than the `runner` in state.json, and always takes the first step of plan.json that is not done. So each branch has its own two files, with the same 77 steps:
-- **Lane 1** changes nothing: plan.json has the six steps right behind its own eight, so it does not come to them before the join.
+- **Lane 1** changes nothing: plan.json has the five steps right behind its own eight, so it does not come to them before the join.
 - **Lane 2** begins in a clone of its own, in its own container (own databases; a full verify needs the machine):
   ```
   git fetch origin claude/final-build-tads-e && git checkout -b claude/final-build-tads-e2 <closing commit of TADSS07b>
-  node autobuild/steps/lane.mjs open claude/final-build-tads-e2 TADSS07c TADSS08a TADSS08c TADSS08b TADSS09a TADSS09c
+  node autobuild/steps/lane.mjs open claude/final-build-tads-e2 TADSS07c TADSS08a TADSS08c TADSS09a TADSS09c
   node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs replan && node autobuild/ab.mjs resume && node autobuild/ab.mjs start
   ```
-  Tried on a copy on 25 December 2026: the first action is `build TADSS07c`. (`resume`: the run is paused in the commit lane 2 starts from.) `open` puts the branch into plan.json and the six steps in front. `takeover` makes this session the runner **of this branch**; lane 1's state.json is on another branch and does not change.
+  Tried on a copy on 25 December 2026: the first action is `build TADSS07c`. (`resume`: the run is paused in the commit lane 2 starts from.) `open` puts the branch into plan.json and the five steps in front. `takeover` makes this session the runner **of this branch**; lane 1's state.json is on another branch and does not change.
 - **Lane 2 ends itself:** while the review of TADSS09c runs, `node autobuild/ab.mjs pause "lane 2 is done"`; the last gate then issues nothing more. It pushes and tells lane 1 the commit. No pull request, no `finish`.
 
 ## The join
 
 Lane 1 does it, and it alone, when lane 2 has ended, or when lane 1 has closed 12b (then it waits). While the review of its present step runs: `node autobuild/ab.mjs pause "join of lane 2"`; after that gate nothing is under way. Then:
 1. `git fetch origin claude/final-build-tads-e2 && git merge --no-commit --no-ff FETCH_HEAD`. In conflict are `autobuild/plan.json` and `autobuild/state.json`: `git checkout --ours` for both. Every other conflict is one of the shared lists: both sides stay, lane 1's lines first. A conflict in any other file means a lane left its own ground: stop the merge and look.
-2. `node autobuild/steps/lane.mjs join FETCH_HEAD TADSS07c TADSS08a TADSS08c TADSS08b TADSS09a TADSS09c`: it copies the state of the six word for word, and refuses when one is not done.
+2. `node autobuild/steps/lane.mjs join FETCH_HEAD TADSS07c TADSS08a TADSS08c TADSS09a TADSS09c`: it copies the state of the five word for word, and refuses when one is not done.
 3. On the joined tree, before the commit: the two lists the lanes share by rule (`pnpm test packages/server/test/advertising/locks.test.ts packages/server/test/advertising/linear.test.ts`), `node autobuild/steps/tads-checks.mjs attacks --complete`, then **the full `pnpm verify` once**, alone on the machine, databases made anew (contract section 1). It must end with exit 0. A red that only the
    two lanes together make is mended here, at its cause, and an agent that saw neither lane reviews it on fable/high when it touches money, isolation or permissions.
 4. `git commit`, `node autobuild/ab.mjs replan`, `resume`, push. The report of the join is `autobuild/reports/TADS-join-lane-2.md` (what was in conflict, the verify line).

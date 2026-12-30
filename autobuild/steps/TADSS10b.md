@@ -94,7 +94,7 @@ to a platform.
 
 **Replan of 29 December 2026:**
 
-- `ReadEnv` gets `readBackOf?: string`, the id of our change (TADSS07e), and `readsFigures?: true` (TADSS07f); `readWire` hands them to `sendWire` as they are. `readWire` alone does; `callWire` and a changing request never have one. The first is given by TADSS17 and 19c alone, the second by TADSS22b alone. A case for each: given, it arrives at the door; left out, it is not there.
+- `ReadEnv` gets `readBackOf?: string`, the id of our change (TADSS07e), and `readsFigures?: true` (TADSS07e); `readWire` hands them to `sendWire` as they are. `readWire` alone does; `callWire` and a changing request never have one. The first is given by TADSS17 and 19c alone, the second by TADSS22b alone. A case for each: given, it arrives at the door; left out, it is not there.
 
 ## Done when
 
@@ -113,8 +113,7 @@ to a platform.
   packages/server/test/advertising/seams.test.ts packages/server/test/advertising/context.test.ts` passes, and so do the
   other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS10b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10b` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS10b` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope

@@ -34,7 +34,7 @@ The track is proven as a whole, with every reading beside its target, ready for 
   reading at the plan commit beside each (`git show <plan commit>:autobuild/kpi.json`); then KAD2, KAD3, KAD11, KAD12, each once in
   this step whatever was recorded before: `tads-checks.mjs proof <name> TADSS32`; the gate accepts that record while the code is the
   same. The records of KAD1, KAD2 and KAD3 with `TADSS32` may have been made while TADSS33 was written; KAD11 and KAD12 run here, alone.
-- The full `pnpm verify` to its end is your `save` run; it stands in for `pnpm accept:run --only verify`, which is stopped at 1,000
+- The full `pnpm verify` to its end is the session's full run (contract section 1); it stands in for `pnpm accept:run --only verify`, which is stopped at 1,000
   s. The gate runs `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. A line in docs/DECISIONS.md
   says so.
 - **Our suites are not in the acceptance core** (order 764: it is full; `tools/accept/suites.json` and docs/acceptance/suites.json get no suite of ours): KAD2, KAD3, KAD11, KAD12 and the track's tests stand in docs/BUILD_REPORT.md with their own commands and readings as "not in the acceptance run yet".
@@ -46,8 +46,7 @@ The track is proven as a whole, with every reading beside its target, ready for 
 - every command above passes and its reading stands in docs/BUILD_REPORT.md with target and verdict
 - `node autobuild/steps/tads-checks.mjs attacks --all`, `contract`, `clean` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope` exit 0;
-  last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS32` (the full `pnpm verify`; contract section 1) ends with
-  exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Deploy:`, `Deleted files:`, `Fable owed:`,
+  last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Deploy:`, `Deleted files:`, `Fable owed:`,
   `For the chain session:`
 
 ## Out of scope

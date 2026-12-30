@@ -63,8 +63,7 @@ what a day's spending by country costs us.
 - one attack case of your own (contract section 4) in group `lying-platform`: a platform that names only cheap countries for a part of the spending
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/platform-fees` passes
 - `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS07c` exit 0; last, **builder only**,
-  `node autobuild/steps/tads-checks.mjs save TADSS07c` (contract section 1); the report has `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  --step TADSS07c` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`, `Provides:`
 
 ## Out of scope
 

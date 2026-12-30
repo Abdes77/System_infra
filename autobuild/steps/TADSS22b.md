@@ -77,7 +77,7 @@ The spending of every account is read when it is due, by whichever way its platf
 - **A completed reading may set a cap free**, that of **any** account of the tenant: in its transaction `nextCaps(capFacts)` is asked for the tenant; when it would write or end something, `end_days` is made due now. No amount is kept from it.
 - `defineJob` names `account: 'settles'` for `advertising.read-figures` (contract section 8; the check `job-account` refuses a job without it). Its line with the reason goes into `SETTLES` of `packages/server/test/jobs/accounts.test.ts`; why: contract section 8. In a closed workspace it reads and books the last days of managed accounts and nothing else, as without the feature.
 
-**Replan of 29 December 2026: without the feature keys the door lets the figures out for a purpose of its own** (TADSS07f; contract section 8). Every request of this job names it, `readsFigures` in `ReadEnv`, with the keys too. Without the keys only the levels `account` and `campaign` leave, which is what `levelsNeeded` asks for. At Microsoft the poll and the download leave only while `ads_reads` has the
+**Replan of 29 December 2026: without the feature keys the door lets the figures out for a purpose of its own** (TADSS07e; contract section 8). Every request of this job names it, `readsFigures` in `ReadEnv`, with the keys too. Without the keys only the levels `account` and `campaign` leave, which is what `levelsNeeded` asks for. At Microsoft the poll and the download leave only while `ads_reads` has the
 report of this account: `report_id` is stored in a transaction of its own before the first poll and cleared after the file was read. A platform that is stopped, and a door that refuses all the same: the days stay unsettled and are asked again, never guessed.
 
 ## Done when
@@ -99,8 +99,7 @@ report of this account: `report_id` is stored in a transaction of its own before
   packages/server/test/advertising/sync/report.test.ts packages/server/test/advertising/sync/spans.test.ts` passes, and so do the
   other commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS22b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS22b` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS22b` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope

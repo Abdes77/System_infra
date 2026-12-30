@@ -13,7 +13,7 @@ stage and in every plan.
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - packages/db/migrations/platform/{0641_billing_state,0644_billing_notices}.sql;
-  packages/server/src/middleware/{allowance,stage}.ts; `transport/{reduces,read-back,figures-read}.ts` (TADHS16e, TADSS07e, 07f)
+  packages/server/src/middleware/{allowance,stage}.ts; `transport/{reduces,read-back,figures-read}.ts` (TADHS16e, TADSS07e)
 - packages/server-admin/src/procedures/{tenants,delete}.ts (`tenants.close`, `tenants.delete`); lifecycle/delete.ts: its head comment, `endWritesUnless`, the phases `check`, `retain` and `objects`; lifecycle/open-refunds.ts (**the pattern**), lifecycle/auto.ts
 - packages/db/src/purge.ts (`closeTenantUnless`); packages/jobs/src/account.ts (the comment on `settles`)
 - packages/server/src/advertising/watch/job.ts, core/state.ts, changes/stop.ts; packages/jobs/src/run.ts (what is skipped)
@@ -53,7 +53,7 @@ stage and in every plan.
   less than 48 hours ahead, reason `unpaid`.
 - `stopped` and `unpaid` come from `billing_state`; a stage is `ok`, `past_due`, `restricted` or `shut`. In `past_due` advertising
   goes on.
-- **What is open ends by itself without the feature**: the pauses are read back (TADSS07e, 17), the figures leave (TADSS07f), the last
+- **What is open ends by itself without the feature**: the pauses are read back (TADSS07e, 17), the figures leave (TADSS07e), the last
   days are read, settled and booked (TADSS22b, 22c), and then `advertisingSettled` is true and nothing is read any more. Only when
   the door refuses a read: it stays unsettled, which is said and not guessed, with one alarm to staff; giving the key back by an
   override is then the way, and starts nothing.
@@ -83,7 +83,7 @@ stage and in every plan.
   unpaid without asking us, and a schedule with `due` never names a closed workspace. Without this a pause that failed at that moment would be tried by nobody, and the last days would keep refund and deletion waiting for ever. Spending must be able to stop after a workspace is unpaid or closed (Q41.1143). Both only pause or record; nothing else of ours runs there.
 - A change still in doubt when the workspace is closed is not sent again. The daily run raises `change_stuck` for it, and it counts as not settled: staff open the workspace again or decide it.
 - `jobs-account.test.ts` is strict from the start: `account` and the check `job-account` are in `main`.
-- **Depends on TADSS07e and TADSS07f**: without the keys the pause is read back and the last days are read through the real door, each for its named purpose (contract section 8); "the feature gone for good" below is proven that way.
+- **Depends on TADSS07e**: without the keys the pause is read back and the last days are read through the real door, each for its named purpose (contract section 8); "the feature gone for good" below is proven that way.
 
 ## Done when
 
@@ -111,8 +111,7 @@ stage and in every plan.
   packages/server-admin/test/advertising/lifecycle.test.ts` passes, and so do
   the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS24b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS24b` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS24b` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope

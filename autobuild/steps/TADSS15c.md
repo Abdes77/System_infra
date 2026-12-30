@@ -117,8 +117,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts
   packages/server/test/advertising/changes/exposure.test.ts` passes, and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS15c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15c` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS15c` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope

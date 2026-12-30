@@ -1815,19 +1815,20 @@
   },
   {
    "id": "TADSS07e",
-   "title": "[needs TADH] The door lets the read-back of a pause out",
+   "title": "[needs TADH] The door lets two reads out without the features: the read-back of a pause, and the spending figures of an own account",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "A guard on spending of another track is opened by one read; the door itself must prove what it lets through, so opus and an independent review; the second look is that of 07f.",
+   "why": "A guard on spending of another track is opened by two reads, on five platforms and over the line between workspaces; the door itself must prove what it lets through, so opus builds and the strongest model reviews both parts as one change.",
    "depends_on": [
     "TADSS07b",
     "TADSS15a"
    ],
    "covers": [
     "Q41.1107",
-    "Q41.1143"
+    "Q41.1143",
+    "Q41.1170"
    ],
    "checks": [
     {
@@ -1835,7 +1836,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/transport",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/attacks",
      "timeout_s": 1200
     },
     {
@@ -1855,72 +1856,11 @@
      "timeout_s": 120
     },
     {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS07e",
+     "timeout_s": 120
+    },
+    {
      "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07e",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs pnpm kpi:k1 --gate",
-     "timeout_s": 1800
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS07f",
-   "title": "[needs TADH] The door lets the spending figures of an own account out",
-   "milestone": "M2",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "The second read the door lets out without the feature keys, on five platforms and over the line between workspaces; its review reads both steps on the strongest model.",
-   "depends_on": [
-    "TADSS07e"
-   ],
-   "covers": [
-    "Q41.1107",
-    "Q41.1143",
-    "Q41.1170"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/attacks",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs only TADSS07f",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS07f",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS07f 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS07f",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07f",
      "timeout_s": 120
     },
     {
@@ -2443,12 +2383,12 @@
   },
   {
    "id": "TADSS08c",
-   "title": "[needs TADK and TADH] Simulated platform: Meta and its cap",
+   "title": "[needs TADK and TADH] Simulated platforms: Meta and its cap, Microsoft, TikTok, LinkedIn",
    "milestone": "M2",
    "kind": "test",
    "model": "opus",
    "effort": "high",
-   "why": "The cap is the one hard limit a platform keeps for us, and it works in odd ways; a simulator that is too kind would hide exactly the mistakes that cost money.",
+   "why": "Every proof of the track runs against these adversaries, and Meta's cap is the one hard limit a platform keeps for us; a simulator that is too kind would hide exactly the mistakes that cost money, so opus builds all four and a second opus compares them with the wires' notes.",
    "depends_on": [
     "TADSS08a"
    ],
@@ -2461,7 +2401,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/meta.test.ts packages/server/test/advertising/sim/meta-cap.test.ts packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/microsoft.test.ts packages/server/test/advertising/sim/tiktok.test.ts packages/server/test/advertising/sim/linkedin.test.ts packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts packages/server/test/advertising/sim/meta-cap.test.ts",
      "timeout_s": 1200
     },
     {
@@ -2478,61 +2418,6 @@
     },
     {
      "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS08c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/phases.mjs",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tads-checks.mjs",
-    "autobuild/steps/phases.mjs",
-    "autobuild/specs"
-   ]
-  },
-  {
-   "id": "TADSS08b",
-   "title": "[needs TADK and TADH] Simulated platform: Microsoft, TikTok, LinkedIn",
-   "milestone": "M2",
-   "kind": "test",
-   "model": "sonnet",
-   "effort": "high",
-   "why": "The frame and two examples exist, every trait is listed here and has a test on and off, so sonnet follows them; opus at high compares the result with the wires' notes.",
-   "depends_on": [
-    "TADSS08c"
-   ],
-   "covers": [
-    "Q41.1190"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/microsoft.test.ts packages/server/test/advertising/sim/tiktok.test.ts packages/server/test/advertising/sim/linkedin.test.ts packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts packages/server/test/advertising/sim/meta-cap.test.ts",
-     "timeout_s": 1200
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS08b",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs scope",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS08b 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS08b",
      "timeout_s": 120
     },
     {
@@ -2743,8 +2628,7 @@
    "depends_on": [
     "TADSS05d",
     "TADSS07e",
-    "TADSS07f",
-    "TADSS08b",
+    "TADSS08c",
     "TADSS09b",
     "TADSS10d"
    ],
@@ -4036,7 +3920,7 @@
    "why": "Two ways of reading, three kinds of span, five platforms and time slices; the store below is proven, but a gap in the days would blind the watchdog.",
    "depends_on": [
     "TADSS04b",
-    "TADSS07f",
+    "TADSS07e",
     "TADSS14b",
     "TADSS16",
     "TADSS20b",
@@ -4478,7 +4362,6 @@
    "why": "Ads that run where nobody can stop them are the worst case of the track; it edits shared staff code, so opus and an independent review.",
    "depends_on": [
     "TADSS07e",
-    "TADSS07f",
     "TADSS19d",
     "TADSS24a"
    ],

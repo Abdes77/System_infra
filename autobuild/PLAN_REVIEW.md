@@ -759,6 +759,19 @@ through 15c; its order is as before, 18a left out. First stand the steps other t
 - **Depend on them:** 19c on 07e; 10b, 22b and 24b on both or on 07f. 22c, 22d, 23, 24a, 25c and all after them through 22b. 22d does without: spending by country stays in, the day counts as `unassigned` (our cost).
 - Changed with it: contract sections 3 and 8, briefs 10b, 17, 19c, 22b, 22d, 24b, `ALLOWED` and `ONLY`, a row in `SPEC.md`, two lines in docs/DECISIONS.md. `ALLOWED` also has the assistant's rule rows for 25c now. Both steps merge with TADR's edit: that one is in `fake.ts` and `page.ts`.
 
+**30 December 2026 (order 1031): GitHub's run counts as a full run, and two joins (77 steps).** What stands above of 07f and 08b is now part 2 of 07e and the second half of 08c.
+
+- **The full run is the session's**, no longer the builder's: here with `save`, or by GitHub with `tads-checks.mjs github <step> <sha>`. The order of the commands and what a commit before the gate changes stand in contract section 1. Every open brief but the issued 10d says it in its last "Done when" item.
+- `github` asks for every job of `ci.yml` (15 names: static, eight parts of tests, verify, three of the browser, second-factor, e2e), ended and green, the newest run of each; `skipped` for `migrate` and `deploy` alone; and for the same code: the hash of our changed files in that commit, and no other code file that differs. `verified` takes both kinds of record and is as strict as before about a change after the run.
+- `only` also reads every commit since the step was issued (`current.base` of state.json), whatever its first line says: a commit before the gate without the step id would have been invisible. `scope`, `free`, `attacks`, the hashes and `ab.mjs` see such a commit as they are.
+- Self-test with invented answers of GitHub, in a clone in the folder for temporary files: `node autobuild/steps/tads-checks-github.selftest.mjs` (25 cases, 40 s; no test of the product, no database).
+- **07e and 07f are one step, 07e**: the same four files of the door, one place in `sendForRow`, one required review that had to read both anyway. About 400 lines without tests; opus/high, review fable/high (07e alone had opus). Nobody outside this track waits for either.
+- **08c and 08b are one step, 08c**: files of tests alone in one folder over the frame of 08a, five files that do not touch each other, the same kind of review. About 800 lines without their tests, estimated. Builder opus/high (08b was sonnet). TADR waits for all of them, so the join delays nobody. 08a stays: it makes the frame the others stand on.
+- **Looked at and left apart:** 09a and 09c (two pure files and one kind of review, but both decide about money, they were cut for size on 23 December, and finished steps of this kind were 1,700 to 2,500 lines each with their tests); 10b and 10c, 11b and 11c, 14 and 14b, 14b and 15d (the same, with a database besides, and other tracks or 18a wait for the first of them); 04b and 05d (a review of money and an ordinary one;
+  other tracks wait for each); 02b and 13 (13 is judged by what 02b wrote by hand before it: the gate between them is the point).
+- Whole runs still to make: 55 before, 53 after, 10d in both; before the cap rule is needed: 24 before, 22 after. 33 has none.
+- **Order now:** 10d, 07e, 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a, then 13b.
+
 **For the orchestrator, before it issues a step:**
 
 - 13b, 15c, 20b: not before the report of TADF2 (branch `claude/final-build-tadf2-a`) is taken into contract section 12 by a reviewed replan.
