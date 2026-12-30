@@ -6,11 +6,14 @@
   "lean": true,
   "current": {
     "id": "T18LS12b",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "5db5740aeda6ced3742caa1600f9a11fc676fa85",
     "issued": false,
-    "issued_at": "2026-12-30T08:26:35Z"
+    "issued_at": "2026-12-30T08:34:01Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T18LS01": {
@@ -127,7 +130,9 @@
     },
     "T18LS12b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "T18LS10": {
       "status": "todo",
@@ -224,7 +229,15 @@
     "T18LS25",
     "T18LS26"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01VnSaHQXuko6ydyQYqNT4x3",
   "runner_started_at": "2026-12-23T07:24:11Z",
-  "taken_over_at": "2026-12-30T08:30:25Z"
+  "taken_over_at": "2026-12-30T08:30:25Z",
+  "last_failure": {
+    "id": "T18LS12b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T18LS12b.md) says:\nNot finished: only the heavy commands of \"Done when\" are left. The orchestrator asked to keep typecheck, lint, `pnpm check` and `beside` away from this machine while another step's full verify runs. Code, tests, planted faults and documents are done. The new files were **never** typechecked or linted yet.\n\n## Done when\n\n- `node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/records/test/ledger packages/permissions/test/contract`: **not run**.\n- No full verify was started by the builder. The code is final once `beside` asks for no change.\n- `node tools/checks/frozen.mjs`: exit 0, `frozen ok: 54 frozen files match the manifest`. `docs/DECISIONS.md` has six `- T18LS12b:` lines and one `- CONTRACT` line.\n\n`needs T12D`: `T12D in this branch`.\n\nRun so far, each through `t18l-checks.mjs alone pnpm test`, in `/home/user/wt-s12b`:\n- `packages/server/test/ledger/sums.test.ts packages/records/test/ledger/ledger-sums.test.ts`: `Tests 21 passed (21)`, once in file order and with `--sequence.shuffle` seeds 1, 2 and 3.\n- `packages/records/test/documents/system-read.test.ts packages/permissions/test/contract/system-importers.test.ts`: `Tests 28 passed (28)`.\n- `package",
+    "log": null,
+    "at": "2026-12-30T08:30:41Z"
+  }
 }

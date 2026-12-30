@@ -69,8 +69,11 @@ interface Candidate {
 
 const KINDS_OF = new Map(ACCOUNT_ROLES.map((role) => [role.key, role.kinds as readonly string[]]));
 
-/** The live accounts of the pack `packId` by number, with what this change wrote. */
-async function liveAccounts(
+/**
+ * The live accounts of the pack `packId` by number, with what this change wrote. Read as the system:
+ * nothing of the answer goes to a person whose right to it was not checked.
+ */
+export async function liveAccounts(
   c: SystemReadCtx,
   { type, f }: AccountType,
   packId: string,

@@ -372,9 +372,11 @@ describe('where the system reads can be reached', () => {
 
   it("system read 7: the package's root does not export it", () => {
     expect(Object.keys(system).sort()).toEqual([
+      'balanceDifferences',
       'forCaller',
       'insertSystemRows',
       'lockDocument',
+      'postedSums',
       'readChildren',
       'replaceSystemRows',
       'systemPolicy',
@@ -405,6 +407,9 @@ describe('where the system reads can be reached', () => {
       'packages/records/src/system.ts',
     ]);
     expect(holding(/['"`][^'"`\n]*\/store\/documents(\.[a-z]+)?['"`]/)).toEqual([
+      'packages/records/src/system.ts',
+    ]);
+    expect(holding(/['"`][^'"`\n]*\/ledger-sums(\.[a-z]+)?['"`]/)).toEqual([
       'packages/records/src/system.ts',
     ]);
     // A file of the store itself names it without the folder.
