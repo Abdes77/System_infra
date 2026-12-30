@@ -33,6 +33,7 @@
   "EXECUTE on platform_api.api_key_usage_prune",
   "EXECUTE on platform_api.module_setting_presets_of",
   "EXECUTE on platform_api.module_setting_preset_name",
+  "EXECUTE on platform_api.ads_fee_of",
   "EXECUTE on platform_api.knowledge_playbook_published",
   "EXECUTE on platform_api.schedule_route_claim",
   "EXECUTE on platform_api.schedule_route_release",
@@ -252,6 +253,10 @@
   "SELECT, INSERT on tenant.change_log",
   "SELECT on tenant.change_feed_epoch",
   "EXECUTE on feed.expire",
+  "SELECT, INSERT on tenant.ads_funds",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_charges",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_funding",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_refunds",
   "SELECT, INSERT, UPDATE on tenant.legal_entities",
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
   "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
@@ -298,5 +303,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.automation_units",
   "EXECUTE on platform_api.automation_state",
   "EXECUTE on platform_api.automation_content",
-  "EXECUTE on platform_api.automation_totals_put"
+  "EXECUTE on platform_api.automation_totals_put",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+  "EXECUTE on platform_api.personal_switch"
 ]
