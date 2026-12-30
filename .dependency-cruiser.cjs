@@ -567,6 +567,18 @@ forbidden.push({
   to: { path: '^packages/server/src/experiments/units\\.ts$' },
 });
 
+// No running server reads a document (design part 40, 15.1; finding TIMPU1S15): nothing reaches what
+// starts the reading process, by the package's entry or by path (`childRunner` of `host.ts` starts
+// any entry with any flags). Only the package itself and tests may.
+forbidden.push({
+  name: 'intake-docs-process-only-itself',
+  comment:
+    'packages/intake-docs/src/process/ and @erp/intake-docs/process may be imported only by packages/intake-docs and by tests',
+  severity: 'error',
+  from: { pathNot: '^(packages/intake-docs/|(packages|apps)/[^/]+/test/|tools/[^/]+/test/)' },
+  to: { path: '^(@erp/intake-docs/process(/|$)|packages/intake-docs/src/process/)' },
+});
+
 const ruleSet = {
   forbidden,
   options: {

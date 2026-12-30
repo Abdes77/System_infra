@@ -19,6 +19,7 @@ applies.
 | Key | Label | Accepts | Default | Layers | Tenant-editable |
 | --- | --- | --- | --- | --- | --- |
 | `ai.sends` | What an import may send to the AI provider | one of: `off`, `names`, `examples`, `rows` | `"examples"` | preset, tenant | yes |
+| `documents.sends` | What of a document may be sent to the AI provider | one of: `none`, `text`, `all` | `"all"` | preset, tenant | yes |
 
 ## knowledge
 

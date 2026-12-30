@@ -15,7 +15,12 @@ export const INTAKE_LIMITS = {
   fileBytes: { key: 'intake.file_bytes', default: 26_214_400 },
   /** Bytes of staged cells of one project. */
   stagedBytes: { key: 'intake.staged_bytes', default: 524_288_000 },
+  /** Pages of one document the model may read; a value above 500 counts as 500. */
+  documentPages: { key: 'intake.document_pages', default: 50 },
 } as const;
+
+/** The most pages the reader reads of a document (`DOC_LIMITS` of `@erp/intake-docs`). */
+const MOST_DOCUMENT_PAGES = 500;
 
 /** The tenant's values by member of `INTAKE_LIMITS`. */
 export interface IntakeLimits {
@@ -23,6 +28,7 @@ export interface IntakeLimits {
   projects: number;
   fileBytes: number;
   stagedBytes: number;
+  documentPages: number;
 }
 
 /** The intake limits of a tenant from its limits (`ctx.limits`: plan, then override). */
@@ -36,5 +42,6 @@ export function intakeLimitsOf(limits: Readonly<Record<string, number>>): Intake
     projects: read('projects'),
     fileBytes: Math.min(read('fileBytes'), INTAKE_LIMITS.fileBytes.default),
     stagedBytes: read('stagedBytes'),
+    documentPages: Math.min(read('documentPages'), MOST_DOCUMENT_PAGES),
   };
 }

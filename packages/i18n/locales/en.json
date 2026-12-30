@@ -4141,6 +4141,15 @@
         "examples": "Examples",
         "rows": "Whole rows"
       }
+    },
+    "documents": {
+      "sends": "What of a document may be sent to the AI provider",
+      "sendsHelp": "Nothing: no text and no picture of a document, and the tables found in it stay out of the questions about the mapping too. Text only: the text of a document, never a picture of a page. Text and pictures: both. The setting “What an import may send to the AI provider” comes first: with Nothing or Names there, no text and no picture of a document is sent, whatever is chosen here.",
+      "options": {
+        "none": "Nothing",
+        "text": "Text only",
+        "all": "Text and pictures"
+      }
     }
   },
   "offline": {
@@ -4963,6 +4972,14 @@
               "names": "Names",
               "examples": "Examples",
               "rows": "Whole rows"
+            }
+          },
+          "documents": {
+            "sends": "What of a document may be sent to the AI provider",
+            "options": {
+              "none": "Nothing",
+              "text": "Text only",
+              "all": "Text and pictures"
             }
           }
         },

@@ -11,7 +11,8 @@
 // its records after a restore, which gives every record a new version, and after a second one.
 //
 // A, C, E and F also changed what an import may send to the AI provider (`ai.sends`) after the
-// point (TIMPS1S12): a restore never loosens it. D's plan was saved again after the point.
+// point (TIMPS1S12), A and C what of a document (`documents.sends`, TIMPUS01b): a restore never
+// loosens either. D's plan was saved again after the point.
 import { readdirSync, readFileSync } from 'node:fs';
 import { getTenantDb, type JsonObject, platformApi, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -28,7 +29,11 @@ import { main } from '../../../../tools/tenant-restore/cli.ts';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { registerIntakeJobs } from '../../../server/src/intake/jobs.ts';
-import { AI_SENDS_KEY, INTAKE_MODULE } from '../../../server/src/intake/settings.ts';
+import {
+  AI_SENDS_KEY,
+  DOCUMENT_SENDS_KEY,
+  INTAKE_MODULE,
+} from '../../../server/src/intake/settings.ts';
 import { ledgerOf, settleRun } from '../../../server/src/intake/settle.ts';
 import { runAtWork, SWEEP_JOB } from '../../../server/src/intake/store.ts';
 import {
@@ -376,12 +381,13 @@ const PLAN = { version: 1, objects: [] };
 
 // ---- what may leave for the AI provider (TIMPS1S12) ----
 
-type Sends = 'off' | 'names' | 'examples' | 'rows';
+type Sends = 'off' | 'names' | 'examples' | 'rows' | 'none' | 'text' | 'all';
 const SENDS = { module: INTAKE_MODULE, key: AI_SENDS_KEY };
+const DOCUMENTS = { module: INTAKE_MODULE, key: DOCUMENT_SENDS_KEY };
 /** When A's administrator made it stricter. */
 let setAt: string | undefined;
 /** The tenant's own row of the setting, or none. */
-const sendsRow = async (tenant: RestoreTestTenant) =>
+const sendsRow = async (tenant: RestoreTestTenant, { key } = SENDS) =>
   (
     await sql<{
       value: Sends | null;
@@ -394,24 +400,28 @@ const sendsRow = async (tenant: RestoreTestTenant) =>
       `select value, cleared_at is not null as cleared, version, updated_by::text as by,
               date_trunc('milliseconds', updated_at)::text as at
          from tenant.module_settings
-        where tenant_id = $1::uuid and module = '${INTAKE_MODULE}' and key = '${AI_SENDS_KEY}'`,
+        where tenant_id = $1::uuid and module = '${INTAKE_MODULE}' and key = '${key}'`,
     )
   )[0];
 /** Sets the tenant's own value as its administrator does; null: takes it back. */
-async function setSends(tenant: RestoreTestTenant, value: Sends | null): Promise<void> {
+async function setSends(
+  tenant: RestoreTestTenant,
+  value: Sends | null,
+  setting = SENDS,
+): Promise<void> {
   const db = getTenantDb(tenant.tenantId, 'client');
   const actor = { userId: tenant.ownerId, staffId: null, requestId: newId() };
-  const expectedVersion = (await sendsRow(tenant))?.version ?? null;
-  if (value !== null) await setTenantValue(db, actor, { ...SENDS, value, expectedVersion });
-  else await resetTenantValue(db, actor, { ...SENDS, expectedVersion: Number(expectedVersion) });
+  const expectedVersion = (await sendsRow(tenant, setting))?.version ?? null;
+  if (value !== null) await setTenantValue(db, actor, { ...setting, value, expectedVersion });
+  else await resetTenantValue(db, actor, { ...setting, expectedVersion: Number(expectedVersion) });
 }
 /** What is in force for the tenant, as a turn of the model asks it. */
-async function sendsNow({ tenantId }: RestoreTestTenant): Promise<Sends> {
+async function sendsNow({ tenantId }: RestoreTestTenant, setting = SENDS): Promise<Sends> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   return createModuleSettingsReader({
     db: getTenantDb(tenantId, 'client'),
     planKey: String(runtime?.planKey),
-  }).value<Sends>(SENDS.module, SENDS.key);
+  }).value<Sends>(setting.module, setting.key);
 }
 
 const own = { a: ids(), b: ids(), c: ids() };
@@ -680,6 +690,7 @@ beforeAll(async () => {
   );
   await remember(b);
   await Promise.all([setSends(c, 'names'), setSends(e, 'rows'), setSends(f, 'rows')]);
+  await setSends(c, 'text', DOCUMENTS);
   useLocalStore();
   for (const feature of ['tenant_restore', 'core', 'intake.core'])
     await grantTenantFeature(d.tenantId, feature);
@@ -704,6 +715,7 @@ beforeAll(async () => {
   // A had no value of its own, C a stricter one, E and F the loosest.
   await Promise.all([setSends(a, 'off'), setSends(c, 'rows'), setSends(e, 'off')]);
   await setSends(f, null);
+  await Promise.all([setSends(a, 'none', DOCUMENTS), setSends(c, 'all', DOCUMENTS)]);
   setAt = (await sendsRow(a))?.at;
   // D went on: a corrected file in the place of the old one, a file taken out, another name.
   await send('firms new.csv', [...firms, ['Cog', 'info@cog.example']]);
@@ -993,6 +1005,12 @@ describe('what may leave for the AI provider after a restore', () => {
       at: setAt,
     });
     expect(await sendsRow(c)).toMatchObject({ value: 'names', version: 3 });
+    // Of a document. A: nothing of its own, then `none`. C: `text`, then `all`.
+    expect({ a: await sendsNow(a, DOCUMENTS), c: await sendsNow(c, DOCUMENTS) }).toEqual({
+      a: 'none',
+      c: 'text',
+    });
+    expect(await sendsRow(a, DOCUMENTS)).toMatchObject({ value: 'none', by: a.ownerId });
     // A form from before the restore cannot loosen it.
     const save = setTenantValue(
       getTenantDb(a.tenantId, 'client'),
@@ -1003,7 +1021,8 @@ describe('what may leave for the AI provider after a restore', () => {
   });
 
   // [at the point, live] as own values (null: none, the preset's `names` is in force) and what stays.
-  const CASES: [Sends | null, Sends | null, Sends | null][] = [
+  type Case = [Sends | null, Sends | null, Sends | null];
+  const CASES: Case[] = [
     ['rows', 'off', 'off'],
     ['off', 'rows', 'off'],
     [null, 'off', 'off'],
@@ -1017,61 +1036,80 @@ describe('what may leave for the AI provider after a restore', () => {
     [null, null, null],
     ['examples', 'examples', 'examples'],
   ];
-  it('own values and the preset: the stricter of what was in force stays', async () => {
-    const preset = `restore-${newId().slice(-12)}`;
-    const onPlatform = (text: string, params: unknown[]) =>
-      withConn('migrator', 'platform', (conn) => conn.query(text, params));
-    await onPlatform(
-      `insert into platform.module_setting_presets (preset, module, key, value)
-       values ($1, $2, $3, '"names"')`,
-      [preset, SENDS.module, SENDS.key],
-    );
-    try {
+  // The same with the preset's `text`; the default is `all`.
+  const OF_DOCUMENTS: Case[] = [
+    ['all', 'none', 'none'],
+    ['none', 'all', 'none'],
+    [null, 'none', 'none'],
+    [null, 'all', null],
+    ['all', null, null],
+    ['none', null, 'none'],
+    ['text', null, 'text'],
+    [null, null, null],
+    ['all', 'text', 'text'],
+    ['text', 'all', 'text'],
+  ];
+  it.each([
+    { setting: SENDS, inPreset: 'names', cases: CASES },
+    { setting: DOCUMENTS, inPreset: 'text', cases: OF_DOCUMENTS },
+  ])(
+    'own values and the preset: the stricter of what was in force stays, $setting.key',
+    async ({ setting, inPreset, cases }) => {
+      const preset = `restore-${newId().slice(-12)}`;
+      const onPlatform = (text: string, params: unknown[]) =>
+        withConn('migrator', 'platform', (conn) => conn.query(text, params));
       await onPlatform(
-        `insert into platform.tenant_overrides (tenant_id, setting_preset) values ($1::uuid, $2)
-         on conflict (tenant_id) do update set setting_preset = excluded.setting_preset`,
-        [b.tenantId, preset],
+        `insert into platform.module_setting_presets (preset, module, key, value)
+         values ($1, $2, $3, to_jsonb($4::text))`,
+        [preset, setting.module, setting.key, inPreset],
       );
-      expect(await sendsNow(b)).toBe('names');
-      const context = { runId: newId(), tenantId: b.tenantId, at };
-      const undo = new Error('undo');
-      const kept: unknown[] = [];
-      for (const [then, live] of CASES) {
-        const change = inChange(b, async (tx) => {
-          const put = (value: Sends | null, version: number) =>
-            tx.query(
-              `insert into tenant.module_settings (tenant_id, module, key, value, cleared_at, version)
-               values ($1::uuid, $2, $3, $4::jsonb,
-                       case when $4::text is null then now() end, $5::int)
-               on conflict (tenant_id, module, key) do update
-                 set value = excluded.value, cleared_at = excluded.cleared_at,
-                     version = excluded.version`,
-              [b.tenantId, SENDS.module, SENDS.key, value && JSON.stringify(value), version],
+      try {
+        await onPlatform(
+          `insert into platform.tenant_overrides (tenant_id, setting_preset) values ($1::uuid, $2)
+           on conflict (tenant_id) do update set setting_preset = excluded.setting_preset`,
+          [b.tenantId, preset],
+        );
+        expect(await sendsNow(b, setting)).toBe(inPreset);
+        const context = { runId: newId(), tenantId: b.tenantId, at };
+        const undo = new Error('undo');
+        const kept: unknown[] = [];
+        for (const [then, live] of cases) {
+          const change = inChange(b, async (tx) => {
+            const put = (value: Sends | null, version: number) =>
+              tx.query(
+                `insert into tenant.module_settings (tenant_id, module, key, value, cleared_at, version)
+                 values ($1::uuid, $2, $3, $4::jsonb,
+                         case when $4::text is null then now() end, $5::int)
+                 on conflict (tenant_id, module, key) do update
+                   set value = excluded.value, cleared_at = excluded.cleared_at,
+                       version = excluded.version`,
+                [b.tenantId, setting.module, setting.key, value && JSON.stringify(value), version],
+              );
+            await put(live, 4);
+            const held = await intakeStop.before(tx);
+            await put(then, 9);
+            await intakeStop.run(tx, context, held);
+            const [row] = await tx.query(
+              `select value, version from tenant.module_settings
+                where tenant_id = $1::uuid and module = $2 and key = $3`,
+              [b.tenantId, setting.module, setting.key],
             );
-          await put(live, 4);
-          const held = await intakeStop.before(tx);
-          await put(then, 9);
-          await intakeStop.run(tx, context, held);
-          const [row] = await tx.query(
-            `select value, version from tenant.module_settings
-              where tenant_id = $1::uuid and module = $2 and key = $3`,
-            [b.tenantId, SENDS.module, SENDS.key],
-          );
-          kept.push([then, live, row?.value]);
-          expect(row?.version).toBe(9);
-          throw undo;
-        });
-        await expect(change).rejects.toBe(undo);
+            kept.push([then, live, row?.value]);
+            expect(row?.version).toBe(9);
+            throw undo;
+          });
+          await expect(change).rejects.toBe(undo);
+        }
+        expect(kept).toEqual(cases);
+      } finally {
+        await onPlatform(
+          'update platform.tenant_overrides set setting_preset = null where tenant_id = $1::uuid',
+          [b.tenantId],
+        );
+        await onPlatform('delete from platform.module_setting_presets where preset = $1', [preset]);
       }
-      expect(kept).toEqual(CASES);
-    } finally {
-      await onPlatform(
-        'update platform.tenant_overrides set setting_preset = null where tenant_id = $1::uuid',
-        [b.tenantId],
-      );
-      await onPlatform('delete from platform.module_setting_presets where preset = $1', [preset]);
-    }
-  });
+    },
+  );
 });
 
 describe.each(LAYOUTS)('the versions an import remembers, records in the %s layout', (layout) => {

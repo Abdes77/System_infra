@@ -14,8 +14,9 @@
 // (`record_versions`, restored with the records), the raise leaves none, neither this one nor that
 // of an earlier restore: so a record without a row above the link's number is as the import left it.
 //
-// What an import may send to the AI provider (the setting `ai.sends`) is never loosened by a restore
-// (KR3-11): `before` reads the tenant's own live value, `run` puts it back when it was the stricter.
+// What an import may send to the AI provider (the settings `ai.sends` and `documents.sends`) is never
+// loosened by a restore (KR3-11): `before` reads the tenant's own live value of each, `run` puts it
+// back when it was the stricter.
 // The version of the row is the one the swap gave; `EMPTY_FORMS` left a row wherever there was one.
 //
 // From `@erp/server` only its two small entries are imported: the restore command loads this file, and
@@ -32,7 +33,8 @@ import { recordTables } from '@erp/records';
 import {
   AI_SENDS,
   AI_SENDS_KEY,
-  type AiSends,
+  DOCUMENT_SENDS,
+  DOCUMENT_SENDS_KEY,
   INTAKE_MODULE,
   intakeSettings,
 } from '@erp/server/intake/settings';
@@ -45,31 +47,49 @@ export const INTAKE_STOP = 'intake.stop';
 /** The `error_code` of a run a restore ended. */
 export const RESTORED = 'restored';
 
-/** The tenant's own value of `ai.sends`, null when it has none or one that is not in force. */
-interface OwnSends {
-  value: AiSends | null;
+/** The settings a restore never loosens, each with its values from the strictest to the loosest. */
+const SENDS: readonly { key: string; levels: readonly string[] }[] = [
+  { key: AI_SENDS_KEY, levels: AI_SENDS },
+  { key: DOCUMENT_SENDS_KEY, levels: DOCUMENT_SENDS },
+];
+
+/** The tenant's own value of one of `SENDS`, null when it has none or one that is not in force. */
+interface OwnValue {
+  value: string | null;
   updatedBy: string | null;
   updatedAt: Date | string | null;
 }
 
+/** By key, one of each of `SENDS`. */
+type OwnSends = ReadonlyMap<string, OwnValue>;
+
 async function ownSends(tx: TenantWriteTx): Promise<OwnSends> {
-  const [row] = await tx.query<{
+  const rows = await tx.query<{
+    key: string;
     value: unknown;
     by: string | null;
     at: Date | string;
   }>(
-    `select value, updated_by::text as by, updated_at as at from tenant.module_settings
-      where tenant_id = $1::uuid and module = $2 and key = $3`,
-    [tx.tenantId, INTAKE_MODULE, AI_SENDS_KEY],
+    `select key, value, updated_by::text as by, updated_at as at from tenant.module_settings
+      where tenant_id = $1::uuid and module = $2 and key = any($3::text[])`,
+    [tx.tenantId, INTAKE_MODULE, SENDS.map(({ key }) => key)],
   );
-  const value = AI_SENDS.find((sends) => sends === row?.value) ?? null;
-  return value === null || !row
-    ? { value: null, updatedBy: null, updatedAt: null }
-    : { value, updatedBy: row.by, updatedAt: row.at };
+  return new Map(
+    SENDS.map(({ key, levels }) => {
+      const row = rows.find((one) => one.key === key);
+      const value = levels.find((level) => level === row?.value) ?? null;
+      return [
+        key,
+        value === null || !row
+          ? { value: null, updatedBy: null, updatedAt: null }
+          : { value, updatedBy: row.by, updatedAt: row.at },
+      ];
+    }),
+  );
 }
 
 /** What is in force for a tenant without a value of its own: its preset's, else the default. */
-async function inheritedSends(tenantId: string): Promise<AiSends> {
+async function inheritedSends(tenantId: string, key: string): Promise<string> {
   const platform = platformApi();
   const runtime = await platform.tenant_runtime(tenantId);
   if (!runtime) throw new Error('intake.stop: the tenant has no runtime');
@@ -82,29 +102,33 @@ async function inheritedSends(tenantId: string): Promise<AiSends> {
       .map(({ key, value }) => ({ key, value, version: null, updatedAt: null })),
     tenant: [],
   });
-  return settings[AI_SENDS_KEY]?.value as AiSends;
+  return settings[key]?.value as string;
 }
 
-/** Keeps the stricter of what was in force live and what the restore brought back. */
-async function keepSends(tx: TenantWriteTx, live: OwnSends): Promise<void> {
-  const restored = await ownSends(tx);
-  if (live.value === restored.value) return;
-  // The preset is platform data, which no restore touches: it is the same on both sides.
-  const inherited =
-    live.value === null || restored.value === null ? await inheritedSends(tx.tenantId) : null;
-  const level = ({ value }: OwnSends) => AI_SENDS.indexOf((value ?? inherited) as AiSends);
-  if (level(live) >= level(restored)) return;
-  await tx.query(
-    `update tenant.module_settings
-        set value = $4::jsonb, cleared_at = case when $4::text is null then now() end,
-            updated_by = $5::uuid, updated_at = coalesce($6::timestamptz, now())
-      where tenant_id = $1::uuid and module = $2 and key = $3`,
-    [
-      ...[tx.tenantId, INTAKE_MODULE, AI_SENDS_KEY],
-      live.value && JSON.stringify(live.value),
-      ...[live.updatedBy, live.updatedAt],
-    ],
-  );
+/** Keeps of each setting the stricter of what was in force live and what the restore brought back. */
+async function keepSends(tx: TenantWriteTx, before: OwnSends): Promise<void> {
+  const after = await ownSends(tx);
+  for (const { key, levels } of SENDS) {
+    const live = before.get(key) as OwnValue;
+    const restored = after.get(key) as OwnValue;
+    if (live.value === restored.value) continue;
+    // The preset is platform data, which no restore touches: it is the same on both sides.
+    const inherited =
+      live.value === null || restored.value === null ? await inheritedSends(tx.tenantId, key) : '';
+    const level = ({ value }: OwnValue) => levels.indexOf(value ?? inherited);
+    if (level(live) >= level(restored)) continue;
+    await tx.query(
+      `update tenant.module_settings
+          set value = $4::jsonb, cleared_at = case when $4::text is null then now() end,
+              updated_by = $5::uuid, updated_at = coalesce($6::timestamptz, now())
+        where tenant_id = $1::uuid and module = $2 and key = $3`,
+      [
+        ...[tx.tenantId, INTAKE_MODULE, key],
+        live.value && JSON.stringify(live.value),
+        ...[live.updatedBy, live.updatedAt],
+      ],
+    );
+  }
 }
 
 async function stopIntake(tx: TenantWriteTx, sends: OwnSends): Promise<void> {
