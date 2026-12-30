@@ -18265,6 +18265,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - T20D-F10: the database is named twice: by its id with the `MIGRATOR_*` variables (no other variable, local default or registry stands in, for the registry of a restored platform database may name live databases), and for a real run by `--confirm <host>/<database>`, because a restored copy mostly has the id and the name of the live one. A database that says in `hosting.settings` that it has another id is refused.
 - T20D-F10: a batch is a workspace: one transaction, one audit row. So a run that is cut off is run again without a position kept anywhere. The staff member is looked up by address in the platform database it runs on; no permission is asked, for whoever holds the migrator's address can write any row.
 - T20D-F10: the step is not among the commands `standby:switch` runs by itself: only the portal project opens links, which that switch does not move, and nothing should end customers' links without a person's word.
+
 ## Final build, track T18L
 
 - T18L plan: the suite `verify` is not in the `accept:run` list of T18LS25, against the first outline of its spec: its limit there (1,000 s) is shorter than a full run on the build machine, and no limit is raised. Instead the builder's full `pnpm verify` is named with seconds and exit code in the acceptance report and in `docs/BUILD_REPORT.md`, and the track is ready only after one more full `pnpm verify` exits 0 after the last merge of `main`.
