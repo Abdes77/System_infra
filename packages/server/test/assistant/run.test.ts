@@ -421,7 +421,7 @@ describe('point 4: the approval', () => {
 
   // Books that are closed or opened again, an invoice that is posted for good or credited, its
   // payments and what the next one prints, a purchase order that is placed, closed or cancelled for
-  // good: only the person's own yes to the card lets it through.
+  // good, its receipts made, posted or reversed: only the person's own yes to the card lets it through.
   it.each([
     'finance.periods.lock',
     'finance.periods.reopen',
@@ -433,6 +433,9 @@ describe('point 4: the approval', () => {
     'purchasing.orders.place',
     'purchasing.orders.close',
     'purchasing.orders.cancel',
+    'purchasing.receipts.fromOrder',
+    'purchasing.receipts.post',
+    'purchasing.receipts.reverse',
   ])('%s never runs without the card, whatever the switches and a permit say', async (path) => {
     const rule = ruleOf(path);
     expect(rule?.class).toBe('always');
@@ -483,6 +486,11 @@ describe('point 4: the approval', () => {
         close: impl.purchasing.orders.close.handler(count),
         cancel: impl.purchasing.orders.cancel.handler(count),
       },
+      receipts: {
+        fromOrder: impl.purchasing.receipts.fromOrder.handler(count),
+        post: impl.purchasing.receipts.post.handler(count),
+        reverse: impl.purchasing.receipts.reverse.handler(count),
+      },
     };
     const router = { ...procedures, finance, invoicing, purchasing } as unknown as AnyRouter;
     const period = {
@@ -518,6 +526,9 @@ describe('point 4: the approval', () => {
       },
       'purchasing.orders.close': { id: newId(), commandId: newId(), lineIds: [newId()] },
       'purchasing.orders.cancel': { id: newId(), commandId: newId() },
+      'purchasing.receipts.fromOrder': { orderId: newId(), commandId: newId() },
+      'purchasing.receipts.post': { id: newId(), expectedVersion: 1, commandId: newId() },
+      'purchasing.receipts.reverse': { id: newId(), commandId: newId() },
     }[path];
     const holdsGrant = vi.fn(async () => true);
     const { runtime } = contexts.admin;

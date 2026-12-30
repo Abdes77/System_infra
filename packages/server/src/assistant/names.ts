@@ -411,6 +411,20 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
         : null;
       return nameOf(at('description')) ?? nameOf(product?.value);
     },
+    // By its number, and always with its order; a draft has no number yet and is known by the order.
+    purchaseReceipt: async (id) => {
+      const types = passes('purchasing.orders.calculate') ? purchasingTypes(ctx.schema) : null;
+      if (types === null) return null;
+      const held = await values(types.receipt.id, id);
+      const fields = columns(types.receipt);
+      const at = (column: string) => held[fields[column] ?? ''];
+      const orderId = at('order_id');
+      const order = isUuid(orderId) ? await kinds.purchaseOrder(orderId, {}).catch(noName) : null;
+      const day = at('receipt_date');
+      const days = typeof day === 'string' ? [row('day', day, 'date')] : [];
+      const number = nameOf(at('number'), [...rowOf('purchaseOrder', order), ...days]);
+      return number ?? nameOf(order?.value, days);
+    },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),
     device: async (id) => {

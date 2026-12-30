@@ -364,6 +364,11 @@ export const issueSchema = z.object({
   message: z.string().optional(),
   /** The record type rule that refused a save (`rule_failed`, `rule_error`). */
   ruleId: z.string().optional(),
+  /**
+   * With a refusal of a quantity: how much there is, as a decimal string in the form of
+   * `purchasingQuantitySchema` (`over_receipt`, `already_invoiced`).
+   */
+  available: z.string().optional(),
 });
 
 // ---------- resolveConfig (configuration.md §5) ----------

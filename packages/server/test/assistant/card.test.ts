@@ -1032,6 +1032,59 @@ describe('what a card never leaves out', () => {
     }
   });
 
+  it('a goods receipt by its order while it is a draft and by its number after', async () => {
+    const { ids, sentinel } = w.a;
+    const make = { orderId: ids.purchaseOrderId, commandId: newId() };
+    expect(
+      shownAt(await cardOf(owner, 'purchasing.receipts.fromOrder', make), 'purchaseOrder'),
+    ).toBe(`${sentinel} supplier`);
+    const post = { id: ids.purchaseReceiptId, expectedVersion: 1, commandId: newId() };
+    expect(rowsOf(await cardOf(owner, 'purchasing.receipts.post', post))).toEqual([
+      { labelKey: 'assistant:card.purchaseReceipt', value: `${sentinel} supplier` },
+      { labelKey: 'assistant:card.day', type: 'date', value: '2026-01-15' },
+    ]);
+
+    // A posted one, which the inputs of the isolation suite make.
+    const entry = entryOf('purchasing.receipts.reverse');
+    await entry?.prepare?.(
+      (p, input) => callAs(app, { host: ids.host, cookie: w.a.owner.cookie }, p, input),
+      ids,
+    );
+    const reverse = entry?.input(ids) as { id: string };
+    const [stored] = await inTenant('admin', 'tenant', ids.tenantId, (c) =>
+      c.query<{ number: string; ordered: string; day: string }>(
+        `select r.number, o.number as ordered, r.receipt_date::text as day
+           from tenant.rt_purchase_receipt r
+           join tenant.rt_purchase_order o on o.tenant_id = r.tenant_id and o.id = r.order_id
+          where r.id = $1::uuid`,
+        [reverse.id],
+      ),
+    );
+    expect(stored?.number).toEqual(expect.any(String));
+    expect(rowsOf(await cardOf(owner, 'purchasing.receipts.reverse', reverse))).toEqual([
+      { labelKey: 'assistant:card.purchaseReceipt', value: stored?.number },
+      { labelKey: 'assistant:card.purchaseOrder', value: stored?.ordered },
+      { labelKey: 'assistant:card.day', type: 'date', value: stored?.day },
+    ]);
+
+    // Those of another workspace, and who may not read receipts.
+    const theirs = w.b.ids;
+    for (const [path, input] of [
+      ['purchasing.receipts.fromOrder', { ...make, orderId: theirs.purchaseOrderId }],
+      ['purchasing.receipts.post', { ...post, id: theirs.purchaseReceiptId }],
+      ['purchasing.receipts.reverse', { ...reverse, id: theirs.purchaseReceiptId }],
+    ] as const) {
+      expect(await cardOf(owner, path, input), path).toEqual(HIDDEN);
+    }
+    for (const [path, input] of [
+      ['purchasing.receipts.fromOrder', make],
+      ['purchasing.receipts.post', post],
+      ['purchasing.receipts.reverse', reverse],
+    ] as const) {
+      expect(await cardOf(limited, path, input), path).toEqual(HIDDEN);
+    }
+  });
+
   it('the bank accounts of the invoicing settings, and that no page means the built-in one', async () => {
     const card = await cardOf(owner, 'invoicing.settings.set', {
       legalEntityId: w.a.ids.entityId,

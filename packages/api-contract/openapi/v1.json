@@ -1254,6 +1254,9 @@
           "issues": {
             "items": {
               "properties": {
+                "available": {
+                  "type": "string"
+                },
                 "code": {
                   "type": "string"
                 },

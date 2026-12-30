@@ -12,6 +12,12 @@ import {
   purchasingOrdersCloseOutputSchema,
   purchasingOrdersPlaceInputSchema,
   purchasingOrdersPlaceOutputSchema,
+  purchasingReceiptsFromOrderInputSchema,
+  purchasingReceiptsFromOrderOutputSchema,
+  purchasingReceiptsPostInputSchema,
+  purchasingReceiptsPostOutputSchema,
+  purchasingReceiptsReverseInputSchema,
+  purchasingReceiptsReverseOutputSchema,
 } from '../schemas/purchasing.ts';
 
 const core = { feature: 'purchasing.orders', scope: 'tenant' } as const;
@@ -64,4 +70,37 @@ const orders = {
     .output(purchasingOrdersCancelOutputSchema),
 };
 
-export const purchasing = { orders };
+const receipts = {
+  /**
+   * Makes a draft receipt of a placed order, with a line for everything still open on it, and answers
+   * its id; the same `commandId` again answers the same id, whatever became of the draft.
+   * `NOT_FOUND` for an order the caller may not read; `FORBIDDEN` without the right to create the
+   * receipt and its lines, or when something it takes over from the order is hidden from the caller;
+   * `VALIDATION` at `orderId`: `order_not_open`, `nothing_open`, or `hidden_field` alone.
+   */
+  fromOrder: procedure({ ...core, effect: 'change' })
+    .input(purchasingReceiptsFromOrderInputSchema)
+    .output(purchasingReceiptsFromOrderOutputSchema),
+
+  /**
+   * Posts a draft receipt: it gets the next number of the order's company, and its goods count as
+   * received on the order. Answers the record as the caller may see it; the same `commandId` again
+   * answers it anew and changes nothing. Refused as `orders.place`, with `unknown_order` when its
+   * order is gone or the caller may not read it, `order_not_open`, and `over_receipt` with what is
+   * still `available`. A refused posting uses no number up.
+   */
+  post: procedure({ ...core, effect: 'change' })
+    .input(purchasingReceiptsPostInputSchema)
+    .output(purchasingReceiptsPostOutputSchema),
+
+  /**
+   * Reverses a posted receipt for good: its goods are open on the order again, or cancelled when the
+   * order was closed. It keeps its number. Refused as `post`, with `not_posted`, `already_reversed`,
+   * and `already_invoiced` with what is `available`.
+   */
+  reverse: procedure({ ...core, effect: 'change' })
+    .input(purchasingReceiptsReverseInputSchema)
+    .output(purchasingReceiptsReverseOutputSchema),
+};
+
+export const purchasing = { orders, receipts };

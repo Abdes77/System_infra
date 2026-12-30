@@ -12,5 +12,6 @@
   "tools/seed/**",
   "packages/records/src/store/computed.ts",
   "packages/server/src/purchasing/recalc.ts",
-  "packages/server/src/purchasing/orders.ts"
+  "packages/server/src/purchasing/orders.ts",
+  "packages/server/src/purchasing/receipts.ts"
 ]

@@ -309,6 +309,11 @@ export interface TenantIds {
   /** Its one line: `purchaseProductId`, the text carrying the sentinel. */
   purchaseOrderLineId: string;
   /**
+   * A draft goods receipt of `purchaseOrderId` without a line (T17OS10), made with plain SQL, so that
+   * it starts no job; its delivery note carries the sentinel.
+   */
+  purchaseReceiptId: string;
+  /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */

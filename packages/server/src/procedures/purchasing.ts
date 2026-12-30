@@ -1,7 +1,7 @@
-// `purchasing` (docs/design/part-17.md 4.2): what a purchase order comes to, its placing, closing
-// and cancelling. The request path has already checked the feature `purchasing.orders` (else
-// NOT_FOUND). The handlers only map: the rules live in `../purchasing/`, and what those refuse
-// becomes the contract's code through `mapped`.
+// `purchasing` (docs/design/part-17.md 4.2): what a purchase order comes to, its placing, closing and
+// cancelling, and its goods receipts. The request path has already checked the feature
+// `purchasing.orders` (else NOT_FOUND). The handlers only map: the rules live in `../purchasing/`,
+// and what those refuse becomes the contract's code through `mapped`.
 import type { schemas } from '@erp/api-contract';
 import { ValidationError } from '@erp/db';
 import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
@@ -15,6 +15,7 @@ import {
   type OrderFigures,
   placeOrder,
 } from '../purchasing/orders.ts';
+import { postReceipt, receiptFromOrder, reverseReceipt } from '../purchasing/receipts.ts';
 import { impl } from './base.ts';
 import { mapped as mappedStore } from './records.ts';
 
@@ -68,6 +69,17 @@ export const purchasing = {
     ),
     cancel: impl.purchasing.orders.cancel.handler(({ input, context, errors }) =>
       mapped(errors, () => cancelOrder(memberContext(context), input)),
+    ),
+  },
+  receipts: {
+    fromOrder: impl.purchasing.receipts.fromOrder.handler(({ input, context, errors }) =>
+      mapped(errors, () => receiptFromOrder(memberContext(context), input)),
+    ),
+    post: impl.purchasing.receipts.post.handler(({ input, context, errors }) =>
+      mapped(errors, () => postReceipt(memberContext(context), input)),
+    ),
+    reverse: impl.purchasing.receipts.reverse.handler(({ input, context, errors }) =>
+      mapped(errors, () => reverseReceipt(memberContext(context), input)),
     ),
   },
 };

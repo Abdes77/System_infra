@@ -1,5 +1,5 @@
 // The rows of `purchasing` (packages/api-contract/src/contract/purchasing.ts): what a purchase order
-// comes to, its placing, closing and cancelling.
+// comes to, its placing, closing and cancelling, and the receipts of its goods.
 import { defineRules } from './registry.ts';
 
 /** The money in a member of the input, or null when the call names none that can be read. */
@@ -56,5 +56,31 @@ defineRules('purchasing', {
     words: ['take back the order', 'stop the purchase', 'makulera order', 'avbeställ'],
     repeat: 'command',
     ids: { id: 'purchaseOrder' },
+  },
+  // It makes a draft and its lines, a write no switch of the records covers.
+  'receipts.fromOrder': {
+    class: 'always',
+    about:
+      'Makes a draft goods receipt from a placed purchase order, with a line for everything not received yet.',
+    words: ['goods arrived', 'receive the order', 'new delivery', 'inleverans'],
+    repeat: 'command',
+    ids: { orderId: 'purchaseOrder' },
+  },
+  // A posted receipt has its number and is counted on its order; only a reversal corrects it.
+  'receipts.post': {
+    class: 'always',
+    about:
+      'Posts a draft goods receipt for good: it gets its number, and its goods count as received on the order.',
+    words: ['book the delivery', 'confirm the receipt', 'goods received', 'bokför inleverans'],
+    repeat: 'command',
+    ids: { id: 'purchaseReceipt' },
+  },
+  'receipts.reverse': {
+    class: 'always',
+    about:
+      'Reverses a posted goods receipt for good: its goods no longer count as received on the order.',
+    words: ['wrong delivery', 'undo the receipt', 'goods sent back', 'ångra inleverans'],
+    repeat: 'command',
+    ids: { id: 'purchaseReceipt' },
   },
 });

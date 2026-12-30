@@ -5,11 +5,12 @@
 // No hook is registered here: a file that writes orders or receipts calls `expectConsistentOrders`
 // in its own `afterEach`.
 import { type ConfigObject, effectiveConfig } from '@erp/config';
-import { loadConfigInput, toSchemaView } from '@erp/config/server';
-import { commitChange, type SqlRunner, type TenantDb } from '@erp/db';
+import { commitVersion, loadConfigInput, toSchemaView } from '@erp/config/server';
+import { commitChange, getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+import { setUserRoles } from '@erp/permissions/server';
 import {
   createRecordStore,
   type FieldValue,
@@ -39,14 +40,22 @@ import {
 } from '../../src/purchasing/context.ts';
 import { type PlaceInput, placeOrder } from '../../src/purchasing/orders.ts';
 import {
+  type PostReceiptInput,
+  postReceipt,
+  receiptFromOrder,
+  reverseReceipt,
+} from '../../src/purchasing/receipts.ts';
+import {
   afterReceipt,
   type OrderLine,
   orderStates,
   type ReceiptLine,
   receiptIssues,
 } from '../../src/purchasing/rules.ts';
+import { seedTenant, signInAs, type TestSession } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
+import { unique } from '../request-path/support.ts';
 
 /** Runs `fn` as the owner of the tenant's tables, in one transaction of the tenant. */
 export async function asOwner<T>(
@@ -572,6 +581,38 @@ export const storedLines = async (tenantId: string, id: string): Promise<Stored[
   );
   return rows.map(({ row }) => row);
 };
+const RECEIPTS = `
+  select to_jsonb(r) as header,
+         coalesce((select jsonb_agg(to_jsonb(l) order by l.position, l.id)
+                     from tenant.rt_purchase_receipt_line l
+                    where l.tenant_id = r.tenant_id and l.receipt_id = r.id
+                      and l.deleted_at is null), '[]') as lines
+    from tenant.rt_purchase_receipt r
+   where r.tenant_id = $1::uuid`;
+export interface StoredReceipt {
+  header: Stored;
+  /** By position and then id. */
+  lines: Stored[];
+}
+/** The receipts of an order that are not deleted, by id. */
+export const storedReceipts = (tenantId: string, order: string): Promise<StoredReceipt[]> =>
+  asOwner(tenantId, (c) =>
+    c.query<StoredReceipt & Record<string, unknown>>(
+      `${RECEIPTS} and r.order_id = $2::uuid and r.deleted_at is null order by r.id`,
+      [tenantId, order],
+    ),
+  );
+/** One receipt, a deleted one too. */
+export async function storedReceipt(tenantId: string, id: string): Promise<StoredReceipt> {
+  const [found] = await asOwner(tenantId, (c) =>
+    c.query<StoredReceipt & Record<string, unknown>>(`${RECEIPTS} and r.id = $2::uuid`, [
+      tenantId,
+      id,
+    ]),
+  );
+  if (!found) throw new Error(`no receipt ${id}`);
+  return found;
+}
 
 /** `count` lines of 1.00 SEK on a draft, planted after the lines it has: the store takes one at a time. */
 export async function plantLines(
@@ -641,8 +682,8 @@ export async function placeBySystem(
 }
 
 /**
- * Every version of the order and of its lines in the history has exactly one `record.*` event, and
- * no event tells of another version. Only for an order whose every write emitted one: not for
+ * Every version of the order, of its lines and of its receipts with theirs in the history has exactly
+ * one `record.*` event, and no event tells of another version. Only for an order whose every write emitted one: not for
  * planted rows, nor after `placeBySystem`.
  */
 export async function expectEventPerVersion(tenantId: string, id: string): Promise<void> {
@@ -654,6 +695,13 @@ export async function expectEventPerVersion(tenantId: string, id: string): Promi
          union all
          select l.id from tenant.rt_purchase_order_line l
           where l.tenant_id = $1::uuid and l.order_id = $2::uuid
+         union all
+         select g.id from tenant.rt_purchase_receipt g
+          where g.tenant_id = $1::uuid and g.order_id = $2::uuid
+         union all
+         select l.id from tenant.rt_purchase_receipt_line l
+           join tenant.rt_purchase_receipt g on g.tenant_id = l.tenant_id and g.id = l.receipt_id
+          where l.tenant_id = $1::uuid and g.order_id = $2::uuid
        ), o as (
          select topic, payload from tenant.outbox where tenant_id = $1::uuid
          union all
@@ -693,12 +741,16 @@ export async function leftIn(tenantId: string): Promise<unknown> {
   return left;
 }
 
-/** Everything a refused or repeated command could leave of the order `id` and of its workspace. */
+/**
+ * Everything a refused or repeated command could leave of the order `id`, of its receipts and of its
+ * workspace.
+ */
 export async function traces(tenantId: string, id: string): Promise<unknown> {
   return {
     left: await leftIn(tenantId),
     header: await storedOrder(tenantId, id),
     lines: await storedLines(tenantId, id),
+    receipts: await storedReceipts(tenantId, id),
   };
 }
 
@@ -712,23 +764,24 @@ export const purchasingAudit = (tenantId: string, id: string) =>
                union all
                select tenant_id, at, id, action, actor_user_id, object_id, detail
                  from tenant.audit_log_v2) a
-        where tenant_id = $1::uuid and object_id = $2 and action like 'purchasing.order.%'
+        where tenant_id = $1::uuid and object_id = $2 
+          and (action like 'purchasing.order.%' or action like 'purchasing.receipt.%')
         order by at, id`,
       [tenantId, id],
     ),
   );
 
-/** The events `purchasing.order.*` about the order `id`, each with its payload. */
-export const orderEvents = (tenantId: string, id: string) =>
+/** The events `purchasing.order.*` (or of receipts) about the document `id`, with their payloads. */
+export const orderEvents = (tenantId: string, id: string, kind: 'order' | 'receipt' = 'order') =>
   asOwner(tenantId, (c) =>
     c.query<{ topic: string; payload: Record<string, unknown> }>(
       `select topic, payload
          from (select tenant_id, created_at, id, topic, payload from tenant.outbox
                union all
                select tenant_id, created_at, id, topic, payload from tenant.outbox_v2) o
-        where tenant_id = $1::uuid and topic like 'purchasing.order.%' and payload ->> 'id' = $2
+        where tenant_id = $1::uuid and topic like $3 and payload ->> 'id' = $2
         order by created_at, id`,
-      [tenantId, id],
+      [tenantId, id, `purchasing.${kind}.%`],
     ),
   );
 
@@ -740,4 +793,131 @@ export async function place(
 ): Promise<RecordRow> {
   const expectedVersion = over.expectedVersion ?? (await storedOrder(ctx.tenant.id, id)).version;
   return placeOrder(ctx, { id, commandId: newId(), ...over, expectedVersion });
+}
+
+// ---------- receipts ----------
+
+/** Makes the draft of a receipt of everything open on the order, on the day `ORDERED`. */
+export const fromOrder = async (
+  ctx: PurchasingContext,
+  orderId: string,
+  commandId: string = newId(),
+): Promise<string> =>
+  (await receiptFromOrder(ctx, { orderId, commandId }, new Date(`${ORDERED}T10:00:00Z`))).id;
+
+/** Posts the draft receipt `id`, at the version it has now unless told otherwise. */
+export async function postDraft(
+  ctx: PurchasingContext,
+  id: string,
+  over: Partial<PostReceiptInput> = {},
+): Promise<RecordRow> {
+  const expectedVersion =
+    over.expectedVersion ?? (await storedReceipt(ctx.tenant.id, id)).header.version;
+  return postReceipt(ctx, { id, commandId: newId(), ...over, expectedVersion });
+}
+
+export const reversed = (
+  ctx: PurchasingContext,
+  id: string,
+  commandId: string = newId(),
+): Promise<RecordRow> => reverseReceipt(ctx, { id, commandId });
+
+type Columns = Parameters<typeof valuesByField>[1];
+/** Writes system columns of one line and of its order, as the system does it for another document. */
+export async function bySystem(
+  w: PurchasingWorkspace,
+  id: string,
+  line: string,
+  ofLine: Columns,
+  ofOrder: Columns,
+): Promise<void> {
+  const { order, orderLine } = w.types;
+  const { actor, schema } = w.admin;
+  await commitChange(w.ws.db, {
+    actor,
+    action: 'test.system',
+    object: { kind: 'record', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const c: SystemCtx = { tx, schema, actor };
+      await lockDocument(c, order.id, id);
+      await writeSystemRows(c, orderLine.id, [
+        { id: line, values: valuesByField(orderLine, ofLine) },
+      ]);
+      await writeSystemColumns(c, order.id, id, valuesByField(order, ofOrder));
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'test.system', payload: {} }],
+  });
+}
+/** What an invoice will write (track T17I): the quantity of the line and the state of the order. */
+export const invoiceBySystem = (
+  w: PurchasingWorkspace,
+  id: string,
+  line: string,
+  quantity: number,
+  state: 'partial' | 'full',
+): Promise<void> =>
+  bySystem(w, id, line, { invoiced_quantity: quantity }, { invoice_state: state });
+
+/** The admin, who reads only the lines `Paper` of an order. */
+export const paperOnly = ({ types }: PurchasingWorkspace): RoleDef => {
+  const root = {
+    op: 'eq',
+    left: { field: fieldId(types.orderLine, 'description') },
+    right: { value: 'Paper' },
+  };
+  const shown = { read: { allow: true, when: { v: 1, root } } };
+  return adminWithout(types, {}, { orderLine: shown as RoleDef['rules'][string] });
+};
+
+/** A unit of a workspace; archived on demand. */
+export async function unitIn(tenant: string, archived = false): Promise<string> {
+  const id = newId();
+  await asOwner(
+    tenant,
+    (c) =>
+      c.query(
+        `insert into tenant.org_units (tenant_id, id, kind, name, archived_at)
+         values ($1::uuid, $2::uuid, 'warehouse', '{"en":"Store"}',
+                 case when $3::boolean then now() end)`,
+        [tenant, id, archived],
+      ),
+    true,
+  );
+  return id;
+}
+
+/**
+ * A tenant without a template, so without the purchasing types, whose one member may do everything
+ * and has the feature `purchasing.orders`.
+ */
+export async function plainWorkspace(): Promise<{
+  tenantId: string;
+  host: string;
+  session: TestSession;
+}> {
+  const email = `${unique('plain')}@example.test`;
+  const { tenantId, host, users } = await seedTenant({
+    subdomain: unique('plain'),
+    plan: 'standard',
+    users: [email],
+  });
+  const role = newId();
+  const actor = { userId: null, staffId: null, requestId: 'test.purchasing' };
+  const db = getTenantDb(tenantId);
+  const body = { name: { en: 'All' }, grants: { customize: true }, rules: {} };
+  await commitVersion(db, actor, {
+    source: 'provision',
+    expectedVersion: null,
+    pins: [],
+    doc: {
+      schemaVersion: 1,
+      objects: [{ id: role, kind: 'role', key: 'x_all', rev: 1, body } as ConfigObject],
+    },
+  });
+  await setUserRoles(db, actor, users[email] as string, [role]);
+  await overrideFeatures(tenantId, { 'purchasing.orders': true });
+  return { tenantId, host, session: await signInAs(email, host) };
 }

@@ -1,7 +1,8 @@
 // Isolation inputs of part 17 (docs/design/part-17.md 4.2), used by the generated suite of the
 // tenant API (isolation/procedures.test.ts): the procedures of `purchasing.*`, with tenant B's order
-// or order line id in place of A's. The world's order stays a draft: a calculation does not use it
-// up, and each of the three commands gets an order of its own, which `prepare` copies from it.
+// or order line id in place of A's, or B's receipt. The world's order stays a draft: a calculation does
+// not use it up, and each command, on an order or on a receipt, gets an order of its own, which
+// `prepare` copies from it.
 import { newId } from '@erp/db/id';
 import { objectOf } from '../procedures/support.ts';
 import type { PrepareCall, ProcedureInputs, TenantIds } from './types.ts';
@@ -27,6 +28,18 @@ let toPlace = NONE;
 let toClose = NONE;
 let toCancel = NONE;
 
+/** The placed order `prepare` made to receive, and the receipts it made to post and to reverse. */
+let toReceive = NONE;
+interface SpareReceipt {
+  /** The receipt of A it stands in for. */
+  of: string;
+  id: string;
+}
+let toPost: SpareReceipt = { of: '', id: '' };
+let toReverse: SpareReceipt = { of: '', id: '' };
+
+const receiptIn = (t: TenantIds, spare: SpareReceipt) =>
+  t.purchaseReceiptId === spare.of ? spare.id : t.purchaseReceiptId;
 const orderIn = (t: TenantIds, spare: Spare) =>
   t.purchaseOrderId === spare.of.order ? spare.order : t.purchaseOrderId;
 const lineIn = (t: TenantIds, spare: Spare) =>
@@ -97,6 +110,17 @@ async function placedLike(call: PrepareCall, t: TenantIds): Promise<Spare> {
   return draft;
 }
 
+/** A receipt of an order of its own, as the product makes one: version 1 of a draft, dated today. */
+async function receiptLike(call: PrepareCall, t: TenantIds): Promise<SpareReceipt> {
+  const { order } = await placedLike(call, t);
+  const { id } = await answered<{ id: string }>(call, 'purchasing.receipts.fromOrder', {
+    orderId: order,
+    commandId: newId(),
+  });
+  return { of: t.purchaseReceiptId, id };
+}
+const post = (id: string) => ({ id, expectedVersion: 1, commandId: newId() });
+
 export const procedures: ProcedureInputs = {
   'purchasing.orders.calculate': {
     input: (t) => ({ id: t.purchaseOrderId }),
@@ -128,5 +152,32 @@ export const procedures: ProcedureInputs = {
     prepare: async (call, t) => {
       toCancel = await placedLike(call, t);
     },
+  },
+  'purchasing.receipts.fromOrder': {
+    input: (t) => ({ orderId: orderIn(t, toReceive), commandId: newId() }),
+    swap: { purchaseOrderId: 'purchaseOrderId' },
+    prepare: async (call, t) => {
+      toReceive = await placedLike(call, t);
+    },
+    // Of the three: A then holds what could be received, posted or reversed, so that only the id of B
+    // is left to refuse.
+    prepareSwapped: true,
+  },
+  'purchasing.receipts.post': {
+    input: (t) => post(receiptIn(t, toPost)),
+    swap: { purchaseReceiptId: 'purchaseReceiptId' },
+    prepare: async (call, t) => {
+      toPost = await receiptLike(call, t);
+    },
+    prepareSwapped: true,
+  },
+  'purchasing.receipts.reverse': {
+    input: (t) => ({ id: receiptIn(t, toReverse), commandId: newId() }),
+    swap: { purchaseReceiptId: 'purchaseReceiptId' },
+    prepare: async (call, t) => {
+      toReverse = await receiptLike(call, t);
+      await answered(call, 'purchasing.receipts.post', post(toReverse.id));
+    },
+    prepareSwapped: true,
   },
 };

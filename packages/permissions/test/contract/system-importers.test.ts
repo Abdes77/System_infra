@@ -53,7 +53,7 @@ const allowed = (file: string): boolean =>
   );
 
 describe('importers of @erp/records/system', () => {
-  it('the allow-list holds exactly the fourteen entries of the contract (§6.1)', () => {
+  it('the allow-list holds exactly the fifteen entries of the contract (§6.1)', () => {
     expect(allow).toEqual([
       'packages/server/src/inbox/records.ts',
       'packages/server/src/invoicing/payments.ts',
@@ -69,6 +69,7 @@ describe('importers of @erp/records/system', () => {
       'packages/records/src/store/computed.ts',
       'packages/server/src/purchasing/recalc.ts',
       'packages/server/src/purchasing/orders.ts',
+      'packages/server/src/purchasing/receipts.ts',
     ]);
     expect(allowed('tools/perf/seed/run.mjs')).toBe(true);
     expect(allowed('tools/performance.ts')).toBe(false);

@@ -2,23 +2,15 @@
 // write, every refusal with nothing left behind, a command sent again, and both at the same time.
 // Every order here is placed by `placeOrder`. What was received comes from a posted receipt in SQL,
 // what was invoiced from the system's own writes.
-import type { ConfigObject } from '@erp/config';
-import { commitVersion } from '@erp/config/server';
-import { commitChange, getTenantDb } from '@erp/db';
+import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import type { RoleDef } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
 import { ConflictError, type RecordRow } from '@erp/records';
-import {
-  lockDocument,
-  type SystemCtx,
-  writeSystemColumns,
-  writeSystemRows,
-} from '@erp/records/system';
+import type { SystemCtx } from '@erp/records/system';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { lockPeriod } from '../../src/finance/periods.ts';
-import { valuesByField } from '../../src/invoicing/rows.ts';
 import type { PurchasingContext } from '../../src/purchasing/context.ts';
 import {
   CANCEL_ACTION,
@@ -27,24 +19,27 @@ import {
   closeOrder,
   lockOrders,
 } from '../../src/purchasing/orders.ts';
-import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { testApp } from '../../src/testing.ts';
 import { errorOf, refusal } from '../invoicing/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
-import { unique } from '../request-path/support.ts';
 import {
   adminWithout,
   asOwner,
+  bySystem,
   type DocumentMaker,
   documentMaker,
   expectConsistentOrders,
   expectEventPerVersion,
   fieldId,
   insertPostedReceipt,
+  invoiceBySystem,
   leftIn,
   memberOf,
   orderEvents,
   type PurchasingWorkspace,
+  paperOnly,
   place,
+  plainWorkspace,
   plantLines,
   purchasingAudit,
   purchasingWorkspace,
@@ -124,50 +119,12 @@ async function refused(
 
 const received = (id: string, line: string, quantity: number) =>
   insertPostedReceipt(tenantId, id, [{ orderLineId: line, quantity }], { workspace: w });
-type Columns = Parameters<typeof valuesByField>[1];
-/** Writes system columns of one line and of its order, as the system does it for another document. */
-async function bySystem(id: string, line: string, ofLine: Columns, ofOrder: Columns) {
-  const { order, orderLine } = w.types;
-  const { actor, schema } = w.admin;
-  await commitChange(w.ws.db, {
-    actor,
-    action: 'test.system',
-    object: { kind: 'record', id },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const c: SystemCtx = { tx, schema, actor };
-      await lockDocument(c, order.id, id);
-      await writeSystemRows(c, orderLine.id, [
-        { id: line, values: valuesByField(orderLine, ofLine) },
-      ]);
-      await writeSystemColumns(c, order.id, id, valuesByField(order, ofOrder));
-    },
-    audit: () => ({}),
-    events: () => [{ topic: 'test.system', payload: {} }],
-  });
-}
 /** What an invoice will write (track T17I): the quantity of the line and the state of the order. */
 const invoiced = (id: string, line: string, quantity: number, state: 'partial' | 'full') =>
-  bySystem(id, line, { invoiced_quantity: quantity }, { invoice_state: state });
+  invoiceBySystem(w, id, line, quantity, state);
 
 /** A member who reads only the lines `Paper` of an order. */
-const onlyPaper = () => {
-  const shown = {
-    read: {
-      allow: true,
-      when: {
-        v: 1,
-        root: {
-          op: 'eq',
-          left: { field: fieldId(w.types.orderLine, 'description') },
-          right: { value: 'Paper' },
-        },
-      },
-    },
-  } as RoleDef['rules'][string];
-  return as(adminWithout(w.types, {}, { orderLine: shown }));
-};
+const onlyPaper = () => as(paperOnly(w));
 
 // ---------- closing ----------
 
@@ -568,6 +525,7 @@ describe('a command sent again', () => {
       true,
     );
     await bySystem(
+      w,
       id,
       line,
       { received_quantity: 0, open_quantity: 10 },
@@ -794,29 +752,8 @@ describe('purchasing.orders.close and purchasing.orders.cancel', () => {
   });
 
   it('and the placing: where the workspace has no such types, each says so', async () => {
-    const email = `${unique('plain')}@example.test`;
-    const plain = await seedTenant({
-      subdomain: unique('plain'),
-      plan: 'standard',
-      users: [email],
-    });
+    const plain = await plainWorkspace();
     tenants.push(plain.tenantId);
-    const role = newId();
-    const actor = { userId: null, staffId: null, requestId: 'test.purchasing' };
-    const db = getTenantDb(plain.tenantId);
-    const body = { name: { en: 'All' }, grants: { customize: true }, rules: {} };
-    await commitVersion(db, actor, {
-      source: 'provision',
-      expectedVersion: null,
-      pins: [],
-      doc: {
-        schemaVersion: 1,
-        objects: [{ id: role, kind: 'role', key: 'x_all', rev: 1, body } as ConfigObject],
-      },
-    });
-    await setUserRoles(db, actor, plain.users[email] as string, [role]);
-    await overrideFeatures(plain.tenantId, { 'purchasing.orders': true });
-    const session = await signInAs(email, plain.host);
     const before = await leftIn(plain.tenantId);
     for (const [command, more] of [
       ['place', { expectedVersion: 1 }],
@@ -825,7 +762,7 @@ describe('purchasing.orders.close and purchasing.orders.cancel', () => {
     ] as const) {
       const sent = { id: newId(), commandId: newId(), ...more };
       const answer = await testApp()
-        .as(session, plain.host)
+        .as(plain.session, plain.host)
         .call(`purchasing.orders.${command}`, sent);
       expect(answer, command).toMatchObject({
         status: 404,
