@@ -78,7 +78,8 @@ describe('a rule', () => {
   it('without its line, or with another usedBy, is a TypeError before anything is read', async () => {
     const door = newRule({ usedBy: 'door' });
     const caller = newRule({ usedBy: 'caller' });
-    // Not `newRule`: its lists are those of every file in this worker, and would name it from now on.
+    // Not given to `lists`: every door file of this worker shares them, and review-order41.test.ts
+    // asks for a door of this name, which must not exist.
     const inherited: DoorRule = { ...caller, name: 'constructor' };
     const keeps = { [caller.name]: 'command_log' };
     const bad: [string, DoorRule, DoorDeps][] = [
