@@ -57,6 +57,11 @@ export interface LedgerRow {
   undoCommandId: string | null;
   keptReason: string | null;
 }
+/** What names a row of the ledger and its staged row. */
+export type RowPlace = Pick<
+  LedgerRow,
+  'commandId' | 'pass' | 'action' | 'objectNo' | 'rowNo' | 'sourceObject' | 'sourceKey'
+>;
 /** A row of the ledger the history knows. */
 export type WrittenRow = LedgerRow & { action: 'create' | 'update'; version: number };
 
@@ -326,7 +331,7 @@ type Result = { result: 'created' | 'updated' } | { result: 'skipped'; reason: s
  * of its table and its own key are the ledger's, in a table that is ready (a restore leaves tables
  * of another time behind, `stale`). A row that already has a result does not become `skipped`.
  */
-async function setResults<R extends LedgerRow>(
+async function setResults<R extends RowPlace>(
   tx: TenantWriteTx,
   projectId: string,
   rows: readonly R[],
@@ -386,10 +391,10 @@ async function stagedLater(
 }
 
 /** Puts issues before those a staged row has, each once and `ISSUES_MAX` at most. */
-async function addIssues(
+export async function addIssues(
   tx: TenantWriteTx,
   projectId: string,
-  rows: readonly { row: LedgerRow; issues: readonly RowIssue[] }[],
+  rows: readonly { row: RowPlace; issues: readonly RowIssue[] }[],
 ): Promise<void> {
   // One entry a staged row: two passes of it may stand here.
   const places = new Map<string, { [key: string]: unknown; issues: RowIssue[] }>();
@@ -576,17 +581,18 @@ export async function afterWritten(
 }
 
 /** A row no write was made for, and why. */
-interface Refused {
-  row: LedgerRow;
+export interface Refused {
+  row: RowPlace;
   reason: string;
   issues: RowIssue[];
 }
 
 /**
  * Rows no write was made for: `refused`, no link, and their staged rows skipped with the reason and
- * its issues. In pass 2 the record is there: its row keeps its result and gets the issues only.
+ * its issues. In pass 2 the record is there: its row keeps its result and gets the issues only. A row
+ * that was never handed over comes with a command id of its own, which no row of the ledger has.
  */
-async function setRefused(
+export async function setRefused(
   tx: TenantWriteTx,
   projectId: string,
   refused: readonly Refused[],

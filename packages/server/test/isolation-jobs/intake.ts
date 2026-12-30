@@ -8,6 +8,11 @@
 // must end `done` with a plan saved (the control). So does `intake.preview` on `job.intake.preview`: A's
 // project has a plan for its table and must end with that run as its preview.
 //
+// `intake.load` runs on `job.intake.load` in the same way, with waiting loads whose one row is to become
+// a new record: A's must be written by a batch of its own (the control). It is also woken by the end of
+// any import of the workspace, on the three topics of `records.import`: those events name the batch of
+// B's and of C's load, which must not move.
+//
 // `intake.sweep` runs on its topic `job.intake.sweep`, once with an empty payload (a schedule gives
 // it none) and once each naming the removed project and the tenant of B and of C. A, B and C hold
 // the same rows that are due, for every part of the sweep (`dueRows`): A's must be gone or ended
@@ -16,7 +21,7 @@ import { AUDIT_LOG_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { objectStore } from '../../src/adapters/object-store.ts';
 import { asTableOwner, type IntakeHome, type IntakeIds, seedIntake } from '../isolation/world.ts';
-import type { JobEntry, JobInputs } from './types.ts';
+import type { JobCaseEvent, JobEntry, JobInputs } from './types.ts';
 
 interface Waiting {
   projectId: string;
@@ -61,6 +66,45 @@ async function waitingPreview(home: IntakeHome): Promise<Waiting> {
   );
   return ids;
 }
+
+/** The batch each waiting load of B and C stands at, by its run. */
+const batches = new Map<string, string>();
+/** A load that waits, with its copy of the plan and its mark; its row is previewed as a new record. */
+async function waitingLoad(home: IntakeHome): Promise<Waiting> {
+  const ids = await waitingPreview(home);
+  const batch = newId();
+  batches.set(ids.runId, batch);
+  await asTableOwner(
+    home.tenantId,
+    `with row as (
+       update tenant.intake_rows
+          set source_key = 'i:new', outcome = 'create', reason = null, result = null, issues = '[]',
+              record_id = $3::uuid
+        where project_id = $1::uuid)
+     update tenant.intake_runs r
+        set kind = 'load', plan = p.plan, plan_version = p.version, counts = '{}',
+            cursor = '{"mark": {"options": {}, "collectRunId": null}}'
+       from tenant.intake_projects p
+      where p.id = $1::uuid and r.id = $2::uuid and r.tenant_id = p.tenant_id`,
+    [ids.projectId, ids.runId, newId()],
+  );
+  // What the ledger held was of the run as it was seeded.
+  await asTableOwner(home.tenantId, 'delete from tenant.intake_writes where run_id = $1::uuid', [
+    ids.runId,
+  ]);
+  return ids;
+}
+/** The same for B and C, at work with a batch: the event that names it is of their workspace only. */
+async function loadAtWork(home: IntakeHome): Promise<Waiting> {
+  const ids = await waitingLoad(home);
+  await asTableOwner(
+    home.tenantId,
+    'update tenant.intake_runs set batch_import_id = $2::uuid where id = $1::uuid',
+    [ids.runId, batches.get(ids.runId)],
+  );
+  return ids;
+}
+const IMPORT_ENDS = ['done', 'fail', 'cancel'].map((end) => `records.import.${end}`);
 
 /** What `intake.sweep` has to do in one workspace: the projects by what is due of them. */
 interface DueRows {
@@ -229,6 +273,11 @@ function runJob(
   kind: string,
   isDone: (run: RowOf, project: RowOf) => boolean,
   make: (home: IntakeHome) => Promise<Waiting> = (home) => waiting(home, kind),
+  /** The runs of B and C, and further events that name them. */
+  others: {
+    make?: (home: IntakeHome) => Promise<Waiting>;
+    events?: (theirs: Waiting) => JobCaseEvent[];
+  } = {},
 ): JobEntry {
   /** The waiting runs of this case, made in `setup` before B's and C's rows are read. */
   let runs: { a: Waiting; b: Waiting; c: Waiting } | null = null;
@@ -240,8 +289,8 @@ function runJob(
     setup: async ({ a, b, c }) => {
       runs = {
         a: await make(a),
-        b: await make(b),
-        c: await make({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }),
+        b: await (others.make ?? make)(b),
+        c: await (others.make ?? make)({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }),
       };
     },
     events: ({ b, c }) => {
@@ -253,6 +302,7 @@ function runJob(
         { topic, payload: { ...ofB, tenantId: b.tenantId, userId: b.ownerId } },
         { topic, payload: { runId: ofC.runId } },
         { topic, payload: { ...ofC, tenantId: c.tenantId, userId: c.ownerId } },
+        ...[ofB, ofC].flatMap((theirs) => others.events?.(theirs) ?? []),
       ];
     },
     produced: async ({ a }) => {
@@ -282,6 +332,25 @@ function runJob(
 export const jobs: JobInputs = {
   ...sweep,
   'intake.collect': runJob('intake.collect', 'collect', (run) => Boolean(run?.finished_at)),
+  'intake.load': runJob(
+    'intake.load',
+    'load',
+    (run) => {
+      const { objects } = (run?.counts ?? {}) as { objects?: Record<string, { created: number }> };
+      return (
+        run?.state === 'done' && Object.values(objects ?? {}).some(({ created }) => created === 1)
+      );
+    },
+    waitingLoad,
+    {
+      make: loadAtWork,
+      events: ({ runId }) =>
+        IMPORT_ENDS.map((topic) => ({
+          topic,
+          payload: { importId: batches.get(runId) ?? null, status: 'done' },
+        })),
+    },
+  ),
   'intake.preview': runJob(
     'intake.preview',
     'preview',
