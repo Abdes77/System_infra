@@ -1,6 +1,7 @@
 // The part `pages` of the personal layer (TUP3S02): what the start of the app gets of a user's own
 // pages, their removal one at a time, and forgetting them all. The statements stand in
 // `packages/server/src/personal/pages.ts`; the parts that run here are the product's.
+import { PERSONAL_LIMITS } from '@erp/config';
 import {
   type Actor,
   commitChange,
@@ -414,6 +415,26 @@ describe('forgetting', () => {
     expect(await eventsOf(t)).toHaveLength(6);
     expect(await feedOf(t)).toEqual([]);
   });
+
+  it('pages part: one batch takes no more rows than `PERSONAL_LIMITS.batchRows`', async () => {
+    const t = await sweepTenant();
+    const { batchRows } = PERSONAL_LIMITS;
+    await writePages(t, t.member, blank(batchRows + 1));
+    const batch = () =>
+      commitChange(t.db, {
+        actor: actorOf(t.member),
+        action: 'test.forget',
+        object: { kind: 'test', id: 'forget' },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: (tx) => forgetPages(tx, personalUser(t.tenantId, t.member)),
+        audit: () => ({}),
+        events: () => [{ topic: 'test.forgotten', payload: {} }],
+      });
+    expect(await batch()).toEqual({ read: batchRows, deleted: batchRows });
+    expect(await batch()).toEqual({ read: 1, deleted: 1 });
+    expect(await batch()).toEqual({ read: 0, deleted: 0 });
+  }, 60_000);
 
   it('pages part: a page that is removed while a batch reads is not counted as one it lost', async () => {
     const t = await sweepTenant();

@@ -15,6 +15,7 @@ Branch `claude/final-build-tup3`. The run is `autobuild/plan.json`, `state.json`
 - A sonnet step that fails once goes to opus, high (`plan.json`, `replan`).
 - Order 1199: merge `main` only between two steps until the chain session names the repaired `ab.mjs`.
 - Export of own pages: left out by default (C47-7); the owner's answer may come on the board.
+- S02's review changed `packages/server-admin/src/lifecycle/export.ts` after the whole run; S03's whole run covers it. S08 must also bring the archive paragraphs of `docs/ARCHITECTURE.md` up to date (add it to S08's brief at the pause before S07).
 
 ## The account's limit
 When the chain session says 95 percent, the track rests; it is then released to chains E and F (board order 1206), who go on from a copy of this branch: claim it, set `branch` in `plan.json`, `ab.mjs takeover`.

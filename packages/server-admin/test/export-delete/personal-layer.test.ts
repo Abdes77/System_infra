@@ -8,9 +8,11 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { getTenantDb, personalUser } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { removeOwnPage } from '../../../server/src/personal/pages.ts';
 import { asMigrator } from '../../../server/test/settings-module/fixtures.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
@@ -266,4 +268,33 @@ it('holds no page a member made for themselves, and says the same of it for ever
   expect([...archive.keys()].filter((name) => name.includes('personal_pages'))).toEqual([]);
   const text = [...archive].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
   for (const word of [sentinel, pageId, commandId, owner]) expect(text, word).not.toContain(word);
+}, 120_000);
+
+it("holds nothing of a member's own change: not its audit row, its event or its row of the change feed", async () => {
+  const [pageId, owner, setting] = [newId(), newId(), newId()];
+  await asMigrator(
+    ws.tenantId,
+    `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
+     values ($1::uuid, $2::uuid, $3::uuid, 'own', '{}', 0, $4::uuid)`,
+    [ws.tenantId, pageId, owner, newId()],
+  );
+  await removeOwnPage(
+    getTenantDb(ws.tenantId),
+    { userId: owner, staffId: null, requestId: 'export-tests' },
+    personalUser(ws.tenantId, owner),
+    pageId,
+  );
+  // The control: the workspace's own setting of the part tells every member, and names nobody.
+  await asMigrator(
+    ws.tenantId,
+    `insert into tenant.change_log (tenant_id, id, subject, kind)
+     values ($1::uuid, $2::uuid, 'personal', 'subject')`,
+    [ws.tenantId, setting],
+  );
+  const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
+  const archive = untar(await exportFile(operation.id));
+  const own = tableLines(archive, 'change_log').filter((r) => r.subject === 'personal');
+  expect(own.map((r) => [r.id, r.user_id])).toEqual([[setting, null]]);
+  const text = [...archive].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
+  for (const word of [owner, pageId]) expect(text, word).not.toContain(word);
 }, 120_000);
