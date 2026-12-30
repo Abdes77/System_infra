@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { writeCursor } from '../../../../../ads-wire-google/src/cursor.ts';
 import { wire as google, googleAds } from '../../../../../ads-wire-google/src/index.ts';
 import { readQuery } from '../../../../../ads-wire-google/test/fields.ts';
-import { wire as linkedin } from '../../../../../ads-wire-linkedin/src/index.ts';
+import { wire as linkedin, linkedinAds } from '../../../../../ads-wire-linkedin/src/index.ts';
 import { wire as meta } from '../../../../../ads-wire-meta/src/index.ts';
 import {
   wire as microsoft,
@@ -106,7 +106,11 @@ const WIRES: Readonly<Record<BuiltAdsPlatform, Wired>> = {
   },
   linkedin: {
     wire: linkedin,
-    operations: table(['', linkedin.operations], ['manager.', linkedin.manager]),
+    operations: table(
+      ['', linkedin.operations],
+      ['manager.', linkedin.manager],
+      ['linkedinAds.', linkedinAds],
+    ),
   },
 };
 

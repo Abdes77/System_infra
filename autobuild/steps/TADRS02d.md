@@ -6,6 +6,7 @@ The other half: each answer a speaker gives has the form of a recorded one and i
 
 ## Read
 
+- `autobuild/handoff/TADR/MERGE-30DEC.md`: what the wires in this checkout have since the merge of `main`; it wins over an older number or name below
 - `autobuild/steps/TADR-common.md`; `C req Q41.1504 Q41.1510`; `PS/speaker-check.ts`, `PS/check/`, `PS/toy/`, `PS/fixtures.ts`
 - never to copy: the parts `sayProblems`, `errorProblems`, `lostProblems` of `git show origin/claude/final-build-tadl2:packages/server/test/advertising/platforms/linkedin/fixture-check.ts`; `checkFile` of `git show origin/claude/final-build-tadt2:packages/server/test/advertising/platforms/tiktok/fixture-check.ts`
 

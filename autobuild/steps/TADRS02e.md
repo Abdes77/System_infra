@@ -6,6 +6,7 @@ One test function for all five wires finds a wire that sends or reads an amount 
 
 ## Read
 
+- `autobuild/handoff/TADR/MERGE-30DEC.md`: what the wires in this checkout have since the merge of `main`; it wins over an older number or name below
 - `autobuild/steps/TADR-common.md`; the last four lines of `docs/DECISIONS.md` that begin `- Chain E (25 December 2026, the wires` and `fees and tax` (`grep -n "a currency's digits): four" docs/DECISIONS.md`)
 - `packages/money/src/currencies.ts` lines 185 to 255; `PS/kit.ts`, `PS/fixtures.ts`, `PS/toy/`; `P/by-country.ts`
 

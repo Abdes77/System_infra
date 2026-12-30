@@ -6,6 +6,7 @@ The check of TADRS02c and 02d is itself tested, at each platform: one mistake af
 
 ## Read
 
+- `autobuild/handoff/TADR/MERGE-30DEC.md`: what the wires in this checkout have since the merge of `main`; it wins over an older number or name below
 - `autobuild/steps/TADR-common.md`; `C req Q41.1504 Q41.2204`; `PS/speaker-check.ts`, `PS/check/`, `PS/toy/`, `PS/speaker.ts`
 - never to copy: points 18 to 20 of the section "For TADR" in `git show c42015d12:autobuild/reports/TADF2S04b.md`
 

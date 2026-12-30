@@ -53,3 +53,5 @@ Where this section differs from the text above, it wins.
 - A brief is changed only while the run is paused between two steps: the gate undoes a change made while a step is issued and counts an attempt. TADRS02a began at attempt 2 for that reason, not for a failure.
 - The door: TADS changes `closedFor` in `transport/connected.ts` (board orders 1024, 1027), TADRS06a the call of `fakeAnswer`. Whoever lands second joins them and has the joined door reviewed on its own.
 - Board order 1031 lets a green GitHub run on the head of a track's draft pull request stand for the local full run. Not used: this session was told to open no pull request.
+
+- `main` 79c123d8e was merged on 30 December 2026 by the word of the chain session, before the plan wanted it; what that changed is in `MERGE-30DEC.md`. The merge after the free steps stays as planned.

@@ -6,6 +6,7 @@ Staff will later check each platform once with a real account of our own. The fr
 
 ## Read
 
+- `autobuild/handoff/TADR/MERGE-30DEC.md`: what the wires in this checkout have since the merge of `main`; it wins over an older number or name below
 - `autobuild/steps/TADR-common.md`; `C req Q41.1502 Q41.1511 Q41.2206 Q41.1103`; the contract of `ApplyStep` in `autobuild/SPEC.md` A1 (`grep -n "export interface ApplyStep" autobuild/SPEC.md`)
 - `PS/cases/live.json`, `PS/toy/`, `P/live-file.ts`, `P/raising-list.ts`
 - `tools/ads/manager-sign-in.mjs`: how a tool reads TypeScript through `tsx`, takes its arguments, prints and stops (not its sign-in); the head of `tools/test/ads-manager-sign-in.test.ts`

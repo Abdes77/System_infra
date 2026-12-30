@@ -8,6 +8,7 @@ One list registers a binding, one call starts it in all three processes, and not
 
 ## Read
 
+- `autobuild/handoff/TADR/MERGE-30DEC.md`: what the wires in this checkout have since the merge of `main`; it wins over an older number or name below
 - `autobuild/steps/TADR-common.md`; "TADR: names that differ from the specs"; `C req Q41.1501 Q41.1502 Q41.1508 Q41.1512 Q41.1519.4 Q41.2201 Q41.2208`
 - `packages/server/src/advertising/binding.ts`, `core/steps.ts` (`defaultStep`), the merged `refuse`, `changes/read-back.ts`; `facts.{effect,foundPlaces,places,account}`, `markWrapped`, `bareOf`; `P/{live-file,managed-places,raising-list}.ts`; `PS/{kit,imports,money-checks,places-problems}.ts`
 - `packages/server/src/app.ts` (`createApp`), `packages/server/src/jobs/index.ts` (`registerServerJobs`), `packages/server-admin/src/app.ts` (`createAdminApp`), `LOCAL_ENVS` in `packages/server/src/auth/instance.ts`

@@ -368,6 +368,10 @@ const words = (text: string): string[] => text.trim().split(/\s+/);
 const managerNames = (folders: string): ContractNames =>
   Object.fromEntries(words(folders).map((name) => [name, `manager.${name}`]));
 
+/** `<object>.<name>` for the folders of the operations beside the wire. */
+const besideNames = (object: string, folders: string): ContractNames =>
+  Object.fromEntries(words(folders).map((name) => [name, `${object}.${name}`]));
+
 const contextBase = (members: Partial<WireContext>): WireContext =>
   Object.freeze({
     managerId: null,
@@ -473,6 +477,10 @@ export const FIXTURE_SOURCES: Readonly<Record<BuiltAdsPlatform, FixtureSource>> 
       listLeads listObjects manager.closeAccount manager.createAccount manager.findAccounts
       manager.identityState manager.requestIdentity readFigures sendResults setBid setBudget
       setEndDay setStatus startImageUpload uploadImage`),
+    names: besideNames(
+      'linkedinAds',
+      'deleteDraft imageState pageNames readState setGroupTotal setRun tieConversion',
+    ),
     leftOut: { 'context.json': 'the base context, read above' },
   },
 };
