@@ -11,13 +11,16 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
 2. **A group** of reviewed steps has **one** whole run, on the last commit, with nothing of the product uncommitted: `setsid nohup G whole <group> > /dev/null 2>&1 &`, then wait for the
    last line `exit <n>` of `/tmp/timpvw-<group>-verify.log` (52 to 70 minutes here). **Start no step of the next group before `G green <group>` ends well.** Its first gate check asks for the same
    log: there, not empty, `exit 0`, and of exactly the product code that stood before the step (everything but `docs/` and `autobuild/`).
+   Steps share a run only when no code file is changed by two of them (the chain session, 30 December 2026: order 159 read strictly). S05c changes `connected.ts`, which S05 made, so S05c goes with S04.
+   Before D and before G look at the files of their steps, and split the group when two overlap.
 3. **A red run**: a fresh builder (opus) gets the failing part, the briefs concerned and their reports; its repair is reviewed (opus, high) and committed as `TIMPVW repair: …`, never with a step's id in front
    (the gate finds the first commit of a step by its subject); then the whole run again.
 
    | Group | Steps | Asked for by |
    | --- | --- | --- |
-   | B | S01, S02, S03, S05, S05c (group A joined to B on 30 December 2026: the chain session, reviewed steps share one run) | S04 |
-   | C | S04 | S04a |
+   | A | S01 (its run stands: de801fec1, exit 0) | - |
+   | B | S02, S03, S05 and the merge of main 44b7b2e62c | S05c |
+   | C | S05c, S04 | S04a |
    | D | S04a, S05a | S05b |
    | E | S05b | S07 |
    | F | S07 | you, by `G green F`, before the pause |

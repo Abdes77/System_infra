@@ -504,6 +504,7 @@
         "effort": "high"
       },
       "checks": [
+        "node autobuild/steps/timpvw-gate.mjs green B TIMPVWS05c",
         "node autobuild/steps/timpvw-gate.mjs paths '^templates/crm/intake/(connected/(pipedrive|jobber|google_contacts|microsoft_contacts)\\.json|connected\\.ts|README\\.md)$' '^packages/server/test/intake/connected/profiles\\.test\\.ts$' '^tools/seed/crm-connected\\.test\\.ts$'",
         "node autobuild/steps/timpvw-gate.mjs lines 12 templates/crm/intake/connected.ts",
         "node autobuild/steps/timpvw-gate.mjs report TIMPVWS05c 'Rule 14:' 'Deviations:' 'Skipped:'",
@@ -611,8 +612,8 @@
         "effort": "high"
       },
       "checks": [
-        "node autobuild/steps/timpvw-gate.mjs green B TIMPVWS04",
-        "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/(collector|object|save|outcome|lists|guard|claim|ask)\\.ts$' '^packages/server/test/intake/connected/(kit|stops\\.test|stops\\.slow\\.test|read\\.test|ask\\.test)\\.ts$' '^packages/server/test/intake/sources/airtable-harden\\.test\\.ts$'",
+        "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/(collector|object|save|outcome|lists|guard|claim|ask)\\.ts$' '^packages/server/test/intake/connected/(kit|stops\\.test|stops\\.slow\\.test|read\\.test|ask\\.test)\\.ts$' '^packages/server/test/intake/sources/airtable-harden\\.test\\.ts$' '^packages/server/src/intake/sources/(run|define)\\.ts$' '^packages/server/test/intake/sources/(run|notion-harden|google-harden)\\.test\\.ts$'",
+        "node autobuild/steps/timpvw-gate.mjs lines 15 packages/server/src/intake/sources/run.ts packages/server/src/intake/sources/define.ts",
         "node autobuild/steps/timpvw-gate.mjs lines 40 packages/server/test/intake/sources/airtable-harden.test.ts",
         "node autobuild/steps/timpvw-gate.mjs report TIMPVWS04 'Rule 14:' 'Deviations:' 'Skipped:'",
         {
@@ -620,7 +621,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/timpvw-gate.mjs tests --wait 1800 packages/server/test/intake/connected/stops.test.ts,packages/server/test/intake/connected/read.test.ts,packages/server/test/intake/connected/state.test.ts,packages/server/test/intake/connected/ask.test.ts,packages/server/test/intake/sources/airtable-harden.test.ts 100 'CW14:' 'CW15:' 'CW16:' 'CW17:' 'CW18:' 'CW17:>=2' 'CW19:>=3' 'CW20:' 'CW21:' 'CW22:' 'CW23:' 'CW24:' 'CW40:' 'verdict:>=13' 'list hook:>=3'",
+          "cmd": "node autobuild/steps/timpvw-gate.mjs tests --wait 1800 packages/server/test/intake/connected/stops.test.ts,packages/server/test/intake/connected/read.test.ts,packages/server/test/intake/connected/state.test.ts,packages/server/test/intake/connected/ask.test.ts,packages/server/test/intake/sources/airtable-harden.test.ts,packages/server/test/intake/sources/run.test.ts,packages/server/test/intake/sources/notion-harden.test.ts,packages/server/test/intake/sources/google-harden.test.ts 100 'CW14:' 'CW15:' 'CW16:' 'CW17:' 'CW18:' 'CW17:>=2' 'CW19:>=3' 'CW20:' 'CW21:' 'CW22:' 'CW23:' 'CW24:' 'CW40:' 'verdict:>=13' 'list hook:>=3' 'asked wait:>=3'",
           "timeout_s": 3600
         },
         {
@@ -660,8 +661,6 @@
         "packages/server/src/intake/jobs.ts",
         "packages/server/src/intake/settings.ts",
         "packages/server/src/intake/plan.ts",
-        "packages/server/src/intake/sources/run.ts",
-        "packages/server/src/intake/sources/define.ts",
         "packages/server/src/intake/sources/wait.ts",
         "packages/server/src/procedures/intake/projects.ts",
         "packages/server/src/procedures/intake/files.ts",

@@ -25,13 +25,20 @@ Pipedrive, Jobber, Google contacts and Outlook contacts, read through their conn
 - **A fixture from the fake**: `profiles.test.ts` reads each fake through the source kit, stages nothing, plans with the profile and the record types of the CRM template (`targetsOf`), and calls `compare`. KIMP1: of the fields that have a place at least 95 % mapped without a correction, for each of the four, and nothing `wrong`. It writes `.tmp/intake-connected/KIMP1-profiles.json`: `{ "sources": { "<source>": { "standard", "withPlace", "mapped" } } }`.
 - Start with Pipedrive, bring it to green, then the others after it.
 
+## After the review of S05 (30 December 2026)
+
+- Read "For S05c" in `autobuild/reports/TIMPVWS05.review.md` and in `autobuild/reports/TIMPVWS05.md` first. The lists follow the profiles for files, new fields included: the same key, type and label as there.
+- No field is written only to count: Google's `contacts.urls` and Pipedrive's `activities.lead_id` and `notes.lead_id` stay open and are named in the report.
+- The names of Pipedrive's stages and pipelines are not this step's: TIMPC puts them in from the list S05a saves.
+- In `templates/crm/intake/README.md` two lines at the head are out of date since S05: say that the client and the worker take the profiles from `connected.ts`, and that a profile this file does not name is used by nobody.
+
 ## Working on this machine
 
 - 4 processors, 15 GB, one PostgreSQL for all worktrees (`pg_ctlcluster 16 main start` first). **Tests run only through the gate**, which waits until no other test run
   is at work: `node autobuild/steps/timpvw-gate.mjs tests [--slow] <files or folders, comma between> 1`; other commands that test: `node autobuild/steps/timpvw-gate.mjs locked <command>`. When it says that nothing was run,
   start it again. Never `pnpm test` by hand, never `--project`. No foreground command over ten minutes: start it detached and read its log. A script you write to measure ends within about a minute.
 - Format with `pnpm exec biome check --write <paths>`. `node autobuild/steps/timpvw-gate.mjs static` runs typecheck, lint and check; it may run beside tests.
-- **No whole run.** Neither builder nor reviewer starts `pnpm verify`: the track session does, on the commit that holds this step with TIMPVWS02, TIMPVWS03, TIMPVWS05.
+- **No whole run.** Neither builder nor reviewer starts `pnpm verify`: the track session does, on the commit that holds this step with TIMPVWS04.
 - Lines for `docs/DECISIONS.md` go into a section of their own, "## Final build, track TIMPVW", before the last section of the file, never at its end; each line begins with the step's id.
 - A test that changes something process-wide (environment, a registry, module mocks) undoes it at its end. Never touch `tools/test/count-baseline.json`. Never weaken a test or a check.
 - Only the fakes: no live account, no real address, no secret. The repository is public: comments and reports describe no attack step by step.

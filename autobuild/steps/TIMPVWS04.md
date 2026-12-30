@@ -18,7 +18,7 @@ A read survives what happens to long reads: crashes, waits, lost places, refusal
 
 ## Do not change
 
-`connected/state.ts` (frozen), `sources/**`, `jobs/**`, `stage.ts`, `store.ts`, `collect.ts`: what they answer is given.
+`connected/state.ts` (frozen), `sources/**` but for the lines under "The wait of a question", `jobs/**`, `stage.ts`, `store.ts`, `collect.ts`: what they answer is given.
 
 ## Interfaces
 
@@ -36,7 +36,8 @@ A read survives what happens to long reads: crashes, waits, lost places, refusal
 - **The last commit of a run** is the job's. The answer `done` carries S03's `confirm`: with the project locked it says whether each object marked `done` still has a `ready` table; it only reads. When it says no, nothing was written and the next slice comes at once. A slice that finds nothing left to read first asks the same question in a commit of its own and puts such an object (the erasure of a person made its table `stale`) back to `waiting`, its `since` dropped, counted in its `restarts`, and reads it.
 - **A failed page.** `readSlice` swallows what `onPage` throws and answers `again` with the old state, so the hook keeps the error for the caller. Told apart, in this order: the runner's signal is aborted (end the slice at once, nothing counted); `Overtaken` and `IntakeConflictError('run_ended')` (end quietly, nothing counted); the connection is not that of the binding (S03: the account asked anew, nothing counted); `TenantBusyError` (thrown on, so that the runner queues the run again); `object_stale`, also by the count of rows (read the object again; counted as a restart); a refusal of `stagePage` (above); anything else goes into a commit of its own that holds nothing of the page and, with the project locked, first reads the place again. It is exactly the one this commit tried to save (`rev` and content, compared as `stateOf` reads them): the page was saved and only the answer was lost, so the hook ends well and the read goes on. It is the one from before: `failures` goes up, and the third in a row ends the run with `internal`. Any other is `Overtaken`. The same holds for the pages of lists (`failures` of `ListPlace`) and the end of an object. A saved page sets the count to 0. 
 - **Going on after a pause.** The place says `paused`; the first slice after it sets restarts, failures, idle slices and refusals to 0 and keeps the rest. Before the 24 hours count anew the vendor is asked once.
-- **Waits.** `again` for at most `READ_MAX.waitSeconds`, the time itself in `notBefore`; each such slice moves the run (`run.progress`), so the sweep leaves it alone. A `Retry-After` of the vendor is already in the state of `readSlice`.
+- **Waits.** `again` for at most `READ_MAX.waitSeconds`, the time itself in `notBefore`; each such slice moves the run (`run.progress`), so the sweep leaves it alone. A `Retry-After` of the vendor is already in the state of `readSlice`; for the questions see below.
+- **The wait of a question.** `askSource` (`sources/run.ts`) knows the vendor's wait (`askedMs` of `question`) and drops it. The refusal of `Outcome` (`sources/define.ts`) gets an optional `waitMs`, there only when it is above 0, at most `SOURCE_LIMITS.waitMs`; at most 15 lines in both files, and nothing else of them changes. `askPage` of `ask.ts` waits the longest of our step, the pace and `waitMs`; the account question of the collector does the same. Tests `asked wait:` for a list of fields, the account question and a wait shorter than our step, which changes nothing.
 
 **lists.ts**, the seam S05a and S05b build on; its signature is fixed here:
 
@@ -63,7 +64,7 @@ export function onListPage(kind: Exclude<ListKind, 'objects'>, at: { projectId: 
   is at work: `node autobuild/steps/timpvw-gate.mjs tests [--slow] <files or folders, comma between> 1`; other commands that test: `node autobuild/steps/timpvw-gate.mjs locked <command>`. When it says that nothing was run,
   start it again. Never `pnpm test` by hand, never `--project`. No foreground command over ten minutes: start it detached and read its log. A script you write to measure ends within about a minute.
 - Format with `pnpm exec biome check --write <paths>`. `node autobuild/steps/timpvw-gate.mjs static` runs typecheck, lint and check; it may run beside tests.
-- **No whole run.** Neither builder nor reviewer starts `pnpm verify`: the track session does, on the commit that holds this step.
+- **No whole run.** Neither builder nor reviewer starts `pnpm verify`: the track session does, on the commit that holds this step with TIMPVWS05c.
 - Lines for `docs/DECISIONS.md` go into a section of their own, "## Final build, track TIMPVW", before the last section of the file, never at its end; each line begins with the step's id.
 - A test that changes something process-wide (environment, a registry, module mocks) undoes it at its end. Never touch `tools/test/count-baseline.json`. Never weaken a test or a check.
 - Only the fakes: no live account, no real address, no secret. The repository is public: comments and reports describe no attack step by step.
