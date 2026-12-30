@@ -452,6 +452,17 @@ async function pruneKeys(dir: string): Promise<void> {
 /** The inbox file name of a stored message: the `Date.now()` it was sent at, then its id. */
 const messageName = (id: string, sentAt: string): string => `${Date.parse(sentAt)}-${id}.json`;
 
+let lastSend = 0;
+/**
+ * Now, or the millisecond after the last message of this process when that was sent in this one: the
+ * inbox is read in the order of these times. A clock that a test moved further back is taken as it is.
+ */
+function momentOfSend(): number {
+  const now = Date.now();
+  lastSend = now <= lastSend && lastSend - now < 100 ? lastSend + 1 : now;
+  return lastSend;
+}
+
 /** Puts `file` (a whole message) into the inbox under `name`; one that is there already stays. */
 async function place(file: string, dir: string, name: string): Promise<void> {
   try {
@@ -511,7 +522,7 @@ export function fakeEmailProvider(options: FakeProviderOptions = {}): EmailProvi
         subject: m.subject,
         html: m.html,
         text: m.text,
-        sentAt: new Date().toISOString(),
+        sentAt: new Date(momentOfSend()).toISOString(),
         from: m.from,
         replyTo: m.replyTo ?? null,
         attachments: (m.attachments ?? []).map((a) => a.filename),
