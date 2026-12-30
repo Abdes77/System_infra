@@ -94,13 +94,13 @@ index 384bf3c39b..0fc9bfab14 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index a9a958829a..0663e3ed91 100644
+index 919abd52ee..6d78ada3d3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18428,3 +18428,18 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - T16CS07b: a value or unit cost that is no whole number of minor units is refused at the creation with `invalid_format`, the store's code for a money value; `too_precise` stays for a stored line. Currency, sign and size are judged by preview and posting.
+@@ -18429,3 +18429,18 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS07b: `source` takes two UUIDs and stores them in lower case, or the unique index would take one record for two. What the table alone knows, the list of reasons, is refused by the table at the id of the field.
  - T16CS07b: `createStockMove` audits as `inventory.move.create` on the new move with all its values, as the store audits a create; the command is claimed for the record type, as the store claims one for a create.
+ - T16CS07b (review): `lockForPosting` takes the advisory lock of the tenant after the moves, not before them: a change that held one of the moves and then waited for its turn ended in a deadlock with the one whose turn it was. It locks the lines of all moves in one ascending id order, as the fill of the record index does, not move by move. It asks a person for no product: the posting does, and a balance left out here would be locked there out of order.
 +- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: b74c8ab2a842ae9c02ed15c4d073e3a48bf3af620a619f67332fb49dfc1f2990 | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.allow.json` | sha256: 9e6bffb8046af6721a6610a63b626e09d74342fd1f8e3155cbb99039642e80db | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.test.ts` | sha256: 66cd8781f71bf91c4c946fa4b0065e197f6ae5f185fbdf4b8c861931e94e130a | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
@@ -315,10 +315,10 @@ index cee575fac5..a5f723fc2e 100644
 +  },
  });
 diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
-index 278fb5e31a..50261c5bbc 100644
+index 2ae3d1bf95..7b290dac23 100644
 --- a/packages/server/src/inventory/post.ts
 +++ b/packages/server/src/inventory/post.ts
-@@ -135,8 +135,8 @@ const COST_RATE_LIMIT = 10n ** 32n;
+@@ -137,8 +137,8 @@ const COST_RATE_LIMIT = 10n ** 32n;
  
  const refused = (...issues: ValidationIssue[]) => new ValidationError(issues);
  
@@ -329,7 +329,7 @@ index 278fb5e31a..50261c5bbc 100644
    constructor(readonly id?: string) {
      super('inventory: the command was carried out before');
    }
-@@ -153,6 +153,8 @@ function policyOf(c: InventoryCtx): AccessPolicy {
+@@ -155,6 +155,8 @@ function policyOf(c: InventoryCtx): AccessPolicy {
  /** What was on hand when a line asked for more. */
  interface Shortage {
    path: string;
@@ -338,7 +338,7 @@ index 278fb5e31a..50261c5bbc 100644
    warehouse: string;
    product: string;
    entity: string;
-@@ -283,7 +285,11 @@ async function withoutHidden(
+@@ -285,7 +287,11 @@ async function withoutHidden(
        const kindSeen = path !== 'to_warehouse' || seen('kind');
        return seen(header) && codeSeen && kindSeen ? issue : { path: '', code: NOT_SHOWN };
      }
@@ -351,7 +351,7 @@ index 278fb5e31a..50261c5bbc 100644
      const line = lineOf(path);
      if (line === undefined) return issue;
      const isNew = NEW_LINE.test(line);
-@@ -331,10 +337,10 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
+@@ -333,10 +339,10 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
    // The figure would tell which balance the line is about.
    const { line, move } = fields(types);
    const about = [
@@ -366,7 +366,7 @@ index 278fb5e31a..50261c5bbc 100644
    if (!about.every(([type, id]) => sight.sees(type, id))) return error;
    if (error.shortages.length === 0) return error;
    const readable = await readableLines(ctx, types, error.lines);
-@@ -575,7 +581,7 @@ export async function insertDraftLines(
+@@ -577,7 +583,7 @@ export async function insertDraftLines(
  }
  
  /** Refuses a person who may create no record of the type, whatever it holds. */
@@ -375,7 +375,7 @@ index 278fb5e31a..50261c5bbc 100644
    if (c.person && !(await c.store.allows(type.id, 'create'))) throw new ForbiddenError();
  }
  
-@@ -792,7 +798,7 @@ export async function postStockMove(
+@@ -794,7 +800,7 @@ export async function postStockMove(
  
  /** The audit detail of a record write: `[old, new]` by field id, so that a reader's hidden fields
   * are cut from it as from every other one. */
@@ -384,7 +384,7 @@ index 278fb5e31a..50261c5bbc 100644
    const changes: Record<string, Json> = {};
    for (const id of new Set([...Object.keys(before.values), ...Object.keys(after.values)])) {
      const pair = [before.values[id] ?? null, after.values[id] ?? null] as [Json, Json];
-@@ -1005,26 +1011,35 @@ async function lockedDraft(
+@@ -1040,26 +1046,35 @@ async function lockedDraft(
  ): Promise<RecordRow> {
    const move = await lockDocument(c, types.move.id, id);
    if (move === null) throw new InventoryNotFound();
@@ -432,7 +432,7 @@ index 278fb5e31a..50261c5bbc 100644
  /**
   * The lines, locked, in the order they are planned in. `readChildren` cannot answer a list that is
   * too long, so its length is asked first; no line can be added since the move is locked.
-@@ -1150,12 +1165,27 @@ interface Balance {
+@@ -1185,12 +1200,27 @@ interface Balance {
  }
  
  interface Work {
@@ -461,7 +461,7 @@ index 278fb5e31a..50261c5bbc 100644
  /** Locks the balances and plans the lines; every issue of every line is refused at once. */
  async function workOf(
    call: Call,
-@@ -1166,20 +1196,18 @@ async function workOf(
+@@ -1201,20 +1231,18 @@ async function workOf(
    const { types, f } = call;
    const { kind, base, currency, rate } = header;
    const lines = rows.map((row) => moveLineOf(f, row));
@@ -486,7 +486,7 @@ index 278fb5e31a..50261c5bbc 100644
  
    const stocked = [...new Set(read.lines.map((line) => line.product))];
    const balances = await lockedBalances(call, header, stocked);
-@@ -1193,33 +1221,57 @@ async function workOf(
+@@ -1228,33 +1256,57 @@ async function workOf(
    const plan = planMove({
      ...{ kind, warehouse, lines: read.lines, allowNegative: header.allowNegative },
      ...(toWarehouse === undefined ? {} : { toWarehouse }),
@@ -558,7 +558,7 @@ index 278fb5e31a..50261c5bbc 100644
  }
  
  /**
-@@ -1310,6 +1362,121 @@ function unstorable(plan: PlanResult): Set<string> {
+@@ -1345,6 +1397,121 @@ function unstorable(plan: PlanResult): Set<string> {
    return lines;
  }
  
@@ -680,7 +680,7 @@ index 278fb5e31a..50261c5bbc 100644
  // ---------- the writes ----------
  
  async function writePosting(
-@@ -1317,7 +1484,7 @@ async function writePosting(
+@@ -1352,7 +1519,7 @@ async function writePosting(
    move: RecordRow,
    header: Header,
    lines: readonly RecordRow[],
@@ -689,7 +689,7 @@ index 278fb5e31a..50261c5bbc 100644
  ): Promise<PostedMove> {
    const { kind, base, entity, rate, day } = header;
    const at = (c.now?.() ?? new Date()).toISOString();
-@@ -1381,11 +1548,6 @@ async function writePosting(
+@@ -1416,11 +1583,6 @@ async function writePosting(
      changed.push(...(await writeSystemRows(c, types.balance.id, page)));
    }
  
@@ -701,7 +701,7 @@ index 278fb5e31a..50261c5bbc 100644
    const written = await writeSystemRows(
      c,
      types.line.id,
-@@ -1396,7 +1558,7 @@ async function writePosting(
+@@ -1431,7 +1593,7 @@ async function writePosting(
        return {
          id: line.id,
          values: {

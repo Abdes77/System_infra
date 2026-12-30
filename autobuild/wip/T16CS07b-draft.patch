@@ -90,11 +90,67 @@ index 0000000000..19ff80a6f1
 +
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
+diff --git a/autobuild/reports/T16CS07b.review.md b/autobuild/reports/T16CS07b.review.md
+new file mode 100644
+index 0000000000..ea67472441
+--- /dev/null
++++ b/autobuild/reports/T16CS07b.review.md
+@@ -0,0 +1,50 @@
++# Review of T16CS07b
++
++Verdict: fit to go on after the three repairs below, all in `lockForPosting` (`packages/server/src/inventory/post.ts`).
++
++## Found and repaired
++
++1. **Serious: a deadlock over the turn.** The advisory lock of the tenant was taken before the moves. A change that held one of the moves (step a. of the order at the head of the file) and then asked for its turn waited for a change
++   that had the turn and waited for that move. Now the moves are locked first, then the turn is taken: who has the turn waits for no move. New case: "takes its turn after the moves ...".
++2. **Medium: the lines of several drafts were locked move by move.** The fill of the record index locks a page of lines in ascending id order and asks for no move, so stored drafts whose line ids interleave could end with it in a
++   deadlock. The new `linesOfAll` locks the lines of all moves in one ascending order; `too_many` for one move is kept. New case: "locks the lines of all moves in ascending id order ...".
++3. **Small: it asked a person for the products**, though its comment says it asks nothing. With `checkedProducts` a balance left out here could be locked by the posting, out of order. It asks no more; the posting still refuses
++   `unknown_product` and all is rolled back. New case: "asks a person for no product ...".
++
++One line for these is at the end of `docs/DECISIONS.md`. No file the brief freezes was changed, no frozen contract file, no test weakened.
++
++## Looked at, no change needed
++
++- **Lock order:** a single posting takes one entity and one counter, last, and no turn. All entities are locked `for key share` before the first `lockEntityCurrency`, so a change of the default company cannot come between. A save of a warehouse
++  and a period lock fit the order. All balances go in one call.
++- **The checks of the store's `create`:** the table in the builder's report holds: the right by `askCreate`, the condition by `proveCreate` after the insert, the form by `normalizeValue`, the unit by `warehouseSettings`, the draft and its reader in
++  `insertDraftLines`. A job (`person: false`) is asked none, as the brief says.
++- **`withoutHidden` (merged by hand), read whole:** new and stored lines, the header codes, the kind, `cost_required` and the sums are cut in the right places. No code or path found that tells a hidden `given_value`; what the builder names under
++  "What is still told" stays.
++- **A given value:** read on a receipt only, it wins over a unit cost that a person put on the draft later, zero is a value, it is converted as a whole. A line without one takes the same path as before.
++- **`insertDraftLines` beside a posting:** the state is judged after the lock of the move, so a move posted meanwhile is `not_draft`.
++- **Refused changes:** the tests count every table before and after; nothing stays.
++- **Tenant isolation:** every statement of the step names the tenant of the transaction or runs in the tenant's transaction through the system functions.
++- **A repeated command** answers the first id, also with another body, as the brief says; a command of another action or actor is `key_reused`.
++
++## Open, for later steps
++
++- `already_exists` is still told to a person whose `create` condition the new row would not meet: the database refuses the row before the condition can be asked. Recorded in `docs/DECISIONS.md`; who may create no move is not told.
++- A source is stored as the caller gives it and not looked up. It leaks nothing (the index is by tenant), but part 17 must pass only a record it has read itself.
++- A second call of `lockForPosting` in one change, or one after a posting, is forbidden by its comment only; it would lock balances out of order.
++- Creating in ascending order of the source is a rule in the comment only, as the builder says. A second reversal of one move is a raw error of the database here; T16CS08 must judge it first.
++
++## Ran
++
++- `create.test.ts` alone: 33 passed (30 before, 3 new). With `plan-input`, `preview` and `post`: 4 files, 209 passed. `warehouses.test.ts` and `test/procedures/inventory.test.ts` were not run: the orchestrator's full run covers them.
++- Seven planted faults, one at a time, each caught and taken out: the three repairs undone; a unit cost that wins over the given value; a given value of zero ignored; a given value read on every kind; `insertDraftLines` that does not ask for a draft.
++- `node tools/verify.mjs --only lint`: exit 0. `--only check`: exit 0. `--only typecheck`: first exit 137, the process was killed while another typecheck ran on the machine, no type error; run once more by itself: exit 0.
++- No full `pnpm verify`: product code changed, so the orchestrator runs it again.
++
++## Read
++
++- The brief, the builder's report, `docs/design/part-16.md` 988 to 1030, `docs/design/part-54.md` 326.
++- `packages/server/src/inventory/post.ts` whole; the changes of `plan-input.ts`, `preview.ts`, `context.ts`, `support.ts`; `warehouses.ts` (locks); `create.test.ts` in large part.
++- `packages/records/src/store/`: `documents.ts`, `document-locks.ts`, `actions.ts`, `entities.ts`, `system-fields.ts` in part; `index-fill.ts`; `packages/db/src/command-log.ts`; `packages/server/src/money/entities.ts` and `finance/periods.ts` (locks);
++  migration `1601_inventory_moves.sql` (indexes).
++- Callers: no product code outside `post.ts` calls the new functions yet, by the brief (T16CS08, T16CS10 and part 17 come later); not searched for separately.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 5e7edfc061..a9a958829a 100644
+index 5e7edfc061..919abd52ee 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18415,3 +18415,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18415,3 +18415,17 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS07a: the isolation case of `records.index.fill` (`isolation-jobs/records.ts`) looks for the record of an index entry in every record table of the tenant, not only in that of the `json` types: the world now holds a posted stock move, whose rows have tables of their own. What it asks of each entry is the same.
  - T16CS07a: (review) the rate read before the transaction is that of one version of the move: when the locked move has another one the answer is a conflict, also when it is the version the caller named. Else a save of the currency or the day that lands between the two would be booked at the rate of the old one.
  - T16CS07a: (review) `not_shown` also stands for an issue at a visible field whose code tells of a hidden one of the move: `same_warehouse` and `entity_mismatch` with a hidden warehouse, `currency_mix` with a hidden currency, and with a hidden kind every issue of `to_warehouse` and of a line but `unknown_product` and `not_stock_item`. The preview leaves these out for the same callers.
@@ -111,6 +167,7 @@ index 5e7edfc061..a9a958829a 100644
 +- T16CS07b: a value or unit cost that is no whole number of minor units is refused at the creation with `invalid_format`, the store's code for a money value; `too_precise` stays for a stored line. Currency, sign and size are judged by preview and posting.
 +- T16CS07b: `source` takes two UUIDs and stores them in lower case, or the unique index would take one record for two. What the table alone knows, the list of reasons, is refused by the table at the id of the field.
 +- T16CS07b: `createStockMove` audits as `inventory.move.create` on the new move with all its values, as the store audits a create; the command is claimed for the record type, as the store claims one for a create.
++- T16CS07b (review): `lockForPosting` takes the advisory lock of the tenant after the moves, not before them: a change that held one of the moves and then waited for its turn ended in a deadlock with the one whose turn it was. It locks the lines of all moves in one ascending id order, as the fill of the record index does, not move by move. It asks a person for no product: the posting does, and a balance left out here would be locked there out of order.
 diff --git a/packages/server/src/inventory/context.ts b/packages/server/src/inventory/context.ts
 index 6943f119e4..4137103dfe 100644
 --- a/packages/server/src/inventory/context.ts
@@ -194,7 +251,7 @@ index e45840b94f..d5a6d39d27 100644
          }
        }
 diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
-index 057abb4476..278fb5e31a 100644
+index 057abb4476..2ae3d1bf95 100644
 --- a/packages/server/src/inventory/post.ts
 +++ b/packages/server/src/inventory/post.ts
 @@ -1,8 +1,8 @@
@@ -221,7 +278,7 @@ index 057abb4476..278fb5e31a 100644
 +//      entity and no balance, but a second move for one source waits until the change with the first
 +//      one ends: so nothing is created once something was posted;
 +//   c. one move to post: `postMoveInChange`. More than one: `lockForPosting` with all of them, once,
-+//      then `postMoveInChange` for each.
++//      then `postMoveInChange` for each. It locks the lines of all of them in one ascending id order.
 +//
  // NOTHING IS JUDGED on what was read before those locks. `postStockMove` reads two things ahead,
  // because they need connections of their own: the exchange rate, and which products the caller may
@@ -259,10 +316,12 @@ index 057abb4476..278fb5e31a 100644
    type StockState,
    stockKey,
  } from '@erp/stock';
-@@ -115,13 +128,25 @@ const ACTION = 'inventory.move.post';
+@@ -115,13 +128,27 @@ const ACTION = 'inventory.move.post';
  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  /** The most rows one call of `writeSystemRows` takes. */
  const WRITE_ROWS_MAX = 1_000;
++/** The most rows one call of `readSystemRows` answers. */
++const LINES_PAGE = 1_000;
 +/** The most keys one call of `lockSystemRowsByKey` takes. */
 +const BALANCES_MAX = 2_000;
  /** A rate from here on has more than the 20 digits before the point `cost_rate` takes. */
@@ -286,7 +345,7 @@ index 057abb4476..278fb5e31a 100644
  
  // ---------- the refusal of stock that is not there ----------
  
-@@ -176,6 +201,10 @@ export async function refusalFor(
+@@ -176,6 +203,10 @@ export async function refusalFor(
  const NOT_SHOWN = 'not_shown';
  /** The columns of the header and of a line that a path of these names stands for. */
  const HEADER_PATHS: ReadonlyMap<string, keyof StockFields['move']> = new Map([
@@ -297,7 +356,7 @@ index 057abb4476..278fb5e31a 100644
    ['warehouse', 'warehouse_id'],
    ['to_warehouse', 'to_warehouse_id'],
    ['move_date', 'move_date'],
-@@ -186,7 +215,14 @@ const LINE_PATHS: ReadonlyMap<string, keyof StockFields['line']> = new Map([
+@@ -186,7 +217,14 @@ const LINE_PATHS: ReadonlyMap<string, keyof StockFields['line']> = new Map([
    ['quantity', 'quantity'],
    ['counted_quantity', 'counted_quantity'],
    ['unit_cost', 'unit_cost'],
@@ -312,7 +371,7 @@ index 057abb4476..278fb5e31a 100644
  
  /**
   * The columns of the header a code tells of beside the field its path names: `same_warehouse` gives
-@@ -206,8 +242,14 @@ const PRODUCT_CODES: ReadonlySet<string> = new Set(['unknown_product', 'not_stoc
+@@ -206,8 +244,14 @@ const PRODUCT_CODES: ReadonlySet<string> = new Set(['unknown_product', 'not_stoc
   * its code: `not_shown` at `''` for the header, at `lines.<line id>` for a line. So does one whose
   * code tells of a hidden field of the header (`HEADER_CODES`), and, when the kind of the move is
   * hidden, every one that only some kinds have. A line they may not read is not named either:
@@ -329,7 +388,7 @@ index 057abb4476..278fb5e31a 100644
   */
  async function withoutHidden(
    ctx: InventoryCtx,
-@@ -225,6 +267,12 @@ async function withoutHidden(
+@@ -225,6 +269,12 @@ async function withoutHidden(
    const readable = await readableLines(ctx, types, named);
    const serviceSeen = types.productKind === null || sight.sees(types.product, types.productKind.id);
    const seen = (column: keyof StockFields['move']) => sight.sees(types.move, f.move[column]);
@@ -342,7 +401,7 @@ index 057abb4476..278fb5e31a 100644
    const cut = (issue: ValidationIssue): ValidationIssue => {
      const { path, code } = issue;
      const about = HEADER_CODES.get(code);
-@@ -238,10 +286,19 @@ async function withoutHidden(
+@@ -238,10 +288,19 @@ async function withoutHidden(
      if (path === 'lines') return linesRead ? issue : { path, code: NOT_SHOWN };
      const line = lineOf(path);
      if (line === undefined) return issue;
@@ -364,7 +423,7 @@ index 057abb4476..278fb5e31a 100644
        return { path: `lines.${line}`, code: NOT_SHOWN };
      }
      return code === 'not_stock_item' && !serviceSeen ? { path, code: NOT_SHOWN } : issue;
-@@ -328,6 +385,341 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
+@@ -328,6 +387,341 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
    );
  }
  
@@ -706,7 +765,7 @@ index 057abb4476..278fb5e31a 100644
  // ---------- posting in a change of its own ----------
  
  /** What `postStockMove` read before its transaction, and what it read it for. */
-@@ -488,13 +880,9 @@ async function readAhead(
+@@ -488,13 +882,9 @@ async function readAhead(
   * says which it found in `checkedProducts`, and a line with any other one is then a `StockConflict`.
   * With `person: false` neither is asked: the caller has decided that this move may be posted.
   *
@@ -723,7 +782,7 @@ index 057abb4476..278fb5e31a 100644
   *
   * A refusal says more than the poster may know; pass it through `refusalFor` once the change is over.
   */
-@@ -508,6 +896,85 @@ export async function postMoveInChange(
+@@ -508,6 +898,118 @@ export async function postMoveInChange(
    return { row, events };
  }
  
@@ -749,18 +808,24 @@ index 057abb4476..278fb5e31a 100644
 +  const types = installedTypes(c.schema);
 +  const f = fields(types);
 +  const call: Call = { c, types, f };
-+  await c.tx.query(
-+    `select pg_advisory_xact_lock(hashtextextended('erp.stock_posting:' || ($1::uuid)::text, 0))`,
-+    [c.tx.tenantId],
-+  );
 +  const moves: RecordRow[] = [];
 +  for (const id of [...new Set(moveIds.map((id) => id.toLowerCase()))].sort()) {
 +    const move = await lockDocument(c, types.move.id, id);
 +    if (move?.status === 'draft') moves.push(move);
 +  }
++  // After the moves: whoever has this turn waits for no move, which another may hold that waits here.
++  await c.tx.query(
++    `select pg_advisory_xact_lock(hashtextextended('erp.stock_posting:' || ($1::uuid)::text, 0))`,
++    [c.tx.tenantId],
++  );
++  const linesOf = await linesOfAll(
++    call,
++    moves.map((move) => move.id),
++  );
 +  const booked: { warehouses: string[]; products: string[] }[] = [];
 +  for (const { id, values } of moves) {
-+    const lines = await lockedLines(call, id);
++    const lines = linesOf.get(id) ?? [];
++    if (lines.length > MOVE_LINES_MAX) throw refused({ path: 'lines', code: 'too_many' });
 +    const named = [values[f.move.warehouse_id]];
 +    if (values[f.move.kind] === 'transfer') named.push(values[f.move.to_warehouse_id]);
 +    booked.push({
@@ -778,8 +843,11 @@ index 057abb4476..278fb5e31a 100644
 +  const entities = await lockEntitiesIn(c.tx, owners);
 +  for (const owner of owners) await lockEntityCurrency(c.tx, owner);
 +
-+  // No balance is made for a product that no posting takes.
-+  const products = await productsOf(call, new Set(booked.flatMap((move) => move.products)), {});
++  // No balance is made for a product that no posting takes. Whether the person may read it is the
++  // posting's to ask: a balance left out here would be locked by it out of order.
++  const asSystem: Call = { ...call, c: { ...c, person: false } };
++  const named = new Set(booked.flatMap((move) => move.products));
++  const products = await productsOf(asSystem, named, {});
 +  const wanted = new Map<string, { key: Record<string, string>; init: Values }>();
 +  for (const move of booked) {
 +    for (const warehouse of move.warehouses) {
@@ -806,10 +874,34 @@ index 057abb4476..278fb5e31a 100644
 +  return balances.filter((b) => b.created).map((b) => rowCreated(types.balance.id, b.row.id));
 +}
 +
++/**
++ * The lines of the locked moves `ids`, by move, all locked in ascending id order across the moves:
++ * the fill of the record index locks a page of lines in that order and asks for no move, so lines
++ * locked one move after the other could end with it in a deadlock.
++ */
++async function linesOfAll(
++  { c, types, f }: Call,
++  ids: readonly string[],
++): Promise<Map<string, RecordRow[]>> {
++  const lines = new Map<string, RecordRow[]>(ids.map((id) => [id, []]));
++  let after: string | undefined;
++  do {
++    const page = await readSystemRows(
++      c,
++      types.line.id,
++      { [f.line.move_id]: ids },
++      { limit: LINES_PAGE, forUpdate: true, ...(after === undefined ? {} : { after }) },
++    );
++    for (const row of page) lines.get(row.values[f.line.move_id] as string)?.push(row);
++    after = page.length < LINES_PAGE ? undefined : page.at(-1)?.id;
++  } while (after !== undefined);
++  return lines;
++}
++
  /** What every step below works with. */
  interface Call {
    c: StockChangeCtx;
-@@ -539,8 +1006,7 @@ async function lockedDraft(
+@@ -539,8 +1041,7 @@ async function lockedDraft(
    const move = await lockDocument(c, types.move.id, id);
    if (move === null) throw new InventoryNotFound();
    if (c.person) {
@@ -819,7 +911,7 @@ index 057abb4476..278fb5e31a 100644
      if (!(await allowsInChange(c, policy, types.move.id, 'post', [move.id]))) {
        const reads = await allowsInChange(c, policy, types.move.id, 'read', [move.id]);
        throw reads ? new ForbiddenError() : new InventoryNotFound();
-@@ -785,8 +1251,7 @@ async function productsOf(
+@@ -785,8 +1286,7 @@ async function productsOf(
  
  /** Which of the live records `ids` the caller may not read: none in one statement, else by halves. */
  async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): Promise<string[]> {
@@ -829,7 +921,7 @@ index 057abb4476..278fb5e31a 100644
    if (ids.length === 1) return ids;
    const half = Math.ceil(ids.length / 2);
    return [
-@@ -795,6 +1260,19 @@ async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): P
+@@ -795,6 +1295,19 @@ async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): P
    ];
  }
  
@@ -849,7 +941,7 @@ index 057abb4476..278fb5e31a 100644
  /**
   * The balance of every product in every warehouse of the move, by `stockKey`, made when there is
   * none. One call names them all, both warehouses of a transfer: it owns the order of the locks, and
-@@ -808,16 +1286,8 @@ async function lockedBalances(
+@@ -808,16 +1321,8 @@ async function lockedBalances(
    const pairs = header.warehouses.flatMap((warehouse) =>
      products.map((product) => ({ warehouse, product })),
    );
@@ -909,10 +1001,10 @@ index a654af9e53..bf4a25b8f3 100644
      if (kind !== 'receipt') return { ...line, unitCost: (line.unitCost ?? 0n) < 0n ? -1n : 0n };
 diff --git a/packages/server/test/inventory/create.test.ts b/packages/server/test/inventory/create.test.ts
 new file mode 100644
-index 0000000000..8b19cb3d2a
+index 0000000000..5028491fbb
 --- /dev/null
 +++ b/packages/server/test/inventory/create.test.ts
-@@ -0,0 +1,833 @@
+@@ -0,0 +1,886 @@
 +// Creating a stock move from server code (`createStockMove`, `createMoveInChange`,
 +// `insertDraftLines` and `lockForPosting` of `src/inventory/post.ts`, step T16CS07b): what is stored,
 +// alone and inside a change of the caller's; that a refusal leaves nothing; one live move for each
@@ -1718,6 +1810,59 @@ index 0000000000..8b19cb3d2a
 +      expect(await balanceOf(first, side)).toMatchObject({ onHand: 2 });
 +      expect(await balanceOf(second, side)).toMatchObject({ onHand: 1 });
 +    }
++  });
++
++  it('takes its turn after the moves, so a change that holds one of them already goes first', async () => {
++    const draft = await create(move([one({ productId: await addProduct(w) })]));
++    const lock = async (c: StockChangeCtx) => ({ events: await lockForPosting(c, [draft.id]) });
++    let other: Promise<unknown> = Promise.resolve();
++    await inChange(async (c) => {
++      await c.tx.query('select 1 from tenant.rt_stock_move where id = $1::uuid for update', [
++        draft.id,
++      ]);
++      other = refusalOf(inChange(lock));
++      await blockedBy(await pidOf(c));
++      return lock(c);
++    });
++    expect(await other).toBe('no error was thrown');
++  });
++
++  it('locks the lines of all moves in ascending id order, as the fill of an index does', async () => {
++    const product_id = await addProduct(w);
++    const [low = '', high = ''] = [newId(), newId()].sort();
++    const row = { product_id, quantity: '1', unit_cost: 100, unit_cost_currency: 'EUR' };
++    // The first move has the higher line.
++    const first = await addDraft(w, {}, [{ ...row, id: high }]);
++    const second = await addDraft(w, {}, [{ ...row, id: low }]);
++    const ids = [first.id, second.id];
++    expect([...ids].sort()).toEqual(ids);
++    let other: Promise<unknown> = Promise.resolve();
++    await inChange(async (c) => {
++      const hold = (id: string) =>
++        c.tx.query('select 1 from tenant.rt_stock_move_line where id = $1::uuid for share', [id]);
++      await hold(low);
++      other = refusalOf(inChange(async (d) => ({ events: await lockForPosting(d, ids) })));
++      await blockedBy(await pidOf(c));
++      await hold(high);
++      return { events: [] };
++    });
++    expect(await other).toBe('no error was thrown');
++  });
++
++  it('asks a person for no product: the posting refuses the one they may not read', async () => {
++    const product = await addProduct(w);
++    const draft = await create(move([one({ productId: product })]));
++    const ctx = creatorCtx({ product: { read: false } });
++    let made = 0;
++    const run = async (c: StockChangeCtx) => {
++      const events = await lockForPosting(c, [draft.id]);
++      made = events.length;
++      return postMoveInChange(c, { id: draft.id });
++    };
++    expect(await refused(() => inChange(run, ctx))).toEqual([
++      { path: expect.stringMatching(/^lines\..+\.product$/), code: 'unknown_product' },
++    ]);
++    expect(made).toBe(1);
 +  });
 +
 +  it('makes no balance for a line that cannot be posted, and leaves the refusal to the posting', async () => {
