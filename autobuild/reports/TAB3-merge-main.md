@@ -185,3 +185,15 @@ On the merge d296357086; what came after it is documents and readings. Same mach
 | `node tools/kpi/experiments.mjs --only KTB4 --part tick --gate`, alone | 0 | longest platform tick 1,720.37 ms (target 2,000) |
 
 **Not run**: the whole `pnpm verify` on the merged code, which TAB3S14a makes, and the browser suites. `node tools/checks/frozen.mjs --reviewed` stays red until the review report of TAB3S14b stands.
+
+# Merge of `main` 37dc321c4 (30 December 2026), before TAB3S14b
+
+Merge 61f0c2518e: bundle 14 (c504fa1d67) and TADY (pull request 314).
+
+- docs/DECISIONS.md, docs/KPI_LOG.md: both sides. autobuild/kpi.json: `main`'s K1, this track's KTB.
+- packages/db/src/testing.ts, packages/db/test/hold-lock.test.ts, packages/server-admin/test/fleet/asleep.test.ts: `main`'s, which are the later form of the repairs this branch had taken.
+- packages/server-admin/test/experiments/baseline.test.ts: this track's; the loop over `undo` belongs to stand-ins it no longer has.
+- packages/db/src/schema/platform.ts, packages/db/src/tenant-tables.ts, packages/server/test/isolation/client-functions.test.ts: the tables and functions of both.
+- packages/server-admin/src/fleet/alert-rules.ts and its two tests: TADY's two rules after this track's seven, `ads_wrong_account` last; 24 rules of the fleet, 35 with the data lifecycle.
+- packages/db/test/tenant-tables.test.ts: 81 tables a restore keeps, 76 in the second count.
+- The four run files of this track (plan.json, state.json, SPEC.md, PLAN_REVIEW.md) are as before; nothing of it lies in another track's archive.
