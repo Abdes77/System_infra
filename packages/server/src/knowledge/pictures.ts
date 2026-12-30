@@ -419,6 +419,9 @@ export async function clearPictures(
   let error: unknown;
   for (let page = 0; ; page += 1) {
     if (page > 0 && (ctx.signal.aborted || performance.now() - started > CLEAR_WITHIN_MS)) {
+      // `again` is a new job at once, with all its attempts: a store that is away and slow would be
+      // asked without a pause and without an end. As a failure it waits longer each time, and ends.
+      if (failed.length > 0) break;
       return { again: {} };
     }
     const ids = await toClear(ctx, named, failed);

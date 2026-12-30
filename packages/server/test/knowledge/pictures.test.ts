@@ -188,6 +188,24 @@ describe('what a person sees and does', () => {
     expect((await listPictures(t.db)).map(({ url }) => url)).toEqual([null, null]);
   });
 
+  it('links to its own file, whatever key its row names', async () => {
+    const [t, other] = [await knowledgeTenant('kpk'), await knowledgeTenant('kpx')];
+    const [mine] = (await pictures(t, 1)) as [string];
+    const [theirs] = (await pictures(other, 1)) as [string];
+    await inChange(t.db, (tx) =>
+      tx.query(`update tenant.knowledge_images set object_key = $2 where tenant_id = $1::uuid`, [
+        tx.tenantId,
+        `t/${other.tenantId}/${theirs}`,
+      ]),
+    );
+    const [listed] = await listPictures(t.db);
+    const token = listed?.url?.split('/').at(-1)?.split('.')[0] ?? '';
+    expect(JSON.parse(Buffer.from(token, 'base64url').toString('utf8'))).toMatchObject({
+      t: t.tenantId,
+      f: mine,
+    });
+  });
+
   it('lists at most 200: of the uploaded ones too, and the hidden ones last', async () => {
     const t = await knowledgeTenant('kpv');
     await pictures(t, 1, { hidden: true });
@@ -387,6 +405,38 @@ describe('the job that removes the files', () => {
     await expect(run()).rejects.toThrow('the store is away');
     await clearPictures(context(t, { fileIds: ids }));
     expect([await liveFiles(t), await imagesOf(t), await has(t, bad)]).toEqual([[], [], false]);
+  });
+
+  it('a store that is slow and fails ends the run as failed, not as one that goes on at once', async () => {
+    const t = await knowledgeTenant('kjs');
+    const ids = await pictures(t, 2);
+    await clearAway(t, ids);
+    // The clock runs past the time of a run while the store answers.
+    let ahead = 0;
+    const now = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + ahead);
+    const slow = (fails: boolean): ObjectStore => ({
+      ...store(),
+      remove: async (ref) => {
+        ahead += 11_000;
+        if (fails) throw new Error('the store is away');
+        await store().remove(ref);
+      },
+    });
+    try {
+      for (const payload of [{ fileIds: ids }, undefined]) {
+        await expect(
+          clearPictures(context(t, payload), { store: () => slow(true) }),
+        ).rejects.toThrow('the store is away');
+      }
+      expect(await liveFiles(t)).toEqual([...ids].sort());
+      // One that is only slow goes on in a next run.
+      const run = clearPictures(context(t), { store: () => slow(false) });
+      expect(await run).toEqual({ again: {} });
+      expect(await liveFiles(t)).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('without a store it touches no row; without its event the daily run finds all, page by page', async () => {

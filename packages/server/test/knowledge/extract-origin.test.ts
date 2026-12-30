@@ -543,6 +543,28 @@ describe('the audience of a fact that exists', () => {
     });
   });
 
+  // As a tenant restore leaves it: internal, and no `edited_by` that would protect it.
+  it.each(['website', 'public'] as const)(
+    'is left as it is by a page of the %s that says the same in other words',
+    async (origin) => {
+      const t = await knowledgeTenant('ko');
+      const page = await pageOf(t, { origin });
+      useModel(warranty());
+      await extract(t, page);
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.knowledge_items set audience = 'internal' where tenant_id = $1::uuid`,
+          [tx.tenantId],
+        ),
+      );
+      const before = await factOf(t, page.sourceId);
+      useModel(changed);
+      await extract(t, page);
+      expect(await factOf(t, page.sourceId)).toEqual(before);
+      expect(await lastCounts(t)).toMatchObject({ created: 0, updated: 0, kept: 1 });
+    },
+  );
+
   it.each([
     // Narrowed only; narrowed before the model is asked, then stored in other words (TWS11S05d).
     ['the same words', warranty(), 2],

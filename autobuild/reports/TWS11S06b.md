@@ -6,6 +6,8 @@ Full local run on 052c6c193a (22:21 to 23:50 UTC, 29 December 2026, 4 CPUs, 0 te
 GitHub's run on the draft pull request 293 (7da09908a4): cancelled by rule after more than 20 minutes of waiting for machines; 2 of 13 jobs had ended, green. It proves nothing.
 Full local run on 861c59e908 (main 79c123d8e2; 02:16 to 03:41 UTC, 30 December 2026, 4 CPUs): exit 1 in 5,076 s; 148,484 tests passed, 1 failed: packages/ads-wire-google/test/media.test.ts, whose own helper overflows the stack on a large image (main's test, known; repaired by d4d0c906cd, taken in after this run).
 
+The independent review was made before the last full run (30 December 2026, 03:45 to 04:45 UTC), so that this run covers its repairs: `TWS11S06b.review.md`. The coordinating session read its changes to `people.ts` and `person-names.ts` (they refuse more; the one place that lets more through is the list behind an illness word: "experience", "training", "class", so "her cancer experience" stays stored; for the next review of that file). It also put a wide clock back behind the counted work of `html.test.ts`.
+
 **Open when this was written:** the `Verify:` line of the common file does not stand here, because no full run was green yet; the coordinator proves the tree with the run on GitHub. The independent review (procedures, deletion of files, rule 9) has not been made either.
 
 Two builders worked on this step. The first built it (commit c46dc8ec6c; its notes are of 25 December 2026) and was cut off before the report. The second (30 December 2026) read the code against the brief, repaired the time test, added two cases and wrote this. What only the first ran is marked "first builder, 25 December"; it was not run again.

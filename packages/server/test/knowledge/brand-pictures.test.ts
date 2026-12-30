@@ -1419,6 +1419,42 @@ describe('the file of a picture', () => {
   });
 });
 
+describe('the room for stored bytes', () => {
+  /** What the tenant may store, in a workspace whose limits refuse. */
+  const allow = (t: KnowledgeTenant, bytes: number) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_overrides set limits = limits || $2::jsonb where tenant_id = $1`,
+        [t.tenantId, JSON.stringify({ 'storage.bytes': bytes, [FAIR_USE.limitsEnforce.key]: 1 })],
+      ),
+    );
+
+  it('is for a picture of exactly what is left, not for one byte more, and 0 is none', async () => {
+    site = { '/a.png': photo() };
+    const free = await tenant();
+    await load(free, await website(free, [candidate(at('/a.png'))]));
+    const size = await storedBytes(free);
+    expect(size).toBeGreaterThan(1);
+    for (const [bytes, stored, requests] of [
+      [size, 1, ['/a.png']],
+      [size - 1, 0, ['/a.png']],
+      [0, 0, []],
+    ] as const) {
+      const t = await tenant();
+      await allow(t, bytes);
+      const source = await website(t, [candidate(at('/a.png'))]);
+      asked = [];
+      await load(t, source);
+      expect([(await imagesOf(t)).length, asked], `${bytes} of ${size}`).toEqual([
+        stored,
+        requests,
+      ]);
+      expect([await storedBytes(t), objectsOf(t).length]).toEqual([stored * size, stored]);
+      expect((await auditOf(t, 'knowledge.pictures.stop')).length).toBe(1 - stored);
+    }
+  });
+});
+
 describe('what a person hid or removed', () => {
   const paths = ['/shown.png', '/hidden.png', '/removed.png'];
 

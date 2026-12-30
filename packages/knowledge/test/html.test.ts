@@ -314,6 +314,25 @@ const GROWTH: Work = { code: 1.02, matching: 1.02, builtIn: 1.02, memory: 1.25 }
 /** The memory is a sample every 32 kB: this many bytes a character are chance. */
 const MEMORY_BY_CHANCE = 2;
 
+// The counter does not see a function that is no method of a string or an array: one that runs over
+// the whole page at each element (`Buffer.byteLength`) has the counts of today. So the clock stays as
+// a wide net behind it, over the largest page: about 600 ms today, one run each, so that a busy
+// machine does not make it red.
+describe('extractPage, the time of hostile pages', () => {
+  it.each([
+    ['open elements', fill('<b>')],
+    ['end tags of paragraphs, deep down', `${'<b>'.repeat(505)}${fill('</p>', 2_095_000)}`],
+    ['list entries', fill('<li>a')],
+    ['short lines', fill('a\r\n')],
+    ['phone links that cannot be decoded', fill('<a href=tel:%>x</a>')],
+  ])('reads 2 MiB of %s in under 5,000 ms', { timeout: 30_000 }, (_, html) => {
+    const start = process.cpuUsage();
+    extractPage(html, 'https://bakery.example.com/');
+    const { user, system } = process.cpuUsage(start);
+    expect((user + system) / 1000).toBeLessThan(5_000);
+  });
+});
+
 describe('extractPage, the work of hostile pages', () => {
   const at = 'https://bakery.example.com/';
   const counter = new WorkCounter();

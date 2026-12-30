@@ -446,12 +446,30 @@ function holdsPrivateDetails(text: string, small: string): boolean {
 const GOODS_BEHIND =
   /^(?:(?:,| and| och| &) \p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2}){0,4} (?!(?:is|are|was|has|have|will|can|är|var|har|kan|nås|svarar|tar|tel|telefon|mobil|mobile|mobilnummer|cell|phone|direct|direkt|e?-?mail|mejl|e-post|at|on|på|via|and|och|or|eller|lives|bor|answers|takes|handles|hanterar|ansvarar|sköter|privat|private|home|hem|hemma|adress|address|hat|unter|au|al|en)(?!\p{L}))\p{Ll}/u;
 
+/** "The owner lives at ...", "her home number": where a person is at home, not the business. */
+const AT_HOME =
+  /(?<!\p{L})(?:at home|home (?:address|phone|number)|private (?:address|phone|number|mobile)|lives (?:at|in|on)|bor (?:på|i)|hemma|hemadress|hemnummer|privatnummer|privatadress)(?!\p{L})/gu;
+const TOLD_NEAR = 60;
+/** Another sentence, or "our hairdresser visits you at home": the home of the customer. */
+const AT_YOURS =
+  /[.!?\n]|(?<!\p{L})(?:you|your|dig|er|clients?|customers?|patients?|guests?|pets?|visits?|kunder|patienter|besöker|hos)(?!\p{L})/u;
+
+/** Does a person who is told of, not named, live or answer there? */
+const holdsTheirHome = (small: string): boolean =>
+  some(AT_HOME, small, ({ index }) => {
+    const before = small.slice(Math.max(0, index - TOLD_NEAR), index);
+    const told = all(TOLD, `${before} `).at(-1);
+    if (told !== undefined) return !AT_YOURS.test(before.slice(endOf(told)));
+    return HERS.test(before);
+  });
+
 /** The most characters between a name of which only the form speaks and the detail. */
 const NEAR = 100;
 
 /** Are the details of a text that holds some those of a person it names, not of the business? */
 function namesTheirOwner(text: string, small: string, people: readonly Person[]): boolean {
   if (people.some(({ kind }) => kind === 'sure') || holdsNameMail(text)) return true;
+  if (holdsTheirHome(small)) return true;
   // Two words with a capital can be a firm no list knows: only with the detail beside them.
   const domains = domainsIn(small);
   let from = 0;
@@ -504,7 +522,7 @@ const FAITH = [
   'judisk|judinna|ateist|agnostiker|katolik|katolsk|luthersk|jehovas vittne|frikyrklig|troende|religiös|(?:sin|hennes|hans|kristna) tro',
 ];
 const POLITICS = [
-  'democrat|republican|socialist|communist|(?:conservative|labour|green|republican|democratic) party|politician|politically active|political (?:party|views|opinions)',
+  '(?:social )?democrats?|republicans?|socialist|communist|(?:conservative|labour|green|republican|democratic) party|politician|politically active|political (?:party|views|opinions)',
   'socialdemokrat(?:erna)?|moderaterna|sverigedemokrat(?:erna)?|centerpartiet|centerpartist|vänsterpartiet|vänsterpartist|miljöpartiet|miljöpartist|kristdemokrat(?:erna)?|liberalerna|kommunist|politiker|partimedlem|politiskt aktiv|politiska? åsikt(?:er)?',
 ];
 const UNION = [
@@ -608,18 +626,43 @@ function aboutWork(
 /** Words of the lists that say themselves what the person before them does or did. */
 const SAYS_ITSELF =
   /^(?:suffer|lider|drabba|diagnosed|had |fick |haft |döm|häktades|is |uses |är |served|begått)/u;
-/** "Anna has", "she was", "Anna and Erik are", "Anna, our nurse, is". */
+/** "Anna has", "she was", "Anna and Erik are", "Anna, our nurse, is", "Anna, who has". */
 const SAID_OF =
-  /^(?:(?:,[^,.\n]{1,40},| \([^)\n]{1,40}\)| (?:and|och|&) \p{Lu}\p{L}*(?: \p{Lu}\p{L}*)?),?)? (?:also |now |själv |också )?(?:has|had|have|is|was|are|were|got|gets|became|becomes|went|lives?|lived|survived|beat|battles|battled|fights|fought|har|hade|är|var|blev|blivit|fick|lever|levde|överlevde|kämpar|tillhör|belongs)(?= )/iu;
+  /^(?:,? (?:who|som)|(?:,[^,.\n]{1,40},| \([^)\n]{1,40}\)| (?:and|och|&) \p{Lu}\p{L}*(?: \p{Lu}\p{L}*)?),?)? (?:also |now |själv |också )?(?:has|had|have|is|was|are|were|got|gets|became|becomes|went|lives?|lived|survived|(?:came|comes) out as|kom ut som|beat|battles|battled|fights|fought|har|hade|är|var|blev|blivit|fick|lever|levde|överlevde|kämpar|tillhör|belongs)(?= )/iu;
 /** Between that and the word: it is said of something else, or of the thing itself. */
 const NOT_SAID_OF =
   /(?<!\p{L})(?:for|against|to(?! the)|during|about|than|no|not|never|mot|för|till|under|om|inte|ingen|aldrig|reduced|helped|caused|linked|open|öppet|öppen)(?!\p{L})/iu;
 /** "Lupus is a disease": what a word means. */
 const MEANS =
   /^ (?:is|är) (?:an?|en|ett) (?:\p{L}+ ){0,3}(?:disease|illness|religion|sjukdom|medical condition|disability|religion|political party)$/iu;
+/** "Anna, a devout Muslim, bakes", not "Reiki, a therapy for depression, helps". */
+const APPOSITION =
+  /^,? (?:an?|en|ett) (?:(?!(?:for|of|with|against|on|in|about|to|from|för|av|med|mot|om|till|på|i)(?!\p{L}))\p{L}+ ){0,2}$/iu;
+/** What a person is behind a word of the lists: "a cancer survivor", "a union member". */
+const IS_ONE =
+  /^ (?:survivor|patient|believer|member|activist|woman|man|mother|father|herself|himself)(?!\p{L})/iu;
+/** A word of the lists that is a person by itself or tells of one, not "disease" or "religion". */
+const IS_PERSON =
+  /^(?:(?:an? (?:active |devout |practi[sc]ing )?)?christian|muslims?|(?:recovering )?alcoholic|addict|(?:ex-)?convict|felon|politician|trade unionist|shop steward|diabetiker|epileptiker|astmatiker|allergiker|autist|alkoholist|missbrukare|judinna|jude|ateist|agnostiker|katolik|kommunist|politiker|partimedlem|(?:center|vänster|miljö)partist|(?:social|sverige|krist)demokrat|social democrat|brottsling|fackmedlem|fackombud|wheelchair user|cancersjuk|seriously ill|terminally ill)$/u;
+/** Does the word from `start` to `end`, with what stands behind it, name what a person is? */
+const isOne = (text: string, start: number, end: number): boolean => {
+  const word = text.slice(start, end).toLowerCase();
+  return TRAIT.test(word) || IS_PERSON.test(word) || IS_ONE.test(text.slice(end, end + 24));
+};
+const APPOSITION_ENDS = /^(?: \p{L}+)?(?:[,.;!?)\n]|$)/u;
+/** "As a cancer survivor, Anna knows": the person stands behind the word. */
+const AS_ONE = /(?<!\p{L})(?:as|som) (?:(?:an?|en|ett) )?(?:\p{L}+ )?$/iu;
+const AS_ONE_ENDS = /^(?: \p{L}+)?, $/u;
+/** "Her diabetes": of the person told of before, not "her cancer patients" (the work). */
+const HERS = /(?<!\p{L})(?:her|his|hennes|hans) (?:own |egen |eget |egna )?$/iu;
 /** The person of a sentence without a name: "she", "our founder", "ägaren". */
 const TOLD =
   /(?<!\p{L})(?:(?:our|the|my|his|her|vår|min|hans|hennes) (?:late |former |new |own |co-)?(?:owner|founder|ceo|managing director|manager|boss|president|husband|wife|grundare|ägare|vd|chef)|ägaren|grundaren|innehavaren|vd:n|chefen|platschefen|he|she|han|hon)(?![\p{L}'-])/gu;
+/** One of the staff: only what is said right behind, for they also "have a class on depression". */
+const STAFF =
+  /(?<!\p{L})(?:our|vår) (?:late |former |new |head |nya )?(?:receptionist|nurse|dentist|surgeon|midwife|hygienist|therapist|teacher|accountant|lawyer|electrician|plumber|carpenter|baker|barber|hairdresser|cook|waiter|waitress|driver|secretary|colleague|sjuksköterska|barnmorska|tandläkare|läkare|lärare|elektriker|rörmokare|snickare|bagare|frisör|kock|kollega)(?![\p{L}'-])/gu;
+const RIGHT_BEHIND =
+  /^ (?:also |now |också )?(?:has|had|is|was|har|hade|är|var) (?:(?:an?|en|ett|been|on) )?$/u;
 /** "If your child has asthma, she ...": nobody the business names. */
 const ANYBODY =
   /(?<!\p{L})(?:if|when|whether|any|your|every|someone|anyone|om|när|din|ditt|någon|varje)(?!\p{L})/u;
@@ -630,7 +673,7 @@ const FOR_THEM = /(?<!\p{L})(?:for|för) $/iu;
 const OF_MANY = /^(?:\p{L}+(?:iker|iska|ics)|alcoholics?|missbrukare|muslims)$/u;
 /** "cancer cover", "pregnancy awareness". */
 const OF_THINGS =
-  /^[ -](?:cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|museum)(?!\p{L})/iu;
+  /^[ -](?:expertise|experience|training|knowledge|qualifications?|cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|museum|cases?|class(?:es)?|congress|conference|lectures?)(?!\p{L})/iu;
 /** A word of a sentence beside the names in it; a line of capital words is a heading. */
 const PLAIN_WORD =
   /(?<![\p{L}'-])(?!(?:and|the|for|with|from|och|för|med|till|från|som|har|är)(?!\p{L}))\p{Ll}{3,}/u;
@@ -639,6 +682,13 @@ const PLAIN_WORD =
 function isSaidOf(text: string, from: number, start: number, end: number): boolean {
   if (start - from > MAX_BETWEEN + 40 || start < from) return false;
   const between = text.slice(from, start);
+  // "a devout Christian" is a word of the list with its own article.
+  const apposed = /^,? an? $/i.test(
+    `${between}${/^an? /i.exec(text.slice(start, end))?.[0] ?? ''}`,
+  );
+  if ((apposed || APPOSITION.test(between)) && APPOSITION_ENDS.test(text.slice(end, end + 24))) {
+    return isOne(text, start, end);
+  }
   if (/^(?:[,:( -]+| (?:who|som) )$/.test(between)) {
     return SAYS_ITSELF.test(text.slice(start, end).toLowerCase());
   }
@@ -682,14 +732,17 @@ function namedIn(
   const titles = all(ADDRESSED, text);
   const people = peopleIn(text);
   const told = all(TOLD, small);
+  const staff = all(STAFF, small);
   const places = [
     ...people.map(({ start, end, kind }) => ({ start, end, kind })),
     ...titles.map((match) => ({ start: match.index, end: endOf(match), kind: 'sure' as const })),
     ...told.map((match) => ({ start: match.index, end: endOf(match), kind: 'told' as const })),
+    ...staff.map((match) => ({ start: match.index, end: endOf(match), kind: 'staff' as const })),
   ].sort((a, b) => a.start - b.start || a.end - b.end);
   // "Anna Berg" as the title: a sentence that begins with "Has" or "Was" goes on about her.
   const isTitle = places.some(
-    ({ start, end, kind }) => start === 0 && end === ends[0] && kind !== 'maybe' && kind !== 'told',
+    ({ start, end, kind }) =>
+      start === 0 && end === ends[0] && !['maybe', 'told', 'staff'].includes(kind),
   );
   /** The first of the places at which `isBehind` holds; it holds for all behind it. */
   const firstPlace = (isBehind: (place: (typeof places)[number]) => boolean): number => {
@@ -726,9 +779,16 @@ function namedIn(
   };
   return (at, start, end) => {
     const { named, anybody, from } = sentence(at);
-    const last = firstPlace((place) => place.start >= start) - 1;
-    if (!named && !isTitle && last < from) return false;
+    const next = firstPlace((place) => place.start >= start);
+    const last = next - 1;
     const before = text.slice(Math.max(0, start - 24), start);
+    if (!anybody && HERS.test(before) && !OF_THINGS.test(text.slice(end, end + 14))) return true;
+    const behind = places[next];
+    // At most one word between, so a list of names is not asked again and again.
+    if (behind !== undefined && behind.start - end <= 14 && AS_ONE.test(before)) {
+      if (AS_ONE_ENDS.test(text.slice(end, behind.start)) && isOne(text, start, end)) return true;
+    }
+    if (!named && !isTitle && last < from) return false;
     if (OF_THE_READER.test(before)) return false;
     if (FOR_THEM.test(before) && OF_MANY.test(small.slice(start, end))) return false;
     if (OF_THINGS.test(text.slice(end, end + 14))) return false;
@@ -737,6 +797,7 @@ function namedIn(
     for (let i = last; i >= from && i > last - 4; i -= 1) {
       const place = places[i];
       if (place === undefined || (place.kind === 'told' && anybody)) continue;
+      if (place.kind === 'staff' && !RIGHT_BEHIND.test(text.slice(place.end, start))) continue;
       if (isSaidOf(text, place.end, start, end)) return true;
     }
     const begin = starts[at] ?? 0;

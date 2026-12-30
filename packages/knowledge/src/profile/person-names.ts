@@ -108,7 +108,7 @@ const PLACE_BEHIND =
   /^(?: [1-9]\d{0,3} ?[A-Za-z]?(?=[,\n]|$| \p{Lu}| \d{3} \d\d \p{Lu})|,? [A-Z]{2} \d{5}(?!\d))/u;
 /** What a firm does and a person does not. */
 const FIRM_BEHIND =
-  /^ (?:(?:is|are|was|has been|är) (?:\p{L}+ ){0,2}(?:open|closed|located|based|certified|öppet|öppen|stängt|certifierad|(?:a|an|en|ett) (?:\p{L}+ ){0,3}(?:firm|business|compan[y]|restaurant|café|shop|store|brand|chain|family business|företag|familjeföretag|restaurang|butik|kedja))|ligger|opened|opens|öppnar|serves|sells|säljer|delivers|levererar|har öppet|was established|i |in |på )/iu;
+  /^ (?:(?:is|are|was|has been|är) (?:\p{L}+ ){0,2}(?:open|closed|located|based|certified|öppet|öppen|stängt|certifierad|(?:a|an|en|ett) (?:\p{L}+ ){0,3}(?:firm|business|compan[y]|restaurant|café|shop|store|brand|chain|family business|företag|familjeföretag|restaurang|butik|kedja)(?! (?:owner|co-owner|founder|partner|manager|steward|assistant|leader|coach|consultant|advis[eo]r|lawyer|student|teacher|designer|worker|clerk|man|woman|ägare)(?!\p{L})))|ligger|(?:opened|opens)(?! (?:the|her|his|this|our) (?!doors))|öppnar|serves|sells|säljer|delivers|levererar|har öppet|was established|i |in |på )/iu;
 
 const WORD = /\p{L}(?:[\p{L}\p{M}\p{N}'.&-]|:(?=\p{Ll}))*/gu;
 const CAPITAL = /^(?:(?:al|el|ad|ar|as|ash|at|bin|d|l)[-'])?[\p{Lu}\p{Lt}]/u;

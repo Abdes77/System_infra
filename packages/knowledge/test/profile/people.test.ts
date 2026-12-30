@@ -424,6 +424,55 @@ describe('a private fact in every category', () => {
     ['a medicine', 'Anna Berg takes medicine for depression.', 'Pad Thai is made for diabetics.'],
     ['free of it', 'Mrs Berg is cancer free.', 'Mrs Berg wrote a cancer awareness guide.'],
     ['a list', 'Anna Berg (sick leave until May)', 'Berg & Lund (closed for sick leave until May)'],
+    // Found by the review of 30 December 2026: said of her all the same, and stored until then.
+    [
+      'who has it',
+      'Anna, who has diabetes, bakes cakes without sugar.',
+      'Lund, a Catholic parish since 1950, is open daily.',
+    ],
+    [
+      'what she is',
+      'Anna, a recovering alcoholic, runs the bar.',
+      'Our lawyer defends alcoholics.',
+    ],
+    [
+      'what he is, with its own article',
+      'Tom, a devout Christian, closes on Sundays.',
+      'Lund, a town with a Christian school, is near.',
+    ],
+    [
+      'the person behind the word',
+      'As a cancer survivor, Anna knows what matters.',
+      'As a Catholic school, Lund offers Mass every day.',
+    ],
+    [
+      'what she did, not a firm',
+      'Anna Berg opened the shop after a stroke in 2015.',
+      'Bella Napoli opened in 1998 with disability access.',
+    ],
+    [
+      'her trade, not a firm',
+      'Anna Berg is a business owner with epilepsy.',
+      'Bella Napoli is a restaurant with disability access.',
+    ],
+    ['a shop steward', 'Erik Lund is a shop steward.', 'As a union shop, Berg Printing pays well.'],
+    [
+      'how he came out',
+      'Lars came out as gay in 2010.',
+      'The film came out during the depression.',
+    ],
+    ['one of the staff', 'Our receptionist has epilepsy.', 'Our dentist has diabetes expertise.'],
+    [
+      'en av de anställda',
+      'Vår frisör är gravid.',
+      'Vår barnmorska hjälper gravida kvinnor och har erfarenhet av diabetes.',
+    ],
+    [
+      'her illness, without her name',
+      'Her diabetes inspired the menu.',
+      'If your child has asthma, his asthma nurse can help.',
+    ],
+    ['a party', 'Anna Berg votes for the Social Democrats.', 'The Democrats meet here on Mondays.'],
   ])('%s: refuses what is said of a person, keeps the business', (_, person, business) => {
     expect(reasons(person), person).toEqual(['sensitive']);
     expect(reason('team', person)).toBe('sensitive');
@@ -456,6 +505,17 @@ describe('a private fact in every category', () => {
       'Anna Berg, Storgatan 5, 123 45 Lund',
       'Hotel Kristina, Storgatan 5, 123 45 Lund',
     ],
+    [
+      'at home, without a name',
+      'Our owner can be reached at home on 070-174 06 05.',
+      'Our hairdresser visits you at home, book on 08-465 004 00.',
+    ],
+    [
+      'where the owner lives',
+      'The owner lives at 12 Elm Street, Denver, CO 80202.',
+      'The team is at 12 Elm Street, Denver, CO 80202.',
+    ],
+    ['her home number', 'Her home number is 070-174 06 05.', 'Home delivery: 08-465 004 00'],
     [
       'a mail address that names her',
       'Write to anna.berg@summit.example.',
@@ -496,6 +556,15 @@ describe('a private fact in every category', () => {
     'Caesar Salad contains fish; tell us if you are allergic.',
     'Medicare has cancer cover for all.',
     'Peter Pan Preschool: (303) 555-0142',
+    'Reiki, a therapy for depression, is offered on Mondays.',
+    'Lupus, a disease, is treated here.',
+    'As a disease, Lupus is hard to find.',
+    'Unite, a union, meets here. As a union, Unite helps its members.',
+    'Our nurse is trained in diabetes, asthma and dementia care.',
+    'The dog has diabetes and gets its food here.',
+    'Our teacher has a class on depression.',
+    'Our lawyer has union cases.',
+    'Our therapist is good at anxiety.',
   ])('keeps what a business says of itself: %s', (content) => {
     expect(reasons(content)).toEqual([null]);
   });
@@ -1028,6 +1097,11 @@ describe('long input', () => {
     ['names with a number', 'Anna Berg 08-4650040 '],
     ['words for her', 'she has cancer '],
     ['names with small words between', 'Anna van der Berg '],
+    ['a home and a number', 'at home 08-4650040 '],
+    ['she visits you at home', 'she and you at home 08-4650040 '],
+    ['one of the staff', 'our nurse has a union '],
+    ['hers', 'her cancer patients '],
+    ['as one, in front of names', 'as a cancer Anna '],
   ];
   it.each(pieces)('takes at most 5 ms for 4,000 characters each: %s', (_, piece) => {
     const text = { title: 'About us', content: fill(piece), quote: fill(piece) };
