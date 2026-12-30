@@ -3,8 +3,16 @@
 **Chain A has the track.** Track session: `session_016VpDmn2FvkGBbGRfhoNY2v`, check-in `trig_01HG4jWWwPiMqYxxPVew4LHx` (minute 16); it reports to its parent, chain A's session.
 Branch: `claude/final-build-tui04-d-e-f-a`, a copy of chain F's `claude/final-build-tui04-d-e-f`, which stays untouched, as do the older ones. Push only to the first.
 
-**Main `5067f0a71` is merged** (29 December 2026, before S07). Seven conflicts, all lists and counts; this track's catalog group `workflowEditor` stands beside main's. The merge line of `configuration.md` of 25 December became a change record. The code both sides changed (`api-keys/store.ts`, the indexes of `config` and `api-contract-admin`, `contract.ts`) only adds on both sides. Typecheck, lint, check and frozen `--reviewed` exit 0. The full verify of the merge is the one of S07.
-The run goes on at S07; where it stands says `node autobuild/ab.mjs status`. What follows was written on 25 December.
+**Where it stands, 30 December 2026, 07:30 UTC:** 17 of 28 steps closed and reviewed (S07, S08, S09a and S09b with S09c since 29 December); S10 is being built. `node autobuild/ab.mjs status` says it exactly. Main `b7b7de539b` is merged (TUI05, TUI08 and bundle 12 inside).
+
+**How a step goes now** (order 1031, `autobuild/SPEC.md` section 6 "Who runs the full verify"):
+1. The builder ends with `Verify: to run`. First run the step's quick checks, only then the whole run.
+2. Commit the code, push it to the draft pull request **308**; when main conflicts merge it first, a conflicting pull request gets no run. All jobs green: `Verify: GitHub <sha>` in the report, `tui04-checks.mjs github <sha>` proves it, then the gate. No machine in 20 minutes: the local run of section 6.
+3. While GitHub runs, the review or the next step is worked on in a second worktree of the same commit (only one agent uses the database, the ports and the browser); its changes come over as a patch after the gate.
+- A failed gate deletes the report of the step: commit it before, take it back with `git checkout HEAD -- <report>`.
+- Main holds run files of other tracks at `autobuild/SPEC.md`, `plan.json`, `state.json`, `steps/`, `reports/`: at a merge keep ours of the first three; the gate then counts one attempt for nothing.
+
+What follows was written on 25 December.
 
 ## Where the track is
 
