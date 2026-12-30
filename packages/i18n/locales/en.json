@@ -511,6 +511,10 @@
         "knowledge": {
           "title": "Knowledge base",
           "about": "What of the knowledge base may be sent to the AI provider."
+        },
+        "personal": {
+          "title": "Personal changes",
+          "about": "What members may change for themselves, what nobody can hide, and for whom it is off."
         }
       },
       "all": "All module settings",
