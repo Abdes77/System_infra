@@ -7,15 +7,15 @@ Whatever goes wrong, the machine is deleted or counted as left behind, the end i
 ## Read
 
 - autobuild/SPEC.md: decisions 5 and 6, Q40.704 to Q40.706, Q40.714; docs/design/part-40.md 15.2, 15.3
-- packages/server/src/adapters/document-reader*.ts, packages/server/test/adapters/{machines/**,document-reader.test.ts}, autobuild/reports/TIMPURS06.md and TIMPURS07.md
+- packages/server/src/adapters/document-runner*.ts, packages/server/test/adapters/{machines/**,document-runner.test.ts}, autobuild/reports/TIMPURS06.md and TIMPURS07.md
 - packages/intake-docs/src/types.ts (`ReaderProcess`), src/process/parent.ts (`#read`, `#judge`, `close`)
 - packages/server/src/intake/ai-map.ts near line 255 (how a line is logged); .env.example near `OFFLINE_MODEL_SEED`
 
 ## Owns
 
-- packages/server/src/adapters/document-reader.ts, document-reader-*.ts; packages/server/test/adapters/document-reader-ends.test.ts (new), document-reader.test.ts (cases more), machines/** (faults you find missing)
+- packages/server/src/adapters/document-runner.ts, document-runner-*.ts; packages/server/test/adapters/document-runner-ends.test.ts (new), document-runner.test.ts (cases more), machines/** (faults you find missing)
 - .env.example: one line `READER_TEST_SEED=` with its comment, in the form of `OFFLINE_MODEL_SEED` ("none: tests only")
-- vitest.config.ts: only new entries at the end of `ALONE_FILES`, only for document-reader-ends.test.ts, and only when measured near its time limit even alone, or failing beside the whole suite (the rule above that list). The entry holds the figures, and docs/DECISIONS.md the reason. Such a file still runs in every full run, after the others.
+- vitest.config.ts: only new entries at the end of `ALONE_FILES`, only for document-runner-ends.test.ts, and only when measured near its time limit even alone, or failing beside the whole suite (the rule above that list). The entry holds the figures, and docs/DECISIONS.md the reason. Such a file still runs in every full run, after the others.
 - docs/DECISIONS.md (your lines)
 
 ## Do not change
@@ -41,7 +41,7 @@ Whatever goes wrong, the machine is deleted or counted as left behind, the end i
 
 ## Tests
 
-`end:` at least 26 and `pool:` at least 5 (document-reader-ends.test.ts). **Made programs and fake timers throughout**, a real reader only where a case needs one. The file ends with `left()` 0, but for machines whose deleting was made to fail.
+`end:` at least 26 and `pool:` at least 5 (document-runner-ends.test.ts). **Made programs and fake timers throughout**, a real reader only where a case needs one. The file ends with `left()` 0, but for machines whose deleting was made to fail.
 - each way to end leaves 0 machines and calls nothing after it but `remove`; `kill` **in the middle of an upload**, in both ways, with a host that tries failed calls again: 0 further requests but the deletion;
 - `remove` fails once, twice, always, hangs, "not found" first; made after it was given up; `make` and `start` that reject although done; **a making that never settles**: `onEnd` 2 s after `kill`, the place free after 60 s;
 - one case for each host error, with 0 pages kept (the call rejects) and with 2 (pages and `resume`): `make`, `start`, upload, `openFile`, `output`, `ended`; 134, 137, 142 and 1 told apart; an exit whose rest does not come in 2 s;
@@ -73,4 +73,4 @@ Whatever goes wrong, the machine is deleted or counted as left behind, the end i
 
 ## Out of scope
 
-- The vendor (TIMPURS10, which waits), the job that calls the reader (TIMPU), two tenants at once (S08).
+- The vendor (S10), the job that calls the reader (TIMPU), two tenants at once (S08).

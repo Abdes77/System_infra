@@ -12,7 +12,7 @@ The server's side knows a machine only by a small interface, and a stand-in for 
 
 ## Owns
 
-- packages/server/src/adapters/document-reader.ts (new: the interface and the request only; the runner is S07)
+- packages/server/src/adapters/document-runner.ts (new: the interface and the request only; the runner is S07)
 - packages/server/test/adapters/machines/** (new: `stand-in.ts` and its helpers), packages/server/test/adapters/document-machines-stand-in.test.ts (new)
 - packages/server/tsconfig.json (`include` only: `test/adapters/machines` and `test/adapters/document-*.test.ts` more, so that typecheck covers the stand-in and the runner's tests)
 - vitest.config.ts: only new entries at the end of `ALONE_FILES`, only for document-machines-stand-in.test.ts, and only when measured near its time limit even alone, or failing beside the whole suite (the rule above that list). The entry holds the figures, and docs/DECISIONS.md the reason. Such a file still runs in every full run, after the others.
@@ -28,7 +28,7 @@ The server's side knows a machine only by a small interface, and a stand-in for 
 
 ## Interfaces
 
-In `document-reader.ts`, types only, no code that calls anything:
+In `document-runner.ts`, types only, no code that calls anything:
 
 ```ts
 /** What every call to make a machine carries, and nothing besides. */
@@ -104,4 +104,4 @@ make-image.mjs is taken by `import` under `// @ts-expect-error plain Node script
 
 ## Out of scope
 
-- The rules of the runner (S07, S07A), the vendor (TIMPURS10, which waits).
+- The rules of the runner (S07, S07A), the vendor (S10).

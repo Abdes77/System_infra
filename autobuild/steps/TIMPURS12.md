@@ -7,13 +7,13 @@ An agent that did not build the track attacks the whole of it, repairs what it f
 ## Read
 
 - autobuild/SPEC.md whole; docs/design/part-40.md section 15 whole
-- the reports autobuild/reports/TIMPURS*.md, then the code itself, before you believe a report: packages/intake-docs/src/{process,pictures}/**, src/{details,names}.ts, src/pdf/visible.ts, tools/make-image.mjs; packages/server/src/adapters/document-*.ts; what waits for a ruling (`document-machines.ts`, the binding; `tools/reader-trial/`, the trial command) **when it is there**. None, only the binding, or both can be built: look for the files, say which case it is under `Built or not:`, and attack what is there; the rest gets an attack step of its own later
+- the reports autobuild/reports/TIMPURS*.md, then the code itself, before you believe a report: packages/intake-docs/src/{process,pictures}/**, src/{details,names}.ts, src/pdf/visible.ts, tools/make-image.mjs; packages/server/src/adapters/document-*.ts; tools/reader-trial/**. The binding (`document-machines.ts`, S10) and the trial command (S11) come before you; when one of them stopped at a condition of the ruling its files are not there: say so under `Built or not:`, and attack what is there
 
 ## Owns
 
 - every file this track changed (`git diff --name-only origin/main...HEAD -- packages tools/reader-trial`), for repairs
-- packages/intake-docs/test/outside-attacks.test.ts, packages/server/test/adapters/document-reader-attacks.test.ts (new)
-- vitest.config.ts: only a new entry at the end of `ALONE_FILES`, only for document-reader-attacks.test.ts, and only when it was measured near its time limit even alone or failing beside the whole suite; figures in the entry, the reason in docs/DECISIONS.md. The file in packages/intake-docs cannot stand there (that list is for the server's side): keep it small
+- packages/intake-docs/test/outside-attacks.test.ts, packages/server/test/adapters/document-runner-attacks.test.ts (new)
+- vitest.config.ts: only a new entry at the end of `ALONE_FILES`, only for document-runner-attacks.test.ts, and only when it was measured near its time limit even alone or failing beside the whole suite; figures in the entry, the reason in docs/DECISIONS.md. The file in packages/intake-docs cannot stand there (that list is for the server's side): keep it small
 - docs/DECISIONS.md (your lines)
 
 ## Do not change
@@ -31,13 +31,14 @@ An agent that did not build the track attacks the whole of it, repairs what it f
 3. **`hiddenText`**: a page with a trace of hidden text that gets `none` (text in a pattern, a form, an annotation, a Type 3 font, a soft mask, a clip; a trace of one pixel or one step of colour; a page turned or drawn narrow); a value invented, sent twice, sent before the pictures; a page that fails or loses its pictures because of the look.
 4. **The entry in both ways**: what in the answer folder lets a document write what the server then believes (`begun`, `.part`, a number in advance, a link, a folder in a file's place, a file that grows while it is read)? What of the job file? Does a second entry win? Is standard error silent, also for a full heap and an error in native code?
 5. **Time**: every order of ready, hand-over, page, `done`, `kill`, delete, with the timers one step apart; a `send` that never settles; a machine made after 60 s; 14 s at most. **The reasons**: can a document make the end read as `lost`, and so be tried again for ever, or as `memory` when it is not?
-6. **Machines left**: a way out of `document-reader.ts` without `remove`: exceptions in listeners, `onEnd` that throws, `kill` twice, `start` that throws after the place was taken, the pool's count after each; a request after an end that no signal calls off. Run the 200 jobs of S07A with three new seeds (`READER_TEST_SEED=<n> pnpm test packages/server/test/adapters/document-reader-ends.test.ts`).
+6. **Machines left**: a way out of `document-runner.ts` without `remove`: exceptions in listeners, `onEnd` that throws, `kill` twice, `start` that throws after the place was taken, the pool's count after each; a request after an end that no signal calls off. Run the 200 jobs of S07A with three new seeds (`READER_TEST_SEED=<n> pnpm test packages/server/test/adapters/document-runner-ends.test.ts`).
 7. **Tenants**: the 200 jobs of S08 with three new seeds (the same variable), and any state at module level (the pool, caches) that one tenant can feel from another, beside "try again later".
 8. **What leaves**: `given()` for names, ids, addresses; the image folder for keys and files of ours; the search patterns themselves, with a file hidden from them.
-9. **The checks**: `egress-allow.json` and `script-sandbox.mjs` against `origin/main`: no entry added but the ruling's; no import of the stand-in, the trial or `intake-docs/process` in what ships; loading `@erp/intake-docs` and `@erp/intake-docs/machine` loads no canvas.
+9. **The checks**: `egress-allow.json` and `script-sandbox.mjs` against `origin/main`: no entry added but the ruling's one, for one file and one host; no import of the stand-in, the trial or `intake-docs/process` in what ships; loading `@erp/intake-docs` and `@erp/intake-docs/machine` loads no canvas.
 10. **The words of the code and of the reports**: nothing says that a document is safe because it was read or because `hiddenText` is `none`, or that something was proven on the host that was not.
-11. **The binding, when built** (`document-machines.ts`): a fact taken from the wrong object of the answer, record and session that disagree, another host, `resume`, credentials from the environment, a token of three parts, an error that holds the token.
-12. **The trial command, when built** (`tools/reader-trial/`): a document in an open machine, a point that passes without having been tried, a value of a setting in the report.
+11. **The binding** (`document-machines.ts`), against the ruling (`grep -n '^- TIMPUR ruling:' docs/DECISIONS.md`), condition by condition: a way to another host (a setting, a region, a name, an environment variable, a redirect, a `fetch` of the package's own); a variable or key of ours in the machine; a second file; a fact taken from the wrong object of the answer, record and session that disagree, `resume`, credentials from the environment, a token of three parts, an error that holds the token.
+12. **The trial command** (`tools/reader-trial/`): a machine with an open network, a 21st machine, a run in another team or in `vanyre-erp-client` or `vanyre-erp-admin`, a point that passes without having been tried, a value of a setting in the report.
+13. **`readingWith`**: an object made for one region used for a tenant of another; a page with hidden text that goes out by `drawPage` without a word (its comment must say so).
 
 ## Tests
 
@@ -62,7 +63,7 @@ An agent that did not build the track attacks the whole of it, repairs what it f
 - `attack:` passes with the count above; no `MUST` is open, or the report's first line is `STATUS: BLOCKED`
 - all tests of the track pass; KIMP60, KIMP62, KIMP63, KIMP65 measured again after the repairs
 - typecheck, lint, check and `pnpm check:selftest` pass; `Verify: exit 0` after a full verify
-- the report has `Findings:`, `Open:`, `Built or not:` (the binding, the trial command), `Seeds:`, `Not provable here:` and `For FABLE_OWED:` with the finished line for autobuild/FABLE_OWED.md: the track, that the review of a change to isolation ran on opus at high, the commits, the files, still owed on Fable. **The orchestrator** puts that line into the file; you write only your report
+- the report has `Findings:`, `Open:`, `Built or not:` (the binding, the trial command), `Seeds:`, `Not provable here:` and `For FABLE_OWED:` with the finished line for autobuild/FABLE_OWED.md: the track, that this review of a change to isolation ran on opus at high, the commits, the files, and that the review on Fable which the ruling (order 1022) wants once **before the merge** is still owed and is started by the chain session. **The orchestrator** puts that line into the file; you write only your report
 
 ## Out of scope
 

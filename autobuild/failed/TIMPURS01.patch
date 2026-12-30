@@ -1,0 +1,2067 @@
+diff --git a/packages/intake-docs/src/index.ts b/packages/intake-docs/src/index.ts
+index 2e7e43cd2..fdfa57304 100644
+--- a/packages/intake-docs/src/index.ts
++++ b/packages/intake-docs/src/index.ts
+@@ -1,13 +1,13 @@
+ // `@erp/intake-docs`: reading documents (docs/design/part-40-documents.md 10.1). Node only.
+ export { DOC_LIMITS, type DocLimits } from './limits.ts';
+-export { cropPlace, cutBands, wholeImage } from './pictures/bands.ts';
+-export { drawPage } from './pictures/draw.ts';
++export { drawCuts, drawPage } from './pictures/draw.ts';
+ export { DocReadError } from './pictures/errors.ts';
+ export { readDocument } from './read.ts';
+ export type { Cell, SourceTable } from './table.ts';
+ export type {
+   Band,
+   Box,
++  Cut,
+   DocAttachment,
+   DocErrorCode,
+   DocFormat,
+@@ -17,6 +17,7 @@ export type {
+   DocPage,
+   DocResult,
+   DocResume,
++  DrawnCuts,
+   FoundTable,
+   PageImage,
+   Place,
+diff --git a/packages/intake-docs/src/pictures/bands.ts b/packages/intake-docs/src/pictures/bands.ts
+index fc05fadc3..0451448af 100644
+--- a/packages/intake-docs/src/pictures/bands.ts
++++ b/packages/intake-docs/src/pictures/bands.ts
+@@ -1,72 +1,14 @@
+-// The pictures a model gets of a drawn page, cut out of it in the caller's process: bands, the
+-// whole, a crop (design D5, 10.1). Fractions are of the upright page, whichever way it was turned.
++// The older way to the pictures of a page: they are cut out of the JPEG that `drawPage` gave, which
++// is decoded for it. The package gives them no more (`drawCuts` cuts them in the reading process,
++// Q40.700); its tests hold the new pictures against these. Both cut by plan.ts.
+ import type { Image } from '@napi-rs/canvas';
+-import type { Band, Box, PageImage, Turn } from '../types.ts';
+-import {
+-  encoded,
+-  forget,
+-  hasLastRow,
+-  headerSize,
+-  isDrawable,
+-  oneBaselineJpeg,
+-  pictureOf,
+-  type Size,
+-  whiteCanvas,
+-} from './canvas.ts';
++import type { Band, Box, Cut, PageImage } from '../types.ts';
++import { cutOut, forget, hasLastRow, pictureOf } from './canvas.ts';
+ import { DocReadError } from './errors.ts';
++import { bandOf, cutPlan, type PlaceToCut } from './plan.ts';
++import { checkImage } from './sizes.ts';
+ 
+-/** A band of a page 1,344 wide takes at most 48 x 32 = 1,536 picture tokens. */
+-const BAND_HEIGHT = 896;
+-/** So much of the band before is in a band again: a line cut by one is whole in the other. */
+-const OVERLAP = 84;
+-/** The provider counts a token for each square of 28 pixels, and shrinks a picture over these. */
+-const TOKEN_SIDE = 28;
+-const MAX_TOKENS = 1_536;
+-const MAX_SIDE = 1_568;
+-const MARGIN = 0.01;
+-
+-type Point = [number, number];
+-
+-/** Where a point of the turned picture is on the upright page, and the other way. */
+-const UPRIGHT: Record<Turn, (x: number, y: number) => Point> = {
+-  0: (x, y) => [x, y],
+-  90: (x, y) => [y, 1 - x],
+-  180: (x, y) => [1 - x, 1 - y],
+-  270: (x, y) => [1 - y, x],
+-};
+-const TURNED: Record<Turn, (x: number, y: number) => Point> = {
+-  0: UPRIGHT[0],
+-  90: UPRIGHT[270],
+-  180: UPRIGHT[180],
+-  270: UPRIGHT[90],
+-};
+-
+-/** Into 0 to 1; what is no number is 0. */
+-const part = (value: number): number => Math.min(1, Math.max(0, value || 0));
+-
+-/** A box through one of the ways above: its sides in order and inside of the page. */
+-function through(way: (x: number, y: number) => Point, { x0, y0, x1, y1 }: Box): Box {
+-  const [ax, ay] = way(part(x0), part(y0));
+-  const [bx, by] = way(part(x1), part(y1));
+-  return {
+-    x0: Math.min(ax, bx),
+-    y0: Math.min(ay, by),
+-    x1: Math.max(ax, bx),
+-    y1: Math.max(ay, by),
+-  };
+-}
+-
+-/** Throws when the picture is not what its page says. It comes from the process that read a
+- * stranger's bytes, so its header is looked at before anything here decodes it. */
+-export function checkImage({ jpeg, width, height }: PageImage): void {
+-  const size = headerSize(jpeg);
+-  const isJpeg = jpeg[0] === 0xff && jpeg[1] === 0xd8;
+-  if (!isJpeg || size?.width !== width || size.height !== height) throw new DocReadError('corrupt');
+-  if (!isDrawable(size)) throw new DocReadError('picture_too_large');
+-  // The native decoder sees only one whole baseline JPEG as our own encoder writes it: its bytes
+-  // bounded, no foreign marker, profile, thumbnail or anything behind its end (TIMPU1S17).
+-  if (!oneBaselineJpeg(jpeg, width, height)) throw new DocReadError('corrupt');
+-}
++export { checkImage } from './sizes.ts';
+ 
+ /** Gives `use` the decoded picture, whose memory is given back after it: for each value of a page
+  * one is decoded. */
+@@ -85,94 +27,27 @@ function withPicture<Result>(image: PageImage, use: (picture: Image) => Result):
+   }
+ }
+ 
+-/** A part of the picture in whole pixels, as a JPEG of the size `to`. */
+-function cut(picture: Image, from: Size & { x: number; y: number }, to: Size = from): Uint8Array {
+-  const { canvas, context } = whiteCanvas(to);
+-  context.drawImage(
+-    picture,
+-    ...([from.x, from.y, from.width, from.height] as const),
+-    ...([0, 0, to.width, to.height] as const),
++/** The pictures of the plan with their JPEGs. */
++const cutAll = (image: PageImage, cut: Cut, places?: PlaceToCut[]) =>
++  withPicture(image, (picture) =>
++    cutPlan(image, { turn: image.turn, cut, places }).map((planned) => ({
++      planned,
++      jpeg: cutOut(picture, planned.from, planned.to),
++    })),
+   );
+-  return encoded(canvas);
+-}
+-
+-/** `from` and `share`: which part of the picture the band shows, from its top and of its height. */
+-function band(
+-  { page, turn }: PageImage,
+-  name: string | number,
+-  picture: Size & { jpeg: Uint8Array },
+-  { from, share }: { from: number; share: number },
+-): Band {
+-  return {
+-    id: `${page}-${turn}-${name}`,
+-    page,
+-    turn,
+-    ...picture,
+-    toPage: ({ x0, y0, x1, y1 }) =>
+-      through(UPRIGHT[turn], {
+-        x0,
+-        y0: from + part(y0) * share,
+-        x1,
+-        y1: from + part(y1) * share,
+-      }),
+-  };
+-}
++const cutPieces = (image: PageImage, cut: Cut): Band[] =>
++  cutAll(image, cut).map(({ planned, jpeg }) => bandOf(image, planned, jpeg));
+ 
+ /** The page from top to bottom in pieces no model shrinks, each beginning a little over the end of
+  * the one before. Throws a `DocReadError` when `image` is not one `drawPage` gave. */
+-export function cutBands(image: PageImage): Band[] {
+-  const { width, height: all } = image;
+-  return withPicture(image, (picture) => {
+-    const bands: Band[] = [];
+-    for (let y = 0, end = 0; end < all; y = end - OVERLAP) {
+-      end = Math.min(all, y + BAND_HEIGHT);
+-      const height = end - y;
+-      const jpeg = cut(picture, { x: 0, y, width, height });
+-      const shows = { from: y / all, share: height / all };
+-      bands.push(band(image, bands.length + 1, { jpeg, width, height }, shows));
+-    }
+-    return bands;
+-  });
+-}
+-
+-/** The largest size of the same shape that no model shrinks. */
+-function wholeSize({ width, height }: Size): Size {
+-  const longer = Math.max(width, height);
+-  for (let side = Math.min(longer, MAX_SIDE); side > 1; side--) {
+-    const size = {
+-      width: Math.max(1, Math.round((width * side) / longer)),
+-      height: Math.max(1, Math.round((height * side) / longer)),
+-    };
+-    const tokens = Math.ceil(size.width / TOKEN_SIDE) * Math.ceil(size.height / TOKEN_SIDE);
+-    if (tokens <= MAX_TOKENS) return size;
+-  }
+-  return { width: 1, height: 1 };
+-}
++export const cutBands = (image: PageImage): Band[] => cutPieces(image, 'bands');
+ 
+ /** The whole page in one picture. Throws as `cutBands`. */
+-export function wholeImage(image: PageImage): Band {
+-  const { width, height } = image;
+-  const size = wholeSize(image);
+-  const jpeg = withPicture(image, (picture) => cut(picture, { x: 0, y: 0, width, height }, size));
+-  return band(image, 'whole', { jpeg, ...size }, { from: 0, share: 1 });
+-}
++export const wholeImage = (image: PageImage): Band => cutPieces(image, 'whole')[0] as Band;
+ 
+ /** What stands at a place of the page, with a little around it. `margin` is in fractions of the page
+  * too. Whatever `box` is, there is a picture, of a pixel at least. Throws as `cutBands`. */
+-export function cropPlace(image: PageImage, box: Box, margin = MARGIN): { jpeg: Uint8Array } {
+-  const more = part(margin);
+-  const upright = through(UPRIGHT[0], box);
+-  const { x0, y0, x1, y1 } = through(TURNED[image.turn], {
+-    x0: upright.x0 - more,
+-    y0: upright.y0 - more,
+-    x1: upright.x1 + more,
+-    y1: upright.y1 + more,
+-  });
+-  const span = (from: number, to: number, side: number): [number, number] => {
+-    const start = Math.min(side - 1, Math.floor(from * side));
+-    return [start, Math.max(1, Math.min(side, Math.ceil(to * side)) - start)];
+-  };
+-  const [x, width] = span(x0, x1, image.width);
+-  const [y, height] = span(y0, y1, image.height);
+-  return { jpeg: withPicture(image, (picture) => cut(picture, { x, y, width, height })) };
++export function cropPlace(image: PageImage, box: Box, margin?: number): { jpeg: Uint8Array } {
++  const [place] = cutAll(image, 'none', [{ box, margin }]);
++  return { jpeg: (place as { jpeg: Uint8Array }).jpeg };
+ }
+diff --git a/packages/intake-docs/src/pictures/canvas.ts b/packages/intake-docs/src/pictures/canvas.ts
+index 97642239e..a65da4eeb 100644
+--- a/packages/intake-docs/src/pictures/canvas.ts
++++ b/packages/intake-docs/src/pictures/canvas.ts
+@@ -1,98 +1,10 @@
+-// What all pictures share: their sizes, and the canvas they are decoded, drawn and encoded with.
++// The canvas that all pictures are decoded, drawn and encoded with, in the reading process. The
++// caller's process never loads this file.
+ import { type Canvas, createCanvas, Image, type SKRSContext2D } from '@napi-rs/canvas';
+-import { imageDimensionsFromData } from 'image-dimensions';
+-import type { Turn } from '../types.ts';
+-
+-/** Pixels across a drawn page: 162 dots an inch for A4, a width no model shrinks (D5). */
+-export const PAGE_WIDTH = 1_344;
+-/** Pixels of a drawn page. Its bands are cut in the caller's process and hold its event loop: at
+- * this size for about 0.3 s. An A4 page has 2,560,000. */
+-export const MAX_DRAWN_PIXELS = 12_000_000;
+-/** Of a drawn page; a JPEG ends at 65,500. */
+-export const MAX_DRAWN_SIDE = 65_000;
+-/** Quality of the JPEG of a band, a crop and a whole picture (D5). */
+-export const QUALITY = 85;
+-/** The drawn page is encoded once more in its bands, so it keeps more. */
+-export const PAGE_QUALITY = 92;
++import { QUALITY, type Rect, type Size } from './sizes.ts';
+ 
++export { headerSize, oneBaselineJpeg } from './sizes.ts';
+ export type { Canvas, SKRSContext2D };
+-export interface Size {
+-  width: number;
+-  height: number;
+-}
+-
+-/** Whether a page may be drawn at this size. Asked before there is a canvas. */
+-export const isDrawable = ({ width, height }: Size, maxPixels = MAX_DRAWN_PIXELS): boolean =>
+-  width * height <= Math.min(maxPixels, MAX_DRAWN_PIXELS) &&
+-  Math.max(width, height) <= MAX_DRAWN_SIDE;
+-
+-/** The size a picture has by its header, before it is turned by its mark; null when there is none. */
+-export function headerSize(bytes: Uint8Array): Size | null {
+-  try {
+-    const { width, height } = imageDimensionsFromData(bytes) ?? { width: 0, height: 0 };
+-    return width >= 1 && height >= 1 ? { width, height } : null;
+-  } catch {
+-    return null; // a header cut off
+-  }
+-}
+-
+-/** Fixed room, above the markers and tables our encoder writes (about 660 bytes), for the smallest
+- * JPEG; the rest of `oneBaselineJpeg`'s cap grows with the pixels. */
+-const JPEG_OVERHEAD = 65_536;
+-/** The marker of each segment our encoder (Skia) writes between the start and the scan, and no
+- * other: APP0 (JFIF), APP2 (our colour profile), DQT, DHT, the baseline frame (SOF0), the scan
+- * (SOS). A progressive frame (SOF2), an EXIF or Adobe block, a comment or a thumbnail is none of
+- * these. */
+-const OWN_SEGMENTS = new Set([0xe0, 0xe2, 0xdb, 0xc4, 0xc0, 0xda]);
+-
+-/** Whether `bytes` are one whole baseline JPEG as our own encoder writes it (`encoded` below, Skia):
+- * the two-byte start, then only the segments it writes each whole and in bounds, one baseline frame
+- * and one scan, the entropy with every `0xff` stuffed by `0x00` (it uses no restart markers), the
+- * end marker, and nothing after it. A picture the reading process drew passes; a stranger's JPEG, a
+- * progressive one, one carrying an EXIF, Adobe, comment, thumbnail or a second profile, or bytes
+- * behind the end, does not. The caller holds this against a picture that a taken-over reader may
+- * have made, before the native decoder sees it. `maxBytes` bounds it against a compressed bomb. */
+-export function oneBaselineJpeg(bytes: Uint8Array, width: number, height: number): boolean {
+-  const maxBytes = JPEG_OVERHEAD + 3 * width * height;
+-  const n = bytes.length;
+-  if (n < 4 || n > maxBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+-  let at = 2;
+-  let frame = false;
+-  const once = new Set<number>();
+-  for (; at + 1 < n; ) {
+-    if (bytes[at] !== 0xff) return false;
+-    const marker = bytes[at + 1] as number;
+-    if (marker === 0xff) {
+-      at++; // a fill byte before a marker
+-      continue;
+-    }
+-    if (!OWN_SEGMENTS.has(marker) || at + 3 >= n) return false;
+-    const length = ((bytes[at + 2] as number) << 8) | (bytes[at + 3] as number);
+-    if (length < 2 || at + 2 + length > n) return false;
+-    // It writes one JFIF head (APP0) and one colour profile (APP2); a second of either is foreign.
+-    if (marker === 0xe0 || marker === 0xe2) {
+-      if (once.has(marker)) return false;
+-      once.add(marker);
+-    }
+-    if (marker === 0xc0) {
+-      if (frame) return false; // one frame only
+-      frame = true;
+-    }
+-    if (marker === 0xda) {
+-      if (!frame) return false;
+-      // The entropy to the end marker; no marker in it but stuffing, and the end is the last byte.
+-      for (let p = at + 2 + length; p + 1 < n; p++) {
+-        if (bytes[p] !== 0xff) continue;
+-        const next = bytes[p + 1];
+-        if (next === 0x00) p++;
+-        else return next === 0xd9 && p + 2 === n;
+-      }
+-      return false; // no end marker
+-    }
+-    at += 2 + length;
+-  }
+-  return false; // no scan
+-}
+ 
+ /** Null when the bytes are no picture by their header. The pixels are decoded when it is first drawn,
+  * and one whose pixels cannot be decoded draws nothing, without a word: see `decoded`. Only bytes: a
+@@ -156,6 +68,13 @@ export function encoded(canvas: Canvas, quality = QUALITY): Uint8Array {
+   }
+ }
+ 
+-/** The size of a picture after a turn. */
+-export const turnedSize = ({ width, height }: Size, turn: Turn): Size =>
+-  turn % 180 === 0 ? { width, height } : { width: height, height: width };
++/** A part of a picture, or of a drawn page, in whole pixels, as a JPEG of the size `to`. */
++export function cutOut(source: Image | Canvas, from: Rect, to: Size): Uint8Array {
++  const { canvas, context } = whiteCanvas(to);
++  context.drawImage(
++    source,
++    ...([from.x, from.y, from.width, from.height] as const),
++    ...([0, 0, to.width, to.height] as const),
++  );
++  return encoded(canvas);
++}
+diff --git a/packages/intake-docs/src/pictures/draw.ts b/packages/intake-docs/src/pictures/draw.ts
+index d31e11cb2..f40b9cd65 100644
+--- a/packages/intake-docs/src/pictures/draw.ts
++++ b/packages/intake-docs/src/pictures/draw.ts
+@@ -1,10 +1,12 @@
+-// `drawPage` (design 10.1). The page is drawn in a process of its own, which the caller's runner
+-// starts, as for `readDocument`.
++// `drawPage` and `drawCuts` (design 10.1, Q40.700). The page is drawn, and cut, in a process of its
++// own, which the caller's runner starts, as for `readDocument`. Nothing here decodes a picture or
++// loads the canvas.
+ import { DOC_LIMITS, type DocLimits } from '../limits.ts';
+-import { openReader } from '../process/parent.ts';
+-import type { PageImage, ReaderRunner, Turn } from '../types.ts';
+-import { checkImage } from './bands.ts';
++import { openReader, type Reader } from '../process/parent.ts';
++import type { Box, Cut, DocErrorCode, DrawnCuts, PageImage, ReaderRunner, Turn } from '../types.ts';
+ import { DocReadError, NO_SUCH_PAGE } from './errors.ts';
++import { bandOf, tidyPlace } from './plan.ts';
++import { checkImage } from './sizes.ts';
+ 
+ export interface DrawPageInput {
+   bytes: Uint8Array;
+@@ -30,31 +32,110 @@ export function drawPage(input: DrawPageInput, runner: ReaderRunner): Promise<Pa
+ 
+ /** `drawPage` within other limits; for the tests, not exported from the package. */
+ export async function drawWith(
+-  { bytes, page, width, turn = 0, signal }: DrawPageInput,
++  input: DrawPageInput,
+   runner: ReaderRunner,
+   limits: DocLimits,
+ ): Promise<PageImage> {
++  const { bytes, page, width, turn = 0, signal } = input;
++  checkPage(input);
++  const job = { bytes, page, turn, ...(width !== undefined && { width }) };
++  const { image } = await ask(input, runner, limits, (reader) =>
++    reader.run({ task: 'draw', input: job }, signal),
++  );
++  if (image.page !== page || image.turn !== turn) throw new DocReadError('corrupt');
++  checkImage(image);
++  return image;
++}
++
++/** The caller's mistakes are told before a process is started. */
++function checkPage({ page, width, turn = 0 }: DrawPageInput): void {
+   const isCount = (value: number) => Number.isSafeInteger(value) && value >= 1;
+   if (!isCount(page)) throw new RangeError('pages are counted from 1');
+   if (width !== undefined && !isCount(width)) throw new RangeError('the width is a whole number');
+   if (![0, 90, 180, 270].includes(turn)) throw new RangeError('a turn is 0, 90, 180 or 270');
++}
++
++/** Has one job done in a process of its own; throws when there is no answer. */
++async function ask<Answer extends { ok: true }>(
++  { bytes, signal }: DrawPageInput,
++  runner: ReaderRunner,
++  limits: DocLimits,
++  run: (reader: Reader) => Promise<Answer | { ok: false; code: DocErrorCode; detail?: string }>,
++): Promise<Answer> {
+   if (signal?.aborted) throw new DocReadError('time');
+   if (bytes.length === 0) throw new DocReadError('empty');
+   if (bytes.length > limits.maxBytes) throw new DocReadError('too_large');
+-
+   const reader = openReader(runner, limits);
+   try {
+-    const input = { bytes, page, turn, ...(width !== undefined && { width }) };
+-    const drawn = await reader.run({ task: 'draw', input }, signal);
+-    if (!drawn.ok) {
+-      if (drawn.detail === NO_SUCH_PAGE) throw new RangeError('the document has no such page');
+-      throw new DocReadError(drawn.code);
+-    }
+-    const { image } = drawn;
+-    if (image.page !== page || image.turn !== turn) throw new DocReadError('corrupt');
+-    checkImage(image);
+-    return image;
++    const answer = await run(reader);
++    if (answer.ok) return answer;
++    if (answer.detail === NO_SUCH_PAGE) throw new RangeError('the document has no such page');
++    throw new DocReadError(answer.code);
+   } finally {
+     await reader.close();
+   }
+ }
++
++// ---------- the pictures of a page ----------
++
++const MAX_STRIPS = 20;
++const MAX_PLACES = 20;
++/** By so much the two fractions of a strip may be over 1 together: they are sums themselves. */
++const SPARE = 1e-9;
++
++export interface DrawCutsInput extends DrawPageInput {
++  cut: Cut;
++  /** At most 20. `box` is of the upright page, and so is `margin`, what is shown around it: 0.01
++   * when it is not given. */
++  places?: { box: Box; margin?: number }[];
++}
++
++/**
++ * The pictures a model gets of a page: the page is drawn once, and its pieces and places are cut out
++ * of the drawing where it was drawn. Whatever a box is, there is a picture of a pixel at least; with
++ * `none` and no places there is only the size. Rejects as `drawPage`, and with a `RangeError` also
++ * for strips or places that cannot be.
++ */
++export async function drawCuts(input: DrawCutsInput, runner: ReaderRunner): Promise<DrawnCuts> {
++  const { bytes, page, width, turn = 0, signal } = input;
++  checkPage(input);
++  // Copies: the plan is worked out once here and once in the reading process, from the same numbers.
++  const cut = copyOfCut(input.cut);
++  const { places: wanted = [] } = input;
++  if (wanted.length > MAX_PLACES) throw new RangeError(`at most ${MAX_PLACES} places`);
++  const places = wanted.map(tidyPlace);
++
++  const job = { bytes, page, turn, cut, places, ...(width !== undefined && { width }) };
++  const { size, pictures } = await ask(input, runner, DOC_LIMITS, (reader) =>
++    reader.run({ task: 'draw', input: job }, signal),
++  );
++  const drawn: DrawnCuts = {
++    page,
++    turn,
++    ...size,
++    pieces: [],
++    places: [],
++    hiddenText: 'unknown',
++  };
++  for (const { planned, jpeg } of pictures) {
++    if (planned.name === undefined) drawn.places.push({ jpeg, ...planned.to });
++    else drawn.pieces.push(bandOf(drawn, planned, jpeg));
++  }
++  return drawn;
++}
++
++function copyOfCut(cut: Cut): Cut {
++  if (cut === 'none' || cut === 'bands' || cut === 'whole') return cut;
++  const strips = cut?.strips?.map(({ from, share }) => ({ from, share }));
++  if (!strips) throw new RangeError('a cut is none, bands, whole or strips');
++  if (strips.length < 1 || strips.length > MAX_STRIPS) {
++    throw new RangeError(`1 to ${MAX_STRIPS} strips`);
++  }
++  for (const { from, share } of strips) {
++    // Said so that NaN is refused too.
++    if (!(from >= 0 && from < 1 && share > 0 && from + share <= 1 + SPARE)) {
++      throw new RangeError('a strip is a part of the page');
++    }
++  }
++  return { strips };
++}
+diff --git a/packages/intake-docs/src/pictures/page.ts b/packages/intake-docs/src/pictures/page.ts
+index 6b6dda43f..db2feb99b 100644
+--- a/packages/intake-docs/src/pictures/page.ts
++++ b/packages/intake-docs/src/pictures/page.ts
+@@ -1,22 +1,18 @@
+-// The task `draw` of the reading process: a page of a PDF, or a photo, as one JPEG.
++// The task `draw` of the reading process: a page of a PDF, or a photo, as one JPEG; or, with `cut`,
++// the pictures cut out of it, each a JPEG, and the page itself as none.
+ import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+ import { PDF_ASSETS } from '../assets.ts';
+ import { kindOf } from '../kind.ts';
+ import type { DocLimits } from '../limits.ts';
+-import type { Task } from '../process/entry.ts';
++import type { DrawEmit, Task } from '../process/entry.ts';
+ import type { DrawTaskInput } from '../process/protocol.ts';
+ import type { DocErrorCode, Turn } from '../types.ts';
+-import {
+-  type Canvas,
+-  encoded,
+-  isDrawable,
+-  PAGE_QUALITY,
+-  PAGE_WIDTH,
+-  whiteCanvas,
+-} from './canvas.ts';
++import { type Canvas, cutOut, encoded, release, whiteCanvas } from './canvas.ts';
+ import { NO_SUCH_PAGE } from './errors.ts';
+ import { channel, likeABrowser, MAX_KEPT_PIXELS, withPlainColours } from './pdf-pictures.ts';
+ import { drawPicture, openPicture } from './picture.ts';
++import { cutPlan } from './plan.ts';
++import { isDrawable, PAGE_QUALITY, PAGE_WIDTH } from './sizes.ts';
+ 
+ interface Wanted {
+   bytes: Uint8Array;
+@@ -27,8 +23,8 @@ interface Wanted {
+ }
+ type Drawn = Canvas | DocErrorCode | typeof NO_SUCH_PAGE;
+ 
+-export const drawHere: Task<DrawTaskInput> = async (input, emit) => {
+-  const { page, turn = 0, width = PAGE_WIDTH } = input;
++export const drawHere: Task<DrawTaskInput, DrawEmit> = async (input, emit) => {
++  const { page, turn = 0, width = PAGE_WIDTH, cut, places } = input;
+   const kind = await kindOf(input.bytes);
+   if ('code' in kind) return kind;
+   const wanted = { ...input, turn, width };
+@@ -38,7 +34,20 @@ export const drawHere: Task<DrawTaskInput> = async (input, emit) => {
+   if (drawn === NO_SUCH_PAGE) return { code: 'empty', detail: NO_SUCH_PAGE };
+   if (typeof drawn === 'string') return { code: drawn };
+   const size = { width: drawn.width, height: drawn.height };
+-  await emit.picture({ ...size, page, turn, jpeg: encoded(drawn, PAGE_QUALITY) });
++  if (cut === undefined) {
++    await emit.picture({ ...size, page, turn, jpeg: encoded(drawn, PAGE_QUALITY) });
++    return;
++  }
++  try {
++    await emit.drawn({ ...size, page, turn });
++    let number = 0;
++    for (const { from, to } of cutPlan(size, { turn, cut, places })) {
++      number++;
++      await emit.cut({ number, ...to, jpeg: cutOut(drawn, from, to) });
++    }
++  } finally {
++    release(drawn);
++  }
+ };
+ 
+ async function drawPhoto(wanted: Wanted): Promise<Drawn> {
+diff --git a/packages/intake-docs/src/pictures/picture.ts b/packages/intake-docs/src/pictures/picture.ts
+index 4ef0fde13..a98e8c2c8 100644
+--- a/packages/intake-docs/src/pictures/picture.ts
++++ b/packages/intake-docs/src/pictures/picture.ts
+@@ -5,17 +5,8 @@ import type { Image } from '@napi-rs/canvas';
+ import { Unzlib } from 'fflate';
+ import type { Reader } from '../reader.ts';
+ import type { DocErrorCode, Turn } from '../types.ts';
+-import {
+-  type Canvas,
+-  decoded,
+-  hasLastRow,
+-  headerSize,
+-  isDrawable,
+-  pictureOf,
+-  type Size,
+-  turnedSize,
+-  whiteCanvas,
+-} from './canvas.ts';
++import { type Canvas, decoded, hasLastRow, pictureOf, whiteCanvas } from './canvas.ts';
++import { headerSize, isDrawable, type Size, turnedSize } from './sizes.ts';
+ 
+ /** How many quarters clockwise set the picture upright, for the marks 1 to 8, and whether it is
+  * mirrored first. */
+diff --git a/packages/intake-docs/src/pictures/plan.ts b/packages/intake-docs/src/pictures/plan.ts
+new file mode 100644
+index 000000000..32caa91d2
+--- /dev/null
++++ b/packages/intake-docs/src/pictures/plan.ts
+@@ -0,0 +1,169 @@
++// Which pictures are cut out of a drawn page, and where each of them is: numbers only. The reading
++// process cuts by this plan and the caller expects by it, so nothing here loads the canvas (design
++// D5, 10.1; Q40.700). Fractions are of the upright page, whichever way it was turned.
++import type { Band, Box, Cut, Turn } from '../types.ts';
++import type { Rect, Size } from './sizes.ts';
++
++/** A band of a page 1,344 wide takes at most 48 x 32 = 1,536 picture tokens. */
++const BAND_HEIGHT = 896;
++/** So much of the band before is in a band again: a line cut by one is whole in the other. */
++const OVERLAP = 84;
++/** The provider counts a token for each square of 28 pixels, and shrinks a picture over these. */
++const TOKEN_SIDE = 28;
++const MAX_TOKENS = 1_536;
++const MAX_SIDE = 1_568;
++const MARGIN = 0.01;
++
++type Point = [number, number];
++
++/** Where a point of the turned picture is on the upright page, and the other way. */
++const UPRIGHT: Record<Turn, (x: number, y: number) => Point> = {
++  0: (x, y) => [x, y],
++  90: (x, y) => [y, 1 - x],
++  180: (x, y) => [1 - x, 1 - y],
++  270: (x, y) => [1 - y, x],
++};
++const TURNED: Record<Turn, (x: number, y: number) => Point> = {
++  0: UPRIGHT[0],
++  90: UPRIGHT[270],
++  180: UPRIGHT[180],
++  270: UPRIGHT[90],
++};
++
++/** Into 0 to 1; what is no number is 0. */
++const part = (value: number): number => Math.min(1, Math.max(0, value || 0));
++
++/** A box through one of the ways above: its sides in order and inside of the page. */
++function through(way: (x: number, y: number) => Point, { x0, y0, x1, y1 }: Box): Box {
++  const [ax, ay] = way(part(x0), part(y0));
++  const [bx, by] = way(part(x1), part(y1));
++  return {
++    x0: Math.min(ax, bx),
++    y0: Math.min(ay, by),
++    x1: Math.max(ax, bx),
++    y1: Math.max(ay, by),
++  };
++}
++
++/** The largest size of the same shape that no model shrinks. */
++function wholeSize({ width, height }: Size): Size {
++  const longer = Math.max(width, height);
++  for (let side = Math.min(longer, MAX_SIDE); side > 1; side--) {
++    const size = {
++      width: Math.max(1, Math.round((width * side) / longer)),
++      height: Math.max(1, Math.round((height * side) / longer)),
++    };
++    const tokens = Math.ceil(size.width / TOKEN_SIDE) * Math.ceil(size.height / TOKEN_SIDE);
++    if (tokens <= MAX_TOKENS) return size;
++  }
++  return { width: 1, height: 1 };
++}
++
++/** The pixels that show the fractions `from` to `to` of a side, one at least: where they begin, and
++ * how many they are. */
++function span(from: number, to: number, side: number): [start: number, length: number] {
++  const start = Math.min(side - 1, Math.floor(from * side));
++  return [start, Math.max(1, Math.min(side, Math.ceil(to * side)) - start)];
++}
++
++/** A place of the page as the plan takes it. `margin` is in fractions of the page too. */
++export interface PlaceToCut {
++  box: Box;
++  margin?: number;
++}
++
++/** The same place in numbers from 0 to 1, whatever was given: JSON has no NaN and no infinity, and
++ * the reading process must see what the caller sees. */
++export const tidyPlace = ({ box, margin = MARGIN }: PlaceToCut): Required<PlaceToCut> => ({
++  box: through(UPRIGHT[0], box),
++  margin: part(margin),
++});
++
++/** What stands at a place, with a little around it. */
++function placeRect({ width: across, height: down }: Size, turn: Turn, place: PlaceToCut): Rect {
++  const { box, margin } = tidyPlace(place);
++  const { x0, y0, x1, y1 } = through(TURNED[turn], {
++    x0: box.x0 - margin,
++    y0: box.y0 - margin,
++    x1: box.x1 + margin,
++    y1: box.y1 + margin,
++  });
++  const [x, width] = span(x0, x1, across);
++  const [y, height] = span(y0, y1, down);
++  return { x, y, width, height };
++}
++
++/** One picture of a drawn page. */
++export interface Planned {
++  /** The end of its id, for a piece; a place has none. */
++  name?: string;
++  /** What it shows, in pixels of the drawn page. */
++  from: Rect;
++  /** The size of its JPEG. */
++  to: Size;
++}
++
++/** The pieces of a page from top to bottom, each beginning a little over the end of the one before
++ * and in a size no model shrinks. */
++function bands({ width, height: all }: Size): Planned[] {
++  const out: Planned[] = [];
++  for (let y = 0, end = 0; end < all; y = end - OVERLAP) {
++    end = Math.min(all, y + BAND_HEIGHT);
++    const to = { width, height: end - y };
++    out.push({ name: `${out.length + 1}`, from: { x: 0, y, ...to }, to });
++  }
++  return out;
++}
++
++function pieces(size: Size, cut: Cut): Planned[] {
++  if (cut === 'none') return [];
++  if (cut === 'bands') return bands(size);
++  if (cut === 'whole') {
++    return [{ name: 'whole', from: { x: 0, y: 0, ...size }, to: wholeSize(size) }];
++  }
++  return cut.strips.map(({ from: top, share }, i) => {
++    const [y, height] = span(top, top + share, size.height);
++    const from = { x: 0, y, width: size.width, height };
++    return { name: `s${i + 1}`, from, to: wholeSize(from) };
++  });
++}
++
++/** Every picture of a page that was drawn at `size`, in their order: the pieces, then the places. */
++export function cutPlan(
++  size: Size,
++  { turn, cut, places = [] }: { turn: Turn; cut: Cut; places?: readonly PlaceToCut[] },
++): Planned[] {
++  const { width, height } = size;
++  return [
++    ...pieces({ width, height }, cut),
++    ...places.map((place) => {
++      const from = placeRect(size, turn, place);
++      return { from, to: { width: from.width, height: from.height } };
++    }),
++  ];
++}
++
++/** A piece of the plan with its JPEG, as the caller gets it. */
++export function bandOf(
++  { page, turn, height: all }: Size & { page: number; turn: Turn },
++  { name, from, to }: Planned,
++  jpeg: Uint8Array,
++): Band {
++  // Which part of the drawn page it shows, from its top and of its height.
++  const [top, share] = [from.y / all, from.height / all];
++  return {
++    id: `${page}-${turn}-${name}`,
++    page,
++    turn,
++    jpeg,
++    width: to.width,
++    height: to.height,
++    toPage: ({ x0, y0, x1, y1 }) =>
++      through(UPRIGHT[turn], {
++        x0,
++        y0: top + part(y0) * share,
++        x1,
++        y1: top + part(y1) * share,
++      }),
++  };
++}
+diff --git a/packages/intake-docs/src/pictures/sizes.ts b/packages/intake-docs/src/pictures/sizes.ts
+new file mode 100644
+index 000000000..ea75e06a6
+--- /dev/null
++++ b/packages/intake-docs/src/pictures/sizes.ts
+@@ -0,0 +1,115 @@
++// The sizes of the pictures and the form of a JPEG, as numbers and bytes. The caller's process loads
++// this file, so nothing here or behind it loads the canvas (Q40.700).
++import { imageDimensionsFromData } from 'image-dimensions';
++import type { Turn } from '../types.ts';
++import { DocReadError } from './errors.ts';
++
++/** Pixels across a drawn page: 162 dots an inch for A4, a width no model shrinks (D5). */
++export const PAGE_WIDTH = 1_344;
++/** Pixels of a drawn page. An A4 page has 2,560,000. */
++export const MAX_DRAWN_PIXELS = 12_000_000;
++/** Of a drawn page; a JPEG ends at 65,500. */
++export const MAX_DRAWN_SIDE = 65_000;
++/** Quality of the JPEG of a band, a crop and a whole picture (D5). */
++export const QUALITY = 85;
++/** Of a page that `drawPage` gives: it can be encoded once more, so it keeps more. */
++export const PAGE_QUALITY = 92;
++
++export interface Size {
++  width: number;
++  height: number;
++}
++/** A part of a picture, in whole pixels. */
++export interface Rect extends Size {
++  x: number;
++  y: number;
++}
++
++/** Whether a page may be drawn at this size. Asked before there is a canvas. */
++export const isDrawable = ({ width, height }: Size, maxPixels = MAX_DRAWN_PIXELS): boolean =>
++  width * height <= Math.min(maxPixels, MAX_DRAWN_PIXELS) &&
++  Math.max(width, height) <= MAX_DRAWN_SIDE;
++
++/** The size a picture has by its header, before it is turned by its mark; null when there is none. */
++export function headerSize(bytes: Uint8Array): Size | null {
++  try {
++    const { width, height } = imageDimensionsFromData(bytes) ?? { width: 0, height: 0 };
++    return width >= 1 && height >= 1 ? { width, height } : null;
++  } catch {
++    return null; // a header cut off
++  }
++}
++
++/** Fixed room, above the markers and tables our encoder writes (about 660 bytes), for the smallest
++ * JPEG; the rest of `oneBaselineJpeg`'s cap grows with the pixels. */
++const JPEG_OVERHEAD = 65_536;
++/** The marker of each segment our encoder (Skia) writes between the start and the scan, and no
++ * other: APP0 (JFIF), APP2 (our colour profile), DQT, DHT, the baseline frame (SOF0), the scan
++ * (SOS). A progressive frame (SOF2), an EXIF or Adobe block, a comment or a thumbnail is none of
++ * these. */
++const OWN_SEGMENTS = new Set([0xe0, 0xe2, 0xdb, 0xc4, 0xc0, 0xda]);
++
++/** Whether `bytes` are one whole baseline JPEG as our own encoder writes it (`encoded` in canvas.ts, Skia):
++ * the two-byte start, then only the segments it writes each whole and in bounds, one baseline frame
++ * and one scan, the entropy with every `0xff` stuffed by `0x00` (it uses no restart markers), the
++ * end marker, and nothing after it. A picture the reading process drew passes; a stranger's JPEG, a
++ * progressive one, one carrying an EXIF, Adobe, comment, thumbnail or a second profile, or bytes
++ * behind the end, does not. The caller holds this against a picture that a taken-over reader may
++ * have made, before any decoder sees it. `maxBytes` bounds it against a compressed bomb. */
++export function oneBaselineJpeg(bytes: Uint8Array, width: number, height: number): boolean {
++  const maxBytes = JPEG_OVERHEAD + 3 * width * height;
++  const n = bytes.length;
++  if (n < 4 || n > maxBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
++  let at = 2;
++  let frame = false;
++  const once = new Set<number>();
++  for (; at + 1 < n; ) {
++    if (bytes[at] !== 0xff) return false;
++    const marker = bytes[at + 1] as number;
++    if (marker === 0xff) {
++      at++; // a fill byte before a marker
++      continue;
++    }
++    if (!OWN_SEGMENTS.has(marker) || at + 3 >= n) return false;
++    const length = ((bytes[at + 2] as number) << 8) | (bytes[at + 3] as number);
++    if (length < 2 || at + 2 + length > n) return false;
++    // It writes one JFIF head (APP0) and one colour profile (APP2); a second of either is foreign.
++    if (marker === 0xe0 || marker === 0xe2) {
++      if (once.has(marker)) return false;
++      once.add(marker);
++    }
++    if (marker === 0xc0) {
++      if (frame) return false; // one frame only
++      frame = true;
++    }
++    if (marker === 0xda) {
++      if (!frame) return false;
++      // The entropy to the end marker; no marker in it but stuffing, and the end is the last byte.
++      for (let p = at + 2 + length; p + 1 < n; p++) {
++        if (bytes[p] !== 0xff) continue;
++        const next = bytes[p + 1];
++        if (next === 0x00) p++;
++        else return next === 0xd9 && p + 2 === n;
++      }
++      return false; // no end marker
++    }
++    at += 2 + length;
++  }
++  return false; // no scan
++}
++
++/** The size of a picture after a turn. */
++export const turnedSize = ({ width, height }: Size, turn: Turn): Size =>
++  turn % 180 === 0 ? { width, height } : { width: height, height: width };
++
++/** Throws when the picture is not what its page says. It comes from the process that read a
++ * stranger's bytes, so its form is looked at before anybody decodes it; nothing here does. */
++export function checkImage({ jpeg, width, height }: Size & { jpeg: Uint8Array }): void {
++  const size = headerSize(jpeg);
++  const isJpeg = jpeg[0] === 0xff && jpeg[1] === 0xd8;
++  if (!isJpeg || size?.width !== width || size.height !== height) throw new DocReadError('corrupt');
++  if (!isDrawable(size)) throw new DocReadError('picture_too_large');
++  // The native decoder sees only one whole baseline JPEG as our own encoder writes it: its bytes
++  // bounded, no foreign marker, profile, thumbnail or anything behind its end (TIMPU1S17).
++  if (!oneBaselineJpeg(jpeg, width, height)) throw new DocReadError('corrupt');
++}
+diff --git a/packages/intake-docs/src/process/entry.ts b/packages/intake-docs/src/process/entry.ts
+index 6ec0ad46b..fbf79e0be 100644
+--- a/packages/intake-docs/src/process/entry.ts
++++ b/packages/intake-docs/src/process/entry.ts
+@@ -12,6 +12,8 @@ import type { DocAttachment, DocErrorCode, DocFormat, DocPage, PageImage } from
+ import { startClock } from './clock.ts';
+ import { FrameReader, writeFrame } from './frames.ts';
+ import {
++  type CutPicture,
++  type DrawnPage,
+   type DrawTaskInput,
+   MAX_REST,
+   type Next,
+@@ -32,13 +34,18 @@ export interface Emit {
+   page(page: DocPage | null, next: Next | null): Promise<void>;
+   picture(image: PageImage): Promise<void>;
+ }
++/** How a page is drawn. When pictures of it are asked for: its size, then each of them. */
++export interface DrawEmit extends Emit {
++  drawn(page: DrawnPage): Promise<void>;
++  cut(picture: CutPicture): Promise<void>;
++}
+ /** Nothing is `done`. A code says why there is no answer; `detail` holds no text of the document. */
+ export type Outcome = undefined | { code: DocErrorCode; detail?: string };
+-export type Task<Input> = (input: Input, emit: Emit) => Promise<Outcome>;
++export type Task<Input, To = Emit> = (input: Input, emit: To) => Promise<Outcome>;
+ /** Each task is loaded with its first job, after `fetch` and the console are closed. */
+ export interface Tasks {
+   read?: () => Promise<Task<ReadTaskInput>>;
+-  draw?: () => Promise<Task<DrawTaskInput>>;
++  draw?: () => Promise<Task<DrawTaskInput, DrawEmit>>;
+ }
+ 
+ /** The tasks of the package. Each names its file in a dynamic import, so it loads when it is needed. */
+@@ -181,7 +188,7 @@ export async function serve(tasks: Tasks): Promise<void> {
+         else process.stdout.write(piece, (error) => (error ? failed(error) : sent()));
+       });
+     });
+-  const emit: Emit = {
++  const emit: DrawEmit = {
+     format: (format) => send({ type: 'format', format }),
+     async part(part) {
+       for (const message of partMessages(part)) await send(message);
+@@ -197,6 +204,8 @@ export async function serve(tasks: Tasks): Promise<void> {
+       if (next) await clock.page();
+     },
+     picture: ({ jpeg, ...image }) => send({ type: 'picture', ...image }, jpeg),
++    drawn: (page) => send({ type: 'drawn', ...page }),
++    cut: ({ jpeg, ...picture }) => send({ type: 'cut', ...picture }, jpeg),
+   };
+ 
+   async function answer(
+diff --git a/packages/intake-docs/src/process/parent.ts b/packages/intake-docs/src/process/parent.ts
+index 595ad6339..ec806c037 100644
+--- a/packages/intake-docs/src/process/parent.ts
++++ b/packages/intake-docs/src/process/parent.ts
+@@ -3,6 +3,8 @@
+ // size of the answer, ends the process at once when one runs out, and puts the document together.
+ // It knows no process of its own.
+ import { DOC_LIMITS, type DocLimits } from '../limits.ts';
++import { cutPlan, type Planned } from '../pictures/plan.ts';
++import { checkImage, isDrawable, PAGE_WIDTH, type Size } from '../pictures/sizes.ts';
+ import type {
+   DocAttachment,
+   DocErrorCode,
+@@ -19,6 +21,9 @@ import type {
+ } from '../types.ts';
+ import { FrameError, FrameReader, writeFrame } from './frames.ts';
+ import {
++  type CutInput,
++  type CutJob,
++  type DrawInput,
+   type DrawJob,
+   MAX_ANSWER,
+   MAX_CELLS,
+@@ -37,14 +42,18 @@ export const MAX_ENDED = 3;
+ /** Notices of a call that differ in page or detail. Further ones count together, by their code. */
+ export const MAX_NOTICES = 1_000;
+ 
+-export type DrawResult =
+-  | { ok: true; image: PageImage }
+-  | { ok: false; code: DocErrorCode; detail?: string };
++type Refused = { ok: false; code: DocErrorCode; detail?: string };
++export type DrawResult = { ok: true; image: PageImage } | Refused;
++/** The size of the drawn page, and each picture of its plan with the JPEG that came for it. */
++export type CutResult =
++  | { ok: true; size: Size; pictures: { planned: Planned; jpeg: Uint8Array }[] }
++  | Refused;
+ 
+ export interface Reader {
+   /** One job at a time. Rejects only when the runner's `start` throws or its process ends before it
+    * is ready, and on a wrong use. */
+   run(job: ReadJob, signal?: AbortSignal): Promise<DocResult>;
++  run(job: CutJob, signal?: AbortSignal): Promise<CutResult>;
+   run(job: DrawJob, signal?: AbortSignal): Promise<DrawResult>;
+   /** Ends the process; settles when every process it had is gone. */
+   close(): Promise<void>;
+@@ -372,6 +381,22 @@ const no = (code: DocErrorCode, detail?: string) => ({
+ /** No fault of a document: the process has none before it is ready. */
+ const notReady = () => new Error('the reading process ended before it was ready');
+ 
++/** Why nothing was drawn. */
++function notDrawn(end: Exclude<Stop, { why: 'done' }>): Refused {
++  switch (end.why) {
++    case 'failed':
++      return no(end.code, end.detail);
++    case 'start':
++      throw notReady();
++    case 'memory':
++      return no('picture_too_large');
++    case 'crash':
++      return no('corrupt');
++    default:
++      return no('time');
++  }
++}
++
+ // ---------- the reader ----------
+ 
+ class OpenReader implements Reader {
+@@ -392,8 +417,12 @@ class OpenReader implements Reader {
+   }
+ 
+   run(job: ReadJob, signal?: AbortSignal): Promise<DocResult>;
++  run(job: CutJob, signal?: AbortSignal): Promise<CutResult>;
+   run(job: DrawJob, signal?: AbortSignal): Promise<DrawResult>;
+-  async run(job: ReadJob | DrawJob, signal?: AbortSignal): Promise<DocResult | DrawResult> {
++  async run(
++    job: ReadJob | CutJob | DrawJob,
++    signal?: AbortSignal,
++  ): Promise<DocResult | CutResult | DrawResult> {
+     if (this.#closed) throw new Error('the reader is closed');
+     if (this.#running) throw new Error('the reader has a job already');
+     if (signal?.aborted) return no('time');
+@@ -407,7 +436,8 @@ class OpenReader implements Reader {
+     signal?.addEventListener('abort', onSignal, { once: true });
+     const clock = setTimeout(() => over('call'), wait(this.#limits.maxMs));
+     try {
+-      return job.task === 'read' ? await this.#read(job) : await this.#draw(job);
++      if (job.task === 'read') return await this.#read(job);
++      return 'cut' in job.input ? await this.#cut(job.input) : await this.#draw(job.input);
+     } finally {
+       clearTimeout(clock);
+       signal?.removeEventListener('abort', onSignal);
+@@ -478,7 +508,7 @@ class OpenReader implements Reader {
+     });
+   }
+ 
+-  async #draw({ input }: DrawJob): Promise<DrawResult> {
++  async #draw(input: DrawInput): Promise<DrawResult> {
+     const { bytes, ...rest } = input;
+     const drawn: { image?: PageImage } = {};
+     const end = await this.#attempt(
+@@ -490,20 +520,55 @@ class OpenReader implements Reader {
+         return false;
+       },
+     );
+-    switch (end.why) {
+-      case 'done':
+-        return drawn.image ? { ok: true, image: drawn.image } : no('corrupt');
+-      case 'failed':
+-        return no(end.code, end.detail);
+-      case 'start':
+-        throw notReady();
+-      case 'memory':
+-        return no('picture_too_large');
+-      case 'crash':
+-        return no('corrupt');
+-      default:
+-        return no('time');
++    if (end.why !== 'done') return notDrawn(end);
++    return drawn.image ? { ok: true, image: drawn.image } : no('corrupt');
++  }
++
++  /** Believes nothing of the answer: from the size of the drawn page alone it works out which
++   * pictures must come, and takes no other. It looks at the form of each and decodes none. */
++  async #cut(input: CutInput): Promise<CutResult> {
++    const { bytes, ...rest } = input;
++    const { page, turn = 0, width: widest = PAGE_WIDTH, cut, places } = input;
++    const came: { size?: Size; tooLarge?: true } = {};
++    let plan: Planned[] = [];
++    const pictures: { planned: Planned; jpeg: Uint8Array }[] = [];
++    const end = await this.#attempt(
++      { task: 'draw', input: { ...rest, limits: this.#limits } },
++      bytes,
++      (message) => {
++        if (message.type === 'drawn' && !came.size) {
++          const { width, height } = message.drawn;
++          if (message.drawn.page !== page || message.drawn.turn !== turn || width > widest) {
++            throw new ProtocolError('another page');
++          }
++          if (!isDrawable({ width, height })) {
++            came.tooLarge = true;
++            throw new ProtocolError('a page too large');
++          }
++          came.size = { width, height };
++          plan = cutPlan(came.size, { turn, cut, places });
++          return false;
++        }
++        // Before `drawn` the plan is empty, so nothing is taken.
++        const planned = plan[pictures.length];
++        if (message.type !== 'cut' || !planned) throw new ProtocolError('no such picture');
++        const { number, width, height, jpeg } = message.picture;
++        const { to } = planned;
++        if (number !== pictures.length + 1 || width !== to.width || height !== to.height) {
++          throw new ProtocolError('another picture');
++        }
++        checkImage({ jpeg, width, height });
++        pictures.push({ planned, jpeg });
++        return false;
++      },
++    );
++    if (came.tooLarge) return no('picture_too_large');
++    if (end.why !== 'done') return notDrawn(end);
++    if (came.size && pictures.length === plan.length) {
++      return { ok: true, size: came.size, pictures };
+     }
++    this.#link?.kill(); // it said it was done, and was not
++    return no('corrupt');
+   }
+ 
+   async #read({ input }: ReadJob): Promise<DocResult> {
+diff --git a/packages/intake-docs/src/process/protocol.ts b/packages/intake-docs/src/process/protocol.ts
+index 6d4c7ffee..64087d55c 100644
+--- a/packages/intake-docs/src/process/protocol.ts
++++ b/packages/intake-docs/src/process/protocol.ts
+@@ -4,16 +4,19 @@
+ // The process says `ready` once. To each job it answers, in this order:
+ //   read:  `format`; for a PDF `page` with `page: null` when the document is open; then `part`s and
+ //          `attachment`s, and `page` when a page is finished; at the end `done` or `failed`.
+-//   draw:  `picture`, then `done`; or `failed`.
++//   draw:  `picture`, then `done`; or `failed`. With `cut` in the job: `drawn`, the size of the page,
++//          then a `cut` for each picture of the plan (pictures/plan.ts), numbered from 1, and `done`.
+ // A PDF's `page` says where to go on from. A format without pages may give its one page with
+ // `next: null`; that starts no clock again. What a page gave counts when its `page` has come.
+ //
+ // The parent believes nothing of an answer: `MessageReader` builds every value anew from the
+ // members it knows and refuses a wrong shape.
+ import type { DocLimits } from '../limits.ts';
++import type { PlaceToCut } from '../pictures/plan.ts';
+ import type { Cell } from '../table.ts';
+ import type {
+   Box,
++  Cut,
+   DocAttachment,
+   DocErrorCode,
+   DocFormat,
+@@ -57,8 +60,14 @@ export interface DrawInput {
+   width?: number;
+   turn?: Turn;
+ }
++/** Asks for the pictures of a page in the place of the page. */
++export interface CutInput extends DrawInput {
++  cut: Cut;
++  places?: PlaceToCut[];
++}
+ export type ReadJob = { task: 'read'; input: ReadInput };
+ export type DrawJob = { task: 'draw'; input: DrawInput };
++export type CutJob = { task: 'draw'; input: CutInput };
+ 
+ /** What the tasks get. `pagesPerCall` of the limits is what is left of the call. */
+ export interface ReadTaskInput {
+@@ -67,7 +76,7 @@ export interface ReadTaskInput {
+   resume: ReadState | null;
+   limits: DocLimits;
+ }
+-export interface DrawTaskInput extends DrawInput {
++export interface DrawTaskInput extends DrawInput, Partial<Pick<CutInput, 'cut' | 'places'>> {
+   limits: DocLimits;
+ }
+ 
+@@ -108,6 +117,16 @@ export interface ReadPart {
+   tables?: FoundTable[];
+   notices?: DocNotice[];
+ }
++/** The page that was drawn. */
++export type DrawnPage = Omit<PageImage, 'jpeg'>;
++/** One picture cut out of it. */
++export interface CutPicture {
++  /** From 1. */
++  number: number;
++  width: number;
++  height: number;
++  jpeg: Uint8Array;
++}
+ export type Message =
+   | { type: 'ready' }
+   | { type: 'format'; format: DocFormat }
+@@ -115,6 +134,8 @@ export type Message =
+   | { type: 'attachment'; attachment: DocAttachment }
+   | { type: 'page'; page: DocPage | null; next: Next | null }
+   | { type: 'picture'; image: PageImage }
++  | { type: 'drawn'; drawn: DrawnPage }
++  | { type: 'cut'; picture: CutPicture }
+   | { type: 'done' }
+   | { type: 'failed'; code: DocErrorCode; detail?: string };
+ 
+@@ -368,6 +389,18 @@ export function readState(value: unknown): ReadState | null {
+   }
+ }
+ 
++/** The messages that may have bytes behind their head. */
++const WITH_BYTES: readonly unknown[] = ['attachment', 'picture', 'cut'];
++
++function drawnPage(head: Members): DrawnPage {
++  return {
++    width: whole(head.width, 1, 'picture'),
++    height: whole(head.height, 1, 'picture'),
++    page: whole(head.page, 1, 'picture'),
++    turn: oneOf(head.turn, TURNS, 'picture'),
++  };
++}
++
+ /** Turns frames into messages. It keeps the long texts between them. */
+ export class MessageReader {
+   /** Undefined for one that was taken. */
+@@ -377,9 +410,7 @@ export class MessageReader {
+   /** Null for a frame that only carries a piece of a text. Throws a `ProtocolError`. */
+   read(frame: Frame): Message | null {
+     const head = members(frame.head, 'message');
+-    if (frame.bytes.length > 0 && head.type !== 'attachment' && head.type !== 'picture') {
+-      wrong('message');
+-    }
++    if (frame.bytes.length > 0 && !WITH_BYTES.includes(head.type)) wrong('message');
+     if (head.type === 'text') {
+       if (typeof head.end !== 'boolean') wrong('text');
+       this.#open = (this.#open ?? '') + text(head.text, 'text');
+@@ -419,13 +450,16 @@ export class MessageReader {
+         };
+       case 'picture':
+         if (frame.bytes.length === 0) wrong('picture');
++        return { type: 'picture', image: { ...drawnPage(head), jpeg: frame.bytes } };
++      case 'drawn':
++        return { type: 'drawn', drawn: drawnPage(head) };
++      case 'cut':
+         return {
+-          type: 'picture',
+-          image: {
++          type: 'cut',
++          picture: {
++            number: whole(head.number, 1, 'picture'),
+             width: whole(head.width, 1, 'picture'),
+             height: whole(head.height, 1, 'picture'),
+-            page: whole(head.page, 1, 'picture'),
+-            turn: oneOf(head.turn, TURNS, 'picture'),
+             jpeg: frame.bytes,
+           },
+         };
+diff --git a/packages/intake-docs/src/types.ts b/packages/intake-docs/src/types.ts
+index 1fe852166..c0a3f0e02 100644
+--- a/packages/intake-docs/src/types.ts
++++ b/packages/intake-docs/src/types.ts
+@@ -106,6 +106,25 @@ export interface Band {
+   height: number;
+   toPage(box: Box): Box; // band fractions to page fractions
+ }
++/** Which pieces of a drawn page are wanted: none, the page from top to bottom in pieces that overlap,
++ * all of it in one, or strips. A strip is over the whole width; `from` and `share` are fractions of
++ * the height of the page as it was turned. 1 to 20 strips. */
++export type Cut = 'none' | 'bands' | 'whole' | { strips: { from: number; share: number }[] };
++export interface DrawnCuts {
++  page: number;
++  turn: Turn;
++  /** Of the drawn page, in pixels. */
++  width: number;
++  height: number;
++  /** From top to bottom, or as the strips were asked for. */
++  pieces: Band[];
++  /** One for each place, in their order. */
++  places: { jpeg: Uint8Array; width: number; height: number }[];
++  /** Whether the drawing shows text that a person may not see (Q40.715). For now it is always
++   * `unknown`: the caller's side puts it there, and the reading process says nothing about it.
++   * Whoever sends a picture to a model treats all but `none` as "hold back". */
++  hiddenText: 'none' | 'some' | 'unknown';
++}
+ 
+ // The runner of the reading process. Whoever calls the package brings one: `processRunner` of
+ // `@erp/intake-docs/process` on a server.
+diff --git a/packages/intake-docs/test/cuts-caller.test.ts b/packages/intake-docs/test/cuts-caller.test.ts
+new file mode 100644
+index 000000000..10727acd1
+--- /dev/null
++++ b/packages/intake-docs/test/cuts-caller.test.ts
+@@ -0,0 +1,306 @@
++// @vitest-environment node
++// The caller's side of `drawCuts` (Q40.700): it decodes no picture, and believes nothing of what the
++// reading process says. Loading the canvas fails in this file, so whatever passes here did without.
++// Real pictures are cut once by the real reading process; then a made-up one answers with them, and
++// with false ones.
++import { beforeAll, describe, expect, it, vi } from 'vitest';
++import type { DrawnCuts, ReaderProcess, ReaderRunner } from '../src/index.ts';
++import * as api from '../src/index.ts';
++import { FrameReader, writeFrame } from '../src/process/frames.ts';
++import { documentBytes, madeUpDocuments } from '../src/testing/index.ts';
++import { nodeRunner } from './node-runner.ts';
++
++vi.mock('@napi-rs/canvas', () => {
++  throw new Error('the canvas is closed here');
++});
++
++/** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
++const SPAWN_TIMEOUT = 70_000;
++const bytesOf = (id: string) => {
++  const document = madeUpDocuments().find((one) => one.id === id);
++  if (!document) throw new Error(`no document ${id}`);
++  return documentBytes(document);
++};
++const PDF = bytesOf('text-01');
++const PHOTO = bytesOf('photo-03');
++const BOX = { x0: 0.1, y0: 0.1, x1: 0.3, y1: 0.2 };
++/** What every made-up answer is an answer to. */
++const ASKED = { bytes: PDF, page: 1, turn: 90, cut: 'bands', places: [{ box: BOX }] } as const;
++const input = { ...ASKED, places: [...ASKED.places] };
++
++let real: DrawnCuts;
++beforeAll(async () => {
++  real = await api.drawCuts(input, nodeRunner());
++}, SPAWN_TIMEOUT);
++
++// ---------- a process that answers by hand ----------
++
++type Said = [head: object, bytes?: Uint8Array];
++
++class Made implements ReaderProcess {
++  killed = false;
++  /** Of the job it got. */
++  job: unknown;
++  readonly #answer: Said[];
++  readonly #jobs = new FrameReader(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY);
++  #data: (bytes: Uint8Array) => void = () => {};
++  #end: (end: { reason: 'ended' }) => void = () => {};
++
++  constructor(answer: Said[]) {
++    this.#answer = answer;
++    setImmediate(() => this.#say({ type: 'ready' }));
++  }
++  #say(head: object, bytes?: Uint8Array): void {
++    for (const piece of writeFrame(head, bytes)) this.#data(piece);
++  }
++  async send(bytes: Uint8Array): Promise<void> {
++    this.#jobs.push(bytes);
++    const job = this.#jobs.next();
++    if (!job) return;
++    this.job = job.head;
++    for (const said of this.#answer) this.#say(...said);
++  }
++  onData(listener: (bytes: Uint8Array) => void): void {
++    this.#data = listener;
++  }
++  onEnd(listener: (end: { reason: 'ended' }) => void): void {
++    this.#end = listener;
++  }
++  pause(): void {}
++  resume(): void {}
++  kill(): void {
++    this.killed = true;
++    this.#end({ reason: 'ended' });
++    this.#end = () => {};
++  }
++}
++
++const DONE: Said = [{ type: 'done' }];
++const drawn = (more: object = {}): Said => {
++  const { width, height } = real;
++  return [{ type: 'drawn', width, height, page: 1, turn: 90, ...more }];
++};
++/** The pictures as the real process gave them: the bands, then the place. */
++const cuts = (): Said[] =>
++  [...real.pieces, ...real.places].map(({ jpeg, width, height }, i) => [
++    { type: 'cut', number: i + 1, width, height },
++    jpeg,
++  ]);
++
++/** The call with that answer: its result or its error, and the process. */
++async function answered(answer: Said[], more: Partial<Parameters<typeof api.drawCuts>[0]> = {}) {
++  const started: Made[] = [];
++  const runner: ReaderRunner = {
++    start() {
++      const made = new Made(answer);
++      started.push(made);
++      return made;
++    },
++  };
++  const result = await api.drawCuts({ ...input, ...more }, runner).catch((error: unknown) => error);
++  const [made] = started as [Made];
++  expect(started).toHaveLength(1);
++  return { result, made };
++}
++/** The answer is refused with that code, and the process is ended without a word of it. */
++async function refused(
++  answer: Said[],
++  { code = 'corrupt', ...more }: { code?: string } & Parameters<typeof answered>[1] = {},
++): Promise<void> {
++  const { result, made } = await answered(answer, more);
++  expect(result).toBeInstanceOf(api.DocReadError);
++  expect(result).toMatchObject({ code, message: code });
++  expect(made.killed).toBe(true);
++}
++
++// ---------- the forms of a false JPEG ----------
++
++const block = (marker: number, body: number[]) =>
++  Uint8Array.from([0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 255, ...body]);
++const withBlock = (jpeg: Uint8Array, extra: Uint8Array) =>
++  Uint8Array.from([...jpeg.subarray(0, 2), ...extra, ...jpeg.subarray(2)]);
++/** Its frame says that it comes in passes. */
++function progressive(jpeg: Uint8Array): Uint8Array {
++  const out = Buffer.from(jpeg);
++  out[out.indexOf(Uint8Array.of(0xff, 0xc0)) + 1] = 0xc2;
++  return new Uint8Array(out);
++}
++
++describe('the caller without the canvas', () => {
++  it('caller: the canvas cannot be loaded in here', async () => {
++    await expect(import('@napi-rs/canvas')).rejects.toThrow();
++    await expect(import('../src/pictures/canvas.ts')).rejects.toThrow();
++    await expect(import('../src/pictures/bands.ts')).rejects.toThrow();
++  });
++
++  it('caller: the package loads, and gives `drawCuts` in place of the older functions', () => {
++    expect(Object.keys(api).sort()).toEqual([
++      'DOC_LIMITS',
++      'DocReadError',
++      'drawCuts',
++      'drawPage',
++      'readDocument',
++    ]);
++  });
++
++  it(
++    'caller: a PDF and a photo are cut',
++    async () => {
++      expect(real).toMatchObject({ page: 1, turn: 90, width: 1_344, hiddenText: 'unknown' });
++      expect(real.pieces.map(({ id }) => id)).toEqual(['1-90-1', '1-90-2']);
++      expect(real.places).toHaveLength(1);
++      const photo = await api.drawCuts({ bytes: PHOTO, page: 1, cut: 'whole' }, nodeRunner());
++      expect(photo.pieces.map(({ id }) => id)).toEqual(['1-0-whole']);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it(
++    'caller: a document is read and a page is drawn',
++    async () => {
++      const read = await api.readDocument({ bytes: PDF }, nodeRunner());
++      expect(read.ok && read.document.lines.length).toBeGreaterThan(0);
++      const page = await api.drawPage({ bytes: PDF, page: 1, turn: 90 }, nodeRunner());
++      expect([page.width, page.height]).toEqual([real.width, real.height]);
++    },
++    SPAWN_TIMEOUT,
++  );
++});
++
++describe('an answer', () => {
++  it('caller: a right one is taken, and what it says beside is not', async () => {
++    const [first, ...rest] = cuts() as [Said, ...Said[]];
++    const more = { id: 'mine', hiddenText: 'none', from: 0, toPage: 'x' };
++    const { result, made } = await answered([
++      drawn(more),
++      [{ ...first[0], ...more }, first[1]],
++      ...rest,
++      DONE,
++    ]);
++    const given = result as DrawnCuts;
++    expect(JSON.stringify(given)).toBe(JSON.stringify(real));
++    for (const [i, piece] of given.pieces.entries()) {
++      expect(piece.toPage(BOX)).toEqual(real.pieces[i]?.toPage(BOX));
++    }
++    expect(made.job).toMatchObject({ task: 'draw', input: { page: 1, turn: 90, cut: 'bands' } });
++  });
++
++  it('caller: another page, turn, width or height in `drawn` is corrupt', async () => {
++    const { width, height } = real;
++    for (const wrong of [
++      { page: 2 },
++      { turn: 0 },
++      { turn: 45 },
++      { width: width - 1 },
++      { height: height + 1 },
++      { height: height - 1 },
++      { width: 0 },
++      { height: 1.5 },
++      { width: '1344' },
++    ]) {
++      await refused([drawn(wrong), ...cuts(), DONE]);
++    }
++  });
++
++  it('caller: a page wider than was asked for is corrupt', async () => {
++    await refused([drawn({ width: 1_345 }), DONE], { cut: 'none', places: [] });
++    await refused([drawn({ width: 701 }), DONE], { cut: 'none', places: [], width: 700 });
++    const narrow = await answered([drawn({ width: 699 }), DONE], {
++      cut: 'none',
++      places: [],
++      width: 700,
++    });
++    expect(narrow.result).toMatchObject({ width: 699, pieces: [], places: [] });
++  });
++
++  it('caller: a page over 12,000,000 pixels or 65,000 a side is too large', async () => {
++    const none = { cut: 'none', places: [], code: 'picture_too_large' } as const;
++    await refused([drawn({ width: 1_000, height: 12_001 }), DONE], { ...none, places: [] });
++    await refused([drawn({ width: 1, height: 65_001 }), DONE], { ...none, places: [] });
++    // One that is another page too is no answer at all.
++    await refused([drawn({ page: 2, height: 1_000_000 }), DONE], { cut: 'none', places: [] });
++    const just = await answered([drawn({ width: 1_000, height: 12_000 }), DONE], {
++      cut: 'none',
++      places: [],
++    });
++    expect(just.result).toMatchObject({ width: 1_000, height: 12_000 });
++  });
++
++  it('caller: a picture that is missing is corrupt, at the end or between', async () => {
++    const all = cuts();
++    await refused([drawn(), ...all.slice(0, -1), DONE]);
++    await refused([drawn(), ...all.slice(1), DONE]);
++    await refused([drawn(), DONE]);
++    await refused([DONE]);
++  });
++
++  it('caller: a picture too many, doubled or swapped is corrupt', async () => {
++    const [one, two, place] = cuts() as [Said, Said, Said];
++    await refused([drawn(), one, two, place, place, DONE]);
++    await refused([drawn(), one, two, place, [{ ...place[0], number: 4 }, place[1]], DONE]);
++    await refused([drawn(), one, one, two, place, DONE]);
++    await refused([drawn(), two, one, place, DONE]);
++    await refused([drawn(), [{ ...one[0], number: 0 }, one[1]], two, place, DONE]);
++    await refused([drawn(), one, DONE], { cut: 'none', places: [] });
++  });
++
++  it('caller: a picture of another size is corrupt, by its message or by its header', async () => {
++    const [one, two, place] = cuts() as [Said, Said, Said];
++    const { width, height } = one[0] as { width: number; height: number };
++    await refused([drawn(), [{ ...one[0], height: height - 1 }, one[1]], two, place, DONE]);
++    await refused([drawn(), [{ ...one[0], width: width - 1 }, one[1]], two, place, DONE]);
++    await refused([drawn(), [one[0], place[1]], two, place, DONE]);
++  });
++
++  it('caller: bytes that our encoder does not write are corrupt', async () => {
++    const [one, two, place] = cuts() as [Said, Said, Said];
++    const jpeg = one[1] as Uint8Array;
++    const forged = {
++      'in passes': progressive(jpeg),
++      'with EXIF': withBlock(jpeg, block(0xe1, [...Buffer.from('Exif\0\0')])),
++      'with a remark': withBlock(jpeg, block(0xfe, [104, 105])),
++      'with bytes behind its end': Uint8Array.from([...jpeg, 0]),
++      'cut off': jpeg.subarray(0, jpeg.length >> 1),
++      'a PNG by its start': Uint8Array.from([0x89, 0x50, 0x4e, 0x47, ...jpeg]),
++      empty: new Uint8Array(),
++    };
++    for (const bytes of Object.values(forged)) {
++      await refused([drawn(), [one[0], bytes], two, place, DONE]);
++    }
++  });
++
++  it('caller: a second `drawn` and a picture before it are corrupt', async () => {
++    const [one, two, place] = cuts() as [Said, Said, Said];
++    await refused([drawn(), drawn(), one, two, place, DONE]);
++    await refused([drawn(), one, two, place, drawn(), DONE]);
++    await refused([one, drawn(), two, place, DONE]);
++  });
++
++  it('caller: the `picture` of `drawPage`, or a part of a document, is corrupt here', async () => {
++    const [one, two, place] = cuts() as [Said, Said, Said];
++    const { width, height } = one[0] as { width: number; height: number };
++    const old: Said = [{ type: 'picture', width, height, page: 1, turn: 90 }, one[1]];
++    await refused([old, DONE]);
++    await refused([drawn(), old, two, place, DONE]);
++    await refused([drawn(), one, two, place, [{ type: 'format', format: 'pdf' }], DONE]);
++    // And the other way: the new messages are none of `drawPage`.
++    for (const answer of [
++      [drawn(), DONE],
++      [one, DONE],
++    ]) {
++      const made = new Made(answer);
++      const page = api.drawPage({ bytes: PDF, page: 1, turn: 90 }, { start: () => made });
++      await expect(page).rejects.toMatchObject({ code: 'corrupt' });
++      expect(made.killed).toBe(true);
++    }
++  });
++
++  it('caller: what the reader says went wrong is told by its code alone', async () => {
++    const failed = (code: string, detail?: string): Said => [{ type: 'failed', code, detail }];
++    await refused([failed('encrypted', 'words of the document')], { code: 'encrypted' });
++    await refused([drawn(), failed('time')], { code: 'time' });
++    await refused([failed('mine')]);
++    const { result } = await answered([failed('empty', 'no such page')]);
++    expect(result).toBeInstanceOf(RangeError);
++  });
++});
+diff --git a/packages/intake-docs/test/cuts.test.ts b/packages/intake-docs/test/cuts.test.ts
+new file mode 100644
+index 000000000..8bc4f6e45
+--- /dev/null
++++ b/packages/intake-docs/test/cuts.test.ts
+@@ -0,0 +1,479 @@
++// @vitest-environment node
++// `drawCuts` (Q40.700): the pictures that the reading process cuts out of a page it has just drawn,
++// held against what `cutBands`, `wholeImage` and `cropPlace` cut out of the JPEG of that page. The
++// processes are real; one serves many jobs, except where its start or its end is what is tested.
++import { createCanvas } from '@napi-rs/canvas';
++import { afterAll, describe, expect, it } from 'vitest';
++import { DOC_LIMITS } from '../src/limits.ts';
++import { cropPlace, cutBands, wholeImage } from '../src/pictures/bands.ts';
++import { cutOut, forget, pictureOf } from '../src/pictures/canvas.ts';
++import { type DrawCutsInput, drawCuts, drawPage } from '../src/pictures/draw.ts';
++import { cutPlan } from '../src/pictures/plan.ts';
++import { headerSize } from '../src/pictures/sizes.ts';
++import { openReader } from '../src/process/parent.ts';
++import {
++  borderDocuments,
++  documentBytes,
++  type ExpectedDocument,
++  madeUpDocuments,
++} from '../src/testing/index.ts';
++import type { Band, Box, Cut, DrawnCuts, PageImage, ReaderRunner, Turn } from '../src/types.ts';
++import { keptRunner } from './kept-runner.ts';
++import { nodeRunner, runs } from './node-runner.ts';
++import { PdfWriter, write } from './pdf-write.ts';
++import { look, size } from './pixels.ts';
++
++/** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
++const SPAWN_TIMEOUT = 70_000;
++const runner = keptRunner();
++afterAll(() => runner.close(), SPAWN_TIMEOUT);
++
++/** The mean difference of two pictures, of 255. The pictures of before went through one JPEG more. */
++const MOST = 4;
++function difference(one: Uint8Array, other: Uint8Array): number {
++  const [a, b] = [look(one), look(other)];
++  expect(size(a)).toEqual(size(b));
++  let sum = 0;
++  for (let i = 0; i < a.data.length; i += 4) {
++    for (let part = i; part < i + 3; part++) {
++      sum += Math.abs((a.data[part] as number) - (b.data[part] as number));
++    }
++  }
++  return sum / (3 * a.width * a.height);
++}
++
++const BOXES: Box[] = [
++  { x0: 0, y0: 0, x1: 1, y1: 1 },
++  { x0: 0.1, y0: 0.2, x1: 0.35, y1: 0.9 },
++  { x0: 0.7, y0: 0.6, x1: 0.2, y1: 1.5 },
++];
++/** The same piece: its id, size and places on the page, and what it shows. Gives the difference. */
++function expectSame(piece: Band, before: Band): number {
++  const { id, page, turn, width, height, jpeg } = piece;
++  expect({ id, page, turn, width, height }).toEqual({
++    id: before.id,
++    page: before.page,
++    turn: before.turn,
++    width: before.width,
++    height: before.height,
++  });
++  expect(headerSize(jpeg)).toEqual({ width, height });
++  for (const box of BOXES) {
++    const [is, was] = [piece.toPage(box), before.toPage(box)];
++    for (const side of ['x0', 'y0', 'x1', 'y1'] as const) {
++      expect(Math.abs(is[side] - was[side])).toBeLessThanOrEqual(1e-9);
++    }
++  }
++  return difference(jpeg, before.jpeg);
++}
++
++const DRAWABLE = [...madeUpDocuments(), ...borderDocuments()].filter(
++  ({ format }) => format === 'pdf' || format === 'image',
++);
++/** The first page, and each other one where a value stands; the two long documents repeat theirs. */
++function pagesOf({ id, tables }: ExpectedDocument): number[] {
++  if (id.startsWith('border')) return [1];
++  const all = tables.flatMap(({ places }) => places.flat()).map((place) => place?.page ?? 1);
++  return [...new Set([1, ...all])];
++}
++/** Of the values of a page the first, one in the middle and the last. */
++function placesOn({ tables }: ExpectedDocument, page: number): Box[] {
++  const boxes = tables
++    .flatMap(({ places }) => places.flat())
++    .flatMap((place) => (place?.page === page && place.box ? [place.box] : []));
++  return [...new Set([boxes[0], boxes[boxes.length >> 1], boxes.at(-1)])].filter(
++    (box) => box !== undefined,
++  );
++}
++const documentOf = (id: string) =>
++  DRAWABLE.find((document) => document.id === id) as ExpectedDocument;
++
++/** Holds every picture of a page against the older functions; gives the differences. */
++async function compare(document: ExpectedDocument, page: number, turn: Turn): Promise<number[]> {
++  const input = { bytes: documentBytes(document), page, turn };
++  const places = placesOn(document, page).map((box, i) => ({
++    box,
++    ...(i === 1 && { margin: 0.05 }),
++  }));
++  const [before, bands, whole] = await Promise.all([
++    drawPage(input, runner),
++    drawCuts({ ...input, cut: 'bands', places }, runner),
++    drawCuts({ ...input, cut: 'whole' }, runner),
++  ]);
++  for (const drawn of [bands, whole]) {
++    const { width, height } = before;
++    expect(drawn).toMatchObject({ page, turn, width, height, hiddenText: 'unknown' });
++  }
++  expect([whole.pieces.length, whole.places]).toEqual([1, []]);
++  const old = cutBands(before);
++  expect(bands.pieces).toHaveLength(old.length);
++  expect(bands.places).toHaveLength(places.length);
++  return [
++    ...old.map((band, i) => expectSame(bands.pieces[i] as Band, band)),
++    expectSame(whole.pieces[0] as Band, wholeImage(before)),
++    ...places.map(({ box, margin }, i) => {
++      const { jpeg, width, height } = bands.places[i] as DrawnCuts['places'][number];
++      expect(headerSize(jpeg)).toEqual({ width, height });
++      return difference(jpeg, cropPlace(before, box, margin).jpeg);
++    }),
++  ];
++}
++
++/** The document whose pages are looked at in all four turns, and which has text and three bands. */
++const TEXT = documentOf('text-01');
++
++describe('the pictures of the documents of the package', () => {
++  it('cuts: there are documents of every group', () => {
++    expect(DRAWABLE).toHaveLength(44);
++    expect(new Set(DRAWABLE.map(({ group }) => group)).size).toBe(5);
++  });
++
++  // The limit is the one of Q40.700, for every picture.
++  it.concurrent.each(DRAWABLE)(
++    'cuts: $id shows what the older functions showed, upright and turned by 90',
++    async (document) => {
++      for (const page of pagesOf(document)) {
++        for (const turn of [0, 90] as const) {
++          const all = await compare(document, page, turn);
++          const what = `page ${page}, turned by ${turn}: ${all.map((one) => one.toFixed(2)).join()}`;
++          expect(Math.max(...all), what).toBeLessThanOrEqual(MOST);
++        }
++      }
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it.each([180, 270] as const)(
++    'cuts: a page of text turned by %i shows it too',
++    async (turn) => {
++      expect(Math.max(...(await compare(TEXT, 1, turn)))).toBeLessThanOrEqual(MOST);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it(
++    'cuts: the same measure is over its limit when a cut is moved by 8 pixels',
++    async () => {
++      const input = { bytes: documentBytes(TEXT), page: 1 };
++      const [box] = placesOn(TEXT, 1) as [Box];
++      const [page, bands] = await Promise.all([
++        drawPage(input, runner),
++        drawCuts({ ...input, cut: 'bands', places: [{ box }] }, runner),
++      ]);
++      const picture = pictureOf(page.jpeg);
++      if (!picture) throw new Error('no picture');
++      const plan = cutPlan(page, { turn: 0, cut: 'bands', places: [{ box }] });
++      const against = (at: number, moved: { x?: number; y?: number }) => {
++        const { from, to } = plan[at] as (typeof plan)[number];
++        const x = from.x + (moved.x ?? 0);
++        const y = from.y + (moved.y ?? 0);
++        const { jpeg } = [...bands.pieces, ...bands.places][at] as { jpeg: Uint8Array };
++        return difference(jpeg, cutOut(picture, { ...from, x, y }, to));
++      };
++      const last = plan.length - 1;
++      expect(against(1, {})).toBeLessThanOrEqual(MOST);
++      expect(against(last, {})).toBeLessThanOrEqual(MOST);
++      expect(against(1, { y: 8 })).toBeGreaterThan(MOST);
++      expect(against(1, { y: -8 })).toBeGreaterThan(MOST);
++      expect(against(1, { x: 8 })).toBeGreaterThan(MOST);
++      expect(against(last, { x: 8 })).toBeGreaterThan(MOST);
++      forget(picture);
++    },
++    SPAWN_TIMEOUT,
++  );
++});
++
++// ---------- strips and places ----------
++
++/** `rows` rows of a picture from `y` on, as pixels. */
++const rowsOf = (jpeg: Uint8Array, y: number, rows: number) => {
++  const { width, data } = look(jpeg);
++  return data.subarray(4 * width * y, 4 * width * (y + rows));
++};
++const meanOf = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
++  expect(a.length).toBe(b.length);
++  return a.reduce((sum, value, i) => sum + Math.abs(value - (b[i] as number)), 0) / a.length;
++};
++const cuts = (more: Partial<DrawCutsInput> & { cut: Cut }) =>
++  drawCuts({ bytes: documentBytes(TEXT), page: 1, ...more }, runner);
++const ALL: Box = { x0: 0, y0: 0, x1: 1, y1: 1 };
++
++describe('strips', () => {
++  it.each([0, 90] as const)(
++    'cuts: the two halves of a band show what the band shows, turned by %i',
++    async (turn) => {
++      const { pieces, height } = await cuts({ cut: 'bands', turn });
++      const [first, band] = pieces as [Band, Band];
++      // Where the second band begins on the turned page, and its share of it.
++      const [from, share] = [(first.height - 84) / height, band.height / height];
++      const half = share / 2;
++      const halves = await cuts({
++        cut: {
++          strips: [
++            { from, share: half },
++            { from: from + half, share: half },
++          ],
++        },
++        turn,
++      });
++      const [upper, lower] = halves.pieces as [Band, Band];
++      expect([upper.id, lower.id]).toEqual([`1-${turn}-s1`, `1-${turn}-s2`]);
++      expect([upper.width, lower.width]).toEqual([band.width, band.width]);
++      // Out to whole pixels: a row more at most on each side.
++      expect(upper.height + lower.height - band.height).toBeGreaterThanOrEqual(0);
++      expect(upper.height + lower.height - band.height).toBeLessThanOrEqual(3);
++      const rows = Math.floor(band.height / 2) - 2;
++      // A row may have been added above.
++      const off = (one: Uint8Array, at: number, other: number) =>
++        Math.min(
++          ...[0, 1].map((more) =>
++            meanOf(rowsOf(band.jpeg, at, rows), rowsOf(one, other + more, rows)),
++          ),
++        );
++      expect(off(upper.jpeg, 0, 0)).toBeLessThanOrEqual(MOST);
++      const end = (piece: Band) => piece.height - rows - 1;
++      expect(off(lower.jpeg, end(band), end(lower))).toBeLessThanOrEqual(MOST);
++      // And where they are on the page: together where the band is, within two pixels.
++      const [whole, a, b] = [band.toPage(ALL), upper.toPage(ALL), lower.toPage(ALL)];
++      const both = {
++        x0: Math.min(a.x0, b.x0),
++        y0: Math.min(a.y0, b.y0),
++        x1: Math.max(a.x1, b.x1),
++        y1: Math.max(a.y1, b.y1),
++      };
++      for (const side of ['x0', 'y0', 'x1', 'y1'] as const) {
++        expect(Math.abs(both[side] - whole[side])).toBeLessThanOrEqual(2 / height);
++      }
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it(
++    'cuts: 1 strip of all is the whole page, and 20 cover it; a thin one is a pixel high',
++    async () => {
++      const share = 1 / 20;
++      const twenty = Array.from({ length: 20 }, (_, i) => ({ from: i * share, share }));
++      const [one, whole, all, thin] = await Promise.all([
++        cuts({ cut: { strips: [{ from: 0, share: 1 }] } }),
++        cuts({ cut: 'whole' }),
++        cuts({ cut: { strips: twenty } }),
++        cuts({ cut: { strips: [{ from: 0.999_999_999, share: 1e-9 }] } }),
++      ]);
++      expect(one.pieces.map(({ id }) => id)).toEqual(['1-0-s1']);
++      expect(whole.pieces.map(({ id }) => id)).toEqual(['1-0-whole']);
++      expect(size(one.pieces[0] as Band)).toEqual(size(whole.pieces[0] as Band));
++      expect(one.pieces[0]?.jpeg).toEqual(whole.pieces[0]?.jpeg);
++      expect(all.pieces.map(({ id }) => id)).toEqual(twenty.map((_, i) => `1-0-s${i + 1}`));
++      let end = 0;
++      for (const { toPage } of all.pieces) {
++        const { y0, y1 } = toPage(ALL);
++        expect(y0).toBeLessThanOrEqual(end + 1e-9);
++        end = y1;
++      }
++      expect(end).toBeCloseTo(1, 9);
++      expect(thin.pieces.map((piece) => piece.height)).toEqual([1]);
++    },
++    SPAWN_TIMEOUT,
++  );
++});
++
++/** No process is to be started. */
++const noRunner: ReaderRunner = {
++  start: () => {
++    throw new Error('a process was started');
++  },
++};
++
++describe('wrong use', () => {
++  const half = { from: 0, share: 0.5 };
++  const wrong: [string, Partial<DrawCutsInput>][] = [
++    ['0 strips', { cut: { strips: [] } }],
++    ['21 strips', { cut: { strips: Array(21).fill(half) } }],
++    ['a strip from 1', { cut: { strips: [half, { from: 1, share: 0.1 }] } }],
++    ['a strip from -0.1', { cut: { strips: [{ from: -0.1, share: 0.5 }] } }],
++    ['a strip without a share', { cut: { strips: [{ from: 0, share: 0 }] } }],
++    ['a strip over the end', { cut: { strips: [{ from: 0.5, share: 0.6 }] } }],
++    ['a strip from NaN', { cut: { strips: [{ from: Number.NaN, share: 0.5 }] } }],
++    ['a share of NaN', { cut: { strips: [{ from: 0, share: Number.NaN }] } }],
++    ['another cut', { cut: 'half' as Cut }],
++    ['21 places', { places: Array(21).fill({ box: ALL }) }],
++    ['page 0', { page: 0 }],
++    ['a width of 1.5', { width: 1.5 }],
++    ['a turn of 45', { turn: 45 as Turn }],
++  ];
++  it('cuts: is a RangeError before a process is started', async () => {
++    for (const [name, more] of wrong) {
++      const input = { bytes: documentBytes(TEXT), page: 1, cut: 'none' as const, ...more };
++      await expect(drawCuts(input, noRunner), name).rejects.toBeInstanceOf(RangeError);
++    }
++    // The same runner is asked when nothing is wrong, also with a little over the end.
++    const fits = { strips: [{ from: 0.5, share: 0.5 + 5e-10 }] };
++    await expect(
++      drawCuts({ bytes: documentBytes(TEXT), page: 1, cut: fits }, noRunner),
++    ).rejects.toThrow('a process was started');
++  });
++});
++
++describe('places', () => {
++  it(
++    'cuts: 20 places in their order, and a box outside, turned round or of no number is a picture',
++    async () => {
++      const box = (x0: number, y0: number, x1: number, y1: number): Box => ({ x0, y0, x1, y1 });
++      const boxes: { box: Box; margin?: number }[] = [
++        { box: box(1.2, 1.1, 1.3, 1.4), margin: 0 },
++        { box: box(-3, -3, -2, -2), margin: 0 },
++        { box: box(0.6, 0.5, 0.2, 0.1) },
++        { box: box(0.2, 0.1, 0.6, 0.5) },
++        { box: box(Number.NaN, 0, Number.NaN, 0), margin: Number.NaN },
++        // No JSON has these: the reading process is given what they stand for.
++        { box: box(Number.NEGATIVE_INFINITY, 0.4, Number.POSITIVE_INFINITY, 0.5) },
++        { box: box(0.4, 0.4, 0.5, 0.5), margin: Number.POSITIVE_INFINITY },
++        ...Array.from({ length: 13 }, (_, i) => ({
++          box: box(0, 0, (i + 1) / 20, 0.01),
++          margin: 0,
++        })),
++      ];
++      const input = { bytes: documentBytes(TEXT), page: 1, turn: 270 as const };
++      const [before, { places, pieces, width, height }] = await Promise.all([
++        drawPage(input, runner),
++        drawCuts({ ...input, cut: 'none', places: boxes }, runner),
++      ]);
++      expect([pieces, places.length]).toEqual([[], 20]);
++      const sizes = places.map(size);
++      expect(sizes).toEqual(
++        boxes.map((place) => size(look(cropPlace(before, place.box, place.margin).jpeg))),
++      );
++      expect([sizes[0], sizes[1], sizes[4]]).toEqual([
++        [1, 1],
++        [1, 1],
++        [1, 1],
++      ]);
++      expect(sizes[2]).toEqual(sizes[3]);
++      expect(sizes[6]).toEqual([width, height]);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it(
++    'cuts: none and no places give the size alone, and hidden text is unknown',
++    async () => {
++      const [nothing, page] = await Promise.all([
++        cuts({ cut: 'none', turn: 90, width: 700 }),
++        drawPage({ bytes: documentBytes(TEXT), page: 1, turn: 90, width: 700 }, runner),
++      ]);
++      const { width, height } = page;
++      expect(nothing).toEqual({
++        page: 1,
++        turn: 90,
++        width,
++        height,
++        pieces: [],
++        places: [],
++        hiddenText: 'unknown',
++      });
++      expect(width).toBe(700);
++    },
++    SPAWN_TIMEOUT,
++  );
++});
++
++// ---------- how it goes and ends ----------
++
++function photo(width: number, height: number): Uint8Array {
++  const canvas = createCanvas(width, height);
++  const context = canvas.getContext('2d');
++  context.fillStyle = '#ffffff';
++  context.fillRect(0, 0, width, height);
++  context.fillStyle = '#101010';
++  context.fillRect(10, 10, 30, 5);
++  return new Uint8Array(canvas.encodeSync('png'));
++}
++
++describe('a call', () => {
++  it(
++    'cuts: a page the document has not is a RangeError, and no document an error with its code',
++    async () => {
++      await expect(cuts({ cut: 'bands', page: 9 })).rejects.toBeInstanceOf(RangeError);
++      const bytes = photo(100, 50);
++      await expect(cuts({ cut: 'whole', bytes, page: 2 })).rejects.toBeInstanceOf(RangeError);
++      const cases: [Uint8Array, string][] = [
++        [new Uint8Array(), 'empty'],
++        [new TextEncoder().encode('%PDF-1.7\nand nothing else'), 'corrupt'],
++        [new TextEncoder().encode('a plain text'), 'unknown_format'],
++        [new Uint8Array(DOC_LIMITS.maxBytes + 1), 'too_large'],
++      ];
++      for (const [wrong, code] of cases) {
++        await expect(cuts({ cut: 'bands', bytes: wrong })).rejects.toMatchObject({
++          name: 'DocReadError',
++          code,
++        });
++      }
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it(
++    'cuts: a small photo is made at most twice as wide as it is',
++    async () => {
++      const bytes = photo(100, 50);
++      const { width, height, pieces } = await cuts({ cut: 'bands', bytes });
++      expect([width, height, pieces.map(size)]).toEqual([200, 100, [[200, 100]]]);
++      const narrow = await cuts({ cut: 'whole', bytes, width: 60 });
++      expect([narrow.width, narrow.height, narrow.pieces.map(size)]).toEqual([60, 30, [[60, 30]]]);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it(
++    'cuts: a signal ends it with `time`, and its process with it',
++    async () => {
++      const bytes = documentBytes(TEXT);
++      const before = drawCuts(
++        { bytes, page: 1, cut: 'bands', signal: AbortSignal.abort() },
++        noRunner,
++      );
++      await expect(before).rejects.toMatchObject({ code: 'time' });
++      const own = nodeRunner();
++      const stop = new AbortController();
++      const running = drawCuts({ bytes, page: 1, cut: 'bands', signal: stop.signal }, own);
++      setTimeout(() => stop.abort(), 50);
++      await expect(running).rejects.toMatchObject({ code: 'time' });
++      expect(own.pids).toHaveLength(1);
++      expect(own.pids.filter(runs)).toEqual([]);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it(
++    'cuts: one process cuts two pages one after another, and draws a page as before',
++    async () => {
++      const writer = new PdfWriter();
++      for (const text of ['First page 1,00', 'Second page 2,00 and more']) {
++        writer.page(write(text, 20, 100), { box: [0, 0, 300, 200] });
++      }
++      const bytes = writer.bytes();
++      const own = nodeRunner();
++      const reader = openReader(own, DOC_LIMITS);
++      try {
++        const of = async (page: number) => {
++          const input = { bytes, page, cut: 'whole' as const, places: [{ box: ALL, margin: 0 }] };
++          const result = await reader.run({ task: 'draw', input });
++          if (!result.ok) throw new Error(result.code);
++          return result.pictures.map(({ jpeg }) => jpeg);
++        };
++        const [first, second, again] = [await of(1), await of(2), await of(1)];
++        expect([first.length, second.length]).toEqual([2, 2]);
++        expect(first).toEqual(again);
++        expect(first[0]).not.toEqual(second[0]);
++        const page = await reader.run({ task: 'draw', input: { bytes, page: 2 } });
++        if (!page.ok) throw new Error(page.code);
++        const { image }: { image: PageImage } = page;
++        expect(difference(second[1] as Uint8Array, image.jpeg)).toBeLessThanOrEqual(MOST);
++        expect(own.pids).toHaveLength(1);
++      } finally {
++        await reader.close();
++      }
++    },
++    SPAWN_TIMEOUT,
++  );
++});
+diff --git a/packages/intake-docs/test/shapes.test.ts b/packages/intake-docs/test/shapes.test.ts
+index be968c6ed..08bb43b4e 100644
+--- a/packages/intake-docs/test/shapes.test.ts
++++ b/packages/intake-docs/test/shapes.test.ts
+@@ -59,9 +59,7 @@ describe('the entries of the package', () => {
+     const root = await import('@erp/intake-docs');
+     expect(Object.keys(root)).toEqual([
+       'DOC_LIMITS',
+-      'cropPlace',
+-      'cutBands',
+-      'wholeImage',
++      'drawCuts',
+       'drawPage',
+       'DocReadError',
+       'readDocument',

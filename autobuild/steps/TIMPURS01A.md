@@ -8,7 +8,7 @@
 
 - autobuild/SPEC.md Q40.715 whole (what it does not say, and what a lie costs); docs/design/part-40-documents.md D8
 - packages/intake-docs/src/pdf/visible.ts whole (`hiddenGlyphs`, `draw` with its `operationsFilter`, `TooDense`), src/pdf/runs.ts lines 236 to 312 (`lookAtPage`), src/pdf/open.ts, src/pdf/glyphs.ts (`walk`, `Glyph.show`, `lost`), how src/pdf/ sets `lookMs`
-- packages/intake-docs/src/pictures/{page,pdf-pictures,draw}.ts, src/process/{protocol,parent,entry,clock}.ts, autobuild/reports/TIMPURS01.md
+- packages/intake-docs/src/pictures/{page,pdf-pictures,draw}.ts, src/process/{protocol,parent,entry,clock}.ts, autobuild/reports/TIMPURS01R.md
 - packages/intake-docs/test/pdf-runs.test.ts lines 1 to 420 (the pages for each form), test/{cuts,cuts-caller}.test.ts, test/pdf-write.ts
 
 ## Owns
@@ -23,7 +23,7 @@
 - **Nothing is ever added to `tools/checks/script-sandbox.mjs`** or to `tools/checks/egress-allow.json`, except what this brief names. A check that refuses your code is right: change the code.
 - A test, check or limit is never weakened, skipped, retried or special-cased to get a pass. An older case may change only where this brief names it; list each under `Tests corrected:` with the reason.
 - No key, account, paid machine, deployment or live call; no test calls a vendor.
-- The signature of S01 and its three values. The drawing itself: nothing is left out of any picture that is given. `drawPage` does not look.
+- The signature of S01R and its three values. The drawing itself: nothing is left out of any picture that is given. `drawPage` does not look.
 
 ## Interfaces
 

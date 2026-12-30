@@ -7,14 +7,14 @@ Proof that a document of tenant A, or a reader that A's document has taken over,
 ## Read
 
 - autobuild/SPEC.md Q40.705, Q40.707; docs/design/part-40.md 15.3 to 15.5
-- packages/server/src/adapters/document-reader.ts, packages/server/test/adapters/machines/**, autobuild/reports/TIMPURS06.md, TIMPURS07.md and TIMPURS07A.md
+- packages/server/src/adapters/document-runner.ts, packages/server/test/adapters/machines/**, autobuild/reports/TIMPURS06.md, TIMPURS07.md and TIMPURS07A.md
 - packages/intake-docs/src/process/{protocol,frames}.ts
 
 ## Owns
 
-- packages/server/test/adapters/document-reader-tenants.test.ts, packages/server/test/adapters/machines/liar.ts (new), machines/** (a fault that is missing)
-- packages/server/src/adapters/document-reader*.ts and packages/intake-docs/src/process/{parent,protocol}.ts: only to repair what a case here finds, each repair named
-- vitest.config.ts: only new entries at the end of `ALONE_FILES`, only for document-reader-tenants.test.ts, and only when measured near its time limit even alone, or failing beside the whole suite (the rule above that list). The entry holds the figures, and docs/DECISIONS.md the reason. Such a file still runs in every full run, after the others.
+- packages/server/test/adapters/document-runner-tenants.test.ts, packages/server/test/adapters/machines/liar.ts (new), machines/** (a fault that is missing)
+- packages/server/src/adapters/document-runner*.ts and packages/intake-docs/src/process/{parent,protocol}.ts: only to repair what a case here finds, each repair named
+- vitest.config.ts: only new entries at the end of `ALONE_FILES`, only for document-runner-tenants.test.ts, and only when measured near its time limit even alone, or failing beside the whole suite (the rule above that list). The entry holds the figures, and docs/DECISIONS.md the reason. Such a file still runs in every full run, after the others.
 - docs/DECISIONS.md (your lines)
 
 ## Do not change

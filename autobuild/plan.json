@@ -32,7 +32,7 @@
       "id": "KIMP60",
       "name": "Same answer outside",
       "target": "100 % of the package's documents give the same ReadDocument through the stand-in as through host.ts",
-      "how": "packages/server/test/adapters/document-reader-same.test.ts prints KIMP60:",
+      "how": "packages/server/test/adapters/document-runner-same.test.ts prints KIMP60:",
       "step": "TIMPURS13"
     },
     {
@@ -46,14 +46,14 @@
       "id": "KIMP62",
       "name": "Machines left behind",
       "target": "0 after 200 jobs with errors between",
-      "how": "packages/server/test/adapters/document-reader-ends.test.ts prints KIMP62:",
+      "how": "packages/server/test/adapters/document-runner-ends.test.ts prints KIMP62:",
       "step": "TIMPURS13"
     },
     {
       "id": "KIMP63",
       "name": "Markers crossed between tenants",
       "target": "0 in 200 jobs",
-      "how": "packages/server/test/adapters/document-reader-tenants.test.ts prints KIMP63:",
+      "how": "packages/server/test/adapters/document-runner-tenants.test.ts prints KIMP63:",
       "step": "TIMPURS13"
     },
     {
@@ -67,7 +67,7 @@
       "id": "KIMP65",
       "name": "Worst time of a call",
       "target": "at most 14,000 ms with the slowest stand-in, on fake timers",
-      "how": "packages/server/test/adapters/document-reader-ends.test.ts prints KIMP65:",
+      "how": "packages/server/test/adapters/document-runner-ends.test.ts prints KIMP65:",
       "step": "TIMPURS13"
     },
     {
@@ -81,7 +81,7 @@
       "id": "TRIAL",
       "name": "The 13 points on the real host",
       "target": "all 13 pass",
-      "how": "pnpm reader:trial, by a person or Claude once plan, project and token are there (docs/HUMAN_TODO.md, 12.TIMP-12); not run by this track",
+      "how": "pnpm reader:trial, run by Claude once its own project and token are there (the hand-over of TIMPURS13 says what); not run by this track, and no work for the owner",
       "live_only": true
     }
   ],
@@ -103,26 +103,26 @@
       "title": "Two tenants and a reader that lies; host.ts out of what ships"
     },
     {
-      "id": "M5",
+      "id": "M6",
       "title": "Independent review with attacks, acceptance and documents"
     }
   ],
   "steps": [
     {
-      "id": "TIMPURS01",
-      "title": "Pictures cut in the reader: job, answer, server's check",
+      "id": "TIMPURS01R",
+      "title": "Pictures cut in the reader: the finished work, with a comparison that can be met",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The border between a taken-over reader and the server moves here, with a signature two other tracks build on: opus at high, and an opus review at high that also reads Q40.715 in the spec.",
+      "why": "Takes up the saved work of TIMPURS01, on the border between a taken-over reader and the server, and corrects the one check that was wrong as written: opus at high, and an opus review at high that judges exactly whether the corrected check is a lower bar.",
       "depends_on": [],
       "covers": [
         "Q40.700"
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs01.json && { pnpm exec vitest run packages/intake-docs/test/cuts.test.ts packages/intake-docs/test/cuts-caller.test.ts --reporter=json --outputFile=.tmp/timpurs01.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs01.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'cuts:#14' 'caller:#12'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs01r.json && { pnpm exec vitest run packages/intake-docs/test/cuts.test.ts packages/intake-docs/test/cuts-caller.test.ts --reporter=json --outputFile=.tmp/timpurs01r.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs01r.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'cuts:#62' 'caller:#15'",
           "timeout_s": 900
         },
         {
@@ -130,10 +130,10 @@
           "timeout_s": 900
         },
         "node -e \"const s=require('fs').readFileSync('packages/intake-docs/src/index.ts','utf8');const bad=['cutBands','wholeImage','cropPlace'].filter(w=>s.includes(w));if(!s.includes('drawCuts'))bad.push('drawCuts is missing');if(bad.length){console.error('packages/intake-docs/src/index.ts: '+bad.join(', '));process.exit(1)}\"",
-        "grep -q '^- TIMPURS01:.*ruling' docs/DECISIONS.md || { echo 'docs/DECISIONS.md: no line of TIMPURS01 on building the runner before the ruling'; exit 1; }",
-        "b=$(git log -1 --format=%H --grep='^TIMPURS01: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/intake-docs/src/(pictures/.*|index\\.ts|types\\.ts|process/(protocol|parent|entry)\\.ts)|packages/intake-docs/test/.*)$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
-        "for l in 'Interface:' 'Decodes in the caller: 0' 'Existing code:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPURS01.md || { echo \"autobuild/reports/TIMPURS01.md lacks $l\"; exit 1; }; done",
-        "grep -q '^Seconds added:' autobuild/reports/TIMPURS01.md || { echo 'autobuild/reports/TIMPURS01.md lacks Seconds added:'; exit 1; }",
+        "for w in scan-04 scan-06 scan-11 scan-14 '2\\.5'; do grep -q \"$w\" packages/intake-docs/test/cuts.test.ts || { echo \"cuts.test.ts does not name $w\"; exit 1; }; done; grep -q '^- TIMPURS01: OPEN' docs/DECISIONS.md && { echo 'docs/DECISIONS.md: the OPEN line of TIMPURS01 is still there'; exit 1; }; grep -q '^- TIMPURS01:.*ruling' docs/DECISIONS.md || { echo 'docs/DECISIONS.md: the line of TIMPURS01 on building the runner before the ruling is gone'; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS01R: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/intake-docs/src/(pictures/.*|index\\.ts|types\\.ts|process/(protocol|parent|entry)\\.ts)|packages/intake-docs/test/.*)$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
+        "for l in 'Interface:' 'Limits:' 'Decodes in the caller: 0' 'Repairs:' 'Existing code:' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPURS01R.md || { echo \"autobuild/reports/TIMPURS01R.md lacks $l\"; exit 1; }; done",
+        "grep -q '^Seconds added:' autobuild/reports/TIMPURS01R.md || { echo 'autobuild/reports/TIMPURS01R.md lacks Seconds added:'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -146,9 +146,9 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPURS01:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPURS01'; exit 1; }",
-        "f=.tmp/timpurs01-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPURS01: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPURS01.md || { echo 'autobuild/reports/TIMPURS01.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+        "grep -q '^- TIMPURS01R:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPURS01R'; exit 1; }",
+        "f=.tmp/timpurs01r-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPURS01R: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPURS01R.md || { echo 'autobuild/reports/TIMPURS01R.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -244,14 +244,14 @@
       "effort": "high",
       "why": "A wrong \"none\" lets text nobody sees reach the model, and the look must never cost a page: opus at high with an opus review at high.",
       "depends_on": [
-        "TIMPURS01"
+        "TIMPURS01R"
       ],
       "covers": [
         "Q40.715"
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs01a.json && { pnpm exec vitest run packages/intake-docs/test/hidden-drawn.test.ts packages/intake-docs/test/cuts-caller.test.ts packages/intake-docs/test/cuts.test.ts --reporter=json --outputFile=.tmp/timpurs01a.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs01a.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'hidden:#22' 'caller:#18' 'cuts:#14'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs01a.json && { pnpm exec vitest run packages/intake-docs/test/hidden-drawn.test.ts packages/intake-docs/test/cuts-caller.test.ts packages/intake-docs/test/cuts.test.ts --reporter=json --outputFile=.tmp/timpurs01a.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs01a.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'hidden:#22' 'caller:#18' 'cuts:#62'",
           "timeout_s": 900
         },
         {
@@ -899,7 +899,7 @@
           "timeout_s": 900
         },
         "node -e \"const i=JSON.parse(require('fs').readFileSync('packages/server/tsconfig.json','utf8')).include;const w=['src','test/intake/table-types.test.ts','test/adapters/machines','test/adapters/document-*.test.ts'];const n=i.map(x=>x.replace('test/adapters/machines/**/*.ts','test/adapters/machines'));const bad=[...w.filter(x=>!n.includes(x)).map(x=>'lacks '+x),...n.filter(x=>!w.includes(x)).map(x=>'has '+x)];if(bad.length){console.error('packages/server/tsconfig.json include '+bad.join(', '));process.exit(1)}\"",
-        "b=$(git log -1 --format=%H --grep='^TIMPURS06: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-reader\\.ts|packages/server/test/adapters/(machines/.*|document-machines-stand-in\\.test\\.ts)|packages/server/tsconfig\\.json|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS06: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-runner\\.ts|packages/server/test/adapters/(machines/.*|document-machines-stand-in\\.test\\.ts)|packages/server/tsconfig\\.json|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
         "for l in 'Interface:' 'Faults:' 'Repairs:' 'Existing code:'; do grep -qF \"$l\" autobuild/reports/TIMPURS06.md || { echo \"autobuild/reports/TIMPURS06.md lacks $l\"; exit 1; }; done",
         "grep -q '^Seconds added:' autobuild/reports/TIMPURS06.md || { echo 'autobuild/reports/TIMPURS06.md lacks Seconds added:'; exit 1; }",
         {
@@ -1105,17 +1105,17 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs07.json && { pnpm exec vitest run packages/server/test/adapters/document-reader.test.ts packages/server/test/adapters/document-reader-same.test.ts packages/server/test/adapters/document-machines-stand-in.test.ts --reporter=json --outputFile=.tmp/timpurs07.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs07.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'same:#6' 'make:#16' 'answer:#14' 'quiet:#5'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs07.json && { pnpm exec vitest run packages/server/test/adapters/document-runner.test.ts packages/server/test/adapters/document-runner-same.test.ts packages/server/test/adapters/document-machines-stand-in.test.ts --reporter=json --outputFile=.tmp/timpurs07.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs07.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'same:#6' 'bound:#3' 'make:#16' 'answer:#14' 'quiet:#5'",
           "timeout_s": 900
         },
-        "! grep -nE 'intake-docs/process|child_process' packages/server/src/adapters/document-reader*.ts || { echo 'the runner knows a process on the server'; exit 1; }",
+        "! grep -nE 'intake-docs/process|child_process' packages/server/src/adapters/document-runner*.ts || { echo 'the runner knows a process on the server'; exit 1; }",
         "b=$(git log -1 --format=%H --grep='^TIMPURS07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:.dependency-cruiser.cjs > .tmp/timpurs07-cruiser.txt && node -e \"const f=require('fs'),o=f.readFileSync('.tmp/timpurs07-cruiser.txt','utf8').split('\\n'),n=f.readFileSync('.dependency-cruiser.cjs','utf8').split('\\n');const i=o.findIndex(l=>l.includes('Types only (')&&l.includes('pdf.js and a canvas'));if(i<0){if(o.join()!==n.join()){console.error('.dependency-cruiser.cjs was changed');process.exit(1)}process.exit(0)}const t=o.length-i-1,mid=n.slice(i,n.length-t);if(o.slice(0,i).join()!==n.slice(0,i).join()||o.slice(i+1).join()!==n.slice(n.length-t).join()||!mid.length||mid.some(l=>!l.trim().startsWith('//'))){console.error('.dependency-cruiser.cjs: more was changed than the comment at intake-docs');process.exit(1)}\"",
-        "b=$(git log -1 --format=%H --grep='^TIMPURS07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs07-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs07-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-reader.test.ts packages/server/test/adapters/document-reader-same.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs07-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs07-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-runner.test.ts packages/server/test/adapters/document-runner-same.test.ts",
         {
           "cmd": "b=$(git log -1 --format=%H --grep='^TIMPURS07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; if test -z \"$(git diff --name-only $base -- packages/intake-docs; git ls-files -o --exclude-standard -- packages/intake-docs)\"; then exit 0; fi; grep -q '^Repairs: none' autobuild/reports/TIMPURS07.md && { echo 'packages/intake-docs was changed, but the report says Repairs: none'; exit 1; }; pnpm test packages/intake-docs/",
           "timeout_s": 900
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPURS07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-reader[a-z-]*\\.ts|packages/server/test/adapters/(machines/.*|document-(reader|machines)[a-z-]*\\.test\\.ts)|\\.dependency-cruiser\\.cjs|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-runner[a-z-]*\\.ts|packages/server/test/adapters/(machines/.*|document-(reader|machines)[a-z-]*\\.test\\.ts)|\\.dependency-cruiser\\.cjs|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
         "for l in 'Interface:' 'KIMP60:' 'For S07A:' 'Repairs:' 'Existing code:'; do grep -qF \"$l\" autobuild/reports/TIMPURS07.md || { echo \"autobuild/reports/TIMPURS07.md lacks $l\"; exit 1; }; done",
         "grep -q '^Seconds added:' autobuild/reports/TIMPURS07.md || { echo 'autobuild/reports/TIMPURS07.md lacks Seconds added:'; exit 1; }",
         {
@@ -1320,17 +1320,17 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs07a.json && { pnpm exec vitest run packages/server/test/adapters/document-reader.test.ts packages/server/test/adapters/document-reader-ends.test.ts packages/server/test/adapters/document-reader-same.test.ts --reporter=json --outputFile=.tmp/timpurs07a.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs07a.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'same:#6' 'make:#16' 'answer:#14' 'end:#26' 'pool:#5' 'quiet:#5'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs07a.json && { pnpm exec vitest run packages/server/test/adapters/document-runner.test.ts packages/server/test/adapters/document-runner-ends.test.ts packages/server/test/adapters/document-runner-same.test.ts --reporter=json --outputFile=.tmp/timpurs07a.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs07a.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'same:#6' 'bound:#3' 'make:#16' 'answer:#14' 'end:#26' 'pool:#5' 'quiet:#5'",
           "timeout_s": 900
         },
-        "! grep -nE 'intake-docs/process|child_process' packages/server/src/adapters/document-reader*.ts || { echo 'the runner knows a process on the server'; exit 1; }",
+        "! grep -nE 'intake-docs/process|child_process' packages/server/src/adapters/document-runner*.ts || { echo 'the runner knows a process on the server'; exit 1; }",
         "grep -qx 'READER_TEST_SEED=' .env.example || { echo '.env.example lacks an empty READER_TEST_SEED'; exit 1; }; b=$(git log -1 --format=%H --grep='^TIMPURS07A: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- .env.example | awk '$2 != 0 || $1 > 3 {print \"more than one line of .env.example was changed\"; bad=1} END {exit bad}'",
-        "b=$(git log -1 --format=%H --grep='^TIMPURS07A: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs07a-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs07a-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-reader-ends.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS07A: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs07a-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs07a-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-runner-ends.test.ts",
         {
           "cmd": "b=$(git log -1 --format=%H --grep='^TIMPURS07A: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; if test -z \"$(git diff --name-only $base -- packages/intake-docs; git ls-files -o --exclude-standard -- packages/intake-docs)\"; then exit 0; fi; grep -q '^Repairs: none' autobuild/reports/TIMPURS07A.md && { echo 'packages/intake-docs was changed, but the report says Repairs: none'; exit 1; }; pnpm test packages/intake-docs/",
           "timeout_s": 900
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPURS07A: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-reader[a-z-]*\\.ts|packages/server/test/adapters/(machines/.*|document-(reader|machines)[a-z-]*\\.test\\.ts)|\\.env\\.example|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS07A: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-runner[a-z-]*\\.ts|packages/server/test/adapters/(machines/.*|document-(reader|machines)[a-z-]*\\.test\\.ts)|\\.env\\.example|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
         "for l in 'Interface:' 'KIMP62:' 'KIMP65:' 'Promises:' 'Repairs:'; do grep -qF \"$l\" autobuild/reports/TIMPURS07A.md || { echo \"autobuild/reports/TIMPURS07A.md lacks $l\"; exit 1; }; done",
         "grep -q '^Seconds added:' autobuild/reports/TIMPURS07A.md || { echo 'autobuild/reports/TIMPURS07A.md lacks Seconds added:'; exit 1; }",
         {
@@ -1533,19 +1533,19 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs08.json && { pnpm exec vitest run packages/server/test/adapters/document-reader-tenants.test.ts --reporter=json --outputFile=.tmp/timpurs08.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs08.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'tenants:#15'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs08.json && { pnpm exec vitest run packages/server/test/adapters/document-runner-tenants.test.ts --reporter=json --outputFile=.tmp/timpurs08.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs08.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'tenants:#15'",
           "timeout_s": 900
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPURS08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs08-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs08-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-reader-tenants.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs08-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs08-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-runner-tenants.test.ts",
         {
           "cmd": "b=$(git log -1 --format=%H --grep='^TIMPURS08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; if test -z \"$(git diff --name-only $base -- packages/intake-docs; git ls-files -o --exclude-standard -- packages/intake-docs)\"; then exit 0; fi; grep -q '^Repairs: none' autobuild/reports/TIMPURS08.md && { echo 'packages/intake-docs was changed, but the report says Repairs: none'; exit 1; }; pnpm test packages/intake-docs/",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/adapters/document-reader.test.ts packages/server/test/adapters/document-reader-ends.test.ts packages/intake-docs/test/parent.test.ts packages/intake-docs/test/clocks.test.ts",
+          "cmd": "pnpm test packages/server/test/adapters/document-runner.test.ts packages/server/test/adapters/document-runner-ends.test.ts packages/intake-docs/test/parent.test.ts packages/intake-docs/test/clocks.test.ts",
           "timeout_s": 900
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPURS08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-reader[a-z-]*\\.ts|packages/server/test/adapters/(machines/.*|document-reader-tenants\\.test\\.ts)|packages/intake-docs/src/process/(parent|protocol)\\.ts|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/server/src/adapters/document-runner[a-z-]*\\.ts|packages/server/test/adapters/(machines/.*|document-runner-tenants\\.test\\.ts)|packages/intake-docs/src/process/(parent|protocol)\\.ts|vitest\\.config\\.ts|packages/intake-docs/(src/process/(entry|flags|lines|clock|reads|machine|machine-reads|place)\\.ts|tools/make-image\\.mjs|test/(machine-entry|machine-doors|lines|image)\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
         "for l in 'KIMP63:' 'Repairs:' 'Not provable here:'; do grep -qF \"$l\" autobuild/reports/TIMPURS08.md || { echo \"autobuild/reports/TIMPURS08.md lacks $l\"; exit 1; }; done",
         "grep -q '^Seconds added:' autobuild/reports/TIMPURS08.md || { echo 'autobuild/reports/TIMPURS08.md lacks Seconds added:'; exit 1; }",
         {
@@ -1855,8 +1855,8 @@
         "packages/server/src",
         "tools/accept",
         "tools/ads",
-        "tools/ai",
         "tools/ai-eval",
+        "tools/ai",
         "tools/api",
         "tools/autobuild",
         "tools/backup",
@@ -1864,18 +1864,18 @@
         "tools/build",
         "tools/bundle",
         "tools/config",
-        "tools/contract",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
         "tools/contract-pending.json",
+        "tools/contract",
         "tools/credits",
         "tools/db",
         "tools/deploy",
         "tools/dev",
         "tools/documents",
         "tools/domains",
-        "tools/e2e",
         "tools/e2e-gate-allow.json",
+        "tools/e2e",
         "tools/einvoice",
         "tools/email",
         "tools/files",
@@ -1914,8 +1914,8 @@
         "tools/checks/ai-tasks.mjs",
         "tools/checks/assistant-actions.mjs",
         "tools/checks/auth-imports.mjs",
-        "tools/checks/ci-workflow",
         "tools/checks/ci-workflow.mjs",
+        "tools/checks/ci-workflow",
         "tools/checks/claude-md.mjs",
         "tools/checks/connector-call-sources.mjs",
         "tools/checks/contract.mjs",
@@ -1975,7 +1975,7 @@
     {
       "id": "TIMPURS12",
       "title": "Harden: independent review with attacks",
-      "milestone": "M5",
+      "milestone": "M6",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
@@ -2001,7 +2001,7 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs12.json && { pnpm exec vitest run packages/intake-docs/test/outside-attacks.test.ts packages/server/test/adapters/document-reader-attacks.test.ts --reporter=json --outputFile=.tmp/timpurs12.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs12.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'attack:#26'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs12.json && { pnpm exec vitest run packages/intake-docs/test/outside-attacks.test.ts packages/server/test/adapters/document-runner-attacks.test.ts --reporter=json --outputFile=.tmp/timpurs12.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs12.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'attack:#26'",
           "timeout_s": 900
         },
         {
@@ -2012,7 +2012,7 @@
           "cmd": "pnpm check:selftest",
           "timeout_s": 300
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPURS12: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs12-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs12-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-reader-attacks.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TIMPURS12: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; mkdir -p .tmp && git show $base:vitest.config.ts > .tmp/timpurs12-vitest.txt && node -e \"const f=require('fs'),h='export const ALONE_FILES: Record<string, string> = {',cut=p=>{const t=f.readFileSync(p,'utf8'),i=t.indexOf(h),j=t.indexOf('};',i);if(i<0||j<0)throw new Error(p+': no ALONE_FILES');return[t.slice(0,i),t.slice(i,j),t.slice(j)]};const o=cut('.tmp/timpurs12-vitest.txt'),n=cut('vitest.config.ts');const q=String.fromCharCode(39);let s=n[1].slice(o[1].length).split(String.fromCharCode(10)).map(l=>l.trim()).filter(l=>l&&!l.startsWith('//')).join(' ');for(;;){const x=process.argv.slice(1).find(x=>s.startsWith(q+x+q+':'));if(!x)break;const r=s.slice(x.length+3).trim(),e=r.indexOf(q+',',1);if(r[0]!==q||e<0)break;s=r.slice(e+2).trim()}if(o[0]!==n[0]||o[2]!==n[2]||!n[1].startsWith(o[1])||s){console.error('vitest.config.ts: more was changed than entries of ALONE_FILES for the files of the brief');process.exit(1)}\" packages/server/test/adapters/document-runner-attacks.test.ts",
         "b=$(git log -1 --format=%H --grep='^TIMPURS12: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|packages/intake-docs/.*|vitest\\.config\\.ts|packages/server/src/adapters/document-[a-z-]+\\.ts|packages/server/test/adapters/(machines/.*|document-[a-z-]+\\.test\\.ts)|packages/server/test/intake/documents/names-agree\\.test\\.ts|tools/reader-trial/.*)$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
         "for l in 'Findings:' 'Open:' 'Built or not:' 'Seeds:' 'Not provable here:' 'For FABLE_OWED:'; do grep -qF \"$l\" autobuild/reports/TIMPURS12.md || { echo \"autobuild/reports/TIMPURS12.md lacks $l\"; exit 1; }; done",
         "grep -q '^Seconds added:' autobuild/reports/TIMPURS12.md || { echo 'autobuild/reports/TIMPURS12.md lacks Seconds added:'; exit 1; }",
@@ -2111,8 +2111,8 @@
         "autobuild/kpi.json",
         "tools/accept",
         "tools/ads",
-        "tools/ai",
         "tools/ai-eval",
+        "tools/ai",
         "tools/api",
         "tools/autobuild",
         "tools/backup",
@@ -2121,18 +2121,18 @@
         "tools/bundle",
         "tools/checks",
         "tools/config",
-        "tools/contract",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
         "tools/contract-pending.json",
+        "tools/contract",
         "tools/credits",
         "tools/db",
         "tools/deploy",
         "tools/dev",
         "tools/documents",
         "tools/domains",
-        "tools/e2e",
         "tools/e2e-gate-allow.json",
+        "tools/e2e",
         "tools/einvoice",
         "tools/email",
         "tools/files",
@@ -2173,7 +2173,7 @@
     {
       "id": "TIMPURS13",
       "title": "Acceptance and documents",
-      "milestone": "M5",
+      "milestone": "M6",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
@@ -2186,7 +2186,7 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs13.json && { pnpm exec vitest run packages/intake-docs/test/cuts-caller.test.ts packages/intake-docs/test/image.test.ts packages/server/test/adapters/document-reader-same.test.ts packages/server/test/adapters/document-reader-ends.test.ts packages/server/test/adapters/document-reader-tenants.test.ts --reporter=json --outputFile=.tmp/timpurs13.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs13.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'caller:#18' 'image:#15' 'same:#6' 'end:#26' 'tenants:#15'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpurs13.json && { pnpm exec vitest run packages/intake-docs/test/cuts-caller.test.ts packages/intake-docs/test/image.test.ts packages/server/test/adapters/document-runner-same.test.ts packages/server/test/adapters/document-runner-ends.test.ts packages/server/test/adapters/document-runner-tenants.test.ts --reporter=json --outputFile=.tmp/timpurs13.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpurs13.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'caller:#18' 'image:#15' 'same:#6' 'end:#26' 'tenants:#15'",
           "timeout_s": 1200
         },
         {
@@ -2198,7 +2198,7 @@
         "for k in KIMP60 KIMP61 KIMP62 KIMP63 KIMP64 KIMP65; do test \"$(grep -c \"| TIMPURS13 | $k |\" docs/KPI_LOG.md)\" = 1 || { echo \"docs/KPI_LOG.md: not exactly one TIMPURS13 row of $k\"; exit 1; }; done",
         "for w in Machines drawCuts hiddenText 'hold back' 14 deleted; do awk '$0==\"## The document reader outside the server (track TIMPUR)\"{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"the TIMPUR section of docs/ARCHITECTURE.md lacks $w\"; exit 1; }; done; grep -qF \"## Change what the document reader's image holds\" docs/HOWTO.md || { echo 'docs/HOWTO.md lacks its section'; exit 1; }",
         "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TIMPUR' || { echo 'docs/BUILD_REPORT.md does not end with the TIMPUR section'; exit 1; }; for w in KIMP60 KIMP61 KIMP62 KIMP63 KIMP64 KIMP65 K1 'with the stand-in' 'Not verified:' 'Deploy: nothing'; do awk '$0==\"## Final build, track TIMPUR\"{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"the TIMPUR section of docs/BUILD_REPORT.md lacks: $w\"; exit 1; }; done",
-        "if test ! -e packages/server/src/adapters/document-machines.ts; then awk '$0==\"## Final build, track TIMPUR\"{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"wait for the coordinator's ruling\" || { echo 'docs/BUILD_REPORT.md does not say that the binding waits for the ruling'; exit 1; }; elif test ! -e tools/reader-trial; then awk '$0==\"## Final build, track TIMPUR\"{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF 'the trial command is not built yet' || { echo 'docs/BUILD_REPORT.md does not say that the trial command is not built yet'; exit 1; }; fi",
+        "s=$(awk '$0==\"## Final build, track TIMPUR\"{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md); if test ! -e packages/server/src/adapters/document-machines.ts; then w='the binding is not built'; elif test ! -e tools/reader-trial; then w='the trial command is not built'; else w='pnpm reader:trial'; fi; printf '%s' \"$s\" | grep -qF \"$w\" || { echo \"docs/BUILD_REPORT.md does not say: $w\"; exit 1; }; printf '%s' \"$s\" | grep -qF reading_off || { echo 'docs/BUILD_REPORT.md does not say that reading stays off (reading_off)'; exit 1; }; ! grep -q 'reader:trial' docs/HUMAN_TODO.md || { echo 'docs/HUMAN_TODO.md lists the trial: it is no work for the owner'; exit 1; }; grep -q 'order 1022' autobuild/reports/TIMPURS13.md || { echo 'the hand-over does not say that the review on Fable (order 1022) is owed'; exit 1; }",
         "b=$(git log -1 --format=%H --grep='^TIMPURS13: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- docs/BUILD_REPORT.md docs/HOWTO.md docs/DECISIONS.md docs/KPI_LOG.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "b=$(git log -1 --format=%H --grep='^TIMPURS13: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$( { git diff --name-only $base -- packages apps tools e2e templates docs package.json pnpm-workspace.yaml pnpm-lock.yaml .dependency-cruiser.cjs vitest.config.ts .env.example; git ls-files -o --exclude-standard -- packages apps tools docs; } | grep -vE '^(docs/DECISIONS\\.md|docs/(ARCHITECTURE|HOWTO|BUILD_REPORT|HUMAN_TODO|KPI_LOG)\\.md|docs/design/part-40(-documents)?\\.md|\\.env\\.example)$'); test -z \"$bad\" || { echo \"changed beyond the brief: $bad\"; exit 1; }",
         "for l in 'KIMP60:' 'KIMP61:' 'KIMP62:' 'KIMP63:' 'KIMP64:' 'KIMP65:' 'K1:' 'Built or not:' 'Deleted files:' 'Frozen: none' 'Deploy: nothing' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPURS13.md || { echo \"autobuild/reports/TIMPURS13.md lacks $l\"; exit 1; }; done",
@@ -2299,11 +2299,12 @@
     }
   ],
   "notes": [
-    "WAITING, not in this plan: the binding (Q40.711: document-machines.ts uses the vendor's package, one fixed host, tested against a local server) and the live trial as a command (Q40.712: pnpm reader:trial, ready and not run). They wait for the coordinator's ruling on one line in tools/checks/egress-allow.json. Their briefs are autobuild/specs/TIMPUR/waiting/TIMPURS10.md, TIMPURS11.md and TIMPURS11A.md, their plan entries (checks, protect, requirements) autobuild/specs/TIMPUR/waiting/plan-steps.json. No step here depends on them, and the track can close without them.",
-    "When the ruling comes: (1) the orchestrator records it as a line \"- TIMPUR ruling: <words, who, when>\" at the end of docs/DECISIONS.md; (2) copies the briefs to autobuild/steps/, adds the entries of plan-steps.json to steps (before TIMPURS12 when that is not done yet, else after the last step), its requirements to requirements, and Q40.711 and Q40.712 to covers of TIMPURS12 when that is still to come; (3) runs ab.mjs replan. TIMPURS12 and TIMPURS13 read right with none of them, with the binding alone and with both. When TIMPURS12 is done by then, an attack step of its own follows them (kind harden, opus at high with an opus review at high, a fresh agent; its brief is points 9 to 12 of TIMPURS12 for the new files, the KPIs measured again, and the lines of the documents that said \"waits\").",
-    "Time budget: the whole track may add 120 s to pnpm verify, measured alone. Shares in seconds: S01 10, S01A 10, S02 2, S03 2, S04 26, S05 5, S06 5, S07 24, S07A 4, S08 22, S09 0, S10 3, S11 1, S11A 2, S12 4, S13 0. The figure stands under Seconds added: in each report, the sum in the report of TIMPURS13. A target that does not fit wins over the budget, and the report says so.",
+    "Rescue replan of 29 December 2026: TIMPURS01R takes the place of TIMPURS01, whose code is saved as autobuild/failed/TIMPURS01.patch. Its last limit in Q40.700 could not be met (two JPEG rounds against one on pure noise); the coordinator decided the corrected comparison, which is stricter for every picture but those of four named scans turned by 90. autobuild/PLAN_REVIEW.md has the figures.",
+    "TIMPURS10 and TIMPURS11 are back under the coordinator's ruling (order 1022 of the board). TIMPURS10 writes it into docs/DECISIONS.md word for word before anything else. TIMPURS12 comes after them in the order, so its attacks cover them, but does not depend on them: a condition that cannot be met stops only these two, and TIMPURS12 and TIMPURS13 read right without them.",
+    "Still owed before the merge, and started by the chain session, not by a step: the isolation review on Fable, once (order 1022). The live trial is not run by this track and is no work for the owner; until it has passed whole, intake.documents stays off and a document answers reading_off.",
+    "Time budget: the whole track may add 120 s to pnpm verify, measured alone. Shares in seconds: S01R 36, S01A 10, S02 2, S03 2, S04 26, S05 5, S06 5, S07 24, S07A 4, S08 22, S09 0, S10 3, S11 3, S12 4, S13 0. Their sum is 146: the comparison of Q40.700 over every picture takes about 36 s, measured, and a target wins over the budget. The figure stands under Seconds added: in each report, the sum in the report of TIMPURS13.",
     "Gates by CHAIN_C difference 8: every step has skip_verify, its own tests, typecheck, lint, check, and the line Verify: exit 0 of a full pnpm verify by its builder, whose log must end with exit 0 and be newer than every changed file. TIMPURS13 too, as in TIMPU2S09a: a full run took 2,487 s there on this kind of machine, over the 1,000 s of verify_timeout_s, which is not raised. At closing pnpm verify runs in full again.",
-    "After TIMPURS01 has passed: push, and send the signature of drawCuts (report, \"For the chain session:\") to the chain session for TIMPU3 and TIMPU; after TIMPURS01A say that hiddenText is live. The review of TIMPURS01 also reads Q40.715; when it finds a fault in the wording, settle it before TIMPURS01A is issued.",
+    "After TIMPURS01R has passed: push, and send the signature of drawCuts (report, \"For the chain session:\") to the chain session for TIMPU3 and TIMPU; after TIMPURS01A say that hiddenText is live. The review of TIMPURS01R also reads Q40.715; when it finds a fault in the wording, settle it before TIMPURS01A is issued.",
     "After TIMPURS12 the orchestrator adds the line from its report (\"For FABLE_OWED:\") to autobuild/FABLE_OWED.md. No step or review runs on fable; it is not in models, so the ladder ends at opus.",
     "Before TIMPURS09 origin/main is merged if it moved, so that its search for callers of processRunner sees what TIMPU3 and TIMPU brought."
   ]
