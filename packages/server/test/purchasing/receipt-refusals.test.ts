@@ -49,6 +49,7 @@ const ROLES = [
   'onlyPaper',
   'noQuantity',
   'noState',
+  'noSupplier',
 ] as const;
 type Own = (typeof ROLES)[number];
 type Who = 'admin' | 'viewer' | 'sales' | 'finance' | Own;
@@ -89,6 +90,7 @@ function rolesOf(types: PurchasingWorkspace['types']): Record<Own, RoleDef> {
     onlyPaper: paperOnly({ types } as PurchasingWorkspace),
     noQuantity: adminWithout(types, { receiptLine: ['quantity'] }),
     noState: adminWithout(types, { order: ['status'], receipt: ['status'] }),
+    noSupplier: adminWithout(types, { order: ['supplier'] }),
   };
 }
 beforeAll(async () => {
@@ -666,6 +668,16 @@ const POST: Row[] = [
       return { order, sent: await post(receipt), said, who: 'noState' };
     },
   ],
+  ...([1, 99] as const).map(
+    (quantity): Row => [
+      `the supplier, which the caller may see on the receipt only (${quantity === 1 ? 'sound' : 'too much'})`,
+      async () => {
+        const { order, receipt } = await drafted([1], [quantity]);
+        const said = issue('order', 'hidden_field');
+        return { order, sent: await post(receipt), said, who: 'noSupplier' };
+      },
+    ],
+  ),
   ...([1, 99] as const).map(
     (quantity): Row => [
       `a line of the order the caller may not see (${quantity === 1 ? 'sound' : 'too much'})`,
