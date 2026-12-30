@@ -359874,7 +359874,7 @@
    }
   },
   "packages/server-admin/test/export-delete/export-delete.test.ts": {
-   "tests": 26,
+   "tests": 29,
    "skipped": 0,
    "names": {
     "tenant export and deletion > archives every table of A with counts that match, files as entries, and nothing of B": [
@@ -359905,7 +359905,19 @@
      1,
      0
     ],
-    "tenant export and deletion > refuses to export or delete a tenant another region serves, before anything is written": [
+    "tenant export and deletion > a closed tenant > refuses to export or delete a tenant another region serves, before anything is written: na": [
+     1,
+     0
+    ],
+    "tenant export and deletion > a closed tenant > refuses to export or delete a tenant another region serves, before anything is written: ca": [
+     1,
+     0
+    ],
+    "tenant export and deletion > a closed tenant > exports one of the EU": [
+     1,
+     0
+    ],
+    "tenant export and deletion > a closed tenant > deletes one of the EU": [
      1,
      0
     ],
@@ -594474,6 +594486,6 @@
    }
   }
  },
- "tests": 148053,
+ "tests": 148056,
  "skipped": 89
 }
