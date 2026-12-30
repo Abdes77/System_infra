@@ -1,6 +1,8 @@
 # T17O: independent review of the stack rule in the track's `verified` check
 
-Verdict: changes needed before it is used. Three must (M1 a review that refuses the step passes, M2 a run made before the last repair passes when the report names the older commit, M3 a changed contract document passes), five should, six notes. All three are small and inside `stacked`.
+Final verdict: approved, in "Round 2" at the end (commit e24595d132). What follows first is round 1, on commit 5052119206.
+
+Verdict of round 1: changes needed before it is used. Three must (M1 a review that refuses the step passes, M2 a run made before the last repair passes when the report names the older commit, M3 a changed contract document passes), five should, six notes. All three are small and inside `stacked`.
 
 Code changed: no
 
@@ -82,3 +84,53 @@ Replaced, so only for the record: it asked for no review and no step commit, and
 - That GitHub's run and the whole run at closing are still asked for: read in the order, not followed in the plan.
 
 Open: M1, M2, M3 before the first gate that uses a stack; S1 to S5 with them, as they touch the same function and line. After the repair a short look at `stacked` and the new samples is enough.
+
+# Round 2
+
+Verdict: approved. No must. M1, M2 and M3 are closed, S1 to S5 too but for the rests named here; four should (R1 to R4), three notes. None of them holds up the first gate.
+
+Judged: commit e24595d132 (`stacked`, `verified`, `samples.sh`, the line in `docs/DECISIONS.md`). Code changed: no. Same bounds: a throw-away repository, since deleted; no test, no database, no `pnpm check`, no `pnpm verify`.
+
+## The findings of round 1, tried again
+
+| Finding | Now |
+|---|---|
+| M1 a later round refuses; approved on a condition | refused, both. A rest: R3 |
+| M2 the older top named with a repair above it; no ref | refused, both. The age of the ref: see "The two limits" |
+| M3 a contract document changed, staged, new, with another mode, or committed after the step; a brief removed | refused, all six. A shared list that differs passes, as wanted |
+| S1 a red run on the step's own code (exit 1, exit 124, in its own or another step's log) | refused. A rest: R2 |
+| S1, S2 a repair or a revert on top; a commit with no step's name on top | refused. A rest: R1 |
+| S3 T17OS22 | refused |
+| S4 the texts on the samples | true now; R4 is about another sentence |
+| S5 the message | names both commits |
+
+Refused as before: a red stack run, no review, a merge between, a merge as the top, a rebased step, a changed mode, an untracked file. New: a commit under the stack that was never a step's end is refused by its name.
+Without a Stack line: five cases compared with the version before the stack rule, same exit code and same words in each.
+
+## The two limits
+
+- **The ref is only as fresh as the last fetch: acceptable.** Tried: with an old ref the old top passes (exit 0). It does not stay hidden: the code at the gate must be the whole tree of the step's commit, so when the stack was made anew the next step passes only on code that holds the repair. What is left is the last step, T17OS17, and the whole run at closing covers that. Two things to do by hand: the clone's `origin` is GitHub, which has no branch `t17o-stack`, so the fetch has to name the folder; and a failed fetch leaves the old ref in place, so write it before the check with `&&`: `git fetch /home/user/System_infra +t17o-stack:refs/stack/t17o && node autobuild/steps/t17o-checks.mjs verified <id>`.
+- **A repair named `T17O closing line:` passes by its name: acceptable for now, but the gate should show it (R1).** The whole run is of code that holds the repair, so nothing red reaches the end of the line. What is lost: the step is passed on code without the repair, and the repair has no review of its own.
+
+## Should
+
+- **R1. Commits named `T17O closing line: ` above the step are let through unseen.** `autobuild/steps/t17o-checks.mjs`, `stepNames` in `stacked`. Tried, exit 0: a repair of the step's own file, and a full undoing of the step, both under that name. Repair: refuse when such a commit changes a path the step's commit changed (outside `autobuild` and `docs`), and name the others in the message of the pass. Samples: the two above. Until then: no such commit above T17OS07a without an independent look, said in the step's report.
+- **R2. A red log that was put aside is not seen.** `const red` reads names that end in `-verify.log`. This track keeps its red logs as `T17OS02-verify-red1.log` and `-red2.log` in `.tmp`. Tried, exit 0: a red run of the step's own code under such a name. Red runs in another folder (the worktree of the stack) are not seen either. Repair: read every `.tmp/*.log` that begins with `tree <now>`; say in the report when a run of the step's own code was red elsewhere.
+- **R3. A refusal without a `Reviewed:` line passes.** `const last`. Tried, exit 0: approved, then `Verdict: withdrawn, a must`; approved, then `Reviewed again: <commit> changes needed`; approved, with the refusal in `<id>.repair.review.md`, a file name this track uses. The head of `stacked` states the rule, so a reviewer who follows it is safe. Repair: refuse when a line that begins with `Verdict` stands after the last `Reviewed:` line, and tell each reviewer the exact last line.
+- **R4. The DECISIONS line leaves out the exception.** "From it up there is one commit for each step, so a repair goes into its step's commit and never on top" is not true for `T17O closing line: ` commits; the head of `stacked` says it rightly. "No whole run of the step's own code was red" holds for the logs in that folder only. Repair: add both in a few words.
+
+## Notes
+
+- **N7.** A later step that undoes an earlier one inside its own commit passes (tried). The check cannot tell that from ordinary work on the same files; it is for the review of the later step.
+- **N8.** A brief refreshed in the clone after the stack was built makes `verified` refuse until the stack is made anew. It fails safely.
+- **N9.** A `Reviewed:` line in underscores is not seen as one (tried). R3's repair does not cover it; the exact last line does.
+
+## The samples of round 2
+
+Run once: 33, all as wanted, exit 0. 20 bad samples pass once their condition is taken out, so they are real; nine more are shown only as refused, and the file says so; four are good ones. The patch file has the same changed lines as the code. Missing: the cases of R1, R2 and R3.
+
+## Not checked in round 2
+
+The real stack (only T17OS07a stood on it when this was written), its reviews and its run; the gates with real logs; whether the coordinator objects to order 1219: no answer to it was on the board when this was read.
+
+Open: R1 to R4, none before the first gate. R1 before any `T17O closing line: ` commit is put above a step of the stack.

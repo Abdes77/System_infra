@@ -1,5 +1,5 @@
 diff --git a/autobuild/steps/t17o-checks.mjs b/autobuild/steps/t17o-checks.mjs
-index 30242015a4..5543e3aa33 100644
+index 30242015a4..c15488690a 100644
 --- a/autobuild/steps/t17o-checks.mjs
 +++ b/autobuild/steps/t17o-checks.mjs
 @@ -20,7 +20,8 @@
@@ -12,7 +12,7 @@ index 30242015a4..5543e3aa33 100644
  //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
  //   start <name> [step]     starts a long run detached (RUNS below: k1, k2, k3, k4, k6, a11y, e2e; k4 and k3 name the
  //                           step in their reading, T17OS20 without one); one long run at a time
-@@ -159,6 +160,70 @@ async function wait() {
+@@ -159,6 +160,80 @@ async function wait() {
    console.log(lastLine(text(log)));
  }
  
@@ -63,6 +63,11 @@ index 30242015a4..5543e3aa33 100644
 +  const stepNames = names.filter((n) => !n.startsWith('T17O closing line: ')).map((n) => n.split(':', 1)[0]);
 +  if (stepNames.at(-1) !== id) return `the commit ${step} is not named "${id}: ..."`;
 +  if (stepNames.some((n, k) => !STACK_STEPS.includes(n) || stepNames.indexOf(n) !== k)) return `above ${step} there is more than one commit for each step: ${stepNames.join(', ')}`;
++  // A closing line above the step is for what no step may change; one that changes the step's files is a repair.
++  const files = (commit) => (git({}, 'diff-tree', '-r', '--no-commit-id', '--name-only', '--no-renames', commit, '--', '.', ':(exclude)autobuild', ':(exclude)docs') ?? stop(`git cannot read ${commit}`)).split('\n').filter(Boolean);
++  const own = new Set(files(step));
++  const again = above.slice(0, at).filter((_, k) => names[k].startsWith('T17O closing line: ')).flatMap(([commit]) => files(commit).filter((f) => own.has(f)).map((f) => `${commit} ${f}`));
++  if (again.length) return `a closing line above ${step} changes the step's files: ${again.join(', ')}`;
 +  if (ran !== treeOf(stack)) return `the run is not one of the code of ${stack}`;
 +  if (now !== treeOf(step)) return `the code is not that of the step's commit ${step}`;
 +  // docs and autobuild are outside the tree id: shared lists and reports may differ, these two may not.
@@ -70,20 +75,25 @@ index 30242015a4..5543e3aa33 100644
 +  const other = [git({}, 'diff', '--name-only', step, '--', ...kept), git({}, 'ls-files', '--others', '--', ...kept)];
 +  if (other.some((names) => names !== '')) return `contracts or briefs differ from ${step}: ${other.map((o) => o ?? 'git failed').join(' ').trim()}`;
 +  // A red run of the step's own code is not covered by a green one of the stack.
-+  const red = readdirSync(join(root, '.tmp')).filter((n) => /-verify\.log$/.test(n) && read(`.tmp/${n}`).startsWith(`tree ${now}\n`) && /^exit [1-9]\d* in/.test(lastLine(read(`.tmp/${n}`))));
++  const red = readdirSync(join(root, '.tmp')).filter((n) => n.endsWith('.log') && read(`.tmp/${n}`).startsWith(`tree ${now}\n`) && /^exit [1-9]\d* in/.test(lastLine(read(`.tmp/${n}`))));
 +  if (red.length) return `a whole run of the step's own code was red: .tmp/${red[0]}`;
 +  const file = `autobuild/reviews-pending/${id}.review.md`;
 +  const review = read(file);
 +  if (review === null) return `${file} is missing: a step of a stack has its own review before the run counts`;
-+  const last = review.split('\n').filter((l) => /^\W*Reviewed:/i.test(l)).pop() ?? '';
++  const said = review.split('\n');
++  const place = said.findLastIndex((l) => /^\W*Reviewed\b/i.test(l));
++  const last = said[place] ?? '';
 +  if (last.trimEnd() !== `Reviewed: ${step} approved`) return `the last "Reviewed:" line of ${file} is "${last}", want "Reviewed: ${step} approved"`;
++  if (said.slice(place + 1).some((l) => /^\W*(Final |Overall )?Verdict\b/i.test(l))) return `${file} has a verdict after its last "Reviewed:" line`;
++  const second = `autobuild/reviews-pending/${id}.repair.review.md`;
++  if (read(second) !== null) return `${second} is a second review: put it into ${file}, whose last word counts`;
 +  return null;
 +}
 +
  /** The report's line; a list mark, bold, backticks and a full stop around it do not matter. */
  const VERIFY_LINE = /^\s*(?:[-*]\s+)?[*_`]*Verify:[*_`]*\s*[*_`]*exit 0 in (\d+) s[*_`]*\.?[*_`]*\s*$/m;
  
-@@ -213,11 +278,18 @@ function verified() {
+@@ -213,11 +288,18 @@ function verified() {
      }
      const end = /^exit 0 in (\d+) s$/.exec(lastLine(body));
      const said = VERIFY_LINE.exec(read(report) ?? '');

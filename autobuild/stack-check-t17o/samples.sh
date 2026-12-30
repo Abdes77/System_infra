@@ -11,7 +11,7 @@ c() { echo "$1" > "$2"; git add -A; git commit -qm "$1"; git rev-parse HEAD; }
 mkdir -p docs/contracts; echo c > docs/contracts/x.md; echo b > autobuild/steps/T17OS08.md
 BASE=$(c base a); A=$(c "T17OS08: a" a); P=$(c "T17O closing line: p" p); B=$(c "T17OS10: b" b); C=$(c "T17OS11: c" c)
 git checkout -q -b other "$A"; X=$(c "T17OS08: x" x); git checkout -q -b repaired "$C"; REP=$(c "repair of T17OS08" c2)
-git checkout -q -b twice "$C"; TW=$(c "T17OS08: repair" c2); git checkout -q -b reverted "$C"; git revert --no-edit "$A" >/dev/null; RV=$(git rev-parse HEAD)
+git checkout -q -b hidden "$C"; HI=$(c "T17O closing line: hidden repair" a); git checkout -q -b twice "$C"; TW=$(c "T17OS08: repair" c2); git checkout -q -b reverted "$C"; git revert --no-edit "$A" >/dev/null; RV=$(git rev-parse HEAD)
 git checkout -q -b merged "$B"; git merge -q --no-ff -m "T17O closing line: merge" other; ME=$(c "T17OS11: after" d); git checkout -q line
 tree() { GIT_INDEX_FILE=.tmp/i git read-tree "$1"; GIT_INDEX_FILE=.tmp/i git rm -rqf --cached --ignore-unmatch autobuild docs; GIT_INDEX_FILE=.tmp/i git write-tree; rm -f .tmp/i; }
 # sample <wanted> <name> <commit checked out> <tree of the run> <end of the log> <Stack> <Step commit> <review> [dirty] [mutation of the check]
@@ -21,6 +21,8 @@ one() { # answers the exit code of the check
   [ "$8" = none ] || printf "$8" > autobuild/reviews-pending/T17OS08.review.md
   if [ -n "$TOP" ]; then git update-ref refs/stack/t17o "$TOP"; elif [ -n "$6" ] && [ "$TOP" != "" -o -z "$NOREF" ]; then git update-ref refs/stack/t17o "$(git rev-parse -q --verify "${6%%$'\n'*}^{commit}" || echo "$C")"; else git update-ref -d refs/stack/t17o; fi
   case "$9" in code) echo dirty >> a;; contract) echo dirty >> docs/contracts/x.md;; newcontract) echo n > docs/contracts/new.md;; brief) echo dirty >> autobuild/steps/T17OS08.md;; list) echo dirty >> docs/list.md;;
+    second) echo no > autobuild/reviews-pending/T17OS08.repair.review.md;;
+    oldred) printf 'tree %s\nx\nexit 1 in 7 s\n' "$(tree "$3")" > .tmp/T17OS08-verify-red1.log;;
     red) printf 'tree %s\nx\nexit 1 in 7 s\n' "$(tree "$3")" > .tmp/T17OS10-verify.log;; esac
   cp .tmp/good.mjs autobuild/steps/t17o-checks.mjs
   if [ -n "${10}" ]; then python3 - "${10}" <<'P'
@@ -31,7 +33,7 @@ open(p,'w').write(s.replace(a[0]+'\n',''))
 P
   fi
   node autobuild/steps/t17o-checks.mjs verified T17OS08 > .tmp/out 2>&1; r=$?
-  git checkout -q -- .; rm -f .tmp/T17OS10-verify.log docs/contracts/new.md docs/list.md autobuild/reports/T17OS08.md autobuild/reviews-pending/T17OS08.review.md autobuild/steps/t17o-checks.mjs; return $r
+  git checkout -q -- .; rm -f .tmp/T17OS10-verify.log .tmp/T17OS08-verify-red1.log autobuild/reviews-pending/T17OS08.repair.review.md docs/contracts/new.md docs/list.md autobuild/reports/T17OS08.md autobuild/reviews-pending/T17OS08.review.md autobuild/steps/t17o-checks.mjs; return $r
 }
 sample() { # as `one`, the wanted code first; the last word names the condition whose absence lets it pass
   local want=$1; one "" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9"; local r=$?
@@ -66,11 +68,17 @@ sample 1 "a contract changed after the review" "$A" "$TC" "$E0" "$C" "$A" "$OKA"
 sample 1 "a new contract document" "$A" "$TC" "$E0" "$C" "$A" "$OKA" newcontract "$K"
 sample 1 "a changed brief" "$A" "$TC" "$E0" "$C" "$A" "$OKA" brief "$K"
 sample 1 "a red run of the step's own code" "$A" "$TC" "$E0" "$C" "$A" "$OKA" red "own code was red"
+sample 1 "a red run under another name" "$A" "$TC" "$E0" "$C" "$A" "$OKA" oldred "own code was red"
+sample 1 "a repair named as a closing line" "$A" "$(tree "$HI")" "$E0" "$HI" "$A" "$OKA" "" "a closing line above"
+sample 1 "a verdict after the approval" "$A" "$TC" "$E0" "$C" "$A" "$OKA\n**Verdict: withdrawn**\n" "" 'has a verdict after its last'
+sample 1 "a later line Reviewed again" "$A" "$TC" "$E0" "$C" "$A" "$OKA\nReviewed again: changes needed\n" "" "$V"
+sample 1 "a second review in a file of its own" "$A" "$TC" "$E0" "$C" "$A" "$OKA" second "is a second review"
 sample 1 "no review" "$A" "$TC" "$E0" "$C" "$A" none
 sample 1 "approved, then changes asked for" "$A" "$TC" "$E0" "$C" "$A" "$OKA\nVerdict: changes needed\nReviewed: $A changes needed\n" "" "$V"
 sample 1 "approved, then withdrawn in bold" "$A" "$TC" "$E0" "$C" "$A" "$OKA\n**Reviewed: $A withdrawn**\n" "" "$V"
 sample 1 "approved on a condition" "$A" "$TC" "$E0" "$C" "$A" "Reviewed: $A approved after the two musts are repaired\n" "" "$V"
-sample 1 "a preliminary review" "$A" "$TC" "$E0" "$C" "$A" "Verdict: preliminary, approved by reading\n" "" "$V"
+sample 1 "a preliminary review" "$A" "$TC" "$E0" "$C" "$A" "Verdict: preliminary, approved by reading\n"
+sample 1 "a preliminary word on the right commit" "$A" "$TC" "$E0" "$C" "$A" "Reviewed: $A preliminary, approved by reading\n" "" "$V"
 sample 1 "a review of another commit" "$A" "$TC" "$E0" "$C" "$A" "Reviewed: $B approved\n" "" "$V"
 sample 1 "two Stack lines" "$A" "$TC" "$E0" "$C
 Stack: $B" "$A" "$OKA"

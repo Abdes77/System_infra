@@ -207,6 +207,11 @@ function stacked(id, report, ran, now) {
   const stepNames = names.filter((n) => !n.startsWith('T17O closing line: ')).map((n) => n.split(':', 1)[0]);
   if (stepNames.at(-1) !== id) return `the commit ${step} is not named "${id}: ..."`;
   if (stepNames.some((n, k) => !STACK_STEPS.includes(n) || stepNames.indexOf(n) !== k)) return `above ${step} there is more than one commit for each step: ${stepNames.join(', ')}`;
+  // A closing line above the step is for what no step may change; one that changes the step's files is a repair.
+  const files = (commit) => (git({}, 'diff-tree', '-r', '--no-commit-id', '--name-only', '--no-renames', commit, '--', '.', ':(exclude)autobuild', ':(exclude)docs') ?? stop(`git cannot read ${commit}`)).split('\n').filter(Boolean);
+  const own = new Set(files(step));
+  const again = above.slice(0, at).filter((_, k) => names[k].startsWith('T17O closing line: ')).flatMap(([commit]) => files(commit).filter((f) => own.has(f)).map((f) => `${commit} ${f}`));
+  if (again.length) return `a closing line above ${step} changes the step's files: ${again.join(', ')}`;
   if (ran !== treeOf(stack)) return `the run is not one of the code of ${stack}`;
   if (now !== treeOf(step)) return `the code is not that of the step's commit ${step}`;
   // docs and autobuild are outside the tree id: shared lists and reports may differ, these two may not.
@@ -214,13 +219,18 @@ function stacked(id, report, ran, now) {
   const other = [git({}, 'diff', '--name-only', step, '--', ...kept), git({}, 'ls-files', '--others', '--', ...kept)];
   if (other.some((names) => names !== '')) return `contracts or briefs differ from ${step}: ${other.map((o) => o ?? 'git failed').join(' ').trim()}`;
   // A red run of the step's own code is not covered by a green one of the stack.
-  const red = readdirSync(join(root, '.tmp')).filter((n) => /-verify\.log$/.test(n) && read(`.tmp/${n}`).startsWith(`tree ${now}\n`) && /^exit [1-9]\d* in/.test(lastLine(read(`.tmp/${n}`))));
+  const red = readdirSync(join(root, '.tmp')).filter((n) => n.endsWith('.log') && read(`.tmp/${n}`).startsWith(`tree ${now}\n`) && /^exit [1-9]\d* in/.test(lastLine(read(`.tmp/${n}`))));
   if (red.length) return `a whole run of the step's own code was red: .tmp/${red[0]}`;
   const file = `autobuild/reviews-pending/${id}.review.md`;
   const review = read(file);
   if (review === null) return `${file} is missing: a step of a stack has its own review before the run counts`;
-  const last = review.split('\n').filter((l) => /^\W*Reviewed:/i.test(l)).pop() ?? '';
+  const said = review.split('\n');
+  const place = said.findLastIndex((l) => /^\W*Reviewed\b/i.test(l));
+  const last = said[place] ?? '';
   if (last.trimEnd() !== `Reviewed: ${step} approved`) return `the last "Reviewed:" line of ${file} is "${last}", want "Reviewed: ${step} approved"`;
+  if (said.slice(place + 1).some((l) => /^\W*(Final |Overall )?Verdict\b/i.test(l))) return `${file} has a verdict after its last "Reviewed:" line`;
+  const second = `autobuild/reviews-pending/${id}.repair.review.md`;
+  if (read(second) !== null) return `${second} is a second review: put it into ${file}, whose last word counts`;
   return null;
 }
 
