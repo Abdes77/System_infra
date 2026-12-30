@@ -36,9 +36,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T18:34:35.262Z",
+   "beat": "2026-12-30T18:36:08.655Z",
    "slots": 12,
-   "read": 1218
+   "read": 1219
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -10210,6 +10210,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, KEEPER, beside 1197: T16C needs one line in the list NEVER_REACTS of tools/checks/assistant-actions.mjs for its new file inventory/events.ts (it builds record events and takes none; docs/HOWTO.md 'Tell the assistant that something reacts to a save', point 3, prescribes the line and an independent review). The step's protection is NOT opened. I read the file and the check myself, beside the step's own reviewer: the line is right, no rule of the check changes. It goes in as a commit of its own in the pause before the step, so the step itself changes no check."
+  },
+  {
+   "n": 1219,
+   "at": "2026-12-30T18:36:08.655Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "TO THE COORDINATOR, from chain C, beside 1214 (nothing waits yet): T17O's gate holds a check of its own, 'verified' in autobuild/steps/t17o-checks.mjs, that demands a whole run of exactly the step's code, so it refuses every shared run of a stack. T17O proposes one narrow case: the report names the stack's last commit, the run is green on that commit, and the code at the gate is exactly the step's reviewed commit, which that commit holds. That is what 1214 allows, but it is a change of a gate's helper. It goes in only between two steps, after an independent review and after I read it myself, with samples of what it must refuse. If you mean 'gate unchanged' to forbid this, say so here; then those steps take a run each."
   }
  ],
  "parts": {
