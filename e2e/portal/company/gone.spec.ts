@@ -4,7 +4,7 @@
 // of its portal for up to 30 s, and those are waited for (`serverSays`).
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../../../tools/db/lib.mjs';
-import { type ApiSession, api, apiSignIn, tenantHost } from '../../helpers';
+import { type ApiSession, apiSignIn, tenantHost } from '../../helpers';
 import {
   type Customer,
   newCustomer,
@@ -13,6 +13,8 @@ import {
   portalHost,
   portalSeed,
   portalSignIn,
+  serverSays,
+  switchPortal,
 } from '../helpers';
 
 const HOST = portalHost('globex');
@@ -33,18 +35,6 @@ function customerOfOurs(): Customer {
   return customer;
 }
 
-/** Switches the portal as a member does. */
-async function portalIs(on: boolean): Promise<void> {
-  const { data } = await office.call('portalSettings.get');
-  if (data.settings.enabled === on) return;
-  const set = await office.call('portalSettings.set', {
-    ...data.settings,
-    enabled: on,
-    version: data.version,
-  });
-  expect(set.status, JSON.stringify(set.data)).toBe(200);
-}
-
 /** The company has not paid for so long that everything is shut, or it has. */
 function shut(on: boolean): void {
   const since = on ? `now() - interval '90 days'` : 'null::timestamptz';
@@ -57,28 +47,14 @@ function shut(on: boolean): void {
   );
 }
 
-/** Waits until the portal's API answers its bootstrap like this; it hears of a change within 30 s. */
-async function serverSays(answer: 'open' | 'locked' | 'none'): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const got = await api(HOST, '/api/portal/bootstrap');
-        if (got.status !== 200) return got.status === 404 ? 'none' : got.status;
-        return ((await got.json()) as { locked: boolean }).locked ? 'locked' : 'open';
-      },
-      { timeout: 45_000, intervals: [250] },
-    )
-    .toBe(answer);
-}
-
 test.describe.configure({ timeout: 120_000 });
 
 test.beforeAll(async () => {
   office = await apiSignIn('admin@globex.test', tenantHost('globex'));
 });
 test.beforeEach(async () => {
-  await portalIs(true);
-  await serverSays('open');
+  await switchPortal(office, true);
+  await serverSays('globex', 'open');
 });
 test.afterAll(async () => {
   test.setTimeout(60_000);
@@ -87,8 +63,8 @@ test.afterAll(async () => {
   for (const id of made.people) {
     expect((await office.call('portalUsers.remove', { id })).status).toBe(200);
   }
-  await portalIs(false);
-  await serverSays('none');
+  await switchPortal(office, false);
+  await serverSays('globex', 'none');
 });
 
 /** A page signed in as `customer`, on the first page of the company. */
@@ -156,7 +132,7 @@ test('a link while the portal is off, and on again in the same tab', async ({ pa
   await page.goto(data.url);
   await expect(row(page, ids.gamma_line_1)).toContainText('Studio light');
 
-  await portalIs(false);
+  await switchPortal(office, false);
   await passTime(page, 61_000);
   await page.evaluate(() =>
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
@@ -174,8 +150,8 @@ test('a link while the portal is off, and on again in the same tab', async ({ pa
   await expect(again).toBeVisible();
   await expect(title(page, 'This link does not open')).toBeVisible();
 
-  await portalIs(true);
-  await serverSays('open');
+  await switchPortal(office, true);
+  await serverSays('globex', 'open');
   await again.click();
   await expect(row(page, ids.gamma_line_1)).toContainText('Studio light');
   await expect(page).toHaveURL(`${GLOBEX}/l`);
@@ -197,7 +173,7 @@ test('the portal is shut, then switched off, while pages of it are open', async 
   };
 
   shut(true);
-  await serverSays('locked');
+  await serverSays('globex', 'locked');
   await poll(shutPage);
   await expect(title(shutPage, 'The portal is not available at the moment')).toBeVisible();
   await expect(
@@ -208,8 +184,8 @@ test('the portal is shut, then switched off, while pages of it are open', async 
   // Paid, and switched off at once: one wait for both. The page asks once the API knows of the switch;
   // one that asks before finds its session ended, and stands at the sign-in page.
   shut(false);
-  await portalIs(false);
-  await serverSays('none');
+  await switchPortal(office, false);
+  await serverSays('globex', 'none');
   await poll(offPage);
   await expect(title(offPage, 'There is no portal at this address')).toBeVisible();
   await expect(offPage).toHaveTitle('There is no portal at this address');

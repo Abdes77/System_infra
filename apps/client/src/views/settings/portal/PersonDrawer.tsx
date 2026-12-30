@@ -15,6 +15,7 @@ import { SELECT_CLASS } from '../parts/controls';
 import { FormDrawer } from '../parts/FormDrawer';
 import { PageStateView } from '../parts/PageFrame';
 import { conflictReason } from '../parts/problem';
+import { saidLine } from './PersonActions';
 import {
   changeOf,
   differing,
@@ -292,6 +293,8 @@ export function PersonDrawer({
       {named.some((type) => type.id === values.typeId) ? (
         <div className="flex min-w-0 flex-col gap-1.5">
           <Label htmlFor={`${ids}-record`}>{t('people.form.chosenRecord')}</Label>
+          {/* Above the box: a refused save puts the focus there, and the open list lies below it. */}
+          {record.nodes}
           <RecordPicker
             key={values.typeId}
             id={`${ids}-record`}
@@ -302,8 +305,9 @@ export function PersonDrawer({
             {...(record.describedBy ? { describedBy: record.describedBy } : {})}
           />
         </div>
-      ) : null}
-      {record.nodes}
+      ) : (
+        record.nodes
+      )}
     </fieldset>
   );
 
@@ -397,6 +401,7 @@ export function PersonDrawer({
       }
       onSubmit={submit}
       onClose={onClose}
+      focusElsewhere={saidLine}
     >
       {textField('email')}
       {textField('name')}

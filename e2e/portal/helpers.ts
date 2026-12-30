@@ -18,7 +18,7 @@ import {
 } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { PORTAL_FIRST_CUSTOMER, PORTAL_PEOPLE, portalSeed } from '../../tools/seed/portal.mjs';
-import { browserFetch, call, unique } from '../helpers';
+import { type ApiSession, api, browserFetch, call, unique } from '../helpers';
 import { messagesTo } from '../ui';
 
 export { PORTAL_PEOPLE, portalSeed };
@@ -92,14 +92,19 @@ async function portalCode(email: string, before: number): Promise<string> {
 /**
  * Counts the code a test is about to ask for, and stops before one too many, so a test that asks too
  * often says so instead of timing out. Call it before every press of "Send code"; what it answers
- * reads that code from the fake inbox.
+ * reads that code from the fake inbox. `most` is for the test whose subject is the server's limit
+ * of a person (`company/manage.spec.ts`).
  */
-export function askingForCode(company: Company, email: string): () => Promise<string> {
+export function askingForCode(
+  company: Company,
+  email: string,
+  most = PERSON_CODES,
+): () => Promise<string> {
   const address = email.trim().toLowerCase();
   takePlace(
     join(RUN_FOLDER, 'codes', company, 'people', address),
-    PERSON_CODES,
-    `this would be the third code of ${address} in this run; use portalSession, or a customer of your own (newCustomer)`,
+    most,
+    `this would be the ${most === PERSON_CODES ? 'third' : `${most + 1}th`} code of ${address} in this run; use portalSession, or a customer of your own (newCustomer)`,
   );
   takePlace(
     join(RUN_FOLDER, 'codes', company, 'all'),
@@ -115,14 +120,14 @@ export function askingForCode(company: Company, email: string): () => Promise<st
  * fake inbox; the session cookie stays in the page's context. Counts the codes of the run
  * (`askingForCode`).
  */
-export async function portalSignIn(page: Page, email: string): Promise<void> {
+export async function portalSignIn(page: Page, email: string, most?: number): Promise<void> {
   const { host } = new URL(page.url());
   const company = host.split('.')[0] as Company;
   if (host !== portalHost(company)) {
     throw new Error(`portalSignIn: open a page of a portal first, not ${page.url()}`);
   }
   const address = email.trim().toLowerCase();
-  const code = askingForCode(company, address);
+  const code = askingForCode(company, address, most);
   const start = await browserFetch(page, host, '/api/portal/signin/start', { email: address });
   expect(start.status, 'signin/start').toBe(200);
   const { challengeId } = start.body as { challengeId: string };
@@ -167,6 +172,8 @@ export interface NewCustomer {
   email?: string;
   /** Keys of the portal roles; default `x_customer`. */
   roles?: ('x_customer' | 'x_quote_link')[];
+  /** The ids of the roles in their place: roles a test made itself. */
+  roleIds?: string[];
   /** The record they stand for; default the company's first customer company, `null`: none. */
   record?: { typeId?: string; id: string } | null;
 }
@@ -181,7 +188,8 @@ export function newCustomer(company: Company, options: NewCustomer = {}): Custom
   const email = (options.email ?? `${unique('customer')}@e2e.test`).toLowerCase();
   const first = PORTAL_FIRST_CUSTOMER[company] as keyof typeof ids;
   const record = options.record === undefined ? { id: ids[first] } : options.record;
-  const roleIds = (options.roles ?? ['x_customer']).map((key) => literal(ids[key]));
+  const held = options.roleIds ?? (options.roles ?? ['x_customer']).map((key) => ids[key]);
+  const roleIds = held.map((roleId) => literal(roleId));
   psql(
     `insert into tenant.portal_users
        (tenant_id, id, email, name, status, record_type_id, record_id, role_ids)
@@ -217,12 +225,77 @@ export function expiredLink(record: { company: Company; id: string }): {
   return { id, token };
 }
 
+/** Marks an address of a company's own for its portal as in use and failing its check since then. */
+export function failingPortalDomain(hostname: string, hoursAgo: number): void {
+  const changed = psql(
+    `update platform.portal_domains
+        set status = 'active', verified_at = coalesce(verified_at, now()),
+            failing_since = now() - make_interval(hours => ${hoursAgo})
+      where hostname = ${literal(hostname)}
+      returning hostname`,
+    db,
+  );
+  expect(String(changed), `no address ${hostname}`).toContain(hostname);
+}
+
 /**
  * Lets `ms` pass on the page's clock, so that a poll of 30 s is passed and not waited for. The
  * test calls `page.clock.install()` before its first `goto`.
  */
 export async function passTime(page: Page, ms: number): Promise<void> {
   await page.clock.runFor(ms);
+}
+
+// ---------- the switch of a portal ----------
+
+/** Switches the portal of the workspace of `office` (`apiSignIn` of its admin), as a member does. */
+export async function switchPortal(office: ApiSession, on: boolean): Promise<void> {
+  const { data } = await office.call('portalSettings.get');
+  if (data.settings.enabled === on) return;
+  const set = await office.call('portalSettings.set', {
+    ...data.settings,
+    enabled: on,
+    version: data.version,
+  });
+  expect(set.status, JSON.stringify(set.data)).toBe(200);
+}
+
+/**
+ * Waits until the portal's API answers its bootstrap like this. It keeps what it read of a company
+ * for 30 s, so a change is waited for only when the API was asked shortly before it.
+ */
+export async function serverSays(
+  company: Company,
+  answer: 'open' | 'locked' | 'none',
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const got = await api(portalHost(company), '/api/portal/bootstrap');
+        if (got.status !== 200) return got.status === 404 ? 'none' : got.status;
+        return ((await got.json()) as { locked: boolean }).locked ? 'locked' : 'open';
+      },
+      { timeout: 45_000, intervals: [250] },
+    )
+    .toBe(answer);
+}
+
+// ---------- ids ----------
+
+const AN_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+
+/** No id is on the page, in a text, a label or a field. */
+export async function noIds(page: Page): Promise<void> {
+  const said = await page.evaluate(() => {
+    const labels = ['aria-label', 'title', 'placeholder', 'alt'].flatMap((name) =>
+      [...document.querySelectorAll(`[${name}]`)].map((e) => e.getAttribute(name)),
+    );
+    const typed = [...document.querySelectorAll('input, textarea')].map(
+      (e) => (e as HTMLInputElement).value,
+    );
+    return [document.title, document.body.textContent, ...labels, ...typed].join('\n');
+  });
+  expect(said).not.toMatch(AN_ID);
 }
 
 // ---------- catalog keys ----------

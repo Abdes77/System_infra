@@ -32,6 +32,8 @@ const CODES = {
     TENANT_READ_ONLY: 'billing:readOnly.refused',
     RATE_LIMITED: 'links.form.errors.busy',
     TENANT_BUSY: 'links.form.errors.busy',
+    TENANT_MOVING: 'links.form.errors.notNow',
+    TENANT_LOCKED: 'links.form.errors.notNow',
     QUOTA_EXCEEDED: 'links.form.errors.quota',
     general: 'links.form.errors.general',
   },

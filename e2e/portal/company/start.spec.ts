@@ -2,11 +2,14 @@
 // though globex has the feature and the layer of the demonstration portal (tools/seed/portal.mjs).
 import { expect, test } from '@playwright/test';
 import { browserFetch } from '../../helpers';
-import { noRawKeys, portalCall, portalHost } from '../helpers';
+import { noRawKeys, portalCall, portalHost, serverSays } from '../helpers';
 
 const GLOBEX = portalHost('globex');
 
 test('the address of a company without a portal says that there is none', async ({ page }) => {
+  test.setTimeout(60_000);
+  // The files before this one switched the portal off, which its API may not have heard yet.
+  await serverSays('globex', 'none');
   await page.goto(`http://${GLOBEX}/`);
   await expect(page.getByRole('alert')).toContainText(
     'Check the address, or ask the company that gave it to you.',

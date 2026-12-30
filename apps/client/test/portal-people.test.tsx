@@ -24,6 +24,8 @@ const fake = vi.hoisted(() => ({
   /** A call that waits for it before it answers, by name. */
   held: {} as Record<string, Promise<void>>,
   ended: 2,
+  /** The id of a person the list does not find any more. */
+  hidden: '',
 }));
 
 function fakeApi(): unknown {
@@ -47,7 +49,9 @@ function fakeApi(): unknown {
     }
     if (name === 'portalUsers.list') {
       const search = String(input?.search ?? '');
-      const users = fake.people.filter((p) => String(p.email).includes(search));
+      const users = fake.people.filter(
+        (p) => String(p.email).includes(search) && p.id !== fake.hidden,
+      );
       return { users: structuredClone(users), nextCursor: null };
     }
     const found = fake.people.find((p) => p.id === input?.id);
@@ -240,6 +244,7 @@ beforeEach(() => {
   fake.calls = [];
   fake.held = {};
   fake.ended = 2;
+  fake.hidden = '';
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -333,6 +338,7 @@ const under = (element: Element | null) =>
     .split(' ')
     .map((id) => document.getElementById(id)?.textContent ?? '')
     .join('');
+const describedBy = (label: string) => control(label).getAttribute('aria-describedby') ?? '';
 const ticked = (label: string) => control(label).getAttribute('aria-checked');
 
 async function fillInvitation() {
@@ -393,6 +399,12 @@ describe('inviting', () => {
     expect(made('portalUsers.invite')).toEqual([]);
     expect(under(control(words.chosenRecord))).toBe(words.errors.record_missing);
     expect(document.activeElement).toBe(control(words.chosenRecord));
+    // Above the box: the list, which is open now, lies below it.
+    const sentence = document.querySelector(`#${CSS.escape(describedBy(words.chosenRecord))}`);
+    expect(
+      (sentence as Element).compareDocumentPosition(control(words.chosenRecord)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     await pick('Pat');
     expect(sheet()?.textContent).not.toContain(words.errors.record_missing);
   });
@@ -518,6 +530,19 @@ describe('changing', () => {
     expect(made('portalUsers.update')).toEqual([{ id: 'id-anna', version: 3, name: 'Anna B' }]);
     expect(said().textContent).toBe('Anna B was saved.');
     expect(sheet()).toBeNull();
+  });
+
+  it('gives the focus to the line when the save takes the row out of a filtered list', async () => {
+    await mount();
+    await choose('anna', 'change');
+    await type(words.name, 'Hanna');
+    // As under a search the new name no longer matches: the row goes with the answer.
+    fake.hidden = 'id-anna';
+    await save();
+    expect(sheet()).toBeNull();
+    expect(host.querySelector('[data-person="anna@customer.test"]')).toBeNull();
+    expect(document.activeElement).toBe(said());
+    expect(said().textContent).toBe('Hanna was saved.');
   });
 
   it('sends nothing when nothing was changed, and closes without a question', async () => {

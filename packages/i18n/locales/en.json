@@ -10057,7 +10057,7 @@
           "unknown_record": "This record cannot be chosen: you cannot see it, or it is gone.",
           "not_portal_role": "A chosen role is no role for customers any more. Take it away and save again.",
           "out_of_range": "That is more roles than one customer may have.",
-          "exceeds_own_rights": "You may not give or take this role, because it allows more than you may do.",
+          "exceeds_own_rights": "Not saved: this role allows more than you may do. You may not give it, take it away, or change the email address or the record of somebody who has it.",
           "quota": "The portal is full: {{used}} of {{limit}} customers. Remove one first.",
           "forbidden": "Not saved: you may not change the customers of the portal any more.",
           "gone": "Not saved: this customer is not there any more, or the portal is not part of what your company has any more.",
@@ -10198,6 +10198,7 @@
           "options_busy": "There are too many requests at the moment. Wait a little, then try again.",
           "options_general": "What this record can be shared through could not be loaded.",
           "busy": "No link was made: there are too many requests at the moment. Wait a little, then try again.",
+          "notNow": "No link was made: nothing can be changed in this workspace at the moment. Try again later.",
           "quota": "No link was made: the company has {{used}} of {{limit}} public links. Revoke one first.",
           "general": "It is not certain that the link was made. If it is in the list, revoke it there, because its address cannot be shown again. Then try again."
         }

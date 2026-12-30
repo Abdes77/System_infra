@@ -832,6 +832,8 @@ describe('a refusal of create', () => {
   it.each([
     [refused('RATE_LIMITED'), words.form.errors.busy],
     [refused('TENANT_BUSY'), words.form.errors.busy],
+    [refused('TENANT_MOVING'), words.form.errors.notNow],
+    [refused('TENANT_LOCKED'), words.form.errors.notNow],
     [refused('NOT_FOUND'), words.notThere],
     [refused('TENANT_READ_ONLY'), en.billing.readOnly.refused],
     [

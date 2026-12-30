@@ -5,6 +5,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { call, signIn, tenantHost, unique } from '../helpers';
 import {
+  noIds,
   noRawKeys,
   PORTAL_PEOPLE,
   portalCall,
@@ -17,7 +18,6 @@ import {
 
 const NORDIC = `http://${portalHost('nordic')}`;
 const ids = portalSeed.nordic;
-const AN_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const row = (page: Page, id: string) => page.locator(`[data-row-id="${id}"]`);
@@ -25,20 +25,6 @@ const field = (page: Page, block: 'detail' | 'form', id: string) =>
   page.locator(`[data-slot="${block}-block"] [data-field="${id}"]`);
 const menu = (page: Page, name: string) =>
   page.getByRole('navigation').getByRole('link', { name, exact: true });
-
-/** No id is on the page, in a text, a label or a field. */
-async function noIds(page: Page): Promise<void> {
-  const said = await page.evaluate(() => {
-    const labels = ['aria-label', 'title', 'placeholder', 'alt'].flatMap((name) =>
-      [...document.querySelectorAll(`[${name}]`)].map((e) => e.getAttribute(name)),
-    );
-    const typed = [...document.querySelectorAll('input, textarea')].map(
-      (e) => (e as HTMLInputElement).value,
-    );
-    return [document.title, document.body.textContent, ...labels, ...typed].join('\n');
-  });
-  expect(said).not.toMatch(AN_ID);
-}
 
 test('Anna sees the quotes of her company and opens one with its lines', async ({ browser }) => {
   const context = await portalSession(browser, 'anna');

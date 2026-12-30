@@ -66,6 +66,9 @@ export function SaidLine({ said }: { said: Said | null }) {
   );
 }
 
+/** The line itself, for a drawer whose opener is gone when it closes. */
+export const saidLine = () => document.querySelector<HTMLElement>('[data-slot="portal-said"]');
+
 /** Whether the line took the focus already: a dialog that closes late must not take it back. */
 export const lineHasFocus = () =>
   document.activeElement?.getAttribute('data-slot') === 'portal-said';

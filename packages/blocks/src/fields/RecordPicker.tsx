@@ -83,8 +83,19 @@ export function RecordPicker(props: RecordPickerProps) {
       setOpen(false);
       setActive(-1);
     };
+    // A press elsewhere closes it too: it lies over what stands below. Only once the press is done,
+    // because the line of the chosen record that comes back moves what is being pressed.
+    const leave = (e: MouseEvent) => {
+      if (e.target instanceof Node && box.current?.contains(e.target)) return;
+      setOpen(false);
+      setActive(-1);
+    };
     window.addEventListener('keydown', close, true);
-    return () => window.removeEventListener('keydown', close, true);
+    window.addEventListener('click', leave, true);
+    return () => {
+      window.removeEventListener('keydown', close, true);
+      window.removeEventListener('click', leave, true);
+    };
   }, [open]);
 
   const pick = (next: string | null) => {

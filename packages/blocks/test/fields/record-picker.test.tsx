@@ -289,6 +289,21 @@ describe('RecordPicker with no page open', () => {
     expect(host.querySelector('[data-slot=reference-selected]')?.textContent).toBe('Acme Ltd');
   });
 
+  it('a press elsewhere closes the list; one in the picker does not', async () => {
+    answers = { '': { status: 'success', ids: [] } };
+    const { host, box, onChange } = await show({ value: ACME });
+    focus(box);
+    act(() => box.click());
+    act(() => (host.querySelector('[role=listbox] div') as HTMLElement).click());
+    expect(host.querySelector('[role=listbox]')).not.toBeNull();
+    act(() => document.body.click());
+    expect(host.querySelector('[role=listbox]')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    // The box still has the focus: typing goes on with it.
+    type(box, 'bo');
+    expect(host.querySelector('[role=listbox]')).not.toBeNull();
+  });
+
   it('in a drawer, Escape closes the open list first, wherever a press in it left the focus', async () => {
     full();
     asked = [];

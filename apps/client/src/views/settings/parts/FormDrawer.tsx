@@ -46,6 +46,8 @@ export type FormDrawerProps = {
   onSubmit: () => void;
   /** Called when the drawer may close: nothing was typed, or the person leaves it. */
   onClose: () => void;
+  /** What takes the focus after the closing when what opened the drawer is gone. */
+  focusElsewhere?: () => HTMLElement | null;
   children: ReactNode;
 };
 
@@ -64,12 +66,13 @@ export function FormDrawer({
   problem,
   onSubmit,
   onClose,
+  focusElsewhere,
   children,
 }: FormDrawerProps) {
   const { t } = useTranslation('common');
   const reasonId = useId();
   const [asking, setAsking] = useState(false);
-  const drawerFocus = useReturnFocus();
+  const drawerFocus = useReturnFocus(focusElsewhere);
   // Where the person was in the drawer. The question gives the focus back there: a click outside
   // has already taken it from the page when the question opens.
   const place = useRef<HTMLElement | null>(null);
