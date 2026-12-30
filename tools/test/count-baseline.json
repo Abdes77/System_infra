@@ -1,6 +1,6 @@
 {
- "taken": "2026-12-30T06:33:01.515Z",
- "commit": "de9c961476",
+ "taken": "2026-12-30T13:13:53.449Z",
+ "commit": "28cb76f035",
  "sources": [
   "main's baseline (2f26226093) and the reports of the test files of TWS1 and the folders they lie in"
  ],
@@ -55,6 +55,214 @@
     ]
    }
   },
+  "apps/admin/src/routes/money/page.test.tsx": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "money page > tells a fee that is not set from a fee of 0": [
+     1,
+     0
+    ],
+    "money page > asks before it sets a fee, and sends whole basis points": [
+     1,
+     0
+    ],
+    "money page > says the fee the server answered": [
+     1,
+     0
+    ],
+    "money page > offers no change for the fee a plan already has, and names a refused plan": [
+     1,
+     0
+    ],
+    "money page > searches workspaces by name and links their money, closed ones too": [
+     1,
+     0
+    ],
+    "money page > takes a workspace id without tenants.read, and asks for no tenant": [
+     1,
+     0
+    ],
+    "money page > sends the pasted lines and shows the difference of each": [
+     1,
+     0
+    ],
+    "money page > sends nothing of a paste it cannot read, and names the line the server refuses": [
+     1,
+     0
+    ],
+    "money page > shows loading, empty and error of the fees": [
+     1,
+     0
+    ],
+    "money page > reads typed percentages and amounts by their digits": [
+     1,
+     0
+    ],
+    "money page > offers for a first correction exactly the currencies the server charges in": [
+     1,
+     0
+    ],
+    "money page: permissions > sends no request and says so without advertising.read": [
+     1,
+     0
+    ],
+    "money page: permissions > offers no action without advertising.money": [
+     1,
+     0
+    ],
+    "money page: permissions > asks for nothing while the session is not known": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/src/routes/money/tenant.test.tsx": {
+   "tests": 35,
+   "skipped": 0,
+   "names": {
+    "money of a workspace > shows the budget, the fee with its source, the totals and the unfinished charge": [
+     1,
+     0
+    ],
+    "money of a workspace > shows waiting and failed refunds, the failed one with its code and \"Try again\"": [
+     1,
+     0
+    ],
+    "money of a workspace > shows first which alarms of invoices stand, and no such part without one": [
+     1,
+     0
+    ],
+    "money of a workspace > labels every kind, \"shared\" as Lead finding and a marker not as a correction": [
+     1,
+     0
+    ],
+    "money of a workspace > loads more rows after the last one": [
+     1,
+     0
+    ],
+    "money of a workspace > shows a closed workspace with its feature off like any other": [
+     1,
+     0
+    ],
+    "money of a workspace > shows loading, empty, not found and a failed ledger": [
+     1,
+     0
+    ],
+    "money of a workspace > asks for nothing without advertising.read": [
+     1,
+     0
+    ],
+    "money of a workspace > offers no action to a role that only reads, and names the workspace by its id": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends nothing before the confirmation, nor after Cancel": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > corrects once for one confirmation, also with a double click, up and down": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > keeps the button off while the call runs and the dialog open": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends nothing from a dialog that fades out: booked": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends nothing from a dialog that fades out: cancelled after a lost answer": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends nothing from a dialog that fades out: cancelled": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > takes no amount or reason the server would refuse": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends exact minor units of JPY": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends exact minor units of EUR": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends exact minor units of KWD": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > asks for the currency of a first correction and sends it only then": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > says that the workspace has another currency now, when someone else gave it one": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > says both refusals in words and keeps the dialog": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends no correction again by itself after a network error and says it may be booked": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends no correction again by itself after an internal error and says it may be booked": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > books once when the answer was lost and the button is pressed again": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > a refusal after a lost answer keeps the fields and the warning": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > a payment back whose answer was lost is sent again with the same id": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sends at once while the browser says it is offline, and not again later": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > says at once, also offline, that a payment back without an answer may have been made": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > pays back once, naming amount and workspace, and shows the amount answered": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > tries a failed refund again with one call": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > offers no payment back when nothing is left, but sends a lost refund again": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > sets the workspace's own fee and returns it to the plan's with null": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > has nothing to return when the fee is the plan's, and can fix that value as own": [
+     1,
+     0
+    ],
+    "money of a workspace: actions > gives the focus back to the button that opened the dialog": [
+     1,
+     0
+    ]
+   }
+  },
   "apps/admin/src/routes/operations/page.test.tsx": {
    "tests": 3,
    "skipped": 0,
@@ -74,7 +282,7 @@
    }
   },
   "apps/admin/src/views/shell.test.tsx": {
-   "tests": 15,
+   "tests": 17,
    "skipped": 0,
    "names": {
     "the sidebar of the admin app > offers neither Operations, Service credits nor Staff to a role that holds none of the three": [
@@ -101,6 +309,10 @@
      1,
      0
     ],
+    "the sidebar of the admin app > offers the entry of advertising.read, and only that one, to a role that holds it": [
+     1,
+     0
+    ],
     "the sidebar of the admin app > offers the entry of automations.read, and only that one, to a role that holds it": [
      1,
      0
@@ -110,6 +322,10 @@
      0
     ],
     "the sidebar of the admin app > does not take the manage names for the read names": [
+     1,
+     0
+    ],
+    "the sidebar of the admin app > offers Personal changes to a role that holds jobs.manage, after Design and before Operations": [
      1,
      0
     ],
@@ -134,6 +350,40 @@
      0
     ],
     "the sidebar of the admin app > labels the three entries from the catalog": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/src/views/tenants/overview.test.tsx": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "the deletion dialog > says that the advertising money is not settled yet and until when to wait": [
+     1,
+     0
+    ],
+    "the deletion dialog > says that money is on its way back or failed, with a link to the money page": [
+     1,
+     0
+    ],
+    "the deletion dialog > keeps its texts for a wrong subdomain and for another refusal": [
+     1,
+     0
+    ],
+    "the deletion dialog > never says that nothing was deleted for a conflict it has no text for": [
+     1,
+     0
+    ],
+    "the deletion dialog > keeps the text for no_store": [
+     1,
+     0
+    ],
+    "the deletion dialog > keeps the text for posted_unreadable": [
+     1,
+     0
+    ],
+    "the deletion dialog > keeps the text for restore_open": [
      1,
      0
     ]
@@ -1391,6 +1641,112 @@
     ]
    }
   },
+  "apps/admin/test/personal-switch.test.tsx": {
+   "tests": 25,
+   "skipped": 0,
+   "names": {
+    "the staff page that stops the personal layer > personal switch page: loading, then the four states in words, with the last reason and its time and no staff id": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: says that nobody changed it yet, and what a stop means and when it works": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: a failed reading says so and is tried again": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: without jobs.manage it has no entry, says not allowed and asks for nothing": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: layout is stopped for all, the other three go as the page shows them": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: fields is stopped for all, the other three go as the page shows them": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: pages is stopped for all, the other three go as the page shows them": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: share is stopped for all, the other three go as the page shows them": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: all four are stopped with one question": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: a stopped part is allowed again, and only that one": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: no reason, spaces or two characters keep the confirm button disabled, as the contract has it": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: Cancel and Escape close the question, send nothing and give the focus back": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: two clicks send one request, and what is on its way cannot be cancelled": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: personalSwitch/set failing with FORBIDDEN is said in the open question, which keeps the reason": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: personalSwitch/set failing with NETWORK is said in the open question, which keeps the reason": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: personalSwitch/get failing with INTERNAL_SERVER_ERROR is said in the open question, which keeps the reason": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: after a stop whose answer was lost, Cancel shows what stands now, never the old state": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: without a connection a stop fails at once and is not sent later": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: a stop a colleague made meanwhile is not lifted: nothing is sent and the new state is shown": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: every control is named with its part, and page and question say ALL companies": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: opened and left untouched it changes nothing, and a value left out is refused, not read as a stop": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: another staff member of this browser neither sees nor sends the question of the first": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: the answer to a save of the first is put into no page of the second": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: the answer to a save of the first does not stop what the second is reading": [
+     1,
+     0
+    ],
+    "the staff page that stops the personal layer > personal switch page: its menu label holds no other entry’s label, and none holds it": [
+     1,
+     0
+    ]
+   }
+  },
   "apps/admin/test/plans-link.test.tsx": {
    "tests": 2,
    "skipped": 0,
@@ -1650,6 +2006,16 @@
      0
     ],
     "a plan never offers what only a single account may be given": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/request-id.test.tsx": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "sends the id a call was given, and none when it was given none": [
      1,
      0
     ]
@@ -10192,7 +10558,7 @@
    }
   },
   "apps/client/test/module-settings.test.tsx": {
-   "tests": 80,
+   "tests": 83,
    "skipped": 0,
    "names": {
     "the list of modules > lists each module with what it is about and a link to its form": [
@@ -10204,6 +10570,10 @@
      0
     ],
     "the list of modules > a module without words of its own is shown by its name": [
+     1,
+     0
+    ],
+    "the list of modules > a module with a page of its own is not listed, also when it is the only one": [
      1,
      0
     ],
@@ -10504,6 +10874,14 @@
      0
     ],
     "the form of a module > keyboard: type, save and reset, and the focus stays with the setting": [
+     1,
+     0
+    ],
+    "a module with a page of its own > its address leads to that page: nothing is drawn or asked, from the page and its loader": [
+     1,
+     0
+    ],
+    "a module with a page of its own > a name that every object has is a module like any other": [
      1,
      0
     ],
@@ -116174,10 +116552,10 @@
    }
   },
   "packages/api-contract-admin/test/contract.test.ts": {
-   "tests": 37,
+   "tests": 44,
    "skipped": 0,
    "names": {
-    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and payments": [
+    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations": [
      1,
      0
     ],
@@ -116241,6 +116619,18 @@
      1,
      0
     ],
+    "the declarations, the preset and the versions (TUI08S02) > staff.settingPresets.modules needs tenants.read and takes no input": [
+     1,
+     0
+    ],
+    "the declarations, the preset and the versions (TUI08S02) > expectedVersion is optional text on plans.save and trials.offers.save": [
+     1,
+     0
+    ],
+    "the declarations, the preset and the versions (TUI08S02) > the answer of overrides may leave settingPreset out, or give a name or null": [
+     1,
+     0
+    ],
     "the recordStorage group > has tenant, with tenants.read and a tenant id input": [
      1,
      0
@@ -116278,6 +116668,10 @@
      0
     ],
     "the fleet groups (T11DS04) > fleet.read and alerts.manage are held by owner and support": [
+     1,
+     0
+    ],
+    "the fleet groups (T11DS04) > alerts.resolve takes an id and a note; an alert may say whether a person can close it": [
      1,
      0
     ],
@@ -116322,6 +116716,18 @@
      0
     ],
     "the rollout and change set groups (T11ES04) > the lists take a limit of 1 to 100 and a cursor; targets filter by state and wave": [
+     1,
+     0
+    ],
+    "the automations group (TSI1S10) > six reads need automations.read, three writes automations.manage, and only the owner holds them": [
+     1,
+     0
+    ],
+    "the automations group (TSI1S10) > the lists take a limit of 1 to 100; numbers and `rev` stay within what the database holds": [
+     1,
+     0
+    ],
+    "the automations group (TSI1S10) > write takes an object, and switch one of three scopes with the `rev` of its row": [
      1,
      0
     ]
@@ -117135,7 +117541,7 @@
      1,
      0
     ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, then the website keys sites.core, sites.domains and sites.edit, re-exported unchanged from @erp/config": [
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, then the keys of the personal layer personal.layout, personal.fields, personal.pages and personal.share, then the website keys sites.core, sites.domains and sites.edit, re-exported unchanged from @erp/config": [
      1,
      0
     ],
@@ -131911,7 +132317,7 @@
    "tests": 12,
    "skipped": 0,
    "names": {
-    "fairUseOf > names the nineteen keys of the design with their defaults": [
+    "fairUseOf > names the twenty-two keys of the design with their defaults": [
      1,
      0
     ],
@@ -132594,7 +133000,7 @@
    }
   },
   "packages/config/test/limits-zero.test.ts": {
-   "tests": 25,
+   "tests": 28,
    "skipped": 0,
    "names": {
     "a limit of 0 > rate.tenant: 0 is zero, nothing is the default, and so is nonsense": [
@@ -132610,6 +133016,18 @@
      0
     ],
     "a limit of 0 > rate.portal: 0 is zero, nothing is the default, and so is nonsense": [
+     1,
+     0
+    ],
+    "a limit of 0 > rate.links: 0 is zero, nothing is the default, and so is nonsense": [
+     1,
+     0
+    ],
+    "a limit of 0 > rate.linksTenant: 0 is zero, nothing is the default, and so is nonsense": [
+     1,
+     0
+    ],
+    "a limit of 0 > rate.perLink: 0 is zero, nothing is the default, and so is nonsense": [
      1,
      0
     ],
@@ -132804,6 +133222,96 @@
      0
     ],
     "navigation depth among many siblings > judges a write among 5000 items under one parent in time": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/config/test/link-config.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "the lists of a public link > the premise: a configuration of listed parts only comes out as it went in": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in the configuration takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in the page takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in a parameter takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in a variable takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in the root takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in the settings of the root takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in a block takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in the settings of a block takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in an action takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in a record type takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in its access takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in a rule of its access takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in a field takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in a show-when condition takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a member no list names in an option takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a part in another form than its list knows takes along what holds it": [
+     1,
+     0
+    ],
+    "the lists of a public link > a form does not show a field whose show-when condition the link is not told": [
+     1,
+     0
+    ],
+    "the lists of a public link > what reads a variable goes when a link is not told its first value": [
+     1,
+     0
+    ],
+    "the lists of a public link > what reads a variable goes when the portal resolution took the variable out": [
+     1,
+     0
+    ],
+    "the lists of a public link > tabs stored with one id twice go, also when the portal resolution took one of the two out": [
      1,
      0
     ]
@@ -133295,6 +133803,50 @@
     ]
    }
   },
+  "packages/config/test/personal-ids.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "appIds > app ids: the items of the navigation, nested ones too": [
+     1,
+     0
+    ],
+    "appIds > app ids: the blocks of every page, in children and in slots at any depth": [
+     1,
+     0
+    ],
+    "appIds > app ids: not the ids of pages, nor what a block or an item only names": [
+     1,
+     0
+    ],
+    "appIds > app ids: a frozen app is read and not changed, an empty one has none": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/config/test/personal-limits.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "PERSONAL_LIMITS > holds the numbers of the design, a kB being 1024 bytes": [
+     1,
+     0
+    ],
+    "PERSONAL_LIMITS > cannot be changed, and its file imports nothing": [
+     1,
+     0
+    ],
+    "PERSONAL_LIMITS > keeps the two lists of ids within a value of the settings registry (16,384 bytes)": [
+     1,
+     0
+    ],
+    "the feature keys of the personal layer > are four, in this order, each off unless granted": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/config/test/portal-audience.test.ts": {
    "tests": 34,
    "skipped": 0,
@@ -133432,6 +133984,20 @@
      0
     ],
     "the delegation rule judges a portal role as any other > the id of a portal role among those of the publisher gives them no right": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/config/test/portal-link-days.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "portalLinkMaxDays > is 90 by default, takes a whole number of 0 or more and ignores anything else": [
+     1,
+     0
+    ],
+    "the feature portal.links > stands once in the list and says that it is off unless granted": [
      1,
      0
     ]
@@ -135108,7 +135674,7 @@
    }
   },
   "packages/config/test/server/portal-access.test.ts": {
-   "tests": 16,
+   "tests": 18,
    "skipped": 0,
    "names": {
     "the customer role of design 2.11 > shows each company its own records, and somebody without a record none": [
@@ -135128,6 +135694,14 @@
      0
     ],
     "a stored computed field over records the role reads by a condition > is hidden in the policy and the configuration alike, and in a preview as that role": [
+     1,
+     0
+    ],
+    "a public link beside a portal user of the same role > a stored total over records of the linked type is hidden once the type is restricted": [
+     1,
+     0
+    ],
+    "a public link beside a portal user of the same role > a link and a portal user with the same role do not share a configuration": [
      1,
      0
     ],
@@ -135172,6 +135746,200 @@
      0
     ],
     "the features > a view needs views.core": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/config/test/server/portal-link.test.ts": {
+   "tests": 47,
+   "skipped": 0,
+   "names": {
+    "a link that opens > has the read-only policy of its record and what is tied to it, its page and its parameter": [
+     1,
+     0
+    ],
+    "a link that opens > shows through a store its record and its lines, no other": [
+     1,
+     0
+    ],
+    "the faults > not_portal_role: unknown, of a member, of no tenant with a version; no attempt at the rest": [
+     1,
+     0
+    ],
+    "the faults > role_cannot_read: a type without a rule, one not published, a record id that is none": [
+     1,
+     0
+    ],
+    "the faults > role_cannot_read: a condition that is too deep once the record is joined to it": [
+     1,
+     0
+    ],
+    "the faults > exceeds_own_rights: a creator demoted, without roles, or with ids that are no member role": [
+     1,
+     0
+    ],
+    "the faults > exceeds_own_rights: no role covers nothing, not even a role that allows nothing": [
+     1,
+     0
+    ],
+    "the faults > a creator without export covers no link role, also one that refuses export itself": [
+     1,
+     0
+    ],
+    "the faults > exceeds_own_rights: a condition on a field hidden from the creator, by their role or with it": [
+     1,
+     0
+    ],
+    "the faults > a rule the creator holds only in the same words is exceeds_own_rights": [
+     1,
+     0
+    ],
+    "the faults > unknown_page and page_has_no_record_param; the parameter is the one named, else the first required": [
+     1,
+     0
+    ],
+    "the faults > come in their order": [
+     1,
+     0
+    ],
+    "a publish > that takes the page, its role or its parameter closes the link, and one that gives it back opens it": [
+     1,
+     0
+    ],
+    "a publish > that takes the role, or makes it one of members, closes the link": [
+     1,
+     0
+    ],
+    "a publish > that widens the role widens no link": [
+     1,
+     0
+    ],
+    "a rule the store refuses for the role stays refused for a link > A: another type, beside a branch to an untied type": [
+     1,
+     0
+    ],
+    "a rule the store refuses for the role stays refused for a link > B: the linked type, beside a branch to an untied type": [
+     1,
+     0
+    ],
+    "a rule the store refuses for the role stays refused for a link > a rule at the very bound is over it once the record is joined, and then opens nothing": [
+     1,
+     0
+    ],
+    "a rule the store refuses for the role stays refused for a link > a named action is judged by its own rule, and read stays": [
+     1,
+     0
+    ],
+    "what cannot be reached > a type reached only through an untied type is closed, and as the linked type is role_cannot_read": [
+     1,
+     0
+    ],
+    "what cannot be reached > a branch that asks to update the record it leads to opens nothing: a link updates nothing": [
+     1,
+     0
+    ],
+    "what cannot be reached > a read that is false as written opens nothing, nor what is read through it": [
+     1,
+     0
+    ],
+    "what names a member > fields that name members are in no link's configuration, nor computed fields that read them": [
+     1,
+     0
+    ],
+    "what names a member > a computed field that names owner, created_by or updated_by is hidden from a link": [
+     1,
+     0
+    ],
+    "what names a member > a field whose default gives a member's id is hidden from a link": [
+     1,
+     0
+    ],
+    "what names a member > a member field with the key of a system name does not pass for that name": [
+     1,
+     0
+    ],
+    "what names a member > the fields hidden for members are the same whichever role is asked first": [
+     1,
+     0
+    ],
+    "a link's configuration > a link's configuration names no member": [
+     1,
+     0
+    ],
+    "a link's configuration > a page that names a member at its root is unknown_page, in linkChoices too": [
+     1,
+     0
+    ],
+    "a link's configuration > an action to another page, a record or a workflow goes and its block stays": [
+     1,
+     0
+    ],
+    "a link's configuration > an id of something the configuration does not hold takes its part with it": [
+     1,
+     0
+    ],
+    "a link's configuration > what reads a variable goes when its first value names a field a link is not shown": [
+     1,
+     0
+    ],
+    "a link's configuration > tabs with one id twice go when the resolution of a link took the one with a feature out": [
+     1,
+     0
+    ],
+    "a link's configuration > a link is given no rule, view or data source": [
+     1,
+     0
+    ],
+    "a link's configuration > a block whose required list became empty goes": [
+     1,
+     0
+    ],
+    "a link's configuration > a page left without blocks is unknown_page, in linkChoices too": [
+     1,
+     0
+    ],
+    "a link's configuration > an ordinary page of a quote with its lines comes out as stored but for its actions": [
+     1,
+     0
+    ],
+    "a link's configuration > a tab with nothing left in it goes": [
+     1,
+     0
+    ],
+    "a link's configuration > blocks that nothing draws go": [
+     1,
+     0
+    ],
+    "a link's configuration > a page is told of itself only, and made once for every link with these rights": [
+     1,
+     0
+    ],
+    "a link's configuration > the portal user of the same role still gets all of it": [
+     1,
+     0
+    ],
+    "linkChoices > names what a link shows besides its record and why a role cannot be used, in the order of the roles": [
+     1,
+     0
+    ],
+    "linkChoices > a role that reads the type and not this record is unusable": [
+     1,
+     0
+    ],
+    "linkChoices > a role whose home page has no parameter is usable with another page": [
+     1,
+     0
+    ],
+    "what is kept > a second call computes no resolution and no covers, for another link of the same rights too": [
+     1,
+     0
+    ],
+    "what is kept > two tenants with the same role and type ids never share a judgement": [
+     1,
+     0
+    ],
+    "what is kept > T20D attack 5: past 500 kept judgements the oldest is made again, and no answer changes": [
      1,
      0
     ]
@@ -146337,6 +147105,208 @@
     ]
    }
   },
+  "packages/db/test/ads-funds-tables.test.ts": {
+   "tests": 49,
+   "skipped": 0,
+   "names": {
+    "ads funds tables: checks > ads_funds refuses every bad value of kind": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funds refuses every bad value of currency": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funds refuses every bad value of source_key": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funds refuses every bad value of account_id": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funds refuses every bad value of note": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of purpose": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of period": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of through_month": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of state": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of fee_bp": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of currency": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of amounts": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of tries": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of error_code": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of stripe_invoice_id": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_charges refuses every bad value of payment_url": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funding refuses every bad value of currency": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funding refuses every bad value of next_from": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funding refuses every bad value of next budget and month apart": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funding refuses every bad value of fee_bp_override": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funding refuses every bad value of agreed_fee_bp": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_funding refuses every bad value of amounts": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of cause": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of via": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of state": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of currency": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of amounts": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of stripe_credit_note_id": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of stripe_refund_id": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > ads_refunds refuses every bad value of error_code": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > accept every valid value at its limit": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > refuse a null in every column that is required": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > give a new row its defaults: an empty funding state, a draft charge, a refund being sent": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > the columns of paid_at and its table in the schema are those of the database": [
+     1,
+     0
+    ],
+    "ads funds tables: checks > the columns of alarms and its table in the schema are those of the database": [
+     1,
+     0
+    ],
+    "ads funds tables: unique keys > refuse a source_key a second time in one tenant, also of another kind, and allow it in another": [
+     1,
+     0
+    ],
+    "ads funds tables: unique keys > refuse a second funding row of one tenant, not of another": [
+     1,
+     0
+    ],
+    "ads funds tables: unique keys > refuse a period twice for one purpose, whatever the state, not for another purpose": [
+     1,
+     0
+    ],
+    "ads funds tables: unique keys > refuse a second first while one is draft, open or failed, not in another tenant": [
+     1,
+     0
+    ],
+    "ads funds tables: unique keys > refuse a second renewal of a month unless the older is void, not in another tenant": [
+     1,
+     0
+    ],
+    "ads funds tables: unique keys > are the keys and indexes of the design; every one starts with tenant_id, no foreign key": [
+     1,
+     0
+    ],
+    "ads funds tables: insert only > update, delete and truncate of a ledger row are refused to both app roles; purge_tenant removes it": [
+     1,
+     0
+    ],
+    "ads funds tables: insert only > the app roles hold select and insert on ads_funds and all four verbs on the other three": [
+     1,
+     0
+    ],
+    "ads funds tables: insert only > a tenant neither reads another's rows of the four tables nor adds to them": [
+     1,
+     0
+    ],
+    "ads fees > ads_fee_of answers null without a fee and for an unknown plan, 0, and a value, to both app roles": [
+     1,
+     0
+    ],
+    "ads fees > refuses a fee outside 0 to 10,000, a second fee of a plan and a plan that does not exist": [
+     1,
+     0
+    ],
+    "ads fees > erp_client can neither read nor write platform.ads_fees": [
+     1,
+     0
+    ],
+    "ads fees > ads_fee_of is security definer with pg_temp last, granted to the two app roles by name only": [
+     1,
+     0
+    ],
+    "ads fees > the migration run again changes nothing, and writes no staff permission": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/ads-managers.test.ts": {
    "tests": 66,
    "skipped": 0,
@@ -146608,7 +147578,7 @@
    }
   },
   "packages/db/test/ads-pace.test.ts": {
-   "tests": 46,
+   "tests": 48,
    "skipped": 0,
    "names": {
     "the advertising pacing tables and functions > the functions are security definer with pg_temp last, granted by name only": [
@@ -146772,6 +147742,14 @@
      0
     ],
     "ads_alarm_note > refuses a code outside the closed list": [
+     1,
+     0
+    ],
+    "ads_alarm_note > counts the alarms of prepaid advertising money under stripe, and only those": [
+     1,
+     0
+    ],
+    "ads_alarm_note > counts what leads to no tenant under the nil id, for stripe alone": [
      1,
      0
     ],
@@ -157147,6 +158125,32 @@
     ]
    }
   },
+  "packages/db/test/hold-lock.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "holdLock > the next one takes its turn, and does not wait inside a statement": [
+     1,
+     0
+    ],
+    "holdLock > a wait past its end fails, names who holds the lock, and holds nothing later": [
+     1,
+     0
+    ],
+    "holdLock > a cleaning that fails is reported and gives the lock back": [
+     1,
+     0
+    ],
+    "holdLock > a lock lost with its connection fails the release, which cleans nothing of the next one": [
+     1,
+     0
+    ],
+    "holdLock > a lock lost during the last cleaning fails the release": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/hosting/attempts.test.ts": {
    "tests": 4,
    "skipped": 0,
@@ -159191,6 +160195,56 @@
     ]
    }
   },
+  "packages/db/test/logs/quiet.test.ts": {
+   "tests": 11,
+   "skipped": 0,
+   "names": {
+    "hiddenFromTenant > quiet rule: a change of the own app is hidden whatever its detail; no other action is by its name": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: a row of another part about a personal procedure is hidden, whatever its action": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: an admin's reset and the sharing of a page stay, and nothing that only looks like them": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: a row whose detail names no procedure is an ordinary row and stays": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: a detail that is no object, or whose procedure is no text, stays": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: only the group personal is meant: a procedure of another group stays": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: the condition is true or false for every row, never null, on any alias": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: whoever names no reader reads as the tenant; the statement and the page alike": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: with dates both branches leave the rows out: ids of their time and copied ids": [
+     1,
+     0
+    ],
+    "hiddenFromTenant > quiet rule: rows a save writes, into the old table and into the new one, are left out of pages and cursor": [
+     1,
+     0
+    ],
+    "a page behind 10,000 hidden rows > quiet plan: the page is read along (tenant_id, at, id), and no table in sequence": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/logs/reader.test.ts": {
    "tests": 5,
    "skipped": 0,
@@ -160919,8 +161973,194 @@
     ]
    }
   },
+  "packages/db/test/personal-switch.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "platform.personal_switch > personal_switch is seeded with one row, all four true and no last change": [
+     1,
+     0
+    ],
+    "platform.personal_switch > personal_switch takes no second row and no empty value": [
+     1,
+     0
+    ],
+    "platform.personal_switch > personal_switch answers each value as staff set it, without the reason or the staff id": [
+     1,
+     0
+    ],
+    "platform.personal_switch > personal_switch answers one row of four times false when the stored row is missing": [
+     1,
+     0
+    ],
+    "platform.personal_switch > personal_switch gives erp_client no privilege on the table, and only the two app roles run the function": [
+     1,
+     0
+    ],
+    "platformApi().personal_switch > personal_switch gives each stored value under its own name, and all false without a row": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/personal-users-table.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "tenant.personal_users > personal_users defaults: no mark, not gone, never swept; a mark is never null": [
+     1,
+     0
+    ],
+    "tenant.personal_users > personal_users primary key: one row a user of a tenant, and the walk of the sweep by an index": [
+     1,
+     0
+    ],
+    "tenant.personal_users > personal_users protection: the one policy of protect, row security on and forced": [
+     1,
+     0
+    ],
+    "tenant.personal_users > personal_users of another tenant: not read, changed, deleted or added to, nor through markPersonal": [
+     1,
+     0
+    ],
+    "tenant.personal_users > personal_users restore: it goes back with the personal rows it speaks of": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users mark on: layout sets has_layout and nothing else": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users mark on: fields sets has_fields and nothing else": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users mark on: pages sets has_pages and nothing else": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users mark off: the row stays, with its marks false": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users mark twice: one row, the same": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users two parts: each keeps the other, and gone_since and swept_at": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users second user: a colleague, and the same user in another tenant, unchanged": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users lock: a call waits while another transaction holds the row, also when the mark stands": [
+     1,
+     0
+    ],
+    "markPersonal > personal_users statement: one upsert that names its user twice, and none for a wrong part or user": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/personal.test.ts": {
+   "tests": 22,
+   "skipped": 0,
+   "names": {
+    "ownRows > own rows of personal_users: the tenant and user_id, the first two parameters": [
+     1,
+     0
+    ],
+    "ownRows > own rows of personal_layouts: the tenant and user_id, the first two parameters": [
+     1,
+     0
+    ],
+    "ownRows > own rows of personal_fields: the tenant and user_id, the first two parameters": [
+     1,
+     0
+    ],
+    "ownRows > own rows of personal_values: the tenant and user_id, the first two parameters": [
+     1,
+     0
+    ],
+    "ownRows > own rows of personal_pages: the tenant and user_id, the first two parameters": [
+     1,
+     0
+    ],
+    "ownRows > own rows of personal_page_shares: the tenant and owner_id, the first two parameters": [
+     1,
+     0
+    ],
+    "ownRows > own rows with an alias: before both columns, in every table": [
+     1,
+     0
+    ],
+    "ownRows > own rows with a bad alias: refused": [
+     1,
+     0
+    ],
+    "ownRows > own rows of an unknown table: refused, also a name every object has": [
+     1,
+     0
+    ],
+    "ownRows > own rows of a user personalUser did not make: a TypeError that names no id": [
+     1,
+     0
+    ],
+    "ownRows > own rows of upper-case ids: kept in lower case": [
+     1,
+     0
+    ],
+    "ownRows > own rows cannot be turned to another user: the user and the parameters are frozen": [
+     1,
+     0
+    ],
+    "ownRows > own rows need two UUIDs: another value is refused by name, without the value": [
+     1,
+     0
+    ],
+    "ownRows > own rows have their type cases in src, where typecheck reads them": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of personal_users: the tenant and user_id with their values": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of personal_layouts: the tenant and user_id with their values": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of personal_fields: the tenant and user_id with their values": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of personal_values: the tenant and user_id with their values": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of personal_pages: the tenant and user_id with their values": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of personal_page_shares: the tenant and owner_id with their values": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of an unknown table: refused": [
+     1,
+     0
+    ],
+    "ownColumns > own columns of a user personalUser did not make: a TypeError that names no id": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/ping-cancel.test.ts": {
-   "tests": 2,
+   "tests": 3,
    "skipped": 0,
    "names": {
     "pingDb with a query cancelled while queued > rejects with the limit error": [
@@ -160930,14 +162170,26 @@
     "pingDb with a query cancelled while queued > rejects with the limit error when the connection was never granted": [
      1,
      0
+    ],
+    "pingDb with a query cancelled while queued > gives back a connection granted as the limit passed, and sends nothing on it": [
+     1,
+     0
     ]
    }
   },
   "packages/db/test/ping.test.ts": {
-   "tests": 6,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "assistant_mode > F-46: a read that takes too long is cancelled and gives its connection back": [
+     1,
+     0
+    ],
+    "personal_switch > a read that takes longer than 4 s is cancelled and gives its connection back": [
+     1,
+     0
+    ],
+    "database_touch > a call that takes longer than 5 s, not the 4 s of personal_switch, is given up and the next one answers": [
      1,
      0
     ],
@@ -163024,6 +164276,52 @@
      0
     ],
     "the reserved subdomain portal > is in platform.reserved_subdomains, in RESERVED_SUBDOMAINS and refused by isReservedSubdomain": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/portal-links-table.test.ts": {
+   "tests": 10,
+   "skipped": 0,
+   "names": {
+    "the columns of tenant.portal_links > refuse a note of 201 characters and accept 200, an empty one and none": [
+     1,
+     0
+    ],
+    "the columns of tenant.portal_links > refuse a null in every required column": [
+     1,
+     0
+    ],
+    "the columns of tenant.portal_links > give a new link its creation time, not revoked and without a note": [
+     1,
+     0
+    ],
+    "the keys of tenant.portal_links > refuse one token hash twice in a tenant and allow it in two": [
+     1,
+     0
+    ],
+    "the keys of tenant.portal_links > are the indexes of the design, each starting with tenant_id, and no foreign key": [
+     1,
+     0
+    ],
+    "the keys of tenant.portal_links > serve the lookup by tenant and token hash from portal_links_token_key": [
+     1,
+     0
+    ],
+    "isolation of tenant.portal_links > has row security enabled and forced, with a policy": [
+     1,
+     0
+    ],
+    "isolation of tenant.portal_links > tenant B neither reads, updates, deletes nor inserts a link of tenant A; without a tenant nobody does": [
+     1,
+     0
+    ],
+    "isolation of tenant.portal_links > a purge of tenant A leaves no link of A and every link of B": [
+     1,
+     0
+    ],
+    "a restore keeps the live links: tenant.portal_links is a keep table": [
      1,
      0
     ]
@@ -167639,11 +168937,11 @@
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 81 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TWS1)": [
+    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 86 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TWS1)": [
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > has 65 restore, 76 keep, two counters, ten transient and seven guard": [
+    "the kinds of design part 38, 2.4 > has 66 restore, 81 keep, two counters, ten transient and seven guard": [
      1,
      0
     ]
@@ -227198,7 +228496,7 @@
    }
   },
   "packages/jobs/test/delivery.test.ts": {
-   "tests": 10,
+   "tests": 13,
    "skipped": 0,
    "names": {
     "delivery through the job queue > requires the tenants of the test": [
@@ -227222,6 +228520,18 @@
      0
     ],
     "delivery through the job queue > delivers to an outboxHandlers entry keyed job.x what enqueueJob(tx, x) queued, once": [
+     1,
+     0
+    ],
+    "delivery through the job queue > counts rounds of work, not the jobs of one tenant, against the limit of passes": [
+     1,
+     0
+    ],
+    "delivery through the job queue > gives up on a job that queues itself for ever, with an event it writes": [
+     1,
+     0
+    ],
+    "delivery through the job queue > gives up on a job that queues itself for ever, inside its queue": [
      1,
      0
     ],
@@ -371585,6 +372895,28 @@
     ]
    }
   },
+  "packages/server-admin/test/export-delete/delete-advertising.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "tenants.delete: advertising > refused with each reason and everything in place; settled, the tenant is gone": [
+     1,
+     0
+    ],
+    "tenants.delete: advertising > Stripe does not answer: refused, nothing cancelled or removed; then deleted": [
+     1,
+     0
+    ],
+    "tenants.delete: advertising > cancelSubscriptions false: nothing is asked and nothing is paid back": [
+     1,
+     0
+    ],
+    "tenants.delete: advertising > a tenant with a fee and no money is deleted without a call to Stripe": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server-admin/test/export-delete/delete-cancels.test.ts": {
    "tests": 7,
    "skipped": 0,
@@ -371620,7 +372952,7 @@
    }
   },
   "packages/server-admin/test/export-delete/export-delete.test.ts": {
-   "tests": 29,
+   "tests": 32,
    "skipped": 0,
    "names": {
     "tenant export and deletion > archives every table of A with counts that match, files as entries, and nothing of B": [
@@ -371699,6 +373031,10 @@
      1,
      0
     ],
+    "tenant export and deletion > exports and deletes the website names of the tenant (TWS1S01) and keeps those of B": [
+     1,
+     0
+    ],
     "tenant export and deletion > deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B": [
      1,
      0
@@ -371738,6 +373074,14 @@
     "tenant export and deletion > leaves no index row that was written while the tenant was deleted (TAB1S08c)": [
      1,
      0
+    ],
+    "tenant export and deletion > deletes the automation units, totals and switches of the tenant (TSI1S03, TSI1S07) and keeps those of B and of no tenant": [
+     1,
+     0
+    ],
+    "tenant export and deletion > leaves no automation totals that were being written while the tenant was deleted (TSI1S03)": [
+     1,
+     0
     ]
    }
   },
@@ -371762,6 +373106,20 @@
      0
     ],
     "the object store in the tenant deletion > deletes the rows when there is no object store": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/export-delete/personal-layer.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "holds neither who has a personal layer nor a row or an event the log hides, and the rows it shows": [
+     1,
+     0
+    ],
+    "holds a restore's row and its event cut as the log shows the row, and any other row whole": [
      1,
      0
     ]
@@ -373688,6 +375046,52 @@
      0
     ],
     "plans and trial offers, saved now and saved before > the form `$n::text::jsonb` (track TUI08) stores the same object in both columns": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/lifecycle/advertising.test.ts": {
+   "tests": 10,
+   "skipped": 0,
+   "names": {
+    "a deletion and prepaid advertising money > waits while it is not settled, goes on by itself, and keeps the books: staff": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > waits while it is not settled, goes on by itself, and keeps the books: automatic": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > money that comes in after the last look at Stripe holds the closing, and is paid back": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > Stripe does not answer: it waits as often as it takes, and nothing is cancelled": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > opened again while it waits: the deletion ends, and its subscription still runs": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > without cancelling (test tenants) the money is not asked for, at the line neither": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > a tenant without such money is deleted without a word about it": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > an earlier deletion closed the database for good: it goes on, and says what was left": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > tells staff after 14 days of a refund and 40 days of anything else, and no other alert does": [
+     1,
+     0
+    ],
+    "a deletion and prepaid advertising money > keeps the three tables of our books, each by a column every change of a row moves": [
      1,
      0
     ]
@@ -376573,6 +377977,20 @@
     ]
    }
   },
+  "packages/server-admin/test/restore/advertising-money.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "all four tables are kept": [
+     1,
+     0
+    ],
+    "back to a point before the money was spent and given back: the ledger stays as it is now": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server-admin/test/restore/after-restore.test.ts": {
    "tests": 2,
    "skipped": 0,
@@ -377398,6 +378816,32 @@
      0
     ],
     "outsideIssues > a table found in a second database counts once, naming a tenant if it does anywhere": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/restore/portal-links.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the statements that count and end links > name the tenant themselves: a role no policy binds touches no other tenant": [
+     1,
+     0
+    ],
+    "the statements that count and end links > a link made after the transaction began does not end before it was made": [
+     1,
+     0
+    ],
+    "public links and a tenant restore > a dry run says how many would end and changes none; the restore ends them, whoever made them": [
+     1,
+     0
+    ],
+    "public links and a tenant restore > a swap that is rolled back ends none; one resumed after its commit ends none made since": [
+     1,
+     0
+    ],
+    "public links and a tenant restore > without a link that could end nothing is written and no audit row tells of one": [
      1,
      0
     ]
@@ -406004,7 +407448,7 @@
    }
   },
   "packages/server/test/assistant/grounds.test.ts": {
-   "tests": 105,
+   "tests": 106,
    "skipped": 0,
    "names": {
     "every read row only reads > changes nothing of the tenant, in no table": [
@@ -406288,6 +407732,10 @@
      0
     ],
     "the grounds of every read row > people.list answers something and names every record in it": [
+     1,
+     0
+    ],
+    "the grounds of every read row > portalLinks.list answers something and names every record in it": [
      1,
      0
     ],
@@ -417351,6 +418799,20 @@
     ]
    }
   },
+  "packages/server/test/billing/plan-keys.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "the helper plans > of seedTenant hold core, no key of the personal layer and none of the staff-only keys": [
+     1,
+     0
+    ],
+    "the helper plans > of the billing tests hold core, no key of the personal layer and none of the staff-only keys": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/billing/plan-names.test.ts": {
    "tests": 5,
    "skipped": 0,
@@ -418746,6 +420208,76 @@
      0
     ],
     "the interval of the two items > a change to a plan of another interval is refused while a metered item stays behind": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/billing/webhook-limits.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "the Stripe webhook in a busy minute > takes every signed event of one address": [
+     1,
+     0
+    ],
+    "the Stripe webhook in a busy minute > refuses an unsigned flood, without a statement, a counter or a log line each": [
+     1,
+     0
+    ],
+    "the Stripe webhook in a busy minute > without a secret answers 500 and says so once a minute, not once a request": [
+     1,
+     0
+    ],
+    "the Stripe webhook in a busy minute > answers a refused signature as before and reads no body over 2 MB": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /email-otp/send-verification-otp takes 5 requests of one address in 600 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /sign-in/email-otp takes 10 requests of one address in 600 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /sign-in/email takes 10 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /email-otp/request-password-reset takes 5 requests of one address in 600 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /email-otp/reset-password takes 10 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /two-factor/enable takes 10 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /two-factor/verify-totp takes 10 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /passkey/verify-authentication takes 20 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /sign-in/social takes 20 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /sign-out takes 100 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > /stripe/other takes 100 requests of one address in 60 s": [
+     1,
+     0
+    ],
+    "the other sign-in routes > refuse at their limit, whatever the webhook got from the same address": [
      1,
      0
     ]
@@ -468085,6 +469617,60 @@
     ]
    }
   },
+  "packages/server/test/isolation/advertising-funds.test.ts": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "advertising funds: attack cases > TADY attack 1: a signed event whose copy of the invoice names another tenant": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 2: a paid invoice of a customer of nobody that names a tenant and its charge": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 3: a paid invoice that names a deleted tenant, or no tenant at all": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 4: an invoice of another tenant with this tenant's charge, naming it": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 5: a refund of this tenant's payment that names another tenant's refund": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 6: one Stripe customer on both organizations": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 7: an event that is unsigned, forged, changed after signing or old": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 8: true events sent again, many at once and in the wrong order": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 9: staff who may only read, at each procedure that changes money": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 10: a member of a tenant, or nobody, at every procedure of the staff": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 11: staff read a ledger with another tenant's cursor": [
+     1,
+     0
+    ],
+    "advertising funds: attack cases > TADY attack 12: staff ask for one tenant with what belongs to another, or for none": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/isolation/advertising-transport.test.ts": {
    "tests": 96,
    "skipped": 0,
@@ -468844,7 +470430,7 @@
    }
   },
   "packages/server/test/isolation/client-functions.test.ts": {
-   "tests": 23,
+   "tests": 24,
    "skipped": 0,
    "names": {
     "the client role’s function surface (CF-1) > CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row": [
@@ -468920,6 +470506,10 @@
      0
     ],
     "the chain, as erp_client, from no id at all > CF-8 admitted: the door’s functions answer a number, a time or a yes, never a key, and write platform.door_marks alone; what still counts cannot be cleaned (rolled back)": [
+     1,
+     0
+    ],
+    "the chain, as erp_client, from no id at all > CF-8 admitted: personal_switch answers one row of four booleans, and neither the reason nor the staff id": [
      1,
      0
     ],
@@ -469255,15 +470845,15 @@
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: money.numbering.setNext to print.preview": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: money.numbering.setNext to print.outputAttach": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: print.render to signin.scimTokenRevoke": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: print.outputDownload to signin.policyGet": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: signin.scimTokens to workflows.start": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: signin.policyLoosen to workflows.start": [
      1,
      0
     ],
@@ -469283,15 +470873,15 @@
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: money.numbering.setNext to print.preview": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: money.numbering.setNext to print.outputAttach": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: print.render to signin.scimTokenRevoke": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: print.outputDownload to signin.policyGet": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: signin.scimTokens to workflows.start": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: signin.policyLoosen to workflows.start": [
      1,
      0
     ],
@@ -470678,7 +472268,7 @@
    }
   },
   "packages/server/test/isolation/jobs.test.ts": {
-   "tests": 85,
+   "tests": 88,
    "skipped": 0,
    "names": {
     "tenant jobs > tenant job auth.invitation.email: A's invitation is mailed with A's data only; B's and C's are neither read nor changed, and A's event naming B's invitation sends nothing": [
@@ -470686,6 +472276,14 @@
      0
     ],
     "tenant jobs > tenant job billing.notice: A's notice mails only A's billing user; an event of A naming B's notice sends nothing for B, and B's and C's rows are neither read nor changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job advertising.funds: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job advertising.funds-closeout: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
     ],
@@ -470866,6 +472464,10 @@
      0
     ],
     "tenant jobs > tenant job payments.tell: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job personal.sweep: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
     ],
@@ -472940,7 +474542,7 @@
    }
   },
   "packages/server/test/isolation/platform-api.test.ts": {
-   "tests": 981,
+   "tests": 986,
    "skipped": 0,
    "names": {
     "the platform functions, as erp_client > reads the functions from the catalog, and the registry names no other": [
@@ -472956,6 +474558,22 @@
      0
     ],
     "the platform functions, as erp_client > platform function ads_alarm_note: argument 2 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function ads_fee_of: argument 1 is B's subscriptionId in place of A's tenantId": [
      1,
      0
     ],
@@ -475663,6 +477281,10 @@
      1,
      0
     ],
+    "the platform functions, as erp_client > platform function personal_switch: takes no argument, answers nothing of B and changes nothing of B": [
+     1,
+     0
+    ],
     "the platform functions, as erp_client > platform function plan_by_offer: argument 3 is B's ownerEmail in place of A's ownerEmail": [
      1,
      0
@@ -477014,7 +478636,7 @@
    }
   },
   "packages/server/test/isolation/portal.test.ts": {
-   "tests": 92,
+   "tests": 105,
    "skipped": 0,
    "names": {
     "the portal API > tenant procedure portal.config: the valid call as A's portal user answers 200 and holds nothing of B": [
@@ -477066,6 +478688,14 @@
      0
     ],
     "the portal API > tenant procedure portal.files.info: A's portal user with B's fieldId in place of A's attachmentFieldId: the answer of an unknown id, nothing of B, B unchanged": [
+     1,
+     0
+    ],
+    "the portal API > tenant procedure portal.linkOpen: the valid call as A's portal user answers 404 and holds nothing of B": [
+     1,
+     0
+    ],
+    "the portal API > tenant procedure portal.linkOpen: A's portal session on B's portal host, with B's ids: 401, nothing of B, B unchanged": [
      1,
      0
     ],
@@ -477293,6 +478923,18 @@
      1,
      0
     ],
+    "portalUsers.* of A never reaches B's portal users or records > tenant portal: a link in A for B's record is unknown_record, with B's role not_portal_role, with B's page unknown_page; none is made": [
+     1,
+     0
+    ],
+    "portalUsers.* of A never reaches B's portal users or records > tenant portal: A's owner lists and counts A's links only, whatever of B's is named, and ends none of B's": [
+     1,
+     0
+    ],
+    "portalUsers.* of A never reaches B's portal users or records > tenant portal: a member of A removed in A leaves the links the same person made in B": [
+     1,
+     0
+    ],
     "portalUsers.* of A never reaches B's portal users or records > tenant portal: an invitation in A linking B's record: unknown_record, no portal user made": [
      1,
      0
@@ -477357,7 +478999,39 @@
      1,
      0
     ],
-    "B's rows of the portal tables never reach A > tenant portal: every member procedure of portalSettings and portalUsers as A, in registry order, answers nothing of B's portal rows": [
+    "B's rows of the portal tables never reach A > tenant portal: B's rows of tenant.portal_links are invisible to A through every portal procedure and the member reads": [
+     1,
+     0
+    ],
+    "B's rows of the portal tables never reach A > tenant portal: every member procedure of portalSettings, portalUsers and portalLinks as A, in registry order, answers nothing of B's portal rows": [
+     1,
+     0
+    ],
+    "a public link never crosses tenants and ends for good (T20D) > tenant portal: T20D: A's link token on B's portal host is NOT_FOUND": [
+     1,
+     0
+    ],
+    "a public link never crosses tenants and ends for good (T20D) > tenant portal: T20D: A's link names A's record only, also beside B's portal cookie": [
+     1,
+     0
+    ],
+    "a public link never crosses tenants and ends for good (T20D) > tenant portal: T20D: an expired and a revoked link of A are NOT_FOUND on every procedure they could read": [
+     1,
+     0
+    ],
+    "a public link never crosses tenants and ends for good (T20D) > T20D attack: a link never shows another record of the type": [
+     1,
+     0
+    ],
+    "a public link never crosses tenants and ends for good (T20D) > T20D attack: a link request with another portal user's cookie is answered as one without": [
+     1,
+     0
+    ],
+    "a public link never crosses tenants and ends for good (T20D) > T20D attack: every procedure a link reads, with B's ids: the answer of an unknown id, nothing of B, B unchanged": [
+     1,
+     0
+    ],
+    "a public link never crosses tenants and ends for good (T20D) > tenant portal: T20D: every change procedure with a link is 401 and changes nothing, in A and in B": [
      1,
      0
     ],
@@ -477462,7 +479136,7 @@
    }
   },
   "packages/server/test/isolation/procedures-2.test.ts": {
-   "tests": 534,
+   "tests": 540,
    "skipped": 0,
    "names": {
     "the tenant API > tenant procedure ai.actionConfirm: A's member with B's aiProposalId in place of A's aiProposalId": [
@@ -478849,6 +480523,30 @@
      1,
      0
     ],
+    "the tenant API > tenant procedure portalLinks.list: A's member with B's portalRecordId in place of A's portalRecordId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.list: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.list: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.revoke: A's member with B's portalLinkId in place of A's portalLinkId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.revoke: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.revoke: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
     "the tenant API > tenant procedure portalSettings.set: A's member, with no id to swap, makes the valid call (200) and gets nothing of B": [
      1,
      0
@@ -479604,7 +481302,7 @@
    }
   },
   "packages/server/test/isolation/procedures-valid.test.ts": {
-   "tests": 200,
+   "tests": 204,
    "skipped": 0,
    "names": {
     "the valid calls as A of the procedures with ids, in registry order > tenant procedure access.explain: the valid call as A answers 200": [
@@ -480139,6 +481837,22 @@
      1,
      0
     ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure portalLinks.options: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure portalLinks.create: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure portalLinks.list: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure portalLinks.revoke: the valid call as A answers 200": [
+     1,
+     0
+    ],
     "the valid calls as A of the procedures with ids, in registry order > tenant procedure portalUsers.invite: the valid call as A answers 200": [
      1,
      0
@@ -480410,7 +482124,7 @@
    }
   },
   "packages/server/test/isolation/procedures.test.ts": {
-   "tests": 546,
+   "tests": 554,
    "skipped": 0,
    "names": {
     "the tenant API > tenant procedure access.explain: A's member with B's memberId in place of A's memberId": [
@@ -481810,6 +483524,38 @@
      0
     ],
     "the tenant API > tenant procedure portalDomains.request: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.create: A's member with B's portalRecordId in place of A's portalRecordId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.create: A's member with B's portalRoleId in place of A's portalRoleId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.create: A's member with B's portalLinkPageId in place of A's portalLinkPageId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.create: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.create: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.options: A's member with B's portalRecordId in place of A's portalRecordId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.options: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure portalLinks.options: a user signed in on B's host who is no member of B": [
      1,
      0
     ],
@@ -483380,7 +485126,7 @@
    }
   },
   "packages/server/test/isolation/sign-in-tables.test.ts": {
-   "tests": 125,
+   "tests": 127,
    "skipped": 0,
    "names": {
     "the platform database, as erp_client > reads the tables of auth, platform and staff from the catalog": [
@@ -483432,6 +485178,10 @@
      0
     ],
     "the platform database, as erp_client > platform table platform.ads_alarms: erp_client is refused every verb": [
+     1,
+     0
+    ],
+    "the platform database, as erp_client > platform table platform.ads_fees: erp_client is refused every verb": [
      1,
      0
     ],
@@ -483660,6 +485410,10 @@
      0
     ],
     "the platform database, as erp_client > platform table platform.payment_accounts: erp_client is refused every verb": [
+     1,
+     0
+    ],
+    "the platform database, as erp_client > platform table platform.personal_switch: erp_client is refused every verb": [
      1,
      0
     ],
@@ -484082,10 +485836,42 @@
    }
   },
   "packages/server/test/isolation/staff.test.ts": {
-   "tests": 285,
+   "tests": 301,
    "skipped": 0,
    "names": {
     "the staff boundary > reads the staff contract": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.list: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setPlan: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setTenant: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.adjust: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.compare: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.get: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.list: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.refund: a session of the client app is refused (401)": [
      1,
      0
     ],
@@ -484418,6 +486204,14 @@
      0
     ],
     "the staff boundary > staff procedure payments.refunds.open: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.get: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.set: a session of the client app is refused (401)": [
      1,
      0
     ],
@@ -484781,6 +486575,22 @@
      1,
      0
     ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setPlan: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.fees.setTenant: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.adjust: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure advertisingFunds.funds.refund: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
     "the staff boundary > staff procedure advertisingManagers.check: the role support is refused (403), with no audit row": [
      1,
      0
@@ -484950,6 +486760,14 @@
      0
     ],
     "the staff boundary > staff procedure payments.refunds.open: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.get: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure personalSwitch.set: the role support is refused (403), with no audit row": [
      1,
      0
     ],
@@ -485228,7 +487046,7 @@
    }
   },
   "packages/server/test/isolation/tables.test.ts": {
-   "tests": 660,
+   "tests": 684,
    "skipped": 0,
    "names": {
     "the tenant tables, as erp_client > tenant table activity: with A's tenant set, B's rows are not read, changed, deleted or added to": [
@@ -485244,6 +487062,70 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table activity: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_charges: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funding: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_funds: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table ads_refunds: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ],
@@ -486687,6 +488569,22 @@
      1,
      0
     ],
+    "the tenant tables, as erp_client > tenant table personal_users: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table personal_users: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table personal_users: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table personal_users: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
     "the tenant tables, as erp_client > tenant table portal_codes: with A's tenant set, B's rows are not read, changed, deleted or added to": [
      1,
      0
@@ -486700,6 +488598,22 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table portal_codes: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table portal_links: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ],
@@ -497423,6 +499337,834 @@
     ]
    }
   },
+  "packages/server/test/personal/attacks.test.ts": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "attack 14: a statement that forgets the user > attack 14: a new query elsewhere and one of ours without its user fail the check, by SQL name, by Drizzle name, without ownRows and with the rows of another table": [
+     1,
+     0
+    ],
+    "attack no access: the layer gives and changes no access > attack no access: config, permissionsVersion, configVersion and accessDigest are the same with and without rows of the part": [
+     1,
+     0
+    ],
+    "attack 16: the second user of the same role > attack 16: config.resolved of both in turn, in one warm process: each is answered their own row of personal_users and nothing of the other": [
+     1,
+     0
+    ],
+    "attack 16: the second user of the same role > attack 16: both ask at the same moment, their readings interleaved: neither is answered what was read for the other": [
+     1,
+     0
+    ],
+    "attack 16: the second user of the same role > attack 16: the colleague names the first user in the call and is answered as themselves; no PersonalUser is made or changed outside its maker": [
+     1,
+     0
+    ],
+    "attack 17: the admin and the log > attack 17: a colleague changes their own app, and the page of the log an admin reads is the same as before, its cursor too": [
+     1,
+     0
+    ],
+    "attack leaver: removed, 31 days, invited again on the day of the deletion > attack leaver: back before the run of day 31, everything is there, and a later leaving counts its 30 days anew": [
+     1,
+     0
+    ],
+    "attack leaver: removed, 31 days, invited again on the day of the deletion > attack leaver: back after the run of day 31, nothing of before is there, and what they make then is their own and stays": [
+     1,
+     0
+    ],
+    "attack miscount: a part that deletes other rows than those it read > attack miscount: nothing of the leaver goes, their row stays for the next run, and the run says that it failed": [
+     1,
+     0
+    ],
+    "attack two companies: a member of two tenants with a layer in one > attack two companies: the other workspace reads nothing of it, its sweep leaves it, and leaving one takes nothing in the other": [
+     1,
+     0
+    ],
+    "attack unpaid: a workspace that does not pay > attack unpaid: restricted, the real job goes on: a member is never read as gone, and what a leaver left goes when its time has come": [
+     1,
+     0
+    ],
+    "attack unpaid: a workspace that does not pay > attack unpaid: shut, the real job goes on: a member is never read as gone, and what a leaver left goes when its time has come": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/audit-quiet.test.ts": {
+   "tests": 15,
+   "skipped": 0,
+   "names": {
+    "audit.list > quiet list: without a filter no change of the own app shows, in either log table": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: by person, a colleague who changed only their own app has no rows at all": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: by action, personal.changed typed into the filter gives an empty page": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: by object kind, only what is no secret": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: by dates, inside the window and at its edges, with every other filter beside them": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: a page of 50 with hidden rows between is 50 long": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: the cursor walks over them and names none, also past the last row": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: a row as the assistant writes it, by the procedure it names": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: the rows of the daily sweep and of an erasure, as commitChange writes them": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: staff in a support session read as the member they act as": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: a restore's row does not count the members' own things, its total neither": [
+     1,
+     0
+    ],
+    "audit.list > quiet list: a restore's row of another shape is answered without an error": [
+     1,
+     0
+    ],
+    "GET /api/audit/export > quiet export: both formats, over several pages, hold the rows of the list and no other": [
+     1,
+     0
+    ],
+    "GET /api/audit/export > quiet export: with each filter, and for staff in a support session": [
+     1,
+     0
+    ],
+    "GET /api/audit/export > quiet export: a restore's row is cut as in the list": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/caller.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "personalCaller > caller: the member of the session, for every part and kind": [
+     1,
+     0
+    ],
+    "personalCaller > caller: a preview is refused first, then a change in a support session, then a part that is off": [
+     1,
+     0
+    ],
+    "personalCaller > caller: every preview is refused, a live one and one as roles too": [
+     1,
+     0
+    ],
+    "personalCaller > caller: the preview header of somebody without a preview grant is no preview": [
+     1,
+     0
+    ],
+    "personalCaller > caller: whoever is no signed-in member is refused, an API key and a visitor of the portal too": [
+     1,
+     0
+    ],
+    "personalCaller > caller: a context whose access was not built is never served, since a preview cannot be told there": [
+     1,
+     0
+    ],
+    "personalCaller > caller: with the four features off nothing is read, not the settings and not the switch": [
+     1,
+     0
+    ],
+    "personalCaller > caller: a feature opens its own part and no other": [
+     1,
+     0
+    ],
+    "personalCaller > caller: settings that cannot be read are thrown, never taken for allowed": [
+     1,
+     0
+    ],
+    "personalCaller > caller: the staff member of a support session is never the user": [
+     1,
+     0
+    ],
+    "personalCaller > caller: a member in off_for is refused in whatever letters either id is written": [
+     1,
+     0
+    ],
+    "personalCaller > caller: whom one may show a page to is what the workspace chose, and off when the stop says so": [
+     1,
+     0
+    ],
+    "personalReader > reader: the member and what is on, asked once": [
+     1,
+     0
+    ],
+    "personalReader > reader: in a support session the member whose app it is, never the staff member": [
+     1,
+     0
+    ],
+    "personalReader > reader: null for every preview, before anything is read": [
+     1,
+     0
+    ],
+    "personalReader > reader: null for a visitor of the portal, whose context is filled like a member’s, and for whoever else is no member": [
+     1,
+     0
+    ],
+    "personalReader > reader: null for a member in off_for, with everything stopped, and without the features, then with no statement": [
+     1,
+     0
+    ],
+    "personalReader > reader: a read that fails answers null and logs the tenant and the name of the error, nothing else": [
+     1,
+     0
+    ],
+    "personalReader > reader: null for a context whose access was not built, and it is logged as a failure": [
+     1,
+     0
+    ],
+    "personalReader > reader: it never throws, also for a context that is broken": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/forget.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "forgetPersonal > forget: every row of the user in batches, and none of a colleague": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: the log says that an erasure forgot, not whom or how many, and no event has the user's id": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: twice, and a user who never had anything": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: a run that stops half-way is taken up again": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: a write between two batches neither survives nor raises an alarm": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: a write exactly between the last empty reading and the last transaction": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: a write that waits on the lock stays whole, rows and the row that leads to them": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: without a row, one that a change brings meanwhile is not taken from its rows": [
+     1,
+     0
+    ],
+    "forgetPersonal > forget: a count that differs throws, names nobody and rolls the batch back": [
+     1,
+     0
+    ],
+    "forgetPersonalIn > forget in a caller's change: all gone, and only the caller's audit row and event": [
+     1,
+     0
+    ],
+    "forgetPersonalIn > forget in a caller's change that is rolled back: all there": [
+     1,
+     0
+    ],
+    "forgetPersonalIn > forget in a caller's change: the lock is held from the start to its end": [
+     1,
+     0
+    ],
+    "forgetPersonalIn > forget in a caller's change: another tenant is refused before anything is read": [
+     1,
+     0
+    ],
+    "forgetPersonalIn > forget: a part that never comes to its end is given up, not asked for ever": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/load.test.ts": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "config.resolved and what the user made of the app > load: with the four features off nothing is read and the answer is the one of before": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a user without a row is told what they may do, and no part is asked": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a row with one mark asks that part alone": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: fields, then pages, then the layout with what is the user’s own, in one transaction": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a marked part that is off for the workspace or by its feature is not asked, and is not the user’s own": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: no preview of the builder carries it, and none reads anything for it": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a visitor of the portal and an API key are answered without it": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a member in off_for is answered without it, a colleague with it": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: the stop for all takes one part out, or all of it": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a part that throws answers the app without it, and is told by the error’s name alone, once in ten minutes": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a part that answers another form than the contract’s is a failure too, whose value is not told": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: the app opens when the row or the settings cannot be read": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: the settings and the row are read in one transaction, which ends with the call": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a part that asks the settings, or reads, waits for no second connection": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: while the stop is being read no connection of the workspace is held": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: the configuration is the very object of before, also in the read-only stage": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: two of one role, one after the other: nothing of the first reaches the second": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: over HTTP the parts of the product answer, and each of two of one role gets their own": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a failure reaches the error reporting of the product without its text": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: what nobody may hide is told only as far as it stands in this user’s app": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: a support session is answered what the member is, and may do what the member may": [
+     1,
+     0
+    ],
+    "config.resolved and what the user made of the app > load: the row of somebody the sweep took for gone is read like any other": [
+     1,
+     0
+    ],
+    "loadOwn > load: a change of the layout is given the same as the loader gives the part": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/makers.test.ts": {
+   "tests": 11,
+   "skipped": 0,
+   "names": {
+    "the makers > maker sweepUser: the tenant and the user its caller holds": [
+     1,
+     0
+    ],
+    "the makers > maker forgetUser: the tenant and the user its caller holds": [
+     1,
+     0
+    ],
+    "the makers > maker sharedPageOwner: the tenant and the user its caller holds": [
+     1,
+     0
+    ],
+    "the makers > maker resetUser: the tenant and the user its caller holds": [
+     1,
+     0
+    ],
+    "the makers > maker exportUser: the tenant and the user its caller holds": [
+     1,
+     0
+    ],
+    "the makers > maker sweepUser: a wrong id is refused and not named": [
+     1,
+     0
+    ],
+    "the makers > maker forgetUser: a wrong id is refused and not named": [
+     1,
+     0
+    ],
+    "the makers > maker sharedPageOwner: a wrong id is refused and not named": [
+     1,
+     0
+    ],
+    "the makers > maker resetUser: a wrong id is refused and not named": [
+     1,
+     0
+    ],
+    "the makers > maker exportUser: a wrong id is refused and not named": [
+     1,
+     0
+    ],
+    "the makers > maker resetUser: the user named, in the tenant of the context, not the signed-in admin": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/matrix.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "the attack from the next desk > matrix other tenant: a member of another workspace gets what a wrong id gets": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix colleague: a member with the same role gets what a wrong id gets": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix support session: reads what the member reads": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix support session: changes nothing": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix preview: read-only, is refused to read and to change": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix preview: live, is refused to read and to change": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix preview: as roles, is refused to read and to change": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix part off: the workspace switched off layout alone; what is there is kept": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix part off: the workspace switched off fields alone; what is there is kept": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix part off: the workspace switched off pages alone; what is there is kept": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix part off: the workspace switched off share alone; what is there is kept": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix offFor: a member whose id stands there as it is is refused every part, nobody else is": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix offFor: a member whose id stands there in capitals is refused every part, nobody else is": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix stop: staff stopped layout alone for everyone; what is there is kept": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix stop: staff stopped fields alone for everyone; what is there is kept": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix stop: staff stopped pages alone for everyone; what is there is kept": [
+     1,
+     0
+    ],
+    "the attack from the next desk > matrix stop: staff stopped share alone for everyone; what is there is kept": [
+     1,
+     0
+    ],
+    "the rows > matrix coverage: every procedure of the group personal has its rows, of its part and kind": [
+     1,
+     0
+    ],
+    "the rows > matrix coverage: a procedure without rows, rows without a procedure and rows that say something else are named": [
+     1,
+     0
+    ],
+    "the rows > matrix coverage: a path in two files and a file without rows are mistakes": [
+     1,
+     0
+    ],
+    "the rows > matrix coverage: a row that proves nothing fails: a control that is always true or never, a state that sees nothing, a colleague who is served": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/me.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "me.get under the stop of the personal layer > me personal: each part of the stop takes its own key out, and nothing else of the answer changes": [
+     1,
+     0
+    ],
+    "me.get under the stop of the personal layer > me personal: the whole stop takes the four keys out and leaves the other keys": [
+     1,
+     0
+    ],
+    "me.get under the stop of the personal layer > me personal: a key the tenant does not have is not told, whatever the stop says, and the context keeps its own": [
+     1,
+     0
+    ],
+    "me.get under the stop of the personal layer > me personal: with settings.module the stop takes the entry of the page out beside the features, and nothing else": [
+     1,
+     0
+    ],
+    "me.get under the stop of the personal layer > me personal: a tenant without the four keys never asks for the stop and sends the statements it did": [
+     1,
+     0
+    ],
+    "me.get under the stop of the personal layer > me personal: device.open answers the same me, without the stopped keys": [
+     1,
+     0
+    ],
+    "me.get under the stop of the personal layer > me personal: a stop that cannot be read takes the four keys out, and me.get still answers": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/settings-feed.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the feed subject of the settings > settings feed: a setting of the personal layer that is set tells the subject personal": [
+     1,
+     0
+    ],
+    "the feed subject of the settings > settings feed: a reset tells it too": [
+     1,
+     0
+    ],
+    "the feed subject of the settings > settings feed: the row names no user, also when a member made the change": [
+     1,
+     0
+    ],
+    "the feed subject of the settings > settings feed: another module adds no row, set or reset": [
+     1,
+     0
+    ],
+    "the feed subject of the settings > settings feed: what writes nothing adds no row: the same value, a second reset, a stale version": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/settings.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "module personal > personal settings of a workspace that chose nothing: the three parts on, sharing off, nobody left out": [
+     1,
+     0
+    ],
+    "module personal > personal settings take 200 ids that stay visible and 400 members, and not one more": [
+     1,
+     0
+    ],
+    "module personal > personal settings refuse an id named twice, in other letters too, and a text that is no id": [
+     1,
+     0
+    ],
+    "module personal > personal settings know three ways to share and refuse a fourth": [
+     1,
+     0
+    ],
+    "module personal > personal settings of a preset hold the parts, never sharing (C47-6) nor the two lists": [
+     1,
+     0
+    ],
+    "module personal > personal settings are set by a workspace and read back, each on its own and for that workspace alone": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/sweep-quiet.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "the audit log after a sweep and an erasure > quiet sweep: audit.list shows the admin nothing, nor staff who act as one": [
+     1,
+     0
+    ],
+    "the audit log after a sweep and an erasure > quiet sweep: the export of the log holds nothing of it, in both formats": [
+     1,
+     0
+    ],
+    "the audit log after a sweep and an erasure > quiet sweep: the staff list has every row, and none says whom or how many": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/sweep.test.ts": {
+   "tests": 37,
+   "skipped": 0,
+   "names": {
+    "who is no member any more > sweep: a user who left is noted as gone, a member is not": [
+     1,
+     0
+    ],
+    "who is no member any more > sweep: a user who is back is no longer gone and is swept as a member": [
+     1,
+     0
+    ],
+    "who is no member any more > sweep: gone for 29 days everything is kept, for 31 days everything goes, nobody else loses a row": [
+     1,
+     0
+    ],
+    "who is no member any more > sweep: a user who is back between the mark and the deletion keeps everything": [
+     1,
+     0
+    ],
+    "an error is never \"gone\" > sweep: a membership that cannot be read ends the run by a throw and nothing is written": [
+     1,
+     0
+    ],
+    "an error is never \"gone\" > sweep: a tenant that is not active, or whose runtime cannot be read, is left as it is": [
+     1,
+     0
+    ],
+    "an error is never \"gone\" > sweep: a member whose access cannot be read is passed, not stamped, and the run throws": [
+     1,
+     0
+    ],
+    "an error is never \"gone\" > sweep: a user who is back is no longer gone, also when their access cannot be read": [
+     1,
+     0
+    ],
+    "the parts > sweep: a part is given the access, the time and the commit of the run, and is asked with every feature off": [
+     1,
+     0
+    ],
+    "the parts > sweep: a part that throws for one user stops neither the others nor the other parts": [
+     1,
+     0
+    ],
+    "the parts > sweep: a part that cannot forget one leaver stops neither the others nor the stamp": [
+     1,
+     0
+    ],
+    "the parts > sweep: a part that has more answers `again`: the user is not stamped and the next run goes on": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: a tenant whose places are all taken is no failure: the runner lets the run wait its turn": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: when its time is over a run starts nothing new, stamps who is finished and goes on in the next": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: a part is not begun after the time, and its user is not taken for finished": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: a run that stamped nobody throws and never answers `again`": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: forgetting that outlasts the time stops between two batches and is taken up again": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: 201 users take two runs, and exactly 200 take one": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: 201 users to forget take two runs: whoever was forgotten counts as finished": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: 201 users of whom the first 200 fail: the last is swept in the same run, which then throws": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: no row, one statement and no write; whoever was swept in the last 20 hours is left out": [
+     1,
+     0
+    ],
+    "the end of a run > sweep: never swept comes first, then the oldest": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: undisturbed, one run makes every change, each with its row and event and no user": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 1 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 2 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 3 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 4 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 5 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 6 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 7 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 8 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 9 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: killed after change 10 and run again, it ends as an undisturbed run": [
+     1,
+     0
+    ],
+    "killed, and twice > sweep: two runs at once, and three, end as one": [
+     1,
+     0
+    ],
+    "the job personal.sweep > sweep: the job is defined once, on queue bulk with feature core, and scheduled daily": [
+     1,
+     0
+    ],
+    "the job personal.sweep > sweep: the job runs for a tenant without any feature of the layer": [
+     1,
+     0
+    ],
+    "the job personal.sweep > sweep: a tenant that is not set up ends after one run, `done`, unstamped, with nothing queued": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/switch.test.ts": {
+   "tests": 10,
+   "skipped": 0,
+   "names": {
+    "personalSwitchReader > personal switch is read at most every 5 s, and a change is seen after them": [
+     1,
+     0
+    ],
+    "personalSwitchReader > personal switch is read once for callers that ask together, and none can change the answer": [
+     1,
+     0
+    ],
+    "personalSwitchReader > personal switch gives a slow read up, stops without an earlier answer, and reads again": [
+     1,
+     0
+    ],
+    "personalSwitchReader > personal switch waits for a read 4 s by default": [
+     1,
+     0
+    ],
+    "personalSwitchReader > personal switch keeps the last answer for less than 60 s of failed reads, then all is off": [
+     1,
+     0
+    ],
+    "personalSwitchReader > personal switch counts the wait for a failed read into the 60 s": [
+     1,
+     0
+    ],
+    "personalSwitchReader > personal switch does not trust an answer from after now, when the clock went back": [
+     1,
+     0
+    ],
+    "personalSwitchReader > personal switch takes anything but true for off": [
+     1,
+     0
+    ],
+    "personalSwitch > personal switch of the process reads the database, where nothing is stopped": [
+     1,
+     0
+    ],
+    "personalSwitch > personal switch answers what a test sets, a copy of it, until the test takes it back": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/personal/world.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "the world of the isolation suite > personal world: the owner of tenant a has a layer, and its fingerprint sees a change of it": [
+     1,
+     0
+    ],
+    "the world of the isolation suite > personal world: the owner of tenant b has a layer, and its fingerprint sees a change of it": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/portal/access.test.ts": {
    "tests": 13,
    "skipped": 0,
@@ -497847,6 +500589,394 @@
     ]
    }
   },
+  "packages/server/test/portal/link-attacks.test.ts": {
+   "tests": 29,
+   "skipped": 0,
+   "names": {
+    "T20D attack 1: the token > T20D attack 1: only the token itself opens: not its case, its padding, its encoding, its hash or two of them": [
+     1,
+     0
+    ],
+    "T20D attack 1: the token > T20D attack 1: beside the header the token means nothing, in the address, the body, a cookie or the request id": [
+     1,
+     0
+    ],
+    "T20D attack 1: the token > T20D attack 1: a session token is no link token, nor the reverse, in either place": [
+     1,
+     0
+    ],
+    "T20D attack 1: the token > T20D attack 1: a call by GET is refused, and no other method answers more than POST": [
+     1,
+     0
+    ],
+    "T20D attack 2: a longer life > T20D attack 2: a link whose end is exactly now is over, one a microsecond later is not": [
+     1,
+     0
+    ],
+    "T20D attack 2: a longer life > T20D attack 2: a request that a revocation overtakes may finish, and the next one is refused": [
+     1,
+     0
+    ],
+    "T20D attack 2: a longer life > T20D attack 2: nothing a link asks moves its end": [
+     1,
+     0
+    ],
+    "T20D attack 3: another record > T20D attack 3: two steps, a rule of not and the linked type through itself show no other record": [
+     1,
+     0
+    ],
+    "T20D attack 3: another record > T20D attack 3: a formula and a total worked out while reading take nothing of another record": [
+     1,
+     0
+    ],
+    "T20D attack 3: another record > T20D attack 3: the id of another record in a reference of its own opens nothing": [
+     1,
+     0
+    ],
+    "T20D attack 3: another record > T20D attack 3: a page variable that names another record finds none, whatever the page's filter says": [
+     1,
+     0
+    ],
+    "T20D attack 3: another record > T20D attack 3: a type whose label names a member shows neither the label nor its field": [
+     1,
+     0
+    ],
+    "T20D attack 3: another record > T20D attack 3: a way in that asks for the right to update the record shows a link nothing, whatever its role may update": [
+     1,
+     0
+    ],
+    "T20D attack 3: another record > T20D attack 3: a rule the store refuses for the role shows a link nothing of the type": [
+     1,
+     0
+    ],
+    "T20D attack 4: the role and the creator > T20D attack 4: a creator who raises the role afterwards shares no more than is tied, and nothing they do not hold": [
+     1,
+     0
+    ],
+    "T20D attack 4: the role and the creator > T20D attack 4: a role that gains an untied way in beside a tied one shows nothing of the type": [
+     1,
+     0
+    ],
+    "T20D attack 4: the role and the creator > T20D attack 4: a condition on a field that is hidden from the creator closes the link at the next request": [
+     1,
+     0
+    ],
+    "T20D attack 4: the role and the creator > T20D attack 4: a condition on a field that the store hides from the creator with another closes the link too": [
+     1,
+     0
+    ],
+    "T20D attack 4: the role and the creator > T20D attack 4: the link of a creator who is no member opens by the roles they still hold, until those are cleared": [
+     1,
+     0
+    ],
+    "T20D attack 5: what is kept > T20D attack 5: two links of one role on one page and on two get their own record only, at once and with a publish between": [
+     1,
+     0
+    ],
+    "T20D attack 7: other ways to a link > T20D attack 7: no other path, method or spelling of a path answers a link": [
+     1,
+     0
+    ],
+    "T20D attack 7: other ways to a link > T20D attack 7: the member API and the other routes of the portal take no notice of the header": [
+     1,
+     0
+    ],
+    "T20D attack 7: other ways to a link > T20D attack 7: preview headers draw nothing else, and the name of another tenant opens nothing of either": [
+     1,
+     0
+    ],
+    "T20D attack 7: other ways to a link > T20D attack 7: a page of another origin gets no leave to read an answer": [
+     1,
+     0
+    ],
+    "T20D attack 7: other ways to a link > T20D attack 7: on a portal name of its own a link opens in its tenant only": [
+     1,
+     0
+    ],
+    "T20D attack 7: other ways to a link > T20D attack 7: a link reads in a read-only workspace, and nothing of a shut or a closed one": [
+     1,
+     0
+    ],
+    "T20D attack 8: exhaustion > T20D attack 8: a forged x-forwarded-for buys no second bucket": [
+     1,
+     0
+    ],
+    "T20D attack 8: exhaustion > T20D attack 8: heavy lists of a link stay within the tenant's places and leave another tenant's alone": [
+     1,
+     0
+    ],
+    "T20D attack: every procedure a link may call is one of the attacked, and each only reads": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/portal/link-rate.test.ts": {
+   "tests": 18,
+   "skipped": 0,
+   "names": {
+    "which requests are link requests > the header under /api/rpc/, whatever its value; nothing else": [
+     1,
+     0
+    ],
+    "the buckets of link requests > unknown tokens are limited and never use up the members' bucket": [
+     1,
+     0
+    ],
+    "the buckets of link requests > a flood from one address does not hold off a link request from another": [
+     1,
+     0
+    ],
+    "the buckets of link requests > the ceiling of a tenant holds off its link requests only": [
+     1,
+     0
+    ],
+    "the buckets of link requests > a refused address does not use up the ceiling": [
+     1,
+     0
+    ],
+    "the buckets of link requests > an empty ceiling adds no bucket": [
+     1,
+     0
+    ],
+    "the buckets of link requests > addresses of one IPv6 /64 are one": [
+     1,
+     0
+    ],
+    "the buckets of link requests > the address is in no log, no usage and no answer": [
+     1,
+     0
+    ],
+    "link limits act in observe too > limits.enforce 0 > rate.links and rate.linksTenant: override and default": [
+     1,
+     0
+    ],
+    "link limits act in observe too > limits.enforce 0 > rate.perLink: override and default": [
+     1,
+     0
+    ],
+    "link limits act in observe too > limits.enforce absent > rate.links and rate.linksTenant: override and default": [
+     1,
+     0
+    ],
+    "link limits act in observe too > limits.enforce absent > rate.perLink: override and default": [
+     1,
+     0
+    ],
+    "a limit of 0 > T20D attack 8: a limit of 0 refuses every link request and nobody else, in both modes": [
+     1,
+     0
+    ],
+    "the bucket of one link > the bucket of a link is in the headers of its own refusal only": [
+     1,
+     0
+    ],
+    "where a request is charged > a busy tenant charges a link request to the link buckets": [
+     1,
+     0
+    ],
+    "where a request is charged > a link request is charged once to its two buckets, whatever its token, path and cookie": [
+     1,
+     0
+    ],
+    "where a request is charged > the header on another path still draws on the tenant's bucket": [
+     1,
+     0
+    ],
+    "where a request is charged > a request without the header hits the buckets it hit before": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/portal/links-data.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "the records of a link > a link sees its record only": [
+     1,
+     0
+    ],
+    "the records of a link > another subject's cursor shows no other record": [
+     1,
+     0
+    ],
+    "the records of a link > a role that reads the whole price list shows a link none of it": [
+     1,
+     0
+    ],
+    "the records of a link > a publish that widens the role widens no link": [
+     1,
+     0
+    ],
+    "the records of a link > a stored field made of other records of the linked type is in no answer, filter or sort": [
+     1,
+     0
+    ],
+    "the configuration of a link > a link's configuration holds its page only": [
+     1,
+     0
+    ],
+    "the configuration of a link > a stored field made of other records of the linked type is in no configuration": [
+     1,
+     0
+    ],
+    "the configuration of a link > a link's configuration and a session's never mix": [
+     1,
+     0
+    ],
+    "what narrows a block a link is not told of > a list and a figure that name a view are no block of a link, and nothing tells of the view": [
+     1,
+     0
+    ],
+    "what narrows a block a link is not told of > a tab of a feature that is off, or that no portal knows, is not told of": [
+     1,
+     0
+    ],
+    "the files of a link > a link downloads only files of its record; after revocation no new address is given": [
+     1,
+     0
+    ],
+    "the files of a link > without files.attachments a link downloads nothing, and still reads its record": [
+     1,
+     0
+    ],
+    "what a link is not told > a link's rows name no member": [
+     1,
+     0
+    ],
+    "what a link is not told > a query of a link that names a member field is refused as one that names no field": [
+     1,
+     0
+    ],
+    "what a link is not told > a filtered list of a link on a large type answers and carries no notice": [
+     1,
+     0
+    ],
+    "two subjects > answers for a link and for a session never mix": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/portal/links.test.ts": {
+   "tests": 28,
+   "skipped": 0,
+   "names": {
+    "a link that opens > portal.linkOpen names the record, the page and its parameter, and counts one opening": [
+     1,
+     0
+    ],
+    "a link that opens > portal.linkOpen is NOT_FOUND for a signed-in portal user without a link": [
+     1,
+     0
+    ],
+    "a link that opens > portal.me of a link names no user, and names the link and its record": [
+     1,
+     0
+    ],
+    "a link that opens > permissionsVersion of a link changes with a publish": [
+     1,
+     0
+    ],
+    "a link that ends > KP4 an expired link is refused at the first request after": [
+     1,
+     0
+    ],
+    "a link that ends > KP4 revoked: refused at the next request in every app": [
+     1,
+     0
+    ],
+    "a link that ends > KP4 no tenant row changes on any link request": [
+     1,
+     0
+    ],
+    "a link that ends > the portal switched off is seen at the next link request in every app": [
+     1,
+     0
+    ],
+    "a link that does not open > one NOT_FOUND for every reason": [
+     1,
+     0
+    ],
+    "a link that does not open > a link whose record is deleted, or left the role's rule, is 404 on every procedure": [
+     1,
+     0
+    ],
+    "a link that does not open > a link opens again when its ground returns": [
+     1,
+     0
+    ],
+    "a link that does not open > with portal.links off every link request is 404 and a session still answers": [
+     1,
+     0
+    ],
+    "the header alone decides > a link header with another user's cookie is a link request only": [
+     1,
+     0
+    ],
+    "the header alone decides > an empty, doubled or malformed header with a valid cookie is 404": [
+     1,
+     0
+    ],
+    "the header alone decides > every procedure with access session answers 401 to a link header and changes no row": [
+     1,
+     0
+    ],
+    "the header alone decides > a write through the link's store never commits": [
+     1,
+     0
+    ],
+    "the header alone decides > a handler that writes refuses a link whatever its meta says": [
+     1,
+     0
+    ],
+    "the header alone decides > a batch path is 404 with a link header": [
+     1,
+     0
+    ],
+    "the limits of link requests > a link over its own limit is 429 in observe too, and another link is served": [
+     1,
+     0
+    ],
+    "the limits of link requests > a link request never draws on rate.portal": [
+     1,
+     0
+    ],
+    "the limits of link requests > a malformed token runs no query": [
+     1,
+     0
+    ],
+    "the limits of link requests > an empty address or tenant bucket is 429 before any query names portal_links": [
+     1,
+     0
+    ],
+    "what an answer and a request leave behind > the token is nowhere but in the header": [
+     1,
+     0
+    ],
+    "what an answer and a request leave behind > a link's answers are not cached or indexed": [
+     1,
+     0
+    ],
+    "what an answer and a request leave behind > a link on a tenant that is moved answers 503 TENANT_MOVING": [
+     1,
+     0
+    ],
+    "what an answer and a request leave behind > a link of a tenant another region serves is answered as an unknown host, before its row is read": [
+     1,
+     0
+    ],
+    "what an answer and a request leave behind > a busy tenant answers a link 429 TENANT_BUSY, wherever its request had come": [
+     1,
+     0
+    ],
+    "what a request costs > requests without the header cost what they did": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/portal/member-ways.test.ts": {
    "tests": 4,
    "skipped": 0,
@@ -497901,7 +501031,7 @@
      1,
      0
     ],
-    "limits.status and the ceilings of the portal > lists portal.users with the count and portal.links as not measured, each with its limit": [
+    "limits.status and the ceilings of the portal > lists portal.users and portal.links with their count, ended links left out, each with its limit": [
      1,
      0
     ],
@@ -498320,7 +501450,7 @@
    }
   },
   "packages/server/test/portal/signin.test.ts": {
-   "tests": 41,
+   "tests": 42,
    "skipped": 0,
    "names": {
     "signin start > start: the constants of design 4.2": [
@@ -498484,6 +501614,10 @@
      0
     ],
     "attacks on what a busy tenant answers > T20C attack 11: a verify refused by the database cap after it found its challenge answers as for an invented one, and its code still works": [
+     1,
+     0
+    ],
+    "attacks on what a busy tenant answers > T20C attacks 10 and 11: the cap refuses every sender alike, one nobody knows included: one answer per route, after the wait and the floor": [
      1,
      0
     ]
@@ -508327,6 +511461,68 @@
     ]
    }
   },
+  "packages/server/test/request-path/signed-route-limits.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "SIGNED_ROUTE_LIMITS > names Meta's webhook alone, never one of Stripe's": [
+     1,
+     0
+    ],
+    "POST /api/auth/stripe/webhook > takes 700 signed events of one address in a minute, forged ones between them": [
+     1,
+     0
+    ],
+    "POST /api/hooks/payments > takes 700 signed events of one address in a minute, forged ones between them": [
+     1,
+     0
+    ],
+    "POST /api/inbox/hooks/meta > takes 700 signed events of one address in a minute, forged ones between them": [
+     1,
+     0
+    ],
+    "POST /api/auth/stripe/webhook > a flood signed with a stranger's secret holds up no signed event of the same address": [
+     1,
+     0
+    ],
+    "POST /api/hooks/payments > a flood signed with a stranger's secret holds up no signed event of the same address": [
+     1,
+     0
+    ],
+    "Meta's webhook > refuses an unsigned flood with 429 past the limit, with no body read and no statement": [
+     1,
+     0
+    ],
+    "Meta's webhook > counts the same on every hostname": [
+     1,
+     0
+    ],
+    "what keeps the count of all calls > GET /api/inbox/hooks/meta: call 601 of a minute is 429": [
+     1,
+     0
+    ],
+    "what keeps the count of all calls > POST /api/inbox/hooks/meta/: call 601 of a minute is 429": [
+     1,
+     0
+    ],
+    "what keeps the count of all calls > POST /api/inbox/hooks/other: call 601 of a minute is 429": [
+     1,
+     0
+    ],
+    "what keeps the count of all calls > GET /api/hooks/payments: call 601 of a minute is 429": [
+     1,
+     0
+    ],
+    "what keeps the count of all calls > POST /api/hooks/payments/: call 601 of a minute is 429": [
+     1,
+     0
+    ],
+    "what keeps the count of all calls > POST /api/schedule/hooks/other: call 601 of a minute is 429": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/request-path/tenant-moving.test.ts": {
    "tests": 6,
    "skipped": 0,
@@ -513802,6 +516998,76 @@
      0
     ],
     "me.get shell numbers > hands the counts that were read anyway to the entry": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/shell/personal.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "the entry of the personal changes in Settings > personal entry: with layout alone it stands with its label, address and icon": [
+     1,
+     0
+    ],
+    "the entry of the personal changes in Settings > personal entry: with fields alone it stands with its label, address and icon": [
+     1,
+     0
+    ],
+    "the entry of the personal changes in Settings > personal entry: with pages alone it stands with its label, address and icon": [
+     1,
+     0
+    ],
+    "the entry of the personal changes in Settings > personal entry: not without settings.module, whatever parts there are": [
+     1,
+     0
+    ],
+    "the entry of the personal changes in Settings > personal entry: not for personal.share alone, nor for no part at all": [
+     1,
+     0
+    ],
+    "the entry of the personal changes in Settings > personal entry: the page it leads to finds its settings": [
+     1,
+     0
+    ],
+    "the entry of the personal changes in Settings > personal entry: only for whoever holds customize": [
+     1,
+     0
+    ],
+    "the entry under the stop of the personal layer > personal entry: layout stopped by staff takes it from a company with no other part": [
+     1,
+     0
+    ],
+    "the entry under the stop of the personal layer > personal entry: fields stopped by staff takes it from a company with no other part": [
+     1,
+     0
+    ],
+    "the entry under the stop of the personal layer > personal entry: pages stopped by staff takes it from a company with no other part": [
+     1,
+     0
+    ],
+    "the entry under the stop of the personal layer > personal entry: one part stopped of several leaves it, all of them take it": [
+     1,
+     0
+    ],
+    "the entry under the stop of the personal layer > personal entry: a stop that cannot be read takes it, and me.get still answers": [
+     1,
+     0
+    ],
+    "the entry under the stop of the personal layer > personal entry: everything else of the shell is the same with the stop, and nothing stopped is offered": [
+     1,
+     0
+    ],
+    "the entry under the stop of the personal layer > personal entry: the lock and the navigation share one reading of the settings, with the stop and without": [
+     1,
+     0
+    ],
+    "needs, the second feature of an entry > personal entry: needs hides an entry whose second feature is off or stopped": [
+     1,
+     0
+    ],
+    "needs, the second feature of an entry > personal entry: needs with soldApart is refused, and nothing of the call is added": [
      1,
      0
     ]
@@ -595593,6 +598859,132 @@
     ]
    }
   },
+  "tools/checks/test/personal-tables.test.ts": {
+   "tests": 30,
+   "skipped": 0,
+   "names": {
+    "personal tables check: names > personal tables: each of the six fails by its SQL name, with and without the schema": [
+     1,
+     0
+    ],
+    "personal tables check: names > personal tables: each of the six fails by its Drizzle name, in every place it can stand": [
+     1,
+     0
+    ],
+    "personal tables check: names > personal tables: an sql file outside the migrations fails, its comments aside": [
+     1,
+     0
+    ],
+    "personal tables check: names > personal tables: a longer word, a feature key, a label, a text and a comment are no hit": [
+     1,
+     0
+    ],
+    "personal tables check: names > personal tables: a division and an escape hide no name": [
+     1,
+     0
+    ],
+    "personal tables check: names > personal tables: the files that may name a table, by their full path": [
+     1,
+     0
+    ],
+    "personal tables check: names > personal tables: a place that only looks like an allowed one fails": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: a statement takes its condition or columns from ownRows or ownColumns": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: a plain string and a template without the two fail": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: the name counts only when it is from the two, in this function": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: a name that is hidden or set anew, and the parameters, do not count": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: a name of its own in another block spoils no statement": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: the condition and the columns are those of the table the statement names": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: a file that may name the tables holds no statement that goes by nobody": [
+     1,
+     0
+    ],
+    "personal tables check: statements of the personal folders > personal tables: makers.ts and person.ts hold the statements that go by no one user": [
+     1,
+     0
+    ],
+    "personal tables check: who a PersonalUser may be made by > personal tables: personalUser fails in every form of import": [
+     1,
+     0
+    ],
+    "personal tables check: who a PersonalUser may be made by > personal tables: a type, makers.ts, @erp/db and tests may name personalUser": [
+     1,
+     0
+    ],
+    "personal tables check: who a PersonalUser may be made by > personal tables: each maker is imported by its one file alone": [
+     1,
+     0
+    ],
+    "personal tables check: who a PersonalUser may be made by > personal tables: the one importer does not pass its maker on": [
+     1,
+     0
+    ],
+    "personal tables check: who a PersonalUser may be made by > personal tables: a file beside makers.ts does not pass it on, nor is a maker renamed": [
+     1,
+     0
+    ],
+    "personal tables check: who a PersonalUser may be made by > personal tables: an exported function of makers.ts that no list names fails": [
+     1,
+     0
+    ],
+    "personal tables check: webhooks and access code > personal tables: no webhook event for a personal topic, nor with a name of personal code": [
+     1,
+     0
+    ],
+    "personal tables check: webhooks and access code > personal tables: other webhook events and a personal topic elsewhere pass": [
+     1,
+     0
+    ],
+    "personal tables check: webhooks and access code > personal tables: every listed place of access code fails on an import of personal code": [
+     1,
+     0
+    ],
+    "personal tables check: webhooks and access code > personal tables: a name that a package exports from its personal code counts too": [
+     1,
+     0
+    ],
+    "personal tables check: webhooks and access code > personal tables: a package exports its personal code by name, and a new name counts": [
+     1,
+     0
+    ],
+    "personal tables check: webhooks and access code > personal tables: the job file and the rule of the assistant may, and jobs import the job": [
+     1,
+     0
+    ],
+    "personal tables check: its own lists > personal tables: the map of @erp/db and the list here name the same tables": [
+     1,
+     0
+    ],
+    "personal tables check: its own lists > personal tables: in the workspace a listed place that is gone fails": [
+     1,
+     0
+    ],
+    "personal tables check: its own lists > personal tables: each fixture fails with its expected text and no other": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/checks/test/public-api.test.ts": {
    "tests": 10,
    "skipped": 0,
@@ -612388,7 +615780,7 @@
    }
   },
   "tools/test/vitest-projects.test.ts": {
-   "tests": 88,
+   "tests": 91,
    "skipped": 0,
    "names": {
     "vitest projects > runs packages/ads tests in one project": [
@@ -612499,6 +615891,10 @@
      1,
      0
     ],
+    "vitest projects > runs packages/industry-packs tests in one project": [
+     1,
+     0
+    ],
     "vitest projects > runs packages/intake tests in one project": [
      1,
      0
@@ -612523,6 +615919,10 @@
      1,
      0
     ],
+    "vitest projects > runs packages/market tests in one project": [
+     1,
+     0
+    ],
     "vitest projects > runs packages/money tests in one project": [
      1,
      0
@@ -612536,6 +615936,10 @@
      0
     ],
     "vitest projects > runs packages/posts-wire-google tests in one project": [
+     1,
+     0
+    ],
+    "vitest projects > runs packages/posts-wire-meta tests in one project": [
      1,
      0
     ],
@@ -612699,6 +616103,10 @@
      1,
      0
     ],
+    "a file that undoes what it changes > keeps nothing for the next load of a file whose helper is not written yet": [
+     1,
+     0
+    ],
     "a file that undoes what it changes > takes each seam of module state by what it does: a reset, no state, or the calls that undo it": [
      1,
      0
@@ -612736,10 +616144,6 @@
      0
     ],
     "the order of the files > is the sequencer of the configuration; a command line asking for a shuffle gets Vitest’s own": [
-     1,
-     0
-    ],
-    "a file that undoes what it changes > keeps nothing for the next load of a file whose helper is not written yet": [
      1,
      0
     ]
@@ -612898,6 +616302,6 @@
    }
   }
  },
- "tests": 152457,
+ "tests": 153239,
  "skipped": 89
 }
