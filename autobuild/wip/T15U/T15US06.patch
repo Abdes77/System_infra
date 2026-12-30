@@ -1,20 +1,277 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 6e6248edab..e78444cc4f 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -16717,3 +16717,12 @@ The corrections of the payment events after their required review (R14c), decide
+ - T15US05a: the dispatcher sends the oldest pointer whose tenant is decided (not asked, or answered), not tenant after tenant. The first form sent each asked tenant's jobs as one block; a claim of several jobs looks at the oldest ones only and then keeps the tenant limit, so the other tenants' jobs waited behind the block: KINB1 needed 268 passes for the same 399 jobs, 126 before the step and 126 now.
+ - T15US05a (review): a staff retry writes the pointer `job.<name>`, so the retried job had no `without` and waited for a gated job nobody had queued: the event stayed open until `pnpm jobs:rebuild`. The run of an event made due again after it was written now queues the gated jobs of the event by name (`sendGated`, `packages/jobs/src/run.ts`), whatever the feature is: each computes or is recorded done. Refused: asking the tenant for `job.<name>` pointers at dispatch (a doubt, or the feature switched on since, would leave the event open all the same).
+ - T15U: the gates of its steps take a green GitHub run of the draft pull request in place of the local full verify (board order 1031): `verified` in `autobuild/steps/t15u-checks.mjs` asks GitHub for every job of a commit that holds exactly the code of the step, `autobuild/` apart; the build is only taken as built, and the step ends at the gate of the review, which wants the run green.
++- T15US06: the provider is asked by `askTaxProvider`, beside `computeInvoice` and always before a change, not by the engine's own `compute`: `computeInvoice` calls its engine a second time inside the change of a posting and once more without the refused lines, and gives it no region, postal code, exemption or tax class. The engine `provider` that is registered answers only `ask_first` (a wait), so a caller that knows nothing of the provider stores the line nets and never a tax of 0. `computeProviderInvoice` is pure and takes the answer; other lines, another buyer, currency or day than was asked for is `answer_mismatch`, never a new call.
++- T15US06: point 3: the five parts of the ship-to come from the invoice when it holds any of them, else from the customer, so an invoice with a state and a city but no postal code is `required` although the customer has one. The VAT number is judged by a stored check only, in every mode; not checked is no answer and does not refuse.
++- T15US06: point 4: `tax_facts_hidden` stands at `id`, the path of T15I's `hidden_field`, alone, whatever the hidden field holds. A column of the invoice's ship-to that is hidden counts always, one of the customer only while the invoice says no address itself. A hidden VAT number counts where the rules ask for one (a digital class to a buyer in the EU), which is asked of `planUsTax` for all lines without the number. A customer or product that is gone or hidden by a rule counts as hidden, as T15I reads them. A draft is `pending` and names nothing.
++- T15US06: point 9: a rejection is `tax_date_out_of_range` when the provider names the day, or when the tax date is more than 31 days from today in UTC: Stripe's driver has no code of its own for it. The detail of a wait is always `provider_unavailable`; the provider's text stays in the engine and is not logged.
++- T15US06: issues of the company (`tax_provider_off`, `invoicing_not_upgraded`, `provider_account_missing`) stand at `legalEntityId`, `credit_not_ready` at `credits`, `provider_rejected` at `lines`, and a customer's `tax_exempt` that is a formula worked out only when shown at `customer_id`.
++- T15US06: `InvoiceInput.exchangeRate` (optional) carries the rate a posting stores; without it a document in a foreign currency has its own totals and no base amounts. A tax above 0 at rate 0 (a flat amount) stays `answer_mismatch`, so such an invoice cannot be posted.
++- T15US06: `calculate.test.ts`, "the legal entity: without a country, a pack or an engine is refused", runs its last part under `useTaxEnginesForTests([packEngine])`, because the engine `provider` exists now; the expectation is unchanged.
++- T15US06 (after merge 5): `calculateInvoice` takes the provider path after T15I's check of what the caller may see of a credited invoice and in place of `computeDocument`; the job `invoicing.recalc` stays on `computeDocument`, whose `computeInvoice` gets the wait `ask_first` and so stores the line nets without a total.
++- T15US06 (after merge 5): 18 texts in the catalog group `invoicing.issue`, also for `provider_unavailable`, which is the detail of a wait today and no issue yet. The catalog test follows the imports into `us-tax/` and reads only the files an answering file uses, so the rules of a credit note turn it red when a step begins to use them.
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 365c7df940..ef6bffec05 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -4231,7 +4231,9 @@
+   "invoicing": {
+     "issue": {
+       "already_voided": "⟦Ţĥíš þáýɱéñţ íš áļŕéáðý ṽöíðéð.⟧",
++      "amount_not_supported": "⟦Ţĥé áɱöüñţ öƒ ţĥíš ļíñé íš ţöö ļáŕĝé ƒöŕ ţĥé ţáẋ šéŕṽíçé. Šþļíţ ţĥé ļíñé öŕ ļöŵéŕ ţĥé áɱöüñţ.⟧",
+       "amount_zero": "⟦Éñţéŕ áñ áɱöüñţ öţĥéŕ ţĥáñ žéŕö.⟧",
++      "answer_mismatch": "⟦Ţĥé áɱöüñţš öƒ ţĥé ţáẋ šéŕṽíçé ðö ñöţ ƒíţ ţĥíš íñṽöíçé, šö ţĥéý ŵéŕé ñöţ üšéð. Ļöáð ţĥé þáĝé áĝáíñ áñð ţŕý öñçé ɱöŕé. Íƒ ţĥíš šţáýš, ášķ ýöüŕ áðɱíñíšţŕáţöŕ ţö çĥéçķ ţĥé áççöüñţ áţ ţĥé ţáẋ šéŕṽíçé.⟧",
+       "archived": "⟦Ţĥíš çöɱþáñý íš áŕçĥíṽéð. Íţš šéţţíñĝš çáñ ñö ļöñĝéŕ ƀé çĥáñĝéð.⟧",
+       "archived_entity": "⟦Ţĥé çöɱþáñý öƒ ţĥíš íñṽöíçé íš áŕçĥíṽéð. Çĥööšé áñ áçţíṽé çöɱþáñý.⟧",
+       "buyer_region_required": "⟦Éñţéŕ ţĥé šţáţé öŕ ŕéĝíöñ öƒ ţĥé ƀüýéŕ. Ţĥé ţáẋ ðéþéñðš öñ íţ.⟧",
+@@ -4239,6 +4241,7 @@
+       "credit_exceeds": "⟦Ţĥíš çŕéðíţš ɱöŕé ţĥáñ íš ļéƒţ öƒ ţĥé íñṽöíçé. Ļöŵéŕ ţĥé ɋüáñţíţíéš öŕ ţáķé ļíñéš öüţ.⟧",
+       "credit_mismatch": "⟦Ţĥíš ðöéš ñöţ ɱáţçĥ ţĥé íñṽöíçé ţĥáţ íš çŕéðíţéð, öŕ ýöü ɱáý ñöţ šéé ţĥáţ íñṽöíçé. Ţĥé çöɱþáñý, çüšţöɱéŕ, çüŕŕéñçý, çöüñţŕý áñð ṼÅŢ ñüɱƀéŕ ɱüšţ ƀé ţĥé šáɱé.⟧",
+       "credit_not_positive": "⟦Å çŕéðíţ ñöţé ɱüšţ çŕéðíţ áñ áɱöüñţ. Éñţéŕ ļíñéš ţĥáţ áðð üþ ţö ɱöŕé ţĥáñ žéŕö.⟧",
++      "credit_not_ready": "⟦Å çŕéðíţ ñöţé öƒ á çöɱþáñý ţĥáţ üšéš ţĥé ţáẋ šéŕṽíçé çáññöţ ƀé ŵöŕķéð öüţ öŕ þöšţéð ýéţ. Ļéáṽé íţ áš á ðŕáƒţ.⟧",
+       "currency_mix": "⟦Ţĥé çüŕŕéñçý ɱüšţ ƀé ţĥé öñé öƒ ţĥé íñṽöíçé. Éñţéŕ ţĥé áɱöüñţ íñ ţĥáţ çüŕŕéñçý.⟧",
+       "entity_country_missing": "⟦Ţĥé çöɱþáñý öƒ ţĥíš íñṽöíçé ĥáš ñö çöüñţŕý. Éñţéŕ íţ íñ ţĥé çöɱþáñý šéţţíñĝš.⟧",
+       "formula_conflict": "⟦Å ƒöŕɱüļá ðöéš ñöţ ƒíţ ŵĥáţ þöšţíñĝ ŵŕíţéš ĥéŕé. Åšķ šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš ţö çĥáñĝé ţĥé ƒöŕɱüļá.⟧",
+@@ -4246,15 +4249,20 @@
+       "hidden_field": "⟦Šöɱéţĥíñĝ íñ á ƒíéļð ýöü çáññöţ šéé šţáñðš áĝáíñšţ ţĥíš. Åšķ šöɱéƀöðý ŵĥö çáñ šéé ţĥé ŵĥöļé íñṽöíçé ţö ļööķ áţ íţ.⟧",
+       "in_future": "⟦Ţĥíš ðáý íš íñ ţĥé ƒüţüŕé. Éñţéŕ ţĥé ðáý ţĥé ɱöñéý ŵáš þáíð.⟧",
+       "invalid_account": "⟦Ţĥíš áççöüñţ ñüɱƀéŕ íš ñöţ ṽáļíð. Çĥéçķ ţĥé ķíñð öƒ áççöüñţ áñð ţĥé ðíĝíţš.⟧",
++      "invalid_address": "⟦Ţĥé ţáẋ šéŕṽíçé çáññöţ ƒíñð ţĥé áððŕéšš öƒ ţĥé ƀüýéŕ. Çĥéçķ ţĥé šţŕééţ, çíţý, šţáţé áñð þöšţáļ çöðé.⟧",
+       "invalid_bic": "⟦Ţĥíš ƁÍÇ íš ñöţ ṽáļíð. Íţ ĥáš 8 öŕ 11 ļéţţéŕš áñð ðíĝíţš.⟧",
+       "invalid_country": "⟦Ţĥíš íš ñöţ á çöüñţŕý çöðé. Éñţéŕ ţŵö çáþíţáļ ļéţţéŕš, šüçĥ áš ŠÉ.⟧",
+       "invalid_day": "⟦Ţĥíš ðáý ðöéš ñöţ éẋíšţ. Éñţéŕ áñöţĥéŕ öñé.⟧",
+       "invalid_format": "⟦Ţĥíš ṽáļüé íš ñöţ íñ ţĥé ƒöŕɱ ţĥé ƒíéļð ţáķéš. Çöŕŕéçţ íţ ŵĥéŕé íţ çöɱéš ƒŕöɱ: ĥéŕé, öŕ íñ ţĥé šéţţíñĝš öƒ ţĥé çöɱþáñý.⟧",
+       "invalid_peppol_id": "⟦Ţĥíš Þéþþöļ ÍÐ íš ñöţ ṽáļíð. Éñţéŕ ţĥé šçĥéɱé, á çöļöñ áñð ţĥé ñüɱƀéŕ, šüçĥ áš 0007:1234567890.⟧",
++      "invalid_postal_code": "⟦Ţĥíš þöšţáļ çöðé íš ñöţ ṽáļíð. Éñţéŕ áţ ɱöšţ 10 ļéţţéŕš, ðíĝíţš, šþáçéš öŕ ĥýþĥéñš, šüçĥ áš 94110.⟧",
+       "invalid_rate": "⟦Ţĥíš éẋçĥáñĝé ŕáţé íš ñöţ ṽáļíð. Éñţéŕ á ñüɱƀéŕ áƀöṽé žéŕö.⟧",
++      "invalid_region": "⟦Ţĥíš íš ñöţ á šţáţé çöðé. Éñţéŕ ţŵö çáþíţáļ ļéţţéŕš, šüçĥ áš ÇÅ.⟧",
+       "invalid_type": "⟦Ţĥíš ṽáļüé ðöéš ñöţ ƒíţ ţĥé ķíñð öƒ ƒíéļð íţ ĝöéš íñţö. Åšķ šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš ţö ļööķ áţ ţĥé ƒíéļð.⟧",
+       "invalid_value": "⟦Ţĥíš ṽáļüé çáññöţ ƀé üšéð ĥéŕé. Éñţéŕ áñöţĥéŕ öñé.⟧",
++      "invoicing_not_upgraded": "⟦Ţĥé íñṽöíçéš öƒ ţĥíš ŵöŕķšþáçé áŕé ƒŕöɱ áñ öļðéŕ ṽéŕšíöñ ţĥáţ ĥáš ñö ÛŠ šáļéš ţáẋ. Åšķ šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš ţö íñšţáļļ ţĥé üþðáţé.⟧",
+       "key_reused": "⟦Ţĥíš ŵáš áļŕéáðý šéñţ ƒöŕ šöɱéţĥíñĝ éļšé. Ļöáð ţĥé þáĝé áĝáíñ áñð ţŕý öñçé ɱöŕé.⟧",
++      "negative_line": "⟦Ŵíţĥ ÛŠ šáļéš ţáẋ á ļíñé çáññöţ ƀé ƀéļöŵ žéŕö. Ĝíṽé ţĥé ðíšçöüñţ öñ ţĥé ļíñé íţ ƀéļöñĝš ţö, öŕ üšé á çŕéðíţ ñöţé.⟧",
+       "no_code_for_category": "⟦Ţĥé çöüñţŕý þáçķ öƒ ţĥé çöɱþáñý ĥáš ñö ţáẋ çöðé ƒöŕ ţĥíš ķíñð öƒ šáļé, šö ţĥé íñṽöíçé çáññöţ ƀé þöšţéð.⟧",
+       "no_code_for_country": "⟦Ţĥéŕé íš ñö ţáẋ ŕáţé ƒöŕ ţĥé çöüñţŕý öƒ ţĥé ƀüýéŕ, šö ţĥé íñṽöíçé çáññöţ ƀé þöšţéð. Çĥéçķ ţĥé çöüñţŕý.⟧",
+       "no_country_pack": "⟦Ţĥéŕé íš ñö çöüñţŕý þáçķ ƒöŕ ţĥé çöüñţŕý öƒ ţĥíš çöɱþáñý, šö íţ çáññöţ ŵŕíţé íñṽöíçéš ýéţ.⟧",
+@@ -4271,6 +4279,11 @@
+       "out_of_range": "⟦Ţĥíš ṽáļüé íš ţöö šɱáļļ öŕ ţöö ļáŕĝé. Éñţéŕ áñöţĥéŕ öñé.⟧",
+       "overpayment": "⟦Ţĥíš íš ɱöŕé ţĥáñ íš ļéƒţ ţö þáý. Éñţéŕ áţ ɱöšţ ţĥé öþéñ áɱöüñţ.⟧",
+       "pack_not_applied": "⟦Ţĥé çöüñţŕý þáçķ öƒ ţĥíš çöɱþáñý íš ñöţ áþþļíéð ýéţ. Åþþļý íţ íñ ţĥé çöɱþáñý šéţţíñĝš.⟧",
++      "provider_account_missing": "⟦Ţĥé áççöüñţ öƒ ţĥíš çöɱþáñý áţ ţĥé ţáẋ šéŕṽíçé íš ɱíššíñĝ. Åšķ šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš öƒ ţĥé çöɱþáñý ţö éñţéŕ íţ.⟧",
++      "provider_not_registered": "⟦Ţĥé áççöüñţ áţ ţĥé ţáẋ šéŕṽíçé ĥáš ñö ŕéĝíšţŕáţíöñ ƒöŕ ţĥé šţáţé öƒ ţĥé ƀüýéŕ. Åðð íţ ţĥéŕé, öŕ çöŕŕéçţ ţĥé ŕéĝíšţŕáţíöñš öƒ ţĥé çöɱþáñý ĥéŕé.⟧",
++      "provider_rejected": "⟦Ţĥé ţáẋ šéŕṽíçé ðöéš ñöţ áççéþţ ţĥíš íñṽöíçé. Çĥéçķ ţĥé áððŕéšš, ţĥé çüŕŕéñçý áñð ţĥé ļíñéš. Íƒ ţĥéý áŕé ŕíĝĥţ, ášķ ýöüŕ áðɱíñíšţŕáţöŕ ţö çĥéçķ ţĥé áççöüñţ áţ ţĥé ţáẋ šéŕṽíçé.⟧",
++      "provider_unavailable": "⟦Ţĥé ţáẋ šéŕṽíçé çáññöţ ƀé ŕéáçĥéð ŕíĝĥţ ñöŵ. Ţŕý áĝáíñ íñ á ƒéŵ ɱíñüţéš.⟧",
++      "quantity_not_supported": "⟦Ţĥé ţáẋ šéŕṽíçé ðöéš ñöţ ţáķé ţĥíš ɋüáñţíţý. Éñţéŕ öñé áƀöṽé žéŕö ŵíţĥ áţ ɱöšţ šíẋ ðéçíɱáļš.⟧",
+       "quantity_zero": "⟦Ţĥé ɋüáñţíţý çáññöţ ƀé žéŕö. Éñţéŕ áñöţĥéŕ öñé.⟧",
+       "refund_exceeds": "⟦Ṁöŕé ŵöüļð ƀé þáíð ƀáçķ ţĥáñ íš öŵéð ţö ţĥé ƀüýéŕ. Íƒ á þáýɱéñţ íš ţö ƀé ṽöíðéð, ṽöíð ţĥé ŕéƒüñð ƒíŕšţ.⟧",
+       "regime_not_supported": "⟦Ţĥé ţáẋ öƒ ţĥíš šáļé çáññöţ ƀé ŵöŕķéð öüţ ĥéŕé ýéţ.⟧",
+@@ -4278,7 +4291,10 @@
+       "supply_mismatch": "⟦Ţĥé ļíñé šáýš ĝööðš áñð ţĥé þŕöðüçţ íš á šéŕṽíçé, öŕ ţĥé öţĥéŕ ŵáý ŕöüñð. Ṁáķé ţĥéɱ ţĥé šáɱé.⟧",
+       "supply_required": "⟦Ŵĥéţĥéŕ ţĥíš íš ĝööðš öŕ á šéŕṽíçé çáññöţ ƀé ţáķéñ ƒŕöɱ ţĥé þŕöðüçţ: íţ ŵáš ðéļéţéð, öŕ ýöü ɱáý ñöţ šéé íţš ķíñð. Çĥööšé íţ öñ ţĥíš ļíñé.⟧",
+       "tax_code_required": "⟦Ţĥé ţáẋ çöðé çáññöţ ƀé ţáķéñ ƒŕöɱ ţĥé þŕöðüçţ: íţ ŵáš ðéļéţéð, öŕ ýöü ɱáý ñöţ šéé íţš ţáẋ çöðé. Çĥööšé öñé öñ ţĥíš ļíñé.⟧",
++      "tax_date_out_of_range": "⟦Ţĥé ţáẋ šéŕṽíçé ŵöŕķš öüţ ţáẋ öñļý ƒöŕ ðáýš ñéáŕ ţöðáý. Éñţéŕ áñ íñṽöíçé ðáţé áñð á ðéļíṽéŕý ðáţé áţ ɱöšţ 31 ðáýš ƒŕöɱ ţöðáý.⟧",
+       "tax_engine_missing": "⟦Ţĥé ţáẋ šéŕṽíçé ƒöŕ ţĥé çöüñţŕý öƒ ţĥíš çöɱþáñý íš ñöţ šéţ üþ, šö ţĥé íñṽöíçé çáññöţ ƀé þöšţéð.⟧",
++      "tax_facts_hidden": "⟦Ţĥé ţáẋ ŕéšţš öñ šöɱéţĥíñĝ ýöü çáññöţ šéé. Åšķ šöɱéƀöðý ŵĥö çáñ šéé ţĥé ŵĥöļé íñṽöíçé, íţš çüšţöɱéŕ áñð íţš þŕöðüçţš ţö ðö ţĥíš.⟧",
++      "tax_provider_off": "⟦Ţĥé ţáẋ šéŕṽíçé ƒöŕ ÛŠ šáļéš ţáẋ íš ñöţ ţüŕñéð öñ íñ ţĥíš ŵöŕķšþáçé. Åšķ ýöüŕ áðɱíñíšţŕáţöŕ ţö ţüŕñ íţ öñ.⟧",
+       "tax_waiting": "⟦Ţĥé ţáẋ šéŕṽíçé ĥáš ñöţ áñšŵéŕéð ýéţ. Ţŕý áĝáíñ íñ á ɱöɱéñţ.⟧",
+       "too_long": "⟦Ţĥíš ţéẋţ íš ţöö ļöñĝ. Šĥöŕţéñ íţ.⟧",
+       "too_many": "⟦Éñţéŕ áţ ɱöšţ ţĥŕéé ƀáñķ áççöüñţš.⟧",
+@@ -4288,6 +4304,8 @@
+       "unknown_currency": "⟦Ţĥíš çüŕŕéñçý íš ñöţ ķñöŵñ. Çĥööšé áñöţĥéŕ öñé.⟧",
+       "unknown_option": "⟦Ţĥíš íš ñöţ öñé öƒ ţĥé öþţíöñš öƒ ţĥé ƒíéļð. Çĥööšé öñé öƒ ţĥéɱ, öŕ ášķ šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš ţö áðð íţ.⟧",
+       "unknown_page": "⟦Ţĥíš þáĝé ðöéš ñöţ éẋíšţ öŕ íš ñöţ þüƀļíšĥéð. Çĥööšé áñöţĥéŕ öñé.⟧",
++      "unknown_region": "⟦Ţĥíš šţáţé íš ñöţ ķñöŵñ. Éñţéŕ ţĥé ţŵö ļéţţéŕš öƒ á ÛŠ šţáţé, šüçĥ áš ÇÅ.⟧",
++      "unknown_tax_class": "⟦Ţĥé ţáẋ çļášš öƒ ţĥé þŕöðüçţ íš ñöţ ķñöŵñ ƒöŕ ţĥé çöüñţŕý öƒ ţĥé çöɱþáñý. Çĥööšé áñöţĥéŕ öñé öñ ţĥé þŕöðüçţ.⟧",
+       "unknown_tax_code": "⟦Ţĥíš ţáẋ çöðé çáññöţ ƀé üšéð ĥéŕé: íţ ðöéš ñöţ áþþļý öñ ţĥé ðáý öƒ ţĥé íñṽöíçé, öŕ ţĥé çŕéðíţéð íñṽöíçé ðöéš ñöţ ĥáṽé íţ. Çĥööšé áñöţĥéŕ öñé.⟧",
+       "value_not_ready": "⟦Å ṽáļüé ţĥé áɱöüñţš ŕéšţ öñ íš šţíļļ ƀéíñĝ ŵöŕķéð öüţ. Ţŕý áĝáíñ íñ á ɱöɱéñţ.⟧",
+       "value_not_stored": "⟦Ţĥé áɱöüñţš ŕéšţ öñ á ƒíéļð ŵĥöšé ƒöŕɱüļá íš ŵöŕķéð öüţ öñļý ŵĥéñ íţ íš šĥöŵñ, šö ţĥé íñṽöíçé çáññöţ ƀé þöšţéð. Éñţéŕ ţĥé ṽáļüé íţšéļƒ, öŕ ášķ šöɱéƀöðý ŵĥö çáñ çĥáñĝé ţĥé šéţţíñĝš ţö çĥáñĝé ţĥé ƒíéļð.⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 259412eb25..5763748163 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -4231,7 +4231,9 @@
+   "invoicing": {
+     "issue": {
+       "already_voided": "This payment is already voided.",
++      "amount_not_supported": "The amount of this line is too large for the tax service. Split the line or lower the amount.",
+       "amount_zero": "Enter an amount other than zero.",
++      "answer_mismatch": "The amounts of the tax service do not fit this invoice, so they were not used. Load the page again and try once more. If this stays, ask your administrator to check the account at the tax service.",
+       "archived": "This company is archived. Its settings can no longer be changed.",
+       "archived_entity": "The company of this invoice is archived. Choose an active company.",
+       "buyer_region_required": "Enter the state or region of the buyer. The tax depends on it.",
+@@ -4239,6 +4241,7 @@
+       "credit_exceeds": "This credits more than is left of the invoice. Lower the quantities or take lines out.",
+       "credit_mismatch": "This does not match the invoice that is credited, or you may not see that invoice. The company, customer, currency, country and VAT number must be the same.",
+       "credit_not_positive": "A credit note must credit an amount. Enter lines that add up to more than zero.",
++      "credit_not_ready": "A credit note of a company that uses the tax service cannot be worked out or posted yet. Leave it as a draft.",
+       "currency_mix": "The currency must be the one of the invoice. Enter the amount in that currency.",
+       "entity_country_missing": "The company of this invoice has no country. Enter it in the company settings.",
+       "formula_conflict": "A formula does not fit what posting writes here. Ask somebody who can change the settings to change the formula.",
+@@ -4246,15 +4249,20 @@
+       "hidden_field": "Something in a field you cannot see stands against this. Ask somebody who can see the whole invoice to look at it.",
+       "in_future": "This day is in the future. Enter the day the money was paid.",
+       "invalid_account": "This account number is not valid. Check the kind of account and the digits.",
++      "invalid_address": "The tax service cannot find the address of the buyer. Check the street, city, state and postal code.",
+       "invalid_bic": "This BIC is not valid. It has 8 or 11 letters and digits.",
+       "invalid_country": "This is not a country code. Enter two capital letters, such as SE.",
+       "invalid_day": "This day does not exist. Enter another one.",
+       "invalid_format": "This value is not in the form the field takes. Correct it where it comes from: here, or in the settings of the company.",
+       "invalid_peppol_id": "This Peppol ID is not valid. Enter the scheme, a colon and the number, such as 0007:1234567890.",
++      "invalid_postal_code": "This postal code is not valid. Enter at most 10 letters, digits, spaces or hyphens, such as 94110.",
+       "invalid_rate": "This exchange rate is not valid. Enter a number above zero.",
++      "invalid_region": "This is not a state code. Enter two capital letters, such as CA.",
+       "invalid_type": "This value does not fit the kind of field it goes into. Ask somebody who can change the settings to look at the field.",
+       "invalid_value": "This value cannot be used here. Enter another one.",
++      "invoicing_not_upgraded": "The invoices of this workspace are from an older version that has no US sales tax. Ask somebody who can change the settings to install the update.",
+       "key_reused": "This was already sent for something else. Load the page again and try once more.",
++      "negative_line": "With US sales tax a line cannot be below zero. Give the discount on the line it belongs to, or use a credit note.",
+       "no_code_for_category": "The country pack of the company has no tax code for this kind of sale, so the invoice cannot be posted.",
+       "no_code_for_country": "There is no tax rate for the country of the buyer, so the invoice cannot be posted. Check the country.",
+       "no_country_pack": "There is no country pack for the country of this company, so it cannot write invoices yet.",
+@@ -4271,6 +4279,11 @@
+       "out_of_range": "This value is too small or too large. Enter another one.",
+       "overpayment": "This is more than is left to pay. Enter at most the open amount.",
+       "pack_not_applied": "The country pack of this company is not applied yet. Apply it in the company settings.",
++      "provider_account_missing": "The account of this company at the tax service is missing. Ask somebody who can change the settings of the company to enter it.",
++      "provider_not_registered": "The account at the tax service has no registration for the state of the buyer. Add it there, or correct the registrations of the company here.",
++      "provider_rejected": "The tax service does not accept this invoice. Check the address, the currency and the lines. If they are right, ask your administrator to check the account at the tax service.",
++      "provider_unavailable": "The tax service cannot be reached right now. Try again in a few minutes.",
++      "quantity_not_supported": "The tax service does not take this quantity. Enter one above zero with at most six decimals.",
+       "quantity_zero": "The quantity cannot be zero. Enter another one.",
+       "refund_exceeds": "More would be paid back than is owed to the buyer. If a payment is to be voided, void the refund first.",
+       "regime_not_supported": "The tax of this sale cannot be worked out here yet.",
+@@ -4278,7 +4291,10 @@
+       "supply_mismatch": "The line says goods and the product is a service, or the other way round. Make them the same.",
+       "supply_required": "Whether this is goods or a service cannot be taken from the product: it was deleted, or you may not see its kind. Choose it on this line.",
+       "tax_code_required": "The tax code cannot be taken from the product: it was deleted, or you may not see its tax code. Choose one on this line.",
++      "tax_date_out_of_range": "The tax service works out tax only for days near today. Enter an invoice date and a delivery date at most 31 days from today.",
+       "tax_engine_missing": "The tax service for the country of this company is not set up, so the invoice cannot be posted.",
++      "tax_facts_hidden": "The tax rests on something you cannot see. Ask somebody who can see the whole invoice, its customer and its products to do this.",
++      "tax_provider_off": "The tax service for US sales tax is not turned on in this workspace. Ask your administrator to turn it on.",
+       "tax_waiting": "The tax service has not answered yet. Try again in a moment.",
+       "too_long": "This text is too long. Shorten it.",
+       "too_many": "Enter at most three bank accounts.",
+@@ -4288,6 +4304,8 @@
+       "unknown_currency": "This currency is not known. Choose another one.",
+       "unknown_option": "This is not one of the options of the field. Choose one of them, or ask somebody who can change the settings to add it.",
+       "unknown_page": "This page does not exist or is not published. Choose another one.",
++      "unknown_region": "This state is not known. Enter the two letters of a US state, such as CA.",
++      "unknown_tax_class": "The tax class of the product is not known for the country of the company. Choose another one on the product.",
+       "unknown_tax_code": "This tax code cannot be used here: it does not apply on the day of the invoice, or the credited invoice does not have it. Choose another one.",
+       "value_not_ready": "A value the amounts rest on is still being worked out. Try again in a moment.",
+       "value_not_stored": "The amounts rest on a field whose formula is worked out only when it is shown, so the invoice cannot be posted. Enter the value itself, or ask somebody who can change the settings to change the field.",
+diff --git a/packages/runtime/test/invoicing/invoicing.test.tsx b/packages/runtime/test/invoicing/invoicing.test.tsx
+index 85cdc4214a..975358b1ee 100644
+--- a/packages/runtime/test/invoicing/invoicing.test.tsx
++++ b/packages/runtime/test/invoicing/invoicing.test.tsx
+@@ -580,6 +580,23 @@ const NO_CODES = new Set([
+   'not_provisioned',
+   // Of a VAT number without its prefix, which is then read with the buyer's country.
+   'unknown_country',
++  // The engine that did not ask the tax provider: a wait, answered as `tax_waiting`.
++  'ask_first',
++  // What the tax provider's adapter says; the engine answers a code of its own for it.
++  'not_registered',
++  'tax_date_window',
++  // The scheme of a registration, and the reasons of a line, whose texts are `taxReason`.
++  'us_sales_tax',
++  'us_destination',
++  'us_export',
++  'us_no_sales_tax',
++  'us_not_registered',
++  // What does not add up in a document of the tax provider: answered as `answer_mismatch`.
++  'line_tax',
++  'line_rows',
++  'untaxed_row',
++  'taxable_above_net',
++  'base_total',
+ ]);
+ /** Texts of T15DS11, beside `id_taken`. */
+ const RECORD_CODES = [
+@@ -600,12 +617,28 @@ const FOR_THE_JOB = 'tax-transaction.ts';
+ /** The files beside each other in the folder of the server's invoicing. */
+ const ownFiles = (): string[] =>
+   readdirSync(INVOICING, { withFileTypes: true }).flatMap((e) => (e.isFile() ? [e.name] : []));
++/** The rules of the tax provider, in a folder of their own. */
++const RULES = 'us-tax';
++/** The files of `us-tax/` that the answering files use, themselves or through another of them. */
++function usedRules(answering: readonly string[]): string[] {
++  const used = new Set<string>();
++  const follow = (path: string, imported: RegExp): void => {
++    for (const name of allOf(source(join(INVOICING, path)), imported)) {
++      if (used.has(name)) continue;
++      used.add(name);
++      follow(join(RULES, name), /from '\.\/([a-z-]+\.ts)'/g);
++    }
++  };
++  for (const file of answering) follow(file, /from '\.\/us-tax\/([a-z-]+\.ts)'/g);
++  return [...used].sort();
++}
+ 
+ /** Every code a caller of `invoicing.*` can be answered, as the sources write them. */
+ function serverCodes(): Set<string> {
+   const names = fieldNames();
+   const answering = ownFiles().filter((file) => file !== FOR_THE_JOB);
+-  const own = answering.flatMap((file) => {
++  const rules = usedRules(answering).map((file) => join(RULES, file));
++  const own = [...answering, ...rules].flatMap((file) => {
+     const text = source(join(INVOICING, file));
+     return [
+       // Any name with an underscore that is no field: a new code cannot be missed.
+@@ -651,6 +684,8 @@ describe('the catalog', () => {
+       'key_reused',
+       'required',
+       'unknown_option',
++      'tax_facts_hidden',
++      'unknown_tax_class',
+     ]) {
+       expect(codes, known).toContain(known);
+     }
+@@ -661,15 +696,18 @@ describe('the catalog', () => {
+     expect(Object.keys(texts.reason ?? {}).sort()).toEqual([...REASONS].sort());
+   });
+ 
+-  // The rules of the tax provider (`us-tax/`) answer nobody while only the job's file uses them. The
+-  // step that lets a calculation or a posting use them reads their codes above, with their texts.
++  // What only the job's file uses, or nobody yet, answers nobody: the rules of a credit note. The
++  // step that lets a calculation or a posting use them finds their codes above, without a text.
+   it('leaves out only what no procedure uses', () => {
+     const using = (pattern: RegExp) =>
+       ownFiles().filter((file) => pattern.test(source(join(INVOICING, file))));
+-    expect(using(/from '\.\/us-tax\//)).toEqual([FOR_THE_JOB]);
+     expect(using(/from '\.\/tax-transaction\.ts'/)).toEqual([]);
+     const procedures = source(join(SERVER, 'procedures/invoicing.ts'));
+     expect(procedures).not.toMatch(/tax-transaction|us-tax/);
++    const used = usedRules(ownFiles().filter((file) => file !== FOR_THE_JOB));
++    expect(used).toEqual(['amounts.ts', 'answer.ts', 'plan.ts', 'request.ts', 'ship-to.ts']);
++    const others = readdirSync(join(INVOICING, RULES)).filter((file) => !used.includes(file));
++    expect(others.sort()).toEqual(['credit-note.ts', 'credit.ts', 'keys.ts', 'totals.ts']);
+   });
+ 
+   it('leaves the codes of the record store to the record store', () => {
 diff --git a/packages/server/src/invoicing/calculate.ts b/packages/server/src/invoicing/calculate.ts
-index 9fbc859d5e..e17dd39e51 100644
+index 6b6f9c7c20..e19f6f8da3 100644
 --- a/packages/server/src/invoicing/calculate.ts
 +++ b/packages/server/src/invoicing/calculate.ts
-@@ -20,9 +20,10 @@ import {
+@@ -14,10 +14,11 @@ import {
    requireInvoicingTypes,
  } from './context.ts';
  import { InvoicingNotFound } from './errors.ts';
 -import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
 +import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
+ import { computeDocument, creditedInvoice, sightOfCredited } from './post.ts';
  import { rateText, rowsOf } from './rows.ts';
  import type { TaxRow } from './tax-engine.ts';
 +import { askTaxProvider, computeProviderInvoice } from './tax-provider-engine.ts';
  import { unstoredIssues } from './unstored.ts';
  
  export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | 'complete'> {
-@@ -30,6 +31,8 @@ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | '
+@@ -25,6 +26,8 @@ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | '
      /** The one text of `exemptionTextOf`; of a posted document the text as it is stored. */
      exemptionText: string | null;
    })[];
@@ -23,7 +280,7 @@ index 9fbc859d5e..e17dd39e51 100644
  }
  
  /**
-@@ -141,6 +144,57 @@ function storedFigures(
+@@ -136,6 +139,57 @@ function storedFigures(
    };
  }
  
@@ -81,25 +338,11 @@ index 9fbc859d5e..e17dd39e51 100644
  /**
   * The figures of a draft with every issue a posting would raise, or the stored ones of a posted
   * document. `InvoicingNotFound` for an invoice the caller may not read; `ForbiddenError` when a
-@@ -164,21 +218,27 @@ export async function calculateInvoice(
+@@ -168,26 +222,32 @@ export async function calculateInvoice(
      { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'draft' },
      deps,
    );
--  const { complete: _complete, breakdown, ...figures } = await computeInvoice(input);
--  const unstored = await unstoredIssues(ctx.schema, types, { header, lines }, ctx.store);
--  if (unstored.length > 0) {
--    // Figures made without a value would look right and be wrong, and so would their issues.
--    const none = { net: null, category: null, rate: null, taxCode: null, reason: null };
--    return {
--      ...figures,
--      lines: figures.lines.map(({ id }) => ({ id, ...none })),
--      breakdown: [],
--      netTotal: null,
--      taxTotal: null,
--      total: null,
--      issues: unstored,
--    };
-+  const byProvider = input.engine.name === 'provider';
++  const byProvider = loaded.input.engine.name === 'provider';
 +  const unstored = await unstoredIssues(
 +    ctx.schema,
 +    types,
@@ -115,16 +358,35 @@ index 9fbc859d5e..e17dd39e51 100644
 +    issues: unstored,
 +  });
 +  if (byProvider) {
-+    const figures = await providerFigures(ctx, { input, language }, deps);
++    const figures = await providerFigures(ctx, loaded, deps);
 +    return unstored.length > 0 ? { ...unknown(figures), taxPending: false } : figures;
-   }
-+  const { complete: _complete, breakdown, ...figures } = await computeInvoice(input);
++  }
+   const answer = await computeDocument(types, header, source, loaded, (credited) => ({
+     ...loaded.input,
+     ...(credited === undefined ? {} : { credited }),
+   }));
+   if (answer === null) throw new Error('a draft has no input');
+   const { complete: _complete, breakdown, ...figures } = answer.computed;
+-  const unstored = await unstoredIssues(ctx.schema, types, { header, lines }, ctx.store);
+-  if (unstored.length > 0) {
+-    // Figures made without a value would look right and be wrong, and so would their issues.
+-    const none = { net: null, category: null, rate: null, taxCode: null, reason: null };
+-    return {
+-      ...figures,
+-      lines: figures.lines.map(({ id }) => ({ id, ...none })),
+-      breakdown: [],
+-      netTotal: null,
+-      taxTotal: null,
+-      total: null,
+-      issues: unstored,
+-    };
+-  }
 +  if (unstored.length > 0) return unknown(figures);
    return {
      ...figures,
      // The base amounts a credit note's row may carry are no part of the answer.
 diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
-index cf4e1136c9..8dfdcf0e89 100644
+index 7d8f36b72b..ad59097bbf 100644
 --- a/packages/server/src/invoicing/compute.ts
 +++ b/packages/server/src/invoicing/compute.ts
 @@ -23,6 +23,7 @@ import {
@@ -135,7 +397,7 @@ index cf4e1136c9..8dfdcf0e89 100644
  
  /** The most lines a document may have. */
  export const MAX_LINES = 1000;
-@@ -45,7 +46,9 @@ export interface InvoiceLine {
+@@ -59,7 +60,9 @@ export interface InvoiceLine {
    product: {
      taxCode: string | null;
      kind: string | null;
@@ -146,7 +408,7 @@ index cf4e1136c9..8dfdcf0e89 100644
    } | null;
  }
  
-@@ -64,6 +67,18 @@ export interface CreditedInvoice {
+@@ -78,6 +81,18 @@ export interface CreditedInvoice {
    earlier: readonly CreditedRow[];
  }
  
@@ -165,7 +427,7 @@ index cf4e1136c9..8dfdcf0e89 100644
  export interface InvoiceInput {
    kind: 'invoice' | 'credit_note';
    engine: TaxEngine;
-@@ -87,6 +102,13 @@ export interface InvoiceInput {
+@@ -101,6 +116,13 @@ export interface InvoiceInput {
    lines: readonly InvoiceLine[];
    /** what a credit note credits */
    credited?: CreditedInvoice;
@@ -179,7 +441,7 @@ index cf4e1136c9..8dfdcf0e89 100644
  }
  
  export interface ComputedLine {
-@@ -181,9 +203,13 @@ function judgeBuyer(input: InvoiceInput): { buyer: TaxDoc['buyer'] } | { issue:
+@@ -198,9 +220,13 @@ function judgeBuyer(input: InvoiceInput): { buyer: TaxDoc['buyer'] } | { issue:
  }
  
  /** A line with the code it asks for, or the issue of its own values. */
@@ -195,7 +457,7 @@ index cf4e1136c9..8dfdcf0e89 100644
    const { id, quantity, unitPrice, product } = line;
    const refuse = (issue: string) => ({ id, issue });
    if (quantity === null || unitPrice === null) return refuse('required');
-@@ -230,7 +256,7 @@ export function inOrder<T extends Pick<InvoiceLine, 'id' | 'position'>>(lines: r
+@@ -247,7 +273,7 @@ export function inOrder<T extends Pick<InvoiceLine, 'id' | 'position'>>(lines: r
    return [...lines].sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
  }
  
@@ -476,7 +738,7 @@ index dc1d9c65f8..b41c0f3734 100644
      },
 diff --git a/packages/server/src/invoicing/tax-provider-engine.ts b/packages/server/src/invoicing/tax-provider-engine.ts
 new file mode 100644
-index 0000000000..c59d47d855
+index 0000000000..32b09ba357
 --- /dev/null
 +++ b/packages/server/src/invoicing/tax-provider-engine.ts
 @@ -0,0 +1,439 @@
@@ -606,7 +868,7 @@ index 0000000000..c59d47d855
 +  if (tooMany) header.push({ path: 'lines', code: 'too_many_lines' });
 +  if (input.lines.length === 0) header.push({ path: 'lines', code: 'no_lines' });
 +  const given = tooMany ? [] : inOrder(input.lines);
-+  const refused = new Map<string, string>();
++  const unsound = new Map<string, string>();
 +  const lines: UsTaxLine[] = [];
 +  const all = given.map((line) => {
 +    const { product } = line;
@@ -617,7 +879,7 @@ index 0000000000..c59d47d855
 +      currency,
 +      input.kind,
 +    );
-+    if ('issue' in read) refused.set(read.id, read.issue);
++    if ('issue' in read) unsound.set(read.id, read.issue);
 +    else {
 +      const { quantity, supply } = read.line;
 +      lines.push({
@@ -641,7 +903,7 @@ index 0000000000..c59d47d855
 +      vatNumber: input.buyer.vatNumber,
 +      lines,
 +    },
-+    issues: { header, lines: refused },
++    issues: { header, lines: unsound },
 +  };
 +}
 +
@@ -765,7 +1027,7 @@ index 0000000000..c59d47d855
 +
 +// ---------- the question ----------
 +
-+const refuse = (path: string, code: string): ProviderTaxResult => ({
++const refused = (path: string, code: string): ProviderTaxResult => ({
 +  ok: false,
 +  issues: [{ path, code }],
 +});
@@ -819,16 +1081,16 @@ index 0000000000..c59d47d855
 +    case 'unavailable':
 +      return { ok: false, waiting: true, detail: 'provider_unavailable' };
 +    case 'invalid_address':
-+      return refuse('buyer_postal_code', 'invalid_address');
++      return refused('buyer_postal_code', 'invalid_address');
 +    case 'not_registered':
-+      return refuse(`lines.${plan.provider[0]?.lineId}`, 'provider_not_registered');
++      return refused(`lines.${plan.provider[0]?.lineId}`, 'provider_not_registered');
 +    case 'rejected': {
 +      // Stripe names no code for it, so the day itself is looked at too.
 +      const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
 +      const days = Math.abs(Date.parse(`${asked.taxDate}T00:00:00Z`) - today) / DAY_MS;
 +      return detail.startsWith('tax_date_window') || days > TAX_DATE_WINDOW_DAYS
-+        ? refuse('issue_date', 'tax_date_out_of_range')
-+        : refuse('lines', 'provider_rejected');
++        ? refused('issue_date', 'tax_date_out_of_range')
++        : refused('lines', 'provider_rejected');
 +    }
 +  }
 +}
@@ -847,13 +1109,13 @@ index 0000000000..c59d47d855
 +  deps: VatDeps = {},
 +): Promise<ProviderTaxResult> {
 +  const { legalEntityId, upgraded } = factsOf(input);
-+  if (input.kind === 'credit_note') return refuse('credits', 'credit_not_ready');
++  if (input.kind === 'credit_note') return refused('credits', 'credit_not_ready');
 +  const runtime = await platformApi().tenant_runtime(ctx.tenant.id);
-+  if (!runtime?.features.includes(FEATURE)) return refuse(AT_ENTITY, 'tax_provider_off');
-+  if (!upgraded) return refuse(AT_ENTITY, 'invoicing_not_upgraded');
++  if (!runtime?.features.includes(FEATURE)) return refused(AT_ENTITY, 'tax_provider_off');
++  if (!upgraded) return refused(AT_ENTITY, 'invoicing_not_upgraded');
 +  // At the path of `hidden_field`, and no word of which field it is.
 +  if (factsHidden(input)) {
-+    return mode === 'draft' ? { ok: true, pending: true } : refuse('id', 'tax_facts_hidden');
++    return mode === 'draft' ? { ok: true, pending: true } : refused('id', 'tax_facts_hidden');
 +  }
 +
 +  const { all, asked, issues } = readInvoice(input);
@@ -896,7 +1158,7 @@ index 0000000000..c59d47d855
 +  if (plan.provider.length > 0) {
 +    if (mode === 'draft') return { ok: true, pending: true };
 +    const account = await providerAccount(ctx.db, legalEntityId);
-+    if (account === null) return refuse(AT_ENTITY, 'provider_account_missing');
++    if (account === null) return refused(AT_ENTITY, 'provider_account_missing');
 +    const { accountRef } = account;
 +    const { currency, taxDate } = asked;
 +    const said = await taxProviderAdapter().calculate(
@@ -910,7 +1172,7 @@ index 0000000000..c59d47d855
 +  const judged = amountsOf(input, asked, answer);
 +  if ('issue' in judged) return { ok: false, issues: [judged.issue] };
 +  if (balanceProblem(judged.amounts, 'invoice') !== null) return { ok: false, issues: [MISMATCH] };
-+  if (judged.amounts.totals.total < 0) return refuse('total', 'total_negative');
++  if (judged.amounts.totals.total < 0) return refused('total', 'total_negative');
 +  return { ok: true, answer };
 +}
 +
@@ -1056,10 +1318,10 @@ index 7e81e2f50d..a1d9a925c5 100644
    it('gives its own day when the invoice has no date', async () => {
 diff --git a/packages/server/test/invoicing/us-tax/engine.test.ts b/packages/server/test/invoicing/us-tax/engine.test.ts
 new file mode 100644
-index 0000000000..249c148eb6
+index 0000000000..64725ff1b2
 --- /dev/null
 +++ b/packages/server/test/invoicing/us-tax/engine.test.ts
-@@ -0,0 +1,769 @@
+@@ -0,0 +1,798 @@
 +// The provider engine (T15US06, Q15.132): `askTaxProvider` and `computeProviderInvoice` on real
 +// records of a CRM workspace with a US company, the fake provider behind a counter. Then what the
 +// preview, the job and a posting make of a US draft while no posting asks the provider yet.
@@ -1071,6 +1333,8 @@ index 0000000000..249c148eb6
 +import { createRecordStore, type ValuesPatch } from '@erp/records';
 +import { systemPolicy } from '@erp/records/system';
 +import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { inTenant } from '../../../../db/test/contract/support.ts';
++import { documentWrite, must } from '../../../../db/test/documents/support.ts';
 +import type { TaxCalcAnswer } from '../../../src/adapters/tax-provider.ts';
 +import { calculateInvoice } from '../../../src/invoicing/calculate.ts';
 +import type { InvoiceInput, InvoiceLine } from '../../../src/invoicing/compute.ts';
@@ -1714,6 +1978,33 @@ index 0000000000..249c148eb6
 +      tax_state: 'none',
 +    });
 +    expect([quiet.provider.calls, adapter.calls]).toEqual([[], []]);
++  });
++
++  it('a draft credit note is refused with that alone, whatever it credits', async () => {
++    const { id, lines } = await us.draft(ADDRESS.CA);
++    await inTenant(
++      'admin',
++      'tenant',
++      us.w.ws.tenantId,
++      async (c) => {
++        await documentWrite(c, true);
++        await must(c, 'update tenant.rt_invoice set version = version where id = $1::uuid', [id]);
++        await must(c, `update tenant.rt_invoice set kind = 'credit_note' where id = $1::uuid`, [
++          id,
++        ]);
++      },
++      true,
++    );
++    expect(await calculateInvoice(us.admin, id, { now: () => NOON })).toMatchObject({
++      lines: [{ id: lines[0], net: 10_000, category: null, rate: null }],
++      breakdown: [],
++      netTotal: null,
++      taxTotal: null,
++      total: null,
++      taxPending: false,
++      issues: [{ path: 'credits', code: 'credit_not_ready' }],
++    });
++    expect(us.provider.calls).toEqual([]);
 +  });
 +
 +  it('the preview says what is missing, or the figures nobody has to be asked for', async () => {
