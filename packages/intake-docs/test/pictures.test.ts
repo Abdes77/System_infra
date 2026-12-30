@@ -757,21 +757,21 @@ describe('bands', () => {
       return [Math.round(y0 * page.height), height];
     });
 
-  it('cover A4 upright and across, a receipt and a card, each with 84 of the one before', () => {
+  it('cover A4 upright and across, a receipt and a card, each with 150 of the one before', () => {
     const upright = image(drawn.get('marks 0'));
     expect(rowsOf(upright)).toEqual([
       [0, 896],
-      [812, 896],
-      [1_624, 278],
+      [746, 896],
+      [1_492, 410],
     ]);
     expect(rowsOf(image(drawn.get('across')))).toEqual([
       [0, 896],
-      [812, 138],
+      [746, 204],
     ]);
     expect(rowsOf(image(drawn.get('card')))).toEqual([[0, 453]]);
     const long = rowsOf(image(drawn.get('receipt')));
-    expect(long).toHaveLength(11);
-    expect(long).toEqual(long.map((_, i) => [812 * i, i < 10 ? 896 : 741]));
+    expect(long).toHaveLength(12);
+    expect(long).toEqual(long.map((_, i) => [746 * i, i < 11 ? 896 : 655]));
     // The longest page a drawing can have, 100 by 2,700 points.
     const strip = image(drawn.get('strip'));
     const start = performance.now();
@@ -781,10 +781,10 @@ describe('bands', () => {
       `Bands of a page of 100 x 2,700 points: ${bands.length}, the caller held ${held} ms`,
     );
     const all = rowsOf(strip, bands);
-    expect(all).toHaveLength(22);
-    expect(all).toEqual(all.map((_, i) => [812 * i, i < 21 ? 896 : 228]));
+    expect(all).toHaveLength(23);
+    expect(all).toEqual(all.map((_, i) => [746 * i, i < 22 ? 896 : 868]));
     expect(bands.map(({ id }) => id).slice(0, 2)).toEqual(['1-0-1', '1-0-2']);
-    expect(new Set(bands.map(({ id }) => id)).size).toBe(22);
+    expect(new Set(bands.map(({ id }) => id)).size).toBe(23);
     for (const { jpeg, width, height } of bands) {
       expect(headerSize(jpeg)).toEqual({ width, height });
       expect(Math.ceil(width / 28) * Math.ceil(height / 28)).toBeLessThanOrEqual(1_536);
@@ -795,7 +795,7 @@ describe('bands', () => {
     expect(rowsOf(madeImage(300, 896))).toEqual([[0, 896]]);
     expect(rowsOf(madeImage(300, 897))).toEqual([
       [0, 896],
-      [812, 85],
+      [746, 151],
     ]);
   });
 

@@ -6,8 +6,10 @@ import type { Rect, Size } from './sizes.ts';
 
 /** A band of a page 1,344 wide takes at most 48 x 32 = 1,536 picture tokens. */
 const BAND_HEIGHT = 896;
-/** So much of the band before is in a band again: a line cut by one is whole in the other. */
-const OVERLAP = 84;
+/** So much of the band before is in a band again. What is no higher than this stands whole in one of
+ * them, wherever it begins: a line, and also a heading with the first entry under it (up to 147 rows in
+ * a scan). An entry cut off from its heading would be read under the heading before it. */
+const OVERLAP = 150;
 /** The provider counts a token for each square of 28 pixels, and shrinks a picture over these. */
 const TOKEN_SIDE = 28;
 const MAX_TOKENS = 1_536;

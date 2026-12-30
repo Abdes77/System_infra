@@ -101,7 +101,8 @@ draws them at a size it does not tell, so a rectangle in the answer could not be
 page; hidden text would go along; and the cost of a page could not be bounded.
 
 **D5. One size of picture that no model shrinks.** Pages are drawn 1,344 pixels wide (162 dots per
-inch for A4) and cut into **bands** at most 896 high, each overlapping the one before by 84. A band
+inch for A4) and cut into **bands** at most 896 high, each overlapping the one before by 150, so
+that a heading and the first entry under it (up to 147 rows in scans) stand whole in one of them. A band
 costs at most 48 × 32 = 1,536 picture tokens. The provider shrinks pictures over 1,568 tokens or
 1,568 pixels on its smaller models (4,784 and 2,576 on the larger), so this size is never shrunk on
 any model or route and pixel positions in the answer hold. An A4 page is 3 bands. Bands are JPEG,

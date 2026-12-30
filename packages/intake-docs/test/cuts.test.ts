@@ -298,6 +298,25 @@ const cuts = (more: Partial<DrawCutsInput> & { cut: Cut }) =>
   drawCuts({ bytes: documentBytes(TEXT), page: 1, ...more }, runner);
 const ALL: Box = { x0: 0, y0: 0, x1: 1, y1: 1 };
 
+describe('bands', () => {
+  it('cuts: a heading and the entry under it stand whole in one band, wherever they begin', () => {
+    // As high as both together were in scans at the size pages are drawn in.
+    const both = 147;
+    for (const height of [896, 897, 1_902, 8_861]) {
+      const bands = cutPlan({ width: 1_344, height }, { turn: 0, cut: 'bands' });
+      const apart: number[] = [];
+      for (let y = 0; y + both <= height; y++) {
+        const isIn = ({ from }: (typeof bands)[number]) =>
+          from.y <= y && y + both <= from.y + from.height;
+        if (!bands.some(isIn)) apart.push(y);
+      }
+      expect(apart, `a page of ${height} rows`).toEqual([]);
+    }
+    // An A4 page costs no band more.
+    expect(cutPlan({ width: 1_344, height: 1_902 }, { turn: 0, cut: 'bands' })).toHaveLength(3);
+  });
+});
+
 describe('strips', () => {
   it.each([0, 90] as const)(
     'cuts: the two halves of a band show what the band shows, turned by %i',
@@ -305,7 +324,7 @@ describe('strips', () => {
       const { pieces, height } = await cuts({ cut: 'bands', turn });
       const [first, band] = pieces as [Band, Band];
       // Where the second band begins on the turned page, and its share of it.
-      const [from, share] = [(first.height - 84) / height, band.height / height];
+      const [from, share] = [(first.height - 150) / height, band.height / height];
       const half = share / 2;
       const halves = await cuts({
         cut: {
