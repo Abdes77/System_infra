@@ -48,3 +48,4 @@ Nothing was copied, so THIRD_PARTY.md needs no row.
 - `vitest run packages/server/test/advertising`, all projects: 109 files, 6,142 tests passed.
 - `tads-checks.mjs scope` and `attacks --step TADSS15b`: ok.
 - The full `pnpm verify` was not run (contract section 1). The code changed after 0818a912d9, so the step needs another full run.
+- Afterwards: GitHub's full run of 9a52dc8b68, which holds the repair, is green; nothing outside `autobuild/` changed since. The verdict stands.
