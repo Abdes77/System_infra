@@ -98,8 +98,28 @@
       "review": "applied"
     },
     "TUP5S09a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "merge_settled_protected": [
+        "docs/DECISIONS.md",
+        "docs/THREAT_MODEL.md",
+        "packages/api-contract/test/contract.test.ts",
+        "packages/config/src/feature-keys.ts",
+        "packages/config/src/features.ts",
+        "apps/client/src/router.tsx",
+        "docs/contracts/permissions.md",
+        "packages/db/src/schema/tenant.ts",
+        "packages/db/test/client-role.extras.json",
+        "packages/db/test/tenant-tables.test.ts",
+        "packages/records/test/owner/callers.test.ts",
+        "packages/server/test/billing/support.ts",
+        "packages/server/test/shell/entries.test.ts",
+        "tools/contract-frozen.json"
+      ],
+      "done_at": "2026-12-30T05:55:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TUP5S09b": {
       "status": "todo",
