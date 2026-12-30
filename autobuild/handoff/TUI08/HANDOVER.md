@@ -21,7 +21,7 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Reviews of the steps: `autobuild/reports/TUI08*.review.md`; S06: `S06-review-report.md` here.
 
 ## Owed, in this order
-1 to 3 are done: main 79c123d8e2 (with 234 and 292) merged as ad649035e0, K1 `--gate` 0 leaks in 4,732 cases.
+1 to 3: main 79c123d8e2 merged as ad649035e0, K1 `--gate` 0 leaks in 4,732 cases; then main 287ac68c80 (295) merged, K1 to run again on it. First load 349.98 kB of 350.
 4. The whole verify, exit 0, started detached; no exception for known reds of main.
 5. The count of tests: `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`; cases were renamed in the join, so the baseline is written anew.
 6. The browser suites (last whole on 33c48b7f0: 213 of 213; a11y 30 of 30) and `kpi:billing`, K2, K6 (figures in `PR_BODY.md`). 7. GitHub's nine jobs, green on a head that holds main.

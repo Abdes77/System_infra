@@ -1,7 +1,7 @@
 <!-- Title: Final build, TUI08: plans, trials, billing, limits and module settings (part 59) -->
 Branch `claude/final-build-tui08`. Lands when GitHub's nine jobs and the whole `pnpm verify` are green on its head; the state of both is under "Verified on the merged code".
 
-**Merged with main 79c123d8e2** (with 234 and 292): two documents met, both kept; no code file of this track changed.
+**Merged with main 287ac68c80** (with 295, track TUI05) and before it 79c123d8e2 (with 234 and 292): both sides kept; no code file of this track changed. The pages of this track use none of TUI05's new blocks.
 **Before it, with main ddccbcf63d** (93286a7dd0 joins main 4117a99956, f0cb8465d5 the rest). Chain F's repairs of the payment events were in main and met this code in 17 files. The join stands on chain F's own hand join (39d638f83c), whose commits come with it. Its decisions: docs/DECISIONS.md, "Track TUI08: the merge of main 4117a99956". What ran on the merged code is under "Verified on the merged code"; the figures after it are of older code (33c48b7f0, 25 December).
 
 **Not in this pull request: the owner's answers of 26 December.** The owner wants access to end on the last paid day when a customer cancels, and the data of a closed workspace kept 90 days. This code still leaves a workspace open after its subscription ended without a debt, and keeps a closed one 30 days. Both become a small track of their own after this lands; the free version is a separate piece later.
@@ -39,7 +39,8 @@ docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with it
 
 ## Verified on the merged code
 - ad649035e0 (main 79c123d8e2 in it): typecheck, lint, `pnpm check`, the frozen contracts and `e2e-gate --reviewed` pass. **K1 `--gate` passes: 0 leaks in 4,732 cases**, all 157 tenant tables, 355 procedures and 79 jobs covered. The tests the merge touches 2,050 passed; component tests of both apps and i18n 2,835 passed.
-- The whole `pnpm verify` and GitHub's nine jobs run on the head now; no result yet.
+- The merge of main 287ac68c80: typecheck, lint, `pnpm check`, the frozen contracts and `e2e-gate --reviewed` pass; all component tests of apps and packages 77,891 passed; the touched server and tool tests 1,001 passed. **First load 349.98 kB of 350**: 348.26 is main's, 1.72 this track's. The next track that adds to it must first take something out.
+- On the head: K1 `--gate`, GitHub's jobs and the whole `pnpm verify` have no result yet. GitHub's jobs on 8b6d000a02 had one red, a date in `tenant-billing.test.tsx`, repaired in 00057bdb23.
 - 6266d89d95: typecheck and `pnpm check` pass; component tests of both apps and i18n 2,834 passed; browser journeys of plans, signup, non-payment, limits and the staff's list of workspaces 21 passed. First load 346.58 kB of 350.
 - Money, on 5283e669c8 and again in part on 00823a1270: the billing tests pass, with the slow table of the clock's model; each repair taken out turns its test red.
 - The server's tests over all four node projects, on the older e87bde4a4f: 37,768 passed, 5 failed, 75 skipped. Three were this track's (`export-delete`, `fixed-dates` twice), repaired and passing alone on 83e9e7ec08; `lifecycle/writer.test.ts` s3 (its 5 s limit) and `voice/harden-bill.test.ts` "the month" (three calls at once) pass alone, in files this track does not touch. No whole run on the present code yet.

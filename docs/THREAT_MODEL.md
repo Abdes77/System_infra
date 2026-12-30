@@ -2002,3 +2002,31 @@ beside the mark and compare it before every read.
 is not there, so a living person could be named as deleted. Since TIMPVMS10 a 404 is believed only when the mailbox
 answered after it and the thing is a 404 once more. What still gets through is in the track's "Known limits" in
 ARCHITECTURE.
+
+## The proposal in the browser (track TUI05)
+
+The review panel that the section of track T13E asks for is now built. What the browser does with an
+answer of `aiBuilder.propose` or `templates.aiPropose`:
+
+- **Held, not stored.** The words and the answer are kept in the builder's memory, keyed by the user
+  id of `me.get`, which is asked again before kept words are shown, before a question leaves and before
+  an answer is shown, and when the person comes back to the browser tab; another id drops both
+  (`assist/entry.tsx`). Before "Apply to the draft" it is asked too, and without an answer nothing is
+  sent. Residual: while the tab stays in front, a sign-in in another window is noticed only at the next
+  of these moments, and when `me.get` does not answer, what is shown stays.
+- **Shown as text.** Summary, names and problems are drawn as plain text; every operation is listed on
+  the screen that has "Apply to the draft". The proposed blocks are drawn by the ordinary blocks, so a
+  link in a text block can only be http, https or mailto, as on any page.
+- **No new reading.** `resolveProposed` starts from the server's own preview answer and can only take
+  rights away; records come through the preview client, where the server checks each read and writes
+  are refused. A field counts as hidden unless it is proven not to be. What it cannot see (a new field
+  with the key or id of a removed hidden one) is drawn empty and marked, never with a value; the
+  comment at `resolveProposed` names the cases.
+- **Writing.** Only the person's own press writes, through `builder.draftApply`, which checks every
+  grant again (staff: `templates.draftApply`, which needs `templates.write`). A change that could
+  uncover something needs a tick first: lost tags, something no longer kept to its roles or kept to
+  more of them, a role that opens something else, a condition or filter taken away or replaced, a field
+  made anew that a role may not see or change, a newly stored result. These are found in the browser,
+  except the lost tags, which the server reports: they warn, the server does not enforce them.
+- The same holds for the preview of a view: the builder's preview client sends no write
+  (`readingApi`).
