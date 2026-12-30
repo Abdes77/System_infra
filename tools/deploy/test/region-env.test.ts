@@ -1,6 +1,7 @@
 // tools/deploy/region-env.mjs (security review of track TS7B, F1; TS7BS17): a client project whose
-// pulled production variables are another region's is not deployed. The EU's own deploy is refused
-// only by an APP_REGION that names something else; what is missing or cannot be read never stops it.
+// pulled production variables are another region's is not deployed. The EU's own deploy, and that of
+// the staff project, is refused only by an APP_REGION that names something else and by the key ring of
+// the queue (security review of track TS6B, F1); what is missing or cannot be read never stops it.
 // Messages name variables and never hold a value.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -110,7 +111,7 @@ describe('the North American project', () => {
 describe('the EU project', () => {
   it.each([
     ['no APP_REGION', { TENANT_DATABASE_URL: URL_OF_EU }],
-    ['the key ring of the queue', { DATABASE_DISPATCH_SECRET_KEYS: MARKER }],
+    ['the login of the queue', { DISPATCH_TENANT_DATABASE_URL: URL_OF_EU }],
     ['an empty one', { APP_REGION: '' }],
     ['its own', { APP_REGION: ' EU ' }],
     ['one the command line masks', { APP_REGION: '[SENSITIVE]' }],
@@ -123,6 +124,21 @@ describe('the EU project', () => {
     const { code, text } = run('eu', { APP_REGION: region });
     expect(code).toBe(1);
     expect(text).toContain('APP_REGION is set to another region than eu');
+  });
+
+  // Whoever holds it opens the login that sees every tenant's job pointers.
+  it.each([
+    ['the key ring of the queue', MARKER],
+    ['that ring hidden', ''],
+  ])('with %s is refused', (_name, ring) => {
+    const refused =
+      "region-env refused: DATABASE_DISPATCH_SECRET_KEYS is set: only the job workers may open the queue's credentials";
+    const alone = run('eu', { APP_REGION: 'eu', DATABASE_DISPATCH_SECRET_KEYS: ring }, null);
+    expect(alone.code).toBe(1);
+    expect(alone.text).toContain(refused);
+    const both = run('eu', { APP_REGION: 'na', DATABASE_DISPATCH_SECRET_KEYS: ring }, null);
+    expect(both.text).toContain(refused);
+    expect(both.text).toContain('APP_REGION is set to another region than eu');
   });
 });
 

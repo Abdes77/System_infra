@@ -2765,7 +2765,7 @@ A region is data plus code, and both change together (track TS7B; `packages/db/t
 1. A platform migration that inserts the row into `platform.regions` (`id` of 2 to 8 lower-case letters, `serving_region`, `open` false, `hosting_region` or null).
 2. The same entry in `REGIONS` of `packages/db/src/regions.ts`.
 3. The name `billing.regions.name.<id>` in every catalog of `packages/i18n/locales/`.
-4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the North American step only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
+4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the steps of the EU client, the admin and the North American project only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
 5. The database host's region (`packages/db/src/hosts/regions.ts`) comes with track TS6B.
 
 Tenants of a new region have no portal until a portal project with that `APP_REGION` exists. A database's id is never registered twice: a database that goes is retired, and its row cannot be deleted by the staff (migration `3113`) or renamed (`3114`). A migration that replaces `platform_api.provision_tenant` starts from the body of `3111` and keeps `v_region := v_signup.region;`.

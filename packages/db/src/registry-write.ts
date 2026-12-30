@@ -448,8 +448,8 @@ const elsewhere = ({ id, role }: CredentialRef): DatabasesError =>
 /**
  * The other half of the gate (finding TS6A-F1): every stored credential of `id` but the migrator's
  * logs in as its own role, one that is safe (`checkLogin`), and reaches the database the migrator
- * reaches. The start-up check reads the environment's URLs only, so nothing else looks at a role
- * that only a sealed credential names. That of `dispatch` opens with its own ring, and without that
+ * reaches. The start-up check (role-safety.ts) looks at the client's and the admin's again, at those
+ * of an idle dedicated database only once it is used. That of `dispatch` opens with its own ring, and without that
  * ring the database does not pass: the login that sees every tenant's jobs would be the one nobody
  * looked at. A role without a stored credential is not looked at: no process reaches the database
  * through the registry with it.

@@ -1,0 +1,1 @@
+the step of job deploy that takes VERCEL_ADMIN_PROJECT_ID must run "node tools/deploy/region-env.mjs --region eu" between "vercel pull" and "vercel build"

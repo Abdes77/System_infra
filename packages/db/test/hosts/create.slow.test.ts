@@ -23,6 +23,7 @@ import {
   setDatabase,
 } from '../../src/registry-write.ts';
 import { loadKeyRings } from '../../src/seal.ts';
+import { psql } from '../dated/scratch.ts';
 import { holdMulti } from '../migrate/databases.ts';
 import { superuserSql } from '../registry/scratch.ts';
 import {
@@ -773,6 +774,115 @@ describe('a server that is not this machine', { timeout: CASE_MS }, () => {
       s.create({ id, host: 'neon' }, { ...deps, ...stopAfter('credentials') }),
     ).rejects.toBeInstanceOf(Stop);
     await forget(id);
+  });
+});
+
+// Finding F4 of the security review: in one Neon organization a project is found by its name, so it
+// can be that of another platform with the same id. Here one database plays the project.
+describe('two platforms with one id in one Neon organization', { timeout: CASE_MS }, () => {
+  let other: Scene;
+  beforeAll(async () => {
+    other = await openScene('erp_ts6a_creatb_');
+  }, CASE_MS);
+  afterAll(() => other?.close(), CASE_MS);
+
+  let made = 0;
+  function project() {
+    const id = s.id();
+    const database = s.empty();
+    const tag = `${ROLES}_two${++made}`;
+    const roles = DATABASE_ROLES.filter((r) => ['migrator', 'client'].includes(r.credential)).map(
+      (r) => ({ ...r, name: `${tag}_${r.credential}` }),
+    );
+    const names = roles.map((r) => `'${r.name}'`).join(', ');
+    const deps = {
+      roles,
+      isLoopback: () => false,
+      hostFor: hostAnswering(superuserUrl(database, '127.0.0.1')),
+      inProject: (name: string) => name === database,
+    };
+    return {
+      id,
+      database,
+      deps,
+      passwords: () =>
+        superuserSql(`select rolpassword from pg_authid where rolname in (${names}) order by 1`),
+      /** `more` last: a case may bring its own host. */
+      create: (scene: Scene, stage: CreateStage, more: object = {}) =>
+        scene.create({ id, host: 'neon' }, { ...deps, ...stopAfter(stage), ...more }),
+      forget: (scene: Scene) =>
+        scene.sql`delete from platform.database_credentials where database_id = ${id}`,
+    };
+  }
+  const refused = (role: string) =>
+    'the login roles were made for another platform, or for another row of this id; no password ' +
+    `was changed (role ${role})`;
+
+  it.each(['roles', 'credentials'] as const)(
+    'the second changes no password of a creation that stopped after "%s"',
+    async (stage) => {
+      const { id, deps, passwords, create, forget } = project();
+      await expect(create(other, stage)).rejects.toBeInstanceOf(Stop);
+      const before = passwords();
+      // Also when it runs again, with the reference its first run stored.
+      for (let run = 0; run < 2; run++) {
+        expect(await sentence(create(s, 'credentials'))).toBe(refused(deps.roles[0]?.name ?? ''));
+      }
+      expect(passwords()).toBe(before);
+      expect(await s.urls(id)).toEqual({});
+      // The first one goes on as if nothing had been.
+      await expect(create(other, 'credentials')).rejects.toBeInstanceOf(Stop);
+      for (const url of Object.values(await other.urls(id))) await login(url);
+      await forget(other);
+    },
+  );
+
+  it('the second removes nothing of it either', async () => {
+    const { id, database, deps, create, forget } = project();
+    await expect(create(other, 'credentials')).rejects.toBeInstanceOf(Stop);
+    await sentence(create(s, 'credentials'));
+    await s.retire(id);
+    const dropped: string[] = [];
+    const host: typeof hostFor = (kind, given) => ({
+      ...hostFor(kind, given),
+      find: async () => ({
+        ownerUrl: superuserUrl(database, '127.0.0.1'),
+        providerRef: { database },
+      }),
+      remove: async () => void dropped.push(id),
+    });
+    const remove = (scene: Scene) =>
+      scene.remove({ id }, { hostFor: host, inProject: deps.inProject, roles: deps.roles });
+    expect(await sentence(remove(s))).toBe(
+      `what the host neon holds for database ${id} carries the mark of another row: this may be another ` +
+        "platform's database; nothing was dropped, remove it at the host neon by hand if it is not",
+    );
+    expect(dropped).toEqual([]);
+    await forget(other);
+    await other.retire(id);
+    expect(await remove(other)).toEqual({ id, hostRemoved: true });
+    expect(dropped).toEqual([id]);
+  });
+
+  it('looks again when it makes the roles: a database that came into use meanwhile is left alone', async () => {
+    const { id, database, deps, passwords, create } = project();
+    for (const { name } of deps.roles) {
+      superuserSql(`create role "${name}" login password '${newRolePassword()}'`);
+    }
+    const before = passwords();
+    // Asked between the first look and the passwords: there the other platform migrates it.
+    let migrated = 0;
+    const inProject = (name: string) => {
+      if (name === database && migrated++ === 0) psql('create schema tenant', database);
+      return name === database;
+    };
+    expect(await sentence(create(s, 'credentials', { inProject }))).toBe(
+      `the database found for ${id} is in use already, and no credential of it is stored here: ` +
+        'it can belong to another platform; no password was changed',
+    );
+    expect(migrated).toBeGreaterThan(0);
+    expect(passwords()).toBe(before);
+    expect(await s.urls(id)).toEqual({});
   });
 });
 

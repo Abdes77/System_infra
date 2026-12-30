@@ -13,7 +13,7 @@
 export const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z0-9+.-]+:\/\/)[^\s/@:]*:[^\s/@]*@/g;
 
 /**
- * Whether `text`, a note an operator typed, holds the `user:password@` of a URL, with or without a
+ * Whether `text`, a note an operator or staff typed, holds the `user:password@` of a URL, with or without a
  * scheme before it. A mail address alone passes, also after `contact: ` or a time of day.
  */
 export const holdsCredentials = (text: string): boolean => /:\S+@/.test(text);

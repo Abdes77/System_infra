@@ -1849,7 +1849,8 @@ const databases = {
   list: adminProcedure('databases.read').output(z.object({ rows: z.array(databaseEntrySchema) })),
   /**
    * Changes the given settings of one row, with a staff audit row of what they were and are. An id
-   * that is not there is `VALIDATION` `unknown_database`. `CONFLICT` with `DATABASE_IN_USE` (disabling
+   * that is not there is `VALIDATION` `unknown_database`; a note with the `user:password@` of a URL is
+   * `holds_credentials`. `CONFLICT` with `DATABASE_IN_USE` (disabling
    * a database that has tenants), `DATABASE_NOT_READY` (a change of state, or accepting tenants, of
    * a database that is `preparing` or `retired`, but for giving a creation up: `preparing` to
    * `disabled`; or bringing one into service that never passed the gate of the operator's command, or

@@ -36,6 +36,7 @@ import {
   DatabaseRolesError,
   ensureDatabaseRoles,
   newRolePassword,
+  readRolesMark,
 } from './hosts/roles.ts';
 import {
   connect,
@@ -148,6 +149,21 @@ async function readRow(sql: postgres.Sql, id: string): Promise<RegistryRow | nul
     [id],
   );
   return row ? (row as unknown as RegistryRow) : null;
+}
+
+/**
+ * The mark of the login roles made for the row `id` of this platform: the id and when its row was
+ * made, to the microsecond, which no other platform's row of the same id shares. It never changes and
+ * goes with a copy of the platform database, so nothing has to be stored for it.
+ */
+async function markOf(sql: postgres.Sql, id: string): Promise<string> {
+  const [row] = await sql.unsafe(
+    `select (extract(epoch from created_at) * 1000000)::bigint::text as made
+       from platform.databases where id = $1`,
+    [id],
+  );
+  if (!row) throw new CreateDatabaseError(`no database ${id} in the registry`);
+  return `erp:${id}:${row.made}`;
 }
 
 /** Migration 3010 brings the table the stage `migrated` writes to, 3016 the note of a removal. */
@@ -275,7 +291,9 @@ function localPasswords(): Map<string, string> {
  *
  * The host `neon` finds a project by its name, and that can be one of another platform with the
  * same id, whose database has the same name and owner (no `server_in_use`). A run migrates only
- * after its credentials are stored, so a migrated database without one is not this registry's.
+ * after its credentials are stored, so a migrated database without one is not this registry's. That
+ * is looked at here and again in the transaction that sets the passwords, which also leaves `mark`
+ * there and refuses roles with another one: those of a creation that broke off before its migrations.
  *
  * Whether the server serves already is told by its address and by what the migrator owns there; both
  * miss a server under another name whose database belongs to the host's owner role. So before a role
@@ -290,7 +308,11 @@ async function makeRoles(
   leftOut: (role: DatabaseRole) => boolean,
   ready: () => Promise<void>,
   inProject: CreateDatabaseDeps['inProject'],
+  mark: string,
 ): Promise<Map<string, string>> {
+  const inUseAlready =
+    `the database found for ${id} is in use already, and no credential of it is stored here: ` +
+    'it can belong to another platform; no password was changed';
   const owner = connect(ownerUrl);
   try {
     const [server] = await owner.unsafe(
@@ -301,10 +323,7 @@ async function makeRoles(
     );
     checkServerVersion(Number(server?.version));
     if (!local && stored.size === 0 && server?.migrated !== false) {
-      throw new CreateDatabaseError(
-        `the database found for ${id} is in use already, and no credential of it is stored here: ` +
-          'it can belong to another platform; no password was changed',
-      );
+      throw new CreateDatabaseError(inUseAlready);
     }
     const existing = new Set(server?.roles as string[]);
     const passwords = new Map<string, string>();
@@ -333,6 +352,8 @@ async function makeRoles(
     const result = await ensureDatabaseRoles(owner, {
       database,
       roles,
+      // No password is set on this machine, whose roles every database here shares.
+      ...(local ? {} : { mark, unused: stored.size === 0 }),
       password: (role) => passwords.get(role.name) ?? null,
     });
     const toStore = new Map<string, string>();
@@ -342,6 +363,9 @@ async function makeRoles(
     }
     return toStore;
   } catch (error) {
+    if (error instanceof DatabaseRolesError && error.code === 'in_use') {
+      throw new CreateDatabaseError(inUseAlready);
+    }
     if (local && error instanceof DatabaseRolesError && error.code === 'role_missing') {
       throw new CreateDatabaseError(
         `the login role ${error.role} is missing on the local server; run pnpm db:setup`,
@@ -598,6 +622,7 @@ export async function createDatabase(
         leftOut,
         holdsLock,
         deps.inProject,
+        await markOf(sql, id),
       );
       await done('roles');
 
@@ -676,6 +701,8 @@ export interface RemoveDatabaseDeps {
    * a loopback server, which every test and every project of the Neon stand-in shares, the owner's own.
    */
   inProject?(database: string): boolean;
+  /** Tests only: other login roles than `DATABASE_ROLES`. */
+  roles?: readonly DatabaseRole[];
 }
 
 export interface RemoveDatabaseResult {
@@ -881,10 +908,11 @@ async function requireSameAtHost(
  * name and then refused by `makeRoles`. It is looked into as its owner. Empty: nothing to drop.
  */
 async function requireUnused(
+  sql: postgres.Sql,
   row: RegistryRow,
   id: string,
   adapter: HostAdapter,
-  inProject: RemoveDatabaseDeps['inProject'],
+  { inProject, roles = DATABASE_ROLES }: RemoveDatabaseDeps,
 ): Promise<ProviderRef> {
   const { host, providerRef } = row;
   // Without a reference the host `local` made nothing, or refused another owner's database.
@@ -895,7 +923,10 @@ async function requireUnused(
       `what the host ${host} holds for database ${id} ${why}: this may be another platform's ` +
         `database; nothing was dropped, remove it at the host ${host} by hand if it is not`,
     );
+  const own = await markOf(sql, id);
+  const owning = roles.find((role) => role.ownsDatabase)?.name ?? '';
   let inUse: string[];
+  let mark: string | null;
   let found: Awaited<ReturnType<NonNullable<HostAdapter['find']>>>;
   try {
     found = await adapter.find({ id, providerRef });
@@ -906,6 +937,7 @@ async function requireUnused(
     const owner = connect(found.ownerUrl);
     try {
       inUse = await databasesInUse(owner, found.ownerUrl, inProject);
+      mark = await readRolesMark(owner, owning);
     } finally {
       await owner.end({ timeout: 5 });
     }
@@ -918,6 +950,9 @@ async function requireUnused(
     throw refusal(`cannot be looked into${code}`);
   }
   if (inUse.length > 0) throw refusal('is in use', NotToBeDropped);
+  if (mark !== null && mark !== own) {
+    throw refusal('carries the mark of another row', NotToBeDropped);
+  }
   return found.providerRef;
 }
 
@@ -931,7 +966,7 @@ async function lookBeforeDrop(
   id: string,
   env: Env,
   adapter: HostAdapter,
-  inProject: RemoveDatabaseDeps['inProject'],
+  deps: RemoveDatabaseDeps,
   marked: boolean,
 ): Promise<ProviderRef> {
   const [version] = await sql.unsafe(
@@ -962,7 +997,7 @@ async function lookBeforeDrop(
     throw unreachable('does not open with the keys');
   }
   if (url === null) {
-    if (neverMigrated) return await requireUnused(row, id, adapter, inProject);
+    if (neverMigrated) return await requireUnused(sql, row, id, adapter, deps);
     if (marked) throw unreachable('is missing');
     throw new CreateDatabaseError(
       `database ${id} has no migrator credential, so it cannot be looked at; nothing was dropped`,
@@ -974,7 +1009,7 @@ async function lookBeforeDrop(
       if (!marked) throw error;
       // Another platform that adopted the project of a creation that broke off gave its roles new
       // passwords: then its owner sees that it is in use, for certain.
-      if (neverMigrated) await requireUnused(row, id, adapter, inProject);
+      if (neverMigrated) await requireUnused(sql, row, id, adapter, deps);
       throw unreachable(`does not reach it${codeSuffix(error)}`);
     });
     if (databaseId === null && neverMigrated) {
@@ -995,7 +1030,7 @@ async function lookBeforeDrop(
       }
       await requireNoTenants(sql, tenantSql, id, row.kind);
     }
-    return await requireSameAtHost(tenantSql, row, id, adapter, inProject);
+    return await requireSameAtHost(tenantSql, row, id, adapter, deps.inProject);
   } finally {
     await tenantSql.end({ timeout: 5 });
   }
@@ -1187,7 +1222,7 @@ export async function removeDatabase(
       } else if (marked) return { toDrop: providerRef };
       const looked = { ...row, providerRef };
       return {
-        toDrop: await lookBeforeDrop(sql, looked, id, env, adapter, deps.inProject, marked),
+        toDrop: await lookBeforeDrop(sql, looked, id, env, adapter, deps, marked),
       };
     };
 

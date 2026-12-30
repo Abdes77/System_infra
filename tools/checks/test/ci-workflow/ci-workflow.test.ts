@@ -173,6 +173,7 @@ describe('ci-workflow: the North American step of job deploy', () => {
     'deploy-na-other-region',
     'deploy-na-without-region-check',
     'deploy-eu-without-region-check',
+    'deploy-admin-without-region-check',
     'deploy-without-gate',
     'deploy-gate-after-deploy',
     'deploy-gate-after-build',
@@ -210,6 +211,17 @@ describe('ci-workflow: the North American step of job deploy', () => {
         `must run "${COMPARE.trim()}" between "vercel pull" and "vercel build"`,
       ),
     ]);
+  });
+
+  it('asks it of the client and the staff project also while there is no North American step', () => {
+    const without = own().slice(0, own().indexOf(NAME));
+    const eu = COMPARE.replace('na', 'eu');
+    expect(without.filter((l) => l === eu)).toHaveLength(2);
+    expect(brokenBy(without.filter((l) => l !== eu))).toEqual(
+      ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
+        expect.stringContaining(`that takes ${name} must run "${eu.trim()}"`),
+      ),
+    );
   });
 
   // The EU's client app is built in one step and put up in a later one.
@@ -494,11 +506,12 @@ const LOOK_AGAIN = step(
 const migratorGate = (what: string) =>
   `|\nif [ -n "$${HOSTED}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "${HOSTED} is not set: ${what} skipped"; fi`;
 const VERCEL = 'pnpm dlx vercel@68.9.0';
-/** `region`: the client project of that region, which compares the variables it pulled with it. */
+/** `region`: that of the project, which compares the variables it pulled with it. */
 const build = (
-  region?: string,
+  region: string,
 ) => `${VERCEL} pull --yes --environment=production --token="$VERCEL_TOKEN"
-${region ? `node tools/deploy/region-env.mjs --region ${region}\n` : ''}${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
+node tools/deploy/region-env.mjs --region ${region}
+${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
 const PUT = `${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
 const hosting = (name: string, app: string, run: string) =>
   step(name, run, {
@@ -733,7 +746,7 @@ fi`,
           env: ASK.env,
         }),
         hosting('Deploy the client app', 'client', PUT),
-        hosting('Deploy the admin app', 'admin', `|\n${build()}\n${PUT}`),
+        hosting('Deploy the admin app', 'admin', `|\n${build('eu')}\n${PUT}`),
         deployNorthAmerica,
         step('Note how the release ended', 'node tools/deploy/release.mjs end', {
           if: "always() && steps.record.outputs.id != ''",

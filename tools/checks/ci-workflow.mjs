@@ -10,10 +10,10 @@
 // The step of job `deploy` that takes the North American project (docs/design/part-31.md 2.20) has
 // its rules here, so they also hold when both files are changed together. It is optional; when there
 // is one it rewrites the region first, comes after the EU's steps and runs only when this commit may
-// go live (tools/deploy/release.mjs) and the project's secret is set. Then the step of each client
-// project also compares the variables it pulled with its
-// region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
-// runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
+// go live (tools/deploy/release.mjs) and the project's secret is set. With it or without, the step of
+// each client project and of the staff project compares the variables it pulled with its region
+// (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never runs as
+// another region's and none holds the key ring of the queue. A job `deploy` that is not found, or that has no step for the EU's client
 // project, is an error: the rules would otherwise be silent about a form they cannot read.
 // The look at every database before a job that deploys runs foreign code (`checkLastLook`) has its rule here for
 // the same reason.
@@ -132,7 +132,7 @@ function checkNorthAmerica(deploy) {
   }
   // The comparison of a step with its region: after the pull that writes the variables, before the
   // build, and as a line of its own, so its exit code ends the step.
-  const comparesRegion = (step, region) => {
+  const comparesRegion = (step, region, name) => {
     const command = `node tools/deploy/region-env.mjs --region ${region}`;
     const run = blockOf(step, 'run');
     const pull = run.findIndex((l) => /\bvercel(@\S+)?\s+pull\b/.test(l));
@@ -140,27 +140,28 @@ function checkNorthAmerica(deploy) {
     const at = run.indexOf(command);
     if (pull >= 0 && at > pull && (build < 0 || at < build)) return;
     errors.push(
-      `${found}: the step of job deploy that takes ${region === 'eu' ? 'VERCEL_CLIENT_PROJECT_ID' : project} must run "${command}" between "vercel pull" and "vercel build"`,
+      `${found}: the step of job deploy that takes ${name} must run "${command}" between "vercel pull" and "vercel build"`,
     );
   };
-  const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
-  if (na.length === 0) return;
-  // With two client projects their settings can be mixed up, so both steps compare.
   // The step that puts up what is built, and does nothing else, may stand alone: then the last build before it has to be
-  // one of the EU's client project, whose step compares.
+  // one of the same project, whose step compares.
   const builds = (step) =>
     blockOf(step, 'run').some((l) => /\bvercel(@\S+)?\s+(pull|build)\b/.test(l));
   const putsUp = (step) => {
     const run = blockOf(step, 'run').filter((l) => /\bvercel(@\S+)?\s/.test(l));
     return run.length > 0 && run.every((l) => /\bvercel(@\S+)?\s+deploy --prebuilt\b/.test(l));
   };
-  steps.forEach((s, i) => {
-    if (!takes(s, 'VERCEL_CLIENT_PROJECT_ID')) return;
-    const built = steps.slice(0, i).findLast(builds);
-    if (putsUp(s) && !builds(s) && built && takes(built, 'VERCEL_CLIENT_PROJECT_ID')) return;
-    comparesRegion(s, 'eu');
-  });
-  for (const i of na) comparesRegion(steps[i], 'na');
+  for (const name of ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID']) {
+    steps.forEach((s, i) => {
+      if (!takes(s, name)) return;
+      const built = steps.slice(0, i).findLast(builds);
+      if (putsUp(s) && !builds(s) && built && takes(built, name)) return;
+      comparesRegion(s, 'eu', name);
+    });
+  }
+  const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
+  if (na.length === 0) return;
+  for (const i of na) comparesRegion(steps[i], 'na', project);
 
   // The region, read from packages/db/src/regions.ts so it is written once (a fixture has no copy).
   const regions = readFileSync(join(repoRoot, 'packages/db/src/regions.ts'), 'utf8');

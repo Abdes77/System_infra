@@ -33,6 +33,9 @@ const SENTENCES = {
   role_unsafe: 'an existing login role has attributes it must not have, or may not log in',
   role_member: 'an existing login role is a member of a role it must not be in',
   server_in_use: 'the login roles of this server already serve another database',
+  in_use: 'the database is in use already',
+  marked_for_another:
+    'the login roles were made for another platform, or for another row of this id; no password was changed',
   bad_password: 'a role password must be 8 to 128 letters, digits, "_" or "-"',
   failed: 'the login roles could not be made',
 } as const;
@@ -83,6 +86,51 @@ async function refuseServedServer(tx: TransactionSql, owns: string, database: st
     [owns, database],
   );
   if (other.length > 0) throw new DatabaseRolesError('server_in_use', owns);
+}
+
+const MARK_RULE = /^[a-z0-9:_]{1,80}$/;
+
+/**
+ * Whose login roles these are: the mark `ensureDatabaseRoles` left on the owning role `name` (its
+ * comment, which every role of the server can read); null without one, and without the role.
+ */
+export async function readRolesMark(
+  sql: Sql | TransactionSql,
+  name: string,
+): Promise<string | null> {
+  const [row] = await sql.unsafe(
+    `select pg_catalog.shobj_description(oid, 'pg_authid') as mark
+       from pg_catalog.pg_roles where rolname = $1`,
+    [name],
+  );
+  return (row?.mark as string | null | undefined) ?? null;
+}
+
+/**
+ * The last look before a password is set, in the transaction that sets it (finding F4 of the
+ * security review): two platforms can find one project by its name at the same moment. The lock
+ * makes them take turns, so the second one sees the mark, or the schemas, of the first.
+ */
+async function lookAgain(
+  tx: TransactionSql,
+  owning: Planned | undefined,
+  { mark, unused }: { mark?: string; unused?: boolean },
+): Promise<void> {
+  await tx.unsafe(
+    `select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('erp:database-roles', 0))`,
+  );
+  if (unused) {
+    const [row] = await tx.unsafe(
+      `select coalesce(pg_catalog.to_regnamespace('tenant'),
+                       pg_catalog.to_regnamespace('hosting')) is not null as migrated`,
+    );
+    if (row?.migrated !== false) throw new DatabaseRolesError('in_use');
+  }
+  if (mark === undefined || !owning) return;
+  const found = await readRolesMark(tx, owning.role.name);
+  if (found !== null && found !== mark) {
+    throw new DatabaseRolesError('marked_for_another', owning.role.name);
+  }
 }
 
 /** Whether the role exists; throws when it exists and differs from its line. Repairs nothing. */
@@ -183,7 +231,9 @@ async function giveDatabase(tx: TransactionSql, { role, ident }: Planned, databa
  * Brings the server of `database` to `opts.roles` (default `DATABASE_ROLES`) on `owner`, a
  * connection of the host's owner role, in one transaction: every role or none. `password` is
  * asked once per role: a string is set as its password (a new role needs one), `null` keeps the
- * password of an existing role. Existing roles are checked, never repaired. Throws
+ * password of an existing role. Existing roles are checked, never repaired. When a password is set,
+ * `mark` says for whom: it is left on the owning role, and one that holds another mark refuses the
+ * run; `unused` refuses a database that was migrated. Throws
  * `DatabaseRolesError`, or a plain error for a name that is no plain identifier.
  */
 export async function ensureDatabaseRoles(
@@ -191,10 +241,12 @@ export async function ensureDatabaseRoles(
   opts: {
     database: string;
     roles?: readonly DatabaseRole[];
+    mark?: string;
+    unused?: boolean;
     password(role: DatabaseRole): string | null;
   },
 ): Promise<EnsureRolesResult> {
-  const { database } = opts;
+  const { database, mark } = opts;
   const roles = opts.roles ?? DATABASE_ROLES;
   // Refused before a statement is sent.
   quoteIdent(database);
@@ -203,6 +255,7 @@ export async function ensureDatabaseRoles(
     return { role, ident: quoteIdent(role.name), password: opts.password(role) };
   });
   for (const { role, password } of plan) if (password !== null) passwordLiteral(role, password);
+  if (mark !== undefined && !MARK_RULE.test(mark)) throw new DatabaseRolesError('failed');
   const owning = plan.find((p) => p.role.ownsDatabase);
   const setsPassword = plan.some((p) => p.password !== null);
 
@@ -211,6 +264,7 @@ export async function ensureDatabaseRoles(
   try {
     return await owner.begin('isolation level read committed', async (tx) => {
       const result: EnsureRolesResult = { created: [], passwordSet: [], kept: [], skipped: [] };
+      if (setsPassword) await lookAgain(tx, owning, opts);
       if (owning && setsPassword) await refuseServedServer(tx, owning.role.name, database);
 
       const existing = new Set<string>();
@@ -249,6 +303,10 @@ export async function ensureDatabaseRoles(
 
       if (owning) {
         at = owning.role.name;
+        // The rule of the mark leaves nothing to escape.
+        if (setsPassword && mark !== undefined) {
+          await tx.unsafe(`comment on role ${owning.ident} is '${mark}'`);
+        }
         await giveDatabase(tx, owning, database);
         // Again: a run for another database of this server may have ended since the first look.
         if (setsPassword) await refuseServedServer(tx, owning.role.name, database);

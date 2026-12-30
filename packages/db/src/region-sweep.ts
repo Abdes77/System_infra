@@ -187,22 +187,19 @@ async function keepServed(ids: readonly string[], role: DbRole, env?: Env): Prom
  * Those of `ids`, database ids the environment names, that this deployment's region serves, in
  * their order; when the list of `role` cannot be read (`listFailed`) those known to be its own
  * without it (`servedByMemory`), none when `APP_REGION` is unfit. For the lists of this package
- * (queue.ts, role-safety.ts). `keepUndecided` is the role check's: with an unreadable list the
- * control plane also checks the role on a database nothing is known of, so that a database that is
- * its own is never used unchecked.
+ * (queue.ts).
  */
 export async function servedIds(
   ids: readonly string[],
   role: DbRole,
   env?: Env,
-  opts: { keepUndecided?: boolean } = {},
 ): Promise<string[]> {
   if (servesNone(env)) return [];
   try {
     return await keepServed(ids, role, env);
   } catch (error) {
     listFailed(role, error);
-    return servedByMemory(ids, role, error, env, opts.keepUndecided);
+    return servedByMemory(ids, role, error, env);
   }
 }
 
@@ -229,6 +226,29 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
   const role = opts.role ?? currentDbRole();
   const { env } = opts;
   if (role === 'admin') return tenantDatabaseIds({ role, env });
+  return servedRegistryIds(role, env);
+}
+
+/**
+ * The databases whose login role the role check looks at (role-safety.ts): `localDatabaseIds`, but
+ * with an unreadable list the control plane keeps every id its environment names and knows nothing
+ * of (`servedByMemory`), so that a database that is its own is never used unchecked; and as
+ * `admin`, whose databases of the environment are all checked anyway, a credential that does not
+ * open or a list that cannot be read is one line too: neither may keep the staff side from starting.
+ */
+export async function roleCheckIds(role: 'client' | 'admin', env: Env): Promise<string[]> {
+  if (role !== 'admin') return servedRegistryIds(role, env, true);
+  try {
+    const onUnopened = (id: string): void => credentialUnopened(role, id);
+    return await tenantDatabaseIds({ role, env, onUnopened });
+  } catch (error) {
+    listFailed(role, error);
+    return configuredDatabaseIds(env, role);
+  }
+}
+
+/** `localDatabaseIds` of a role that is split by region; `undecided` as for `servedByMemory`. */
+async function servedRegistryIds(role: DbRole, env?: Env, undecided = false): Promise<string[]> {
   if (servesNone(env)) return [];
   const own = configuredDatabaseIds(env, role);
   const onUnopened = (id: string): void => credentialUnopened(role, id);
@@ -243,6 +263,6 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
     return [...ids].sort();
   } catch (error) {
     listFailed(role, error);
-    return servedByMemory(own, role, error, env).sort();
+    return servedByMemory(own, role, error, env, undecided).sort();
   }
 }

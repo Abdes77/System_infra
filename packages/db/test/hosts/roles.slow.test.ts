@@ -444,6 +444,35 @@ describe('ensureDatabaseRoles', { timeout: 60_000 }, () => {
     expect(await attributes(s.cli.name)).toBeNull();
   });
 
+  it('writes its mark as the owner role, keeps it, and refuses the roles of another mark', async () => {
+    const at = await scene();
+    const { database, mig, roles, owner } = at;
+    const required = roles.filter((r) => r.required);
+    const run = (mark: string) =>
+      ensureDatabaseRoles(owner, {
+        database,
+        roles: required,
+        mark,
+        password: from(passwords(roles)),
+      });
+    const read = async () => {
+      const [row] = await superuser`
+        select shobj_description(oid, 'pg_authid') as mark from pg_roles where rolname = ${mig.name}`;
+      return row?.mark;
+    };
+    await run('erp:acme:1');
+    expect(await read()).toBe('erp:acme:1');
+    await run('erp:acme:1');
+    const before = await stateOf(at);
+    await expect(run('erp:acme:2')).rejects.toMatchObject({
+      code: 'marked_for_another',
+      role: mig.name,
+    });
+    expect([await stateOf(at), await read()]).toEqual([before, 'erp:acme:1']);
+    // It is written into a statement: nothing but a mark gets there.
+    await expect(run("x' ; drop")).rejects.toMatchObject({ code: 'failed' });
+  });
+
   it('a run that fails leaves no role, and its error holds an SQLSTATE and no password', async () => {
     const s = await scene();
     const given = passwords(s.roles);

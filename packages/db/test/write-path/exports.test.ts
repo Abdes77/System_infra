@@ -113,6 +113,8 @@ const ENTRY_FUNCTIONS = [
   'getTenantDb',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
+  // TS6BS14d: a pure look at a text for the `user:password@` of a URL.
+  'holdsCredentials',
   'hostChanges',
   // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
   // connection, not one inside a started transaction); it reaches no database.

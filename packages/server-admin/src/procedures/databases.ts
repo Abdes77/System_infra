@@ -7,7 +7,7 @@
 // update. The host's reference of a database is not returned, and the stored credentials are out
 // of reach of `erp_admin`.
 import type { DatabaseEntry } from '@erp/api-contract-admin';
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, holdsCredentials, type SqlRunner } from '@erp/db';
 import { storableText } from '../audit.ts';
 import { impl } from './base.ts';
 import { conflict, refuse } from './plans.ts';
@@ -164,6 +164,10 @@ export const databasesUpdate = impl.databases.update.handler(async ({ input, err
     ...rest,
     ...(note === undefined ? {} : { note: storableText(note) }),
   };
+  // Staff read the note and the audit log keeps it for ever; the commands refuse the same.
+  if (holdsCredentials(wanted.note ?? '')) {
+    refuse(errors, [{ path: 'note', code: 'holds_credentials' }]);
+  }
   try {
     await authDb('admin').transaction(async (tx) => {
       const row = await lockSettings(tx, id);

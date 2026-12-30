@@ -268,6 +268,28 @@ describe('databases.update', () => {
     expect((await entry('note'))?.note).toBe('a\uFFFDb\uFFFDc');
   });
 
+  it('refuses a note that holds the credentials of a URL, and repeats them nowhere', async () => {
+    await addDatabase('noturl', { note: 'Old' });
+    const before = await stored('noturl');
+    const secret = `${run}pw`;
+    for (const note of [
+      `postgres://erp_client:${secret}@db.example.test/erp`,
+      `see erp_client:${secret}@db.example.test`,
+    ]) {
+      const res = await update('noturl', { note, maxTenants: 9 });
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+      expect(res.data).toMatchObject({
+        code: 'VALIDATION',
+        data: { issues: [{ path: 'note', code: 'holds_credentials' }] },
+      });
+      expect(JSON.stringify(res.data)).not.toContain(secret);
+    }
+    expect(await stored('noturl')).toEqual(before);
+    expect(await auditOf('noturl')).toEqual([]);
+    // A mail address is none.
+    await accepted('noturl', { note: 'contact: ops@example.test, after 17:00' });
+  });
+
   it('refuses an unknown id and an input without a change', async () => {
     for (const unknown of [id('nowhere'), 'x\u0000', '']) {
       const res = await call('databases.update', { id: unknown, note: 'x' });
