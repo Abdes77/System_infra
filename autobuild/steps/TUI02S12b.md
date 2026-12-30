@@ -16,7 +16,7 @@ An admin who looks at a record presses "Who can see this?" and is on the page of
 
 ## Owns
 
-- packages/blocks/src/record-access.tsx (new), packages/blocks/src/hooks.ts and src/index.ts (additive), packages/blocks/src/blocks/detail/Component.tsx (one element and its import)
+- packages/blocks/src/record-access.tsx (new), packages/blocks/src/hooks.ts and src/index.ts (additive), packages/blocks/src/blocks/detail/Actions.tsx (one element, its import and the condition for drawing nothing; `Component.tsx` hands it the ids if it has to)
 - packages/runtime/src/{AppRuntime.tsx,data/RuntimeDataProvider.tsx} (one optional prop handed through), apps/client/src/views/shell.tsx (that prop)
 - packages/blocks/test/record-access.test.tsx (new), a case in packages/builder/test/preview/preview-bar.test.tsx; e2e/access-explain.spec.ts; en.json (`records:detail.access`), ar-XB.json generated
 
@@ -25,12 +25,12 @@ An admin who looks at a record presses "Who can see this?" and is on the page of
 - `BlockRuntime.recordAccess?: { open(typeId: string, recordId: string): void }`; hook `useRecordAccess(): { open(typeId: string, recordId: string): void } | null`; `<RecordAccessButton typeId recordId />` draws nothing without it. `AppRuntime` gets `onRecordAccess?: (typeId: string, recordId: string) => void`. The client passes it only for the feature `access.explain` and the grant `manageMembers` of `me.get`; the builder's preview and the
   portal pass nothing. No frozen file changes.
 - It opens `/settings/access-explain?type=…&record=…`. From a drawer the page takes the drawer's place, and the browser's back opens the record again.
-- **Its place.** On main 5067f0a71 the buttons of `detail` (Edit, PDF) stand in the block itself, in the row at the end of `DetailView`, and there the button goes. Only the main action of a list (`MainAction`) moves into the title row of the page. If TUI09's new detail is in main when you start, put it where that detail draws its other buttons, and say so in the report.
+- **Its place.** On main 5067f0a71 the buttons of `detail` (Edit, PDF) stand in the block itself; since main 287ac68c80 they are drawn by `packages/blocks/src/blocks/detail/Actions.tsx`, and there the button goes. Only the main action of a list (`MainAction`) moves into the title row of the page. If TUI09's new detail is in main when you start, put it where that detail draws its other buttons, and say so in the report.
 - The button is last in the record's row of buttons; the row is drawn when it is the only one. Its look is that of its neighbours; nothing else in the detail changes (TUI09 owns it).
 
 ## Screens
 
-- States: there or not there. Phone: the row wraps (it has no `flex-wrap` today). Keyboard and screen reader: "Who can see this?". A page of the button's own has the states of TUI02S12a.
+- States: there or not there. Phone: the row wraps (`Actions` has `flex-wrap`; it draws nothing when it has no button, so its condition gets this one). Keyboard and screen reader: "Who can see this?". A page of the button's own has the states of TUI02S12a.
 - Browser test (added to `e2e/access-explain.spec.ts`): the admin opens the deal, presses the button and lands on the list; `sales@nordic.test` sees the same record without it. Picture `record-button`.
 
 ## Blocks first
@@ -40,7 +40,7 @@ A part of the existing general block `detail`, so every page with a record has i
 ## Done when
 
 - `pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview` passes; the button is absent without the runtime member, in the builder's preview, in an answer of the assistant (and so on a shared screen, which `AnswerScreen` draws too) and in a printed page (a test each)
-- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most 347.55 kB). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
+- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most 343.32 kB; section 3 of the design file, 0.2 kB of its own is the aim). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
 - `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope

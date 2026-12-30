@@ -11,7 +11,7 @@ A role hides or locks whole kinds of fields by their tag, exporting is a right o
 ## Read
 
 - autobuild/steps/TUI02-DESIGN.md; docs/design/part-12.md 2.12, 2.14; docs/HOWTO.md, "Add a named action"
-- packages/builder/src/roles-editor/** and its tests (TUI02S07a, S07b), packages/builder/src/schema-editor/TagsEditor.tsx (the tag names, TUI02S06)
+- packages/builder/src/roles-editor/** and its tests (TUI02S07a, S07b), packages/builder/src/schema-editor/TagsEditor.tsx (the tag names, TUI02S06); packages/builder/src/page-editor/lookups.ts, `draftModes` (how each computed field is calculated in the draft; `RolesEditor.tsx` uses it since the merge of main 287ac68c80), and `tagsInUse` of schema-editor/model.ts (the tags in use: no second list)
 - packages/permissions/src/tags.ts (`expandTagRules`, to compare with); packages/config/src/format/stack.ts lines 175 to 250 (`toSchemaView` with `withComputedTags`, `rolesOf`); packages/records/src/model (`effectivePolicy`: a computed field over a hidden input is hidden); packages/config/src/contract.ts (`TAG_RULES_MAX`)
 
 ## Owns
