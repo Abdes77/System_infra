@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmkD8xyLyKCUfAGWwyY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS12",
+    "phase": "build",
+    "attempt": 1,
+    "base": "a804c7f4d74181bc14d1cb41b823fb255dc8098d",
+    "issued": true,
+    "issued_at": "2026-12-30T12:42:51Z"
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -175,7 +182,7 @@
     },
     "TS6DS12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6DS13a": {
       "status": "todo",
@@ -302,6 +309,5 @@
   ],
   "watchdog": "trig_01JqS6xPr9Rf8Jskt7aBmKer",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-29T19:55:18Z",
-  "reason": "between two steps"
+  "taken_over_at": "2026-12-29T19:55:18Z"
 }
