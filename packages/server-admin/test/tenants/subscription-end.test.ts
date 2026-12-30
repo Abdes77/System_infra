@@ -1,5 +1,6 @@
 // What staff are told of a subscription that is over or set to end (review E3 of 24 December 2026): the
-// same on `tenants.get` and `overrides.get`, while state, stage and lock stay those of a paying customer.
+// same on `tenants.get` and `overrides.get`. State, stage and lock stay those of a paying customer until
+// the last paid day; from then on the workspace is shut (migration 5990).
 import { withConn } from '@erp/db/testing';
 import { seedTenant } from '@erp/server/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -68,7 +69,7 @@ async function read(tenantId: string) {
 }
 
 describe('a subscription that is over or set to end', () => {
-  it('ended: since when, and the state of a paying customer as before', async () => {
+  it('ended with time left that was paid: since when, and still the state of a paying customer', async () => {
     const { said, tenant, overrides } = await read(
       await tenantWith(
         { status: 'canceled', canceledAt: at(-90), endedAt: at(-60) },
@@ -85,6 +86,19 @@ describe('a subscription that is over or set to end', () => {
       billingState: 'active',
       restrictedAt: null,
       shutAt: null,
+    });
+  });
+
+  it('ended and nothing left that was paid: shut from the last paid day, by no debt', async () => {
+    const { said, overrides } = await read(
+      await tenantWith({ status: 'canceled', periodEnd: at(-3), endedAt: at(-3) }),
+    );
+    expect(said).toEqual({ ended: true, at: at(-3).toISOString() });
+    expect(overrides).toMatchObject({
+      stage: 'shut',
+      billingState: 'shut',
+      restrictedAt: null,
+      shutAt: at(-3).toISOString(),
     });
   });
 

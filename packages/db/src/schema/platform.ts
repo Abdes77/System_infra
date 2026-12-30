@@ -186,6 +186,8 @@ export const tenantOverrides = platformSchema.table(
     graceUntil: at('grace_until'),
     /** The named settings preset staff assigned to the tenant (track TSET, migration 3791). */
     settingPreset: text('setting_preset'),
+    /** The workspace counts as gone since this moment at the earliest (migration 5990); no say in access. */
+    goneFloor: at('gone_floor'),
   },
   (t) => [
     check(
@@ -202,6 +204,13 @@ export const tenantBilling = platformSchema.table('tenant_billing', {
   billingUserId: uuid('billing_user_id'),
   pastDueSince: at('past_due_since'),
   updatedAt: at('updated_at').notNull().defaultNow(),
+  /**
+   * The hold of a workspace whose subscription is over (migration 5990): open until `endHoldUntil`
+   * (infinity: until it was told), for a last paid day up to `endHoldFor`, set at `endHoldAt`.
+   */
+  endHoldFor: at('end_hold_for'),
+  endHoldAt: at('end_hold_at'),
+  endHoldUntil: at('end_hold_until'),
 });
 
 export const signups = platformSchema.table('signups', {
@@ -383,6 +392,19 @@ export const billingEventClaims = platformSchema.table('billing_event_claims', {
   claimedAt: at('claimed_at'),
   firstAt: at('first_at').notNull().defaultNow(),
   tries: integer('tries').notNull().default(1),
+});
+
+/**
+ * What is noted about a subscription that ends (migration 5990), by its Stripe id, of no tenant by name:
+ * whether nobody paid for its period, and when Stripe was asked about an end that is late.
+ */
+export const billingEndChecks = platformSchema.table('billing_end_checks', {
+  stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
+  periodUnpaid: boolean('period_unpaid').notNull().default(false),
+  firstAskedAt: at('first_asked_at'),
+  askedAt: at('asked_at'),
+  answeredAt: at('answered_at'),
+  reportedAt: at('reported_at'),
 });
 
 /**

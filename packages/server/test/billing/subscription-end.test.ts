@@ -1,6 +1,6 @@
 // A subscription that ends without a failed payment (review E3 of 24 December 2026): what our own row
 // keeps of a cancellation made at Stripe, and what `billing.status` tells the payer and a member. The
-// state and the stage stay as they are; only the texts of the page rest on these two fields.
+// workspace stays open for what was paid and is shut from the last paid day on (migration 5990).
 import { platformApi } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -119,7 +119,7 @@ describe('billing.status', () => {
     await rig.mock.cancel(t.subscriptionId);
     for (const who of ['payer', 'member'] as const) {
       const ended = await read(who);
-      // The state and the stage of before: whether it may stay open is not decided here.
+      // Cancelled at once at Stripe: the rest of the period was paid, so it stays open until its end.
       expect(ended).toMatchObject({ state: 'active', stage: 'ok', subscribed: false });
       expect(ended).not.toHaveProperty('endsAt');
     }
@@ -210,13 +210,27 @@ describe('billing.status', () => {
   });
 });
 
-it('the platform still calls such a workspace active, with full use', async () => {
+it('such a workspace has full use to the end of what was paid, then it is shut', async () => {
   const t = await paidTenant(rig);
   await rig.mock.cancel(t.subscriptionId);
+  const OPEN = { state: 'active', stage: 'ok', restrictedAt: null, shutAt: null };
+  expect(await platformApi().billing_state(t.tenantId)).toMatchObject(OPEN);
+  const [row] = await sql(
+    `update auth.subscription set period_end = now() - interval '1 hour', ended_at = now() - interval '2 hours'
+      where stripe_subscription_id = $1 returning period_end`,
+    [t.subscriptionId],
+  );
+  // No hold: while the pass over Stripe's list is open an end nobody knew of has one (ended-before-release).
+  await sql(
+    `update platform.tenant_billing set end_hold_for = null, end_hold_at = null, end_hold_until = null
+      where tenant_id = $1::uuid`,
+    [t.tenantId],
+  );
   expect(await platformApi().billing_state(t.tenantId)).toMatchObject({
-    state: 'active',
-    stage: 'ok',
+    state: 'shut',
+    stage: 'shut',
     restrictedAt: null,
-    shutAt: null,
+    shutAt: row?.period_end,
+    closeAt: null,
   });
 });

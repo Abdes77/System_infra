@@ -215,6 +215,28 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
     column: 'clock_event_at',
     reason: 'when the clock of non-payment was last written, to order the writes',
   },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_for',
+    reason:
+      'the last paid day the hold of an ended workspace counts for; the day itself is Stripe’s',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_at',
+    reason: 'when the server set that hold, to weigh it against a date staff gave',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'end_hold_until',
+    reason:
+      'how long the server keeps an ended workspace open before it was told (infinity: no day yet)',
+  },
+  {
+    table: 'tenant_overrides',
+    column: 'gone_floor',
+    reason: 'the server’s own note, so that a corrected date never brings the deletion forward',
+  },
 ] as const;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */

@@ -197,6 +197,22 @@ export const functions: PlatformInputs = {
   plans_public: { args: [] },
   // B's own id answers the key, the seat bounds and the feature keys of B's plan (migration 5988): the
   // key and more of it `tenant_runtime` answers too. B's ids of another kind name no tenant: no row.
+  // The end of a workspace (migration 5990): B's own id answers B's days, as `billing_state` does; B's
+  // ids of another kind name no tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
+  workspace_end: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Keeps a workspace open longer, by the tenant id the server passes (trusted as that of
+  // `billing_clock_save` is); an id of B that names no tenant answers null and writes nothing.
+  billing_end_hold: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
   tenant_own_plan: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },

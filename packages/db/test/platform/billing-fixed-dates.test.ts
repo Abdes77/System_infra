@@ -1,6 +1,7 @@
 // Migration 5985 (TUI08S07b, server repair): a fixed date staff gave (`tenant_overrides.grace_until`,
 // `shut_until`) belongs to one debt. When the clock of an overdue payment stops both are cleared,
-// whoever stops it; when it starts, those from before the start of that debt. The dates that are stored
+// whoever stops it (but for a workspace whose subscriptions are over, migration 5990: a date to come is a
+// later end staff promised); when it starts, those from before the start of that debt. The dates that are stored
 // are cleared once by the file itself, which runs here on temporary copies of the two tables, so it
 // changes no row another test reads. With the staff API and the events of Stripe:
 // packages/server-admin/test/overrides/fixed-dates.test.ts.
@@ -185,6 +186,89 @@ describe('the clock of an overdue payment and the fixed dates', () => {
       await subscribe(t, 'past_due');
       await api().billing_set_past_due(t, at(0));
       expect(await stored(t)).toEqual({ ...TERMS, grace: false, shut: false, clock: true });
+    });
+  });
+
+  describe('a clock that stops when the subscription is over (migration 5990)', () => {
+    /** A workspace that owes from before its last paid day, 9 days ago; the shut date, days from now. */
+    async function owing(status: string, shut: number): Promise<string> {
+      const t = await subscribe(await customer(false), status);
+      await sql(
+        `update auth.subscription
+            set stripe_subscription_id = 'sub_' || id, period_end = now() - '9 days'::interval,
+                ended_at = case when status = 'canceled' then now() - '9 days'::interval end
+          where reference_id = $1::uuid`,
+        [t],
+      );
+      await sql(
+        `update platform.tenant_overrides
+            set grace_until = null, shut_until = now() + make_interval(days => $2::int)
+          where tenant_id = $1::uuid`,
+        [t, shut],
+      );
+      await sql(
+        `update platform.tenant_billing set past_due_since = now() - '15 days'::interval where tenant_id = $1::uuid`,
+        [t],
+      );
+      // The start of the clock clears what lies before it, not these.
+      expect(await stored(t)).toMatchObject({ shut: true, clock: true });
+      return t;
+    }
+    const dayOf = async (t: string) =>
+      (
+        await sql(
+          'select shut_until as day from platform.tenant_overrides where tenant_id = $1::uuid',
+          [t],
+        )
+      )[0]?.day as Date | null;
+    /** By access, not by the row: what the workspace may do, and since or until when. */
+    const access = async (t: string) => {
+      const { state, stage } = await api().billing_state(t);
+      return { state, stage, openUntil: (await api().workspace_end(t)).openUntil };
+    };
+    const stops: [string, (t: string) => Promise<unknown>][] = [
+      [
+        'a payment (the hold, then `billing_clock_save`)',
+        async (t) => {
+          expect(await api().billing_end_hold(t, null)).toBeInstanceOf(Date);
+          expect(
+            await api().billing_clock_save(t, null, await api().billing_clock_at(t), at(1)),
+          ).toBe(true);
+        },
+      ],
+      [
+        'a voided invoice (`billing_clock_save` alone)',
+        async (t) =>
+          expect(
+            await api().billing_clock_save(t, null, await api().billing_clock_at(t), at(1)),
+          ).toBe(true),
+      ],
+      ['`billing_set_past_due` of an old server', (t) => api().billing_set_past_due(t, null)],
+    ];
+
+    it.each(stops)('%s: open until the date staff gave, when that is to come', async (_, stop) => {
+      const t = await owing('canceled', 40);
+      const promised = await dayOf(t);
+      await stop(t);
+      expect(await access(t)).toEqual({ state: 'active', stage: 'ok', openUntil: promised });
+    });
+
+    it.each(stops.slice(1))('%s: a date that has passed goes', async (_, stop) => {
+      const t = await owing('canceled', -2);
+      await stop(t);
+      expect(await stored(t)).toMatchObject({ grace: false, shut: false, clock: false });
+      const { openUntil, ...now } = await access(t);
+      expect(now).toEqual({ state: 'shut', stage: 'shut' });
+      expect(openUntil?.getTime()).toBeLessThan(Date.now() - 8 * 86_400_000);
+    });
+
+    it('one that runs on: both go, as ever', async () => {
+      for (const status of ['past_due', 'active', 'unpaid']) {
+        const t = await owing(status, 40);
+        await api().billing_set_past_due(t, null);
+        expect(await stored(t), status).toMatchObject({ grace: false, shut: false, clock: false });
+        expect(await access(t)).toEqual({ state: 'active', stage: 'ok', openUntil: null });
+      }
     });
   });
 

@@ -1,0 +1,1300 @@
+// Migration 5990: a workspace whose subscription was cancelled ends on its last paid day, and nobody else
+// does (track TUI26, decisions D2, D3, D6 and D7 of autobuild/SPEC.md).
+//
+// First a model of the rule in TypeScript, written from those decisions: it shares no code and no SQL with
+// the migration. It is compared with the database over a table of cases and over generated lives, whose
+// steps go through the functions the servers call. Then the cases the decisions name, with days written
+// out. Times are seconds from now (ended-support.ts).
+import { describe, expect, it } from 'vitest';
+import type { SqlRunner } from '../../src/contract.ts';
+import { PlatformApiError, platformApi } from '../../src/index.ts';
+import { createTestTenant, newTenantId, withConn } from '../../src/testing.ts';
+import {
+  type Answer,
+  clock,
+  DAY,
+  dates,
+  type Hold,
+  hold,
+  ownDatabase,
+  pass,
+  read,
+  rolledBack,
+  type Sub,
+  save,
+  seed,
+  setPass,
+  stored,
+  sub,
+  type Time,
+  type World,
+  world,
+} from './ended-support.ts';
+
+ownDatabase();
+
+// ---------- the model ----------
+
+const FORTNIGHT = 14 * DAY;
+const CURRENT = ['active', 'trialing', 'past_due'];
+const LEFT_BEHIND = ['unpaid', 'paused'];
+const NEVER_BEGAN = ['incomplete', 'incomplete_expired'];
+
+/** The latest of the times that are known. */
+function latest(...times: Time[]): Time {
+  let found: Time = null;
+  for (const t of times) if (t !== null && (found === null || t > found)) found = t;
+  return found;
+}
+
+interface Verdict {
+  running: Sub[];
+  /** No subscription is current, one was cancelled, nothing else is there but what was left behind. */
+  over: boolean;
+  /** Every current one has a day it is cancelled to. */
+  cancelled: boolean;
+  /** The last paid day, of an ended workspace or as if the running ones had ended. */
+  day: Time;
+  /** The debt's rule decides. */
+  debt: boolean;
+  /** When access ends; Infinity: not before its customer was told. */
+  open: Time;
+  own: Time;
+}
+
+function judge(w: World): Verdict {
+  const began = w.subs.filter((s) => !NEVER_BEGAN.includes(s.status));
+  const running = began.filter((s) => CURRENT.includes(s.status));
+  const gone = began.filter((s) => s.status === 'canceled');
+  const behind = began.filter((s) => LEFT_BEHIND.includes(s.status));
+  const over =
+    running.length === 0 && gone.length > 0 && gone.length + behind.length === began.length;
+
+  let day: Time = null;
+  for (const s of gone) {
+    const end = s.ended === null ? s.cancelAt : s.ended;
+    // Nobody paid the period in which it was given up; it counts only for want of any other day.
+    const period = s.unpaid && end !== null ? null : s.periodEnd;
+    day = latest(day, end, period);
+  }
+  const ends = running.map((s) =>
+    s.cancelAt !== null && !s.atPeriodEnd ? latest(s.cancelAt, s.periodEnd) : s.periodEnd,
+  );
+  day = ends.includes(null) ? null : latest(day, ...ends);
+
+  const held = day !== null && w.hold !== null && day <= w.hold.for ? w.hold : null;
+  const untold = held !== null && held.until === Infinity;
+  let debt = w.since !== null;
+  if (w.since !== null && over && behind.length === 0 && day !== null && w.since >= day) {
+    debt = untold && held !== null && w.since < held.at;
+  }
+
+  let open: Time = null;
+  let own: Time = null;
+  if (day !== null) {
+    own = untold ? day : latest(day, held === null ? null : held.until);
+    const given = [w.grace, w.shut].filter((d) => d !== null);
+    if (untold && held !== null) {
+      const since = given.filter((d) => d > held.at);
+      open = since.length === 0 ? Infinity : latest(day, held.at + FORTNIGHT, ...since);
+    } else {
+      open = latest(own, ...given);
+    }
+  }
+  return {
+    running,
+    over,
+    cancelled: running.length > 0 && running.every((s) => s.atPeriodEnd || s.cancelAt !== null),
+    day,
+    debt,
+    open,
+    own,
+  };
+}
+
+/** What the two functions must answer about `w`. The policy is `default`: 14, 30 and 30 days. */
+function expected(w: World): Answer {
+  const v = judge(w);
+  const closed = w.closedAt !== null;
+  const subscribed = w.subs.some((s) => ![...NEVER_BEGAN, 'paused'].includes(s.status));
+  const trial = w.trialEnds !== null && !subscribed;
+  const ended = v.over && !v.debt;
+  const state = { state: 'active', stage: 'ok', restricted: null, shut: null, close: null } as Pick<
+    Answer,
+    'state' | 'stage' | 'restricted' | 'shut' | 'close'
+  >;
+  if (closed) {
+    Object.assign(state, { state: 'closed', stage: 'shut' });
+  } else if (v.debt && w.since !== null) {
+    state.restricted = w.grace ?? w.since + 14 * DAY;
+    state.shut = w.shut ?? state.restricted + 16 * DAY;
+    state.state = state.restricted > 0 ? 'past_due' : state.shut > 0 ? 'restricted' : 'shut';
+    state.stage = state.state;
+  } else if (trial && w.trialEnds !== null) {
+    state.restricted = w.trialEnds;
+    state.close = w.shut ?? w.trialEnds + 30 * DAY;
+    state.shut = state.close;
+    if (w.trialEnds > 0) state.state = 'trialing';
+    else if (state.close > 0) Object.assign(state, { state: 'restricted', stage: 'restricted' });
+    else Object.assign(state, { state: 'closed', stage: 'shut' });
+  } else if (v.running.length > 0) {
+    // These rows have no start: of several the newest cannot be told, so `compare` takes either.
+    if (v.running.every((s) => s.status === 'trialing')) state.state = 'trialing';
+  } else if (ended && v.open !== null && v.open <= 0) {
+    Object.assign(state, { state: 'shut', stage: 'shut', shut: v.open });
+  }
+
+  const keepDays = Math.max(trial ? 30 : 90, w.keep ?? 0);
+  const speaksOfDay = !closed && !v.debt && (ended || v.cancelled) && v.day !== null;
+  const goneAt = goneSince(w, v);
+  const willBeGone = v.running.length > 0 || ended ? v.open : null;
+  const from = goneAt ?? (willBeGone === Infinity ? null : willBeGone);
+  return {
+    ...state,
+    endsAt: v.cancelled ? v.day : null,
+    wouldEndAt: v.running.length > 0 && !v.cancelled ? v.day : null,
+    endedAt: ended ? v.day : null,
+    dayUnknown: ended && v.day === null,
+    openUntil: speaksOfDay && v.open !== Infinity ? v.open : null,
+    held: speaksOfDay && v.open === Infinity,
+    ownUntil: speaksOfDay ? v.own : null,
+    payOpensDays: !closed && v.over && v.debt ? 14 : null,
+    goneAt,
+    keepDays,
+    keepUntil: from === null ? null : from + keepDays * DAY,
+    deleteAt: goneAt === null ? null : goneAt + keepDays * DAY,
+  };
+}
+
+function goneSince(w: World, v: Verdict): Time {
+  if (w.closedAt !== null) return latest(w.closedAt, w.floor);
+  if (!v.over || v.debt || v.open === null || v.open > 0) return null;
+  // Later than its last paid day it was used while a debt ran, or on one that was left behind since.
+  const used = [
+    w.clockAt,
+    ...w.subs.filter((s) => LEFT_BEHIND.includes(s.status)).map((s) => s.periodEnd),
+  ];
+  return latest(v.open, w.floor, ...used.map((t) => (t === null ? null : Math.min(t, 0))));
+}
+
+/** Both dates of staff become these; the day that held before is kept as the floor. */
+function datesTurn(w: World, grace: Time, shut: Time): void {
+  if (grace === w.grace && shut === w.shut) return;
+  const v = judge(w);
+  const said = !v.debt && w.closedAt === null && (v.over || v.cancelled) && v.open !== Infinity;
+  const held = goneSince(w, v) ?? (said ? v.open : null);
+  if (held !== null) w.floor = latest(w.floor, Math.min(held, 0));
+  w.grace = grace;
+  w.shut = shut;
+}
+
+/** The clock starts at `since` (one that runs keeps its start), or stops. */
+function clockTurn(w: World, since: Time): void {
+  const ran = w.since !== null;
+  w.clockAt = 0;
+  if (since === null) {
+    w.since = null;
+    if (!ran) return;
+    const kept = (d: Time) => (judge(w).over && d !== null && d > 0 ? d : null);
+    datesTurn(w, kept(w.grace), kept(w.shut));
+  } else if (!ran) {
+    w.since = since;
+    const subscribed = w.subs.some((s) => ![...NEVER_BEGAN, 'paused'].includes(s.status));
+    const trialUnpaid = w.trialEnds !== null && w.trialEnds <= 0 && !subscribed;
+    datesTurn(
+      w,
+      w.grace !== null && w.grace < since ? null : w.grace,
+      w.shut !== null && w.shut < since && !trialUnpaid ? null : w.shut,
+    );
+  }
+}
+
+/** The hold for an end on `end`; null: somebody pays. Answers what stands. */
+function holdTurn(w: World, end: Time): Time {
+  const before = judge(w);
+  if (end === null) {
+    if (w.closedAt !== null || !before.over || !before.debt) return null;
+    for (const s of w.subs) s.unpaid = false;
+  }
+  const day = judge(w).day;
+  const wanted = end ?? day ?? 0;
+  const counted = [wanted, day, end === null ? before.day : null].filter((d) => d !== null);
+  const stands: Hold | null =
+    w.hold !== null && counted.some((d) => w.hold !== null && d <= w.hold.for) ? w.hold : null;
+  w.hold = {
+    for: Math.max(wanted, day ?? wanted, stands?.for ?? wanted),
+    at: 0,
+    until: Math.max(wanted, FORTNIGHT, stands?.until ?? FORTNIGHT),
+  };
+  return w.hold.until === Infinity ? null : w.hold.until;
+}
+
+// ---------- comparing ----------
+
+/** The workspaces the database answers otherwise about than the model, in words. */
+async function compare(c: SqlRunner, worlds: World[]): Promise<string[]> {
+  const out: string[] = [];
+  const answers = await read(c, worlds);
+  for (const [n, w] of worlds.entries()) {
+    const got = answers[n] as Answer;
+    const want = expected(w);
+    const trialing = w.subs.filter((s) => s.status === 'trialing').length;
+    if (trialing > 0 && want.state === 'active' && got.state === 'trialing')
+      want.state = 'trialing';
+    if (JSON.stringify(got, order) !== JSON.stringify(want, order)) {
+      out.push(`${show(w)}\n  got  ${show(got)}\n  want ${show(want)}`);
+    }
+    // Said once more without the model: who has a current subscription and owes nothing is never shut.
+    const current = w.subs.some((s) => CURRENT.includes(s.status));
+    if (current && w.since === null && w.closedAt === null && got.stage !== 'ok') {
+      out.push(`SHUT WITH A CURRENT SUBSCRIPTION ${show(w)}`);
+    }
+  }
+  return out;
+}
+const KEYS = Object.keys(expected(world())).sort();
+const order = (key: string, value: unknown) =>
+  key === '' ? KEYS.map((k) => String((value as Record<string, unknown>)[k])) : value;
+const show = (v: unknown) =>
+  JSON.stringify(v, (_, x) =>
+    x === Infinity ? 'infinity' : typeof x === 'number' && Math.abs(x) >= DAY ? `${x / DAY}d` : x,
+  );
+/** The holds, dates and clocks that are stored otherwise than the model says. */
+async function compareStored(c: SqlRunner, worlds: World[]): Promise<string[]> {
+  const rows = await stored(c, worlds);
+  return worlds.flatMap((w, n) => {
+    const want = { since: w.since, grace: w.grace, shut: w.shut, floor: w.floor, hold: w.hold };
+    return show(rows[n]) === show(want)
+      ? []
+      : [`STORED ${show(w)}\n  got  ${show(rows[n])}\n  want ${show(want)}`];
+  });
+}
+
+// ---------- the whole table ----------
+
+const STATUSES = [
+  'incomplete',
+  'incomplete_expired',
+  'trialing',
+  'active',
+  'past_due',
+  'canceled',
+  'unpaid',
+  'paused',
+];
+
+function table(): World[] {
+  const out: World[] = [];
+  const holds = (day: number): (Hold | null)[] => [
+    null,
+    // Dated: to come, passed, and one that belongs to an earlier end.
+    { for: day, at: -6 * DAY, until: 8 * DAY },
+    { for: day + DAY, at: -30 * DAY, until: -16 * DAY },
+    { for: day - DAY, at: -DAY, until: 13 * DAY },
+    // Without a day: set some days ago, and for an earlier end.
+    { for: day, at: -5 * DAY, until: Infinity },
+    { for: day - DAY, at: -5 * DAY, until: Infinity },
+  ];
+  // Staff's dates: none; passed; before the hold was set, and since; to come, near and far.
+  const staff: [Time, Time][] = [
+    [null, null],
+    [-20 * DAY, -10 * DAY],
+    [null, -DAY],
+    [3 * DAY, null],
+    [-20 * DAY, 40 * DAY],
+  ];
+  const full = (subs: () => Sub[], day: number, more: Partial<World> = {}) => {
+    // The debt: none; from before the end, at it, after it, and one that began after the hold.
+    for (const since of [null, day - 10 * DAY, day, day + DAY, -2 * DAY]) {
+      if (since !== null && since > 0) continue;
+      for (const h of holds(day)) {
+        for (const [grace, shut] of staff) {
+          out.push(world(subs(), { since, hold: h, grace, shut, clockAt: since, ...more }));
+        }
+      }
+    }
+  };
+  // One row and two rows of each status, ended long ago, lately, or with time left that was paid.
+  const row = (status: string, day: number): Sub =>
+    status === 'canceled'
+      ? sub(status, { ended: day, periodEnd: day - 3 * DAY })
+      : sub(status, { periodEnd: day - 2 * DAY });
+  for (const [n, a] of STATUSES.entries()) {
+    for (const day of [-40 * DAY, -3 * DAY, 0, 6 * DAY]) {
+      if (a === 'canceled' || day === -3 * DAY) full(() => [row(a, day)], day);
+      for (const b of STATUSES.slice(n)) {
+        const both = [a, b].includes('canceled') && !NEVER_BEGAN.includes(a);
+        if (both && day <= 0 && day !== -3 * DAY) full(() => [row(a, day), row(b, day)], day);
+        else if (day === -3 * DAY) {
+          for (const since of [null, -20 * DAY, -DAY]) {
+            out.push(world([row(a, day), row(b, day)], { since, clockAt: since }));
+          }
+        }
+      }
+    }
+  }
+  // Every mix of the times of a cancelled row, by the status it was given up in; and of a running one.
+  const times: Time[] = [null, -50 * DAY, -4 * DAY, 0, 9 * DAY];
+  for (const ended of times) {
+    for (const cancelAt of times) {
+      for (const periodEnd of times) {
+        for (const unpaid of [false, true]) {
+          for (const since of [null, -10 * DAY]) {
+            const one = { ended, cancelAt, periodEnd, unpaid };
+            out.push(world([sub('canceled', one)], { since }));
+            out.push(
+              world([sub('canceled', one), sub('canceled', { ended: -8 * DAY })], { since }),
+            );
+            out.push(world([sub('canceled', one), sub('unpaid', { periodEnd })], { since }));
+          }
+        }
+        for (const atPeriodEnd of [false, true]) {
+          if (ended !== null) continue;
+          for (const status of ['active', 'trialing', 'past_due']) {
+            const one = { cancelAt, periodEnd, atPeriodEnd };
+            out.push(world([sub(status, one)]));
+            out.push(world([sub(status, one), sub('active', { periodEnd: 20 * DAY })]));
+            const old = { ended: -30 * DAY, periodEnd: 70 * DAY, unpaid: true };
+            out.push(world([sub(status, one), sub('canceled', old)]));
+            out.push(world([sub(status, one), sub('canceled', old)], { shut: 30 * DAY }));
+          }
+        }
+      }
+    }
+  }
+  // Closed by staff, with everything else.
+  full(() => [row('canceled', -5 * DAY)], -5 * DAY, { closedAt: -2 * DAY });
+  full(() => [row('active', -5 * DAY)], -5 * DAY, { closedAt: -2 * DAY });
+  // Without a subscription: staff's own, a trial without a card, one that never got its first payment.
+  for (const trialEnds of [null, 5 * DAY, -5 * DAY, -45 * DAY]) {
+    for (const status of [
+      null,
+      'incomplete',
+      'incomplete_expired',
+      'paused',
+      'canceled',
+      'active',
+    ]) {
+      for (const closedAt of [null, -DAY]) {
+        for (const since of [null, -3 * DAY]) {
+          for (const shut of [null, 7 * DAY]) {
+            const subs = status ? [sub(status, { ended: null, periodEnd: -DAY })] : [];
+            out.push(world(subs, { trialEnds, closedAt, since, shut }));
+          }
+        }
+      }
+    }
+  }
+  // The days that are kept, and the floor under them.
+  for (const keep of [null, 30, 60, 400]) {
+    for (const floor of [null, -60 * DAY, -DAY]) {
+      for (const clockAt of [null, -70 * DAY, -2 * DAY]) {
+        out.push(world([row('canceled', -30 * DAY)], { keep, floor, clockAt }));
+        out.push(world([row('canceled', -30 * DAY)], { keep, floor, clockAt, closedAt: -9 * DAY }));
+        out.push(world([], { keep, floor, clockAt, closedAt: -9 * DAY, trialEnds: -40 * DAY }));
+      }
+    }
+  }
+  return out;
+}
+
+describe('the rule and its model', () => {
+  it('agree over the whole table; then on the hold a payment asks for, and on the clock that stops', async () => {
+    const worlds = table();
+    expect(worlds.length).toBeGreaterThan(5000);
+    const wrong = await rolledBack(async (c) => {
+      const out: string[] = [];
+      for (let n = 0; n < worlds.length; n += 1000) {
+        const some = worlds.slice(n, n + 1000);
+        await seed(c, some);
+        out.push(...(await compare(c, some)));
+        // Somebody pays: the hold without an end, asked for of every one of them.
+        const said = await hold(
+          c,
+          some.map((w) => [w, null]),
+        );
+        for (const [i, w] of some.entries()) {
+          const was = show(w);
+          const want = holdTurn(w, null);
+          if (said[i] !== want) out.push(`HOLD ${was}\n  got ${said[i]}, want ${want}`);
+        }
+        out.push(...(await compareStored(c, some)), ...(await compare(c, some)));
+        const owing = some.filter((w) => w.since !== null);
+        await clock(
+          c,
+          owing.map((w) => [w, null]),
+        );
+        for (const w of owing) clockTurn(w, null);
+        out.push(...(await compareStored(c, some)), ...(await compare(c, some)));
+      }
+      return out;
+    });
+    expect(wrong.slice(0, 5).join('\n'), `${wrong.length} differences`).toBe('');
+  }, 240_000);
+
+  it('agree over 2,400 generated lives, step by step; who is told a day is never gone before it', async () => {
+    const LIVES = 2400;
+    const STEPS = 14;
+    const random = generator(20_261_230);
+    const lives = Array.from({ length: LIVES }, () => world([], { clockAt: 0 }));
+    const told = new Map<string, number>();
+    const seen: Record<string, number> = {};
+    const states: Record<string, number> = {};
+    const wrong = await rolledBack(async (c) => {
+      const out: string[] = [];
+      await seed(c, lives);
+      for (let step = 0; step < STEPS && out.length === 0; step += 1) {
+        // The pass over Stripe's list is on its way in the first half, and done in the second.
+        const passOpen = step < STEPS / 2;
+        await setPass(c, passOpen ? 'after:sub_1' : 'done');
+        await liveOn(c, lives, random, seen, { passOpen, out, told });
+        out.push(...(await compareStored(c, lives)), ...(await compare(c, lives)));
+        for (const w of lives) {
+          const now = expected(w);
+          states[now.state] = (states[now.state] ?? 0) + 1;
+          const before = told.get(w.id);
+          if (now.deleteAt === null) continue;
+          if (before !== undefined && now.deleteAt < before) {
+            out.push(`EARLIER THAN TOLD ${show(w)}: ${now.deleteAt / DAY} after ${before / DAY}`);
+          }
+          told.set(w.id, now.deleteAt);
+        }
+      }
+      return out;
+    });
+    expect(wrong.slice(0, 5).join('\n'), `${wrong.length} differences`).toBe('');
+    // The lives went through everything they are made of.
+    for (const action of ACTIONS) expect(seen[action], action).toBeGreaterThan(100);
+    for (const state of ['active', 'trialing', 'past_due', 'restricted', 'shut', 'closed']) {
+      expect(states[state], state).toBeGreaterThan(100);
+    }
+  }, 240_000);
+});
+
+/** Numbers from 0 to 1 that are the same in every run (mulberry32). */
+function generator(start: number): () => number {
+  let a = start;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+const ACTIONS = [
+  'wait',
+  'buy',
+  'renew',
+  'fail',
+  'unpaid',
+  'cancel',
+  'cancel to a day',
+  'take back',
+  'end',
+  'end at once',
+  'end learned late',
+  'give up unpaid',
+  'pay',
+  'pay on an old server',
+  'void',
+  'staff date',
+  'staff clears',
+  'close',
+  'reopen',
+  'release',
+] as const;
+type Action = (typeof ACTIONS)[number];
+
+/** One step of every life: an action that fits it, written through the functions, then told to the model. */
+async function liveOn(
+  c: SqlRunner,
+  lives: World[],
+  random: () => number,
+  seen: Record<string, number>,
+  { passOpen, out, told }: { passOpen: boolean; out: string[]; told: Map<string, number> },
+): Promise<void> {
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+  const plan: [World, Action][] = lives.map((w) => {
+    const current = w.subs.some((s) => CURRENT.includes(s.status));
+    const left = w.subs.some((s) => LEFT_BEHIND.includes(s.status));
+    const over = judge(w).over;
+    if (w.subs.length === 0) return [w, 'buy'];
+    const fits: Action[] = ['wait', 'wait', 'wait'];
+    if (current) {
+      fits.push('renew', 'fail', 'cancel', 'cancel to a day', 'take back', 'end at once');
+      fits.push('end', 'end', 'end learned late', 'unpaid');
+    } else fits.push('buy');
+    if (left) fits.push('give up unpaid', 'give up unpaid');
+    if (over) fits.push('fail', 'staff date', 'staff date', 'release');
+    if (w.since !== null) fits.push('pay', 'pay', 'pay on an old server', 'void');
+    fits.push('staff date', 'staff clears', w.closedAt === null ? 'close' : 'reopen');
+    return [w, pick(fits)];
+  });
+  const by = (...actions: Action[]) => plan.filter(([, a]) => actions.includes(a)).map(([w]) => w);
+  for (const [, a] of plan) seen[a] = (seen[a] ?? 0) + 1;
+
+  // Time passes: some hours, days or months, or exactly to a time that is stored.
+  const waits = by('wait').map((w): [World, number] => {
+    const marks = [w.grace, w.shut, w.hold?.until, ...w.subs.map((s) => s.periodEnd)].filter(
+      (t): t is number => typeof t === 'number' && t > 0 && t !== Infinity,
+    );
+    if (marks.length > 0 && random() < 0.3) return [w, pick(marks)];
+    return [w, Math.floor(pick([DAY / 4, 5 * DAY, 20 * DAY, 45 * DAY, 130 * DAY]) * random()) + 1];
+  });
+  await pass(c, waits);
+  for (const [w, t] of waits) {
+    const back = (v: Time) => (v === null ? null : v - t);
+    for (const key of ['closedAt', 'since', 'clockAt', 'grace', 'shut', 'floor'] as const) {
+      w[key] = back(w[key]);
+    }
+    if (w.hold) w.hold = { for: w.hold.for - t, at: w.hold.at - t, until: w.hold.until - t };
+    for (const s of w.subs) {
+      for (const key of ['ended', 'cancelAt', 'periodEnd', 'canceledAt'] as const)
+        s[key] = back(s[key]);
+    }
+    const day = told.get(w.id);
+    if (day !== undefined) told.set(w.id, day - t);
+  }
+
+  // What Stripe says of a subscription, saved as the servers save it.
+  const saves: [World, Sub][] = [];
+  const turn = (w: World, among: string[], change: (s: Sub) => void) => {
+    const s = pick(w.subs.filter((one) => among.includes(one.status)));
+    const was = { ...s };
+    change(s);
+    if (s.status === 'canceled' && LEFT_BEHIND.includes(was.status)) s.unpaid = true;
+    saves.push([w, s]);
+    return was;
+  };
+  for (const w of by('buy')) {
+    const s = sub(pick(['active', 'active', 'trialing', 'incomplete']), {
+      periodEnd: pick([14, 30, 365]) * DAY,
+    });
+    w.subs.push(s);
+    saves.push([w, s]);
+  }
+  for (const w of by('renew')) {
+    turn(w, CURRENT, (s) => {
+      s.status = 'active';
+      s.periodEnd = Math.max(s.periodEnd ?? 0, 0) + pick([30, 365]) * DAY;
+    });
+  }
+  for (const w of by('unpaid')) {
+    turn(w, CURRENT, (s) => void Object.assign(s, { status: pick(LEFT_BEHIND) }));
+  }
+  for (const w of by('cancel')) {
+    turn(w, CURRENT, (s) => void Object.assign(s, { atPeriodEnd: true, canceledAt: 0 }));
+  }
+  for (const w of by('cancel to a day')) {
+    turn(
+      w,
+      CURRENT,
+      (s) => void Object.assign(s, { cancelAt: pick([2, 40, 90]) * DAY, canceledAt: 0 }),
+    );
+  }
+  for (const w of by('take back')) {
+    turn(
+      w,
+      CURRENT,
+      (s) => void Object.assign(s, { atPeriodEnd: false, cancelAt: null, canceledAt: null }),
+    );
+  }
+  const late: World[] = [];
+  const endAt = (w: World, at: (s: Sub) => number) => {
+    const was = turn(
+      w,
+      CURRENT,
+      (s) => void Object.assign(s, { status: 'canceled', ended: at(s) }),
+    );
+    if (passOpen && !was.atPeriodEnd && was.cancelAt === null) late.push(w);
+  };
+  for (const w of by('end')) {
+    // On the day it is cancelled to, when that has come; else now.
+    endAt(w, (s) => {
+      const day = s.atPeriodEnd ? s.periodEnd : s.cancelAt;
+      return day === null ? 0 : Math.min(day, 0);
+    });
+  }
+  for (const w of by('end at once')) endAt(w, () => 0);
+  const asked = by('end learned late').map((w): [World, number] => [w, -pick([1, 5, 60]) * DAY]);
+  await hold(c, asked);
+  for (const [w, end] of asked) {
+    holdTurn(w, end);
+    endAt(w, () => end);
+  }
+  for (const w of by('give up unpaid')) {
+    turn(w, LEFT_BEHIND, (s) => void Object.assign(s, { status: 'canceled', ended: 0 }));
+  }
+  await save(c, saves);
+  for (const w of late) {
+    // While the pass over Stripe's list is open, the save itself sets the hold for that row's day.
+    const s = saves.find(([one]) => one === w)?.[1] as Sub;
+    holdTurn(w, latest(s.ended, s.periodEnd));
+  }
+
+  // The debt.
+  const fails = by('fail').map((w): [World, number] => [w, -pick([0, 1, 9]) * DAY]);
+  await clock(c, fails);
+  for (const [w, since] of fails) clockTurn(w, since);
+  const pays = by('pay');
+  const said = await hold(
+    c,
+    pays.map((w) => [w, null]),
+  );
+  for (const [n, w] of pays.entries()) {
+    const want = holdTurn(w, null);
+    if (said[n] !== want) out.push(`HOLD ${show(w)}: ${said[n]}, not ${want}`);
+  }
+  const stops = by('pay', 'pay on an old server', 'void');
+  await clock(
+    c,
+    stops.map((w) => [w, null]),
+  );
+  for (const w of stops) clockTurn(w, null);
+  // Said once more without the model of the hold: whoever paid when all was over has 14 days.
+  for (const [n, w] of pays.entries()) {
+    const v = judge(w);
+    if (said[n] !== null && v.over && v.open !== null && v.open < FORTNIGHT) {
+      out.push(`PAID AND SHUT WITHIN 14 DAYS ${show(w)}`);
+    }
+  }
+
+  // Staff.
+  const given: [World, Time, Time][] = [
+    ...by('staff date').map((w): [World, Time, Time] => [
+      w,
+      pick([null, -3 * DAY, 4 * DAY]),
+      pick([null, -DAY, 10 * DAY, 60 * DAY, 3650 * DAY]),
+    ]),
+    ...by('staff clears').map((w): [World, Time, Time] => [w, null, null]),
+  ];
+  await dates(c, given);
+  for (const [w, grace, shut] of given) datesTurn(w, grace, shut);
+  await c.query(
+    `update platform.tenants set status = 'closed', closed_at = now() where id = any($1::uuid[])`,
+    [by('close').map((w) => w.id)],
+  );
+  for (const w of by('close')) w.closedAt = 0;
+  // As `tenants.reopen` will: the old day of the closing becomes the floor.
+  const again = by('reopen');
+  await c.query(
+    `update platform.tenant_overrides o set gone_floor = greatest(o.gone_floor, t.closed_at)
+       from platform.tenants t where t.id = o.tenant_id and t.id = any($1::uuid[])`,
+    [again.map((w) => w.id)],
+  );
+  await c.query(
+    `update platform.tenants set status = 'active', closed_at = null where id = any($1::uuid[])`,
+    [again.map((w) => w.id)],
+  );
+  for (const w of again) {
+    w.floor = latest(w.floor, w.closedAt);
+    w.closedAt = null;
+  }
+  // The hold without a day that the release gives.
+  const untold = by('release');
+  for (const w of untold) w.hold = { for: judge(w).day ?? 0, at: 0, until: Infinity };
+  await c.query(
+    `update platform.tenant_billing b
+        set end_hold_for = now() + make_interval(secs => x.day::float8), end_hold_at = now(),
+            end_hold_until = 'infinity'
+       from jsonb_to_recordset($1::text::jsonb) as x(id text, day text) where b.tenant_id = x.id::uuid`,
+    [JSON.stringify(untold.map((w) => ({ id: w.id, day: String(w.hold?.for) })))],
+  );
+}
+
+// ---------- the cases the decisions name ----------
+
+/** What is answered about one workspace that is written as it stands. */
+const about = (c: SqlRunner, w: World): Promise<Answer> =>
+  read(c, [w]).then((list) => list[0] as Answer);
+async function put(c: SqlRunner, subs: Sub[], more: Partial<World> = {}): Promise<World> {
+  const w = world(subs, more);
+  await seed(c, [w]);
+  return w;
+}
+const answerOf = (subs: Sub[], more: Partial<World> = {}): Promise<Answer> =>
+  rolledBack(async (c) => about(c, await put(c, subs, more)));
+const days = (n: number) => n * DAY;
+const SHUT = { state: 'shut', stage: 'shut', restricted: null, close: null };
+const OPEN = { state: 'active', stage: 'ok', restricted: null, shut: null, close: null };
+
+describe('ended because it was cancelled (D2)', () => {
+  it('cancelled to the end of the period: open to the second before it, shut from it', async () => {
+    const paid = (end: number) => [
+      sub('canceled', { ended: end, periodEnd: end, atPeriodEnd: true }),
+    ];
+    expect(await answerOf(paid(1))).toMatchObject({ ...OPEN, openUntil: 1, goneAt: null });
+    expect(await answerOf(paid(0))).toMatchObject({ ...SHUT, shut: 0, endedAt: 0, goneAt: 0 });
+  });
+
+  it('cancelled to another day: that day, never before the period that was paid', async () => {
+    const to = (cancelAt: number, periodEnd: number) => [sub('active', { cancelAt, periodEnd })];
+    expect(await answerOf(to(days(40), days(20)))).toMatchObject({ ...OPEN, endsAt: days(40) });
+    expect(await answerOf(to(days(3), days(20)))).toMatchObject({ ...OPEN, endsAt: days(20) });
+    expect(
+      await answerOf([
+        sub('canceled', { ended: days(-1), cancelAt: days(-1), periodEnd: days(6) }),
+      ]),
+    ).toMatchObject({ ...OPEN, openUntil: days(6) });
+  });
+
+  it('cancelled at once at Stripe: the rest of what was paid stays open', async () => {
+    expect(
+      await answerOf([sub('canceled', { ended: days(-2), periodEnd: days(200) })]),
+    ).toMatchObject({
+      ...OPEN,
+      endedAt: days(200),
+    });
+  });
+
+  it('Stripe no longer knows it and our clock wrote the end: the period we stored is the least', async () => {
+    const lost = { ended: days(-1), canceledAt: days(-1), periodEnd: days(12) };
+    expect(await answerOf([sub('canceled', lost)])).toMatchObject({ ...OPEN, openUntil: days(12) });
+  });
+
+  it('no end known: the period counts; nothing known: open, and said so; `canceled_at` is no day', async () => {
+    expect(await answerOf([sub('canceled', { periodEnd: days(-2) })])).toMatchObject({
+      ...SHUT,
+      shut: days(-2),
+    });
+    const unknown = await answerOf([sub('canceled', { canceledAt: days(-300) })]);
+    expect(unknown).toMatchObject({ ...OPEN, dayUnknown: true, endedAt: null, keepUntil: null });
+  });
+
+  it('a trial with a card cancelled before its first charge: open to its last day, then shut, 90 days', async () => {
+    const trial = { periodEnd: days(5), atPeriodEnd: true };
+    expect(await answerOf([sub('trialing', trial)])).toMatchObject({
+      state: 'trialing',
+      endsAt: days(5),
+      keepUntil: days(95),
+    });
+    expect(
+      await answerOf([
+        sub('canceled', { ended: days(-1), periodEnd: days(-1), atPeriodEnd: true }),
+      ]),
+    ).toMatchObject({ ...SHUT, shut: days(-1), keepDays: 90, deleteAt: days(89) });
+  });
+
+  it('given up while it was unpaid: its period was not paid for, once noted by the save', async () => {
+    await rolledBack(async (c) => {
+      for (const status of LEFT_BEHIND) {
+        const s = sub(status, { periodEnd: days(300) });
+        const w = await put(c, [s, sub('canceled', { ended: days(-9), periodEnd: days(-9) })]);
+        await save(c, [[w, { ...s, status: 'canceled', ended: days(-1) }]]);
+        expect(await about(c, w), status).toMatchObject({ ...SHUT, shut: days(-1) });
+        // Told again: the note stays.
+        await save(c, [[w, { ...s, status: 'canceled', ended: days(-1) }]]);
+        expect(await about(c, w), status).toMatchObject({ ...SHUT, shut: days(-1) });
+      }
+      // One that Stripe ended out of an overdue state keeps its period: only the clock knows of the debt.
+      const late = sub('past_due', { periodEnd: days(20) });
+      const w = await put(c, [late]);
+      await save(c, [[w, { ...late, status: 'canceled', ended: 0 }]]);
+      expect(await about(c, w)).toMatchObject({ endedAt: days(20) });
+    });
+  });
+
+  it('a leftover that charges nothing does not keep it open; alone it is no cancellation', async () => {
+    const ended = sub('canceled', { ended: days(-3), periodEnd: days(-3) });
+    for (const status of LEFT_BEHIND) {
+      const left = () => sub(status, { periodEnd: days(9) });
+      expect(await answerOf([ended, left()].map((s) => ({ ...s, id: sub('').id })))).toMatchObject(
+        SHUT,
+      );
+      expect(await answerOf([left()]), status).toMatchObject({
+        ...OPEN,
+        endedAt: null,
+        goneAt: null,
+      });
+    }
+  });
+});
+
+describe('who it is not (R2)', () => {
+  const ended = () => sub('canceled', { ended: days(-30), periodEnd: days(-30) });
+  it.each<[string, () => Sub[], Partial<World>, Partial<Answer>]>([
+    ['staff’s own workspace', () => [], {}, { ...OPEN, keepDays: 90, keepUntil: null }],
+    [
+      'a trial without a card',
+      () => [],
+      { trialEnds: days(3) },
+      { state: 'trialing', keepDays: 30 },
+    ],
+    [
+      'one whose first payment never came',
+      () => [sub('incomplete_expired', { ended: days(-9) }), sub('incomplete')],
+      {},
+      OPEN,
+    ],
+    ['one that runs on another', () => [ended(), sub('active', { periodEnd: days(9) })], {}, OPEN],
+    [
+      'one that runs on another whose renewal we never heard of',
+      () => [ended(), sub('active', { periodEnd: days(-40) })],
+      {},
+      { ...OPEN, wouldEndAt: days(-30), goneAt: null },
+    ],
+    [
+      'one whose end was due and never told',
+      () => [sub('active', { periodEnd: days(-9), atPeriodEnd: true })],
+      {},
+      { ...OPEN, endsAt: days(-9), goneAt: null, deleteAt: null },
+    ],
+    ['one whose new payment is overdue', () => [ended(), sub('past_due')], {}, OPEN],
+    [
+      'one with a later date from staff',
+      () => [ended()],
+      { shut: days(4) },
+      { ...OPEN, openUntil: days(4) },
+    ],
+    [
+      'the same by the other date',
+      () => [ended()],
+      { grace: days(4) },
+      { ...OPEN, openUntil: days(4) },
+    ],
+    [
+      'one that owes from before the end: the stages of the debt',
+      () => [ended()],
+      { since: days(-34) },
+      {
+        state: 'shut',
+        stage: 'shut',
+        restricted: days(-20),
+        endedAt: null,
+        goneAt: null,
+        payOpensDays: 14,
+      },
+    ],
+    [
+      'the same, lately: past due, not shut',
+      () => [sub('canceled', { ended: days(-2), periodEnd: days(-2) })],
+      { since: days(-3) },
+      { state: 'past_due', stage: 'past_due', shut: days(27), openUntil: null, payOpensDays: 14 },
+    ],
+    [
+      'one with a status nobody knows yet',
+      () => [ended(), sub('resting')],
+      {},
+      { ...OPEN, endedAt: null, goneAt: null },
+    ],
+  ])('%s', async (_, subs, more, want) => {
+    expect(await answerOf(subs(), more)).toMatchObject(want);
+  });
+
+  it('a date of staff before the last paid day shuts nobody earlier', async () => {
+    const running = sub('canceled', { ended: days(-1), periodEnd: days(10) });
+    expect(await answerOf([running], { shut: days(-5), grace: days(-8) })).toMatchObject({
+      ...OPEN,
+      openUntil: days(10),
+    });
+  });
+
+  it('a debt that began on the last paid day or later neither opens nor shortens anything', async () => {
+    for (const since of [days(-30), days(-20)]) {
+      expect(await answerOf([ended()], { since })).toMatchObject({
+        ...SHUT,
+        shut: days(-30),
+        goneAt: days(-30),
+        payOpensDays: null,
+      });
+      expect(await answerOf([ended()], { since, shut: days(2) })).toMatchObject(OPEN);
+    }
+  });
+});
+
+describe('a debt paid after the end (D6)', () => {
+  const ended = (more: Partial<Sub> = {}) =>
+    sub('canceled', { ended: days(-100), periodEnd: days(-100), ...more });
+  /** The hold, then the clock stops, as `changeClock` will do it. */
+  const pay = async (c: SqlRunner, w: World) => {
+    const [until] = await hold(c, [[w, null]]);
+    await clock(c, [[w, null]]);
+    return until;
+  };
+
+  it('100 days after it: open for 14 days, then shut; kept 90 days after those', async () => {
+    await rolledBack(async (c) => {
+      const w = await put(c, [ended()], { since: days(-110) });
+      expect(await about(c, w)).toMatchObject({ state: 'shut', payOpensDays: 14, goneAt: null });
+      expect(await pay(c, w)).toBe(days(14));
+      expect(await about(c, w)).toMatchObject({
+        ...OPEN,
+        openUntil: days(14),
+        keepUntil: days(104),
+      });
+      await pass(c, [[w, days(14)]]);
+      expect(await about(c, w)).toMatchObject({ ...SHUT, shut: 0, goneAt: 0, deleteAt: days(90) });
+    });
+  });
+
+  it('paid twice, or asked again without a debt: the day does not move', async () => {
+    await rolledBack(async (c) => {
+      const w = await put(c, [ended()], { since: days(-110) });
+      await pay(c, w);
+      await pass(c, [[w, days(3)]]);
+      expect(await pay(c, w)).toBe(null);
+      expect(await about(c, w)).toMatchObject({ ...OPEN, openUntil: days(11) });
+      // A crash between the hold and the clock: the second time gives no less.
+      const again = await put(c, [ended()], { since: days(-110) });
+      await hold(c, [[again, null]]);
+      await pass(c, [[again, days(3)]]);
+      expect(await pay(c, again)).toBe(days(14));
+    });
+  });
+
+  it('a yearly period paid after its end counts in full; until then it gives no day', async () => {
+    await rolledBack(async (c) => {
+      const w = await put(c, [ended({ ended: days(-3), periodEnd: days(300), unpaid: true })], {
+        since: days(-40),
+      });
+      expect(await about(c, w)).toMatchObject({ state: 'shut', endedAt: null, payOpensDays: 14 });
+      expect(await pay(c, w)).toBe(days(300));
+      expect(await about(c, w)).toMatchObject({
+        ...OPEN,
+        endedAt: days(300),
+        openUntil: days(300),
+      });
+    });
+  });
+
+  it('a voided invoice is no payment: nothing is opened', async () => {
+    await rolledBack(async (c) => {
+      const w = await put(c, [ended()], { since: days(-110) });
+      await clock(c, [[w, null]]);
+      expect(await about(c, w)).toMatchObject({ ...SHUT, shut: days(-100), goneAt: 0 });
+    });
+  });
+
+  it('beside a leftover the payment opens it too, and nothing for a plan that can go on by itself', async () => {
+    await rolledBack(async (c) => {
+      const both = await put(c, [ended(), sub('unpaid')], { since: days(-20) });
+      expect(await pay(c, both)).toBe(days(14));
+      expect(await about(c, both)).toMatchObject({ ...OPEN, openUntil: days(14) });
+      const alone = await put(c, [sub('unpaid')], { since: days(-20) });
+      const runs = await put(c, [sub('past_due')], { since: days(-20) });
+      const closed = await put(c, [ended()], { since: days(-110), closedAt: days(-1) });
+      expect(
+        await hold(
+          c,
+          [alone, runs, closed].map((w) => [w, null]),
+        ),
+      ).toEqual([null, null, null]);
+      expect((await stored(c, [alone, runs, closed])).map((s) => s.hold)).toEqual([
+        null,
+        null,
+        null,
+      ]);
+    });
+  });
+
+  it('while the customer was not told yet: 14 days at least, whatever date staff gave for the debt', async () => {
+    await rolledBack(async (c) => {
+      const untold = { for: days(-100), at: days(-19), until: Infinity };
+      const w = await put(c, [ended()], { since: days(-110), hold: untold, shut: days(1) });
+      expect(await pay(c, w)).toBe(null);
+      expect(await about(c, w)).toMatchObject({ ...OPEN, openUntil: days(14), held: false });
+      const without = await put(c, [ended()], { since: days(-110), hold: untold, shut: days(-9) });
+      await pay(c, without);
+      expect(await about(c, without)).toMatchObject({ ...OPEN, openUntil: null, held: true });
+    });
+  });
+});
+
+describe('the hold for an end we did not know (D5, D6)', () => {
+  it('14 days, or the end when that is later; it never prolongs a later cancellation', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('active', { periodEnd: days(-6) });
+      const w = await put(c, [s]);
+      expect(await hold(c, [[w, days(-6)]])).toEqual([days(14)]);
+      expect(await about(c, w)).toMatchObject({ ...OPEN, wouldEndAt: days(-6), openUntil: null });
+      await save(c, [[w, { ...s, status: 'canceled', ended: days(-6) }]]);
+      expect(await about(c, w)).toMatchObject({ ...OPEN, endedAt: days(-6), openUntil: days(14) });
+      // He buys again and cancels to the third day: the old hold says nothing about that.
+      await save(c, [[w, sub('active', { periodEnd: days(3), atPeriodEnd: true })]]);
+      expect(await about(c, w)).toMatchObject({ endsAt: days(3), openUntil: days(3) });
+      const far = await put(c, [sub('active', { periodEnd: days(9) })]);
+      expect(await hold(c, [[far, days(40)]])).toEqual([days(40)]);
+    });
+  });
+
+  it('counts when Stripe’s end lies inside a period that was paid', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('active', { periodEnd: days(5) });
+      const w = await put(c, [s]);
+      await hold(c, [[w, days(-1)]]);
+      await save(c, [[w, { ...s, status: 'canceled', ended: days(-1) }]]);
+      expect(await about(c, w)).toMatchObject({ ...OPEN, endedAt: days(5), openUntil: days(14) });
+    });
+  });
+
+  it('a workspace without a billing row gets one; an unknown one nothing', async () => {
+    await rolledBack(async (c) => {
+      const w = await put(c, [sub('canceled', { ended: days(-1) })]);
+      await c.query('delete from platform.tenant_billing where tenant_id = $1::uuid', [w.id]);
+      expect(await hold(c, [[w, days(-1)]])).toEqual([days(14)]);
+      expect(await about(c, w)).toMatchObject({ ...OPEN, openUntil: days(14) });
+      expect(await hold(c, [[world(), days(3)]])).toEqual([null]);
+    });
+  });
+});
+
+describe('`cancel_at` (D9)', () => {
+  it('is written when it is named and kept when an old server does not name it', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('active', { periodEnd: days(9) });
+      const w = await put(c, [s]);
+      const ends = async () => (await about(c, w)).endsAt;
+      await save(c, [[w, { ...s, cancelAt: days(33) }]]);
+      expect(await ends()).toBe(days(33));
+      await save(c, [[w, s]], true);
+      expect(await ends()).toBe(days(33));
+      await save(c, [[w, s]]);
+      expect(await ends()).toBe(null);
+    });
+  });
+});
+
+describe('workspace_end (D7)', () => {
+  const NOTHING = {
+    endsAt: null,
+    wouldEndAt: null,
+    endedAt: null,
+    dayUnknown: false,
+    openUntil: null,
+    held: false,
+    ownUntil: null,
+    payOpensDays: null,
+    goneAt: null,
+    keepDays: 90,
+    keepUntil: null,
+    deleteAt: null,
+  };
+  const end = async (subs: Sub[], more: Partial<World> = {}) => {
+    const { state, stage, restricted, shut, close, ...rest } = await answerOf(subs, more);
+    return rest;
+  };
+  const over = (day: number) => sub('canceled', { ended: day, periodEnd: day });
+
+  it('every column: runs, cancelled, held, open by a date, shut, closed, owes, day unknown', async () => {
+    expect(await end([])).toEqual(NOTHING);
+    expect(await end([sub('active', { periodEnd: days(20) })])).toEqual({
+      ...NOTHING,
+      wouldEndAt: days(20),
+      keepUntil: days(110),
+    });
+    expect(await end([sub('active', { periodEnd: days(20), atPeriodEnd: true })])).toEqual({
+      ...NOTHING,
+      endsAt: days(20),
+      openUntil: days(20),
+      ownUntil: days(20),
+      keepUntil: days(110),
+    });
+    const untold = { for: days(-5), at: days(-1), until: Infinity };
+    expect(await end([over(days(-5))], { hold: untold })).toEqual({
+      ...NOTHING,
+      endedAt: days(-5),
+      held: true,
+      ownUntil: days(-5),
+    });
+    // A date staff gave since then takes the place of the hold, never less than 14 days from it.
+    expect(await end([over(days(-5))], { hold: untold, shut: days(1) })).toMatchObject({
+      held: false,
+      openUntil: days(13),
+      keepUntil: days(103),
+    });
+    expect(await end([over(days(-5))], { shut: days(8) })).toEqual({
+      ...NOTHING,
+      endedAt: days(-5),
+      openUntil: days(8),
+      ownUntil: days(-5),
+      keepUntil: days(98),
+    });
+    const told = { for: days(-5), at: days(-5), until: days(9) };
+    expect(await end([over(days(-5))], { hold: told, shut: days(30) })).toMatchObject({
+      openUntil: days(30),
+      ownUntil: days(9),
+    });
+    expect(await end([over(days(-5))])).toEqual({
+      ...NOTHING,
+      endedAt: days(-5),
+      openUntil: days(-5),
+      ownUntil: days(-5),
+      goneAt: days(-5),
+      keepUntil: days(85),
+      deleteAt: days(85),
+    });
+    expect(await end([over(days(-5))], { closedAt: days(-2) })).toEqual({
+      ...NOTHING,
+      endedAt: days(-5),
+      goneAt: days(-2),
+      keepUntil: days(88),
+      deleteAt: days(88),
+    });
+    expect(await end([over(days(-5))], { since: days(-9) })).toEqual({
+      ...NOTHING,
+      payOpensDays: 14,
+    });
+    expect(await end([sub('canceled')])).toEqual({ ...NOTHING, dayUnknown: true });
+  });
+
+  it('closed by staff: 90 days; a trial without a card: 30; what somebody chose stays or wins', async () => {
+    const closedAt = days(-1);
+    expect(await end([], { closedAt })).toMatchObject({ keepDays: 90, deleteAt: days(89) });
+    expect(await end([], { closedAt, trialEnds: days(-31) })).toMatchObject({
+      keepDays: 30,
+      deleteAt: days(29),
+    });
+    expect(await end([over(days(-3))], { closedAt, trialEnds: days(-90) })).toMatchObject({
+      keepDays: 90,
+    });
+    for (const [keep, customer, trial] of [
+      [30, 90, 30],
+      [60, 90, 60],
+      [400, 400, 400],
+    ] as const) {
+      expect((await end([over(days(-3))], { keep })).keepDays, String(keep)).toBe(customer);
+      expect((await end([], { keep, trialEnds: days(-31), closedAt })).keepDays).toBe(trial);
+    }
+  });
+
+  it('the day that is shown is the day that counts, beside a leftover of a longer period', async () => {
+    await rolledBack(async (c) => {
+      const runs = sub('active', { periodEnd: days(20) });
+      const w = await put(c, [
+        runs,
+        sub('canceled', { ended: days(-40), periodEnd: days(200), unpaid: true }),
+      ]);
+      const shown = await about(c, w);
+      expect(shown).toMatchObject({ wouldEndAt: days(20), keepUntil: days(110) });
+      const cancelled = { ...runs, atPeriodEnd: true };
+      await save(c, [[w, cancelled]]);
+      expect(await about(c, w)).toMatchObject({ endsAt: days(20), keepUntil: shown.keepUntil });
+      await pass(c, [[w, days(20)]]);
+      await save(c, [[w, { ...cancelled, status: 'canceled', ended: 0, periodEnd: 0 }]]);
+      expect(await about(c, w)).toMatchObject({ ...SHUT, endedAt: 0, keepUntil: days(90) });
+    });
+  });
+
+  it('the deletion is never earlier than it was said: dates cleared, a clock that stops, opened again', async () => {
+    await rolledBack(async (c) => {
+      const old = () => over(days(-60));
+      // Gone since staff's date; staff take the date back.
+      const cleared = await put(c, [old()], { shut: days(-10) });
+      expect(await about(c, cleared)).toMatchObject({ goneAt: days(-10), deleteAt: days(80) });
+      await dates(c, [[cleared, null, null]]);
+      expect(await about(c, cleared)).toMatchObject({
+        ...SHUT,
+        shut: days(-60),
+        deleteAt: days(80),
+      });
+      // Open by a date to come; taken back, it counts as gone from that moment.
+      const open = await put(c, [old()], { shut: days(10) });
+      await dates(c, [[open, null, null]]);
+      expect(await about(c, open)).toMatchObject({ ...SHUT, goneAt: 0, deleteAt: days(90) });
+      // The clock of a last invoice stops and clears the date that has passed.
+      const settled = await put(c, [old()], { shut: days(-10), since: days(-59) });
+      expect(await about(c, settled)).toMatchObject({ goneAt: days(-10) });
+      await clock(c, [[settled, null]]);
+      expect((await stored(c, [settled]))[0]).toMatchObject({ shut: null, floor: 0 });
+      expect((await about(c, settled)).deleteAt).toBe(days(90));
+      // Closed and opened again, with the floor `tenants.reopen` writes.
+      const reopened = await put(c, [old()], { floor: days(-4) });
+      expect((await about(c, reopened)).deleteAt).toBe(days(86));
+      // Bought again, cancelled again.
+      await save(c, [[cleared, sub('active', { periodEnd: days(3), atPeriodEnd: true })]]);
+      expect(await about(c, cleared)).toMatchObject({ ...OPEN, goneAt: null, keepUntil: days(93) });
+    });
+  });
+
+  it('used again on a plan that was then left behind: gone since that one’s period, not since the old end', async () => {
+    const old = () => over(days(-80));
+    for (const status of LEFT_BEHIND) {
+      expect(await answerOf([old(), sub(status, { periodEnd: days(-6) })]), status).toMatchObject({
+        ...SHUT,
+        shut: days(-80),
+        goneAt: days(-6),
+        deleteAt: days(84),
+      });
+      // Its period runs still: gone since now, at the earliest.
+      expect(await answerOf([old(), sub(status, { periodEnd: days(20) })]), status).toMatchObject({
+        ...SHUT,
+        goneAt: 0,
+        deleteAt: days(90),
+      });
+    }
+  });
+
+  it('a year typed wrongly and corrected leaves no trace', async () => {
+    await rolledBack(async (c) => {
+      const w = await put(c, [over(days(-2))], { shut: days(3650) });
+      expect((await about(c, w)).keepUntil).toBe(days(3740));
+      await dates(c, [[w, null, days(30)]]);
+      expect(await about(c, w)).toMatchObject({ openUntil: days(30), keepUntil: days(120) });
+      await pass(c, [[w, days(31)]]);
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-1), deleteAt: days(89) });
+    });
+  });
+
+  it('the floor has no say in access, and no floor is written where nobody was told a day', async () => {
+    expect(await answerOf([sub('active', { periodEnd: days(9) })], { floor: 0 })).toMatchObject(
+      OPEN,
+    );
+    await rolledBack(async (c) => {
+      const runs = await put(c, [sub('active', { periodEnd: days(9) })], { shut: days(5) });
+      const owes = await put(c, [sub('past_due')], { shut: days(5), since: days(-1) });
+      const own = await put(c, [], { shut: days(5) });
+      const list = [runs, owes, own];
+      await dates(
+        c,
+        list.map((w) => [w, null, null]),
+      );
+      expect((await stored(c, list)).map((s) => s.floor)).toEqual([null, null, null]);
+    });
+  });
+});
+
+describe('through platformApi()', () => {
+  const codeOf = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: unknown) => (e instanceof PlatformApiError ? e.code : String(e)),
+    );
+
+  it('answers dates, counts and flags; TENANT_NOT_FOUND; both server roles', async () => {
+    const { tenantId } = await createTestTenant();
+    for (const role of ['client', 'admin'] as const) {
+      const api = platformApi(role);
+      expect(await api.workspace_end(tenantId)).toEqual({
+        endsAt: null,
+        wouldEndAt: null,
+        endedAt: null,
+        dayUnknown: false,
+        openUntil: null,
+        held: false,
+        ownUntil: null,
+        payOpensDays: null,
+        goneAt: null,
+        keepDays: 90,
+        keepUntil: null,
+        deleteAt: null,
+      });
+      expect(await codeOf(api.workspace_end(newTenantId()))).toBe('TENANT_NOT_FOUND');
+      expect(await api.billing_end_hold(tenantId, null)).toBeNull();
+      expect(await api.billing_end_hold(newTenantId(), new Date())).toBeNull();
+    }
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenants set status = 'closed', closed_at = '2026-03-01T00:00:00Z' where id = $1::uuid`,
+        [tenantId],
+      ),
+    );
+    expect(await platformApi().workspace_end(tenantId)).toMatchObject({
+      goneAt: new Date('2026-03-01T00:00:00Z'),
+      keepUntil: new Date('2026-05-30T00:00:00Z'),
+      deleteAt: new Date('2026-05-30T00:00:00Z'),
+    });
+    const far = new Date('2100-01-01T00:00:00Z');
+    expect(await platformApi().billing_end_hold(tenantId, far)).toEqual(far);
+  });
+});

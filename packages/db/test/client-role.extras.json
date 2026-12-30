@@ -219,6 +219,8 @@
   "EXECUTE on platform_api.billing_unprovisioned",
   "EXECUTE on platform_api.billing_unmatched_open",
   "EXECUTE on platform_api.billing_current_subscriptions",
+  "EXECUTE on platform_api.workspace_end",
+  "EXECUTE on platform_api.billing_end_hold",
   "EXECUTE on platform_api.regions_open",
   "EXECUTE on platform_api.signup_set_region",
   "EXECUTE on platform_api.sweep_region_tenants",

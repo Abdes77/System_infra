@@ -63,6 +63,7 @@ import type {
   TenantScript,
   TrialOfferMatch,
   UsageItem,
+  WorkspaceEnd,
 } from './contract.ts';
 import { PlatformApiError, PlatformTimeout } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
@@ -534,6 +535,33 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         trialLimits: r.trial_limits as Record<string, number> | null,
       };
       return state;
+    },
+    async workspace_end(tenantId) {
+      const r = (await first('select * from platform_api.workspace_end($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const end: WorkspaceEnd = {
+        endsAt: r.ends_at as Date | null,
+        wouldEndAt: r.would_end_at as Date | null,
+        endedAt: r.ended_at as Date | null,
+        dayUnknown: r.day_unknown as boolean,
+        openUntil: r.open_until as Date | null,
+        held: r.held as boolean,
+        ownUntil: r.own_until as Date | null,
+        payOpensDays: r.pay_opens_days as number | null,
+        goneAt: r.gone_at as Date | null,
+        keepDays: r.keep_days as number,
+        keepUntil: r.keep_until as Date | null,
+        deleteAt: r.delete_at as Date | null,
+      };
+      return end;
+    },
+    async billing_end_hold(tenantId, end) {
+      const r = await first(
+        'select platform_api.billing_end_hold($1::uuid, $2::timestamptz) as until',
+        [tenantId, end ? iso(end) : null],
+      );
+      return (r as Row).until as Date | null;
     },
     async tenant_set_plan(tenantId, planKey) {
       await rows('select platform_api.tenant_set_plan($1::uuid, $2::text)', [tenantId, planKey]);

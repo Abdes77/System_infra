@@ -341,7 +341,7 @@ const CASES: Case[] = [
   // Rule 3 only without any subscription row, whatever its status, except one whose first
   // payment never came (incomplete, incomplete_expired, paused): that trial ended unpaid.
   [
-    'trial, then paid (a subscription row), then cancelled: active, never closed',
+    'trial, then paid (a subscription row), then cancelled on no known day: active, never closed',
     { trialEnds: -40 * DAY, offer: true, subs: [{ status: 'canceled' }] },
     { state: 'active', stage: 'ok', restricted: null, shut: null, ...NO_TRIAL },
   ],
@@ -465,7 +465,7 @@ describe('platform_api.billing_state and billing_stage (migration 0641, design 3
     ]);
   });
 
-  it('trial, then paid, then the subscription cancelled: active and never closed', async () => {
+  it('trial, then paid, then the subscription cancelled: shut from its end (5990) and never closed', async () => {
     const seen = await rolledBack(async (c) => {
       const id = await tenant(c, { trialEnds: 5 * DAY });
       const out: unknown[] = [(await stateOf(c, id)).state];
@@ -494,7 +494,7 @@ describe('platform_api.billing_state and billing_stage (migration 0641, design 3
       out.push([s.state, s.stage, s.close]);
       return out;
     });
-    expect(seen).toEqual(['trialing', 'active', ['active', 'ok', null]]);
+    expect(seen).toEqual(['trialing', 'active', ['shut', 'shut', null]]);
   });
 
   it('TENANT_NOT_FOUND from both functions for an unknown tenant', async () => {

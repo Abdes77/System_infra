@@ -185,6 +185,11 @@ const SURFACE: Record<string, Surface> = {
   // payment that is not what a signup bought, and the Stripe ids of a tenant's current subscriptions.
   billing_unmatched_open: at('CF-7'),
   billing_current_subscriptions: at('CF-7'),
+  // CF-7 too: the end of a workspace of track TUI26 (migration 5990; pg_temp last), by the tenant id the
+  // server passes: a hold that keeps it open longer, never shorter; CF-8: since when it is gone and until
+  // when its data is kept, dates only.
+  billing_end_hold: at('CF-7'),
+  workspace_end: at('CF-8'),
   // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
   // 3110; pg_temp last; row CF-TS7B-1).
   signup_set_region: at('CF-7'),

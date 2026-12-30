@@ -127,7 +127,8 @@ export interface BillingStage {
  * The billing state of a tenant (`platform_api.billing_state`, docs/design/part-06.md 2.13 and
  * 3.3), computed from dates and rules on every read; `stage` is the `BillingStage` the request
  * path follows. Only a card-less trial that ended unpaid is `closed` by the dates; a failed
- * payment never is.
+ * payment never is, nor a workspace whose subscription was cancelled: that one is `shut` from the day
+ * it was open until (`shutAt`, with no other date; migration 5990, `WorkspaceEnd`).
  */
 export const BILLING_STATES = [
   'trialing',
@@ -162,6 +163,36 @@ export interface BillingState {
    * them through `applyTrial` of `@erp/server`, which never takes a damaged value for "no limits".
    */
   trialLimits: Record<string, number> | null;
+}
+/**
+ * Who is gone, since when, and until when the data is kept (`platform_api.workspace_end`, migration
+ * 5990): the one answer both servers and the lifecycle read. Days are the last ones that are paid.
+ */
+export interface WorkspaceEnd {
+  /** The planned last paid day while every current subscription is cancelled; else null. */
+  endsAt: Date | null;
+  /** The last paid day a cancellation made now would have, while a subscription runs on; else null. */
+  wouldEndAt: Date | null;
+  /** The last paid day of a workspace ended because it was cancelled; null while a debt decides. */
+  endedAt: Date | null;
+  /** It ended and no day is known: it stays open. */
+  dayUnknown: boolean;
+  /** The day access ends or ended, once it is cancelled; null while `held`, closed, or a debt decides. */
+  openUntil: Date | null;
+  /** Open without a day: until its customer was told. */
+  held: boolean;
+  /** `openUntil` without the dates staff gave: the last paid day and a dated hold. */
+  ownUntil: Date | null;
+  /** The days paying the debt opens it for, when its subscriptions are over; else null. */
+  payOpensDays: number | null;
+  /** Since when nobody can use it: closed, or ended and shut; never for a debt. */
+  goneAt: Date | null;
+  /** The days its data is kept after that. */
+  keepDays: number;
+  /** The day its data is kept until: from `goneAt`, or while it is open from the day it would be gone. */
+  keepUntil: Date | null;
+  /** `goneAt` and `keepDays`; null while it is not gone. */
+  deleteAt: Date | null;
 }
 /** A tenant whose stored billing state `platform_api.billing_advance` moved. */
 export interface BillingAdvance {
@@ -497,6 +528,15 @@ export interface PlatformApi {
    * `TENANT_NOT_FOUND` for an unknown tenant.
    */
   billing_state(tenantId: string): Promise<BillingState>;
+  /** Who is gone, since when, until when the data is kept (migration 5990). `TENANT_NOT_FOUND`. */
+  workspace_end(tenantId: string): Promise<WorkspaceEnd>;
+  /**
+   * Keeps the workspace open for 14 days from now, or to `end` when that is later (migration 5990).
+   * `end`: one that Stripe names and our row does not hold. Null: before a clock stops because somebody
+   * paid; it does nothing unless `workspace_end` answers `payOpensDays`. The day that stands after the
+   * call; null when nothing was written or the workspace is `held`.
+   */
+  billing_end_hold(tenantId: string, end: Date | null): Promise<Date | null>;
   /** Sets the tenant's plan. `UNKNOWN_PLAN`, `TENANT_NOT_FOUND`. */
   tenant_set_plan(tenantId: string, planKey: string): Promise<void>;
   /** The active public plans, by `sort` then key. */
