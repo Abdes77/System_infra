@@ -1,0 +1,2033 @@
+From 246ad2fa11bcc273f06c2fbf93c7876e6eaf3e3b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 10:09:28 +0000
+Subject: [PATCH] TPO1S06b: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S06b.md                 |   69 +
+ docs/DECISIONS.md                             |    9 +
+ packages/server/src/posts/channels/can.ts     |   61 +
+ packages/server/src/posts/channels/list.ts    |  268 ++++
+ packages/server/src/posts/channels/read.ts    |    4 +-
+ packages/server/src/posts/channels/set.ts     |  326 +++++
+ packages/server/src/posts/channels/units.ts   |   74 ++
+ .../server/test/posts/channels-people.test.ts | 1137 +++++++++++++++++
+ 8 files changed, 1947 insertions(+), 1 deletion(-)
+ create mode 100644 autobuild/reports/TPO1S06b.md
+ create mode 100644 packages/server/src/posts/channels/can.ts
+ create mode 100644 packages/server/src/posts/channels/list.ts
+ create mode 100644 packages/server/src/posts/channels/set.ts
+ create mode 100644 packages/server/src/posts/channels/units.ts
+ create mode 100644 packages/server/test/posts/channels-people.test.ts
+
+diff --git a/autobuild/reports/TPO1S06b.md b/autobuild/reports/TPO1S06b.md
+new file mode 100644
+index 0000000000..3d495a9724
+--- /dev/null
++++ b/autobuild/reports/TPO1S06b.md
+@@ -0,0 +1,69 @@
++STATUS: BLOCKED
++
++Waiting for the database
++
++Verify: shared, not run by the builder
++
++First half: the code and all tests are written; what needs no database has run. None of the 24 cases "with the database" has run, so no SQL of this step has met PostgreSQL, and no "Done when" item that names rows is proven.
++
++Built, in `packages/server/src/posts/channels/`:
++
++- `units.ts`: `yoursOf(caller, channel)`, the one function for `channel_not_yours`; `isYours` with units read once, for a list; `branchesOf`, the one place that reads the name of a branch.
++- `can.ts`: `channelCan` (`can: { connect, change }`, `blocked`) and `mustChange`, which `set` and `pause` ask first.
++- `list.ts`: `list(caller)` with two types and a builder each (`AdminList`, `MemberList`), `listForMember`, `mayReadPosts` (false), and the reasons (`troubleOf`, `reasonOf`).
++- `set.ts`: `set`, `pause`, `PostConflictError` (`CONFLICT`), the list `onAutomaticOff`.
++- `packages/server/test/posts/channels-people.test.ts`: 57 cases, 33 of them without a database.
++
++## Owed (the second half)
++
++- `pnpm test packages/server/test/posts`, first of all the 24 cases of `channels-people.test.ts`.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++- Faults planted one at a time, to see that a case catches each: an unknown id left out, `[]` stored, an archived new unit let through, `customize` passing the branches, a sixth member in the members' row, no lock in `set`, no comparison of `rev` after the question, `writeAnswer` for the whole connection.
++- The gate also looks for `^Verify: exit 0, in parts`: that line is the session's, and the count baseline too.
++
++## Done when, and what shows it
++
++| Item | Case | State |
++| --- | --- | --- |
++| planted words; every kind of caller | "a member learns five things of a channel and no name but its own" (8 kinds) | owed |
++| the only unit removed | "its only unit is gone: closed, and the administrator sees why" | owed |
++| what `set` refuses, the row unchanged; once; `[]`; `'everybody'`; archived | "refuses the whole list for one wrong id ..."; "stores each unit once ..."; "keeps an archived unit the channel has ..." | `[]` and 201 passed without a database; the rest owed |
++| a member of an archived unit, a member of none | "its unit is archived: the members keep it, nobody else gets it" | owed |
++| two paused on one sign-in; a new connection; a refused renewal | "going on with one leaves the other ..."; "goes on with a new sign-in ..."; "stays paused when the vendor refused the renewal ..." | owed |
++| every reason and the order | "why a channel cannot be used" (one table) | passed |
++| `config.edit.workflows` without `customize` | "what may be done now" (17 kinds of callers); "who has only config.edit.workflows changes nothing ..." | refusal passed; rows unchanged owed |
++
++## Commands run
++
++All with `nice -n 19`, a throw-away vitest config outside the repository, no global set-up, one worker, every database address at a dead port, files named one by one.
++
++- `channels-people.test.ts` without "with the database": 33 passed, 24 left out.
++- `packages/server/test/connectors/send/importers.test.ts` and `tools/test/vitest-projects.test.ts`: 385 passed.
++- `tsc --noEmit` in `packages/server`: exit 0. The new test file, which the package does not type-check, with a private tsconfig: no error in it.
++- `biome check` on `src/posts` and the test file: exit 0.
++- 31 scripts of `tools/checks` one by one (among them `no-crm-code`, `imports`, `literal-text`, `db-access`, `feature-keys`, `assistant-actions`, `frozen`): exit 0. Not run: the others of `tools/checks/index.json`.
++- No request left the machine, and no database was reached.
++
++Searched and used (rules 14 and 15): nothing generic is built here. Reused: `getUserAttributes`, `passesGate`, `stageRefusal`, `previewOptions`, `askNetwork`, `judge` and `writeAnswer` of `answer.ts`, `unfinished`, `isPostingOff`, `commitChange`.
++
++No file of the `protect` list and no frozen contract was changed.
++
++Deviations: `set(caller, input)` and `pause(caller, input)` take the context of the request, where `add` and `test` take `db` and an actor, because they ask for the right themselves.
++Deviations: the administrator's row has `trouble` beside `reason` (DECISIONS): with `reason` alone an administrator outside the branch would not see that the network is off.
++Deviations: outside "Owns": `isUuid` is an export of `channels/read.ts` (the check that was there, with a name).
++Deviations: the brief names `sign_in_again` and `permission_missing` as reasons of a refused going on; the answer has the other words of `add` and `test` too (`not_listed`, `not_answered`, `blocked` with its code, `feature_off`, `switched_off`, `not_built`, `not_configured`), and `removed`.
++Deviations: the rule for the name of a branch (`branchesOf`) gives a name to `manageMembers` and to who is in the unit, but only the administrator's row asks it so far, since the members' row carries no name.
++
++Skipped: none
++
++Open points: everything under "Owed".
++Open points: a member whose own place names a unit that is gone (a row of `user_org_units` left behind by a script) still passes for a channel of that unit. "Nobody without it" holds; no code of ours deletes a unit.
++Open points: `can` and `list` take the features and the stage from the context, which can be 30 seconds old, as at every gate; the door asks again before a request leaves.
++For Fable: is there a way in which a channel with branches becomes one for everybody but `set` with `'everybody'`? A script or a restore that empties the column is the only one seen.
++For Fable: `yoursOf` answers true for a caller without a user (an API key, a visitor of the portal) on a channel that is open to all. Nothing they can call asks it today; TPO2 decides whether a key may post.
++For the live check: none
++Plan changes needed: TPO1S13: the handler passes `tenantContext(context)` to `list`, `set` and `pause` and maps `ForbiddenError`, `PostNotFoundError` and `PostConflictError` (`set.ts`). Its schema of `set` asks for at least one of the three members, else `set` throws a `TypeError`. A null in the list stays refused by the schema.
++Plan changes needed: TPO1S13 needs a sentence for `no_branch`, `unknown_org_unit`, `archived_org_unit`, `too_many_org_units` (these three with `ids`), `comments_not_offered`, `removed`, `not_yours`, and for the troubles `paused` and `sign_in_again`. The administrator's row has `id`, `network`, `name`, `usable`, `reason`, `trouble`, `status`, `rev`, `branches`, `connectedBy` (an id), `signInEndsAt`, `checkedAt`, `errorCode`, `automatic`, `comments`, `commentsWanted`.
++Plan changes needed: TPO1S15 shows the state of a channel from `trouble` and `status`, not from `reason`; `branches` is `'everybody'` or a list with `state` `active`, `archived` or `gone` (no name when gone). `networks` names all seven with their state and does not say whether the feature of one is on: the page asks the features it has.
++Plan changes needed: TPO1S08: `stop` in `set.ts` is the half of `pause` that goes through `channelsDown`; it refuses `removed`, and writes nothing when the channel is paused already. TPO1S08b and TPO5 use the list `onAutomaticOff` of `set.ts`; it runs in the change, after the column is written.
++Plan changes needed: TPO1S09d: `list` reads `sign_in_again` for an `active` channel whose sign-in is dead before the check has turned it; the note of 5806 goes into `listForAdmin`, where `networkState` is asked for every network.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 72ec5e4def..3afc9444e6 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18434,3 +18434,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TPO1S06c: over the limit too a press takes its own connection back only while nobody else is on it (version, token, channel), as after a failed start: else a second press of the same person would come back from the vendor to nothing.
+ - TPO1S06c: a sign-in is named after its connector in the list of connections, from a catalog of posting's own (`packages/server/src/posts/locales/en.json`), since the server may not import `@erp/i18n`. Google's says "(posts)", as TPO1S13 decides for the connector.
+ - TPO1S06c: `unfinished` answers `networks`, a list: a sign-in at Meta is for Facebook and Instagram, and nobody has said which one it was begun for.
++- TPO1S06b: a branch's name is read by who holds `customize` or `manageMembers` and by who is in that very unit, nobody else (`branchesOf` in `packages/server/src/posts/channels/units.ts`). `org.unitsList` answers every unit's name to every member today; that stays another matter.
++- TPO1S06b: the members' list says `not_yours` and no name of the branch, also to who may read that name: design 7.3 and section 8 would show it there. Only the administrator's row carries names, so nothing about units can slip into the other one.
++- TPO1S06b: `set` takes `orgUnitIds: 'everybody'` or at least one id, and the administrator's row gives the same two forms back. Design section 8 leaves `[]` to mean everybody; a page that lost its last branch by mistake would then open the channel to the whole company.
++- TPO1S06b: `set` counts, checks and stores each unit once and answers `unknown_org_unit`, `archived_org_unit` or `too_many_org_units` with the ids it is about (for too many: those beyond the first 200); a null counts as unknown. The first two words are those of `setMembership`.
++- TPO1S06b: the administrator's row has `trouble` beside `reason`. `reason` is what he himself meets, so `not_yours` too, because `customize` does not pass the branches; `trouble` is what is wrong with the channel whoever asks, which that would hide from the one person who can repair it.
++- TPO1S06b: the reasons hide each other in the order in which the door asks: `not_yours`, `not_built`, `not_configured`, `feature_off`, `switched_off`, `paused`, `sign_in_again`. An `active` channel whose connection is gone, disabled, refused or run out already says `sign_in_again`, before the check has turned its status.
++- TPO1S06b: `can.connect` is false when no network could be connected now (none is set up, or its feature or `connectors.oauth` is off), because `connect` would refuse each of them; `can.change` is the right, the stage and the kind of session alone.
++- TPO1S06b: `set` and `pause` take the caller of the request and ask for the right themselves, with the function that answers `can`, unlike `add` and `test`, whose caller asks. So the two cannot differ, and no later caller can forget it.
++- TPO1S06b: pausing what is paused, and going on with what goes on, writes nothing and answers as done. Going on with a channel in `sign_in_again` is refused with that word: only a new sign-in and `test` bring it back.
+diff --git a/packages/server/src/posts/channels/can.ts b/packages/server/src/posts/channels/can.ts
+new file mode 100644
+index 0000000000..928aad0d97
+--- /dev/null
++++ b/packages/server/src/posts/channels/can.ts
+@@ -0,0 +1,61 @@
++// What the caller may do with the channels of the company now (design part 58, 14.1): the right, the stage
++// of billing and the kind of session together. The list tells a screen from here, and what changes a
++// channel asks here before it does anything, so the two cannot differ. TPO2 moves it to `posts/can.ts`.
++import type { ProcedureMeta } from '@erp/api-contract';
++import { ForbiddenError, type TenantDb } from '@erp/db';
++import { NETWORKS, type Network } from '@erp/posts';
++import { getConnector, oauthFlowUsable } from '../../connectors/index.ts';
++import { PREVIEW_HEADER, previewOptions } from '../../context.ts';
++import type { RequestContext } from '../../middleware/context.ts';
++import { passesGate } from '../../middleware/gate.ts';
++import { stageRefusal } from '../../middleware/stage.ts';
++import { networkOf, networkState } from './networks.ts';
++
++/** Who asks, as the request path built it, with a tenant's database. */
++export type Caller = RequestContext & { db: TenantDb };
++
++/** What every change of a channel asks for; one that asks a network needs that network's feature besides. */
++const CHANGE = {
++  feature: 'posts.core',
++  scope: 'tenant',
++  grant: 'customize',
++  effect: 'change',
++} as const satisfies ProcedureMeta;
++
++export interface ChannelCan {
++  /** Whether a sign-in for one of the networks can be started. */
++  can: { connect: boolean; change: boolean };
++  /** Why nothing can be changed, whatever the right: staff or a preview, or an unpaid bill. */
++  blocked: 'support' | 'stage' | null;
++}
++
++function blockedBy({ actor, headers, features, grants, runtime }: Caller): ChannelCan['blocked'] {
++  // A header that asks for a preview nobody would get is no preview, as everywhere (`context.ts`).
++  const isPreview = previewOptions(headers.get(PREVIEW_HEADER), features, grants) !== null;
++  if (actor.staffId !== null || isPreview) return 'support';
++  return runtime !== null && stageRefusal(CHANGE, runtime.billing.stage) !== null ? 'stage' : null;
++}
++
++/** Whether `connect` would go to the vendor: the network is ready, and every feature it needs is on. */
++function isOpen(network: Network, features: readonly string[]): boolean {
++  const { connector, feature } = networkOf(network);
++  const def = connector === null ? undefined : getConnector(connector);
++  return (
++    networkState(network) === 'ready' &&
++    features.includes(feature) &&
++    def !== undefined &&
++    oauthFlowUsable(def, features)
++  );
++}
++
++export function channelCan(caller: Caller): ChannelCan {
++  const blocked = blockedBy(caller);
++  const change = blocked === null && passesGate(caller, CHANGE);
++  const connect = change && NETWORKS.some((network) => isOpen(network, caller.features));
++  return { can: { connect, change }, blocked };
++}
++
++/** A `ForbiddenError` for everybody whose `can.change` is false. */
++export function mustChange(caller: Caller): void {
++  if (!channelCan(caller).can.change) throw new ForbiddenError();
++}
+diff --git a/packages/server/src/posts/channels/list.ts b/packages/server/src/posts/channels/list.ts
+new file mode 100644
+index 0000000000..935056e118
+--- /dev/null
++++ b/packages/server/src/posts/channels/list.ts
+@@ -0,0 +1,268 @@
++// The channels of a company for the two kinds of people who ask (design part 58, section 8 and 14.1; D26).
++// Who holds `customize` gets the row, its branches, the networks and the sign-ins without a channel.
++// Everybody else gets five members of each channel, and of a channel of another branch not even why else
++// it could not be used. Two types with a builder each: a new column reaches nobody by itself.
++//
++// A removed channel is in neither: its row stays as the company's record, and `add` brings it back.
++import { ForbiddenError } from '@erp/db';
++import { NETWORKS, type Network } from '@erp/posts';
++import { getConnector, oauthClient, oauthFlowUsable } from '../../connectors/index.ts';
++import { grantHeld } from '../../context.ts';
++import { isPostingOff } from '../switches.ts';
++import { type SignInEnds, signInEndsAt } from './answer.ts';
++import { type Caller, type ChannelCan, channelCan } from './can.ts';
++import { type Unfinished, unfinished } from './connect.ts';
++import { networkOf, networkState, type PostNetworkState } from './networks.ts';
++import type { PostChannelStatus } from './read.ts';
++import { type Branch, branchesOf, isYours, unitsOf } from './units.ts';
++
++// ---------------------------------------------------------------------------------------------
++// Why a channel cannot be used
++// ---------------------------------------------------------------------------------------------
++
++/** What is wrong with a channel, whoever asks. */
++export type ChannelTrouble =
++  | Exclude<PostNetworkState, 'ready'>
++  | 'feature_off'
++  | 'switched_off'
++  | 'paused'
++  | 'sign_in_again';
++/** `not_yours`: it belongs to another branch. */
++export type ChannelReason = 'not_yours' | ChannelTrouble;
++
++type ListedStatus = Exclude<PostChannelStatus, 'removed'>;
++
++export interface ChannelFacts {
++  network: Network;
++  /** The connector of its connection; null: that one is gone. */
++  connector: string | null;
++  status: ListedStatus;
++  /** Its connection is there, active and signed in, and no renewal was refused. */
++  isSignedIn: boolean;
++}
++
++/**
++ * The first thing that keeps a post of the channel from leaving, in the order in which the door asks
++ * (`transport.ts`): what nobody in this company can change hides what somebody can.
++ */
++export function troubleOf(
++  { network, connector, status, isSignedIn }: ChannelFacts,
++  { features, isOff }: { features: readonly string[]; isOff: boolean },
++): ChannelTrouble | null {
++  const state = networkState(network);
++  if (state !== 'ready') return state;
++  // Without a connection it is the one a new sign-in would be made on.
++  const def = getConnector(connector ?? networkOf(network).connector ?? '');
++  if (def !== undefined && oauthClient(def) === null) return 'not_configured';
++  const isOn =
++    features.includes('posts.core') &&
++    features.includes(networkOf(network).feature) &&
++    // A reused sign-in of advertising needs the feature of advertising.
++    (def === undefined || oauthFlowUsable(def, features));
++  if (!isOn) return 'feature_off';
++  if (isOff) return 'switched_off';
++  if (status !== 'active') return status;
++  // Its status follows with the next check.
++  return isSignedIn ? null : 'sign_in_again';
++}
++
++/** `not_yours` hides every other reason: another branch's trouble is not told. */
++export const reasonOf = (isMine: boolean, trouble: ChannelTrouble | null): ChannelReason | null =>
++  isMine ? trouble : 'not_yours';
++
++// ---------------------------------------------------------------------------------------------
++// The rows
++// ---------------------------------------------------------------------------------------------
++
++interface Row extends SignInEnds {
++  [column: string]: unknown;
++  id: string;
++  network: Network;
++  name: string;
++  status: ListedStatus;
++  version: number;
++  org_unit_ids: string[];
++  automatic: boolean;
++  comments: boolean;
++  comments_wanted: boolean;
++  checked_at: Date | null;
++  error_code: string | null;
++  connector: string | null;
++  connected_by: string | null;
++  is_signed_in: boolean;
++}
++
++/** A row and what was judged of it for this caller. */
++interface Judged {
++  row: Row;
++  trouble: ChannelTrouble | null;
++  reason: ChannelReason | null;
++}
++
++/** An access token that ran out and that nothing renews: no request leaves with it. */
++function isOver(row: Row): boolean {
++  const now = Date.now();
++  const end = signInEndsAt(row);
++  return (
++    row.expires_at !== null && row.expires_at.getTime() <= now && (end?.getTime() ?? now + 1) <= now
++  );
++}
++
++/** Every channel but the removed ones, the oldest first, judged for the caller. */
++async function judged(caller: Caller): Promise<Judged[]> {
++  const { db, features } = caller;
++  const rows = await db.read((tx) =>
++    tx.query<Row>(
++      `select p.id::text, p.network, p.name, p.status, p.version, p.org_unit_ids::text[],
++              p.automatic, p.comments, p.comments_wanted, p.checked_at, p.error_code,
++              c.connector, o.connected_by::text, o.refresh_ends_at, o.expires_at,
++              coalesce('oauthRefreshToken' = any(c.secret_names), false) as renews,
++              coalesce(c.status = 'active' and 'oauthAccessToken' = any(c.secret_names)
++                and o.connected_at is not null and o.refresh_failed_at is null, false) as is_signed_in
++         from tenant.post_channels p
++         left join tenant.integration_connections c
++           on c.tenant_id = p.tenant_id and c.id = p.connection_id
++         left join tenant.integration_oauth o
++           on o.tenant_id = p.tenant_id and o.connection_id = p.connection_id
++        where p.status <> 'removed'
++        order by p.created_at, p.id`,
++    ),
++  );
++  if (rows.length === 0) return [];
++  const networks = [...new Set(rows.map(({ network }) => network))];
++  const [units, ...offs] = await Promise.all([
++    unitsOf(caller),
++    ...networks.map((network) => isPostingOff(db.tenantId, network)),
++  ]);
++  const off = new Set(networks.filter((_, i) => offs[i] !== false));
++  return rows.map((row) => {
++    const { network, connector, status } = row;
++    const isSignedIn = row.is_signed_in && !isOver(row);
++    const facts = { network, connector, status, isSignedIn };
++    const trouble = troubleOf(facts, { features, isOff: off.has(network) });
++    return { row, trouble, reason: reasonOf(isYours(units, row.org_unit_ids), trouble) };
++  });
++}
++
++// ---------------------------------------------------------------------------------------------
++// For who may read a post
++// ---------------------------------------------------------------------------------------------
++
++/** All that somebody without `customize` learns of a channel. */
++export interface MemberChannel {
++  id: string;
++  network: Network;
++  /** As the network named it. */
++  name: string;
++  /** Whether this caller could post there now. */
++  usable: boolean;
++  /** null: usable. */
++  reason: ChannelReason | null;
++}
++export interface MemberList {
++  channels: MemberChannel[];
++}
++
++const memberChannel = ({ row, reason }: Judged): MemberChannel => ({
++  id: row.id,
++  network: row.network,
++  name: row.name,
++  usable: reason === null,
++  reason,
++});
++
++/** Who gets it decides `list`. */
++export async function listForMember(caller: Caller): Promise<MemberList> {
++  return { channels: (await judged(caller)).map(memberChannel) };
++}
++
++// ---------------------------------------------------------------------------------------------
++// For who holds `customize`
++// ---------------------------------------------------------------------------------------------
++
++export interface AdminChannel {
++  id: string;
++  network: Network;
++  name: string;
++  /** The same two as a member gets them, so `not_yours` for an administrator of another branch too. */
++  usable: boolean;
++  reason: ChannelReason | null;
++  /** What is wrong with the channel itself, also where `reason` is `not_yours`. */
++  trouble: ChannelTrouble | null;
++  status: ListedStatus;
++  /** For `set` and `pause`: the row as it was shown. */
++  rev: number;
++  /** In the two forms that `set` takes. */
++  branches: 'everybody' | Branch[];
++  /** The member who signed in; null: that sign-in is gone. */
++  connectedBy: string | null;
++  /** When somebody has to sign in again at the latest; null: no end is known. */
++  signInEndsAt: Date | null;
++  checkedAt: Date | null;
++  /** A note of the last look, a code of ours. */
++  errorCode: string | null;
++  automatic: boolean;
++  comments: boolean;
++  commentsWanted: boolean;
++}
++export interface AdminList extends ChannelCan {
++  channels: AdminChannel[];
++  /** Every network there is. */
++  networks: { network: Network; state: PostNetworkState }[];
++  unfinished: Unfinished[];
++}
++
++const adminChannel = (
++  { row, trouble, reason }: Judged,
++  known: ReadonlyMap<string, Branch>,
++): AdminChannel => ({
++  id: row.id,
++  network: row.network,
++  name: row.name,
++  usable: reason === null,
++  reason,
++  trouble,
++  status: row.status,
++  rev: Number(row.version),
++  branches:
++    row.org_unit_ids.length === 0
++      ? 'everybody'
++      : row.org_unit_ids.map((id) => known.get(id) ?? { id, state: 'gone', name: null }),
++  connectedBy: row.connected_by,
++  signInEndsAt: signInEndsAt(row),
++  checkedAt: row.checked_at,
++  errorCode: row.error_code,
++  automatic: row.automatic,
++  comments: row.comments,
++  commentsWanted: row.comments_wanted,
++});
++
++async function listForAdmin(caller: Caller): Promise<AdminList> {
++  const [channels, open] = await Promise.all([judged(caller), unfinished(caller.db)]);
++  const known = await branchesOf(
++    caller,
++    channels.flatMap(({ row }) => row.org_unit_ids),
++  );
++  return {
++    channels: channels.map((one) => adminChannel(one, known)),
++    networks: NETWORKS.map((network) => ({ network, state: networkState(network) })),
++    unfinished: open,
++    ...channelCan(caller),
++  };
++}
++
++// ---------------------------------------------------------------------------------------------
++// Who gets which
++// ---------------------------------------------------------------------------------------------
++
++/** Whether the caller may read a post. No record type is a post yet, so nobody may; TPO2 answers here. */
++export function mayReadPosts(_caller: Caller): boolean {
++  return false;
++}
++
++/** The channels, as much of them as the caller may know; a `ForbiddenError` for who may know nothing. */
++export async function list(caller: Caller): Promise<AdminList | MemberList> {
++  if (grantHeld(caller, 'customize')) return listForAdmin(caller);
++  if (mayReadPosts(caller)) return listForMember(caller);
++  throw new ForbiddenError();
++}
+diff --git a/packages/server/src/posts/channels/read.ts b/packages/server/src/posts/channels/read.ts
+index 1385e0c127..d2469904c7 100644
+--- a/packages/server/src/posts/channels/read.ts
++++ b/packages/server/src/posts/channels/read.ts
+@@ -46,10 +46,12 @@ interface ChannelSqlRow {
+ }
+ 
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++/** Whether a text can be an id of ours; the database answers any other one with an error. */
++export const isUuid = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
+ 
+ /** One channel of this tenant, whatever its status, or null (also for a malformed id). */
+ export async function readChannel(db: TenantDb, id: string): Promise<PostChannel | null> {
+-  if (typeof id !== 'string' || !UUID.test(id)) return null;
++  if (!isUuid(id)) return null;
+   const [row] = await db.read((tx) =>
+     tx.query<ChannelSqlRow>(
+       `select c.id::text, c.network, c.external_id, c.parent_external_id, c.facts,
+diff --git a/packages/server/src/posts/channels/set.ts b/packages/server/src/posts/channels/set.ts
+new file mode 100644
+index 0000000000..9cc3181961
+--- /dev/null
++++ b/packages/server/src/posts/channels/set.ts
+@@ -0,0 +1,326 @@
++// What an administrator decides about a channel (design part 58, section 8; D26): who may use it, whether
++// automatic posts may go there, whether comments are wanted, and a pause.
++//
++// Both take `rev`, the row as it was shown, and judge the row as it is under its lock. Going on after a
++// pause asks the network, because a sign-in can have died meanwhile; everything else asks nobody.
++import {
++  type Actor,
++  type Change,
++  commitChange,
++  type OutboxEvent,
++  type TenantWriteTx,
++} from '@erp/db';
++import type { Network } from '@erp/posts';
++import {
++  askNetwork,
++  commitAnswer,
++  judge,
++  type Verdict,
++  type Written,
++  writeAnswer,
++} from './answer.ts';
++import { type Caller, mustChange } from './can.ts';
++import { isUuid, type PostChannelStatus, PostNotFoundError } from './read.ts';
++
++/** Somebody changed the channel since it was shown. */
++export class PostConflictError extends Error {
++  readonly code = 'CONFLICT';
++  constructor() {
++    super('the channel was changed meanwhile');
++    this.name = 'PostConflictError';
++  }
++}
++
++/** Ends a change that has nothing to write; what it carries is the answer. */
++class Ended<T> extends Error {
++  constructor(readonly answer: T) {
++    super('posts: nothing is written');
++  }
++}
++
++/** Commits, or gives the answer of an `Ended`, after which nothing of the change stays. */
++async function commitOr<T>(
++  { db, actor }: Caller,
++  change: Pick<Change<T>, 'action' | 'object' | 'apply' | 'audit' | 'events'>,
++): Promise<T> {
++  try {
++    return await commitChange(db, {
++      ...change,
++      actor,
++      // `mustChange` was asked, and `apply` judges the row under its lock.
++      authorize: async () => {},
++      validate: async () => {},
++    });
++  } catch (error) {
++    if (error instanceof Ended) return error.answer as T;
++    throw error;
++  }
++}
++
++interface ChannelRow {
++  [column: string]: unknown;
++  status: PostChannelStatus;
++  version: number;
++  network: Network;
++  external_id: string;
++  connection_id: string | null;
++  org_unit_ids: string[];
++}
++
++/** The channel as it was shown to the caller, or an error; `lock` holds it until the change ends. */
++async function rowAt(
++  tx: Pick<TenantWriteTx, 'query'>,
++  { channelId, rev }: { channelId: string; rev: number },
++  lock: 'for update' | '',
++): Promise<ChannelRow> {
++  const [row] = isUuid(channelId)
++    ? await tx.query<ChannelRow>(
++        `select status, version, network, external_id, connection_id::text, org_unit_ids::text[]
++           from tenant.post_channels where id = $1::uuid ${lock}`,
++        [channelId],
++      )
++    : [];
++  if (row === undefined) throw new PostNotFoundError();
++  if (Number(row.version) !== rev) throw new PostConflictError();
++  return row;
++}
++
++// ---------------------------------------------------------------------------------------------
++// Automatic posting taken away
++// ---------------------------------------------------------------------------------------------
++
++/** Runs inside the change; one that throws fails it. */
++export type AutomaticOff = (
++  tx: TenantWriteTx,
++  channel: { channelId: string; actor: Actor },
++) => Promise<void>;
++/** Empty until TPO5, which holds the automatic targets of the channel here. */
++export const onAutomaticOff: AutomaticOff[] = [];
++
++// ---------------------------------------------------------------------------------------------
++// set
++// ---------------------------------------------------------------------------------------------
++
++/** As many as the column takes (5808), and as one save of a member's units. */
++export const MOST_BRANCHES = 200;
++
++export interface SetChannel {
++  channelId: string;
++  /**
++   * Left out: the branches stay. Everybody has a word of its own, because an empty list is what a page
++   * sends that lost its last branch by mistake.
++   */
++  orgUnitIds?: 'everybody' | readonly string[] | undefined;
++  automatic?: boolean | undefined;
++  commentsWanted?: boolean | undefined;
++  rev: number;
++}
++
++/** What is wrong with the branches; `ids`: which of them, null for what was no text. */
++interface BranchRefusal {
++  kind: 'refused';
++  reason: /** No unit of this company, or one that is gone. */
++    | 'unknown_org_unit'
++    /** Archived, and not among those the channel has. */
++    | 'archived_org_unit'
++    /** The ids beyond the first `MOST_BRANCHES`. */
++    | 'too_many_org_units';
++  ids: (string | null)[];
++}
++export type SetAnswer =
++  | { kind: 'set'; rev: number }
++  | BranchRefusal
++  | {
++      kind: 'refused';
++      reason: /** An empty list. */
++        | 'no_branch'
++        /** Comments need the feature `posts.comments`. */
++        | 'comments_not_offered'
++        | 'removed';
++    };
++
++/** Each id once, in small letters; null for what is no text. */
++const each = (ids: readonly unknown[]): (string | null)[] => [
++  ...new Set(ids.map((id) => (typeof id === 'string' ? id.toLowerCase() : null))),
++];
++
++/** Throws `Ended` unless every id is a unit the channel may have; none is left out silently. */
++async function checkBranches(
++  tx: TenantWriteTx,
++  ids: readonly (string | null)[],
++  had: readonly string[],
++): Promise<void> {
++  const refuse = (reason: BranchRefusal['reason'], about: (string | null)[]): void => {
++    if (about.length > 0) throw new Ended<SetAnswer>({ kind: 'refused', reason, ids: about });
++  };
++  // Shared, so that nobody archives one before this change has ended.
++  const rows = await tx.query<{ id: string; archived: boolean }>(
++    `select id::text, archived_at is not null as archived from tenant.org_units
++      where id = any($1::uuid[]) order by id for share`,
++    [ids.filter(isUuid)],
++  );
++  const archived = new Map(rows.map((row) => [row.id, row.archived]));
++  refuse(
++    'unknown_org_unit',
++    ids.filter((id) => id === null || !archived.has(id)),
++  );
++  refuse(
++    'archived_org_unit',
++    ids.filter((id) => id !== null && archived.get(id) === true && !had.includes(id)),
++  );
++}
++
++/**
++ * Sets what is named and leaves the rest. `automatic` stands apart from the consent (D14): it is written
++ * either way, touches none of the three `consent_*` and starts nothing. A channel this company does not
++ * have is a `PostNotFoundError`, an old `rev` a `PostConflictError`; a refusal writes nothing.
++ */
++export async function set(caller: Caller, input: SetChannel): Promise<SetAnswer> {
++  mustChange(caller);
++  const { orgUnitIds, automatic, commentsWanted } = input;
++  // As the row has it: it goes into the audit and the event.
++  const channelId = input.channelId.toLowerCase();
++  const isList = Array.isArray(orgUnitIds);
++  if (orgUnitIds !== undefined && orgUnitIds !== 'everybody' && !isList)
++    throw new TypeError('posts: branches are a list, or everybody');
++  if ([orgUnitIds, automatic, commentsWanted].every((one) => one === undefined))
++    throw new TypeError('posts: there is nothing to set');
++  if (commentsWanted === true && !caller.features.includes('posts.comments'))
++    return { kind: 'refused', reason: 'comments_not_offered' };
++  // null: the column stays.
++  const ids = isList ? each(orgUnitIds) : orgUnitIds === 'everybody' ? [] : null;
++  if (isList && ids?.length === 0) return { kind: 'refused', reason: 'no_branch' };
++  if (ids !== null && ids.length > MOST_BRANCHES) {
++    return { kind: 'refused', reason: 'too_many_org_units', ids: ids.slice(MOST_BRANCHES) };
++  }
++
++  let before: readonly string[] = [];
++  return commitOr<SetAnswer>(caller, {
++    action: 'posts.channel.set',
++    object: { kind: 'post_channel', id: channelId },
++    apply: async (tx) => {
++      const row = await rowAt(tx, input, 'for update');
++      if (row.status === 'removed')
++        throw new Ended<SetAnswer>({ kind: 'refused', reason: 'removed' });
++      before = row.org_unit_ids;
++      if (ids !== null) await checkBranches(tx, ids, before);
++      await tx.query(
++        `update tenant.post_channels
++            set org_unit_ids = coalesce($2::uuid[], org_unit_ids),
++                automatic = coalesce($3::boolean, automatic),
++                comments_wanted = coalesce($4::boolean, comments_wanted),
++                version = version + 1, updated_at = now()
++          where id = $1::uuid`,
++        [channelId, ids, automatic ?? null, commentsWanted ?? null],
++      );
++      if (automatic === false) {
++        for (const hold of onAutomaticOff) await hold(tx, { channelId, actor: caller.actor });
++      }
++      return { kind: 'set', rev: input.rev + 1 };
++    },
++    audit: () => ({
++      ...(ids === null ? {} : { orgUnitIds: { before: [...before], after: ids } }),
++      ...(automatic === undefined ? {} : { automatic }),
++      ...(commentsWanted === undefined ? {} : { commentsWanted }),
++    }),
++    events: () => [{ topic: 'posts.channel.set', payload: { channelId } }],
++  });
++}
++
++// ---------------------------------------------------------------------------------------------
++// pause
++// ---------------------------------------------------------------------------------------------
++
++export interface PauseChannel {
++  channelId: string;
++  /** false: go on. */
++  paused: boolean;
++  rev: number;
++}
++export type PauseAnswer =
++  /** As it is now; nothing was written when it was so already. */
++  | { kind: 'done'; status: 'active' | 'paused'; rev: number }
++  /** Why it stays as it was: what the network says of the account, or that it was removed. */
++  | { kind: 'refused'; reason: Exclude<Verdict['said'], 'listed' | 'blocked'> | 'removed' }
++  /** `code`: why, a code of ours. */
++  | { kind: 'refused'; reason: 'blocked'; code: string };
++
++/**
++ * Pauses a channel, or goes on with it. Another channel of the same sign-in keeps its status either way.
++ * The errors are those of `set`.
++ */
++export async function pause(caller: Caller, input: PauseChannel): Promise<PauseAnswer> {
++  mustChange(caller);
++  const about = { ...input, channelId: input.channelId.toLowerCase() };
++  return input.paused ? stop(caller, about) : goOn(caller, about);
++}
++
++const stop = (caller: Caller, input: PauseChannel): Promise<PauseAnswer> =>
++  commitOr<PauseAnswer>(caller, {
++    action: 'posts.channel.pause',
++    object: { kind: 'post_channel', id: input.channelId },
++    apply: async (tx) => {
++      const { channelId, rev } = input;
++      const { status } = await rowAt(tx, input, 'for update');
++      if (status === 'removed') throw new Ended<PauseAnswer>({ kind: 'refused', reason: status });
++      if (status === 'paused') throw new Ended<PauseAnswer>({ kind: 'done', status, rev });
++      await tx.query(
++        `update tenant.post_channels
++            set status = 'paused', version = version + 1, updated_at = now()
++          where id = $1::uuid`,
++        [channelId],
++      );
++      return { kind: 'done', status: 'paused', rev: rev + 1 };
++    },
++    audit: () => ({}),
++    events: () => [{ topic: 'posts.channel.paused', payload: { channelId: input.channelId } }],
++  });
++
++/** Asks the network for this one account, as `add` does, and writes the answer into this one channel. */
++async function goOn(caller: Caller, input: PauseChannel): Promise<PauseAnswer> {
++  const { db, actor } = caller;
++  const { channelId, rev } = input;
++  const refused = (reason: Exclude<Verdict['said'], 'listed' | 'blocked'>): PauseAnswer => ({
++    kind: 'refused',
++    reason,
++  });
++  for (let again = false; ; again = true) {
++    const row = await db.read((tx) => rowAt(tx, input, ''));
++    const { status, network, external_id: externalId, connection_id: connectionId } = row;
++    if (status === 'removed') return { kind: 'refused', reason: status };
++    if (status === 'active') return { kind: 'done', status, rev };
++    // It is not paused: its way back is a new sign-in and `test`.
++    if (status !== 'paused' || connectionId === null) return refused('sign_in_again');
++    const asked = await askNetwork(db, { actor, connectionId, network, externalId });
++    const verdict = judge(asked, externalId);
++    if (asked.why !== null) return refused(asked.why);
++    // The change below holds the channel against `before`; this holds `before` against what was shown.
++    if (asked.before[0]?.version !== rev) throw new PostConflictError();
++    const result = await commitAnswer(db, {
++      actor,
++      action: 'posts.channel.resume',
++      object: { kind: 'post_channel', id: channelId },
++      apply: async (tx): Promise<Written | undefined> =>
++        (await writeAnswer(tx, asked, ['paused']))[0],
++      audit: (written) => ({ network, status: written?.status ?? null, said: verdict.said }),
++      events: (written): OutboxEvent[] => [
++        written?.status === 'active'
++          ? { topic: 'posts.channel.resumed', payload: { channelId } }
++          : { topic: 'posts.channel.tested', payload: { connectionId, network } },
++      ],
++    });
++    if ('why' in result && result.why === 'sign_in_again') return refused(result.why);
++    // Another sign-in than the one that was asked, or the channel has another connection by now.
++    if ('why' in result || result.done?.held === 'left') {
++      if (again) return refused('not_answered');
++      continue;
++    }
++    if (verdict.said === 'blocked')
++      return { kind: 'refused', reason: 'blocked', code: verdict.code };
++    if (verdict.said !== 'listed') return refused(verdict.said);
++    // Somebody was at the channel between the answer and the change.
++    if (result.done?.held !== null || result.done.status !== 'active')
++      throw new PostConflictError();
++    return { kind: 'done', status: 'active', rev: rev + 1 };
++  }
++}
+diff --git a/packages/server/src/posts/channels/units.ts b/packages/server/src/posts/channels/units.ts
+new file mode 100644
+index 0000000000..4e2319fa90
+--- /dev/null
++++ b/packages/server/src/posts/channels/units.ts
+@@ -0,0 +1,74 @@
++// The branches of a channel (D26, design part 58, 7.3): who may use it, and who reads a branch's name.
++//
++// `org_unit_ids` holds ids and no foreign key, so a unit can be archived or gone. An empty list is
++// everybody. That is asked of the list as it is stored: an id that nobody knows any more is never left out
++// first, or the last branch that goes would open the channel to the whole company.
++import { getUserAttributes } from '@erp/permissions/server';
++import { grantHeld } from '../../context.ts';
++import type { Caller } from './can.ts';
++
++/** Ids of the units a caller stands in, his own and those below where his place includes them. */
++export type Units = ReadonlySet<string>;
++
++/**
++ * Read from the database and not from the context: `RequestContext` has no attributes, and the access
++ * reads them only for a role with a variable. Archived units are among them. A caller that is no member
++ * (an API key, a visitor of a portal) stands in none.
++ */
++export async function unitsOf({ db, user }: Pick<Caller, 'db' | 'user'>): Promise<Units> {
++  return new Set(user === null ? [] : (await getUserAttributes(db, user.id)).orgUnitsBelow);
++}
++
++/** `yoursOf` for units that were read before: a list asks it once for each of its channels. */
++export const isYours = (units: Units, orgUnitIds: readonly string[]): boolean =>
++  orgUnitIds.length === 0 || orgUnitIds.some((id) => units.has(id));
++
++/**
++ * Whether a channel is the caller's to use; false is `channel_not_yours` for everything that acts on it or
++ * shows what strangers wrote there. No right passes it, `customize` neither: an administrator puts the
++ * channel into a unit of his first, which the audit shows.
++ */
++export async function yoursOf(
++  caller: Pick<Caller, 'db' | 'user'>,
++  { orgUnitIds }: { orgUnitIds: readonly string[] },
++): Promise<boolean> {
++  return orgUnitIds.length === 0 || isYours(await unitsOf(caller), orgUnitIds);
++}
++
++export interface Branch {
++  id: string;
++  /** `archived`: its members keep the channel. `gone`: there is no such unit, and nobody new gets in. */
++  state: 'active' | 'archived' | 'gone';
++  /** A language map; null: the unit is gone, or this caller may not read its name. */
++  name: Readonly<Record<string, string>> | null;
++}
++
++/**
++ * What a caller may know of these units. A name is for who holds `customize` or `manageMembers`, and for
++ * who is in that very unit.
++ */
++export async function branchesOf(
++  caller: Caller,
++  ids: readonly string[],
++): Promise<ReadonlyMap<string, Branch>> {
++  if (ids.length === 0) return new Map();
++  const { db, user } = caller;
++  const readsAll = grantHeld(caller, 'customize') || grantHeld(caller, 'manageMembers');
++  const own = readsAll || user === null ? [] : (await getUserAttributes(db, user.id)).orgUnits;
++  const rows = await db.read((tx) =>
++    tx.query<{ id: string; name: Record<string, string>; archived: boolean }>(
++      `select id::text, name, archived_at is not null as archived
++         from tenant.org_units where id = any($1::uuid[])`,
++      [[...new Set(ids)]],
++    ),
++  );
++  const found = new Map(rows.map((row) => [row.id, row]));
++  return new Map(
++    ids.map((id): [string, Branch] => {
++      const row = found.get(id);
++      if (row === undefined) return [id, { id, state: 'gone', name: null }];
++      const name = readsAll || own.includes(id) ? row.name : null;
++      return [id, { id, state: row.archived ? 'archived' : 'active', name }];
++    }),
++  );
++}
+diff --git a/packages/server/test/posts/channels-people.test.ts b/packages/server/test/posts/channels-people.test.ts
+new file mode 100644
+index 0000000000..9ef123e027
+--- /dev/null
++++ b/packages/server/test/posts/channels-people.test.ts
+@@ -0,0 +1,1137 @@
++// Who sees a channel, who may use it, and who decides about it (TPO1S06b, autobuild/SPEC.md Q58.104, design
++// part 58: D26, 7.3 "Branches", 14.1, case 14d): the two forms of the list, `yoursOf`, `can`, `set`, `pause`.
++//
++// The first half needs no database: the table of the reasons, and what `can` says beside what `set` and
++// `pause` do. In the second the units, their members, the channels, the sign-ins and the door are real; the
++// networks are ours. No record type is a post yet, so `list` gives nobody the members' form: it is asked
++// through `listForMember`.
++import type { Actor, TenantDb } from '@erp/db';
++import { ForbiddenError } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import type { RecordedRequest, TestReply } from '@erp/egress/testing';
++import { type Grants, grantsOf, type RoleGrants } from '@erp/permissions';
++import { saveOrgUnit, setMembership } from '@erp/permissions/server';
++import { NETWORKS } from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { ORG_MEMBERSHIP_ITEMS_MAX } from '../../../api-contract/src/contract/org.ts';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import type { ApiPrincipal } from '../../src/api-keys/credentials.ts';
++import {
++  refreshConnection,
++  removeConnection,
++  updateConnection,
++} from '../../src/connectors/index.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { PREVIEW_HEADER } from '../../src/context.ts';
++import { baseContext, noGrants, type TenantState } from '../../src/middleware/context.ts';
++import { type Caller, channelCan } from '../../src/posts/channels/can.ts';
++import {
++  type AdminList,
++  type ChannelFacts,
++  type ChannelReason,
++  list,
++  listForMember,
++  mayReadPosts,
++  reasonOf,
++  troubleOf,
++} from '../../src/posts/channels/list.ts';
++import { META_NEEDS } from '../../src/posts/channels/needs.ts';
++import { PostNotFoundError } from '../../src/posts/channels/read.ts';
++import {
++  MOST_BRANCHES,
++  onAutomaticOff,
++  type PauseAnswer,
++  PostConflictError,
++  pause,
++  type SetChannel,
++  set,
++} from '../../src/posts/channels/set.ts';
++import { add } from '../../src/posts/channels/store.ts';
++import { branchesOf, yoursOf } from '../../src/posts/channels/units.ts';
++import { setPostSeamsForTests } from '../../src/posts/seams.ts';
++import { type AdsTenant, ALL_ON, reply } from '../advertising/transport/support.ts';
++import {
++  type Account,
++  changeChannel,
++  inTenant,
++  MINUTE,
++  type Networks,
++  plantChannel,
++  postTenant,
++  rowsOf,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** The networks staff switched off. */
++const staff = vi.hoisted(() => ({ off: [] as string[] }));
++vi.mock('../../src/posts/switches.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/posts/switches.ts')>()),
++  isPostingOff: async (_: string, network: string) => staff.off.includes(network),
++}));
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++beforeEach(() => {
++  stubPosts();
++  vi.stubEnv('POSTS_FAKE', '');
++  vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++afterEach(() => {
++  staff.off = [];
++  onAutomaticOff.length = 0;
++  setPostSeamsForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++// ---------------------------------------------------------------------------------------------
++// Who asks
++// ---------------------------------------------------------------------------------------------
++
++const FEATURES = [
++  ...Object.keys(ALL_ON),
++  ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((key) => `posts.${key}`),
++];
++
++interface Person {
++  userId?: string | null;
++  /** What the one role of the person gives. */
++  grants?: RoleGrants;
++  features?: readonly string[];
++  stage?: 'ok' | 'restricted' | 'shut';
++  staffId?: string;
++  headers?: Record<string, string>;
++  change?: Partial<Caller>;
++}
++
++/** The context as the request path builds it for one of this tenant. */
++function callerOf({ db }: { db: TenantDb }, person: Person = {}): Caller {
++  const { userId = newId(), features = FEATURES, stage = 'ok', staffId = null } = person;
++  const requestId = `req-${newId()}`;
++  const host = 'company.example.test';
++  const base = baseContext({
++    requestId,
++    scope: 'tenant',
++    host,
++    tenant: { id: db.tenantId, name: 'Company', host } as Caller['tenant'],
++    headers: new Headers(person.headers),
++    auth: undefined,
++    usage: undefined,
++    rateStore: undefined,
++  });
++  const role = { grants: person.grants ?? {} } as unknown as Parameters<typeof grantsOf>[0][number];
++  const grants: Grants = userId === null ? noGrants() : grantsOf([role]);
++  return {
++    ...base,
++    apiKey: null,
++    user: userId === null ? null : { id: userId, email: 'person@example.test', name: 'Person' },
++    actor: { userId, staffId, requestId },
++    features,
++    runtime: { features, billing: { stage } } as unknown as TenantState,
++    grants,
++    db,
++    ...person.change,
++  };
++}
++
++const ADMIN = { customize: true } as const;
++const KEY: ApiPrincipal = {
++  kind: 'api_key',
++  id: newId(),
++  name: 'A key',
++  roleId: newId(),
++  expiresAt: null,
++  rate: { kind: 'key', id: newId() },
++  meter: 'api_calls',
++  requestIdPrefix: 'apikey:x',
++};
++
++// ---------------------------------------------------------------------------------------------
++// Without a database
++// ---------------------------------------------------------------------------------------------
++
++describe('why a channel cannot be used', () => {
++  const FINE: ChannelFacts = {
++    network: 'facebook',
++    connector: 'meta_social',
++    status: 'active',
++    isSignedIn: true,
++  };
++  type Fault = { facts?: Partial<ChannelFacts>; without?: string; isOff?: true; env?: string };
++  /**
++   * The one table, the first hides all below it. `without`: a feature that is off; `env`: our app at the
++   * vendor, which is not set up.
++   */
++  const FAULTS: [ChannelReason, Fault][] = [
++    ['not_configured', { env: 'OAUTH_META_ADS_ID' }],
++    ['feature_off', { without: 'posts.core' }],
++    ['feature_off', { without: 'posts.facebook' }],
++    ['feature_off', { without: 'connectors.oauth' }],
++    ['switched_off', { isOff: true }],
++    ['paused', { facts: { status: 'paused' } }],
++    ['sign_in_again', { facts: { status: 'sign_in_again' } }],
++    ['sign_in_again', { facts: { isSignedIn: false } }],
++    ['sign_in_again', { facts: { isSignedIn: false, connector: null } }],
++  ];
++  const said = (faults: Fault[], isMine = true) => {
++    const facts = { ...FINE };
++    // The upper line of the table wins where two turn the same member.
++    for (const { facts: change } of [...faults].reverse()) Object.assign(facts, change);
++    for (const { env } of faults) if (env !== undefined) vi.stubEnv(env, '');
++    const missing = faults.map(({ without }) => without);
++    const features = FEATURES.filter((key) => !missing.includes(key));
++    const isOff = faults.some((fault) => fault.isOff === true);
++    return reasonOf(isMine, troubleOf(facts, { features, isOff }));
++  };
++
++  it('nothing is wrong with a good one', () => {
++    expect(said([])).toBeNull();
++    expect(said([], false)).toBe('not_yours');
++  });
++
++  it.each(FAULTS.map(([reason, fault], i) => [reason, i, fault] as const))(
++    '%s (line %i) hides every line below, and another branch hides it',
++    (reason, i, fault) => {
++      expect(said([fault])).toBe(reason);
++      expect(said(FAULTS.slice(i).map(([, one]) => one))).toBe(reason);
++      for (const [, below] of FAULTS.slice(i + 1)) {
++        vi.unstubAllEnvs();
++        stubPosts();
++        expect(said([fault, below])).toBe(reason);
++        expect(said([fault, below], false)).toBe('not_yours');
++      }
++    },
++  );
++
++  it('a network without a connector or a wire comes before everything but another branch', () => {
++    const x: ChannelFacts = { ...FINE, network: 'x', connector: null, status: 'paused' };
++    expect(troubleOf(x, { features: [], isOff: true })).toBe('not_built');
++  });
++
++  it("a reused sign-in of advertising needs advertising's feature", () => {
++    const reused = { ...FINE, connector: 'meta_ads' };
++    expect(troubleOf(reused, { features: FEATURES, isOff: false })).toBeNull();
++    const features = FEATURES.filter((key) => key !== 'advertising.meta');
++    expect(troubleOf(reused, { features, isOff: false })).toBe('feature_off');
++    expect(troubleOf(FINE, { features, isOff: false })).toBeNull();
++  });
++});
++
++describe('what may be done now', () => {
++  /** Whoever gets here has passed the question for the right: nothing before it touches the database. */
++  class Reached extends Error {}
++  const db = {
++    tenantId: newId(),
++    read: async () => {
++      throw new Reached();
++    },
++    write: async () => {
++      throw new Reached();
++    },
++  } as unknown as TenantDb;
++  const all = (connect: boolean, change: boolean, blocked: 'support' | 'stage' | null) => ({
++    can: { connect, change },
++    blocked,
++  });
++  const NO = (blocked: 'support' | 'stage' | null = null) => all(false, false, blocked);
++  const without = (...keys: string[]) => FEATURES.filter((key) => !keys.includes(key));
++
++  const PEOPLE: [name: string, person: Person, answer: ReturnType<typeof all>][] = [
++    ['an administrator', { grants: ADMIN }, all(true, true, null)],
++    ['a member', {}, NO()],
++    ['config.edit.workflows alone', { grants: { 'config.edit.workflows': true } }, NO()],
++    ['every right but customize', { grants: EVERY_OTHER() }, NO()],
++    ['staff in a support sign-in', { grants: ADMIN, staffId: newId() }, NO('support')],
++    ['staff, the bill unpaid', { grants: ADMIN, staffId: newId(), stage: 'shut' }, NO('support')],
++    ['staff as a member', { staffId: newId() }, NO('support')],
++    [
++      'a preview',
++      { grants: ADMIN, features: [...FEATURES, 'builder'], headers: { [PREVIEW_HEADER]: '1' } },
++      NO('support'),
++    ],
++    [
++      'a preview with live actions',
++      { grants: ADMIN, features: [...FEATURES, 'builder'], headers: { [PREVIEW_HEADER]: 'live' } },
++      NO('support'),
++    ],
++    [
++      'the header where there is no preview',
++      { grants: ADMIN, headers: { [PREVIEW_HEADER]: '1' } },
++      all(true, true, null),
++    ],
++    ['read only', { grants: ADMIN, stage: 'restricted' }, NO('stage')],
++    ['shut', { grants: ADMIN, stage: 'shut' }, NO('stage')],
++    ['posting is not in the plan', { grants: ADMIN, features: without('posts.core') }, NO()],
++    [
++      'no sign-ins in the plan',
++      { grants: ADMIN, features: without('connectors.oauth') },
++      all(false, true, null),
++    ],
++    [
++      'no network in the plan',
++      { grants: ADMIN, features: FEATURES.filter((key) => !/^posts\.(?!core)/.test(key)) },
++      all(false, true, null),
++    ],
++    ['an API key', { userId: null, change: { apiKey: KEY } }, NO()],
++    [
++      'a visitor of the portal',
++      {
++        userId: null,
++        change: { actor: { userId: newId(), staffId: null, requestId: 'portal' } as Actor },
++      },
++      NO(),
++    ],
++  ];
++  function EVERY_OTHER(): RoleGrants {
++    return {
++      manageMembers: true,
++      'config.edit.pages': true,
++      'config.edit.data': true,
++      'config.edit.workflows': true,
++      'config.edit.roles': true,
++      'config.publish': true,
++    };
++  }
++
++  it.each(PEOPLE)('%s: `can` says what `set` and `pause` do', async (_, person, answer) => {
++    const caller = callerOf({ db }, person);
++    expect(channelCan(caller)).toEqual(answer);
++    const channelId = newId();
++    for (const act of [
++      () => set(caller, { channelId, automatic: true, rev: 1 }),
++      () => pause(caller, { channelId, paused: true, rev: 1 }),
++      () => pause(caller, { channelId, paused: false, rev: 1 }),
++    ]) {
++      const passed = answer.can.change;
++      const error = await act().catch((thrown: unknown) => thrown);
++      expect(error).toBeInstanceOf(Error);
++      expect(error instanceof ForbiddenError).toBe(!passed);
++    }
++  });
++
++  it('nobody without `customize` gets a list, since nobody may read a post yet', async () => {
++    for (const [, person] of PEOPLE) {
++      if (person.grants?.customize === true) continue;
++      const caller = callerOf({ db }, person);
++      expect(mayReadPosts(caller)).toBe(false);
++      await expect(list(caller)).rejects.toThrow(ForbiddenError);
++    }
++  });
++
++  it('connecting needs one network that is set up', () => {
++    for (const name of ['OAUTH_META_ADS_ID', 'OAUTH_GOOGLE_BUSINESS_ID']) vi.stubEnv(name, '');
++    vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', '');
++    expect(channelCan(callerOf({ db }, { grants: ADMIN }))).toEqual(all(false, true, null));
++  });
++
++  it('refused before anything is read', async () => {
++    const caller = callerOf({ db }, { grants: ADMIN });
++    const about = { channelId: newId(), rev: 1 };
++    const many = Array.from({ length: MOST_BRANCHES + 2 }, () => newId());
++    const no = (reason: string, more = {}) => ({ kind: 'refused', reason, ...more });
++    expect(await set(caller, { ...about, orgUnitIds: [] })).toEqual(no('no_branch'));
++    expect(await set(caller, { ...about, orgUnitIds: many })).toEqual(
++      no('too_many_org_units', { ids: many.slice(-2) }),
++    );
++    // Counted after each stands there once.
++    const twice = [...many.slice(0, MOST_BRANCHES), many[0]?.toUpperCase() ?? ''];
++    await expect(set(caller, { ...about, orgUnitIds: twice })).rejects.toThrow();
++    expect(await set(caller, { ...about, commentsWanted: true })).toEqual(
++      no('comments_not_offered'),
++    );
++    await expect(set(caller, about)).rejects.toThrow(TypeError);
++    for (const odd of [null, 'nobody', { length: 0 }]) {
++      await expect(set(caller, { ...about, orgUnitIds: odd as never })).rejects.toThrow(TypeError);
++    }
++  });
++
++  it('as many branches as one save of a member takes units', () => {
++    expect(MOST_BRANCHES).toBe(ORG_MEMBERSHIP_ITEMS_MAX);
++  });
++});
++
++// ---------------------------------------------------------------------------------------------
++// With the database
++// ---------------------------------------------------------------------------------------------
++
++describe('with the database', () => {
++  const LONG = 60_000;
++  let world: Networks;
++  let a: AdsTenant;
++  let b: AdsTenant;
++
++  /** What the networks answer now. */
++  const net = {
++    /** Meta: the entries of `/me/accounts`. */
++    pages: [] as Record<string, unknown>[],
++    rights: [] as readonly string[],
++    /** Google: the places of `accounts/1`. */
++    places: [] as Record<string, unknown>[],
++  };
++  const ALL_RIGHTS = [...META_NEEDS.facebook.must, ...META_NEEDS.instagram.must];
++  const answerTo = (req: RecordedRequest): TestReply => {
++    // Pacing has its own tests: a company gets one or a few requests a second.
++    setPaceScopeForTests(`${newId()}:`);
++    if (req.path.endsWith('/me/accounts')) return reply(200, { data: net.pages });
++    if (req.path.endsWith('/me/permissions')) {
++      return reply(200, {
++        data: net.rights.map((permission) => ({ permission, status: 'granted' })),
++      });
++    }
++    if (req.path === '/v1/accounts') return reply(200, { accounts: [{ name: 'accounts/1' }] });
++    return reply(200, { locations: net.places });
++  };
++
++  beforeAll(async () => {
++    world = await startNetworks();
++    [a, b] = [await postTenant(), await postTenant()];
++  }, LONG);
++  beforeEach(() => {
++    world.reset();
++    world.onApi = answerTo;
++    setEgressForTests(world.gate());
++    setPaceScopeForTests(`${newId()}:`);
++    Object.assign(net, { pages: [], rights: ALL_RIGHTS, places: [] });
++  });
++  afterAll(async () => {
++    setEgressForTests(null);
++    setPaceScopeForTests(null);
++    await world?.close();
++  });
++
++  // ---------- units and people ----------
++
++  const unit = async (tenant: AdsTenant, name: string, parentId: string | null = null) =>
++    (await saveOrgUnit(tenant.db, tenant.actor, { parentId, kind: 'branch', name: { en: name } }))
++      .id;
++  const archive = (tenant: AdsTenant, id: string) =>
++    inTenant(tenant, 'update tenant.org_units set archived_at = now() where id = $1::uuid', [id]);
++  /** No code takes a unit away; this is what a script or a restore could leave. */
++  const wipe = async (tenant: AdsTenant, id: string) => {
++    await inTenant(tenant, 'delete from tenant.org_units where id = $1::uuid', [id]);
++    await inTenant(
++      tenant,
++      'delete from tenant.org_unit_closure where $1::uuid in (ancestor_id, descendant_id)',
++      [id],
++    );
++  };
++  /** A new person in these units; `[id, false]`: not in those below it. */
++  const personIn = async (tenant: AdsTenant, ...units: (string | [string, boolean])[]) => {
++    const userId = newId();
++    await setMembership(
++      tenant.db,
++      tenant.actor,
++      userId,
++      units.map((one) => {
++        const [orgUnitId, includeBelow] = typeof one === 'string' ? [one, true] : one;
++        return { orgUnitId, includeBelow };
++      }),
++    );
++    return userId;
++  };
++
++  // ---------- channels ----------
++
++  let last = 58_110_000;
++  /** A channel on a living sign-in, for these branches. */
++  async function channelFor(
++    tenant: AdsTenant,
++    orgUnitIds: readonly string[] = [],
++    { status = 'active', connectionId }: { status?: string; connectionId?: string } = {},
++  ) {
++    last += 1;
++    const externalId = String(last);
++    const on = connectionId ?? (await signInTo(tenant, 'meta_social', null)).connectionId;
++    const account: Account = { network: 'facebook', externalId, parentExternalId: null };
++    const id = await plantChannel(tenant, account, on, status);
++    await setBranches(tenant, id, orgUnitIds);
++    return { id, externalId, connectionId: on };
++  }
++  const setBranches = (tenant: AdsTenant, id: string, orgUnitIds: readonly string[]) =>
++    inTenant(
++      tenant,
++      'update tenant.post_channels set org_unit_ids = $2::uuid[] where id = $1::uuid',
++      [id, orgUnitIds],
++    );
++  const rowOf = async (tenant: AdsTenant, id: string) => {
++    const [row] = await inTenant(tenant, 'select * from tenant.post_channels where id = $1::uuid', [
++      id,
++    ]);
++    if (row === undefined) throw new Error('no channel');
++    return row;
++  };
++  const branchesIn = async (tenant: AdsTenant, id: string) =>
++    (await rowOf(tenant, id)).org_unit_ids as string[];
++  const auditOf = async (tenant: AdsTenant, id: string) =>
++    (
++      await inTenant(
++        tenant,
++        'select action, detail from tenant.audit_log where object_id = $1 order by at',
++        [id],
++      )
++    ).map(({ action, detail }) => ({ action, detail }));
++  const page = (externalId: string) => ({
++    id: externalId,
++    name: `Page ${externalId}`,
++    tasks: ['CREATE_CONTENT', 'MANAGE'],
++  });
++
++  const adminOf = (tenant: AdsTenant, person: Person = {}) =>
++    callerOf(tenant, { grants: ADMIN, ...person });
++  const adminList = async (caller: Caller): Promise<AdminList> => {
++    const answer = await list(caller);
++    if (!('unfinished' in answer)) throw new Error('this is the form for members');
++    return answer;
++  };
++  const adminRow = async (caller: Caller, id: string) => {
++    const row = (await adminList(caller)).channels.find((one) => one.id === id);
++    if (row === undefined) throw new Error('not in the list');
++    return row;
++  };
++  const uses = async (tenant: AdsTenant, userId: string | null, id: string) =>
++    yoursOf(callerOf(tenant, { userId }), { orgUnitIds: await branchesIn(tenant, id) });
++
++  // ---------- the list ----------
++
++  describe('the list', () => {
++    it('a member learns five things of a channel and no name but its own', async () => {
++      const t = await postTenant();
++      const WORD = `planted${newId().replaceAll('-', '').slice(-10)}`;
++      const NAME = 'Bakery at the corner';
++      const region = await unit(t, `${WORD} region`);
++      const branch = await unit(t, `${WORD} branch`, region);
++      const other = await unit(t, `${WORD} other`);
++      const { connectionId } = await signInTo(t, 'meta_social', null);
++      await signInTo(t, 'google_social');
++      await inTenant(
++        t,
++        `update tenant.integration_connections set name = $2, key = $2 || right(replace(id::text, '-', ''), 8)
++          where tenant_id = $1::uuid`,
++        [t.tenantId, WORD],
++      );
++      const mine = await channelFor(t, [branch], { connectionId });
++      const theirs = await channelFor(t, [other], { connectionId, status: 'paused' });
++      const open = await channelFor(t, [], { connectionId });
++      const gone = await channelFor(t, [], { connectionId });
++      const signer = newId();
++      await inTenant(
++        t,
++        'update tenant.integration_oauth set connected_by = $2::uuid where tenant_id = $1::uuid',
++        [t.tenantId, signer],
++      );
++      await inTenant(
++        t,
++        `update tenant.post_channels
++            set name = $2, external_id = $3 || external_id, parent_external_id = $3, error_code = $3,
++                facts = jsonb_build_object($3::text, $3::text), created_by = $4::uuid
++          where tenant_id = $1::uuid`,
++        [t.tenantId, NAME, WORD, signer],
++      );
++      await changeChannel(t, gone.id, `status = 'removed', name = '${WORD}'`);
++
++      const inBranch = await personIn(t, branch);
++      const above = await personIn(t, region);
++      const onlyAbove = await personIn(t, [region, false]);
++      const nowhere = newId();
++      const builder = {
++        grants: { 'config.edit.pages': true },
++        features: [...FEATURES, 'builder'],
++        headers: { [PREVIEW_HEADER]: '1' },
++      } as const;
++      const visitor = { userId: inBranch, staffId: null, requestId: 'portal' } as Actor;
++      /** Who asks, and whether the channel of the branch is his. */
++      const people: [string, Person, boolean][] = [
++        ['of the branch', { userId: inBranch }, true],
++        ['of the unit above', { userId: above }, true],
++        ['of the unit above, not of those below', { userId: onlyAbove }, false],
++        ['without a unit', { userId: nowhere }, false],
++        ['in a support sign-in', { userId: inBranch, staffId: newId() }, true],
++        ['in a preview', { userId: inBranch, ...builder }, true],
++        // Even with the id of a member in the actor: neither has a `user`.
++        ['a visitor of the portal', { userId: null, change: { actor: visitor } }, false],
++        ['an API key', { userId: null, change: { apiKey: KEY, actor: visitor } }, false],
++      ];
++      for (const [who, person, isHis] of people) {
++        const answer = await listForMember(callerOf(t, person));
++        const row = (id: string, reason: ChannelReason | null) => ({
++          id,
++          network: 'facebook',
++          name: NAME,
++          usable: reason === null,
++          reason,
++        });
++        expect(answer, who).toEqual({
++          channels: [
++            row(mine.id, isHis ? null : 'not_yours'),
++            // Paused, and nobody of another branch hears that.
++            row(theirs.id, 'not_yours'),
++            row(open.id, null),
++          ],
++        });
++        const text = JSON.stringify(answer);
++        for (const hidden of [WORD, region, branch, other, connectionId, signer, inBranch]) {
++          expect(text, who).not.toContain(hidden);
++        }
++      }
++
++      // The same company for its administrator: every name is there.
++      const seen = await adminList(adminOf(t));
++      expect(seen.channels.map(({ id, branches }) => [id, branches])).toEqual([
++        [mine.id, [{ id: branch, state: 'active', name: { en: `${WORD} branch` } }]],
++        [theirs.id, [{ id: other, state: 'active', name: { en: `${WORD} other` } }]],
++        [open.id, 'everybody'],
++      ]);
++      expect(seen.channels[1]).toMatchObject({
++        usable: false,
++        reason: 'not_yours',
++        trouble: 'paused',
++        status: 'paused',
++        rev: 1,
++        connectedBy: signer,
++        errorCode: WORD,
++        automatic: false,
++        comments: false,
++        commentsWanted: false,
++      });
++      expect(seen.unfinished).toMatchObject([{ networks: ['google_business'] }]);
++      expect(seen).toMatchObject({ can: { connect: true, change: true }, blocked: null });
++    });
++
++    it('an administrator hears of every network, and of what he may do', async () => {
++      const t = await postTenant();
++      vi.stubEnv('OAUTH_GOOGLE_BUSINESS_ID', '');
++      const answer = await adminList(adminOf(t, { staffId: newId() }));
++      expect(answer).toEqual({
++        channels: [],
++        networks: NETWORKS.map((network) => ({ network, state: expect.any(String) })),
++        unfinished: [],
++        can: { connect: false, change: false },
++        blocked: 'support',
++      });
++      const states = Object.fromEntries(answer.networks.map((one) => [one.network, one.state]));
++      expect(states).toMatchObject({
++        facebook: 'ready',
++        instagram: 'ready',
++        google_business: 'not_configured',
++        x: 'not_built',
++      });
++    });
++
++    it('says what the rows of a channel and its sign-in say', async () => {
++      const t = await postTenant();
++      const caller = adminOf(t);
++      const reasonNow = async (id: string) => (await adminRow(caller, id)).reason;
++      const { id, connectionId } = await channelFor(t);
++      const oauth = (sql: string) =>
++        inTenant(t, `update tenant.integration_oauth set ${sql} where connection_id = $1::uuid`, [
++          connectionId,
++        ]);
++      expect(await adminRow(caller, id)).toMatchObject({ reason: null, signInEndsAt: null });
++
++      staff.off = ['facebook'];
++      expect(await reasonNow(id)).toBe('switched_off');
++      staff.off = ['instagram'];
++      expect(await reasonNow(id)).toBeNull();
++
++      await oauth(`refresh_failed_at = now(), refresh_failed_code = 'oauth_invalid_grant'`);
++      expect(await reasonNow(id)).toBe('sign_in_again');
++      await oauth(`refresh_failed_at = null, refresh_failed_code = null`);
++      expect(await reasonNow(id)).toBeNull();
++
++      // Its token ran out: nobody asks for another while a refresh token is there.
++      await oauth(`expires_at = now() - interval '1 minute'`);
++      expect(await reasonNow(id)).toBeNull();
++      await oauth(`refresh_ends_at = now() - interval '1 minute'`);
++      expect(await reasonNow(id)).toBe('sign_in_again');
++      await oauth(
++        `expires_at = now() + interval '1 hour', refresh_ends_at = now() + interval '1 day'`,
++      );
++      const row = await adminRow(caller, id);
++      expect(row.reason).toBeNull();
++      expect(row.signInEndsAt?.getTime()).toBeGreaterThan(Date.now() + 23 * 60 * MINUTE);
++
++      await updateConnection(t.db, t.actor, {
++        id: connectionId,
++        expectedVersion: 1,
++        status: 'disabled',
++      });
++      expect(await reasonNow(id)).toBe('sign_in_again');
++      await removeConnection(t.db, t.actor, connectionId);
++      expect(await adminRow(caller, id)).toMatchObject({
++        reason: 'sign_in_again',
++        status: 'active',
++        connectedBy: null,
++        signInEndsAt: null,
++      });
++      const never = await signInTo(t, 'meta_social', 'never');
++      const second = await channelFor(t, [], { connectionId: never.connectionId });
++      expect(await reasonNow(second.id)).toBe('sign_in_again');
++    });
++
++    it('holds nothing of another company', async () => {
++      const [t, their] = [await postTenant(), await postTenant()];
++      const theirUnit = await unit(their, 'Theirs');
++      await channelFor(their, [theirUnit]);
++      const { id } = await channelFor(t, [theirUnit]);
++      const { channels, unfinished } = await adminList(adminOf(t));
++      expect(channels.map((one) => one.id)).toEqual([id]);
++      expect(channels[0]?.branches).toEqual([{ id: theirUnit, state: 'gone', name: null }]);
++      expect(unfinished).toEqual([]);
++      expect(await uses(t, await personIn(their, theirUnit), id)).toBe(false);
++    });
++  });
++
++  // ---------- whose channel it is ----------
++
++  describe('whose channel it is', () => {
++    it('everybody, a unit, those above it with what is below, and nobody else', async () => {
++      const region = await unit(a, 'Region');
++      const branch = await unit(a, 'Branch', region);
++      const team = await unit(a, 'Team', branch);
++      const other = await unit(a, 'Other');
++      const { id } = await channelFor(a, [branch, other]);
++      const people = {
++        branch: await personIn(a, branch),
++        region: await personIn(a, region),
++        regionAlone: await personIn(a, [region, false]),
++        team: await personIn(a, team),
++        other: await personIn(a, other),
++        none: newId(),
++      };
++      const says = Object.fromEntries(
++        await Promise.all(
++          Object.entries(people).map(async ([who, userId]) => [who, await uses(a, userId, id)]),
++        ),
++      );
++      expect(says).toEqual({
++        branch: true,
++        region: true,
++        regionAlone: false,
++        // Below the branch, not in it.
++        team: false,
++        other: true,
++        none: false,
++      });
++      expect(await uses(a, null, id)).toBe(false);
++      await setBranches(a, id, []);
++      expect(await uses(a, people.none, id)).toBe(true);
++      expect(await uses(a, null, id)).toBe(true);
++    });
++
++    it('no right passes it: an administrator puts the channel into a unit of his first', async () => {
++      const [branch, his] = [await unit(a, 'Branch'), await unit(a, 'His')];
++      const { id } = await channelFor(a, [branch]);
++      const caller = adminOf(a, { userId: await personIn(a, his) });
++      const isHis = async () => yoursOf(caller, { orgUnitIds: await branchesIn(a, id) });
++      expect(await isHis()).toBe(false);
++      expect(await adminRow(caller, id)).toMatchObject({ usable: false, reason: 'not_yours' });
++      expect(await set(caller, { channelId: id, orgUnitIds: [branch, his], rev: 1 })).toEqual({
++        kind: 'set',
++        rev: 2,
++      });
++      expect(await isHis()).toBe(true);
++      expect(await auditOf(a, id)).toEqual([
++        {
++          action: 'posts.channel.set',
++          detail: { orgUnitIds: { before: [branch], after: [branch, his] } },
++        },
++      ]);
++    });
++
++    it('its only unit is gone: closed, and the administrator sees why', async () => {
++      const branch = await unit(a, 'Branch');
++      const { id } = await channelFor(a, [branch]);
++      const [elsewhere, nowhere] = [await personIn(a, await unit(a, 'Other')), newId()];
++      await wipe(a, branch);
++      for (const userId of [elsewhere, nowhere, null])
++        expect(await uses(a, userId, id)).toBe(false);
++      const { channels } = await listForMember(callerOf(a, { userId: nowhere }));
++      expect(channels.find((one) => one.id === id)).toMatchObject({
++        usable: false,
++        reason: 'not_yours',
++      });
++      expect(await adminRow(adminOf(a), id)).toMatchObject({
++        reason: 'not_yours',
++        trouble: null,
++        branches: [{ id: branch, state: 'gone', name: null }],
++      });
++    });
++
++    it('its unit is archived: the members keep it, nobody else gets it', async () => {
++      const region = await unit(a, 'Region');
++      const branch = await unit(a, 'Old branch', region);
++      const { id } = await channelFor(a, [branch]);
++      const [member, above] = [await personIn(a, branch), await personIn(a, region)];
++      await archive(a, branch);
++      expect(await uses(a, member, id)).toBe(true);
++      expect(await uses(a, above, id)).toBe(true);
++      expect(await uses(a, newId(), id)).toBe(false);
++      expect(await uses(a, await personIn(a, await unit(a, 'Other')), id)).toBe(false);
++      expect((await adminRow(adminOf(a), id)).branches).toEqual([
++        { id: branch, state: 'archived', name: { en: 'Old branch' } },
++      ]);
++    });
++
++    it("a branch's name is for two rights, and for who is in that very unit", async () => {
++      const region = await unit(a, 'Region');
++      const branch = await unit(a, 'Branch', region);
++      const gone = newId();
++      const names = async (person: Person) => {
++        const known = await branchesOf(callerOf(a, person), [region, branch, gone]);
++        return [region, branch, gone].map((id) => known.get(id)?.name?.en ?? null);
++      };
++      const inRegion = await personIn(a, region);
++      expect(await names({ grants: ADMIN })).toEqual(['Region', 'Branch', null]);
++      expect(await names({ grants: { manageMembers: true } })).toEqual(['Region', 'Branch', null]);
++      expect(await names({ userId: inRegion })).toEqual(['Region', null, null]);
++      expect(await names({ grants: { 'config.edit.roles': true } })).toEqual([null, null, null]);
++      expect(await names({ userId: null })).toEqual([null, null, null]);
++    });
++  });
++
++  // ---------- set ----------
++
++  describe('set', () => {
++    const setting = (id: string, input: Partial<SetChannel>, rev = 1) =>
++      set(adminOf(a), { channelId: id, rev, ...input });
++
++    it('refuses the whole list for one wrong id, by a code of ours, and names it', async () => {
++      const good = await unit(a, 'Good');
++      const theirs = await unit(b, 'Theirs');
++      const gone = await unit(a, 'Gone');
++      await wipe(a, gone);
++      const old = await unit(a, 'Old');
++      await archive(a, old);
++      const many = await Promise.all(Array.from({ length: 1 }, () => unit(a, 'One more')));
++      const over = Array.from({ length: MOST_BRANCHES }, () => newId());
++      const cases: [unknown[] | readonly string[], string, unknown[]?][] = [
++        [[good, theirs], 'unknown_org_unit', [theirs]],
++        [[good, gone], 'unknown_org_unit', [gone]],
++        [[good, null], 'unknown_org_unit', [null]],
++        [[null], 'unknown_org_unit', [null]],
++        [
++          [good, "x' or true", '', gone, theirs],
++          'unknown_org_unit',
++          ["x' or true", '', gone, theirs],
++        ],
++        [[good, old], 'archived_org_unit', [old]],
++        [[...over, ...many], 'too_many_org_units', many],
++        [[], 'no_branch'],
++      ];
++      for (const had of [[], [good], [gone]]) {
++        const { id } = await channelFor(a, had);
++        const before = await rowsOf(a);
++        for (const [orgUnitIds, reason, ids] of cases) {
++          expect(await setting(id, { orgUnitIds: orgUnitIds as string[] })).toEqual({
++            kind: 'refused',
++            reason,
++            ...(ids === undefined ? {} : { ids }),
++          });
++        }
++        // No row, no audit, no event.
++        expect(await rowsOf(a)).toEqual(before);
++      }
++    });
++
++    it('stores each unit once, 200 of them, and opens the channel for one word alone', async () => {
++      const [one, two] = [await unit(a, 'One'), await unit(a, 'Two')];
++      const { id } = await channelFor(a);
++      expect(await setting(id, { orgUnitIds: [one, two, one, two.toUpperCase()] })).toEqual({
++        kind: 'set',
++        rev: 2,
++      });
++      expect(await branchesIn(a, id)).toEqual([one, two]);
++      await setting(id, { automatic: true }, 2);
++      expect(await branchesIn(a, id)).toEqual([one, two]);
++      expect(await setting(id, { orgUnitIds: 'everybody' }, 3)).toEqual({ kind: 'set', rev: 4 });
++      expect(await branchesIn(a, id)).toEqual([]);
++      expect((await adminRow(adminOf(a), id)).branches).toBe('everybody');
++
++      const full = Array.from({ length: MOST_BRANCHES }, () => newId());
++      await inTenant(
++        a,
++        `insert into tenant.org_units (tenant_id, id, kind, name)
++         select $1::uuid, u, 'team', '{"en":"Team"}'::jsonb from unnest($2::uuid[]) as u`,
++        [a.tenantId, full],
++      );
++      expect(await setting(id, { orgUnitIds: [...full, full[0] ?? ''] }, 4)).toMatchObject({
++        kind: 'set',
++      });
++      expect(await branchesIn(a, id)).toEqual(full);
++    });
++
++    it('keeps an archived unit the channel has, beside a new one and alone', async () => {
++      const [old, other, fresh] = [
++        await unit(a, 'Old'),
++        await unit(a, 'Other old'),
++        await unit(a, 'Fresh'),
++      ];
++      const { id } = await channelFor(a, [old]);
++      await archive(a, old);
++      await archive(a, other);
++      expect(await setting(id, { orgUnitIds: [old, fresh] })).toMatchObject({ kind: 'set' });
++      expect(await setting(id, { orgUnitIds: [old, other] }, 2)).toEqual({
++        kind: 'refused',
++        reason: 'archived_org_unit',
++        ids: [other],
++      });
++      expect(await setting(id, { orgUnitIds: [old] }, 2)).toMatchObject({ kind: 'set' });
++      expect(await branchesIn(a, id)).toEqual([old]);
++      // Once taken out it is a new one.
++      expect(await setting(id, { orgUnitIds: [fresh] }, 3)).toMatchObject({ kind: 'set' });
++      expect(await setting(id, { orgUnitIds: [old] }, 4)).toMatchObject({
++        reason: 'archived_org_unit',
++      });
++    });
++
++    it('automatic posting is allowed or not, and never touches the consent', async () => {
++      const { id } = await channelFor(a);
++      const by = newId();
++      await changeChannel(
++        a,
++        id,
++        `consent_by = '${by}', consent_at = '2026-12-01T10:00:00Z', consent_text_rev = 3`,
++      );
++      const consent = async () => {
++        const row = await rowOf(a, id);
++        return [row.automatic, row.consent_by, row.consent_text_rev, row.consent_at];
++      };
++      const given = [by, 3, new Date('2026-12-01T10:00:00Z')];
++      const called: unknown[] = [];
++      onAutomaticOff.push(async (tx, { channelId }) => {
++        const [row] = await tx.query<{ automatic: boolean }>(
++          'select automatic from tenant.post_channels where id = $1::uuid',
++          [channelId],
++        );
++        called.push([channelId, row?.automatic]);
++      });
++      await setting(id, { automatic: true });
++      expect([await consent(), called]).toEqual([[true, ...given], []]);
++      await setting(id, { automatic: false }, 2);
++      expect([await consent(), called]).toEqual([[false, ...given], [[id, false]]]);
++
++      // What hangs there fails the change when it fails.
++      await setting(id, { automatic: true }, 3);
++      const before = await rowsOf(a);
++      onAutomaticOff.push(async () => {
++        throw new Error('not held');
++      });
++      await expect(setting(id, { automatic: false }, 4)).rejects.toThrow('not held');
++      expect(await rowsOf(a)).toEqual(before);
++    });
++
++    it('comments are not wanted before there are any', async () => {
++      const { id } = await channelFor(a);
++      const before = await rowsOf(a);
++      expect(await setting(id, { commentsWanted: true, automatic: true })).toEqual({
++        kind: 'refused',
++        reason: 'comments_not_offered',
++      });
++      expect(await rowsOf(a)).toEqual(before);
++      expect(await setting(id, { commentsWanted: false })).toEqual({ kind: 'set', rev: 2 });
++    });
++  });
++
++  it('who has only config.edit.workflows changes nothing, nor does an old `rev` or a strange id', async () => {
++    const mine = await channelFor(a);
++    const paused = await channelFor(a, [], { status: 'paused' });
++    const removed = await channelFor(a, [], { status: 'removed' });
++    const theirs = await channelFor(b);
++    const [ours, their] = [await rowsOf(a), await rowsOf(b)];
++    const acts = (caller: Caller, channelId: string, rev: number) => [
++      () => set(caller, { channelId, orgUnitIds: 'everybody', rev }),
++      () => pause(caller, { channelId, paused: true, rev }),
++      () => pause(caller, { channelId, paused: false, rev }),
++    ];
++    const weak = callerOf(a, { grants: { 'config.edit.workflows': true } });
++    for (const act of [...acts(weak, mine.id, 1), ...acts(weak, paused.id, 1)]) {
++      await expect(act()).rejects.toThrow(ForbiddenError);
++    }
++    for (const act of [...acts(adminOf(a), mine.id, 2), ...acts(adminOf(a), paused.id, 0)]) {
++      await expect(act()).rejects.toThrow(PostConflictError);
++    }
++    for (const id of [theirs.id, theirs.id.toUpperCase(), newId(), 'x']) {
++      for (const act of acts(adminOf(a), id, 1))
++        await expect(act()).rejects.toThrow(PostNotFoundError);
++    }
++    for (const act of acts(adminOf(a), removed.id, 1)) {
++      expect(await act()).toEqual({ kind: 'refused', reason: 'removed' });
++    }
++    expect([await rowsOf(a), await rowsOf(b)]).toEqual([ours, their]);
++    expect(world.api).toEqual([]);
++  });
++
++  // ---------- pause ----------
++
++  describe('pause', () => {
++    const DONE = (status: 'active' | 'paused', rev: number): PauseAnswer => ({
++      kind: 'done',
++      status,
++      rev,
++    });
++    const REFUSED = (reason: string) => ({ kind: 'refused', reason });
++    const pausing = (id: string, rev = 1) =>
++      pause(adminOf(a), { channelId: id, paused: true, rev });
++    const goingOn = (id: string, rev = 1) =>
++      pause(adminOf(a), { channelId: id, paused: false, rev });
++    const statusOf = async (id: string) => (await rowOf(a, id)).status;
++
++    it.each(['active', 'sign_in_again'])('from %s, and asks no network', async (status) => {
++      const { id } = await channelFor(a, [], { status });
++      // Neither the network's feature nor the switch of staff keeps a company from pausing.
++      staff.off = ['facebook'];
++      const caller = adminOf(a, { features: FEATURES.filter((key) => key !== 'posts.facebook') });
++      expect(await pause(caller, { channelId: id, paused: true, rev: 1 })).toEqual(
++        DONE('paused', 2),
++      );
++      expect(await statusOf(id)).toBe('paused');
++      const before = await rowsOf(a);
++      expect(await pausing(id, 2)).toEqual(DONE('paused', 2));
++      expect(await rowsOf(a)).toEqual(before);
++      expect(world.reached()).toEqual([0, 0]);
++    });
++
++    it('going on with one leaves the other of the same sign-in paused', async () => {
++      const one = await channelFor(a, [], { status: 'paused' });
++      const two = await channelFor(a, [], { status: 'paused', connectionId: one.connectionId });
++      net.pages = [page(one.externalId), page(two.externalId)];
++      const other = await rowOf(a, two.id);
++      expect(await goingOn(one.id)).toEqual(DONE('active', 2));
++      expect(await rowOf(a, one.id)).toMatchObject({ status: 'active', version: 2 });
++      expect(await rowOf(a, two.id)).toEqual(other);
++      expect(await auditOf(a, one.id)).toEqual([
++        {
++          action: 'posts.channel.resume',
++          detail: { network: 'facebook', status: 'active', said: 'listed' },
++        },
++      ]);
++      // It goes on already.
++      const asked = world.api.length;
++      expect(await goingOn(one.id, 2)).toEqual(DONE('active', 2));
++      expect(world.api).toHaveLength(asked);
++    });
++
++    it('goes on with a new sign-in after its connection was removed', async () => {
++      const { id, externalId, connectionId } = await channelFor(a, [], { status: 'paused' });
++      net.pages = [page(externalId)];
++      await removeConnection(a.db, a.actor, connectionId);
++      expect(await goingOn(id)).toEqual(REFUSED('sign_in_again'));
++      expect(await statusOf(id)).toBe('paused');
++      const anew = await signInTo(a, 'meta_social', null);
++      const added = await add(a.db, {
++        actor: a.actor,
++        connectionId: anew.connectionId,
++        network: 'facebook',
++        externalId,
++      });
++      expect(added).toMatchObject({ kind: 'added', status: 'paused' });
++      expect(await goingOn(id)).toEqual(DONE('active', 2));
++      expect(await statusOf(id)).toBe('active');
++    });
++
++    it('a channel whose connection is null, or that is not paused, needs a sign-in', async () => {
++      const { id } = await channelFor(a, [], { status: 'paused' });
++      await changeChannel(a, id, 'connection_id = null');
++      expect(await goingOn(id)).toEqual(REFUSED('sign_in_again'));
++      const lost = await channelFor(a, [], { status: 'sign_in_again' });
++      net.pages = [page(lost.externalId)];
++      expect(await goingOn(lost.id)).toEqual(REFUSED('sign_in_again'));
++      expect(await statusOf(lost.id)).toBe('sign_in_again');
++      expect(world.api).toEqual([]);
++    });
++
++    it('stays paused when the vendor refused the renewal, though the token lives', async () => {
++      last += 1;
++      const externalId = `locations/${last}`;
++      const { connectionId } = await signInTo(a, 'google_social', 50 * MINUTE);
++      const place: Account = {
++        network: 'google_business',
++        externalId,
++        parentExternalId: 'accounts/1',
++      };
++      const id = await plantChannel(a, place, connectionId, 'paused');
++      net.places = [{ name: externalId, title: 'Place', metadata: { hasVoiceOfMerchant: true } }];
++      world.onToken = () => reply(400, { error: 'invalid_grant' });
++      await refreshConnection(a.db, a.actor, connectionId, { within: 7200, features: FEATURES });
++      const before = await rowOf(a, id);
++      expect(await goingOn(id)).toEqual(REFUSED('sign_in_again'));
++      expect(await rowOf(a, id)).toEqual(before);
++    });
++
++    it('stays paused, with the reason, when the network does not let it', async () => {
++      const { id, externalId } = await channelFor(a, [], { status: 'paused' });
++      net.pages = [page('1')];
++      expect(await goingOn(id)).toEqual(REFUSED('not_listed'));
++      net.pages = [{ ...page(externalId), tasks: [] }];
++      expect(await goingOn(id)).toEqual({ ...REFUSED('blocked'), code: 'role_missing' });
++      net.pages = [page(externalId)];
++      net.rights = ALL_RIGHTS.filter((name) => name !== 'pages_manage_posts');
++      expect(await goingOn(id)).toEqual(REFUSED('permission_missing'));
++      world.onApi = () => reply(500);
++      expect(await goingOn(id)).toEqual(REFUSED('not_answered'));
++      staff.off = ['facebook'];
++      expect(await goingOn(id)).toEqual(REFUSED('switched_off'));
++      // Looks alone never raise `version`, so what the page shows stays good.
++      expect(await rowOf(a, id)).toMatchObject({ status: 'paused', version: 1 });
++    });
++
++    it('nothing goes on that somebody turned between the answer and the change', async () => {
++      const between = (event: () => Promise<unknown>) => {
++        let left: (() => Promise<unknown>) | null = event;
++        setPostSeamsForTests({
++          beforeAnswer: async () => {
++            const now = left;
++            left = null;
++            await now?.();
++          },
++        });
++      };
++      for (const [event, after] of [
++        [`status = 'removed', version = version + 1`, 'removed'],
++        [`status = 'sign_in_again', version = version + 1`, 'sign_in_again'],
++        // Set by another administrator, and still paused.
++        [`automatic = true, version = version + 1`, 'paused'],
++      ] as const) {
++        const { id, externalId } = await channelFor(a, [], { status: 'paused' });
++        net.pages = [page(externalId)];
++        between(() => changeChannel(a, id, event));
++        await expect(goingOn(id)).rejects.toThrow(PostConflictError);
++        expect(await statusOf(id)).toBe(after);
++      }
++      // It got another connection: asked again with that one, which decides.
++      const { id, externalId } = await channelFor(a, [], { status: 'paused' });
++      net.pages = [page(externalId)];
++      const { connectionId } = await signInTo(a, 'meta_social', null);
++      between(() => changeChannel(a, id, `connection_id = '${connectionId}'`));
++      expect(await goingOn(id)).toEqual(DONE('active', 2));
++      expect(world.api.filter((req) => req.path.endsWith('/me/accounts')).length).toBeGreaterThan(
++        1,
++      );
++      expect(await rowOf(a, id)).toMatchObject({ connection_id: connectionId, status: 'active' });
++    });
++
++    it('two at once: one pauses, the other hears that it changed', async () => {
++      const { id } = await channelFor(a);
++      const branch = await unit(a, 'Branch');
++      const both = await Promise.allSettled([
++        pausing(id),
++        set(adminOf(a), { channelId: id, orgUnitIds: [branch], rev: 1 }),
++      ]);
++      expect(both.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
++      expect(both.find((one) => one.status === 'rejected')).toMatchObject({
++        reason: expect.any(PostConflictError),
++      });
++      expect((await rowOf(a, id)).version).toBe(2);
++    });
++  });
++});
+-- 
+2.43.0
+
