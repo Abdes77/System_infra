@@ -1,3 +1,16 @@
+export {
+  type Auction,
+  type AuctionState,
+  auctionEnd,
+  auctionResult,
+  type BidRefusal,
+  checkAuctionPlan,
+  checkBid,
+  nextBid,
+  resumed,
+  type Steps,
+  shownState,
+} from './auction.ts';
 export { bytesOf } from './bytes.ts';
 export {
   type DealTerms,
@@ -31,6 +44,15 @@ export {
   parseProfile,
   parseWanted,
 } from './parse.ts';
+export {
+  canMove,
+  type DealSide,
+  type DealState,
+  dealState,
+  MARKET_MOVES,
+  type MarketMoveKind,
+  type MarketMover,
+} from './states.ts';
 export { MARKET_TERMS, type MarketTerms, termsBytes } from './terms.ts';
 export {
   hiddenNames,
