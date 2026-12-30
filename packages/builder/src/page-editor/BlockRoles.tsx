@@ -6,6 +6,7 @@ import { Badge } from '@erp/ui';
 import { useId } from 'react';
 import { useBuilder } from '../context.tsx';
 import { RolePicker, type RolePickerRole } from '../forms/index.ts';
+import { RoleName } from '../forms/RolePicker.tsx';
 import { PortalNote } from '../portal-notes.tsx';
 import { ROLE_APPS_FEATURE } from '../roles-editor/model.ts';
 
@@ -50,7 +51,11 @@ export function BlockRoles({ value, roles, max, onChange, portalNote }: BlockRol
   }
   const names = (value ?? []).map((id) => {
     const role = roles.find((r) => r.id === id);
-    return role ? text(role.name, i18n.language) || role.key : id;
+    return {
+      id,
+      name: role ? text(role.name, i18n.language) || role.key : id,
+      portal: role?.audience === 'portal',
+    };
   });
   return (
     <section
@@ -67,9 +72,11 @@ export function BlockRoles({ value, roles, max, onChange, portalNote }: BlockRol
         <p className="m-0 text-sm">{t('pages.blockRoles.everyone')}</p>
       ) : (
         <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
-          {names.map((n, i) => (
-            <li key={value?.[i] ?? n}>
-              <Badge variant="secondary">{n}</Badge>
+          {names.map((n) => (
+            <li key={n.id}>
+              <Badge variant="secondary" className="gap-1">
+                <RoleName name={n.name} portal={n.portal} />
+              </Badge>
             </li>
           ))}
         </ul>

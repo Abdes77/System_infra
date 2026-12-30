@@ -113,18 +113,16 @@ export function FieldForm({
   );
   const ready = !tools || (formulasReady(draft, checked) && patternReady(draft, initial, fields));
   const section = { draft, initial, set, typeId, tools, checked, onOk };
-  // The portal roles that read the type and do not hide this field: their customers see it.
-  const seenBy = useMemo(
-    () =>
-      features.includes(PORTAL_FEATURE)
-        ? portalRolesIn(store.objects).filter((r) => {
-            const rule = r.body.rules[typeId];
-            if (rule?.read?.allow !== true) return false;
-            return fieldId === undefined || rule.fields?.[fieldId] !== 'hidden';
-          })
-        : [],
-    [features, store.objects, typeId, fieldId],
+  const portalRoles = useMemo(
+    () => (features.includes(PORTAL_FEATURE) ? portalRolesIn(store.objects) : []),
+    [features, store.objects],
   );
+  // The portal roles that read the type and do not hide this field: their customers see it.
+  const seenBy = portalRoles.filter((r) => {
+    const rule = r.body.rules[typeId];
+    if (rule?.read?.allow !== true) return false;
+    return fieldId === undefined || rule.fields?.[fieldId] !== 'hidden';
+  });
   const seenNote =
     seenBy.length > 0
       ? t('portal.field', {
@@ -339,9 +337,7 @@ export function FieldForm({
         </>
       ) : null}
 
-      {features.includes(PORTAL_FEATURE) ? (
-        <PortalNote id={`${base}-portal`}>{seenNote}</PortalNote>
-      ) : null}
+      {portalRoles.length > 0 ? <PortalNote id={`${base}-portal`}>{seenNote}</PortalNote> : null}
 
       <div className="flex gap-2">
         <Button

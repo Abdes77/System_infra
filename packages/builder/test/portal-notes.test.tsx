@@ -71,7 +71,7 @@ const openView = add(VIEW, 'view', 'x_open', {
   typeId: COMPANY,
   columns: [NAME_FIELD],
 });
-const page = (roles?: string[]) =>
+const page = (roles?: string[], blockRoles?: string[]) =>
   add(PAGE, 'page', 'x_portal', {
     title: { en: 'For them' },
     params: [],
@@ -82,6 +82,7 @@ const page = (roles?: string[]) =>
       type: MEMBERS_BLOCK.type,
       v: MEMBERS_BLOCK.version,
       settings: {},
+      ...(blockRoles ? { roles: blockRoles } : {}),
       children: [{ id: id(82), type: MEMBERS_BLOCK.type, v: MEMBERS_BLOCK.version, settings: {} }],
     },
   });
@@ -226,6 +227,18 @@ describe('page and block', () => {
     expect(host.querySelector('[data-slot="portal-note"]')).toBeNull();
   });
 
+  it('marks the role where the block roles can only be read', async () => {
+    const only = ALL.filter((f) => f !== 'builder.role_apps');
+    const { host } = await open([customer, page(undefined, [SALES, CUSTOMER])], 'Pages', only);
+    await at(host, '[data-page-key="x_portal"]');
+    const list = host.querySelector('[data-slot="block-roles"][data-read-only="true"]');
+    const items = [...(list?.querySelectorAll('li') ?? [])];
+    expect(items.map(spoken)).toEqual(['Sales', 'Customer, portal']);
+    expect(
+      items.map((li) => li.querySelector('[data-slot="role-picker-portal"]') !== null),
+    ).toEqual([false, true]);
+  });
+
   it('draws no paragraph when the draft has no portal role', async () => {
     const { host } = await open([], 'Pages');
     await at(host, '[data-page-key="home"]');
@@ -349,6 +362,12 @@ describe('the field editor', () => {
     await at(host, '[data-type-key="company"]');
     await press(host, t('data.field.add'));
     expect(said(host)).toEqual([`${FIELD}: Customer, Supplier`]);
+  });
+
+  it('draws no paragraph when the draft has no portal role', async () => {
+    const host = await editName([]);
+    expect(host.querySelector('[data-slot="field-edit-row"]')).not.toBeNull();
+    expect(host.querySelector('[data-slot="portal-note"]')).toBeNull();
   });
 
   it('says nothing when every reader hides the field, and nothing without the feature', async () => {

@@ -58,6 +58,19 @@ function PortalMark() {
   );
 }
 
+/** A chosen role's name; a role for the customers of the portal carries the mark. */
+export function RoleName({ name, portal }: { name: string; portal: boolean }) {
+  const { t } = useTranslation('builder');
+  if (!portal) return <span>{name}</span>;
+  return (
+    <>
+      <span aria-hidden="true">{name}</span>
+      <PortalMark />
+      <span className="sr-only">{t('portal.markedName', { name })}</span>
+    </>
+  );
+}
+
 export function RolePicker({
   roles,
   value,
@@ -151,13 +164,7 @@ export function RolePicker({
             return (
               <li key={id} data-role-id={id}>
                 <Badge variant="secondary" className="gap-1 ps-2 pe-0.5">
-                  <span aria-hidden={marked || undefined}>{name}</span>
-                  {marked ? (
-                    <>
-                      <PortalMark />
-                      <span className="sr-only">{spoken}</span>
-                    </>
-                  ) : null}
+                  <RoleName name={name} portal={marked} />
                   <Button
                     type="button"
                     variant="ghost"
