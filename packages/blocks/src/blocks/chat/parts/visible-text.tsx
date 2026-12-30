@@ -21,23 +21,32 @@ const UNSEEN = String.raw`(?![\n\r])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorabl
 const PICTURE = String.raw`\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?`;
 const KEYCAP = String.raw`[0-9#*]\uFE0F\u20E3`;
 const letterOf = (script: string) => String.raw`(?=\p{L})\p{Script=${script}}\p{M}{0,5}`;
-const ARABIC = String.raw`(?<=${letterOf('Arabic')})\u200C(?=\p{L})(?=\p{Script=Arabic})`;
 const NO_VOWEL = String.raw`[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D\u0DCA]`;
-const INDIC = 'Deva Beng Guru Gujr Orya Taml Telu Knda Mlym Sinh'
-  .split(' ')
-  .flatMap((script) => {
-    const letter = letterOf(script);
-    const next = String.raw`(?=\p{L})(?=\p{Script=${script}})`;
-    return [
-      String.raw`(?<=${letter}(?<=${NO_VOWEL}))(?:\u200D(?!\p{M})|\u200C${next})`,
-      String.raw`(?<=${letter})\u200D(?=${NO_VOWEL}${next})`,
-    ];
-  })
-  .join('|');
-const NAMED = new RegExp(
-  String.raw`(${PICTURE}(?:\u200D${PICTURE})*|${KEYCAP}|${ARABIC}|${INDIC})|${UNSEEN}`,
-  'gu',
-);
+const INDIC = ['Deva', 'Beng', 'Guru', 'Gujr', 'Orya', 'Taml', 'Telu', 'Knda', 'Mlym', 'Sinh'];
+
+const joinersOf = (script: string): string => {
+  const letter = letterOf(script);
+  const next = String.raw`(?=\p{L})(?=\p{Script=${script}})`;
+  return [
+    String.raw`(?<=${letter}(?<=${NO_VOWEL}))(?:\u200D(?!\p{M})|\u200C${next})`,
+    String.raw`(?<=${letter})\u200D(?=${NO_VOWEL}${next})`,
+  ].join('|');
+};
+
+// Made when the first text is read and then kept: a module of this package does nothing on import.
+const made = new Map<'named', RegExp>();
+const named = (): RegExp => {
+  const kept = made.get('named');
+  if (kept) return kept;
+  const arabic = String.raw`(?<=${letterOf('Arabic')})\u200C(?=\p{L})(?=\p{Script=Arabic})`;
+  const indic = INDIC.map(joinersOf).join('|');
+  const pattern = new RegExp(
+    String.raw`(${PICTURE}(?:\u200D${PICTURE})*|${KEYCAP}|${arabic}|${indic})|${UNSEEN}`,
+    'gu',
+  );
+  made.set('named', pattern);
+  return pattern;
+};
 
 /** Accents and vowel signs piled on one letter cannot be read; up to `MOST_MARKS` a script sets. */
 const PILED = /\p{M}{6,}/gu;
@@ -48,7 +57,7 @@ const codeOf = (c: string): string =>
 
 export const visibleText = (text: string): string =>
   text
-    .replace(NAMED, (found, stays?: string) => stays ?? codeOf(found))
+    .replace(named(), (found, stays?: string) => stays ?? codeOf(found))
     .replace(PILED, (marks) =>
       Array.from(marks, (mark, i) => (i < MOST_MARKS ? mark : codeOf(mark))).join(''),
     );
