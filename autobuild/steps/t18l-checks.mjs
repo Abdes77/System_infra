@@ -666,7 +666,7 @@ function k1TimeOnly() {
   ok(`kpi:k1 stopped at its time limit after ${entry.seconds} s; it stays recorded as missed and now runs to its end`);
 }
 
-const MIGRATIONS = ['1800_ledger_accounts', '1801_ledger_balances', '1802_ledger_journal', '1803_ledger_settings', '1804_ledger_guard_repair', '1805_rt_ledger_entry_posted_idx', '1806_retained_ledger_accounts'];
+const MIGRATIONS = ['1800_ledger_accounts', '1801_ledger_balances', '1802_ledger_journal', '1803_ledger_settings', '1804_ledger_guard_repair', '1805_rt_ledger_entry_posted_idx', '4174_retained_kinds'];
 function k4() {
   const { detail } = kpi('K4');
   // A later repair of the track (18xx) counts too.

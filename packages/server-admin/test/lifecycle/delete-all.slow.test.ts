@@ -3,14 +3,15 @@
 // (packages/db/test/tenant-rows.ts) and a file object; the default runner, with pages of 3 and
 // batches of 2, is stopped after every phase and by its budget inside them, and run again to the
 // end. Every table of A is empty, the certificate counts per table what A held, every audit row
-// (both tables, a twin once) is in exactly one retained file and equal to it, and so is every account of
-// the ledger (its columns: ledger-accounts.test.ts), the files outlive
+// (both tables, a twin once) is in exactly one retained file and equal to it, and so is every row of the
+// kept tables (`RETAINED_ON_DELETION`; their content: kept-kinds.test.ts), the files outlive
 // the removal of A's objects, and every row of B is unchanged (key, `xmin`, content). The same with
 // a handful of tables, fast, is delete.test.ts.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { settleFundsForDeletion } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   fingerprint,
@@ -20,6 +21,7 @@ import {
 } from '../../../db/test/lifecycle/support.ts';
 import { createDeleteRunner, type DeletePhase } from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
+import { RETAINED_ON_DELETION } from '../../src/lifecycle/retained.ts';
 import {
   auditLog,
   newTenant,
@@ -73,6 +75,9 @@ beforeAll(async () => {
     );
     await c.query('commit');
   });
+  // Settled as well: ending the unpaid charge is a change with a row of the audit log, and the case counts
+  // the rows before the deletion, which else makes it itself (advertising.test.ts).
+  await settleFundsForDeletion(a.tenantId, {});
   await stores.objects.write({
     tenantId: a.tenantId,
     fileId,
@@ -126,10 +131,16 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     expect(Number(cert?.files_removed)).toBe(before.file_objects);
 
     const seen = new Map<string, unknown>();
-    const accounts = new Set<string>();
+    const tableOf = new Map(RETAINED_ON_DELETION.map((t) => [t.kind, t.table]));
+    const kept = new Map(RETAINED_ON_DELETION.map((t) => [t.table, new Set<string>()]));
+    let keptLines = 0;
     for (const f of await registered(a.tenantId)) {
-      if (f.kind === 'ledgeraccounts') {
-        for (const line of await retainedLines(f.object_key)) accounts.add(String(line.id));
+      const table = tableOf.get(f.kind);
+      if (table) {
+        for (const line of await retainedLines(f.object_key)) {
+          kept.get(table)?.add(String(line.id));
+          keptLines += 1;
+        }
         continue;
       }
       for (const line of await retainedLines(f.object_key)) {
@@ -139,10 +150,12 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
       }
     }
     expect(seen).toEqual(audit);
-    expect(accounts.size).toBe(before.rt_ledger_account);
-    expect(accounts.size).toBeGreaterThan(0);
+    for (const [table, ids] of kept) {
+      expect(ids.size, table).toBe(before[table]);
+      expect(ids.size, table).toBeGreaterThan(0);
+    }
     expect((await operationRow(op.id))?.result).toMatchObject({
-      retainedRows: audit.size + accounts.size,
+      retainedRows: audit.size + keptLines,
     });
     expect(await platformCount('platform.tenants where id = $1::uuid', a.tenantId)).toBe(0);
     expect(existsSync(join(stores.objectsDir, 't', a.tenantId))).toBe(false);

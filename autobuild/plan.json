@@ -30,7 +30,7 @@
     "Q18.34": "Upgrade: a tenant on the previous CRM template with own changes takes the ledger and keeps its data and changes",
     "Q18.35": "Documents: architecture, runbook, human to-do, build report",
     "Q18.36": "Charts per pack: pack_id, numbers unique per pack, account_other_pack in code and database, equal vocabularies, sound charts",
-    "Q18.37": "Kept books: a deleted tenant's posted entries can be read from the kept files alone; the chart is kept with them (platform migration 1806), only what bookkeeping needs and no shorter than the entries"
+    "Q18.37": "Kept books: a deleted tenant's posted entries can be read from the kept files alone; the chart is kept with them (platform migration 4174), only what bookkeeping needs and no shorter than the entries"
   },
   "kpis": [
     {
@@ -78,7 +78,7 @@
     {
       "id": "K4",
       "name": "Upgrade without failed requests",
-      "target": "0 failed of at least 5,000 with migrations 1800 to 1806 applied under load",
+      "target": "0 failed of at least 5,000 with migrations 1800 to 1805 and 4174 applied under load",
       "how": "pnpm kpi:k4 --gate and node autobuild/steps/t18l-checks.mjs k4 (T18LS02, again in T18LS25)",
       "step": "T18LS25"
     },
@@ -3205,7 +3205,7 @@
         "packages/db/migrations/tenant/1803_ledger_settings.sql",
         "packages/db/migrations/tenant/1804_ledger_guard_repair.sql",
         "packages/db/migrations/tenant/1805_rt_ledger_entry_posted_idx.sql",
-        "packages/db/migrations/platform/1806_retained_ledger_accounts.sql"
+        "packages/db/migrations/platform/4174_retained_kinds.sql"
       ],
       "skip_verify": true,
       "review": {
@@ -3359,7 +3359,7 @@
         "packages/db/migrations/tenant/1803_ledger_settings.sql",
         "packages/db/migrations/tenant/1804_ledger_guard_repair.sql",
         "packages/db/migrations/tenant/1805_rt_ledger_entry_posted_idx.sql",
-        "packages/db/migrations/platform/1806_retained_ledger_accounts.sql"
+        "packages/db/migrations/platform/4174_retained_kinds.sql"
       ],
       "skip_verify": true,
       "review": {
