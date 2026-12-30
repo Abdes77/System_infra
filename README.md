@@ -1166,6 +1166,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 314, TADY, chain c. Deploy: tenant migrations 4105, 4107, 4108, 4109 and platform 4106, 4172, 4173, additive, before the release; no variable, no start-up check; key advertising.funds stays off
 2. Pull request 317, TUP5, chain a. Deploy: tenant migration 4700 and platform migration 4701 before the new code, both additive; no variable, no start-up check, no online step
+3. Pull request 316, TSHO18, chain c. Deploy: nothing
 
 ## Who builds what
 
@@ -1236,7 +1237,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-30T10:19Z, orders read 1142 of 1144; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1144; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T10:29Z, orders read 1144 of 1144; 12 places
+- c: last heard from 2026-12-30T10:32Z, orders read 1144 of 1144; 12 places
 - d: last heard from 2026-12-30T10:21Z, orders read 1143 of 1144; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1144; marked away until 2026-12-31T21:00Z; 26 places
 - f: last heard from 2026-12-26T21:11Z, orders read 992 of 1144; 27 places
