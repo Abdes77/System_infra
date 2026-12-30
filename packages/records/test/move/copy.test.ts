@@ -330,6 +330,36 @@ describe('the copy', () => {
     await forceState(db, type, 'moved');
     expect((await storeOf(db, [type]).list({ typeId: type.id })).rows[0]?.values).toEqual(values);
   }, 60_000);
+
+  it('a column is filled by its own kind, whatever the configuration says of the field', async () => {
+    const db = await newTenant();
+    const type = sampleWith();
+    const id = newId();
+    const values = vals(type, {
+      text: 'a',
+      long_text: 'long',
+      number: 1.5,
+      money: { amount: 5, currency: 'EUR' },
+      date: '2026-02-28',
+      date_time: '2026-03-01T10:11:12.345Z',
+      boolean: true,
+      choice: 'todo',
+      multi_choice: ['red', 'blue'],
+      reference: id,
+      user: id,
+    });
+    await seed(db, type, [values]);
+    const table = await planTable(db, type);
+    // Every field is gone but the number, which is a text now.
+    const now: RecordTypeDef = {
+      ...type,
+      fields: [{ id: fid(type, 'number'), key: 'number', type: 'text' }],
+    };
+    await copyWhole(contextOf(db, now));
+    const [row] = await rawRows(db, type, table);
+    expect(row).toMatchObject({ [col(type, 'number')]: 1.5, extra: {} });
+    await expectSame(db, type, table, 1);
+  }, 60_000);
 });
 
 // ---------- people saving meanwhile ----------
@@ -602,6 +632,60 @@ describe('runs that stop or meet', () => {
     ]);
     await copyWhole(ctx);
     await expectSame(db, type, table, 4);
+  }, 60_000);
+
+  it('a batch of the emptying is found by its keys, however many rows and notes are left', async () => {
+    const db = await newTenant();
+    const type = jsonType('item', [['name', 'text']]);
+    const n = 6_000;
+    await seed(db, type, named(type, n, 'name'));
+    const table = await planTable(db, type);
+    const ctx = contextOf(db, type);
+    await startCopy(ctx);
+    await copySlice(ctx);
+    await write(db, (tx) =>
+      tx.query(
+        'update tenant.records_v2 set version = version + 1 where tenant_id = $1::uuid and type_id = $2::uuid',
+        [tx.tenantId, type.id],
+      ),
+    );
+    await forceState(db, type, 'created');
+
+    // The plan of every delete, taken right before it runs. A list of keys compared with each row
+    // made a batch as slow as the table is long, and a long one could never be emptied.
+    const plans: string[] = [];
+    const commit: MoveContext['commit'] = (change) =>
+      commitChange(db, {
+        ...change,
+        apply: (tx) =>
+          change.apply({
+            ...tx,
+            query: async <T extends Record<string, unknown>>(text: string, params?: unknown[]) => {
+              if (change.action === 'recordTypeMoves.empty' && text.startsWith('delete')) {
+                // The notes of all test files share one table: a small one would be read whole.
+                await tx.query(`select set_config('enable_seqscan', 'off', true)`);
+                const lines = await tx.query<Record<string, string>>(`explain ${text}`, params);
+                plans.push(lines.map((l) => Object.values(l)[0]).join('\n'));
+              }
+              return tx.query<T>(text, params);
+            },
+          }),
+      });
+    expect(await startCopy({ ...ctx, commit })).toEqual({ more: false });
+    // Three full batches and the look that finds nothing, each of the table and of the notes.
+    expect(plans).toHaveLength(8);
+    for (const plan of plans) {
+      expect(plan).toMatch(/Index Cond: .*\b(id|seq) <= /);
+      expect(plan).not.toContain('ANY');
+    }
+    const emptied = (await tracesOf(db, type)).audit.filter(
+      (a) => a.action === 'recordTypeMoves.empty',
+    );
+    expect(emptied.map((a) => [a.detail.emptied, a.detail.notes])).toEqual(
+      Array.from({ length: 3 }, () => [2_000, 2_000]),
+    );
+    expect(await rawRows(db, type, table)).toEqual([]);
+    expect(await notesOf(db, type)).toEqual([]);
   }, 60_000);
 
   it('a stage called in another state writes nothing', async () => {

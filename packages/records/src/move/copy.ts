@@ -49,35 +49,53 @@ const PLAN_MISMATCH: MoveWrite = {
   counts: {},
 };
 
-/** Deletes up to `limit` rows of the type in its generated table; how many. */
+/**
+ * Deletes up to `limit` rows of the type in its generated table; how many. Up to the last id of the
+ * batch and not `id = any(…)`: without fresh statistics the planner may take the list as a filter
+ * and compare it with every row of the type. The type is `created` and its placement locked, so
+ * nothing is written below that id meanwhile.
+ */
 async function emptyTarget(tx: TenantWriteTx, pair: MovePair, limit: number): Promise<number> {
   const table = tableOf(pair.target);
   const rows = await tx.query(
     `delete from ${table} r
       where r.tenant_id = $1::uuid and r.type_id = $2::uuid
-        and r.id = any(array(select o.id from ${table} o
+        and r.id <= (select b.id
+                       from (select o.id from ${table} o
                               where o.tenant_id = $1::uuid and o.type_id = $2::uuid
-                              order by o.id limit $3::int))
+                              order by o.id limit $3::int) b
+                      order by b.id desc limit 1)
      returning r.id`,
     [tx.tenantId, pair.source.id, limit],
   );
   return rows.length;
 }
 
-/** Deletes up to `limit` notes of the type, the oldest first; how many. Null: all of them. */
-async function deleteNotes(
-  tx: TenantWriteTx,
-  typeId: string,
-  limit: number | null,
-): Promise<number> {
+/**
+ * Deletes up to `limit` notes of the type, the oldest first, by a range as `emptyTarget` does; how
+ * many. Only while the type is `created`, when nothing is noted.
+ */
+async function deleteNotes(tx: TenantWriteTx, typeId: string, limit: number): Promise<number> {
   const rows = await tx.query(
     `delete from tenant.record_type_move_dirty d
       where d.tenant_id = $1::uuid and d.type_id = $2::uuid
-        and d.seq = any(array(select o.seq from tenant.record_type_move_dirty o
+        and d.seq <= (select max(b.seq)
+                        from (select o.seq from tenant.record_type_move_dirty o
                                where o.tenant_id = $1::uuid and o.type_id = $2::uuid
-                               order by o.seq limit $3::int))
+                               order by o.seq limit $3::int) b)
      returning d.seq`,
     [tx.tenantId, typeId, limit],
+  );
+  return rows.length;
+}
+
+/** Deletes every note of the type; how many. */
+async function deleteAllNotes(tx: TenantWriteTx, typeId: string): Promise<number> {
+  const rows = await tx.query(
+    `delete from tenant.record_type_move_dirty d
+      where d.tenant_id = $1::uuid and d.type_id = $2::uuid
+     returning d.seq`,
+    [tx.tenantId, typeId],
   );
   return rows.length;
 }
@@ -112,7 +130,7 @@ const beginCopy =
   (ctx: MoveContext): MoveApply =>
   async (tx, at) => {
     if (!planIsLive(at.plan, await liveColumns(tx, ctx.type.id))) return PLAN_MISMATCH;
-    const notes = await deleteNotes(tx, ctx.type.id, null);
+    const notes = await deleteAllNotes(tx, ctx.type.id);
     const total = await countedRecords(tx, ctx.type.id);
     // Cursors, counts and times of an earlier try say nothing about this one. The answers to staff
     // requests stay, or an old request would count as a new one.

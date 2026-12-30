@@ -17692,6 +17692,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS20: the audit row and the event of a move that stops name the type and the code, not the record and the field: members can read them. Record and field are in `last_error` of the placement. A database error of class 22 or 23 that names no value to blame ends as `MoveCopyError` with the SQLSTATE alone, because its text and detail repeat values of the record.
 - TS10BS20: a new copy starts with an empty `progress` but for `answered` and `withdrawn`: a `countedAt`, a cursor or a `verifiedSeq` of an earlier try would speak for rows that were deleted. `progress.stage` is `copied` once a batch found no record; a batch that is not full is not taken for the end.
 - TS10BS20: a field of the configuration whose kind is not the kind of its column row is copied by the kind of the column, as a field that is not in the configuration any more is: the column is what the table has.
+- TS10BS20 (review): the emptying deletes a batch as the range up to its last key (`id <=`, `seq <=`), not as a list of keys (`= any(…)`). Without fresh statistics the planner compared the list with every row left: 0.65 s a batch at 80,000 notes and growing with the table, so a type of the size that is moved would have passed the 5 s of a transaction and no second try could begin. The range is exact because the type is `created` and its placement locked: nothing is written or noted meanwhile.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 
