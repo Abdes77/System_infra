@@ -5,6 +5,7 @@
 import { normalizeContentType } from '../../files/detect.ts';
 import { limitContent } from './limits.ts';
 import { cutPicture, type PictureCode } from './pictures.ts';
+import { readSheets } from './sheets.ts';
 import { readTable } from './table.ts';
 import { readText } from './text.ts';
 
@@ -166,5 +167,11 @@ registerFileReader({
   kinds: ['text/csv'],
   async read(bytes, _name, _signal, { complete }) {
     return readTable(bytes, complete);
+  },
+});
+registerFileReader({
+  kinds: [`${OFFICE}.spreadsheetml.sheet`, `${OPEN_DOCUMENT}.spreadsheet`],
+  async read(bytes) {
+    return readSheets(bytes);
   },
 });

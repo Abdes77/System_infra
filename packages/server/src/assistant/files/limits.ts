@@ -40,7 +40,7 @@ const CLEAN_CHARS = 65_536;
  * server's numbers start a line. It stops once more is kept than a content holds, so the time does
  * not grow with what is left out anyway.
  */
-function cleaned(text: string): { text: string; removed: boolean } {
+export function cleaned(text: string): { text: string; removed: boolean } {
   let out = '';
   let removed = false;
   for (let at = 0; at < text.length && out.length <= MAX_CONTENT_CHARS; ) {

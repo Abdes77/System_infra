@@ -68,7 +68,7 @@ function withLineFeeds(text: string): Buffer {
   return bytes.subarray(0, to);
 }
 
-const rowText = (cells: readonly string[]): string =>
+export const rowText = (cells: readonly string[]): string =>
   cells.map((cell) => cell.replaceAll('\n', ' ')).join(' | ');
 
 const NO_CELLS: string[] = [];

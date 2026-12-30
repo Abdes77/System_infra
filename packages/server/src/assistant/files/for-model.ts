@@ -37,6 +37,11 @@ export type FileForModel =
       notices: string[];
       sha256: string;
       /**
+       * Of a spreadsheet: the data rows of all sheets given, also those without a line. `isExact` is
+       * false when there may be more. A CSV has none: its `count` of lines says it.
+       */
+      rows?: { count: number; isExact: boolean };
+      /**
        * Whole lines from line `from` on, at most `count` of them and at most `MAX_SLICE_CHARS`
        * characters with the marks, one closed `<file>` block for each page; `next` is the line to
        * go on with, or null at the end.
@@ -76,8 +81,42 @@ interface Text {
   sha256: string;
 }
 
+const SHEET_ROWS = /^sheet_rows(_min)?:\d+:(\d+)$/;
+
+/** What the notices of the reader of spreadsheets say about its rows; undefined for any other file. */
+function rowsOf(notices: readonly string[]): { count: number; isExact: boolean } | undefined {
+  const sheets = notices.flatMap((notice) => SHEET_ROWS.exec(notice) ?? []);
+  if (!sheets.length) return undefined;
+  let count = 0;
+  let isExact = !notices.some((notice) => notice.startsWith('sheets_unread:'));
+  for (const notice of notices) {
+    const found = SHEET_ROWS.exec(notice);
+    if (!found) continue;
+    count += Number(found[2]);
+    if (found[1]) isExact = false;
+  }
+  return { count, isExact };
+}
+
+/**
+ * Which lines are headers: of a CSV the first one, of a spreadsheet the second kept line of each
+ * page, behind the name of its sheet.
+ */
+function headersOf(lines: readonly { page: number }[], isSheets: boolean): ReadonlySet<number> {
+  if (!isSheets) return new Set([0]);
+  const headers = new Set<number>();
+  let first = 0;
+  for (const [i, { page }] of lines.entries()) {
+    if (lines[first]?.page !== page) first = i;
+    if (i === first + 1) headers.add(i);
+  }
+  return headers;
+}
+
 function textForModel({ kind, name, pages, lines: all, notices, sha256 }: Text): FileForModel {
   const safe = safeName(name);
+  const rows = kind === 'table' ? rowsOf(notices) : undefined;
+  const headers = kind === 'table' ? headersOf(all, rows !== undefined) : new Set<number>();
   const lines = (from: number, count: number): { text: string; next: number | null } => {
     const start = whole(from) - 1;
     const slice = all.slice(start, start + whole(count));
@@ -85,7 +124,7 @@ function textForModel({ kind, name, pages, lines: all, notices, sha256 }: Text):
     let page: number | null = null;
     let at = start;
     for (const line of slice) {
-      const header = kind === 'table' && at === 0 ? ' (header)' : '';
+      const header = headers.has(at) ? ' (header)' : '';
       let more = `${at + 1}${header}: ${neutral(line.text)}\n`;
       if (line.page !== page) {
         more = `${page === null ? '' : `${CLOSE}\n`}<file name="${safe}" page="${line.page}">\n${more}`;
@@ -97,7 +136,16 @@ function textForModel({ kind, name, pages, lines: all, notices, sha256 }: Text):
     }
     return { text: page === null ? '' : text + CLOSE, next: at < all.length ? at + 1 : null };
   };
-  return { kind, name: safe, pages, count: all.length, notices, sha256, lines };
+  return {
+    kind,
+    name: safe,
+    pages,
+    count: all.length,
+    notices,
+    sha256,
+    ...(rows && { rows }),
+    lines,
+  };
 }
 
 function pictureForModel(name: string, bytes: Uint8Array | null, sha256: string): FileForModel {

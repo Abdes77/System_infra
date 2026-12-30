@@ -24,7 +24,7 @@ const status = {
   kind: assistantFileKindSchema,
   /**
    * Only with `unreadable`: `file_blocked` (infected, or not what was announced),
-   * `kind_not_readable`, `damaged`, `too_slow`, `too_large`, or a code of the kind's reader
+   * `kind_not_readable`, `damaged`, `too_slow`, `too_large`, `password`, or a code of the kind's reader
    * (`picture_too_large`). A reader added later brings its own.
    */
   code: z.string().optional(),
@@ -45,7 +45,14 @@ export const assistantFiles = {
         name: z.string(),
         /** Null until the file is read, and for a picture. */
         pages: z.number().int().nullable(),
-        /** Codes of what was left out of the text (`text_cut`, `marks_removed`, `line_split`). */
+        /**
+         * Codes of what was left out of the text (`text_cut`, `marks_removed`, `line_split`). A
+         * spreadsheet (XLSX, ODS) has one page per sheet and also: `sheet_rows:<page>:<rows of the
+         * sheet>` or `sheet_rows_min:...` when the count ended early, `sheet_cut:<page>:<rows with a
+         * line>`, `sheets_left:<n>`, `sheets_unread:<n>`, `hidden_text` with `hidden_sheets:<n>`,
+         * `hidden_rows:<n>`, `hidden_columns:<n>`, `hidden_cells:<n>`, `formula_without_value` and
+         * `cell_cut`. Numbers only, never a name or a text of the file.
+         */
         notices: z.array(z.string()),
       }),
     ),
