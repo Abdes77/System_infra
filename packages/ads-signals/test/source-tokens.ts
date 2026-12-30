@@ -81,7 +81,20 @@ export function endsValue(all: Token[], at: number): boolean {
 export function tokens(source: string): Token[] {
   const out: Token[] = [];
   let i = 0;
-  const lineAt = (at: number) => source.slice(0, at).split('\n').length;
+  // The offsets of the line ends, found once: a search per token, not a count from the start of the file.
+  const ends: number[] = [];
+  for (let at = source.indexOf('\n'); at >= 0; at = source.indexOf('\n', at + 1)) ends.push(at);
+  /** One more than the line ends before `at`. A search, as a template asks for an earlier place last. */
+  const lineAt = (at: number) => {
+    let low = 0;
+    let high = ends.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((ends[middle] as number) < at) low = middle + 1;
+      else high = middle;
+    }
+    return low + 1;
+  };
   const add = (kind: Token['kind'], value: string, at: number) =>
     out.push({ kind, value, line: lineAt(at) });
   const match = (re: RegExp) => {
