@@ -40,6 +40,7 @@ const expected = {
     'intake-files',
     'tax',
     'country-packs',
+    'industry-packs',
     'einvoice',
     'script-sdk',
     'script-sandbox',
