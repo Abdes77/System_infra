@@ -831,8 +831,6 @@ describe('a refusal of create', () => {
 
   it.each([
     [refused('RATE_LIMITED'), words.form.errors.busy],
-    [refused('TENANT_BUSY'), words.form.errors.busy],
-    [refused('TENANT_MOVING'), words.form.errors.notNow],
     [refused('TENANT_LOCKED'), words.form.errors.notNow],
     [refused('NOT_FOUND'), words.notThere],
     [refused('TENANT_READ_ONLY'), en.billing.readOnly.refused],
@@ -858,8 +856,13 @@ describe('a refusal of create', () => {
     expect(buttons(words.form.save, sheet())).toEqual([]);
   });
 
-  it('whose answer was lost says that a link may be there, and reads the list', async () => {
-    fake.refusals['portalLinks.create'] = new Error('no connection');
+  // Busy and moving can also refuse the read that follows the write.
+  it.each([
+    ['whose answer was lost', new Error('no connection')],
+    ['of a busy workspace', refused('TENANT_BUSY')],
+    ['of a workspace that is moved', refused('TENANT_MOVING')],
+  ])('%s says that a link may be there, and reads the list', async (_what, refusal) => {
+    fake.refusals['portalLinks.create'] = refusal;
     await mount();
     await choose();
     const reads = made('portalLinks.list').length;

@@ -31,9 +31,9 @@ const CODES = {
     NOT_FOUND: 'links.notThere',
     TENANT_READ_ONLY: 'billing:readOnly.refused',
     RATE_LIMITED: 'links.form.errors.busy',
-    TENANT_BUSY: 'links.form.errors.busy',
-    TENANT_MOVING: 'links.form.errors.notNow',
     TENANT_LOCKED: 'links.form.errors.notNow',
+    // Not `TENANT_BUSY` and `TENANT_MOVING`: the server reads the name of the record after the link is
+    // stored, and that read can be refused with either. The link may be there then, so `general` says it.
     QUOTA_EXCEEDED: 'links.form.errors.quota',
     general: 'links.form.errors.general',
   },
