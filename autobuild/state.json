@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TPO10S15a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "52b3142220ab3681238006590479c96aebd2451d",
-    "issued": true,
-    "issued_at": "2026-12-29T21:27:39Z"
+    "issued": false,
+    "issued_at": "2026-12-29T21:27:39Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TPO10S01a": {

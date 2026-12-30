@@ -2,10 +2,23 @@ STATUS: DONE
 
 # TPO10S15a: Documents and acceptance
 
-Verify: pending
+Verify: exit 0
 
-The full `pnpm verify` is run by the session, in a worktree of the merge commit; it writes the result into the line
-above. This step counts as done only with `Verify: exit 0`. This step changed documents and this report, no code.
+This is GitHub's whole run on draft pull request 299, head `4fb3776b5` (this step's documents with main `79c123d8e` merged),
+30 December 2026: `static` (typecheck, lint, check) and all eight parts of `tests` green, 151,063 tests passed, 89 skipped, 0
+failed; job `verify` green, job `e2e` (three parts of the browser suite and the second-factor suite) green. By the rule of
+the chain session of that day it stands for the local run. After it only this report, the hand-over note and the state file changed.
+
+Two whole local runs before it ended with exit 1, each only on tests of `main` outside this track, none in its package:
+1. main `4117a9995`: 6 failed, 149,649 passed: `packages/server-admin/test/revenue/deletion.test.ts`,
+   `packages/server-admin/test/restore/imports.test.ts`, `packages/server/test/sites/door/review-order41.test.ts`; each passes alone.
+2. main `13d894911`: 5 failed, 149,662 passed: `deletion.test.ts` again (`tools/db/prune-test-tenants.test.ts` left an old
+   sign-up it could not clear; repaired in main by pull request 292) and `packages/ads-wire-google/test/media.test.ts`
+   (its limit of one second, on a busy machine; open, for the keeper).
+
+`pnpm test:e2e` locally, on the content of run 2: 235 passed, exit 0.
+
+This step changed documents and this report, no code.
 
 The documents of the track were written by the step TPO10S15 and are in the tree. This step compared statements of the
 new sections with the code, looked at what the last merge of `main` did to them, and made two imprecise statements exact.
@@ -18,7 +31,7 @@ new sections with the code, looked at what the last merge of `main` did to them,
 | `node tools/checks/kpi-log.mjs TPO10-K1` | `kpi-log ok: row for TPO10-K1` (38 of 38, `docs/KPI_LOG.md`; `autobuild/kpi.json` as recorded before) |
 | Names of the new text exist | a script looked up the 179 backticked names of the three sections and the line of `docs/HUMAN_TODO.md` in the package, its tests, `packages/posts/src`, `tools/posts`, the research page, `package.json` and `.dependency-cruiser.cjs`. Not found as one string: requests written with placeholders (`POST /<page>/feed` and the like), values written as `name: value`, the two `{a,b}` file lists, the changelog address with `<n>`, commands, and `posts/wires.ts` |
 | Table and `For ...` lines | below |
-| The gate's other commands and the full `pnpm verify` | not run by this step (the session's verify uses the CPUs and the test database); the session and the gate run them |
+| The gate's other commands and the full `pnpm verify` | not run by the builder; the whole run is the one above, the rest is the gate's |
 
 ## Statements compared with the code
 
