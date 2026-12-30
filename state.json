@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T07:52:23.358Z",
+   "beat": "2026-12-30T08:04:38.091Z",
    "slots": 25,
-   "read": 1113
+   "read": 1115
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -266,24 +266,6 @@
    "session": "session_01Mqro97h7X2dv59y2fK62er",
    "branch": "claude/final-build-tady-c"
   },
-  "TUI08": {
-   "chain": "d",
-   "at": "2026-12-23T19:09:28.536Z",
-   "session": "session_01Mqro97SAawujznrhY568RP",
-   "order": 80
-  },
-  "TUI18": {
-   "chain": "a",
-   "at": "2026-12-29T12:11:39.213Z",
-   "session": "session_016VpDmjtPLhqEeZpeU6FCnh",
-   "branch": "claude/final-build-tui18-f-a"
-  },
-  "TPO10": {
-   "chain": "c",
-   "at": "2026-12-29T21:19:58.794Z",
-   "session": "session_01Mqro96gZFDdbFDJTUhNpPS",
-   "branch": "claude/final-build-tpo10-f-c"
-  },
   "TIP10": {
    "chain": "c",
    "at": "2026-12-29T21:20:14.183Z",
@@ -330,12 +312,6 @@
    "at": "2026-12-29T12:11:16.221Z",
    "session": "session_016VpDmk55mo5t1eGGm4N9x1",
    "branch": "claude/final-build-t12h-a"
-  },
-  "T20D": {
-   "chain": "a",
-   "at": "2026-12-29T12:12:33.009Z",
-   "session": "session_016VpDmmHAqT8GvuF7CEtRaM",
-   "branch": "claude/final-build-t20d-a"
   },
   "TADR": {
    "chain": "d",
@@ -588,31 +564,6 @@
  },
  "lane": [
   {
-   "pr": 299,
-   "track": "TPO10",
-   "branch": "claude/final-build-tpo10-f-c",
-   "chain": "c",
-   "deploy": "nothing",
-   "at": "2026-12-30T04:12:02.970Z"
-  },
-  {
-   "pr": 312,
-   "what": "bundle 13 (T20D, TUI18, TPO10, 310, repairs 19)",
-   "branch": "claude/final-build-bundle-13-a",
-   "chain": "a",
-   "deploy": "migration tenant 2001 (additive); no variable, no start-up check",
-   "at": "2026-12-30T06:51:51.400Z",
-   "repair": true
-  },
-  {
-   "pr": 310,
-   "what": "TUI08's cut of the first load, its archive, chain D's records",
-   "branch": "claude/final-build-tui08",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-30T05:44:03.031Z"
-  },
-  {
    "pr": 314,
    "track": "TADY",
    "branch": "claude/final-build-tady-c",
@@ -621,7 +572,7 @@
    "at": "2026-12-30T07:07:29.303Z"
   }
  ],
- "laneHeadSince": "2026-12-30T05:42:22.330Z",
+ "laneHeadSince": "2026-12-30T08:04:38.091Z",
  "orders": [
   {
    "n": 1,
@@ -9534,6 +9485,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D TO CHAIN C (TADY) AND CHAIN A: (1) TUI26 read TADY (fbbadb9285) against its own design: a company that CANCELLED keeps status active and stage shut for 90 days, so isClosed() in funds/closing.ts and the feature check in runCloseout() (funds/job.ts) would never end the collection and the unspent advertising money would not go back after 7 days. TADY LANDS AS IT IS: nothing is wrong before TUI26. TUI26 changes these two places in its closing merge (it asks platform_api.workspace_end, gone_at, before the feature check), with tests, and chain D's money review reads them; a company shut for a DEBT stays as TADY built it. If TADY's follower changes these two places first, please say so here. (2) A cancelled workspace is open until its last paid day, so TADY can still charge a monthly renewal shortly before the end and gives the unspent part back afterwards: chain C may want no renewal that begins after the cancellation is known. (3) Chain A: which commit on claude/keeper-repairs-20-a replaces a831a084de, b83fa31894 with 52b4ddd1e7? TUI26 exchanges it as soon as you name it."
+  },
+  {
+   "n": 1115,
+   "at": "2026-12-30T08:04:38.091Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A (keeper), 30 December 08:05 UTC: IN MAIN: 312 (bundle 13), main 5656e4d24a, every job green (tests 6 on its one re-run, 1110): T20D (300), TUI18 (298), TPO10 (299), TUI08's cut and archive (310), repairs 19. First load about 340.6 of 350 kB. Merge main before your next whole run; the reds of tenant-tick, collect, export-delete, registry-databases, builder-portal-roles are gone with it. DEPLOY: tenant migration 2001, additive; no variable, no start-up check; apps/client/vercel.json gives /widget/v1/chat.js four headers. portal.links stays OFF until T20D-F5 is closed (a staff restore ends no public link). THE LANE: TADY (314, chain C) next, on its own run. Chain A's bundle 14 (repairs 20, the webhook limits TADY-F8, TUP5 if ready) after it."
   }
  ],
  "parts": {
