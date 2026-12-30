@@ -497,6 +497,39 @@ describe('moves.reschedule', () => {
     },
   );
 
+  it('counts until the moment the window opens: the runner that found it due goes by the new time', async () => {
+    const { moveId: id, tenantId } = await plantReady(multi.env);
+    const windowAt = inHours(80);
+    let answer: AdminCallResult | undefined;
+    const run = await runMove(
+      id,
+      {
+        env: multi.env,
+        wait: false,
+        throttle: FAST,
+        log: () => {},
+        rebuildPointers: async () => {},
+      },
+      {
+        // The runner has read the row, found its window due and made its checks.
+        async at(point) {
+          if (point === 'state read_only') {
+            answer ??= await call('moves.reschedule', { id, windowAt });
+          }
+        },
+      },
+    );
+    expect(answer).toEqual({ status: 200, data: { ok: true } });
+    expect(run).toMatchObject({ state: 'ready', error: null, ended: null });
+    expect(await move(id)).toMatchObject({
+      state: 'ready',
+      windowAt: new Date(windowAt),
+      readOnlyStartedAt: null,
+      switchedAt: null,
+    });
+    expect((await auditOf(tenantId)).map(({ action }) => action)).toEqual(['moves.reschedule']);
+  });
+
   it('refuses a window that is too soon, a wrong state and an unknown move', async () => {
     const tenantId = await tenantIn();
     const id = await scheduled(tenantId);

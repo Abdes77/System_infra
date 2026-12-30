@@ -19,12 +19,14 @@ import {
   type MoveFields,
   type MoveRow,
   MoveStateError,
+  type MoveStill,
   setState,
 } from './rows.ts';
 import { type CopySide, readTenant } from './session.ts';
 import {
   codeOf,
   codesOf,
+  go,
   isLost,
   later,
   MINUTE,
@@ -91,9 +93,14 @@ export class WindowError extends Error {
 }
 
 /** The change of state of a run that has the move, and the row it goes on with. */
-export async function advance(move: Move, to: MoveState, fields: MoveFields = {}): Promise<void> {
+export async function advance(
+  move: Move,
+  to: MoveState,
+  fields: MoveFields = {},
+  still?: MoveStill,
+): Promise<void> {
   const { platform, id, row, limits } = move;
-  await setState(platform, id, row.state, to, fields, limits.toolLockMs);
+  await setState(platform, id, row.state, to, fields, limits.toolLockMs, still);
   move.row = { ...row, ...fields, state: to };
 }
 
@@ -159,11 +166,23 @@ export async function openWindow(move: Move, finalRound: FinalRound): Promise<Tu
   move.inWindow = true;
   try {
     const readOnlyStartedAt = new Date(move.now());
-    await advance(move, 'read_only', { readOnlyStartedAt, readOnlyEndedAt: null, error: null });
+    // Only while the window is the one this run found due: staff may have given the move a later
+    // one since the row was read (`moves.reschedule`), and were told that it has it.
+    await advance(
+      move,
+      'read_only',
+      { readOnlyStartedAt, readOnlyEndedAt: null, error: null },
+      { windowAt: move.row.windowAt },
+    );
   } catch (error) {
     // Lost: the state may have been stored, which the next connection shows.
     if (move.lost()) throw error;
     move.inWindow = false;
+    if (error instanceof MoveStateError && error.code === 'window_changed') {
+      // Nothing is wrong and nothing was written: the next turn goes by the new time.
+      move.log('db.move_window_changed');
+      return go('round');
+    }
     const aborted = error instanceof MoveStateError && error.code === ABORT;
     if (!aborted && !(error instanceof MoveBusyError)) throw error;
     return later(move, error.code, [], { next: 'window' });

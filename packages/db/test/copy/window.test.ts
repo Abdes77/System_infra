@@ -18,6 +18,7 @@ import {
 } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
 import { platformRunner } from '../../src/move-guard.ts';
+import { rescheduleTenantMove } from '../../src/move-schedule.ts';
 import { endReportingPools, endTenantPools } from '../../src/tenant-db.ts';
 import { pollUntil, withConn } from '../../src/testing.ts';
 import {
@@ -364,6 +365,39 @@ describe('a window that does not open', () => {
     await untouched(moveId, tenantId, 'abort_requested');
     // The next run does what they asked for (clean.test.ts).
     expect(await turn(moveId)).toMatchObject({ state: 'aborted', next: null, error: null });
+  });
+
+  it('after staff gave the move another time, also in the last moment', async () => {
+    const { moveId, tenantId } = await plantReady(multi.env);
+    const windowAt = new Date(Date.now() + 80 * MINUTE);
+    // As `moves.reschedule` of the staff API does it, which is told that the move has its new time.
+    const again = async (): Promise<void> => {
+      const changed = await withConn(
+        'migrator',
+        'platform',
+        (c) => rescheduleTenantMove(c, { id: moveId, windowAt }),
+        multi.env,
+      );
+      expect(changed).toEqual({ id: moveId });
+    };
+    expect(await turn(moveId, {}, once('state read_only', again))).toMatchObject({
+      state: 'ready',
+      next: 'round',
+      error: null,
+      ended: null,
+    });
+    expect(await move(moveId)).toMatchObject({
+      state: 'ready',
+      windowAt,
+      error: null,
+      readOnlyStartedAt: null,
+    });
+    expect((await hosted(tenantId))[0]).not.toBe('read_only');
+    expect(eventsOf('db.move_read_only')).toEqual([]);
+    await write(tenantId);
+    // The next turn keeps the copy fresh until the new time, and opens nothing.
+    expect(await turn(moveId)).toMatchObject({ state: 'ready', next: 'round', error: null });
+    expect(await move(moveId)).toMatchObject({ state: 'ready', readOnlyStartedAt: null });
   });
 });
 

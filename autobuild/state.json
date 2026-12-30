@@ -9,11 +9,12 @@
     "phase": "review",
     "attempt": 2,
     "base": "20472f6747f80c96ccab20c323a47d7782401539",
-    "issued": false,
-    "issued_at": "2026-12-29T19:55:21Z",
+    "issued": true,
+    "issued_at": "2026-12-30T00:38:55Z",
     "top": true,
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "53d500a908bb36631906040f10cc2b4859944c80"
   },
   "steps": {
     "TS6DS02": {

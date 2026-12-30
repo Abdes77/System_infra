@@ -54,9 +54,18 @@ const NOT_ONCE_ABORTED: readonly MoveState[] = ['read_only', 'switching'];
 /** From these states on an owner tool that is writing the tenant would harm the move. */
 const WITHOUT_TOOLS: readonly MoveState[] = ['copying', 'read_only'];
 
+/**
+ * What the row must still be for a change of state, beside its state. `windowAt`: the window is no
+ * later than this one, which the caller found due. Staff may give a move another time until the
+ * moment its window opens (`rescheduleTenantMove`), and are told that it has it.
+ */
+export interface MoveStill {
+  windowAt: Date;
+}
+
 /** The row was not as the caller expected, and nothing was written. */
 export class MoveStateError extends Error {
-  readonly code: 'move_state_changed' | 'abort_requested';
+  readonly code: 'move_state_changed' | 'abort_requested' | 'window_changed';
   /** The state the row has; null when there is no such move. */
   readonly found: MoveState | null;
   constructor(moveId: string, code: MoveStateError['code'], found: MoveState | null) {
@@ -94,8 +103,9 @@ export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow
 
 /**
  * Takes the move from state `from` to `to` and writes `fields` in the same update; `from` and `to`
- * may be the same. Throws `MoveStateError` when the move is in another state by now, and for
- * `read_only` and `switching` when staff asked to stop it. After a lost connection the update may
+ * may be the same. Throws `MoveStateError` when the move is in another state by now, for
+ * `read_only` and `switching` when staff asked to stop it, and with `still` when staff gave it a
+ * later window meanwhile (`window_changed`). After a lost connection the update may
  * have been written: the caller loads the move again, and never repeats the call unseen.
  *
  * Into `copying` and `read_only` it waits up to `lockMs` for the owner tools that are writing the
@@ -109,8 +119,9 @@ export async function setState(
   to: MoveState,
   fields: MoveFields = {},
   lockMs = TOOL_LOCK_MS,
+  still?: MoveStill,
 ): Promise<void> {
-  if (!WITHOUT_TOOLS.includes(to)) return writeState(platform, id, from, to, fields, null);
+  if (!WITHOUT_TOOLS.includes(to)) return writeState(platform, id, from, to, fields, null, still);
   const stored = await tryFor(lockMs, async () => {
     // Read committed, so the update sees what was committed before the lock was taken.
     await platform.query('begin isolation level read committed');
@@ -122,7 +133,7 @@ export async function setState(
         [id],
       );
       if (lock?.free !== false) {
-        await writeState(platform, id, from, to, fields, lock?.began ?? null);
+        await writeState(platform, id, from, to, fields, lock?.began ?? null, still);
       }
       await platform.query('commit');
       return lock?.free !== false;
@@ -147,6 +158,7 @@ async function writeState(
   to: MoveState,
   fields: MoveFields,
   began: string | null,
+  still?: MoveStill,
 ): Promise<void> {
   const params: unknown[] = [id, from, to, began];
   const sets = ['state = $3', 'updated_at = now()'];
@@ -156,21 +168,27 @@ async function writeState(
     sets.push(`${FIELDS[key].column} = $${params.length}::${FIELDS[key].type}`);
   }
   const unlessAborted = NOT_ONCE_ABORTED.includes(to) ? `and not cursor ? '${ABORT}'` : '';
+  let unlessLater = '';
+  if (still) {
+    params.push(still.windowAt);
+    // A millisecond more: the row keeps microseconds, and the caller's time has none.
+    unlessLater = `and window_at < $${params.length}::timestamptz + interval '1 millisecond'`;
+  }
   const changed = await platform.query(
     `update platform.tenant_moves set ${sets.join(', ')}
-      where id = $1::uuid and state = $2 ${unlessAborted}
+      where id = $1::uuid and state = $2 ${unlessAborted} ${unlessLater}
         and ($4::text is null or now()::text = $4)
       returning id`,
     params,
   );
   if (changed.length > 0) return;
   const now = await loadMove(platform, id);
-  const aborted = unlessAborted !== '' && now?.state === from && ABORT in now.cursor;
-  throw new MoveStateError(
-    id,
-    aborted ? 'abort_requested' : 'move_state_changed',
-    now?.state ?? null,
-  );
+  let code: MoveStateError['code'] = 'move_state_changed';
+  if (now?.state === from) {
+    if (unlessAborted !== '' && ABORT in now.cursor) code = 'abort_requested';
+    else if (still && now.windowAt.getTime() > still.windowAt.getTime()) code = 'window_changed';
+  }
+  throw new MoveStateError(id, code, now?.state ?? null);
 }
 
 async function save(

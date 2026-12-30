@@ -221,4 +221,47 @@ describe('setState', () => {
       cursor: { abort_requested: true },
     });
   });
+
+  /** What `moves.reschedule` of the staff API writes, as far as the window goes. */
+  const windowTo = (id: string, to: string): Promise<unknown> =>
+    sql.unsafe(`update platform.tenant_moves set window_at = ${to} where id = $1::uuid`, [id]);
+
+  it('with a window: refused once staff gave the move a later one, and nothing is written', async () => {
+    const { moveId } = await plantMove(env, 'ready');
+    const { windowAt } = await load(moveId);
+    await windowTo(moveId, `window_at + interval '1 hour'`);
+    const open = () =>
+      setState(platform, moveId, 'ready', 'read_only', { error: null }, undefined, { windowAt });
+    await expect(open()).rejects.toMatchObject({ code: 'window_changed', found: 'ready' });
+    expect(await load(moveId)).toMatchObject({
+      state: 'ready',
+      windowAt: new Date(windowAt.getTime() + 60 * 60_000),
+    });
+    // That the move is to stop is said first.
+    await requestAbort(moveId);
+    await expect(open()).rejects.toMatchObject({ code: 'abort_requested', found: 'ready' });
+    expect((await load(moveId)).state).toBe('ready');
+  });
+
+  it.each([
+    ['with microseconds, which the row as it is read has not', `'2031-03-04T05:06:07.123999Z'`],
+    ['a whole second', `'2031-03-04T05:06:07Z'`],
+  ])('with a window: its own is none that is later, %s', async (_what, stored) => {
+    const { moveId } = await plantMove(env, 'ready');
+    await windowTo(moveId, stored);
+    const { windowAt } = await load(moveId);
+    await setState(platform, moveId, 'ready', 'read_only', {}, undefined, { windowAt });
+    expect((await load(moveId)).state).toBe('read_only');
+  });
+
+  it('with a window: an earlier one opens too, and another state is said as before', async () => {
+    const { moveId } = await plantMove(env, 'ready');
+    const { windowAt } = await load(moveId);
+    await windowTo(moveId, `window_at - interval '1 hour'`);
+    await expect(
+      setState(platform, moveId, 'copying', 'read_only', {}, undefined, { windowAt }),
+    ).rejects.toMatchObject({ code: 'move_state_changed', found: 'ready' });
+    await setState(platform, moveId, 'ready', 'read_only', {}, undefined, { windowAt });
+    expect((await load(moveId)).state).toBe('read_only');
+  });
 });

@@ -776,7 +776,10 @@ moment the second is judged after the first (`lockMoveDatabases`, in the command
 itself and stores `abort_requested` for one that is `copying` or `ready`; the runner ends that. Nobody is told that a move
 was cancelled. The staff API does not import `@erp/db/copy`, so it knows no hook that takes files along and refuses a move
 of a tenant with files to another region; it looks for them in the tenant's database, after the row
-`staff_access.move` in the tenant's log.
+`staff_access.move` in the tenant's log. A new time counts until the moment the window opens: the runner makes the
+move `read_only` in one update that also asks that its window is no later than the one it found due (`setState` with
+`still`), and else goes on with rounds (`db.move_window_changed`), as it does not open a window once
+`abort_requested` is stored.
 
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
