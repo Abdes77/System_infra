@@ -254,6 +254,23 @@ describe('the hourly pass', () => {
     expect(ids()).toHaveLength(2);
   });
 
+  it('waits 5 seconds for a database that hangs, not longer, and once for all its tenants', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const tenants = [(await createTestTenant()).tenantId, (await createTestTenant()).tenantId];
+    await addTotals(tenants);
+    const { tick } = pass(tenants);
+    const asked: string[] = [];
+    const queue = (id: string) => {
+      asked.push(id);
+      return new Promise<boolean>(() => {});
+    };
+    const started = performance.now();
+    expect(await tick(0, PLENTY, { queue })).toEqual({ queued: 0, failed: 2 });
+    expect(performance.now() - started).toBeGreaterThan(4_900);
+    expect(asked).toHaveLength(1);
+    expect(error.mock.calls).toEqual([['automations.results: not queued no_answer']]);
+  }, 20_000);
+
   it('goes on with the others of the database when one tenant is gone or being moved', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const tenants = [(await createTestTenant()).tenantId, (await createTestTenant()).tenantId];

@@ -35,7 +35,9 @@ const SENTENCES = {
   server_in_use: 'the login roles of this server already serve another database',
   in_use: 'the database is in use already',
   marked_for_another:
-    'the login roles were made for another platform, or for another row of this id; no password was changed',
+    'the login roles were made for another platform, or for another row of a registry; no password was ' +
+    'changed. Only when they are certainly yours: as the owner, comment on role erp_migrator is null, ' +
+    'and run this again',
   bad_password: 'a role password must be 8 to 128 letters, digits, "_" or "-"',
   failed: 'the login roles could not be made',
 } as const;

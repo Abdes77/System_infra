@@ -20,3 +20,24 @@ export function fleetErrorCode(error: unknown): string {
   }
   return 'error';
 }
+
+/** A tenant's database that gave no answer after this long does not answer. */
+const ANSWER_MS = 5_000;
+
+/** The database of a tenant did not answer in time. */
+export class NoAnswer extends Error {
+  readonly code = 'no_answer';
+}
+
+/** What `read` answers, or `NoAnswer`: a database that hangs must not hold up the whole tick. */
+export async function answerOf<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new NoAnswer('no answer')), ANSWER_MS);
+  });
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

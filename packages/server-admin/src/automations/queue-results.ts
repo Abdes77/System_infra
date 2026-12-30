@@ -27,7 +27,7 @@ import {
 } from '@erp/db';
 import { accountOpen, jobEvent } from '@erp/jobs';
 import { AUTOMATIONS_RESULTS_JOB } from '@erp/server';
-import { fleetErrorCode } from '../fleet/budget.ts';
+import { answerOf, fleetErrorCode } from '../fleet/budget.ts';
 import { type CursorDbOption, updateCursor } from '../fleet/cursors.ts';
 import type { FleetContext } from '../fleet/tick.ts';
 
@@ -131,7 +131,8 @@ async function queueJob(tenantId: string): Promise<boolean> {
 
 /**
  * Queues the next page when one is due, as long as `left` says that there is time. A tenant whose
- * database cannot be reached is counted and passed over: it has the next pass and the daily run.
+ * database cannot be reached, or does not answer in 5 seconds (`answerOf`: the tick has other parts),
+ * is counted and passed over: it has the next pass and the daily run.
  */
 export async function queueResults(
   ctx: Pick<FleetContext, 'now' | 'cursorPrefix' | 'tenantIds'>,
@@ -153,7 +154,7 @@ export async function queueResults(
       return;
     }
     try {
-      if (await queue(tenantId)) counts.queued += 1;
+      if (await answerOf(queue(tenantId))) counts.queued += 1;
     } catch (error) {
       const code = fleetErrorCode(error);
       counts.failed += 1;

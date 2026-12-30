@@ -815,8 +815,9 @@ describe('two platforms with one id in one Neon organization', { timeout: CASE_M
     };
   }
   const refused = (role: string) =>
-    'the login roles were made for another platform, or for another row of this id; no password ' +
-    `was changed (role ${role})`;
+    'the login roles were made for another platform, or for another row of a registry; no password ' +
+    'was changed. Only when they are certainly yours: as the owner, comment on role erp_migrator is ' +
+    `null, and run this again (role ${role})`;
 
   it.each(['roles', 'credentials'] as const)(
     'the second changes no password of a creation that stopped after "%s"',
@@ -836,6 +837,23 @@ describe('two platforms with one id in one Neon organization', { timeout: CASE_M
       await forget(other);
     },
   );
+
+  it('a creation that was given up leaves its mark: another id gets no password until the owner takes it away', async () => {
+    const { id, deps, passwords, create } = project();
+    await expect(create(s, 'roles')).rejects.toBeInstanceOf(Stop);
+    await s.retire(id);
+    const before = passwords();
+    const next = s.id();
+    const again = () =>
+      s.create({ id: next, host: 'neon' }, { ...deps, ...stopAfter('credentials') });
+    const owning = deps.roles[0]?.name ?? '';
+    expect(await sentence(again())).toBe(refused(owning));
+    expect(passwords()).toBe(before);
+    superuserSql(`comment on role "${owning}" is null`);
+    await expect(again()).rejects.toBeInstanceOf(Stop);
+    for (const url of Object.values(await s.urls(next))) await login(url);
+    await s.sql`delete from platform.database_credentials where database_id = ${next}`;
+  });
 
   it('the second removes nothing of it either', async () => {
     const { id, database, deps, create, forget } = project();
