@@ -201,13 +201,15 @@ export function ReachPicker({
   }, [held, open, cause, setInvalid]);
   useEffect(() => () => setInvalid(cause, false), [cause, setInvalid]);
 
-  // "Replace this rule" takes its button away: the focus goes to the choices.
-  const select = useRef<HTMLSelectElement>(null);
-  const focusSelect = useRef(false);
+  // "Replace this rule" and "Keep the rule" take their button away: the focus goes to the choices,
+  // and back to the first button of the kept rule.
+  const box = useRef<HTMLFieldSetElement>(null);
+  const focusNext = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusSelect.current || !select.current) return;
-    focusSelect.current = false;
-    select.current.focus();
+    if (focusNext.current === null) return;
+    const next = box.current?.querySelector<HTMLElement>(focusNext.current);
+    focusNext.current = null;
+    next?.focus();
   });
 
   const send = (next: unknown) => {
@@ -229,12 +231,13 @@ export function ReachPicker({
     sendReach({ kind: 'units', fieldId, below });
   };
   const choose = (next: Choice) => {
-    if (next === 'condition') {
-      setMaking({ kind: 'condition', chosen: true, open: true });
-      return;
-    }
+    // Back to what is stored, a stored condition with its lines too.
     if (next === mode && !replacing) {
       setMaking(null);
+      return;
+    }
+    if (next === 'condition') {
+      setMaking({ kind: 'condition', chosen: true, open: true });
       return;
     }
     if (next === 'units' || next === 'unitsBelow') {
@@ -339,6 +342,7 @@ export function ReachPicker({
 
   return (
     <fieldset
+      ref={box}
       data-slot="role-action"
       data-action={action}
       className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
@@ -354,13 +358,12 @@ export function ReachPicker({
           words={words}
           locked={locked}
           onReplace={() => {
-            focusSelect.current = true;
+            focusNext.current = 'select';
             setReplacing(true);
           }}
         />
       ) : (
         <select
-          ref={select}
           className={`${selectClass} h-9`}
           aria-label={label}
           value={shown}
@@ -376,7 +379,15 @@ export function ReachPicker({
       )}
       {replacing && !locked ? (
         <div>
-          <Button type="button" size="sm" variant="outline" onClick={stop}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              focusNext.current = '[data-slot="role-kept"] button';
+              stop();
+            }}
+          >
             {t('roles.reach.keep')}
           </Button>
         </div>
@@ -497,14 +508,19 @@ function KeptRule({
 }) {
   const { t, i18n } = useTranslation('builder');
   const lang = i18n.language;
-  const via = links(rule.via);
+  // What stands beside `allow: false` is ignored (permissions.md §1.3): its words would say more
+  // than the rule gives.
+  const nothing = rule.allow === false;
+  const via = nothing ? [] : links(rule.via);
   const extra =
-    rule.allow !== true ||
-    Object.keys(rule).some((m) => !['allow', 'when', 'via'].includes(m)) ||
-    (rule.via !== undefined && via.length === 0);
+    !nothing &&
+    (rule.allow !== true ||
+      Object.keys(rule).some((m) => !['allow', 'when', 'via'].includes(m)) ||
+      (rule.via !== undefined && via.length === 0));
   return (
     <div data-slot="role-kept" className="flex min-w-0 flex-col gap-2 text-sm">
-      {rule.when !== undefined ? (
+      {nothing ? <p className="m-0">{t('roles.mode.none')}</p> : null}
+      {!nothing && rule.when !== undefined ? (
         <WordsVariables.Provider value={words.wordVariables}>
           <ConditionWords node={treeOf(rule.when)} names={words.names} />
         </WordsVariables.Provider>
@@ -512,6 +528,8 @@ function KeptRule({
       {via.length > 0 ? (
         <>
           {rule.when !== undefined ? <p className="m-0">{t('roles.reach.keptAnd')}</p> : null}
+          {/* One link is enough (permissions.md §3.2). */}
+          {via.length > 1 ? <p className="m-0">{t('condition.words.any')}</p> : null}
           <ul data-slot="role-kept-links" className="m-0 list-disc ps-6">
             {via.map((entry, i) => {
               const f = type.linkFields.find((x) => x.id === entry.field);

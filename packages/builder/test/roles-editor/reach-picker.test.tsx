@@ -296,6 +296,18 @@ describe('the names', () => {
 });
 
 describe('links', () => {
+  it('chosen and left for the stored condition again: its lines stand there, nothing held', async () => {
+    const when = { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } };
+    const { host, source } = await opened({ update: { allow: true, when } });
+    await chooseReach(host, 'update', 'linked');
+    expect(mayPublish(host)).toBe(false);
+    await chooseReach(host, 'update', 'condition');
+    await settle();
+    expect(rules(actionOf(host, 'update'))).toHaveLength(1);
+    expect(mayPublish(host)).toBe(true);
+    expect(source.calls).toEqual([]);
+  });
+
   it('writes the ticked fields alone, and holds publishing with none', async () => {
     const { host, source } = await opened({ update: { allow: true } });
     await chooseReach(host, 'update', 'linked');
@@ -356,6 +368,17 @@ describe('a rule the choices do not stand for', () => {
     );
   });
 
+  it('says that one of several links is enough, also beside a condition', async () => {
+    const via = [{ field: COMPANY, action: 'update' }, { field: LINK_FIELDS[0]?.id }];
+    const when = { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } };
+    const { host } = await opened({
+      update: { allow: true, when, via },
+      read: { allow: true, when, via: [{ field: COMPANY }] },
+    });
+    expect(textOf(host)).toContain('And:Any of these:linked through Company');
+    expect(textOf(host, 'read')).toContain('And:linked through Company');
+  });
+
   it('is replaced, or left when the person keeps it', async () => {
     const { host, source } = await opened({ update: rule });
     await click(named(host, 'Replace this rule'));
@@ -363,6 +386,7 @@ describe('a rule the choices do not stand for', () => {
     expect(document.activeElement).toBe(modeOf(host));
     await click(named(host, 'Keep the rule'));
     expect(actionOf(host, 'update').querySelector('select')).toBeNull();
+    expect(document.activeElement).toBe(named(host, 'Replace this rule'));
     expect(source.calls).toEqual([]);
     await click(named(host, 'Replace this rule'));
     await chooseReach(host, 'update', 'condition');
@@ -401,6 +425,17 @@ describe('without the key access.rules', () => {
       expect(source.calls).toEqual([]);
     });
   }
+});
+
+describe('a rule that allows nothing, without the key', () => {
+  it('reads "Not allowed", never the links it still holds', async () => {
+    const rule = { allow: false, via: [{ field: COMPANY }] };
+    const { host, source } = await opened({ update: rule }, ['core', 'builder']);
+    expect(textOf(host)).toContain('Not allowed');
+    expect(textOf(host)).not.toContain('linked through');
+    expect(textOf(host)).toContain('Your plan does not include these access rules');
+    expect(source.calls).toEqual([]);
+  });
 });
 
 describe('the portal record', () => {

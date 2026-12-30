@@ -579,7 +579,8 @@ function useRoleNames(rules: RoleBody['rules'], types: readonly TypeView[]) {
       },
     [directory !== undefined, api],
   );
-  const wanted = useMemo(() => {
+  // Kept while it is the same: every condition editor gets the names made from it.
+  const wantedNow = useMemo(() => {
     const units = new Set<string>();
     const ids = new Set<string>();
     for (const type of types) {
@@ -596,6 +597,7 @@ function useRoleNames(rules: RoleBody['rules'], types: readonly TypeView[]) {
     }
     return { units: [...units], people: [...ids] };
   }, [rules, types]);
+  const wanted = useKept(wantedNow);
   const persons = useLoaded(wanted.people, people?.names);
   const tree = useMemo(
     () => (loaded.units ? unitTree(loaded.units, lang) : undefined),
