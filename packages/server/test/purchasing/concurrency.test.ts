@@ -1,8 +1,9 @@
 // KP4 (step T17OS11; design part 17, section 9): what many do to the same orders at once. 100
 // receipts are posted at the same moment on one order that cannot take them all; then receipts,
 // reversals, closings, placings, line saves and the job run into each other on four orders. And what
-// a placing and a posting cost: as many statements with 50 lines as with 5 (KP2 times them, in
-// `post-latency.slow.test.ts`; here they are counted, which no busy machine changes).
+// a placing and a posting cost: but for two statements an event, as many with 50 lines as with 5
+// (KP2 times them, in `post-latency.slow.test.ts`; here they are counted, which no busy machine
+// changes).
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
@@ -13,10 +14,11 @@ import { placeOrder } from '../../src/purchasing/orders.ts';
 import { PURCHASING_RECALC_JOB, recalcOrders } from '../../src/purchasing/recalc.ts';
 import { postReceipt } from '../../src/purchasing/receipts.ts';
 import { testApp } from '../../src/testing.ts';
-import { countStatements } from '../support/statements.ts';
+import { statementTexts } from '../support/statements.ts';
 import {
   asOwner,
   expectConsistentOrders,
+  leftIn,
   type Planted,
   type PurchasingWorkspace,
   plantOrders,
@@ -66,7 +68,11 @@ afterAll(async () => {
   process.stdout.write(
     `KP4: ${came.accepted} accepted, ${came.refused} refused, ${met} deadlocks\n`,
   );
-  expect(met, 'deadlocks in the test database while this file ran').toBe(0);
+  expect(
+    met,
+    'deadlocks in the whole test database while this file ran: with every case of this file green, ' +
+      'another file that ran beside it caused them; run this file alone to see',
+  ).toBe(0);
 }, 60_000);
 
 // ---------- calls ----------
@@ -486,31 +492,78 @@ describe('receipts, reversals, closings, placings, line saves and the job, all a
 // ---------- what it costs ----------
 
 describe('the statements of a placing and of a posting', () => {
-  it('are as many with 50 lines as with 5', async () => {
+  /** The two statements the write path sends for each event of a change (`packages/db`). */
+  const OUTBOX = /^\s*insert\s+into\s+tenant\.outbox(_v2)?\b/i;
+  const POINTER = /^\s*insert\s+into\s+jobs\.due\b/i;
+  const events = async () => ((await leftIn(tenantId)) as { events: number }).events;
+
+  interface Cost {
+    /** The rows the command left in the outbox. */
+    events: number;
+    outbox: number;
+    pointers: number;
+    /** The text of every other statement. */
+    others: string[];
+  }
+  /** What `run` sends; nothing else writes in this workspace meanwhile. */
+  async function costOf(run: () => Promise<unknown>): Promise<Cost> {
+    const before = await events();
+    const texts = await statementTexts(async () => {
+      await run();
+    });
+    return {
+      events: (await events()) - before,
+      outbox: texts.filter((text) => OUTBOX.test(text)).length,
+      pointers: texts.filter((text) => POINTER.test(text)).length,
+      others: texts.filter((text) => !OUTBOX.test(text) && !POINTER.test(text)),
+    };
+  }
+  /** The statements one of the two sent more often than the other, for the message of a failure. */
+  function apart(few: string[], many: string[]): string {
+    const times = (list: string[], text: string) => list.filter((one) => one === text).length;
+    return [...new Set([...few, ...many])]
+      .filter((text) => times(few, text) !== times(many, text))
+      .map((text) => `${times(few, text)} and ${times(many, text)} times: ${text}`)
+      .join('\n');
+  }
+
+  it('are two for each event, and all others as many with 50 lines as with 5', async () => {
     const entity = (await w.addEntity()).id;
     const cost = async (count: number) => {
       const quantities = Array.from({ length: count }, () => 10);
       const order = only(await plantOrders(w, 1, quantities, { entity }));
-      const placing = await countStatements(async () => {
-        await place(order.id);
-      });
+      const placing = await costOf(() => place(order.id));
       const receipt = only(
         await plantReceipts(w, [
           { order: order.id, lines: order.lines.map((line) => [line, 4] as const) },
         ]),
       );
-      const posting = await countStatements(async () => {
-        await postReceipt(w.admin, { id: receipt.id, expectedVersion: 1, commandId: newId() });
-      });
+      const posting = await costOf(() =>
+        postReceipt(w.admin, { id: receipt.id, expectedVersion: 1, commandId: newId() }),
+      );
       return { placing, posting };
     };
     // The first of a process also reads what is kept afterwards, and the first of a company makes
     // its counters.
     await cost(5);
     const few = await cost(5);
-    expect(few.placing).toBeGreaterThan(5);
-    expect(few.posting).toBeGreaterThan(5);
-    expect(await cost(5)).toEqual(few);
-    expect(await cost(50)).toEqual(few);
+    const many = await cost(50);
+    for (const command of ['placing', 'posting'] as const) {
+      for (const [lines, spent] of [
+        [5, few[command]],
+        [50, many[command]],
+      ] as const) {
+        const { events, outbox, pointers } = spent;
+        expect({ outbox, pointers }, `${command} of ${lines} lines`).toEqual({
+          outbox: events,
+          pointers: events,
+        });
+        // An event for each line at least: the counts above are of something.
+        expect(events, `${command} of ${lines} lines`).toBeGreaterThan(lines);
+        expect(spent.others.length).toBeGreaterThan(5);
+      }
+      const [a, b] = [few[command].others, many[command].others];
+      expect(b.length, `${command}, with 5 and with 50 lines\n${apart(a, b)}`).toBe(a.length);
+    }
   }, 30_000);
 });
