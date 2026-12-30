@@ -27,6 +27,8 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - `PINS_MAX` 40. `commitVersion` refuses in the order of clause 7.16, all at `pins`, by `pinIssues(refs, before)`, which passes the frozen suite. A provision may have several pins. No existing company has more than one, so no data changes.
 - The frozen case "two pins refused `out_of_range`" becomes "two bases refused `two_bases`", plus 41 pins `out_of_range`. Nothing else in `lifecycle.test.ts` changes. Record line with clause 3.1, 7.16 and the reason.
 - One sentence in clause 3.7, step 3, of `docs/contracts/configuration.md` (TIP8-F04-1), as `packages/config/src/compose.ts` does it and its tests hold: when a text gets longer than its place allows with a pack's word, it takes the neutral word instead, so a composed document always opens. Read the code first and write exactly what it does.
+- In the same file, the deviation "§7.10, §10.7: the template-layer cache is kept per package" (TIP8-F05-2) is no longer true since TIP8S05: correct it after `packages/config/src/server/layers.ts` (one memory, in `@erp/config/server`, read through `layer_versions`). Both sentences go under one record line.
+- `rawLayersOf` and `layerRefsOf` are ready in `layers.ts` (TIP8-F05-3); only the second is exported from `@erp/config/server`. `commitVersion` of both stores asks `layersToPin`, which turns a missing version into `unknown_template_version`. `layer_versions` answers a pin asked for twice only once: never match by index.
 
 ## Tests, by title
 
