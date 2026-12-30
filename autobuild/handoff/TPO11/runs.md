@@ -8,3 +8,4 @@ TPO11S15: commit 8d36ff5e9b25eafe660e3a7d855a219ff1ed399b, 3859 s, 121481 tests,
 TPO11S10: commit a9453c84ef38e03c5f7b103c6985b7857e321c6c, 3219 s, 122136 tests, exit 0
 TPO11S12a: commit 2550d51c16b1c81db14c93f49a56d2aab5422a56, 3186 s, 122521 tests, exit 0
 TPO11S12b: commit f22e9b2a4657da64c22781d977086b0eceec3665, 5518 s, 151174 tests, exit 0
+TPO11S11b: commit 3e24d9aa9d9b58146bcc7696e17d60b900e5e1c4, 6193 s, 152653 tests, exit 0
