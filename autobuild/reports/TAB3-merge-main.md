@@ -169,3 +169,19 @@ Merge d296357086. It was tried twice before in a tree of its own (`main` 13d8949
 - No product file of packages/server/src/experiments, packages/server-admin/src/experiments, packages/experiment-rules or packages/experiments, and no function of the engine in a migration. In the tests of the engine: blocks for shared workers and imports only.
 - Below it: packages/db/src/tenant-db.ts and registry.ts. As `client`, the first use of a database in a process asks the platform for its region and remembers the answer. With the platform away, `main` counts as eu and any other database is refused until it was once named. A cold process that has to answer while the platform is cut off meets this, so KTB 8 and KTB 9 are measured again after this merge.
 - Its migrations (0646_limits_text, 3110 to 3114, tenant 4640) use none of 4320 to 4329 or 4380.
+
+## Results of 30 December 2026
+
+On the merge d296357086; what came after it is documents and readings. Same machine and the same throw-away PostgreSQL as on 29 December.
+
+| Command | Exit | Counts and time |
+| --- | --- | --- |
+| `pnpm db:setup`, `pnpm db:migrate` for dev, test and split | 0 | 7, 7 and 8 files new |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check`, side by side | 0, 0, 0 | 54 frozen files |
+| `pnpm test` over packages/db, experiment-rules, experiments, api-contract-admin, tools/test, tools/kpi, packages/server/test/{experiments,isolation,health,regions,export,billing}, packages/server-admin/test/{experiments,revenue,export-delete,fleet,lifecycle,tenant-access,restore} and coverage.test.ts, in one run | 0 | 576 files, 16,362 tests, 1,518 s |
+| `pnpm test:split packages/server/test/experiments packages/db/test/experiment-policy-tables.test.ts` | 0 | 25 files, 890 tests |
+| `pnpm kpi:k1 --gate`, alone | 0 | 0 leaks, 4,721 cases, 158 of 158 tables, 354 of 354 procedures, 79 of 79 jobs |
+| `node tools/kpi/experiments.mjs --only KTB8,KTB9 --gate`, alone | 0 | KTB8 0.9767 of its target, KTB9 0 too late |
+| `node tools/kpi/experiments.mjs --only KTB4 --part tick --gate`, alone | 0 | longest platform tick 1,720.37 ms (target 2,000) |
+
+**Not run**: the whole `pnpm verify` on the merged code, which TAB3S14a makes, and the browser suites. `node tools/checks/frozen.mjs --reviewed` stays red until the review report of TAB3S14b stands.
