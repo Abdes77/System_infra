@@ -580,6 +580,23 @@ const NO_CODES = new Set([
   'not_provisioned',
   // Of a VAT number without its prefix, which is then read with the buyer's country.
   'unknown_country',
+  // The engine that did not ask the tax provider: a wait, answered as `tax_waiting`.
+  'ask_first',
+  // What the tax provider's adapter says; the engine answers a code of its own for it.
+  'not_registered',
+  'tax_date_window',
+  // The scheme of a registration, and the reasons of a line, whose texts are `taxReason`.
+  'us_sales_tax',
+  'us_destination',
+  'us_export',
+  'us_no_sales_tax',
+  'us_not_registered',
+  // What does not add up in a document of the tax provider: answered as `answer_mismatch`.
+  'line_tax',
+  'line_rows',
+  'untaxed_row',
+  'taxable_above_net',
+  'base_total',
 ]);
 /** Texts of T15DS11, beside `id_taken`. */
 const RECORD_CODES = [
@@ -600,12 +617,28 @@ const FOR_THE_JOB = 'tax-transaction.ts';
 /** The files beside each other in the folder of the server's invoicing. */
 const ownFiles = (): string[] =>
   readdirSync(INVOICING, { withFileTypes: true }).flatMap((e) => (e.isFile() ? [e.name] : []));
+/** The rules of the tax provider, in a folder of their own. */
+const RULES = 'us-tax';
+/** The files of `us-tax/` that the answering files use, themselves or through another of them. */
+function usedRules(answering: readonly string[]): string[] {
+  const used = new Set<string>();
+  const follow = (path: string, imported: RegExp): void => {
+    for (const name of allOf(source(join(INVOICING, path)), imported)) {
+      if (used.has(name)) continue;
+      used.add(name);
+      follow(join(RULES, name), /from '\.\/([a-z-]+\.ts)'/g);
+    }
+  };
+  for (const file of answering) follow(file, /from '\.\/us-tax\/([a-z-]+\.ts)'/g);
+  return [...used].sort();
+}
 
 /** Every code a caller of `invoicing.*` can be answered, as the sources write them. */
 function serverCodes(): Set<string> {
   const names = fieldNames();
   const answering = ownFiles().filter((file) => file !== FOR_THE_JOB);
-  const own = answering.flatMap((file) => {
+  const rules = usedRules(answering).map((file) => join(RULES, file));
+  const own = [...answering, ...rules].flatMap((file) => {
     const text = source(join(INVOICING, file));
     return [
       // Any name with an underscore that is no field: a new code cannot be missed.
@@ -651,6 +684,8 @@ describe('the catalog', () => {
       'key_reused',
       'required',
       'unknown_option',
+      'tax_facts_hidden',
+      'unknown_tax_class',
     ]) {
       expect(codes, known).toContain(known);
     }
@@ -661,15 +696,18 @@ describe('the catalog', () => {
     expect(Object.keys(texts.reason ?? {}).sort()).toEqual([...REASONS].sort());
   });
 
-  // The rules of the tax provider (`us-tax/`) answer nobody while only the job's file uses them. The
-  // step that lets a calculation or a posting use them reads their codes above, with their texts.
+  // What only the job's file uses, or nobody yet, answers nobody: the rules of a credit note. The
+  // step that lets a calculation or a posting use them finds their codes above, without a text.
   it('leaves out only what no procedure uses', () => {
     const using = (pattern: RegExp) =>
       ownFiles().filter((file) => pattern.test(source(join(INVOICING, file))));
-    expect(using(/from '\.\/us-tax\//)).toEqual([FOR_THE_JOB]);
     expect(using(/from '\.\/tax-transaction\.ts'/)).toEqual([]);
     const procedures = source(join(SERVER, 'procedures/invoicing.ts'));
     expect(procedures).not.toMatch(/tax-transaction|us-tax/);
+    const used = usedRules(ownFiles().filter((file) => file !== FOR_THE_JOB));
+    expect(used).toEqual(['amounts.ts', 'answer.ts', 'plan.ts', 'request.ts', 'ship-to.ts']);
+    const others = readdirSync(join(INVOICING, RULES)).filter((file) => !used.includes(file));
+    expect(others.sort()).toEqual(['credit-note.ts', 'credit.ts', 'keys.ts', 'totals.ts']);
   });
 
   it('leaves the codes of the record store to the record store', () => {

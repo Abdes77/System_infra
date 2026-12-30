@@ -32,6 +32,7 @@ import {
   requireInvoicingTypes,
 } from '../../src/invoicing/context.ts';
 import { loadInvoiceContext } from '../../src/invoicing/load.ts';
+import { packEngine, useTaxEnginesForTests } from '../../src/invoicing/tax-engine.ts';
 import { fillTenantIndexOnce } from '../../src/jobs/records-index-fill.ts';
 import type { EntityInput } from '../../src/money/entities.ts';
 import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
@@ -601,7 +602,13 @@ describe('the legal entity', () => {
     useXa(() => {});
     const provider = (await w.addEntity({ country: 'XU' })).id;
     await applyPack(w.ctx, { legalEntityId: provider });
-    expect(await of(provider)).toEqual(at('tax_engine_missing'));
+    // The engine `provider` exists (T15US06); without it the pack names one that is not there.
+    const back = useTaxEnginesForTests([packEngine]);
+    try {
+      expect(await of(provider)).toEqual(at('tax_engine_missing'));
+    } finally {
+      back();
+    }
   });
 
   it('gives its own day when the invoice has no date', async () => {

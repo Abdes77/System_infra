@@ -4,15 +4,26 @@
 // `value_not_ready`. A figure made without such a value looks right and is wrong, so there is none:
 // neither `calculate` nor the job `invoicing.recalc` gives one, and a posting refuses. Server only.
 import {
+  type AccessPolicy,
   GET_MANY_IDS_MAX,
   type RecordStore,
   type RecordTypeDef,
   type SchemaView,
 } from '@erp/records';
 import { plansOf } from '@erp/records/formula/server';
+import { effectivePolicy } from '@erp/records/model';
 import type { ComputedInvoice } from './compute.ts';
 import { columns, type InvoicingTypes } from './context.ts';
-import { type BesideKey, besideField, cellsOf, type InvoiceRows } from './load.ts';
+import {
+  type BesideKey,
+  besideField,
+  cellsOf,
+  hiddenOf,
+  type InvoiceRows,
+  ownShipTo,
+  SHIP_TO,
+} from './load.ts';
+import { shipToOf } from './us-tax/ship-to.ts';
 
 type Issue = ComputedInvoice['issues'][number];
 
@@ -20,6 +31,11 @@ type Issue = ComputedInvoice['issues'][number];
 const MONEY = {
   invoice: ['issue_date', 'delivery_date', 'currency', 'buyer_vat_number', 'buyer_country'],
   line: ['quantity', 'unit_price', 'discount_percent', 'tax_code', 'supply'],
+} as const;
+/** The same for the engine `provider`: the ship-to too, and no tax code. */
+const PROVIDER_MONEY = {
+  invoice: [...MONEY.invoice, 'buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code'],
+  line: MONEY.line.filter((column) => column !== 'tax_code'),
 } as const;
 
 /** The mode of a computed field; undefined for a field without a formula. */
@@ -34,19 +50,28 @@ function modeOf(schema: SchemaView, type: RecordTypeDef, field: string | undefin
  * The issues of such values: at the column of the header, at `lines` for a column of the lines, and
  * at the column or the line that takes its value from the customer or a product. Those two are asked
  * only where the document leaves its own column empty, through `store`, and never for a credit note.
+ * With `provider` the question is that of a company whose tax a provider computes: what
+ * `askTaxProvider` goes by, the ship-to as one group. Its `policy` is the caller's: a column hidden
+ * from them is not named.
  */
 export async function unstoredIssues(
   schema: SchemaView,
   types: InvoicingTypes,
   { header, lines }: InvoiceRows,
   store: Pick<RecordStore, 'computed'>,
+  provider?: { policy: AccessPolicy },
 ): Promise<Issue[]> {
-  const onRead = (type: RecordTypeDef, column: string) =>
-    modeOf(schema, type, columns(type)[column]) === 'read';
-  const issues: Issue[] = MONEY.invoice
+  const policy = provider && effectivePolicy(provider.policy, schema);
+  const onRead = (type: RecordTypeDef, column: string) => {
+    const field = columns(type)[column];
+    if (policy !== undefined && hiddenOf(policy, type).has(field ?? '')) return false;
+    return modeOf(schema, type, field) === 'read';
+  };
+  const money = provider === undefined ? MONEY : PROVIDER_MONEY;
+  const issues: Issue[] = money.invoice
     .filter((column) => onRead(types.invoice, column))
     .map((path) => ({ path, code: 'value_not_stored' }));
-  if (MONEY.line.some((column) => onRead(types.line, column))) {
+  if (money.line.some((column) => onRead(types.line, column))) {
     issues.push({ path: 'lines', code: 'value_not_stored' });
   }
   const at = cellsOf(types.invoice, header);
@@ -76,15 +101,26 @@ export async function unstoredIssues(
   };
   const ofHeader = (path: 'buyer_country' | 'buyer_vat_number') => () =>
     at.text(path) === null ? [{ id: at.text('customer_id'), path }] : [];
-  const ofLines = (column: 'tax_code' | 'supply') => () =>
+  const ofLines = (column: 'tax_code' | 'supply' | null) => () =>
     lines.flatMap((row) => {
       const cells = cellsOf(types.line, row);
-      if (cells.text(column) !== null) return [];
+      if (column !== null && cells.text(column) !== null) return [];
       return [{ id: cells.text('product_id'), path: `lines.${row.id}` }];
     });
-  await beside(types.customer, 'country', ofHeader('buyer_country'));
+  if (provider === undefined) {
+    await beside(types.customer, 'country', ofHeader('buyer_country'));
+    await beside(types.product, 'tax_code', ofLines('tax_code'));
+  } else {
+    const customer = at.text('customer_id');
+    if (shipToOf(ownShipTo(at), null).from === 'none') {
+      for (const [path, key] of Object.values(SHIP_TO)) {
+        await beside(types.customer, key, () => [{ id: customer, path }]);
+      }
+    }
+    await beside(types.customer, 'tax_exempt', () => [{ id: customer, path: 'customer_id' }]);
+    await beside(types.product, 'tax_class', ofLines(null));
+  }
   await beside(types.customer, 'vat_number', ofHeader('buyer_vat_number'));
-  await beside(types.product, 'tax_code', ofLines('tax_code'));
   await beside(types.product, 'kind', ofLines('supply'));
   return issues;
 }

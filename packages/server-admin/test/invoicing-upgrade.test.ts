@@ -37,6 +37,7 @@ import { seedTenant, signInAs, type TestSession, testApp } from '@erp/server/tes
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opsBetween, readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { ensureFeatures } from './overrides/support.ts';
 
 // ---------- the template before and after ----------
 
@@ -290,6 +291,8 @@ const ownField = (id: string, typeId: string, key: string, name: string, order =
 });
 
 beforeAll(async () => {
+  // No file may count on another having put these rows there first (T15US06).
+  await ensureFeatures('invoicing.core', 'money.entities', 'money.packs');
   owner = await signInStaff('owner');
   const key = `invup_${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
   templateId = (await staffCall<{ id: string }>('templates.create', { key, name: key })).id;

@@ -23,6 +23,7 @@ import {
   type TaxRow,
 } from './tax-engine.ts';
 import { supplyOf } from './terms.ts';
+import type { ShipTo } from './us-tax/ship-to.ts';
 
 /** The most lines a document may have. */
 export const MAX_LINES = 1000;
@@ -59,7 +60,9 @@ export interface InvoiceLine {
   product: {
     taxCode: string | null;
     kind: string | null;
-    hidden: { taxCode: boolean; kind: boolean };
+    /** The pack's id of the class; read for the engine `provider` only. */
+    taxClass?: string | null;
+    hidden: { taxCode: boolean; kind: boolean; taxClass?: boolean };
   } | null;
 }
 
@@ -76,6 +79,18 @@ export interface CreditedInvoice {
   rows: readonly InvoiceRow[];
   /** The rows of all earlier credit notes of the invoice. */
   earlier: readonly CreditedRow[];
+}
+
+/** What the engine `provider` reads beside the rest (T15US06); no other engine looks at it. */
+export interface ProviderFacts {
+  legalEntityId: string;
+  /** false: the tenant's invoice types lack the columns of migration 1540 */
+  upgraded: boolean;
+  /** The one address of `shipToOf`: the invoice's own, else the customer's. */
+  shipTo: ShipTo;
+  taxExempt: boolean;
+  /** The reader may not see a value of these, so what stands in it is not used. */
+  hidden: { shipTo: boolean; taxExempt: boolean; vatNumber: boolean };
 }
 
 export interface InvoiceInput {
@@ -101,6 +116,13 @@ export interface InvoiceInput {
   lines: readonly InvoiceLine[];
   /** what a credit note credits */
   credited?: CreditedInvoice;
+  /** set when the engine is `provider` */
+  provider?: ProviderFacts;
+  /**
+   * Units of the company's currency for one of the document's, as a posting stores it; only
+   * `computeProviderInvoice` reads it, for the base amounts.
+   */
+  exchangeRate?: string;
 }
 
 export interface ComputedLine {
@@ -198,9 +220,13 @@ function judgeBuyer(input: InvoiceInput): { buyer: TaxDoc['buyer'] } | { issue: 
 }
 
 /** A line with the code it asks for, or the issue of its own values. */
-type Read = { id: string } & ({ line: TaxDocLine } | { issue: string });
+export type ReadLine = { id: string } & ({ line: TaxDocLine } | { issue: string });
 
-function readLine(line: InvoiceLine, currency: string, kind: InvoiceInput['kind']): Read {
+export function readLine(
+  line: InvoiceLine,
+  currency: string,
+  kind: InvoiceInput['kind'],
+): ReadLine {
   const { id, quantity, unitPrice, product } = line;
   const refuse = (issue: string) => ({ id, issue });
   if (quantity === null || unitPrice === null) return refuse('required');
@@ -247,7 +273,7 @@ export function inOrder<T extends Pick<InvoiceLine, 'id' | 'position'>>(lines: r
   return [...lines].sort((a, b) => place(a) - place(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-const currencyOf = (input: InvoiceInput): string =>
+export const currencyOf = (input: InvoiceInput): string =>
   input.header.currency ?? input.entity.baseCurrency;
 
 function taxDoc(input: InvoiceInput, buyer: TaxDoc['buyer'], lines: TaxDocLine[]): TaxDoc {

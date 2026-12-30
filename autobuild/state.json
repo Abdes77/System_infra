@@ -7,10 +7,11 @@
   "current": {
     "id": "T15US06",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "2283e0201fe4b09d3a0d1883c37d512b57c35c41",
     "issued": false,
-    "issued_at": "2026-12-30T03:29:30Z"
+    "issued_at": "2026-12-30T04:30:10Z",
+    "idle": 0
   },
   "steps": {
     "T15US01": {
@@ -56,7 +57,7 @@
     },
     "T15US06": {
       "status": "todo",
-      "attempts": 1,
+      "attempts": 2,
       "rescued": true
     },
     "T15US07": {
@@ -157,13 +158,13 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "taken_over_at": "2026-12-30T04:21:28Z",
+  "taken_over_at": "2026-12-30T04:30:32Z",
   "last_failure": {
     "id": "T15US06",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15US06.md) says:\nFull verify: not started; the replacement of `takes` is ready but not in the tree (see \"Repair: KINB9\")\n\nA coordinator message during the step changed who waits for the full verify (autobuild/handoff/START_29DEC.md on `claude/final-build`): it is started once\nafter this report and nobody waited for it here. So **`verified T15US06` is not proven yet**; it needs the `Verify:` line from that log.\nEverything else below was run and passed.\n\n## Done when\n\n| Item | Proof, 29 December 2026 |\n| --- | --- |\n| `beside packages/server/test/invoicing` | exit 0: \"typecheck, lint, check and the tests passed\"; 23 files, 623 tests. T15I's tests are unchanged except the one set-up in calculate.test.ts |\n| `engine.test.ts` | 42 tests; run alone three times (the first run was red, then two green in a row), then in the folder run |\n| CA, NY, TX, exempt class, exempt buyer, foreign buyer, `DE` + software, no sales tax, no registration, mixed lines, foreign currency | \"the tax of a US invoice\"; each answered invoice goes through `expectProviderBalance` |\n| 101 lines, each failure of points 1 to 9 | \"what stands against the question\", \"a failure of the provider\" |\n| the group rule | \"of the invoice is one",
-    "log": null,
-    "at": "2026-12-29T22:41:26Z"
+    "summary": "\"grep -q 'assertProviderBalance' packages/server/test/invoicing/us-tax/engine.test.ts\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/T15US06.build.1.log",
+    "at": "2026-12-30T04:30:10Z"
   }
 }

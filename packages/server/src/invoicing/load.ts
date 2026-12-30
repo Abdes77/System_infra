@@ -26,6 +26,7 @@ import {
   documentLanguage,
   type InvoiceInput,
   type InvoiceLine,
+  type ProviderFacts,
   taxPointOf,
   vatQuestion,
 } from './compute.ts';
@@ -37,7 +38,10 @@ import {
   type VatEvidence,
 } from './tax-context.ts';
 import { taxEngineFor } from './tax-engine.ts';
+// For its side effect: it defines the engine `provider`, which every caller of this file must find.
+import './tax-provider-engine.ts';
 import { supplyOf } from './terms.ts';
+import { type ShipToInput, shipToOf } from './us-tax/ship-to.ts';
 
 export interface InvoiceRows {
   /** The invoice or the credit note. */
@@ -96,6 +100,8 @@ const text = (value: FieldValue | undefined): string | null =>
   typeof value === 'string' && value !== '' ? value : null;
 const numeric = (value: FieldValue | undefined): number | null =>
   typeof value === 'number' ? value : null;
+const flag = (value: FieldValue | undefined): boolean | null =>
+  typeof value === 'boolean' ? value : null;
 const money = (value: FieldValue | undefined): Money | null =>
   typeof value === 'object' && !Array.isArray(value) ? value : null;
 
@@ -129,15 +135,30 @@ const BESIDE = {
   billing_email: 'email',
   payment_terms_days: 'number',
 } as const;
-export type BesideKey = keyof typeof BESIDE;
+/**
+ * What is read of them for the engine `provider` alone. Not in `BESIDE`: `customerFields` answers
+ * all of that, and the posting of every other engine compares it.
+ */
+const BESIDE_PROVIDER = {
+  address_line1: 'text',
+  city: 'text',
+  region: 'text',
+  postal_code: 'text',
+  tax_exempt: 'boolean',
+  tax_class: 'choice',
+} as const;
+const FIELD_TYPES = { ...BESIDE, ...BESIDE_PROVIDER };
+export type BesideKey = keyof typeof FIELD_TYPES;
 
 /** The field of a type beside the document that `key` names; none when it has another field type. */
 export const besideField = (type: RecordTypeDef, key: BesideKey) =>
-  type.fields.find((f) => f.key === key && f.type === BESIDE[key]);
+  type.fields.find((f) => f.key === key && f.type === FIELD_TYPES[key]);
 
 /** The fields of the customer's type that a posting reads. */
 export const customerFields = (type: RecordTypeDef): string[] =>
-  (Object.keys(BESIDE) as BesideKey[]).flatMap((key) => besideField(type, key)?.id ?? []);
+  (Object.keys(BESIDE) as (keyof typeof BESIDE)[]).flatMap(
+    (key) => besideField(type, key)?.id ?? [],
+  );
 
 /** A value of a record beside the document: known (null: empty), or not for this reader. */
 interface Seen {
@@ -145,9 +166,11 @@ interface Seen {
   hidden: boolean;
   /** The value of a field of the type `number`. */
   number: number | null;
+  /** The value of a field of the type `boolean`. */
+  flag: boolean | null;
 }
-const EMPTY: Seen = { value: null, hidden: false, number: null };
-const HIDDEN: Seen = { value: null, hidden: true, number: null };
+const EMPTY: Seen = { value: null, hidden: false, number: null, flag: null };
+const HIDDEN: Seen = { ...EMPTY, hidden: true };
 
 /**
  * Reads the records `ids` of a type as `reader` and answers their texts by field key: these types
@@ -177,7 +200,7 @@ async function readBeside(
     const row = rows.get(id);
     if (row === undefined || hidden.has(field.id)) return HIDDEN;
     const value = row.values[field.id];
-    return { value: text(value), hidden: false, number: numeric(value) };
+    return { value: text(value), hidden: false, number: numeric(value), flag: flag(value) };
   };
 }
 
@@ -218,16 +241,106 @@ function buyerOf(
   };
 }
 
+// ---------- what the engine `provider` reads beside that ----------
+
+/** The ship-to: per part the column of the invoice and the field of the customer. */
+export const SHIP_TO = {
+  country: ['buyer_country', 'country'],
+  line1: ['buyer_line1', 'address_line1'],
+  city: ['buyer_city', 'city'],
+  region: ['buyer_region', 'region'],
+  postalCode: ['buyer_postal_code', 'postal_code'],
+} as const satisfies Record<keyof ShipToInput, readonly [string, BesideKey]>;
+type ShipToPart = keyof typeof SHIP_TO;
+const SHIP_TO_PARTS = Object.keys(SHIP_TO) as ShipToPart[];
+
+const shipToWith = (of: (part: ShipToPart) => string | null): ShipToInput => ({
+  country: of('country'),
+  line1: of('line1'),
+  city: of('city'),
+  region: of('region'),
+  postalCode: of('postalCode'),
+});
+/** The ship-to an invoice says itself. */
+export const ownShipTo = (cells: ReturnType<typeof cellsOf>): ShipToInput =>
+  shipToWith((part) => cells.text(SHIP_TO[part][0]));
+
+/** The columns of migration 1540, which a tenant on an older template does not map. */
+const COLUMNS_1540 = {
+  invoice: [
+    'buyer_line1',
+    'buyer_city',
+    'buyer_region',
+    'buyer_postal_code',
+    'tax_state',
+    'tax_calculation_ref',
+    'tax_account_ref',
+    'tax_transaction_ref',
+  ],
+  line: ['credits_line_id'],
+  tax: [
+    'line_id',
+    'jurisdiction_level',
+    'jurisdiction_region',
+    'jurisdiction_name',
+    'jurisdiction_code',
+    'taxability_reason',
+  ],
+} as const;
+const upgraded = (types: InvoicingTypes): boolean =>
+  (['invoice', 'line', 'tax'] as const).every((key) => {
+    const fields = columns(types[key]);
+    return COLUMNS_1540[key].every((column) => fields[column] !== undefined);
+  });
+
+/**
+ * The facts of the provider's tax. `customer` is null for an invoice without one. A hidden column
+ * of the invoice counts even where the customer would answer: whether it is empty cannot be said.
+ */
+function providerFacts(
+  legalEntityId: string,
+  types: InvoicingTypes,
+  policy: AccessPolicy,
+  cells: ReturnType<typeof cellsOf>,
+  customer: ((key: BesideKey) => Seen) | null,
+  buyer: InvoiceInput['buyer'],
+): ProviderFacts {
+  const hidden = hiddenOf(policy, types.invoice);
+  const fields = columns(types.invoice);
+  const hides = (column: string) => hidden.has(fields[column] ?? '');
+  const theirs = (part: ShipToPart): Seen => customer?.(SHIP_TO[part][1]) ?? EMPTY;
+  const { from, shipTo } = shipToOf(
+    ownShipTo(cells),
+    customer === null ? null : shipToWith((part) => theirs(part).value),
+  );
+  const exempt = customer?.('tax_exempt') ?? EMPTY;
+  return {
+    legalEntityId,
+    upgraded: upgraded(types),
+    shipTo,
+    taxExempt: exempt.flag === true,
+    hidden: {
+      shipTo:
+        SHIP_TO_PARTS.some((part) => hides(SHIP_TO[part][0])) ||
+        (from !== 'invoice' && SHIP_TO_PARTS.some((part) => theirs(part).hidden)),
+      taxExempt: exempt.hidden,
+      vatNumber: hides('buyer_vat_number') || buyer.hidden.vatNumber,
+    },
+  };
+}
+
 function lineOf(
   type: RecordTypeDef,
   row: RecordRow,
   product: (id: string, key: BesideKey) => Seen,
+  forProvider: boolean,
 ): InvoiceLine {
   const cells = cellsOf(type, row);
   const price = cells.money('unit_price');
   const productId = cells.text('product_id');
   const taxCode = productId === null ? EMPTY : product(productId, 'tax_code');
   const kind = productId === null ? EMPTY : product(productId, 'kind');
+  const taxClass = productId === null || !forProvider ? null : product(productId, 'tax_class');
   const supply = cells.text('supply') ?? supplyOf(kind.value);
   // `services` is what the field starts with. An emptied one under a hidden kind stays unknown.
   const unset = kind.hidden ? null : 'services';
@@ -246,7 +359,12 @@ function lineOf(
         : {
             taxCode: taxCode.value,
             kind: kind.value,
-            hidden: { taxCode: taxCode.hidden, kind: kind.hidden },
+            ...(taxClass === null ? {} : { taxClass: taxClass.value }),
+            hidden: {
+              taxCode: taxCode.hidden,
+              kind: kind.hidden,
+              ...(taxClass === null ? {} : { taxClass: taxClass.hidden }),
+            },
           },
   };
 }
@@ -301,9 +419,13 @@ export async function loadInvoiceContext(
     customerId === null ? EMPTY : customer(customerId, key);
   const inputOf = (rows: InvoiceRows, vatValid: boolean | null): InvoiceInput => {
     const at = cellsOf(types.invoice, rows.header);
+    const engine = taxEngineFor(pack);
+    const forProvider = engine.name === 'provider';
+    // A person is invoiced by name, with no customer: a buyer without a VAT number.
+    const buyer = buyerOf(at, ofCustomer);
     return {
       kind: at.text('kind') === 'credit_note' ? 'credit_note' : 'invoice',
-      engine: taxEngineFor(pack),
+      engine,
       taxContext,
       entity: {
         // An entity without a country has no pack and was refused.
@@ -313,11 +435,22 @@ export async function loadInvoiceContext(
         today,
       },
       header: headerOf(at),
-      // A person is invoiced by name, with no customer: a buyer without a VAT number.
-      buyer: buyerOf(at, ofCustomer),
+      buyer,
       vatValid,
-      lines: rows.lines.map((line) => lineOf(types.line, line, product)),
+      lines: rows.lines.map((line) => lineOf(types.line, line, product, forProvider)),
       ...(rows.credited === undefined ? {} : { credited: rows.credited }),
+      ...(forProvider
+        ? {
+            provider: providerFacts(
+              legalEntityId,
+              types,
+              policy,
+              at,
+              customerId === null ? null : ofCustomer,
+              buyer,
+            ),
+          }
+        : {}),
     };
   };
   const first = inputOf({ header: row, lines: lineRows, credited }, null);
@@ -328,6 +461,8 @@ export async function loadInvoiceContext(
       : await buyerVatValid(ctx, { vatNumber, legalEntityId, ask: vat }, deps);
   const vatValid = answer?.valid ?? null;
   const loaded = new Set(productIds);
+  const classOf = ({ product: of }: InvoiceLine) => of?.taxClass ?? null;
+  const classes = new Map(first.lines.map((line) => [line.id, classOf(line)]));
   return {
     input: { ...first, vatValid },
     entity,
@@ -350,6 +485,9 @@ export async function loadInvoiceContext(
         at.text('customer_id') === customerId &&
         taxPointOf(input.header, today) === taxPointOf(first.header, today) &&
         isDeepStrictEqual(input.buyer, first.buyer) &&
+        // Only of the engine `provider`: another ship-to or tax class is another question.
+        isDeepStrictEqual(input.provider, first.provider) &&
+        input.lines.every((line) => (classes.get(line.id) ?? null) === classOf(line)) &&
         productsOf(rows.lines).every((id) => loaded.has(id));
       return same && (answer !== null || !vatQuestion(input)) ? input : null;
     },

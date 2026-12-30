@@ -14,10 +14,11 @@ import {
   requireInvoicingTypes,
 } from './context.ts';
 import { InvoicingNotFound } from './errors.ts';
-import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
+import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
 import { computeDocument, creditedInvoice, sightOfCredited } from './post.ts';
 import { rateText, rowsOf } from './rows.ts';
 import type { TaxRow } from './tax-engine.ts';
+import { askTaxProvider, computeProviderInvoice } from './tax-provider-engine.ts';
 import { unstoredIssues } from './unstored.ts';
 
 export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | 'complete'> {
@@ -25,6 +26,8 @@ export interface CalculatedInvoice extends Omit<ComputedInvoice, 'breakdown' | '
     /** The one text of `exemptionTextOf`; of a posted document the text as it is stored. */
     exemptionText: string | null;
   })[];
+  /** Of a draft whose tax a provider computes: not asked yet, so there is a net and no tax. */
+  taxPending?: boolean;
 }
 
 /**
@@ -136,6 +139,57 @@ function storedFigures(
   };
 }
 
+const NO_FIGURES = { net: null, category: null, rate: null, taxCode: null, reason: null };
+const NO_TOTALS = { breakdown: [], netTotal: null, taxTotal: null, total: null };
+
+/** The figures of a draft whose tax a provider computes: known without asking it, or pending. */
+async function providerFigures(
+  ctx: InvoicingContext,
+  { input, language }: Pick<LoadedInvoice, 'input' | 'language'>,
+  deps: VatDeps,
+): Promise<CalculatedInvoice> {
+  const asked = await askTaxProvider(ctx, input, 'draft', deps);
+  const answer = asked.ok && !asked.pending ? asked.answer : null;
+  const { currency, taxPoint, ...computed } = computeProviderInvoice(input, answer);
+  const lines = computed.lines.map(({ tax: _tax, netBase: _base, ...line }) => line);
+  if (!asked.ok) {
+    // A draft is never told to wait: it asks nobody.
+    const issues = asked.waiting ? [{ path: 'total', code: 'tax_waiting' }] : asked.issues;
+    const refused = new Map(issues.map(({ path, code }) => [path, code]));
+    return {
+      currency,
+      taxPoint,
+      lines: lines.map((line) => {
+        const issue = refused.get(`lines.${line.id}`);
+        return issue === undefined ? line : { id: line.id, ...NO_FIGURES, issue };
+      }),
+      ...NO_TOTALS,
+      taxPending: false,
+      issues,
+    };
+  }
+  const { netTotal, taxTotal, total, taxPending, issues } = computed;
+  return {
+    currency,
+    taxPoint,
+    lines,
+    breakdown: computed.breakdown.map((row) => ({
+      category: row.category,
+      rate: row.rate,
+      taxCode: row.taxCode,
+      taxable: row.taxable,
+      tax: row.tax,
+      exemptionCode: row.exemptionCode,
+      exemptionText: exemptionTextOf(row.exemptionText, language),
+    })),
+    netTotal,
+    taxTotal,
+    total,
+    taxPending,
+    issues,
+  };
+}
+
 /**
  * The figures of a draft with every issue a posting would raise, or the stored ones of a posted
  * document. `InvoicingNotFound` for an invoice the caller may not read; `ForbiddenError` when a
@@ -168,26 +222,32 @@ export async function calculateInvoice(
     { header, lines, schema: ctx.schema, types, reader: ctx, vat: 'draft' },
     deps,
   );
+  const byProvider = loaded.input.engine.name === 'provider';
+  const unstored = await unstoredIssues(
+    ctx.schema,
+    types,
+    { header, lines },
+    ctx.store,
+    byProvider ? { policy: ctx.policy } : undefined,
+  );
+  // Figures made without a value would look right and be wrong, and so would their issues.
+  const unknown = <T extends Omit<CalculatedInvoice, 'breakdown'>>(figures: T) => ({
+    ...figures,
+    lines: figures.lines.map(({ id }) => ({ id, ...NO_FIGURES })),
+    ...NO_TOTALS,
+    issues: unstored,
+  });
+  if (byProvider) {
+    const figures = await providerFigures(ctx, loaded, deps);
+    return unstored.length > 0 ? { ...unknown(figures), taxPending: false } : figures;
+  }
   const answer = await computeDocument(types, header, source, loaded, (credited) => ({
     ...loaded.input,
     ...(credited === undefined ? {} : { credited }),
   }));
   if (answer === null) throw new Error('a draft has no input');
   const { complete: _complete, breakdown, ...figures } = answer.computed;
-  const unstored = await unstoredIssues(ctx.schema, types, { header, lines }, ctx.store);
-  if (unstored.length > 0) {
-    // Figures made without a value would look right and be wrong, and so would their issues.
-    const none = { net: null, category: null, rate: null, taxCode: null, reason: null };
-    return {
-      ...figures,
-      lines: figures.lines.map(({ id }) => ({ id, ...none })),
-      breakdown: [],
-      netTotal: null,
-      taxTotal: null,
-      total: null,
-      issues: unstored,
-    };
-  }
+  if (unstored.length > 0) return unknown(figures);
   return {
     ...figures,
     // The base amounts a credit note's row may carry are no part of the answer.
