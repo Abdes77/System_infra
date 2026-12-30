@@ -11,13 +11,12 @@ Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as
 - The reviews of 06, 09, 10, 12, 16b, 17 run on `fable` at `high` while the account is under 70 percent of its Fable week: the plan says opus, because naming fable there could put a builder on it; the orchestrator starts the printed review with that model by hand. Once done so, the step's FABLE_OWED row is marked done.
 - After 16: the line `- T15I merge3:` and the K6 reading `T15IMAIN` (`autobuild/steps/NEEDS.md`).
 
-## State of 30 December 2026, 01:30 UTC (counts before what stands above)
+## State of 30 December 2026, 03:50 UTC (counts before what stands above)
 
-- Done and reviewed: 09, 10, 12, 13, 15. T15IS16 is built, its patch is `autobuild/side/wip-T15IS16.patch`; the first full verify had two reds: a test of ours that depended on the hour (repaired) and `sites/door/counters.test.ts` (repaired in main, 8197ac1880). Order: independent review of the uncommitted step first, then `t15i-checks.mjs verify T15IS16`, gate, the reviewer's report, gate.
-- Then merge 9 (main 13d894911 or later), `- T15I merge3:` and the K6 reading.
-- **For T15IS17b** (from T15U): main now asks each table kept at a deletion for a `changed` column (`packages/server-admin/src/lifecycle/retained.ts`, `kept-tables.ts`); for payments `created_at` would miss a later void: `voided_at` counts too, with a test.
-- T15U repairs `invoicing.recalc` queued for every record (its T15US05a) and sends the commit when it is reviewed.
-- For T15IS17: `calculate` does not say everything a posting refuses (buyer's name): decide. T15IS20 and the UI_DEFERRED row still speak of one-off blocks (order 935: general blocks).
+- Done and reviewed: 09, 10, 12, 13, 15. **T15IS16 is built and reviewed, not committed** (`autobuild/side/wip-T15IS16.patch`; the review is `autobuild/side/T15IS16.review.md` and goes to `autobuild/reports/` after the build gate). Its first two full verifies were red: a test of ours that depended on the hour (repaired), `counters.test.ts` (repaired in main), `export-moved.test.ts` (chance, finding T15I-V16-1).
+- **Merge 9 (main 13d894911) is in the branch** (cec6c8c750), reviewed by reading: `autobuild/side/T15Imerge9.review.md`; 7,927 tests of the exposed suites green on it. T15U's repair of the needless recalc jobs is in too (its commits 3948ad0c22, 2283e0201f). The third full verify began at 03:46 and covers all of it.
+- Then: `Verify:` line into the report, gate, the review report, gate; `ab.mjs pause` before the second gate; the corrected briefs (`git apply autobuild/side/briefs.on-merge9.patch`), `replan`; the line `- T15I merge3:` and the K6 reading (`autobuild/steps/NEEDS.md`); `resume`.
+- **Written ahead, no test run yet:** T15IS16b (`autobuild/side/t15i-T15IS16b.on-merge9.patch`) and T15IS17b (`autobuild/side/t15i-T15IS17b.on-merge9.patch`; needs T15IS17's line `owed to T12I`). T15IS17 has its older draft in `autobuild/side/drafts6`.
 
 ## Prepared drafts
 
