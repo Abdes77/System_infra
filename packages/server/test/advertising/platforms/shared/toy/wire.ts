@@ -101,8 +101,9 @@ function text(value: unknown): string {
 }
 function minorOf(value: unknown, digits: number): number {
   const [, whole, part = ''] = /^(\d+)(?:\.(\d+))?$/.exec(text(value)) ?? [];
-  if (whole === undefined || part.length !== digits) throw new Unreadable('no amount');
-  return Number(whole + part);
+  if (whole === undefined || part.length > digits) throw new Unreadable('no amount');
+  // As the real platforms write it: decimals that are nought may be left out.
+  return Number(whole + part.padEnd(digits, '0'));
 }
 
 const CLASSES: Readonly<Record<string, WireError['class']>> = {
