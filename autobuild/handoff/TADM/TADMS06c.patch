@@ -94,10 +94,10 @@ index fa45260d3f..0d2a9f811f 100644
  used yet: the door to a platform (TADH's `sendManager`), the wires' extra calls (TADT) and the feature key `advertising.managed`.
 diff --git a/packages/server/test/advertising/managed/second-half.test.ts b/packages/server/test/advertising/managed/second-half.test.ts
 new file mode 100644
-index 0000000000..8e34b877a4
+index 0000000000..ad951adb2f
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/second-half.test.ts
-@@ -0,0 +1,1266 @@
+@@ -0,0 +1,1270 @@
 +// The second free half of managed advertising together (TADMS06c): the money at TikTok, the invoices, the
 +// Page and the leaving of two tenants at once, on the real tables. What a platform would answer is invented
 +// here (`Center`, `TikTok`) and nothing is sent. After every step both tenants are read back from the tables,
@@ -806,6 +806,7 @@ index 0000000000..8e34b877a4
 +      rows: [{ state: 'unknown', waitsFor: 'staff', whyNot: 'in_doubt' }],
 +    });
 +    expect(await topUp(a, 8)).toBeNull();
++    expect(await inTx(a.db, (tx) => claim(tx, a, 8, 1_000, 0))).toBeNull();
 +    await days(0, 0);
 +
 +    // A whole day and three complete lists have nothing: it counts as lost, and still as put in.
@@ -881,10 +882,13 @@ index 0000000000..8e34b877a4
 +
 +  const sentOn = async (shop: Shop, n: number) =>
 +    (await stored(shop)).rows.filter((row) => (row.sentAt ?? '') > later(n * DAY)).length;
-+  it('the limit of the month is used up, and nothing more goes in', async () => {
++  it('a write-off too large for the job waits until the spending bears it', async () => {
 +    await days(16, 23);
 +    // Five days and the next list later they are within what the job bears.
 +    expect(writtenOff.b).toEqual([[20, 4_000]]);
++  });
++
++  it('the limit of the month is used up, and nothing more goes in', async () => {
 +    await days(24, 29);
 +    // The limit is used up: what was spent and what lies there are the month's money, and no more.
 +    expect(await both((shop) => sentOn(shop, 25))).toEqual([0, 0]);
