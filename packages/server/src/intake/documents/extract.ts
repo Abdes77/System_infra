@@ -571,13 +571,15 @@ class Reading {
     );
   }
 
-  /** What a reading with nothing left ended as. */
+  /** What a reading with nothing left ended as. A turn that an outage ended is not in `turnsUsed`, but
+   * its picture was sent; its page was counted before. */
   private finalEnding(): Ending {
     const { pages, tables } = this.input;
     const asked = new Set(pages);
     const held = [...PicturePages.heldIn(this.state).keys()];
     const isHeld =
       this.state.turnsUsed === 0 &&
+      this.state.pagesCounted.length === 0 &&
       held.some((page) => asked.has(page)) &&
       !tables.some(({ page }) => asked.has(page));
     return isHeld ? 'pictures_held' : 'done';

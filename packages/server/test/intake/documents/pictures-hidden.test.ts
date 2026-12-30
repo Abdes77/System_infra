@@ -238,6 +238,18 @@ describe('what the person is told of pages held back', () => {
     expect(other).toMatchObject({ ended: 'pictures_held', hidden: { pages: HELD.slice(0, 2) } });
   });
 
+  it('hidden: held after an outage had cut off a turn with its picture: done, since it was sent', async () => {
+    const one = documentOf(scan(1, 1));
+    const made = pictureWorld(one, () => Promise.reject(new Error('away')));
+    const first = await readPictures(one, sourceOf(one));
+    expect(first).toMatchObject({ ended: 'away', usage: { requests: 1 }, state: { turnsUsed: 0 } });
+    expect(made.names()).toEqual(['look 1']);
+    const source = sourceOf(one, { hidden: () => 'unknown' });
+    const second = await readPictures(one, source, throughJson(first.state));
+    expect(second).toMatchObject({ ended: 'done', usage: NO_USE, unread: [whole(1)] });
+    expect(second.hidden.pages).toEqual([told(1, 'unknown')]);
+  });
+
   const withMarked = (more: MadeUp): MadeUp => ({
     ...more,
     lines: [marked(1, 1), marked(2, 1)],
