@@ -27,24 +27,18 @@ index ed7cb2b2cd..9c526ffc77 100644
 +- T16CS11: the sequence of T16C-KS2 and the race of T16C-KS3 run in the hook of their file and the cases judge what came out, so no case comes near its 5 s in the whole suite. T16C-KS2 stops at its first fault and names the step.
 +- T16CS11: the full form writes the row of docs/KPI_LOG.md before it is judged, so a missed target has its row too.
 diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
-index 5312198ef8..7f72ff0960 100644
+index 5312198ef8..0e895d3a1d 100644
 --- a/packages/server/src/inventory/post.ts
 +++ b/packages/server/src/inventory/post.ts
-@@ -1376,7 +1376,16 @@ async function lockedBalances(
+@@ -1376,7 +1376,10 @@ async function lockedBalances(
    );
    const keys = pairs.map(({ warehouse, product }) => balanceKey(f, warehouse, product));
    const init = emptyBalance(f, header.entity, header.base);
 -  const balances = await lockSystemRowsByKey(c, types.balance.id, keys, init);
-+  const seen = await readSystemRows(c, types.balance.id, {
-+    [f.balance.warehouse_id]: header.warehouses,
-+    [f.balance.product_id]: [...products],
-+  });
-+  const found = pairs.map(({ warehouse, product }) =>
-+    seen.find((r) => r.values[f.balance.warehouse_id] === warehouse && r.values[f.balance.product_id] === product),
-+  );
-+  const balances = found.every((r) => r !== undefined)
-+    ? found.map((row) => ({ row: row as RecordRow, created: false }))
-+    : await lockSystemRowsByKey(c, types.balance.id, keys, init);
++  const balances: Balance[] = [];
++  for (const key of keys) {
++    balances.push(...(await lockSystemRowsByKey(c, types.balance.id, [key], init)));
++  }
    return new Map(
      pairs.map(({ warehouse, product }, i) => [
        stockKey(warehouse, product),

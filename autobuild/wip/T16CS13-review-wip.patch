@@ -76,3 +76,97 @@ index 2b20646449..e25889b9ad 100644
      });
  
      it('part 16 K2 case 4: the role warehouse writes no cost', async () => {
+diff --git a/templates/crm/objects/roles.json b/templates/crm/objects/roles.json
+index b1f85aa5b1..4e81042cba 100644
+--- a/templates/crm/objects/roles.json
++++ b/templates/crm/objects/roles.json
+@@ -946,7 +946,7 @@
+                   },
+                   "right": [
+                     {
+-                      "var": "user.orgUnitsBelow"
++                      "var": "user.orgUnits"
+                     }
+                   ]
+                 }
+@@ -963,7 +963,7 @@
+                   },
+                   "right": [
+                     {
+-                      "var": "user.orgUnitsBelow"
++                      "var": "user.orgUnits"
+                     }
+                   ]
+                 }
+@@ -983,7 +983,7 @@
+                       },
+                       "right": [
+                         {
+-                          "var": "user.orgUnitsBelow"
++                          "var": "user.orgUnits"
+                         }
+                       ]
+                     },
+@@ -1014,7 +1014,7 @@
+                       },
+                       "right": [
+                         {
+-                          "var": "user.orgUnitsBelow"
++                          "var": "user.orgUnits"
+                         }
+                       ]
+                     },
+@@ -1046,7 +1046,7 @@
+                     },
+                     "right": [
+                       {
+-                        "var": "user.orgUnitsBelow"
++                        "var": "user.orgUnits"
+                       }
+                     ]
+                   }
+@@ -1108,7 +1108,7 @@
+                   },
+                   "right": [
+                     {
+-                      "var": "user.orgUnitsBelow"
++                      "var": "user.orgUnits"
+                     }
+                   ]
+                 }
+@@ -1131,7 +1131,7 @@
+                   },
+                   "right": [
+                     {
+-                      "var": "user.orgUnitsBelow"
++                      "var": "user.orgUnits"
+                     }
+                   ]
+                 }
+@@ -1155,7 +1155,7 @@
+                   },
+                   "right": [
+                     {
+-                      "var": "user.orgUnitsBelow"
++                      "var": "user.orgUnits"
+                     }
+                   ]
+                 }
+@@ -1172,7 +1172,7 @@
+                   },
+                   "right": [
+                     {
+-                      "var": "user.orgUnitsBelow"
++                      "var": "user.orgUnits"
+                     }
+                   ]
+                 }
+@@ -1189,7 +1189,7 @@
+                   },
+                   "right": [
+                     {
+-                      "var": "user.orgUnitsBelow"
++                      "var": "user.orgUnits"
+                     }
+                   ]
+                 }
