@@ -1,0 +1,55 @@
+
+ RUN  v5.1.2 /home/user/System_infra
+
+db ok
+
+> erp@ db:migrate /home/user/System_infra
+> tsx packages/db/src/migrate.ts --target test
+
+migrate: ok, 0 file(s) applied
+migrate: generated ok, 0 applied, 0 failed
+
+> erp@ db:migrate /home/user/System_infra
+> tsx packages/db/src/migrate.ts --target multi
+
+migrate: ok, 0 file(s) applied
+migrate: generated ok, 0 applied, 0 failed
+
+> erp@ db:migrate /home/user/System_infra
+> tsx packages/db/src/migrate.ts --target moved --no-generated
+
+migrate: ok, 0 file(s) applied
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+global setup: ok in 8.8 s (closed 0, deleted 0 stale test tenants)
+<claude-code-hint v="1" type="plugin" value="stripe@claude-plugins-official" />
+ ❯ |node-isolated| packages/server/test/inbox/ai/kpi.test.ts (1 test | 1 failed) 21167ms
+   ❯ KINB9 (20 conversations) (1)
+     × KINB9: stored to queued AI reply, debounce included: p95 at most 8 s, 0 missing, 0 double 20580ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  |node-isolated| packages/server/test/inbox/ai/kpi.test.ts > KINB9 (20 conversations) > KINB9: stored to queued AI reply, debounce included: p95 at most 8 s, 0 missing, 0 double
+AssertionError: expected [ { job: 'inbox.reply', …(3) }, …(1) ] to have a length of 10 but got 2
+
+- Expected
++ Received
+
+- 10
++ 2
+
+ ❯ packages/server/test/inbox/ai/kpi.test.ts:166:60
+    164|       // run of an earlier batch that came due meanwhile finds its con…
+    165|       const replies = ran.filter((r) => r.job === INBOX_REPLY_JOB);
+    166|       expect(replies.filter((r) => r.outcome === 'again')).toHaveLengt…
+       |                                                            ^
+    167|       expect(replies.filter((r) => r.outcome !== 'again' && r.outcome …
+    168|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  16:12:47
+   Duration  36.01s (tests 78%, import 13%, transform 9%)
+
