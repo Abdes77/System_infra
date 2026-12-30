@@ -12,7 +12,10 @@ import {
 import { wire as tiktok } from '../../../../../ads-wire-tiktok/src/index.ts';
 import type { CountrySpend, DaySpend } from '../../../../src/advertising/platforms/by-country.ts';
 import type { BuiltAdsPlatform } from '../../../../src/advertising/transport/platforms.ts';
-import type { WireContext } from '../../../../src/advertising/transport/wire-types.ts';
+import type {
+  WireContext,
+  WireResponse,
+} from '../../../../src/advertising/transport/wire-types.ts';
 import { FIXTURE_SOURCES, type RecordedFixture, readFixtures } from './fixtures.ts';
 import type { AnyOperation } from './kit.ts';
 import {
@@ -20,6 +23,7 @@ import {
   type CurrencyProbe,
   countryProblems,
   currencyProblems,
+  sendsAmount,
 } from './money-checks.ts';
 import { toyMoney, toyMoneyProbe } from './toy/money.ts';
 
@@ -81,29 +85,96 @@ describe('currencyProblems', () => {
     ]);
   });
 
-  it('asks nothing of a read where one send takes a currency and another refuses it', () => {
+  /** The good toy, its read blind for SEK, beside a second send that refuses SEK. */
+  function narrowSend(input: object) {
     const narrow = new Map(toyMoney.good);
     const send = narrow.get('createAdGroup') as AnyOperation;
     narrow.set('narrowSend', {
       ...send,
-      build: (ctx, input) => {
+      build: (ctx, given) => {
         if (ctx.currency === 'SEK') throw new TypeError('not taken here');
-        return send.build(ctx, input);
+        return send.build(ctx, given);
       },
     });
+    const [first] = toyMoneyProbe.sends as [CurrencyProbe['sends'][number]];
+    const second = {
+      ...first,
+      operation: 'narrowSend',
+      input: { ...(first.input as object), ...input },
+    };
+    return { narrow, sends: [first, second] };
+  }
+
+  it('finds a send that refuses what another one takes', () => {
+    const { narrow, sends } = narrowSend({});
+    expect(currencyProblems(narrow, { ...toyMoneyProbe, sends })).toEqual([
+      'narrowSend refuses a currency another send takes: SEK with 2 digits (1 pair)',
+    ]);
+  });
+
+  it('lets an amount with a currency of its own differ, and still wants the budget read', () => {
+    const { narrow, sends } = narrowSend({ currency: CURRENCY_MARK });
+    expect(currencyProblems(narrow, { ...toyMoneyProbe, sends })).toEqual([]);
+    // The other way round: only the value of a result takes SEK, and nothing is read of it.
     const read = narrow.get('getObject') as AnyOperation;
-    narrow.set('getObject', {
+    const blind: AnyOperation = {
       ...read,
       parse: (ctx, input, response) =>
         ctx.currency === 'SEK'
           ? { ok: true, value: { dailyMinor: null } }
           : read.parse(ctx, input, response),
-    });
-    const sends = [
-      ...toyMoneyProbe.sends,
-      ...toyMoneyProbe.sends.map((one) => ({ ...one, operation: 'narrowSend' })),
+    };
+    narrow.set('getObject', blind);
+    expect(currencyProblems(narrow, { ...toyMoneyProbe, sends })).toEqual([
+      'getObject reads no amount of a currency the wire sends: SEK with 2 digits (1 pair)',
+    ]);
+    const [budget, value] = sends as [(typeof sends)[number], (typeof sends)[number]];
+    const swapped = [
+      { ...budget, operation: 'narrowSend' },
+      { ...value, operation: 'createAdGroup' },
     ];
-    expect(currencyProblems(narrow, { ...toyMoneyProbe, sends })).toEqual([]);
+    expect(currencyProblems(narrow, { ...toyMoneyProbe, sends: swapped })).toEqual([]);
+    // A probe that sends nothing but such a value is held to it.
+    const alone = [{ ...value, operation: 'createAdGroup' }];
+    expect(currencyProblems(narrow, { ...toyMoneyProbe, sends: alone })).toEqual([
+      'getObject reads no amount of a currency the wire sends: SEK with 2 digits (1 pair)',
+    ]);
+  });
+
+  it('does not take a request without the amount for one that takes the currency', () => {
+    const silent = new Map(toyMoney.good);
+    const send = silent.get('createAdGroup') as AnyOperation;
+    const without = (codes: string[]): AnyOperation => ({
+      ...send,
+      build: (ctx, input) =>
+        send.build(
+          ctx,
+          codes.includes(ctx.currency) ? { ...(input as object), dailyMinor: 0 } : input,
+        ),
+    });
+    silent.set('createAdGroup', without(['SEK']));
+    expect(problems(silent)).toEqual([
+      'getObject reads an amount of a currency no send takes: SEK with 2 digits (1 pair)',
+    ]);
+    silent.set('createAdGroup', without(['USD']));
+    expect(problems(silent)).toContain(
+      'createAdGroup refuses a currency every wire takes: USD with 2 digits (1 pair)',
+    );
+  });
+
+  it('finds an amount that is no whole number', () => {
+    const broken = new Map(toyMoney.good);
+    const read = broken.get('getObject') as AnyOperation;
+    broken.set('getObject', {
+      ...read,
+      parse: (ctx, input, response) =>
+        ctx.currency === 'SEK' && ctx.currencyDigits === 2
+          ? { ok: true, value: { dailyMinor: Number.NaN } }
+          : read.parse(ctx, input, response),
+    });
+    expect(problems(broken)).toEqual([
+      'getObject reads an amount that is no whole number: SEK with 2 digits (1 pair)',
+    ]);
   });
 
   it('does not take a probe without a send or a read', () => {
@@ -197,86 +268,75 @@ describe('countryProblems', () => {
 const AMOUNT = 10_000_000;
 
 /** The input with this amount, and the code under test wherever it names a currency. */
-function probeInput(value: unknown, amount: number): unknown {
-  if (Array.isArray(value)) return value.map((item) => probeInput(item, amount));
+function probeInput(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(probeInput);
   if (typeof value !== 'object' || value === null || value instanceof Uint8Array) return value;
   return Object.fromEntries(
     Object.entries(value).map(([name, item]) => {
-      if (name.endsWith('Minor') && typeof item === 'number' && item > 0) return [name, amount];
+      if (name.endsWith('Minor') && typeof item === 'number' && item > 0) return [name, AMOUNT];
       if (name === 'currency' && typeof item === 'string') return [name, CURRENCY_MARK];
-      return [name, probeInput(item, amount)];
+      return [name, probeInput(item)];
     }),
   );
 }
 
 /**
- * Does another amount make another request? Some recorded inputs hold an amount that the operation
- * sends nowhere (a budget of an ad group at Microsoft, Google's `setAccountCap`).
+ * Some recorded inputs hold an amount that the operation sends nowhere (a budget of an ad group at
+ * Microsoft, Google's `setAccountCap`).
  */
 function sendsIt(operation: AnyOperation, ctx: WireContext, input: unknown): boolean {
-  const request = (amount: number) => {
-    const given = JSON.stringify(probeInput(input, amount)).replaceAll(CURRENCY_MARK, ctx.currency);
-    return JSON.stringify(operation.build(ctx, JSON.parse(given)));
-  };
-  return request(AMOUNT) !== request(2 * AMOUNT);
+  const given = JSON.stringify(input).replaceAll(CURRENCY_MARK, ctx.currency);
+  return sendsAmount(operation, ctx, JSON.parse(given));
 }
-
-const AMOUNT_MEMBERS = ['spendMinor', 'dailyMinor', 'lifetimeMinor', 'amountMinor', 'balanceMinor'];
 
 /** The first amount anywhere in a value a wire read. */
 function firstAmount(value: unknown): number | null {
   if (typeof value !== 'object' || value === null) return null;
   for (const [name, item] of Object.entries(value)) {
-    const found =
-      AMOUNT_MEMBERS.includes(name) && typeof item === 'number' ? item : firstAmount(item);
+    const found = name.endsWith('Minor') && typeof item === 'number' ? item : firstAmount(item);
     if (found !== null) return found;
   }
   return null;
 }
 
-/** A recorded answer, its amounts written as whole numbers that every number of digits can hold. */
-type Read = [fixture: string, replaced: readonly (readonly [RegExp, string])[]];
+/**
+ * What is changed in the recorded answers: amounts become whole numbers that every number of digits
+ * can hold, and the currency an answer names is the code under test.
+ */
+type Changes = readonly (readonly [RegExp, string])[];
 
-const currencyCode: readonly [RegExp, string] = [
-  /"(currency|currencyCode)":"USD"/g,
+const currencyCode: Changes[number] = [
+  /"(currency|currencyCode)":"[A-Z]{3}"/g,
   `"$1":"${CURRENCY_MARK}"`,
 ];
 
-const READS: Readonly<Record<BuiltAdsPlatform, readonly Read[]>> = {
-  google: [
-    [
-      'getObject/answer-campaign-new-budget.json',
-      [[/"amountMicros":"\d+"/g, '"amountMicros":"10000000000"']],
-    ],
-    [
-      'readFigures/answer-ad-asset_group.json',
-      [[/"costMicros":"\d+"/g, '"costMicros":"10000000000"']],
-    ],
-  ],
+const CHANGES: Readonly<Record<BuiltAdsPlatform, Changes>> = {
+  google: [[/"(amountMicros|totalAmountMicros|costMicros)":"[1-9]\d*"/g, '"$1":"10000000000"']],
   meta: [
-    [
-      'listObjects/answer-budget-whole-unit.json',
-      [[/"daily_budget":"\d+"/g, '"daily_budget":"1000000"']],
-    ],
-    ['readFigures/answer-ad-group.json', [[/"spend":"[\d.]+"/g, '"spend":"10000"']]],
-    ['getAccount/answer-cap-set.json', [currencyCode]],
+    [/"(daily_budget|lifetime_budget)":"[1-9]\d*"/g, '"$1":"1000000"'],
+    [/"spend":"[\d.]+"/g, '"spend":"10000"'],
+    currencyCode,
   ],
-  microsoft: [
-    ['getObject/answer-campaign.json', [[/"DailyBudget":[\d.]+/g, '"DailyBudget":10000']]],
-  ],
+  microsoft: [[/"DailyBudget":[\d.]+/g, '"DailyBudget":10000']],
   tiktok: [
-    ['getObject/answer-campaign.json', [[/"budget":[\d.]+/g, '"budget":10000']]],
-    ['readFigures/answer-account.json', [[/"spend":"[\d.]+"/g, '"spend":"10000"']]],
-    ['manager.readBalance/answer.json', [currencyCode]],
+    [/"budget":[1-9][\d.]*/g, '"budget":10000'],
+    [/"spend":"[\d.]+"/g, '"spend":"10000"'],
+    currencyCode,
   ],
   linkedin: [
-    ['getObject/answer-ad-group.json', [[/"amount":"[\d.]+"/g, '"amount":"10000"'], currencyCode]],
-    [
-      'readFigures/answer-number.json',
-      [[/"costInLocalCurrency":[\d.]+/g, '"costInLocalCurrency":10000']],
-    ],
+    [/"amount":"[\d.]+"/g, '"amount":"10000"'],
+    [/"costInLocalCurrency":"[\d.]+"/g, '"costInLocalCurrency":"10000"'],
+    [/"costInLocalCurrency":[\d.]+/g, '"costInLocalCurrency":10000'],
+    currencyCode,
   ],
 };
+
+/** A packed file has nothing to change and stays byte for byte. */
+function changed({ status, headers, body }: WireResponse, changes: Changes): WireResponse {
+  const recorded = new TextDecoder().decode(body);
+  const text = changes.reduce((now, [from, to]) => now.replace(from, to), recorded);
+  return { status, headers, body: text === recorded ? body : new TextEncoder().encode(text) };
+}
 
 /** `name` or `<object>.name` for every operation of a wire. */
 function named(groups: Readonly<Record<string, object>>): Map<string, AnyOperation> {
@@ -311,7 +371,13 @@ const WIRES: Readonly<Record<BuiltAdsPlatform, Map<string, AnyOperation>>> = {
   linkedin: named({ '': linkedin.operations, manager: linkedin.manager ?? {}, linkedinAds }),
 };
 
-/** Every operation with a recorded input that holds an amount sends it; the reads are named above. */
+const ownInput = ({ operation, input }: RecordedFixture): unknown =>
+  operation === 'googleAds.accountCapFor' ? input.value : input;
+
+/**
+ * Every operation with a recorded input whose amount it sends, and every one that reads an amount
+ * from a recorded answer: none is left out by hand.
+ */
 function probeOf(platform: BuiltAdsPlatform): CurrencyProbe {
   const source = FIXTURE_SOURCES[platform];
   // `$cursor` is Google's own marker.
@@ -326,48 +392,48 @@ function probeOf(platform: BuiltAdsPlatform): CurrencyProbe {
     },
   });
   const sends = new Map<string, CurrencyProbe['sends'][number]>();
-  for (const { kind, operation, ctx, input } of fixtures) {
-    const holdsAmount = /Minor":[1-9]/.test(JSON.stringify(input));
-    if (kind !== 'build' || !holdsAmount || sends.has(operation)) continue;
-    const own = operation === 'googleAds.accountCapFor' ? input.value : input;
-    if (!sendsIt(WIRES[platform].get(operation) as AnyOperation, ctx, own)) continue;
-    sends.set(operation, { operation, ctx, input: probeInput(own, AMOUNT) });
+  const reads = new Map<string, CurrencyProbe['reads'][number]>();
+  // Of the answers the smallest with an amount: each is read about 900 times.
+  const size = ({ response }: RecordedFixture) => response?.body.length ?? 0;
+  for (const fixture of [...fixtures].sort((one, other) => size(one) - size(other))) {
+    const { kind, operation, ctx, response } = fixture;
+    const input = ownInput(fixture);
+    const wire = WIRES[platform].get(operation) as AnyOperation;
+    if (kind === 'build' && !sends.has(operation)) {
+      const holdsAmount = /Minor":[1-9]/.test(JSON.stringify(input));
+      const probed = probeInput(input);
+      if (holdsAmount && sendsIt(wire, ctx, probed)) {
+        sends.set(operation, { operation, ctx, input: probed });
+      }
+    }
+    if (kind === 'answer' && response !== null && !reads.has(operation)) {
+      const answer = wire.parse(ctx, input as never, response);
+      if (!answer.ok || !firstAmount(answer.value)) continue;
+      const body = changed(response, CHANGES[platform]);
+      reads.set(operation, { operation, ctx, input, response: body, amountOf: firstAmount });
+    }
   }
-  return {
-    sends: [...sends.values()],
-    reads: READS[platform].map(([name, replaced]) => {
-      const fixture = fixtures.find((one) => one.name === name) as RecordedFixture;
-      const { operation, ctx, input, response } = fixture;
-      const recorded = new TextDecoder().decode(response?.body);
-      const body = replaced.reduce((text, [from, to]) => text.replace(from, to), recorded);
-      return {
-        operation,
-        ctx,
-        input,
-        response: {
-          status: response?.status ?? 200,
-          headers: response?.headers ?? {},
-          body: new TextEncoder().encode(body),
-        },
-        amountOf: firstAmount,
-      };
-    }),
-  };
+  return { sends: [...sends.values()], reads: [...reads.values()] };
 }
 
 describe('the five wires', () => {
   it.each(Object.keys(WIRES) as BuiltAdsPlatform[])('are listed with what is found: %s', (name) => {
     const probe = probeOf(name);
     const found = currencyProblems(WIRES[name], probe);
-    const sends = probe.sends.map(({ operation }) => operation).join(', ');
-    const reads = probe.reads.map(({ operation }) => operation).join(', ');
+    const sends = probe.sends
+      .map(({ operation }) => operation)
+      .sort()
+      .join(', ');
+    const reads = probe.reads
+      .map(({ operation }) => operation)
+      .sort()
+      .join(', ');
     console.info(`${name} (sends ${sends}; reads ${reads}): ${found.join('; ') || 'nothing'}`);
     // The probe itself holds: in the currency of its own recordings each read gives an amount.
     for (const read of probe.reads) {
       const wire = WIRES[name].get(read.operation) as AnyOperation;
       const own = { ...read.ctx, currency: 'USD', currencyDigits: 2 };
-      const text = new TextDecoder().decode(read.response.body).replaceAll(CURRENCY_MARK, 'USD');
-      const response = { ...read.response, body: new TextEncoder().encode(text) };
+      const response = changed(read.response, [[/\{currency\}/g, 'USD']]);
       const answer = wire.parse(own, read.input as never, response);
       expect(
         answer.ok ? read.amountOf(answer.value) : answer.error,

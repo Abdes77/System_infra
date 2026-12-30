@@ -1,7 +1,8 @@
 // What every wire must hold about money, judged by behaviour alone: only what it sends and what it reads
 // count, never the table it keeps. It imports no wire. Wires take digits from the caller, so a wrong
 // pair of currency and digits is an amount that is wrong by a factor (docs/DECISIONS.md, chain E,
-// 25 December 2026).
+// 25 December 2026). Whether a wire that takes only right pairs also turns them into the right text
+// is not seen here: the recorded fixtures of each wire hold that.
 import { CURRENCY_CODES, currencyDigits } from '@erp/money';
 import type { CountrySpend, DaySpend } from '../../../../src/advertising/platforms/by-country.ts';
 import type {
@@ -50,6 +51,33 @@ function responseWithCode(response: WireResponse, code: string): WireResponse {
   return { ...response, body };
 }
 
+/** The input with every amount doubled: in the wires' inputs the name of an amount ends in `Minor`. */
+function doubled(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(doubled);
+  if (typeof value !== 'object' || value === null || value instanceof Uint8Array) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, item]) => [
+      name,
+      name.endsWith('Minor') && typeof item === 'number' ? 2 * item : doubled(item),
+    ]),
+  );
+}
+
+/**
+ * Is the amount in the request that is built? A wire may leave a value out, or send a harmless request
+ * in place of the refused one: neither takes the currency. Throws what `build` throws.
+ */
+export function sendsAmount(wire: AnyOperation, ctx: WireContext, input: unknown): boolean {
+  const request = (given: unknown) => JSON.stringify(wire.build(ctx, given as never));
+  const one = request(input);
+  try {
+    return request(doubled(input)) !== one;
+  } catch {
+    // Too much for the platform: so the amount was looked at.
+    return true;
+  }
+}
+
 /** The faults found, one sentence for each operation and fault, with its codes and digits. */
 class Found {
   readonly #pairs = new Map<string, { code: string; digits: number }[]>();
@@ -86,9 +114,15 @@ export function currencyProblems(
 ): string[] {
   if (probe.sends.length === 0) return ['the probe sends no amount'];
   if (probe.reads.length === 0) return ['the probe reads no amount'];
+  // An amount beside a currency of its own (the value of a result): a platform may take more
+  // currencies there than an account can have, so it does not say what must be read, unless the
+  // probe sends nothing else.
+  const namesCurrency = (input: unknown) => JSON.stringify(input).includes(CURRENCY_MARK);
+  const allNameIt = probe.sends.every(({ input }) => namesCurrency(input));
   const sends = probe.sends.map((one) => ({
     ...one,
     wire: operationOf(operations, one.operation),
+    isOfAccount: allNameIt || !namesCurrency(one.input),
   }));
   const reads = probe.reads.map((one) => ({
     ...one,
@@ -98,49 +132,57 @@ export function currencyProblems(
   const known = new Set<string>(CURRENCY_CODES);
 
   for (const code of [...CURRENCY_CODES, ...UNKNOWN_CODES]) {
+    // Made once for a code: the pairs are many.
+    const sendsOf = sends.map((one) => ({ ...one, given: withCode(one.input, code) }));
+    const readsOf = reads.map((one) => ({
+      ...one,
+      given: withCode(one.input, code),
+      answered: responseWithCode(one.response, code),
+    }));
     for (const digits of DIGITS) {
       const isRight = known.has(code) && digits === currencyDigits(code);
       const isKnown = known.has(code);
-      // How many sends take the pair.
-      let taken = 0;
+      let isTaken = false;
+      let isTakenOfAccount = false;
+      const refusedOfAccount: string[] = [];
 
-      for (const { operation, ctx, input, wire } of sends) {
-        let thrown: unknown;
-        let built = false;
+      for (const { operation, ctx, given, wire, isOfAccount } of sendsOf) {
+        const own = { ...ctx, currency: code, currencyDigits: digits };
+        let takes = false;
         try {
-          wire.build(
-            { ...ctx, currency: code, currencyDigits: digits },
-            withCode(input, code) as never,
-          );
-          built = true;
+          if (isRight) takes = sendsAmount(wire, own, given);
+          else {
+            wire.build(own, given as never);
+            const what = isKnown ? 'with wrong digits' : 'an unknown currency';
+            found.add(operation, `builds ${what}`, code, digits);
+          }
         } catch (error) {
-          thrown = error;
+          if (!(error instanceof TypeError)) {
+            found.add(operation, 'throws something else than a TypeError', code, digits);
+          }
         }
-        if (!built && !(thrown instanceof TypeError)) {
-          found.add(operation, 'throws something else than a TypeError', code, digits);
-        }
-        if (built && !isRight)
-          found.add(
-            operation,
-            `builds ${isKnown ? 'with wrong digits' : 'an unknown currency'}`,
-            code,
-            digits,
-          );
-        if (built) taken += 1;
-        if (!built && isRight && ALWAYS_TAKEN.includes(code)) {
+        if (takes) isTaken = true;
+        if (takes && isOfAccount) isTakenOfAccount = true;
+        if (!takes && isOfAccount) refusedOfAccount.push(operation);
+        if (!takes && isRight && ALWAYS_TAKEN.includes(code)) {
           found.add(operation, 'refuses a currency every wire takes', code, digits);
         }
       }
 
-      // Where one send takes a currency and another refuses it (the value of a result beside a
-      // budget), the platform's own tables differ and a read is asked neither way.
-      for (const { operation, ctx, input, response, amountOf, wire } of reads) {
+      // The platform takes a currency or does not: a budget that is set and cannot be lowered is a fault.
+      if (isRight && isTakenOfAccount) {
+        for (const operation of refusedOfAccount) {
+          found.add(operation, 'refuses a currency another send takes', code, digits);
+        }
+      }
+
+      for (const { operation, ctx, given, answered, amountOf, wire } of readsOf) {
         let amount: number | null = null;
         try {
           const answer = wire.parse(
             { ...ctx, currency: code, currencyDigits: digits },
-            withCode(input, code) as never,
-            responseWithCode(response, code),
+            given as never,
+            answered,
           );
           if (answer.ok) amount = amountOf(answer.value);
         } catch {
@@ -150,9 +192,11 @@ export function currencyProblems(
         if (amount !== null && !isRight) {
           const what = isKnown ? 'with wrong digits' : 'of an unknown currency';
           found.add(operation, `reads an amount ${what}`, code, digits);
-        } else if (amount !== null && taken === 0) {
+        } else if (amount !== null && !Number.isSafeInteger(amount)) {
+          found.add(operation, 'reads an amount that is no whole number', code, digits);
+        } else if (amount !== null && !isTaken) {
           found.add(operation, 'reads an amount of a currency no send takes', code, digits);
-        } else if (amount === null && isRight && taken === sends.length) {
+        } else if (amount === null && isRight && isTakenOfAccount) {
           found.add(operation, 'reads no amount of a currency the wire sends', code, digits);
         }
       }
