@@ -3,18 +3,8 @@
   "status": "running",
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "016VpDmnq3mEQTFeFkgjKumt",
-  "lean": false,
-  "current": {
-    "id": "TUI19S15a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "76d7d63a9acf72406c8c35071eb60b55e243543c",
-    "issued": false,
-    "issued_at": "2026-12-30T09:22:15Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "f882c81375aa85c410adeff47382d51bd9112811"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "TUI19S01": {
       "status": "done",
@@ -186,9 +176,22 @@
       "review": "applied"
     },
     "TUI19S15a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-30T11:27:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "apps/workspace/test/app-files.test.ts",
+        "autobuild/SPEC.md",
+        "autobuild/archive/TUI08/PLAN_REVIEW.md",
+        "autobuild/archive/TUI08/SPEC.md",
+        "autobuild/archive/TUI08/plan.json",
+        "autobuild/archive/TUI08/state.json",
+        "e2e/plan-pages.ts"
+      ]
     },
     "TUI19S15b": {
       "status": "todo",
@@ -221,15 +224,7 @@
     "TUI19S15b",
     "TUI19S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_011mHxC8xa3AKKFRzUtytaQ4",
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-30T11:21:38Z",
-  "last_failure": {
-    "id": "TUI19S15",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI19S15.md) says:\nTUI19S15, acceptance. Measured on 30 December 2026 (01:31 to 02:12 UTC) on `b1e6959541` (main `18e051dd6` merged), one command after the other, nothing else running. Every check of the step passed. The full run of the verify command is not repeated by the builder (the brief's section \"Who waits for the full verify\"): the coordinator runs it and adds its line.\n\n## The first full run\n\nRun on 30 December, 00:00 to 01:26 UTC, on the merge of main `ddccbcf63`, log `.tmp/TUI19S15-verify-run1.log`: `verify: failed in 5145.9 s at \"pnpm test\"`, `exit 1 in 5146 s`. One case of 146,219 was red: `packages/ads-wire-google/test/media.test.ts`, \"uploadImage > builds the largest image in under a second, within the gate\", `RangeError: Maximum call stack size exceeded` in that package's own test helper. It is main's, not this track's (`autobuild/FINDINGS.md`, TUI19-15-1; board order 1043), and was green 3 of 3 alone. It is not a time limit, so it does not count as load; the gate note has it verified once more.\n\n## Done when\n\n| Item | Command | Result |\n| --- | --- | --- |\n| Our staff spec alone, fresh database | `pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json` | exit 0, `1 passed (49",
-    "log": null,
-    "at": "2026-12-30T03:42:42Z"
-  }
+  "taken_over_at": "2026-12-30T11:21:38Z"
 }

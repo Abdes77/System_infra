@@ -2,7 +2,9 @@
 
 One problem found and corrected. **Full verify owed**: the catalog and a test changed. The coordinator runs it with `start TUI19S15a review` and adds the reviewer's own line; until then the check `report` is red ("billing-alert.test.tsx was changed after ... began").
 
-Log read: no red case is an assertion. The only red case of the build's run is `two-factor-tries.test.ts`, "the right password starts the count anew": "Test timed out in 5000ms". I read the log and the record; I did not run that file again.
+Log read: no red case is an assertion.
+
+The only red case of the build's run is `two-factor-tries.test.ts`, "the right password starts the count anew": "Test timed out in 5000ms". I read the log and the record; I did not run that file again.
 
 ## Found
 
@@ -64,3 +66,17 @@ Not held by a test, as the build says itself: `closing.asking` in `useSameStaff(
 The full verify after this review was run by the coordinator on the merge of main c504fa1d67 (commit a0f1752ed7, fresh `erp_test`, 4610 s, 163,002 passed, 0 failed, log `.tmp/TUI19S15a-review-verify.log`):
 
 Verify: exit 0
+
+Note of the coordinator, 30 December 2026: the merge of main c504fa1d67 had taken the plan of this run away (the closing of TUI08), so the run was taken over anew on the restored plan; that clears a review report. This is the report of the one independent review of this step, unchanged but for the verify line, a line break after "Log read" and this note. After it only the merge and one test expectation of it changed (`apps/workspace/test/app-files.test.ts`, a0f1752ed7), both inside the full verify above; the reviewer of S15b reads them.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `apps/workspace/test/app-files.test.ts`
+- `autobuild/SPEC.md`
+- `autobuild/archive/TUI08/PLAN_REVIEW.md`
+- `autobuild/archive/TUI08/SPEC.md`
+- `autobuild/archive/TUI08/plan.json`
+- `autobuild/archive/TUI08/state.json`
+- `e2e/plan-pages.ts`
