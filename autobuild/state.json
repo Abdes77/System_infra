@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:21:59Z",
   "runner": "01Mqro991g19JJS2SYsFTR8r",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "e3f1e29e53bd688fcd65309d13ff71478377821a",
-    "issued": false,
-    "issued_at": "2026-12-30T06:59:10Z",
+    "issued": true,
+    "issued_at": "2026-12-30T07:01:55Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "ab7646c9144dab3c1f9144c255c84ccff77b6288"
   },
   "steps": {
     "TIMPURS01": {
@@ -112,5 +113,6 @@
     "summary": "The agent changed files it must not touch: autobuild/SPEC.md (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-30T06:59:10Z"
-  }
+  },
+  "reason": "main (pull request 324) is merged into the step: its code replaces a part of S01A"
 }

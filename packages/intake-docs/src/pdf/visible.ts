@@ -46,7 +46,7 @@ function points(glyph: Glyph): [number, number][] {
 const middle = (glyph: Glyph) => points(glyph)[1] as [number, number];
 
 /** What the walk alone tells. */
-function plainForm(glyph: Glyph): HiddenForm | null {
+export function plainForm(glyph: Glyph): HiddenForm | null {
   if (!glyph.layer) return 'layer';
   if (glyph.mode === 3 || glyph.mode === 7) return 'mode';
   if (glyph.mask) return 'unseen';
@@ -64,7 +64,7 @@ const isCrowded = ({ text, width, size }: Glyph, least: number): boolean => {
 };
 
 /** Near-white, or so transparent that it looks so on white. */
-function nearWhite(glyph: Glyph): boolean {
+export function nearWhite(glyph: Glyph): boolean {
   return glyph.paints.every(
     ({ color, alpha }) => color?.every((part) => 255 - alpha * (255 - part) >= NEAR_WHITE) ?? false,
   );
@@ -141,7 +141,7 @@ function coveredBy(
   );
 }
 
-const alike = (one: Color, two: Color): boolean =>
+export const alike = (one: Color, two: Color): boolean =>
   !one || !two || one.every((part, i) => Math.abs(part - (two[i] as number)) <= DIFFERENT);
 
 /** The colour of the picture at a point of it; null when it is not known. */
@@ -159,7 +159,7 @@ function colorAt({ width, height, kind, data }: Pixels, [u, v]: [number, number]
 
 /** So many shapes and pictures are looked through for each glyph; of more it is taken that one lies
  * there. */
-const MAX_SHAPES = 2_000;
+export const MAX_SHAPES = 2_000;
 /** Between two tiles as far apart as this, in points, no letter is seen. */
 const GAP = 1;
 
@@ -342,9 +342,9 @@ export interface Judging {
   isLate?: () => boolean;
   /** Glyphs that are not judged. Reading skips blanks: they say nothing. */
   isSkipped?: (glyph: Glyph) => boolean;
-  /** The numbers (`Glyph.show`) of the texts that are drawn when those are looked at, themselves among
-   * them. */
-  drawnWith?: (shows: ReadonlySet<number>) => ReadonlySet<number>;
+  /** Whether a glyph is seen on the page, in place of the drawing made here. It is then asked of every
+   * glyph that nothing covers; `isDoubtful`: also here it would have been looked at. */
+  isShown?: (glyph: Glyph, isDoubtful: boolean) => boolean;
 }
 
 /** Letters drawn smaller than this, in pixels, may be lost in the drawing. */
@@ -356,11 +356,7 @@ export async function hiddenGlyphs(
   page: PDFPageProxy,
   { glyphs, pictures, shapes }: Drawn,
   pixels: ReadonlyMap<Picture, Pixels | null>,
-  {
-    isLate = () => false,
-    isSkipped = ({ text }) => !text.trim(),
-    drawnWith = (shows) => shows,
-  }: Judging = {},
+  { isLate = () => false, isSkipped = ({ text }) => !text.trim(), isShown }: Judging = {},
 ): Promise<Hiding> {
   const hidden = new Map<Glyph, HiddenForm>();
   const unsure = new Set<Glyph>();
@@ -404,12 +400,15 @@ export async function hiddenGlyphs(
         if (nearWhite(glyph)) white.push(glyph);
         // A picture cut to a shape may leave the glyph bare.
         const cut = solid.length > whole.length && coveredBy(glyph, solid, pixels);
-        if (glyph.unsure || cut || isLost(glyph)) doubted.push(glyph);
+        const isDoubtful = glyph.unsure || cut || isLost(glyph);
+        if (isShown) {
+          if (!isShown(glyph, isDoubtful)) hidden.set(glyph, 'unseen');
+        } else if (isDoubtful) doubted.push(glyph);
       }
     }
     if (white.length + doubted.length > 0) {
       const ground = await draw(page, () => false, isLate);
-      const shows = drawnWith(new Set(doubted.map(({ show }) => show)));
+      const shows = new Set(doubted.map(({ show }) => show));
       if (doubted.length > 0) {
         const text = await draw(page, (show) => shows.has(show), isLate);
         for (const glyph of inTime(doubted)) {

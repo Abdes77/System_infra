@@ -7,13 +7,23 @@
 import { Buffer } from 'node:buffer';
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { DocLimits } from '../limits.ts';
-import type { Glyph, OperatorList, PageFont } from '../pdf/glyphs.ts';
+import {
+  type Glyph,
+  IDENTITY,
+  type Matrix,
+  matrixOf,
+  multiply,
+  type OperatorList,
+  type PageFont,
+  walk,
+} from '../pdf/glyphs.ts';
 import { openPdf } from '../pdf/open.ts';
 import { fontOf, walkPage } from '../pdf/runs.ts';
-import { hiddenGlyphs } from '../pdf/visible.ts';
+import { hiddenGlyphs, plainForm } from '../pdf/visible.ts';
 import type { DrawnCuts } from '../types.ts';
 import { type Canvas, release } from './canvas.ts';
 import { likeABrowser } from './pdf-pictures.ts';
+import { type Ink, type Letter, shownOn, Untold } from './shown.ts';
 
 type HiddenText = DrawnCuts['hiddenText'];
 type Ops = typeof import('pdfjs-dist/legacy/build/pdf.mjs')['OPS'];
@@ -36,16 +46,13 @@ export interface FirstDrawing {
   again(filter: Filter, isLate: () => boolean): Promise<Canvas>;
 }
 
-/** It cannot be told. */
-class Unknown extends Error {}
-
 /** `unknown` also when `isLate` says so, and whatever goes wrong: no page fails because of it. */
 export async function hiddenText(
   drawing: FirstDrawing,
   isLate: () => boolean,
 ): Promise<HiddenText> {
   const inTime = () => {
-    if (isLate()) throw new Unknown();
+    if (isLate()) throw new Untold();
   };
   try {
     inTime();
@@ -98,39 +105,63 @@ function isSame(one: Canvas, other: Canvas, inTime: () => void): boolean {
 /** What pdf.js gives for a letter, as far as it is used here. */
 interface FontGlyph {
   fontChar?: string;
-  accent?: { fontChar?: string } | null;
+  unicode?: string;
+  /** How far it goes on, in thousandths of the size of the font. */
+  width?: number;
+  /** In a line from top to bottom: where its origin is. */
+  vmetric?: ArrayLike<number> | null;
+  isRotated?: boolean;
+  accent?: { fontChar?: string; offset?: { x: number; y: number } } | null;
   isInFont?: boolean;
   operatorListId?: string;
 }
 type Font = PageFont & { loadedName?: string; missingFile?: boolean };
 
+/** No outline is drawn thinner than twice this, in points. */
+const HAIRLINE = 0.1;
+
 /** An operator that shows text. */
 interface Show {
   /** Its place among all operators. */
   order: number;
-  letters: FontGlyph[];
+  /** Each with its place in what is shown. */
+  letters: { letter: FontGlyph; at: number }[];
   font: Font | 'failed' | undefined;
-  /** The numbers of the texts that are written on from one to the next, this one among them. */
-  line: Set<number>;
+  way: Letter['way'];
+  outline: number;
 }
 
-/** The operators that show text, in their order, each with the font that is set there. */
+/** The operators that show text, in their order, each with the font that is set there and how it lies
+ * on the page. Where, the walk tells. */
 function showsIn({ fnArray, argsArray }: OperatorList, page: PDFPageProxy, OPS: Ops): Show[] {
   const shows: Show[] = [];
-  const begin = () => ({ font: undefined as Show['font'], line: new Set<number>() });
+  const begin = () => ({
+    font: undefined as Show['font'],
+    ...{ size: 0, scale: 1, lineWidth: 1, mode: 0 },
+    ctm: page.getViewport({ scale: 1 }).transform as Matrix,
+    text: IDENTITY,
+  });
   let s = begin();
   let saved: (typeof s)[] = [];
-  const setFont = (id: unknown) => {
+  const setFont = (id: unknown, size: unknown) => {
     s.font = typeof id === 'string' ? fontOf(page, id) : undefined;
+    s.size = Number(size);
+  };
+  const turn = (matrix: unknown) => {
+    s.ctm = multiply(s.ctm, matrixOf(matrix) ?? IDENTITY);
   };
   for (let i = 0; i < fnArray.length; i++) {
     const a = (argsArray[i] ?? []) as ArrayLike<unknown>;
     switch (fnArray[i]) {
       case OPS.save:
-      case OPS.paintFormXObjectBegin:
       case OPS.beginGroup:
         saved.push(s);
         s = { ...s };
+        break;
+      case OPS.paintFormXObjectBegin:
+        saved.push(s);
+        s = { ...s };
+        turn(a[0]);
         break;
       case OPS.restore:
       case OPS.paintFormXObjectEnd:
@@ -140,28 +171,48 @@ function showsIn({ fnArray, argsArray }: OperatorList, page: PDFPageProxy, OPS: 
       case OPS.beginAnnotation:
         s = begin();
         saved = [];
+        turn(a[2]);
+        turn(a[3]);
+        break;
+      case OPS.transform:
+        turn(a);
         break;
       case OPS.setFont:
-        setFont(a[0]);
+        setFont(a[0], a[1]);
         break;
       case OPS.setGState:
         for (const [key, value] of (a[0] ?? []) as [string, unknown][]) {
-          if (key === 'Font') setFont((value as unknown[])[0]);
+          if (key === 'Font') setFont(...(value as [unknown, unknown]));
+          else if (key === 'LW') s.lineWidth = Number(value);
         }
         break;
+      case OPS.setLineWidth:
+        s.lineWidth = Number(a[0]);
+        break;
+      case OPS.setHScale:
+        s.scale = Number(a[0]) / 100;
+        break;
+      case OPS.setTextRenderingMode:
+        s.mode = Number(a[0]);
+        break;
       case OPS.beginText:
+        s.text = IDENTITY;
+        break;
       case OPS.setTextMatrix:
-      case OPS.moveText:
-      case OPS.setLeadingMoveText:
-      case OPS.nextLine:
-        s.line = new Set();
+        s.text = matrixOf(a[0]) ?? matrixOf(a) ?? s.text;
         break;
       case OPS.showText: {
-        const letters = (Array.isArray(a[0]) ? a[0] : []).filter(
-          (item) => typeof item === 'object' && item !== null,
+        const letters = (Array.isArray(a[0]) ? (a[0] as unknown[]) : []).flatMap((item, at) =>
+          typeof item === 'object' && item !== null ? [{ letter: item as FontGlyph, at }] : [],
         );
-        s.line.add(shows.length);
-        shows.push({ order: i, letters, font: s.font, line: s.line });
+        const [right, up] = [s.size * s.scale, s.size];
+        const m = multiply(s.ctm, s.text);
+        const way = [m[0] * right, m[1] * right, m[2] * up, m[3] * up] as const;
+        const { ctm, lineWidth, font } = s;
+        const thick = Math.max(Math.hypot(ctm[0], ctm[1]), Math.hypot(ctm[2], ctm[3]));
+        const outline =
+          s.mode % 4 === 1 || s.mode % 4 === 2 ? Math.max((lineWidth / 2) * thick, HAIRLINE) : 0;
+        shows.push({ order: i, letters, font, way, outline });
         break;
       }
     }
@@ -190,7 +241,7 @@ function hasInnerText(operators: OperatorList, shows: readonly Show[], OPS: Ops)
     ({ font, letters }) =>
       typeof font === 'object' &&
       font.isType3Font === true &&
-      letters.some(({ operatorListId = '' }) => {
+      letters.some(({ letter: { operatorListId = '' } }) => {
         const list = font.charProcOperatorList?.get(operatorListId);
         return list !== undefined && isNew(list) && inPattern(list, false);
       }),
@@ -207,7 +258,7 @@ async function textsToDoubt(
   // whichever way the document was opened, once it had one.
   likeABrowser(false);
   const pdf = await openPdf(bytes, limits);
-  if (typeof pdf === 'string') throw new Unknown();
+  if (typeof pdf === 'string') throw new Untold();
   try {
     const page = await pdf.document.getPage(number);
     const { operators, drawn, pixels } = await walkPage(pdf.document, page);
@@ -215,30 +266,30 @@ async function textsToDoubt(
     const isUnread = pictures.some(
       (picture) => picture.kind !== 'flat' && !pixels.get(picture)?.data,
     );
-    if (lost || isUnread) throw new Unknown();
+    if (lost || isUnread) throw new Untold();
 
     const shows = showsIn(operators, page, OPS);
-    const letterOf = lettersOf(shows, glyphs);
-    const paints = painting(page, OPS);
-    // The numbers that the second drawing counts by.
+    const letterOf = lettersOf(shows, glyphs, page, OPS);
+    // The numbers that a drawing counts by.
     const numbers = new Map(shows.map(({ order }, i) => [order, i]));
     for (const glyph of glyphs) glyph.show = numbers.get(glyph.order) as number;
     // A letter can say that it is a blank and be drawn all the same.
-    const isBlank = (glyph: Glyph): boolean =>
-      !glyph.text.trim() && !paints(letterOf.get(glyph) as FontGlyph, shows[glyph.show]?.font);
+    const isBlank = (glyph: Glyph): boolean => !glyph.text.trim() && !letterOf.get(glyph)?.ink;
     // One that also cuts what follows it (modes 4 to 7) leaves too much open.
     if (glyphs.some((glyph) => glyph.mode >= 4 && !glyph.text.trim() && !isBlank(glyph))) {
-      throw new Unknown();
+      throw new Untold();
     }
+    const looked = glyphs.filter((glyph) => !isBlank(glyph) && plainForm(glyph) === null);
+    const letters = looked.map((glyph) => letterOf.get(glyph) as Letter);
+    const { shapes } = drawn;
+    const isBounded =
+      staysWithin(operators, OPS) &&
+      letters.every(({ outline, isLoose }) => outline === 0 && !isLoose);
+    const isShown = await shownOn(page, letters, { shapes, pictures, isBounded }, isLate);
     const { hidden, unsure, dense, undrawn } = await hiddenGlyphs(page, drawn, pixels, {
-      isLate,
-      isSkipped: isBlank,
-      drawnWith: (doubted) => {
-        const lines = new Set([...doubted].map((show) => shows[show]?.line));
-        return new Set([...lines].flatMap((line) => [...(line ?? [])]));
-      },
+      ...{ isLate, isSkipped: isBlank, isShown },
     });
-    if (dense || undrawn) throw new Unknown();
+    if (dense || undrawn) throw new Untold();
     const doubted = [...hidden.keys(), ...unsure].map(({ show }) => show);
     return { count: shows.length, doubted: new Set(doubted) };
   } finally {
@@ -246,53 +297,202 @@ async function textsToDoubt(
   }
 }
 
-/** For each glyph of the walk what pdf.js gave for it. */
-function lettersOf(shows: readonly Show[], glyphs: readonly Glyph[]): Map<Glyph, FontGlyph> {
+/** For each glyph of the walk what pdf.js gave for it, and where its ink can be. */
+function lettersOf(
+  shows: readonly Show[],
+  glyphs: readonly Glyph[],
+  page: PDFPageProxy,
+  OPS: Ops,
+): Map<Glyph, Letter> {
+  const inkOf = inks(page, OPS);
   const byOrder = new Map<number, Glyph[]>();
   for (const glyph of glyphs) {
     const same = byOrder.get(glyph.order);
     if (same) same.push(glyph);
     else byOrder.set(glyph.order, [glyph]);
   }
-  const out = new Map<Glyph, FontGlyph>();
-  for (const { order, letters, font } of shows) {
+  const out = new Map<Glyph, Letter>();
+  for (const { order, letters, font, way, outline } of shows) {
     if (font === 'failed') continue;
     const own = byOrder.get(order) ?? [];
     // The walk has no glyph for a letter whose place is no number: nobody judged it.
-    if (own.length !== letters.length) throw new Unknown();
+    if (own.length !== letters.length) throw new Untold();
+    const isType3 = font?.isType3Font === true;
     own.forEach((glyph, i) => {
-      out.set(glyph, letters[i] as FontGlyph);
+      const { letter, at } = letters[i] as Show['letters'][number];
+      const { fontChar, operatorListId, accent, unicode } = letter;
+      const names = [font?.loadedName, fontChar, operatorListId, accent?.fontChar, unicode];
+      const look = JSON.stringify([...names, outline > 0]);
+      // pdf.js paints a glyph of a Type 3 font whatever the mode, and it cuts nothing.
+      const cuts = glyph.mode >= 4 && !isType3;
+      const isLoose = isType3 && strokesIn(font, operatorListId, OPS);
+      out.set(glyph, { glyph, way, outline, ink: inkOf(letter, font), isLoose, look, at, cuts });
     });
   }
   return out;
 }
 
-/** Tells of a letter whether pdf.js puts anything on the page for it. Only a no is certain. */
-function painting(page: PDFPageProxy, OPS: Ops) {
+const strokesOf = (OPS: Ops) =>
+  new Set<unknown>([
+    ...[OPS.stroke, OPS.closeStroke, OPS.fillStroke, OPS.eoFillStroke],
+    ...[OPS.closeFillStroke, OPS.closeEOFillStroke],
+  ]);
+
+function strokesIn(font: Font, id: string | undefined, OPS: Ops): boolean {
+  const { fnArray = [], argsArray = [] } = font.charProcOperatorList?.get(id ?? '') ?? {};
+  const strokes = strokesOf(OPS);
+  return Array.from(fnArray).some(
+    (fn, i) => fn === OPS.constructPath && strokes.has((argsArray[i] as unknown[])[0]),
+  );
+}
+
+/** Whether all that the page paints beside its text stays within the boxes that the walk has for it:
+ * the corners of an outline reach further out, unless they are square. */
+function staysWithin({ fnArray, argsArray }: OperatorList, OPS: Ops): boolean {
+  const strokes = strokesOf(OPS);
+  const plain = new Set<unknown>([OPS.fill, OPS.eoFill, OPS.endPath]);
+  const unknown = new Set<unknown>([
+    ...[OPS.rawFillPath, OPS.paintImageMaskXObjectGroup, OPS.paintInlineImageXObjectGroup],
+    ...[OPS.paintImageXObjectRepeat, OPS.paintImageMaskXObjectRepeat],
+  ]);
+  for (let i = 0; i < fnArray.length; i++) {
+    const fn = fnArray[i];
+    const a = (argsArray[i] ?? []) as ArrayLike<unknown>;
+    if (unknown.has(fn)) return false;
+    if (fn === OPS.transform || fn === OPS.paintFormXObjectBegin) {
+      // Slanted, a square corner is none any more.
+      const m = matrixOf(fn === OPS.transform ? a : a[0]) ?? IDENTITY;
+      if (Math.abs(m[0] * m[2] + m[1] * m[3]) > 1e-6 * Math.abs(m[0] * m[3] - m[1] * m[2])) {
+        return false;
+      }
+    }
+    if (fn !== OPS.constructPath || plain.has(a[0])) continue;
+    if (!strokes.has(a[0]) || !isSquare((a[1] as unknown[] | undefined)?.[0])) return false;
+  }
+  return true;
+}
+
+/** Whether a path has only one line, or only level and upright ones. */
+function isSquare(path: unknown): boolean {
+  const from = path as ArrayLike<number> | null | undefined;
+  if (typeof from?.length !== 'number') return false;
+  if (from.length === 6 && from[0] === 0 && from[3] === 1) return true;
+  let [x, y, first] = [0, 0, [0, 0]];
+  for (let i = 0; i < from.length; ) {
+    const step = from[i++];
+    if (step === 0 || step === 1) {
+      const [toX, toY] = [Number(from[i]), Number(from[i + 1])];
+      i += 2;
+      if (step === 0) first = [toX, toY];
+      else if (toX !== x && toY !== y) return false;
+      [x, y] = [toX, toY];
+    } else if (step === 4) {
+      if (first[0] !== x && first[1] !== y) return false;
+      [x, y] = first as [number, number];
+    } else return false;
+  }
+  return true;
+}
+
+const EVERYWHERE: Ink = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+const around = (one: Ink | null, two: Ink | null): Ink | null =>
+  one && two
+    ? {
+        x0: Math.min(one.x0, two.x0),
+        y0: Math.min(one.y0, two.y0),
+        x1: Math.max(one.x1, two.x1),
+        y1: Math.max(one.y1, two.y1),
+      }
+    : (one ?? two);
+
+/** Tells of a letter where pdf.js can put anything on the page for it. Only a null, that it paints
+ * nothing, is certain; the rest a drawing has to bear out (`shownOn`). */
+function inks(page: PDFPageProxy, OPS: Ops) {
   const quiet = new Set<unknown>([
     ...[OPS.dependency, OPS.save, OPS.restore, OPS.transform, OPS.setGState],
     ...[OPS.setCharWidth, OPS.setCharWidthAndBounds, OPS.setFillRGBColor, OPS.setStrokeRGBColor],
   ]);
   const { commonObjs } = page;
-  const hasOutline = (font: Font, character: string | undefined): boolean => {
+  const outlines = new Map<string, Ink | null>();
+  const outlineOf = (font: Font, character: string | undefined): Ink | null => {
     const id = `${font.loadedName}_path_${character}`;
-    if (!commonObjs.has(id)) return true;
-    return ((commonObjs.get(id) as { path?: ArrayLike<number> } | null)?.path?.length ?? 1) > 0;
+    let ink = outlines.get(id);
+    if (ink === undefined) {
+      const { path } = (commonObjs.has(id) ? commonObjs.get(id) : null) ?? {};
+      ink = path ? aroundPath(path as ArrayLike<number>) : EVERYWHERE;
+      outlines.set(id, ink);
+    }
+    return ink;
   };
-  return ({ fontChar, accent, isInFont, operatorListId }: FontGlyph, font: Show['font']) => {
-    if (typeof font !== 'object') return true;
-    if (font.isType3Font) {
-      const { fnArray = [], argsArray = [] } =
-        font.charProcOperatorList?.get(operatorListId ?? '') ?? {};
-      return Array.from(fnArray).some(
+  const procs = new Map<OperatorList, Ink | null>();
+  const procOf = (font: Font, list: OperatorList): Ink | null => {
+    let ink = procs.get(list);
+    if (ink === undefined) {
+      const { fnArray, argsArray } = list;
+      const isPainted = Array.from(fnArray).some(
         (fn, i) =>
           !quiet.has(fn) &&
           !(fn === OPS.constructPath && (argsArray[i] as unknown[])[0] === OPS.endPath),
       );
+      ink = isPainted ? aroundProc(font, list, OPS) : null;
+      procs.set(list, ink);
     }
-    // Written with a font of the machine.
-    if (font.missingFile) return Boolean(fontChar?.trim() || accent);
-    if (!isInFont) return false;
-    return hasOutline(font, fontChar) || (accent ? hasOutline(font, accent.fontChar) : false);
+    return ink;
   };
+  return (letter: FontGlyph, font: Show['font']): Ink | null => {
+    if (typeof font !== 'object') return EVERYWHERE;
+    if (font.isType3Font) {
+      const list = font.charProcOperatorList?.get(letter.operatorListId ?? '');
+      return list ? procOf(font, list) : null;
+    }
+    const { fontChar, accent, isInFont, isRotated, width = 0, vmetric } = letter;
+    let ink: Ink | null;
+    // Written with a font of the machine, whose letters stay near their place.
+    if (font.missingFile) {
+      if (!fontChar?.trim() && !accent) return null;
+      ink = { x0: -0.5, y0: -0.5, x1: Math.max(1, width / 1000) + 0.5, y1: 1.5 };
+    } else {
+      if (!isInFont) return null;
+      ink = outlineOf(font, fontChar);
+      const other = accent ? outlineOf(font, accent.fontChar) : null;
+      const { x, y } = accent?.offset ?? { x: 0, y: 0 };
+      ink = around(ink, other && movedBy(other, x, y));
+    }
+    if (!ink || !font.vertical) return ink;
+    // Its origin is above it and in its middle; a turned one stands around the same place.
+    if (isRotated) return { x0: -1.5, y0: -2, x1: 1.5, y1: 1 };
+    const unit = Math.abs(Number(font.fontMatrix?.[0] ?? 0.001)) || 0.001;
+    return movedBy(ink, -Number(vmetric?.[1] ?? 0) * unit, -Number(vmetric?.[2] ?? 0) * unit);
+  };
+}
+
+const movedBy = ({ x0, y0, x1, y1 }: Ink, x: number, y: number): Ink => ({
+  ...{ x0: x0 + x, y0: y0 + y },
+  ...{ x1: x1 + x, y1: y1 + y },
+});
+
+/** How many numbers follow each step of an outline of pdf.js: to a point, a line, a curve with two
+ * points beside it, one with one, and closed. */
+const STEPS = [2, 2, 6, 4, 0];
+
+/** Null for one without a line. */
+function aroundPath(path: ArrayLike<number>): Ink | null {
+  let ink: Ink | null = null;
+  for (let i = 0; i < path.length; ) {
+    const numbers = STEPS[path[i++] as number];
+    if (numbers === undefined) return EVERYWHERE;
+    for (const end = i + numbers; i < end; i += 2) {
+      const [x, y] = [Number(path[i]), Number(path[i + 1])];
+      ink = around(ink, { x0: x, y0: y, x1: x, y1: y });
+    }
+  }
+  return ink;
+}
+
+/** Around all that a glyph of a Type 3 font paints, for a font size of 1. */
+function aroundProc(font: Font, list: OperatorList, OPS: Ops): Ink {
+  const base: Matrix = matrixOf(font.fontMatrix) ?? [0.001, 0, 0, 0.001, 0, 0];
+  const how = { OPS, base, page: EVERYWHERE, fontOf: () => undefined, layerOn: () => true };
+  const { ink, shapes } = walk(list, how);
+  return shapes.reduce((all, { box }) => around(all, box), ink) ?? EVERYWHERE;
 }

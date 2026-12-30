@@ -387,6 +387,71 @@ describe('a trace', () => {
   });
 });
 
+// ---------- text that anybody sees ----------
+
+/** Pages of which every word is seen, however it is written. */
+const PRINTED: [string, () => Made][] = [
+  ['twice for bold', () => ({ content: [100, 100.3].map((x) => write('Total', x, 100)).join('') })],
+  ['with a shadow', () => ({ content: write('Sale', 101, 99, '.6 g') + write('Sale', 100, 100) })],
+  [
+    'over a large pale word',
+    () => {
+      const pale = 'q .85 g BT /F 80 Tf .7 .7 -.7 .7 90 40 Tm (DRAFT) Tj ET Q\n';
+      const rows = Array.from({ length: 12 }, (_, i) =>
+        write(`Hose ${i}, 7,50 kr`, 90, 40 + 15 * i),
+      );
+      return { content: pale + rows.join('') };
+    },
+  ],
+  [
+    'half transparent in the middle of its line',
+    () => ({
+      content: 'BT /F 12 Tf 60 100 Td (Before ) Tj /Half gs (between ) Tj /Full gs (after) Tj ET',
+      options: { resources: '/ExtGState << /Half << /ca .5 >> /Full << /ca 1 >> >>' },
+    }),
+  ],
+  [
+    'slanted, upside down and squeezed',
+    () => ({
+      content:
+        'BT /F 12 Tf 1 0 .3 1 60 100 Tm (Slanted) Tj ET BT /F -12 Tf -1 0 0 -1 60 130 Tm (Turned) Tj ET ' +
+        'BT /F 12 Tf 60 Tz 60 160 Td (Squeezed) Tj ET',
+    }),
+  ],
+  [
+    'as an outline, thin and bold',
+    () => ({
+      content: write('MWAV', 60, 100, '2 Tr .4 w') + write('MWAV', 60, 140, '1 Tr .3 w', 24),
+    }),
+  ],
+  ['white on a dark bar', () => ({ content: bar('0 0 0') + write('Head', 100, 99, '1 g') })],
+  [
+    'small, with thin letters and dots',
+    () => ({ content: write('1.5 % i l j . ,', 60, 100, '', 5) }),
+  ],
+  [
+    'in a font that the file does not bring',
+    () => {
+      const writer = new PdfWriter();
+      const own = '/Type /Font /Subtype /TrueType /BaseFont /NoSuchFont /Encoding /WinAnsiEncoding';
+      const fonts = { F: writer.font(), Own: writer.add(`<< ${own} >>`) };
+      return { content: 'BT /Own 12 Tf 60 100 Td (Hose, 7,50) Tj ET', options: { fonts }, writer };
+    },
+  ],
+];
+
+describe('text that anybody sees', () => {
+  it.each(PRINTED)('hidden: none: %s', async (_name, make) => {
+    const { said, isSteady } = await drawn(bytesOfPage(make()));
+    expect([said, isSteady]).toEqual(['none', true]);
+  });
+
+  it('hidden: more words over each other than can be told apart are unknown', async () => {
+    const content = Array.from({ length: 12 }, (_, i) => write('Total', 100 + 2 * i, 100)).join('');
+    expect((await drawn(bytesOfPage({ content }))).said).toBe('unknown');
+  });
+});
+
 // ---------- text that stands in something else ----------
 
 describe('text inside of something else', () => {
