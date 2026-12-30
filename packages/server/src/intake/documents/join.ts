@@ -228,7 +228,11 @@ function joined(rows: readonly ExtractedRow[]): Map<ExtractedRow, ExtractedRow> 
   return kept;
 }
 
-const numbersIn = (text: string): string[] => text.match(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu) ?? [];
+/** With their sign, also one behind them or a bracket, and with spaces between the thousands: `12.50`
+ * is not the rest of `-12.50`, nor `234` that of `1 234`. */
+const NUMBER =
+  /(?:[-\u2212(]\s?)?\p{Nd}+(?:[.,]\p{Nd}+|[\s'\u2019]\p{Nd}{3}(?!\p{Nd}))*(?:[-\u2212](?!\p{L}))?/gu;
+const numbersIn = (text: string): string[] => text.match(NUMBER) ?? [];
 
 /** Whether an edge can have cut `part` out of `whole`; but `4` is not the rest of `14`. */
 function isPart(part: string, whole: string): boolean {
@@ -236,24 +240,27 @@ function isPart(part: string, whole: string): boolean {
   return whole.includes(part) && numbersIn(part).every((number) => numbers.includes(number));
 }
 
-/** Whether two readings of one value say something else. */
-function differs(one: string, other: string): boolean {
-  if (one === other) return false;
-  const [a, b] = [comparable(one), comparable(other)];
-  return !isPart(a, b) && !isPart(b, a);
-}
+/** Whether the value that stays says all that the dropped reading says. Only that one can have been
+ * cut by the edge: the row that stays is the one farther from it, so a longer value is not told by
+ * a shorter one (`vegan` for `not vegan`). */
+const covers = (own: string, dropped: string): boolean =>
+  own === dropped || isPart(comparable(dropped), comparable(own));
 
 /** The row that stays, unsure where the other reading said something else: one of the two is wrong,
  * or they were two entries. No code can tell which, so the person has to look. The whole row, when
- * the other has a value that this one has nowhere: an empty cell cannot be marked. */
+ * the other has a value that this one lacks: an empty cell cannot be marked. In the same table that
+ * is each column this row has not, also when its value stands in another one; the columns of another
+ * table have other names, so there the value is looked for in all of them. */
 function withDoubt(row: ExtractedRow, twin: ExtractedRow | undefined): ExtractedRow {
   if (!twin) return row;
   const names = Object.keys(row.cells);
+  const isElsewhere = (other: string): boolean =>
+    twin.table !== row.table && names.some((one) => covers(row.cells[one] as string, other));
   const doubted = new Set<string>();
   for (const [name, other] of Object.entries(twin.cells)) {
     const own = cellOf(row, name);
-    if (own && differs(own.text, other)) doubted.add(name);
-    else if (!own && names.every((one) => differs(row.cells[one] as string, other))) {
+    if (own && !covers(own.text, other)) doubted.add(name);
+    else if (!own && !isElsewhere(other)) {
       for (const one of names) doubted.add(one);
     }
   }

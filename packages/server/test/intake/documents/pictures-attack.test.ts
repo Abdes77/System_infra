@@ -994,6 +994,20 @@ describe('going on', () => {
     }
   });
 
+  it('attack 7: with a damaged list of open pieces the piece it lost is asked, not taken for read', async () => {
+    const document = documentOf(scan(1, 1));
+    for (const openPictures of [undefined, null, 'x', [null], [{ tries: 0 }]]) {
+      const { state, first } = await bandLeft();
+      Object.assign(state, { openPictures });
+      const made = pictureWorld(document);
+      const result = await readPictures(document, bounded(document), throughJson(state));
+      expect(made.names()).toEqual(['b1-0-812-1708']);
+      expect(result).toMatchObject({ ended: 'done', unread: [], usage: { turns: 1 } });
+      const rows = [...first.rows, ...result.rows];
+      expect(dishesIn({ state: result.state, rows })).toEqual([dishNames(1, 30)]);
+    }
+  });
+
   it('attack 7: a page that is drawn higher than before is not asked, and is told in the end', async () => {
     const { state } = await bandLeft();
     const higher = documentOf(scan(1, 1, { height: 900 }));
@@ -1078,6 +1092,36 @@ describe('wrong without a word', () => {
       ]);
     expect(marked({ Fish: 'Cod', Cost: '4' })).toEqual([[true, true]]);
     expect(marked({ Meal: 'Soup', Cost: '4' })).toEqual([[undefined, undefined]]);
+  });
+
+  it('attack 8: a sign, a group of thousands or a word that only one reading has is no cut', async () => {
+    // The lower reading stays: it is farther from the edge.
+    for (const [dropped, kept] of [
+      ['12.50', '-12.50'],
+      ['-12.50', '12.50'],
+      ['12.50', '12.50-'],
+      ['12.50', '(12.50)'],
+      ['234', '1 234'],
+      ['1 234', '234'],
+      ['not vegan', 'vegan'],
+      ['4 kg', '4'],
+    ] as const) {
+      const { marks, dishes } = await twice(['Soup', dropped], ['Soup', kept]);
+      expect(dishes).toEqual([['Soup']]);
+      expect([kept, marks]).toEqual([kept, [[['picture', 'unsure']]]]);
+    }
+  });
+
+  it('attack 8: a column that only the dropped reading filled is told, also when its value stands elsewhere', async () => {
+    for (const dropped of [
+      [null, '4'],
+      ['Soup', '4'],
+    ]) {
+      const { marks } = await twice(dropped, ['4', null]);
+      expect(marks).toEqual([[['unsure', null]]]);
+    }
+    const { marks } = await twice(['Nuts bar', 'nuts'], ['Nuts bar', null]);
+    expect(marks).toEqual([[['unsure', null]]]);
   });
 
   it('attack 8: equal readings, and one that an edge cut, raise no doubt', async () => {

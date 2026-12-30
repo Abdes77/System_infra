@@ -252,7 +252,7 @@ export class PicturePages {
   /**
    * What a state cannot have from here is taken out of it: a page that is no object, a piece twice.
    * A page with an open piece that is none of its own is cut anew, and what of it is not read yet is
-   * asked (`plan`). Such a piece would be drawn without end, or its rows would stand beside those of
+   * asked (`plan`); so is each planned page when the list of open pieces is damaged. Such a piece would be drawn without end, or its rows would stand beside those of
    * the bands around it.
    */
   private repair(): void {
@@ -266,21 +266,31 @@ export class PicturePages {
         }
       }
     }
-    if (!Array.isArray(state.openPictures)) {
-      delete state.openPictures;
-      return;
-    }
+    const given: unknown = state.openPictures;
+    const list: (PictureEntry | null)[] = Array.isArray(given) ? given : [];
+    // Pages were planned, so there was a list, and each entry of it was a piece.
+    const isDamaged = !Array.isArray(given) || list.some((entry) => !entry?.piece);
     const byId = new Map<string, PictureEntry>();
-    for (const entry of state.openPictures) {
+    for (const entry of list) {
       if (!entry?.piece) continue;
       byId.set(entry.piece.id, entry.tries >= 0 ? entry : { ...entry, tries: 0 });
     }
-    state.openPictures = [...byId.values()];
-    for (const page of this.left()) {
-      if (this.openOf(page).every(({ piece }) => this.isOwn(piece))) continue;
-      this.dropOpen(page);
-      delete this.page(page).planned;
+    if (Array.isArray(given)) state.openPictures = [...byId.values()];
+    else delete state.openPictures;
+    if (isDamaged) {
+      // Which page lost a piece is not known: left alone, it would pass for read.
+      for (const page of this.ask) this.cutAnew(page);
+      return;
     }
+    for (const page of this.left()) {
+      if (!this.openOf(page).every(({ piece }) => this.isOwn(piece))) this.cutAnew(page);
+    }
+  }
+
+  private cutAnew(page: number): void {
+    if (!this.known(page)?.planned) return;
+    this.dropOpen(page);
+    delete this.page(page).planned;
   }
 
   /**
