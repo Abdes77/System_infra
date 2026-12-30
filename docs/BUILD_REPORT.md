@@ -84,7 +84,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
-| kpi:k1 | `pnpm kpi:k1` | pass | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of `docs/acceptance/suites.json` of 2026-12-29T22:12:44Z: pass, 227.3 s |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
 | kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
 | signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |

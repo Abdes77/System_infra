@@ -3275,3 +3275,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | T20DS06 | KS2 | split of 2000000 records in 3.0 min; longest lock 9 ms | target met; 1001 tenants moved |
 | 2026-12-29 | T20DS06 | K3 | list p95 39.6 ms; total 689.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-29 | T20DS06 | K3 vs base | branch median total 671.7 ms, base 672.4 ms (ratio 0.999); list p95 median 37.1 ms | not worse than 5067f0a7; 3 rounds each; absolute 1000 ms met |
+| 2026-12-30 | T20Dmergemain2 | K1 | 0 leaks (4678 cases, 0 failed; tenant tables covered 158 of 158; tenant procedures covered 359 of 359; tenant jobs covered 79 of 79) | target met; pnpm kpi:k1 --gate, 211 s, on the merge of main 13d894911 |
+| 2026-12-30 | T20Dmergemain2 | K2 | 100% (26275 of 26275 matrix cases) | target met; pnpm kpi:k2 --gate, 67 s |
