@@ -12,7 +12,7 @@ import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { codeOf } from '../../../db/test/documents/support.ts';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../../src/contract.ts';
-import { type AccessPolicy, createRecordStore } from '../../src/index.ts';
+import { type AccessPolicy, applyDeleteRules, createRecordStore } from '../../src/index.ts';
 import { columnDefOf, isSystemField } from '../../src/model/typed-tables.ts';
 import {
   lockDocument,
@@ -666,6 +666,86 @@ describe('a person and the counters', () => {
       );
       expect(lines.map((l) => l.id)).toEqual([line]);
     }
+  });
+});
+
+describe('what comes later than the placing', () => {
+  it('operational later: a member`s command sent again is answered and moves nothing, a new one is refused', async () => {
+    const w = await world();
+    const { order, line } = await orderIn(w, 'draft');
+    const store = storeOf(w, member);
+    const { id: extra } = await store.create(w.orderLine.id, {
+      values: byId(w.orderLine, newLine(order)),
+    });
+    const save = {
+      expectedVersion: 1,
+      values: byId(w.orderLine, { description: 'Oak' }),
+      commandId: newId(),
+    };
+    const removal = { expectedVersion: 1, commandId: newId() };
+    const create = { values: byId(w.orderLine, newLine(order)), commandId: newId() };
+    await store.update(w.orderLine.id, line, save);
+    await store.remove(w.orderLine.id, extra, removal);
+    const { id: made } = await store.create(w.orderLine.id, create);
+    await w.place(w.order, order);
+    await asSystem(w, (c) =>
+      WRITES.writeSystemColumns(c, w.orderLine, line, { received_quantity: 4 }),
+    );
+    const all = () => Promise.all([line, extra, made].map((id) => w.everything(w.orderLine, id)));
+    const before = await all();
+    // What each did is answered, on a line that is fixed by now.
+    expect(await store.update(w.orderLine.id, line, save)).toMatchObject({ id: line, version: 3 });
+    await store.remove(w.orderLine.id, extra, removal);
+    expect((await store.create(w.orderLine.id, create)).id).toBe(made);
+    expect(await all()).toEqual(before);
+    // The same wish as a command of its own is judged by the order as it is.
+    const path = fieldOf(w.orderLine, 'description').id;
+    const anew = { ...save, expectedVersion: 3, commandId: newId() };
+    await expectPosted(store.update(w.orderLine.id, line, anew), 'save', path);
+    await expectPosted(
+      store.remove(w.orderLine.id, made, { expectedVersion: 1, commandId: newId() }),
+      'remove',
+    );
+    const late = { ...create, commandId: newId() };
+    await expectPosted(
+      store.create(w.orderLine.id, late),
+      'create',
+      fieldOf(w.orderLine, 'order').id,
+    );
+    expect(await all()).toEqual(before);
+  });
+
+  it('operational later: the lines of a removed draft go, those of a placed and a cancelled order stay', async () => {
+    const w = await world();
+    const store = storeOf(w, member);
+    const draft = await orderIn(w, 'draft');
+    const second = await w.addOrderLine(draft.order);
+    const placed = await orderIn(w, 'posted', { received_quantity: 4, open_quantity: 6 });
+    const cancelled = await orderIn(w, 'reversed');
+    await store.remove(w.order.id, draft.order, { expectedVersion: 1 });
+    const kept = () =>
+      Promise.all(
+        [placed, cancelled].flatMap(({ order, line }) => [
+          w.everything(w.order, order),
+          w.everything(w.orderLine, line),
+        ]),
+      );
+    const before = await kept();
+    const rules = (recordId: string) =>
+      applyDeleteRules(
+        { db: w.db, schema: w.schema },
+        { typeId: w.order.id, recordId, limit: 200 },
+      );
+    // An order that was not removed has no rules to apply, whoever asks.
+    for (const { order } of [placed, cancelled]) {
+      expect(await rules(order)).toEqual({ handled: 0, more: false });
+    }
+    expect(await rules(draft.order)).toEqual({ handled: 2, more: false });
+    for (const id of [draft.line, second]) {
+      expect((await w.everything(w.orderLine, id)).row?.deleted_at, id).not.toBeNull();
+    }
+    expect(await rules(draft.order)).toEqual({ handled: 0, more: false });
+    expect(await kept()).toEqual(before);
   });
 });
 
