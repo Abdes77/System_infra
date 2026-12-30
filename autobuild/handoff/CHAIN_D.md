@@ -771,3 +771,26 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 19:21 UTC. Usage 92 percent at 19:16 UTC (1225), 95 about 20:15. Lane: 291, then 330 (TUI16, chain C). Nothing of chain D in it.
 - 19:27 UTC. TIMPUR's third version is here (sum and tree right, on main 9a262aa7a4): its package's tests 1,887 passed, the other checks run; the third independent reader is reading. Held back from every branch until it is judged.
 - 19:46 UTC. TIMPUR's reading repair: third independent reader (Opus): sound with small points for landing; the 19 pages that passed wrongly are hidden or doubtful, 73 honest pages unchanged. On main c7222eda3e in this branch, goes into the lane as chain D's next pull request; the small points go to TIMPUR's S01D. Order 1227: S01A waits.
+- 19:45 to 19:53 UTC. Pull request 331 (head e11449e47d on main c7222eda3e) at the head of the lane; K1 gate exit 0, 0 leaks, 4,908 cases. Whoever keeps the lane may land it on exactly that head (the board). TIMPVW: shared whole run red on one test that is not its own (billing-change.test.tsx, told to the keeper). Market time tests repaired at e1f465581d on claude/final-build-tsho18, keeper's repairs 28 (1228).
+- 20:02 UTC. TIMPVW: S05c built (fields a plan can fill: Pipedrive 52 of 54, Jobber 35 of 35, Google 19 of 20, Microsoft 39 of 39), not yet reviewed; the whole run began again at 20:02 UTC on 787bf7dead, ends about 21:05 without an agent, then the gate, push, rest.
+- 20:06 UTC. 331: tests (5) red on apps/admin/test/tenant-restore.test.tsx, not ours; main c7222eda3e is red on the same file (12 of 60); the likely cause told on the board. Chain C gives the job its one new run and lands e11449e47d (1230, 1232). Usage 93 percent at 19:57 UTC, 95 about 20:50 UTC.
+- 20:06 UTC. TIMPUR's S01D is built (1,925 passed on its side) and saved here as text, unread by anyone independent: its reader starts on Tuesday; then its points 5, 3, 4, and one more small step before intake.documents is switched on. TIMPUR rests from now or at 95.
+- 20:06 UTC. TUI26: S03 closed (04f1cc1794), 8 of 16; S02f being built on main c7222eda3e; the lock-order test repaired. For my money review: whether Stripe lets an unpaid subscription be set to end on a later day.
+- 20:07 UTC. TIMPUR rests until Tuesday, its check-in is off; the only thing before that: push its branch once 331 is in main.
+- 20:21 UTC. 94 percent (1234): all 14 tracks told to save, push, hand over and rest until Tuesday 21:03 UTC; their 14 check-ins are off (table 24.1). Order 1206 answered on the board: only TUI26 is a screen track of chain D; TIMPUR is not to be taken over.
+- 20:22 UTC. TIMPSC: S01 to S03 pushed (bfe818067e); S04 built, its whole run ends about 21:00 UTC; owed on Tuesday: S04's independent review, then two checks before S05 (its note).
+- 20:22 UTC. TUI26 rests: 70b5259672 pushed, 8 of 16; S02f half built, saved as a patch (autobuild/handoff/TUI26/NOW.md).
+- 20:23 UTC. TIMPS2 rests: 5752c6ed12 pushed, S01 and S02 closed; S02b's second whole run goes since 20:22 UTC, its independent review is Tuesday's work.
+- 20:24 UTC. TWS1 rests: S08b built, whole run green (173,907 passed), gate passed, 4e0398fc9e pushed; its closing review is Tuesday's first work; 13 of 21 closed.
+- 20:25 UTC. TIMPS rests: 14 of 19 closed with S10b (003d051cbb), head d38aece367 on main c7222eda3e; S10 first on Tuesday.
+- 20:26 UTC. TADR rests: 02e closed (173,133 passed; 12 of 39), 06a half built and pushed as a patch, 6768e0701.
+- 20:31 UTC. TPREP1 rests: S07 built, whole verify green, gate passed, 83518c4d9a; its independent review first on Tuesday.
+- 20:33 UTC. TIMPU rests: 230bfa113f; S03a reviewed, still open: its whole run red twice in files not its own (sleep-others, door-marks, portal/quota), told to the keeper on the board.
+- 20:35 UTC. TWS11 rests: S10a closed (17 of 27; 174,376 passed), 333d2d14e6; S08 on Tuesday. 331 is green on every job; chain C merges it.
+- 20:35 UTC. TIMPU3 rests: 7 of 8, a1d8af6ec1; owed: the rest of S06's review and a whole verify over its two repairs. On waking it, say whether hiddenText may go live (331 in main) and whether the 150-row overlap is in; both in one step before S07.
+- 20:42 UTC. TIMPC rests: S06a closed, 8 of 12, 430fb5a017; main first on Tuesday.
+- 20:42 UTC. 1238: chain C's merge of 331 was refused by its permission control; chain D does not do it in its place; the owner is asked.
+- 20:59 UTC. TIP8 rests: 6 of 21, ebeb0b6075; S08 built but red on one test (eight issue codes without a text in the staff catalog), becomes S08b on Tuesday.
+- 21:05 UTC. TIMPVW rests: shared whole run green (172,488 passed, 787bf7dead), S05c past its gate, e6345afe36; its review first on Tuesday.
+- 21:18 UTC. TIMPSC rests: S04 green (173,550 passed), d9ace4c865, head 33e7dad973; its review first on Tuesday. All 14 tracks rest.
+- 21:19 UTC. Orders 1241 and 1242: 332 is in main (ac70546eec); 331 is chain D's own and has main merged here (one conflict in DECISIONS.md, both sides kept); it lands on the owner's word, who was asked. At rest until Tuesday 5 January 21:03 UTC (reminder set, the hourly check-in is off till then). First on Tuesday, the independent reviews: TWS1 S08b, TPREP1 S07, TIMPS2 S02b, TIMPSC S04, TIMPVW S05c, the rest of TIMPU3 S06, TIMPUR S01D.
