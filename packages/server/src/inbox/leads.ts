@@ -13,6 +13,7 @@
 // by tenant, type and lead id: the `unreadOnly` page takes only ids from it and the rows from
 // `store.getMany`, which re-checks them and removes hidden fields.
 import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import {
   type AccessPolicy,
@@ -274,17 +275,17 @@ export async function conversationItems(
 }
 
 /**
- * Whether the text of messages is hidden from the caller of `store`, judged by the message `row` it
- * returned without one: a question about a hidden field the store refuses.
+ * Whether the caller of `store` may read no message at all, or their text is hidden from them. The store
+ * decides: it refuses a question about a type the caller may not read and about a field hidden from
+ * them, whatever it holds (docs/contracts/permissions.md §3.1, §3.5). The question names an id no message
+ * has, so it is one lookup and the answer says nothing of what is stored. A caller who may read some
+ * messages only is refused nothing.
  */
-async function hidesText(store: RecordStore, b: InboxBindings, row: RecordRow): Promise<boolean> {
+export async function hidesText(store: RecordStore, b: InboxBindings): Promise<boolean> {
   const { typeId, fields } = b.inbox_message;
   const filter = expr({
     op: 'and',
-    args: [
-      eq(fields.conversation, String(row.values[fields.conversation] ?? '')),
-      { op: 'empty', arg: { field: fields.body } },
-    ],
+    args: [eq('id', newId()), { op: 'empty', arg: { field: fields.body } }],
   });
   try {
     await store.list({ typeId, filter, limit: 1 });
@@ -314,7 +315,7 @@ async function messageItems(
   const judged = rows.find((row) => (states.get(row.id)?.senderProven ?? null) !== null);
   const tellsSender =
     judged !== undefined &&
-    (rows.some((row) => row.values[body] !== undefined) || !(await hidesText(store, b, judged)));
+    (rows.some((row) => row.values[body] !== undefined) || !(await hidesText(store, b)));
   return rows.map((row) => {
     const conversationId = String(row.values[field] ?? '');
     const known = states.get(row.id);

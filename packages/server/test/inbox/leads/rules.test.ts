@@ -6,7 +6,8 @@
 // Changes: the settings are `InboxLeadSettings`; a counting fact carries a quote; `plain` is
 // `dataShort` (angle brackets become look-alikes); `zipIn` is `zipCodeOf` of `@erp/scheduling`; a
 // budget is an amount. Left out: the existing-customer, lead-status and score-adjustment cases,
-// the report text and the handoff trigger. Added: quotes, budget currency, contact facts.
+// the report text and the handoff trigger. Added: quotes, budget currency, contact facts, and that no
+// text holds a value (TINB4S08j).
 import { zipCodeOf } from '@erp/scheduling';
 import { describe, expect, it } from 'vitest';
 import { assessLead } from '../../../src/inbox/leads/assess/assess.ts';
@@ -16,9 +17,12 @@ import { mentions } from '../../../src/inbox/leads/assess/text.ts';
 import { LeadFact, type LeadFactKey } from '../../../src/inbox/leads/contract.ts';
 import {
   type InboxLeadSettingsInput,
+  LEAD_REQUIREMENTS,
   parseLeadSettings,
 } from '../../../src/inbox/leads/settings.ts';
+import en from '../../../src/inbox/locales/en.json' with { type: 'json' };
 
+type NotAFit = Parameters<typeof assessLead>[0]['notAFit'];
 const values = (overrides: InboxLeadSettingsInput = {}) => parseLeadSettings(overrides);
 
 function fact(
@@ -82,7 +86,7 @@ describe('service area', () => {
     expect(checkServiceArea('Austin TX 78705', zips).verdict).toBe('outside');
     expect(checkServiceArea('Tulsa, OK 74103', zips)).toMatchObject({
       verdict: 'outside',
-      why: 'The job is in Oklahoma, outside the states served.',
+      why: 'The state is not one the business serves.',
     });
     expect(checkServiceArea('78664', zips).verdict).toBe('outside');
     expect(checkServiceArea('Austin', zips).verdict).toBe('unverified');
@@ -207,9 +211,7 @@ describe('assessment rules', () => {
     });
     const below = assessLead({ settings, facts: [...complete, fact('budget', usd(99_999))] });
     expect(below.score).toBe(83);
-    expect(below.reasons).toContain(
-      "The budget (USD 999.99) is below the business's minimum (USD 1,000).",
-    );
+    expect(below.reasons).toContain("The budget is below the business's minimum.");
     const equal = assessLead({ settings, facts: [...complete, fact('budget', usd(100_000))] });
     expect(equal.score).toBe(100);
     expect(equal.reasons).toHaveLength(1);
@@ -283,6 +285,72 @@ describe('assessment rules', () => {
     const written = [...assessment.reasons, ...assessment.missing].join(' ');
     expect(assessment.reasons.length).toBeGreaterThan(0);
     expect(written).not.toMatch(/img|ignore|Secret/);
+  });
+
+  it('has no text with a value of a fact or of the settings, whatever the verdict', () => {
+    const { fact: names, category, area, outOfArea, notALead, declined, ...plain } = en.lead.assess;
+    // A text may be filled with another text of this list, and with nothing else.
+    const filled = (template: string, name: string, texts: Record<string, string>) =>
+      Object.values(texts).map((text) => template.replace(`{${name}}`, text));
+    const allowed = new Set([
+      ...Object.values(names),
+      ...Object.values(area),
+      ...Object.values(plain),
+      ...filled(outOfArea, 'why', area),
+      ...filled(notALead, 'category', category),
+      ...filled(declined, 'detail', names),
+    ]);
+    for (const text of allowed) expect(text).not.toMatch(/[{}\d]/);
+
+    // Every rule with an answer that does not fit it, and the settings it is held against.
+    const written = new Set<string>();
+    const run = (overrides: InboxLeadSettingsInput, facts: LeadFact[], notAFit?: NotAFit) => {
+      const settings = values(overrides);
+      const { reasons, missing, area: checked } = assessLead({ settings, facts, notAFit });
+      for (const text of [...reasons, ...missing, ...(checked ? [checked.why] : [])]) {
+        written.add(text);
+      }
+    };
+    const at = (address: string, serviceArea: InboxLeadSettingsInput['serviceArea']) =>
+      run({ serviceArea }, [...without('address'), fact('address', address)]);
+    const zips = { mode: 'postal_codes' as const, postalCodes: ['78701'] };
+    at('78705', { ...zips, excludedPostalCodes: ['78705'] });
+    at('78701', zips);
+    at('78664', zips);
+    at('Austin', zips);
+    at('Tulsa, OK', { states: ['TX'] });
+    at('Austin, TX', { states: ['TX'] });
+    at('Austin', { states: ['TX'] });
+    at('Austin', { places: ['Austin'] });
+    at('Dallas', { places: ['Austin'] });
+    at('78664', { places: ['Austin'] });
+    at('Austin', {});
+    at('Austin', { mode: 'radius', radius: { center: '78701', km: 48 } });
+    run({}, without('address'), 'outside_service_area');
+    run({ services: { notOffered: [{ label: { en: 'Roof repair' } }] } }, complete);
+    run({ services: { offered: [{ label: { en: 'Gutter cleaning' } }] } }, complete);
+    for (const budgetFloorAction of ['lower_score', 'contact_later', 'disqualify'] as const) {
+      const poor = [...complete, fact('budget', usd(173_946))];
+      run({ budgetFloor: usd(200_005), budgetFloorAction }, poor);
+    }
+    run({ weights: { decisionMaker: 10 } }, [...complete, fact('decisionMaker', 'tenant')]);
+    for (const none of ['spam', 'solicitation', 'job_seeker', 'wrong_number'] as const) {
+      run({}, complete, none);
+    }
+    run({}, complete, 'other');
+    run({ qualifyingScore: 100 }, complete);
+    const requiredFacts = [...LEAD_REQUIREMENTS];
+    run({ requiredFacts }, []);
+    run(
+      { requiredFacts },
+      LEAD_REQUIREMENTS.flatMap((key) => (key === 'phone_or_email' ? [] : [fact(key, null)])),
+    );
+
+    expect([...written].filter((text) => !allowed.has(text))).toEqual([]);
+    // Nothing was left out: every text of the list was written, alone or in another one.
+    const all = [...written].join('\n');
+    const texts = [names, category, area, plain].flatMap((group) => Object.values(group));
+    expect(texts.filter((text) => !all.includes(text))).toEqual([]);
   });
 
   it('refuses a value of the wrong kind', () => {

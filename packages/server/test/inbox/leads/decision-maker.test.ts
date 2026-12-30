@@ -296,7 +296,7 @@ const BEFORE: readonly (readonly [
     83,
     'not_a_fit',
     'budget_below_minimum',
-    ["The budget (USD 1,500) is below the business's minimum (USD 2,000)."],
+    ["The budget is below the business's minimum."],
     [],
   ],
   ...['12 defaults', '12 strict'].map(
@@ -321,7 +321,7 @@ const BEFORE: readonly (readonly [
         88,
         'qualified',
         null,
-        ['The location could not be checked against the 48 km service radius.', QUALIFIED],
+        ['The location could not be checked against the service radius.', QUALIFIED],
         [],
       ] as const,
   ),

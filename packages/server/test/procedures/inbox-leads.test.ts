@@ -52,6 +52,7 @@ import {
 import { answer, crmWorkspace, type Member, objectOf, type Workspace } from './support.ts';
 
 const LEAD = objectOf('record_type', 'lead').id;
+const MESSAGE = objectOf('record_type', 'inbox_message').id;
 const field = (key: string) => objectOf('field', key, LEAD).id;
 const ON_TEST = {
   v: 1,
@@ -72,6 +73,8 @@ const testRole = {
         update: { allow: true, when: ON_TEST },
         fields: { [field('score')]: 'hidden', [field('assessed_at')]: 'hidden' },
       },
+      // Who may read no message is not told which facts are unconfirmed (TINB4S08j).
+      [MESSAGE]: { read: { allow: true } },
     },
   },
 } as never;

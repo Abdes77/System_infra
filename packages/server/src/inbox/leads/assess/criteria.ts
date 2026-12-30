@@ -13,7 +13,6 @@
 // are not ported.
 
 import type { NotAFitCategory } from '../../ai/contract.ts';
-import { amountText } from '../../ai/prompt/text.ts';
 import { inboxText } from '../../text.ts';
 import {
   LEAD_FACT_KEYS,
@@ -40,7 +39,10 @@ export type CriterionState = 'known' | 'declined' | 'unconfirmed' | 'missing';
 export interface FitFinding {
   readonly action: Exclude<FitAction, 'accept'> | 'unverified';
   readonly code: string;
-  /** Built-in text, never customer text. */
+  /**
+   * Built-in text that names the criterion: never customer text, nor a value of a fact or of the
+   * settings. It is on the lead, where a member may read it from whom the fact's field is hidden.
+   */
   readonly text: string;
 }
 
@@ -165,10 +167,7 @@ function budget(
   const floor = settings.budgetFloor;
   const action = settings.budgetFloorAction;
   if (floor === null || action === 'accept' || amount.amountMinor >= floor.amountMinor) return FULL;
-  const text = inboxText('lead.assess.budgetBelowMinimum', {
-    amount: amountText(amount.amountMinor, amount.currency),
-    minimum: amountText(floor.amountMinor, floor.currency),
-  });
+  const text = inboxText('lead.assess.budgetBelowMinimum');
   return { credit: 0, findings: [{ action, code: 'budget_below_minimum', text }] };
 }
 

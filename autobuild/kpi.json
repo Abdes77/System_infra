@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4565 cases, 0 failed; tenant tables covered 157 of 157; tenant procedures covered 353 of 353; tenant jobs covered 79 of 79"
+    "detail": "4698 cases, 0 failed; tenant tables covered 160 of 160; tenant procedures covered 363 of 363; tenant jobs covered 81 of 81"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "24545 of 24545 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 16244)"
+    "detail": "24546 of 24546 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 16245)"
   },
   "K3": {
     "value": 50.6,

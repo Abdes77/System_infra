@@ -94,6 +94,7 @@ const leadMap = JSON.parse(
   readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'),
 ) as LeadMap;
 const LEAD = objectOf('record_type', 'lead').id;
+const MESSAGE = objectOf('record_type', 'inbox_message').id;
 const field = (key: string) => objectOf('field', key, LEAD).id;
 /** Reads and updates every lead, and never sees its budget nor its phone number. */
 const BLIND_ROLE = '0190f300-0000-7000-8000-000000036935';
@@ -123,6 +124,7 @@ beforeAll(async () => {
           read: { allow: true },
           fields: { [field('budget')]: 'hidden', [field('phone')]: 'hidden' },
         },
+        [MESSAGE]: { read: { allow: true } },
       },
     },
   } as never;

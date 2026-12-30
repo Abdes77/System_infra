@@ -707,7 +707,8 @@ export const inbox = {
        * `reasons`, `missing`, the facts), read from the lead record as the caller sees it: a field
        * hidden from them, and one without a value, is absent; empty without a lead binding.
        * `unconfirmed` names the keys of `values` whose fact comes from an email whose sender is not
-       * confirmed: nobody proven, and no member, has said it since.
+       * confirmed: nobody proven, and no member, has said it since. Null is "not told": the caller may
+       * read no message of the inbox, or their text is hidden (as `senderProven` of a message).
        * `assessedAt` is the exact time of the last assessment (`values.assessedAt` can be up to an
        * hour older), null when there is none or its field is hidden. `state` is `pending` from when
        * the job took the request up until the assessment is on the record. `NOT_FOUND` when the lead
@@ -719,7 +720,7 @@ export const inbox = {
           z.object({
             leadId: z.string(),
             values: z.record(z.string(), fieldValueSchema),
-            unconfirmed: z.array(z.string()),
+            unconfirmed: z.array(z.string()).nullable(),
             assessedAt: z.string().nullable(),
             state: z.enum(['idle', 'pending']),
           }),

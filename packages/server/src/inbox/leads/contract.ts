@@ -51,7 +51,7 @@ export type LeadFact = z.infer<typeof LeadFact>;
 
 /**
  * Is the job inside the service area? `why` is built-in text and never repeats the customer's
- * words.
+ * words, the place or the area.
  */
 export const ServiceAreaCheck = z.strictObject({
   verdict: z.enum(['inside', 'outside', 'no_restriction', 'unverified']),

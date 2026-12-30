@@ -58,6 +58,7 @@
 // TINB4S08d adds, at the end of this file, whether the sender of a message is proven
 // (`inbox.leads.timeline`, `inbox.messages.list`), and which facts of a lead nobody confirmed
 // (`inbox.leads.assessment.get`).
+// TINB4S08j adds that a member who may read no message is not told whether a fact is confirmed.
 // TINB4S08f adds who counts as a stranger in an email thread (`waitingStrangers`) and the limit of the
 // AI's bookings for website visitors (`visitorLimit`): both read rows of their own tenant alone.
 // TINB4S08i adds what the sweep looks for (`leftConversations`, `openMeetings`, `unsentMessages`): whether a
@@ -88,7 +89,7 @@ import {
   type TestServer,
 } from '@erp/egress/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -183,6 +184,8 @@ const run = newId().replaceAll('-', '').slice(-10);
 const seedActor = { userId: null, staffId: null, requestId: 'k1-inbox' };
 const CRM_VIEWER_ROLE = '0190f200-0000-7000-8000-000000002003';
 const PARTIAL_ROLE = newId();
+/** Reads every lead and no message (TINB4S08j). */
+const LEAD_ONLY_ROLE = newId();
 const CERT = readFileSync(new URL('../adapters/mail-tls/cert.pem', import.meta.url), 'utf8');
 
 let w: World;
@@ -385,6 +388,19 @@ beforeAll(async () => {
                 read: { allow: true, when: when(bindings.inbox_message.fields.direction, 'in') },
               },
             },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: LEAD_ONLY_ROLE,
+          kind: 'role',
+          key: 'x_inbox_lead_only',
+          body: {
+            name: { en: `${a.sentinel} leads only` },
+            grants: {},
+            rules: { [bindings.lead.typeId]: { read: { allow: true } } },
           },
         },
       },
@@ -3350,6 +3366,51 @@ describe('whether the sender of a message is proven, across tenants (TINB4S08d)'
     expect(await unconfirmed(member, a.ids.inboxLeadId)).toContain('name');
     for (const who of [a.owner, member]) {
       expect(await unconfirmed(who, b.ids.inboxLeadId)).toEqual({ status: 404, named: false });
+    }
+  });
+
+  it('TINB4S08j: a member who may read no message is not told whether a fact is confirmed, whatever the marks of either tenant', async () => {
+    const { a, b } = w;
+    // The roles of this app are read at every call: the member holds another one in this case alone.
+    const as = testApp({ roles: createRoleCache({ ttlMs: 0 }) }).as(member, a.ids.host);
+    const get = async (leadId: string) => {
+      const { status, data } = await as.call('inbox.leads.assessment.get', { leadId });
+      return { status, data, text: JSON.stringify(data) };
+    };
+    const mark = (db: TenantDb, leadId: string, fieldIds: string[]) =>
+      inChange(db, (tx) =>
+        tx.query(
+          `insert into tenant.inbox_lead_assessments (tenant_id, lead_id, type_id, unconfirmed)
+           values ($1::uuid, $2::uuid, $3::uuid, jsonb_build_object('fields', to_jsonb($4::text[])))
+           on conflict (tenant_id, lead_id) do update set unconfirmed = excluded.unconfirmed`,
+          [tx.tenantId, leadId, bindings.lead.typeId, fieldIds],
+        ),
+      );
+    const { name } = bindings.lead.fields;
+    await setUserRoles(a.db, seedActor, a.ids.memberId, [LEAD_ONLY_ROLE]);
+    try {
+      // The role holds: it reads a lead their other one does not.
+      expect((await get(made.hiddenLeadId)).status).toBe(200);
+      const answers = new Set<string>();
+      for (const [ours, theirs] of [
+        [[], []],
+        [[], [name]],
+        [[name], []],
+      ] as const) {
+        await mark(a.db, a.ids.inboxLeadId, [...ours]);
+        await mark(b.db, a.ids.inboxLeadId, [...theirs]);
+        await mark(b.db, b.ids.inboxLeadId, [...theirs]);
+        const res = await get(a.ids.inboxLeadId);
+        expect(res.status, res.text).toBe(200);
+        expect(res.data).toMatchObject({ unconfirmed: null });
+        answers.add(res.text);
+        const foreign = await get(b.ids.inboxLeadId);
+        expect(foreign.status).toBe(404);
+        expect(foreign.text).not.toContain('unconfirmed');
+      }
+      expect(answers.size, 'one answer, whatever is marked').toBe(1);
+    } finally {
+      await setUserRoles(a.db, seedActor, a.ids.memberId, [PARTIAL_ROLE]);
     }
   });
 });

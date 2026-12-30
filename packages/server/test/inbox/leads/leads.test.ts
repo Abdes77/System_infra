@@ -225,7 +225,7 @@ const CASES: readonly Case[] = [
         score: 83,
         status: 'not_a_fit',
         disqualifyCode: 'budget_below_minimum',
-        reasons: ["The budget (USD 1,500) is below the business's minimum (USD 2,000)."],
+        reasons: ["The budget is below the business's minimum."],
       },
     },
   },
@@ -285,7 +285,7 @@ const CASES: readonly Case[] = [
       defaults: {
         score: 88,
         status: 'qualified',
-        reasons: ['The location could not be checked against the 48 km service radius.'],
+        reasons: ['The location could not be checked against the service radius.'],
       },
       strict: { score: 88, status: 'qualified' },
     },

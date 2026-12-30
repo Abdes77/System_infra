@@ -6,7 +6,7 @@
 // Changes: the settings are `InboxLeadSettings` (its `mode` says whether the postal codes or a
 // radius apply); state names are `US_STATES` of the US country pack; the ZIP code is read by
 // `zipCodeOf` of `@erp/scheduling`, which also holds the street words; the reasons are catalog
-// text, with the state's name and the radius in km.
+// text that names no place, postcode, state or radius.
 //
 // - `inside` / `outside`: settled by a ZIP code, a state or a listed place.
 // - `no_restriction`: nothing is configured, every location is accepted.
@@ -84,33 +84,26 @@ export function checkServiceArea(address: string, settings: InboxLeadSettings): 
   const { places, states } = area;
   const zip = zipCodeOf(address);
   const state = stateIn(address);
-  const result = (
-    verdict: AreaVerdict,
-    why: string,
-    vars?: Readonly<Record<string, string | number>>,
-  ): ServiceAreaCheck => ({
+  const result = (verdict: AreaVerdict, why: string): ServiceAreaCheck => ({
     verdict,
-    why: inboxText(`lead.assess.area.${why}`, vars),
+    why: inboxText(`lead.assess.area.${why}`),
     zip,
     state,
   });
-  const named = state === null ? '' : (US_STATES[state] ?? state);
 
   if (zip !== null && area.excludedPostalCodes.includes(zip)) {
     return result('outside', 'zipExcluded');
   }
   if (states.length > 0 && state !== null && !states.includes(state)) {
-    return result('outside', 'stateNotServed', { state: named });
+    return result('outside', 'stateNotServed');
   }
   if (zip !== null && zips.includes(zip)) return result('inside', 'zipServed');
   if (places.length > 0 && placeIn(address, places)) return result('inside', 'placeServed');
   if (zips.length === 0 && radius === null && places.length === 0) {
     if (states.length === 0) return result('no_restriction', 'noRestriction');
-    return state === null
-      ? result('unverified', 'stateUnknown')
-      : result('inside', 'stateServed', { state: named });
+    return state === null ? result('unverified', 'stateUnknown') : result('inside', 'stateServed');
   }
-  if (radius !== null) return result('unverified', 'radius', { km: radius.km });
+  if (radius !== null) return result('unverified', 'radius');
   if (zip !== null && zips.length > 0) return result('outside', 'zipNotServed');
   if (zips.length > 0) return result('unverified', 'zipMissing');
   // Only places are listed and none matched. A bare ZIP code cannot be told apart.
