@@ -767,3 +767,4 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 19:05 UTC. TWS11: S10a built and reviewed (KWS16 on twenty websites, untuned: 69.4 percent right, 12.5 wrong; targets 90 and 2, S10b's work); second whole run until about 20:40 UTC, then S08.
 - 19:09 UTC. TIMPC: S06a built (d38c48de5d), in review; what it reads from intake_runs passed to TIMPS and TIMPS2, they answer it directly.
 - 19:09 UTC. Ruled between TIMPC, TIMPS and TIMPS2: whether a load stands is read from the ledger, not from batch_import_id. TIMPS2's S02b is built, its whole run goes until about 20:10 UTC.
+- 19:10 UTC. The ruling of 19:10 taken back (the ledger is swept after 30 days): TIMPS clears batch_import_id and writes the counts in one write once a load is settled, in S10b; TIMPC's rules stay.
