@@ -20,7 +20,7 @@ Browser seconds: access-rules.spec.ts 34 s (5 tests, one of them TUI02S08b's), a
 
 First load: 340.47 kB before this step (d3c64d0596), 340.48 kB with it (2b1bdfb15e), three builds each. One class is new in the builder, `sm:items-center`.
 
-Changed tests: none of an earlier step. `roles-editor.test.tsx` and `helpers.tsx` only got additions.
+Changed tests: `e2e/a11y/role-apps.spec.ts` (T04S19), "roles editor with order, home page, the seven grants and the copy dialog", red in the whole run of 982a4d0f1d: it opened the copy dialog at globex's role `sales`, whose button this step switches off, because the server refuses that copy without `access.rules` (the lines of a quote follow the quote). Every scan stays; the dialog is scanned at `viewer`, and the button of `sales` has to be off with its reason. `packages/server/test/procedures/builder-access-rules.test.ts` got a case that proves the refusal with the real role; the same file passes on main c504fa1d67 (`52 passed`), so main refused it too. `roles-editor.test.tsx` and `helpers.tsx` only got additions.
 
 NOT FROM BLOCKS: role editor: it edits roles and their conditions, which part 60 keeps as code
 

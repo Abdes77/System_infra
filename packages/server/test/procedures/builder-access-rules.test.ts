@@ -231,6 +231,32 @@ describe('without the feature access.rules', () => {
     await refused([{ op: 'update', id: BRANCH, body: plainUnit }], 0, 'orgUnitDefault dropped');
   });
 
+  // "Copy this role's app" sends the source's rules whole. In the CRM template the lines of a quote
+  // follow their quote (`via`), so `sales` cannot be copied here; its button is off for that.
+  it('refuses the copy of the role sales of the CRM template, for the links of its quote lines', async () => {
+    const { grants, rules } = objectOf('role', 'sales').body as {
+      grants: Record<string, unknown>;
+      rules: Record<string, Record<string, { via?: unknown }>>;
+    };
+    const copy = (key: string, of: typeof rules) => ({
+      op: 'add',
+      object: { id: newId(), kind: 'role', key, body: { name: { en: key }, grants, rules: of } },
+    });
+    await refused([copy('x_sales_copy', rules)], 0, 'sales');
+
+    const line = objectOf('record_type', 'quote_line').id;
+    const linked = Object.entries(rules).flatMap(([typeId, actions]) =>
+      Object.entries(actions).flatMap(([action, r]) => (r.via ? [[typeId, action]] : [])),
+    );
+    expect(linked).toEqual(['create', 'update', 'delete'].map((action) => [line, action]));
+    // Nothing else in it needs the key: without those links the same role is taken.
+    const plain = structuredClone(rules);
+    for (const r of Object.values(plain[line] ?? {})) delete r.via;
+    const res = await apply([copy('x_sales_plain', plain)]);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    await discard();
+  });
+
   it('does not refuse an operation that leaves such members as they were', async () => {
     const renamed = { ...linkedRole.body, name: { en: 'Linked, renamed' } };
     const res = await apply([

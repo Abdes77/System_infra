@@ -186,15 +186,27 @@ test('roles editor with order, home page, the seven grants and the copy dialog',
   await expect(app.getByRole('button', { name: 'Move earlier' })).toBeVisible();
   await expect(app.getByLabel('Home page', { exact: true })).toBeVisible();
   await expect(page.locator('[data-slot="role-grants"] input[type="checkbox"]')).toHaveCount(7);
+  // The lines of a quote follow their quote in `sales` (a link rule), and globex has no
+  // `access.rules`: the server refuses a copy of this role, so its button is off and says why.
+  const copyOpen = page.locator('[data-slot="role-copy-open"]');
+  await expect(copyOpen).toBeDisabled();
+  await expect(copyOpen).toHaveAccessibleDescription(
+    /^This role has rules by unit, colleague or link, and your plan does not include them\./,
+  );
+  await expect(page.locator('[data-slot="role-copy-missing"]')).toBeVisible();
   await scanBoth(page, 'roles editor');
 
-  // The dialog is named by its title, which the test language changes.
+  // `viewer` has no such rule and can be copied. The dialog is named by its title, which the test
+  // language changes.
+  await page.locator('[data-slot="role-list"] [data-role-key="viewer"]').click();
+  await expect(copyOpen).toBeEnabled();
+  await expect(page.locator('[data-slot="role-copy-missing"]')).toHaveCount(0);
   const dialog = page.getByRole('dialog');
   await scanShown(
     page,
     'copy dialog',
     async () => {
-      await page.locator('[data-slot="role-copy-open"]').click();
+      await copyOpen.click();
       await expect(dialog).toBeVisible();
     },
     async () => {
