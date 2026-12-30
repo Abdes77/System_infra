@@ -1090,7 +1090,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (full pnpm verify, strict run, readings, caps) and repeats only K1, K2, the split runs, the files of the two new suites and the cheap parts, so no review.",
+      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (GitHub's run in place of the local full verify, order 1031; strict run, readings, caps) and repeats only K1, K2, the split runs, the files of the two new suites and the cheap parts, so no review.",
       "depends_on": [
         "TS6BS14d"
       ],
@@ -1125,6 +1125,11 @@
           "timeout_s": 600
         },
         "node autobuild/steps/ts6b-checks.mjs suites",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        {
+          "cmd": "node autobuild/steps/ts6b-checks.mjs frozen",
+          "timeout_s": 600
+        },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/db/test/hosts/*.test.ts tools/neon-mock/test/*.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts",
           "timeout_s": 1800

@@ -17,7 +17,7 @@
 //   node autobuild/steps/ts6b-checks.mjs regions <step>   Neon's North America, migration 3115, what keeps the region closed
 //   node autobuild/steps/ts6b-checks.mjs findings <step>  every finding of the security review is answered (`findings review`: its form alone);
 //                                                         what is main's or another track's is handed on, not built, and what chain F repairs names that repair
-//   node autobuild/steps/ts6b-checks.mjs fullrun <step>   the record of the builder's full pnpm verify
+//   node autobuild/steps/ts6b-checks.mjs fullrun <step>   the record of the builder's full pnpm verify, or GitHub's run in its place (order 1031)
 //   node autobuild/steps/ts6b-checks.mjs suites           the acceptance suites, their records, the time caps
 //   node autobuild/steps/ts6b-checks.mjs docs             the added lines of Q30.32
 //   node autobuild/steps/ts6b-checks.mjs early            answers ok (named only by the two finished steps)
@@ -713,16 +713,99 @@ function findings(step) {
 }
 
 /** The record of the full pnpm verify the builder ran as its last command, newer than the last commit. */
+const GITHUB = 'Abdes77/System_infra';
+/** The jobs of ci.yml that run on main only. */
+const RELEASE_JOBS = ['migrate', 'deploy'];
+
+/** An answer of GitHub, or null when it cannot be asked. */
+function askGithub(path) {
+  const asked = spawnSync('gh', ['api', `repos/${GITHUB}/${path}`], { cwd: root, encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  if (asked.status !== 0) return null;
+  try {
+    return JSON.parse(asked.stdout);
+  } catch {
+    return null;
+  }
+}
+
+/** The jobs of a ci.yml with the parts of their matrix: { tests: 8, static: 0, ... }. */
+function jobsOf(flow) {
+  const jobs = {};
+  for (const [, id, body] of `${flow.split(/^jobs:\n/m)[1] ?? ''}\n  end:\n`.matchAll(/^ {2}([a-z0-9_-]+):\n([\s\S]*?)(?=^ {2}[a-z0-9_-]+:\n)/gm)) {
+    jobs[id] = /^ {8}shard: \[([^\]]*)\]/m.exec(body)?.[1].split(',').length ?? 0;
+  }
+  return jobs;
+}
+
+/**
+ * Order 1031 of the coordination state: GitHub's run on the pushed head of the track's draft pull
+ * request takes the place of the local full verify. The report's line names the run; what counts is
+ * what GitHub says of it now: it is a run of ci.yml for this branch, it ended with success, every job
+ * of the workflow but `migrate` and `deploy` is there, whole and successful, and its head is a commit
+ * of this branch from which today's tree differs in autobuild/ and docs/ only. A GitHub that cannot be
+ * asked proves nothing.
+ */
+function githubProblems(id) {
+  const wrong = (why) => `GitHub's run ${id} does not take the place of the full verify: ${why}`;
+  const run = askGithub(`actions/runs/${id}`);
+  const listed = run && askGithub(`actions/runs/${id}/jobs?filter=latest&per_page=100`);
+  if (!run || !Array.isArray(listed?.jobs)) return [wrong('GitHub could not be asked (gh api), or it has no such run')];
+  const bad = [];
+  const branch = JSON.parse(text('autobuild/plan.json')).branch;
+  if (String(run.id) !== id) bad.push(wrong(`GitHub answered with the run ${run.id}`));
+  if (run.status !== 'completed' || run.conclusion !== 'success') bad.push(wrong(`it is "${run.status}" with the result "${run.conclusion}"`));
+  if (run.path !== '.github/workflows/ci.yml') bad.push(wrong(`it is a run of ${run.path}`));
+  if (run.event !== 'pull_request') bad.push(wrong(`it was started by "${run.event}", not by the pull request`));
+  if (run.head_branch !== branch || run.head_repository?.full_name !== GITHUB) bad.push(wrong(`it ran on ${run.head_repository?.full_name}, ${run.head_branch}, not on ${branch}`));
+
+  const { jobs } = listed;
+  if (listed.total_count !== jobs.length) bad.push(wrong(`${jobs.length} of its ${listed.total_count} jobs were listed`));
+  for (const job of jobs) if (!RELEASE_JOBS.includes(job.name) && (job.status !== 'completed' || job.conclusion !== 'success')) bad.push(wrong(`its job "${job.name}" ended with "${job.conclusion}"`));
+
+  fullHistory();
+  const head = String(run.head_sha);
+  const inHistory = /^[0-9a-f]{40}$/.test(head) && spawnSync('git', ['merge-base', '--is-ancestor', head, 'HEAD'], { cwd: root }).status === 0;
+  if (!inHistory) return [...bad, wrong(`its head ${head} is no commit of this branch`)];
+  const planned = Object.entries(jobsOf(fileAt(head, '.github/workflows/ci.yml') ?? '')).filter(([name]) => !RELEASE_JOBS.includes(name));
+  if (planned.length === 0) bad.push(wrong('no job was found in its .github/workflows/ci.yml'));
+  for (const [name, parts] of planned) {
+    for (const want of parts === 0 ? [name] : Array.from({ length: parts }, (_, i) => `${name} (${i + 1})`)) if (!jobs.some((j) => j.name === want)) bad.push(wrong(`it has no job "${want}"`));
+  }
+  // The working tree too: a gate runs before the step is committed. A moved file counts at both ends.
+  const changed = [...linesOf(git('diff', '--no-renames', '--name-only', head, 'HEAD')), ...linesOf(git('diff', '--no-renames', '--name-only', head)), ...linesOf(git('ls-files', '--others', '--exclude-standard'))];
+  const code = [...new Set(changed)].filter((f) => !f.startsWith('autobuild/') && !f.startsWith('docs/'));
+  if (code.length > 0) bad.push(wrong(`${code.length} file(s) outside autobuild/ and docs/ differ from its head ${head.slice(0, 10)}, so it takes a new run: ${code.slice(0, 5).join(', ')}`));
+  return bad;
+}
+
 function fullrun(step) {
+  const lines = linesOf(text(`autobuild/reports/${step}.md`) ?? '').filter((l) => /^Verify: exit 0\b/.test(l));
+  const named = lines.filter((l) => /github/i.test(l));
+  if (named.length > 0) {
+    const ids = named.map((l) => /^Verify: exit 0 by GitHub's run (\d+)(?!\S)/.exec(l)?.[1]);
+    if (named.length > 1 || ids[0] === undefined) finish([`autobuild/reports/${step}.md names GitHub's run in another form than one line "Verify: exit 0 by GitHub's run <id> ..."`], '');
+    finish(githubProblems(ids[0]), `GitHub's run ${ids[0]} passed on this code (order 1031)`);
+    return;
+  }
   const bad = [];
   const body = text('.tmp/verify/vitest.json');
-  if (body === null) finish(['.tmp/verify/vitest.json is missing: the full pnpm verify must be the last verify command'], '');
+  if (body === null) finish(['.tmp/verify/vitest.json is missing: the full pnpm verify must be the last verify command, or the report names GitHub\'s run (order 1031)'], '');
   const record = JSON.parse(body);
   if (record.startTime < Number(git('log', '-1', '--format=%ct')) * 1000) bad.push('the full run is older than the last commit');
   for (const f of record.testResults) if (f.status !== 'passed') bad.push(`failed in the full run: ${String(f.name).replace(`${root}/`, '')}`);
   if (record.testResults.length < 1300) bad.push(`only ${record.testResults.length} test files ran; main has over 1,300`);
-  if (!/^Verify: exit 0\b/m.test(text(`autobuild/reports/${step}.md`) ?? '')) bad.push(`autobuild/reports/${step}.md has no line that starts "Verify: exit 0"`);
+  if (lines.length === 0) bad.push(`autobuild/reports/${step}.md has no line that starts "Verify: exit 0"`);
   finish(bad, `${record.testResults.length} test files passed in the full run`);
+}
+
+/**
+ * When the code the acceptance suites measure last changed, in ms. The commit that is pushed for
+ * GitHub's run (order 1031) is made after the readings and holds nothing but them, the reports and
+ * tools/accept/suites.json: it makes no reading old. In its place `suites` compares the command each
+ * reading ran with that of the list. A merge counts with its own time, not with that of what it brings.
+ */
+function codeChangedAt() {
+  return Number(git('log', '-1', '--first-parent', '--format=%ct', '--', '.', ':(exclude)autobuild', ':(exclude)docs', ':(exclude)tools/accept/suites.json')) * 1000;
 }
 
 /**
@@ -743,14 +826,16 @@ function missedOnTime(entry, bad) {
   if (reading?.pass !== true) bad.push(`${entry.id} was stopped by its time limit, and autobuild/kpi.json has no complete reading of ${kpi} that meets the target`);
   if (!line) bad.push(`${entry.id} was stopped by its time limit, and autobuild/reports/TS6BS15.md has no line "${entry.id}: missed on time, complete run passed | stopped at <n> s | complete in <n> s | <reading>"`);
   else if (!line[2].includes(words)) bad.push(`${entry.id}: the line of the report does not hold the reading of autobuild/kpi.json, "${words}"`);
-  if (Date.parse(entry.at) < Number(git('log', '-1', '--format=%ct')) * 1000) bad.push(`${entry.id} was last run before the last commit`);
+  if (Date.parse(entry.at) < codeChangedAt()) bad.push(`${entry.id} was last run before the code last changed`);
   return true;
 }
 
 /**
  * The core suites whose limit can still be lowered, with the slowest run on record in seconds
- * (docs/DECISIONS.md, autobuild/reports/keeper-budget-table.md and every version of
- * docs/acceptance/suites.json, read on 25 December 2026). No limit goes under 1.5 times that run.
+ * (docs/DECISIONS.md, docs/KPI_LOG.md, autobuild/reports/keeper-budget-table.md and every version of
+ * docs/acceptance/suites.json, read on 25 December 2026 and again on the tree joined with main
+ * 5656e4d24a). No limit goes under 1.5 times that run. `kpi:billing` gives nothing: 255.8 s on 25
+ * December, by docs/KPI_LOG.md.
  */
 const SLOWEST = {
   'blocks:chat': 7.0,
@@ -763,7 +848,7 @@ const SLOWEST = {
   'billing-stage:matrix': 37,
   'sso:library-facts': 17.0,
   webhooks: 77.3,
-  'kpi:billing': 218.5,
+  'kpi:billing': 255.8,
 };
 
 /** What these limits still hold above 1.5 times the slowest run, a slower one recorded since included. */
@@ -840,7 +925,7 @@ function suites() {
   const bad = [];
   const list = JSON.parse(text('tools/accept/suites.json')).suites;
   const entries = JSON.parse(text('docs/acceptance/suites.json') ?? '[]');
-  const since = Number(git('log', '-1', '--format=%ct')) * 1000;
+  const since = codeChangedAt();
   const T = 'packages/db/test/';
   const want = {
     'migrate-all': [...['targets', 'all', 'versions', 'owner-lists'].map((n) => `${T}migrate/${n}.slow.test.ts`), `${T}generated/registry.slow.test.ts`],
@@ -864,12 +949,13 @@ function suites() {
     const entry = entries.find((e) => e.id === id);
     if (entry && suite.timeout < entry.seconds * 1.5) bad.push(`suite ${id}: its timeout ${suite.timeout} s is under 1.5 times the measured ${entry.seconds} s`);
   }
-  for (const id of ['migrate-all', 'hosts', 'registry', 'regions-guard', 'regions-signup', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e']) {
+  for (const id of ['migrate-all', 'hosts', 'registry', 'regions-guard', 'regions-signup', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e', 'test:a11y']) {
     if (outside.has(id)) continue;
     const entry = entries.find((e) => e.id === id);
+    if (entry && entry.command !== list.find((s) => s.id === id)?.command) bad.push(`the reading of ${id} was made with another command than that of tools/accept/suites.json`);
     if (missedOnTime(entry, bad)) continue;
     if (entry?.result !== 'pass') bad.push(`docs/acceptance/suites.json has no "pass" for ${id}`);
-    else if (Date.parse(entry.at) < since) bad.push(`${id} was last run before the last commit`);
+    else if (Date.parse(entry.at) < since) bad.push(`${id} was last run before the code last changed`);
   }
   // Their files grew with the merge of TS6C and the repairs: the limit follows the measured time.
   for (const id of ['registry', 'regions-guard']) {
@@ -881,6 +967,7 @@ function suites() {
     const entry = entries.find((e) => e.id === id);
     // A missed target is reported and does not stop the track; a command that failed measured nothing.
     if (!entry || Date.parse(entry.at) < since) bad.push(`${id} was not run in this step`);
+    else if (entry.command !== list.find((s) => s.id === id)?.command) bad.push(`the reading of ${id} was made with another command than that of tools/accept/suites.json`);
     else if (!['pass', 'missed'].includes(entry.result)) bad.push(`${id} is recorded as "${entry.result}"`);
   }
   if (core > 12600) bad.push(`the core suites add up to ${core} s, over 12,600`);
@@ -893,7 +980,7 @@ function docs() {
     'docs/ARCHITECTURE.md': ['migrationTargets', 'platform.database_versions', 'pnpm db:migrate --all', 'pnpm db:versions', 'pnpm db:create', 'DATABASE_ROLES', 'databases.manage', 'servedDatabaseIds', 'standby:migrate --all', 'databases.list'],
     'docs/HOWTO.md': ['## Create a dedicated database', '## Add a login role', 'DATABASE_ROLES', 'pnpm db:create', 'pnpm db:versions', 'pnpm db:migrate --all', 'NEON_REGIONS', '`--region` must be a row of `platform.regions`'],
     'docs/THREAT_MODEL.md': ['TS6B'],
-    'autobuild/reports/TS6BS16.md': ['For FINDINGS:', 'purgeTenantBatch', 'TS7B-F3', 'TS7B-F5', 'TS7B-F6'],
+    'autobuild/reports/TS6BS16.md': ['For FINDINGS:', 'F5:', 'purgeTenantBatch', 'TS7B-F3', 'TS7B-F5', 'TS7B-F6', 'TS6C-L2-1', 'worker_down', 'queueDatabaseIds', 'automations.results', 'TS6B-F19', 'TS6B-F20', 'TS6B-F21', 'TS6B-F24', 'C18', 'C22'],
     'docs/RUNBOOK.md': ['Create a dedicated database', 'Put no tenant on a database that only the registry knows', 'Create no database while a standby is configured', 'Store no `dispatch` credential for a hosted database', 'database_not_reached', 'verify-full', 'A database holds a release back', 'Retire and remove a database', 'pnpm db:create --id na1 --kind shared --region na --host neon', '`pnpm db:databases set` now warns when it closes the last database of an open region'],
     'docs/HUMAN_TODO.md': ['pnpm db:create --host neon', 'pnpm db:create --host postgres --region ca', 'pnpm test:live neon', 'DATABASE_SECRET_KEYS', 'aws-us-east-1'],
     'docs/BUILD_REPORT.md': ['KDB3', 'KDB4'],
@@ -917,6 +1004,17 @@ function docs() {
   for (const file of linesOf(git('grep', '-lF', 'docs/RUNBOOK.md', '--', 'packages/db/src', 'tools/db')).filter((f) => !/\.test\.ts$/.test(f))) {
     const body = (text(file) ?? '').replace(/\n\s*(?:\/\/|\*)\s?/g, ' ');
     for (const [, name] of body.matchAll(/docs\/RUNBOOK\.md, "([^"]+)"/g)) if (!headings.some((h) => h.includes(name))) bad.push(`docs/RUNBOOK.md has no heading "${name}", which ${file} names`);
+  }
+  // Finding F5 of the review on Fable: the section itself says how, and what holds before a tenant is put there.
+  const partOf = (heading) => (text('docs/RUNBOOK.md') ?? '').split(new RegExp(`^## ${heading}\\b.*$`, 'm'))[1]?.split(/^## /m)[0];
+  const parts = {
+    'Create a dedicated database': ['pnpm db:create --id', '--kind dedicated', '--owner-url-stdin', 'DATABASE_SECRET_KEYS', 'DATABASE_DISPATCH_SECRET_KEYS', 'BACKUP_DATABASES=registry', 'pnpm db:versions', 'one PostgreSQL server', '--accepts-new true', 'STANDBY_URLS'],
+    'Retire and remove a database': ['pnpm db:create --remove', '--confirm', '--project-gone', 'pnpm db:databases set'],
+  };
+  for (const [heading, words] of Object.entries(parts)) {
+    const body = partOf(heading);
+    if (body === undefined) bad.push(`docs/RUNBOOK.md has no section "## ${heading}"`);
+    else for (const w of words) if (!body.toLowerCase().includes(w.toLowerCase())) bad.push(`docs/RUNBOOK.md, "${heading}", does not say "${w}"`);
   }
   // Against what other tracks and main wrote, not against the last commit: a reviewer may correct
   // this step's own lines, and TS6A's lines count as theirs before and after TS6A is in main.
