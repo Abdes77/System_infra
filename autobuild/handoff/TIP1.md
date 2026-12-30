@@ -17,11 +17,11 @@ Chain C continues the track on the copy `claude/final-build-tip1-c` (chain F bui
 - Browser tests on c4ff498a9: exit 0, 235 passed.
 - Second full verify (67939086f): exit 1, 146,381 passed, 1 failed, `packages/ads-wire-google/test/media.test.ts`
   (stack on the largest image): the other half of d2c1137d32, taken over as 05e8f8445.
-- The third full verify runs on 05e8f8445 since 01:15 UTC on 30 December (`.tmp/run3-done` says it ended).
-  It is red already: one case of `packages/server-admin/test/trials/lock-order.test.ts` (15 of 15 alone, three times).
-- Next (order 1031 of the board: GitHub's whole run on the track's draft pull request takes the place of the local
-  one): when pull request 292 (repairs of tests red by order) is in `main`, merge `main` once, push, open the one
-  draft ("draft, not for the lane"), read its run; if it waits over 20 minutes for a machine, cancel it and run here.
+- Third full verify (05e8f8445): red after 8 minutes by one case of `packages/server-admin/test/trials/lock-order.test.ts`
+  (15 of 15 alone, three times; its message is not known), stopped when `main` moved.
+- `main` 79c123d8e (with the repairs of pull request 292) is merged; count baseline and closing readings are in: 64d0d6d25.
+- The fourth full verify runs on 64d0d6d25 since 02:16 UTC on 30 December (`.tmp/run4-done` says it ended). GitHub's
+  run on a draft pull request may take its place (order 1031); at 02:12 seven runs waited there for a machine.
 - Then: gate, `ab.mjs finish`, archive, delete `autobuild/specs/TIP1/`, join the track's tests to
   `tools/test/count-baseline.json`, measure KIP1 and KIP2 again, "ready" to the chain session, which alone joins the lane.
 - The pause until 31 December and chain F's session, named below, are over.
