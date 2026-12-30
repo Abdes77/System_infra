@@ -10,12 +10,13 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, dbUrlEnv, purgeTenant } from '@erp/db/testing';
 import type { Router } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { rateKey } from '../../src/limits/rate.ts';
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
 import { PORTAL_START_MIN_MS } from '../../src/portal/signin.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
-import { STILL_RATE_STORE } from './limits-support.ts';
+import { stillBuckets } from './limits-support.ts';
 
 let tenant: Awaited<ReturnType<typeof createTestTenant>>;
 let host: string;
@@ -115,13 +116,14 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
   // about an address than `TENANT_MOVING` does (tenant-moving.test.ts), and waits for the same floor.
   it('both sign-in steps answer a known and an unknown address or challenge alike, after the floor', async () => {
     const waits: number[] = [];
+    const { store, hits } = stillBuckets();
     const reported: { code?: string }[] = [];
     const app = portalApp({
       reportError: (error) => void reported.push(error as never),
       startMinMs: PORTAL_START_MIN_MS,
       sleep: async (ms) => void waits.push(ms),
       // The `RateLimit-*` headers (T20C) are compared too, so the bucket stands still.
-      rateStore: STILL_RATE_STORE,
+      rateStore: store,
     });
     const started = await app.fetch(request('POST portal/signin/start', { email }));
     const { challengeId } = (await started.json()) as { challengeId: string };
@@ -134,6 +136,7 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
       ['POST portal/signin/verify', { challengeId: newId(), code: '123456' }],
     ] as const) {
       waits.length = 0;
+      hits.length = 0;
       reported.length = 0;
       const began = performance.now();
       const res = await app.fetch(request(route, body));
@@ -142,6 +145,7 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
       answers.push({ status: res.status, headers, body: await res.clone().text() });
       await expectUnavailable(res, reported);
       expect(waits).toHaveLength(1);
+      expect(hits).toEqual([rateKey(tenant.tenantId)]);
       expect(waits[0]).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
       expect(waits[0]).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
     }

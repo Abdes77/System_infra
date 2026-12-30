@@ -1,0 +1,31 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/videos?action=finalizeUpload",
+    "headers": {
+      "linkedin-version": "202611",
+      "x-restli-protocol-version": "2.0.0",
+      "content-type": "application/json"
+    },
+    "body": {
+      "finalizeUploadRequest": {
+        "video": "urn:li:video:EXAMPLE7",
+        "uploadToken": "EXAMPLE-TOKEN",
+        "uploadedPartIds": [
+          "/ambry-videoei/signedId/EXAMPLEPART1.bin",
+          "/ambry-videoei/signedId/EXAMPLEPART2.bin",
+          "/ambry-videoei/signedId/EXAMPLEPART3.bin",
+          "/ambry-videoei/signedId/EXAMPLEPART4.bin",
+          "/ambry-videoei/signedId/EXAMPLEPART5.bin",
+          "/ambry-videoei/signedId/EXAMPLEPART6.bin",
+          "/ambry-videoei/signedId/EXAMPLEPART7.bin"
+        ]
+      }
+    },
+    "account": "1000001"
+  }
+}

@@ -32,6 +32,7 @@ export const NAMESPACES = [
   'imports',
   'assistant',
   'sharing',
+  'channels',
   'notifications',
   'signin',
 ] as const;

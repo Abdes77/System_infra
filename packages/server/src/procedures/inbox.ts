@@ -26,6 +26,7 @@
 // TUI17S01 (QU17.1): `inbox.conversations.replyOptions` of `../inbox/reply-options.ts`, a read.
 import { commitChange, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { tenantOrigin } from '../domain.ts';
 import {
   approveDraft,
   discardDraft,
@@ -85,8 +86,33 @@ import { stageInbound } from '../inbox/stage.ts';
 import { rotateWidgetKey } from '../inbox/widget/connection.ts';
 import { takeHourlySlot } from '../limits/hourly-slots.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { mapped as storeMapped } from './records.ts';
+
+// The pages check the same (`apps/client/src/views/settings/inbox-setup/routes.ts`).
+registerShellEntries(
+  {
+    key: 'channels',
+    place: 'settings',
+    labelKey: 'channels:menu.channels',
+    icon: 'messages-square',
+    opens: { route: '/settings/channels' },
+    feature: 'inbox.core',
+    right: 'customize',
+    order: 92,
+  },
+  {
+    key: 'ai-replies',
+    place: 'settings',
+    labelKey: 'channels:menu.ai',
+    icon: 'bot',
+    opens: { route: '/settings/ai-replies' },
+    feature: 'inbox.ai.reply',
+    right: 'customize',
+    order: 94,
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -301,6 +327,8 @@ export const inbox = {
         bound: state.bindings !== null,
         bindings: state.stored === null ? null : toBindings(state.stored),
         issues: issues.map((i) => ({ code: i.code, key: i.key })),
+        // The registered platform address, never the request's host (TUI18S07).
+        origin: await tenantOrigin(t.db.tenantId),
       };
     }),
 

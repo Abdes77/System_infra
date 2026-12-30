@@ -15,6 +15,7 @@ import { rateKey, rateStore } from '../limits/rate.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+import { countLiveLinks } from './portal-links.ts';
 import { countPortalUsers } from './portal-users.ts';
 
 // Beside the members: their seats stand on this page too.
@@ -93,10 +94,9 @@ export const limits = {
         period: 'now',
         billedBeyond: false,
       },
-      // Not measured: the table of the public links comes with T20D.
       {
         key: FAIR_USE.portalLinks.key,
-        used: null,
+        used: await t.db.read(countLiveLinks),
         limit: fair.portalLinks,
         period: 'now',
         billedBeyond: false,

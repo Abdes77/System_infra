@@ -637,12 +637,15 @@ describe('withManagerRows', () => {
       taken = true;
       return free;
     });
-    await sleep(300);
-    expect(taken).toBe(false);
-    expect(await rowOf()).toBeDefined();
-    await release?.();
-    release = undefined;
-    release = await next;
+    try {
+      await sleep(300);
+      expect(taken).toBe(false);
+      expect(await rowOf()).toBeDefined();
+    } finally {
+      await release?.();
+      release = undefined;
+      release = await next;
+    }
     expect(await sql('select 1 from platform.ads_managers')).toEqual([]);
   }, 120_000);
 });

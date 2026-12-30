@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page names the status of this answer, nor shows the answer to a nested comment.",
+  "answer": {
+    "status": 404,
+    "headers": {},
+    "body": {
+      "status": 404,
+      "message": "Example message"
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "maybe_there",
+    "retryAfterMs": null
+  }
+}

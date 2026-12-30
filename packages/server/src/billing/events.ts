@@ -53,6 +53,10 @@
 // missing.
 // Tests: test/billing/events-again.test.ts, every kind twice, after a failure and at the same moment.
 //
+// An event about an invoice of advertising money (track TADY, Q41.513) never comes here: before all
+// this `onFundsEvent` takes it, whose sync may be repeated, so its id is not recorded and a crash
+// loses nothing. It never changes the clock, a subscription or a plan.
+//
 // The purchase (second reading of TUI08S12c). A paid session makes the workspace of a signup only when
 // our own metadata names it (`signupId`). `client_reference_id` proves nothing: Stripe takes it from the
 // address of a payment link, so the buyer can write it there; ours always carry both, the same, and no
@@ -148,6 +152,7 @@
 // one paid after another was bought): it is cancelled like any second one.
 // The plan lives only in `platform.tenants.plan_key`: the `plan` of `auth.subscription` is written
 // once, when the row is made, and never followed.
+
 import {
   AUDIT_LOG_SOURCE,
   type BillingDuplicate,
@@ -166,13 +171,20 @@ import {
 import { newId } from '@erp/db/id';
 import { reportableError, settleReports, throttledReport } from '@erp/jobs';
 import type Stripe from 'stripe';
+import { onFundsEvent } from '../advertising/funds/events.ts';
 import { afterAnswer } from '../auth/after-answer.ts';
 import { reportError } from '../middleware/report.ts';
 import { signupProvisionState } from '../provision.ts';
 import { codeOf } from './advance-job.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
-import { idOf, REVENUE_EVENTS, revenueOfEvent, subscriptionOfInvoice } from './revenue.ts';
+import {
+  EVENT_STRIPE_MS,
+  idOf,
+  REVENUE_EVENTS,
+  revenueOfEvent,
+  subscriptionOfInvoice,
+} from './revenue.ts';
 import {
   customerOfTenant,
   endedRow,
@@ -1264,16 +1276,21 @@ export class BillingEventBusy extends Error {
   }
 }
 
-/** Stores what the event says a company paid or got back. Never throws and never waits long. */
+/**
+ * Stores what the event says a company paid or got back. Never throws and never waits long:
+ * `stripeMs` is what is left of the time for Stripe after the look whose event it is.
+ */
 async function keepRevenue(
   api: PlatformApi,
   deps: BillingDeps,
   event: Stripe.Event,
+  stripeMs: number,
 ): Promise<void> {
   if (!REVENUE_EVENTS.includes(event.type)) return;
   try {
     const stripe = deps.stripe ?? stripeClient();
-    await revenueOfEvent({ stripe, platform: api, ...(deps.db ? { db: deps.db } : {}) }, event);
+    const db = deps.db ? { db: deps.db } : {};
+    await revenueOfEvent({ stripe, platform: api, stripeMs, ...db }, event);
   } catch (error) {
     const code = codeOf(error);
     const what = `billing: the revenue of ${event.type} was not stored (${code})`;
@@ -1305,7 +1322,12 @@ export async function onBillingEvent(
   event: Stripe.Event,
   deps: BillingDeps = {},
 ): Promise<boolean> {
+  // Not the wall clock, which may be set while this runs.
+  const started = performance.now();
+  const funds = await onFundsEvent(event, deps);
+  if (funds !== null) return funds;
   if (!HANDLED_EVENTS.has(event.type)) return false;
+  const stripeMs = Math.max(EVENT_STRIPE_MS - (performance.now() - started), 0);
   const api = deps.platform ?? platformApi();
   const at = new Date(event.created * 1000);
   const subscriptionId = subscriptionOf(event);
@@ -1317,7 +1339,7 @@ export async function onBillingEvent(
     if (taken === 'done') return false;
     if (taken === 'busy') throw new BillingEventBusy();
     const state = await api.billing_event_state(event.id, subscriptionId, at);
-    if (!state.applied) await keepRevenue(api, deps, event);
+    if (!state.applied) await keepRevenue(api, deps, event, stripeMs);
     const outcome = state.applied
       ? { recorded: false }
       : await applyEvent({ api, deps, at, state }, event, subscriptionId);

@@ -22,6 +22,7 @@ import {
   dayOf,
   daysAgo,
   FULL_BUDGET,
+  holdSweep,
   narrowedPlatform,
   noticesOf,
   platformSql,
@@ -78,20 +79,30 @@ beforeAll(async () => {
   ]);
   own = tenants.map((t) => t.tenantId);
   await usePolicy(own);
+}, 120_000);
+
+// Seeded first: the other files that sweep wait only for this one's sweeps.
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  release = await holdSweep();
   clock = await sweepClock();
   started = Date.now();
 }, 120_000);
 
 afterAll(async () => {
-  await closeJobsHarness();
-  if (own) {
-    await withConn('dispatch', 'tenant', async (c) => {
-      await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
-      await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
-    });
-    for (const tenantId of own) await setBilling(tenantId, {});
+  try {
+    await closeJobsHarness();
+    if (own) {
+      await withConn('dispatch', 'tenant', async (c) => {
+        await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
+        await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
+      });
+      for (const tenantId of own) await setBilling(tenantId, {});
+    }
+    resetJobs();
+  } finally {
+    await release?.();
   }
-  resetJobs();
 }, 60_000);
 
 describe('billing-advance run often', () => {

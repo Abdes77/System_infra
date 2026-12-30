@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review`, `/email` and `/passkeys`.
+// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review`, `/email` and `/passkeys`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
   createRootRoute,
@@ -26,7 +26,10 @@ import { CreditsPage } from './routes/credits/page';
 import { DesignPage, platformGetQuery } from './routes/design/page';
 import { EmailPage } from './routes/email/page';
 import { validateLimitsSearch } from './routes/limits/queries';
+import { MoneyPage } from './routes/money/page';
+import { MoneyTenantPage } from './routes/money/tenant';
 import { OperationsPage } from './routes/operations/page';
+import { PersonalSwitchPage } from './routes/personal-switch/page';
 import { PlanPage, PlansPage } from './routes/plans/page';
 import { planQuery, plansListQuery } from './routes/plans/queries';
 import { validatePresetsSearch } from './routes/setting-presets/queries';
@@ -285,6 +288,12 @@ const settingPresetsRoute = createRoute({
   ),
 });
 
+const personalSwitchRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/personal-switch',
+  component: PersonalSwitchPage,
+});
+
 const operationsRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/operations',
@@ -303,6 +312,22 @@ const creditsMonthRoute = createRoute({
   component: function CreditsMonth() {
     const { month } = creditsMonthRoute.useParams();
     return <CreditsMonthPage month={month} />;
+  },
+});
+
+const moneyRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/money',
+  component: MoneyPage,
+});
+
+const moneyTenantRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/money/$tenantId',
+  component: function MoneyTenant() {
+    const { tenantId } = moneyTenantRoute.useParams();
+    // A page per workspace: no dialog or message of another one carries over.
+    return <MoneyTenantPage key={tenantId} tenantId={tenantId} />;
   },
 });
 
@@ -374,11 +399,14 @@ export const router = createRouter({
       trialsRoute,
       limitsRoute,
       settingPresetsRoute,
+      personalSwitchRoute,
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,
       automationsRoute,
       automationVersionRoute,
+      moneyRoute,
+      moneyTenantRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
     ]),
   ]),

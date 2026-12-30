@@ -1,0 +1,622 @@
+{
+  "width": 1280,
+  "height": 960,
+  "codes": [
+    { "id": "qr-01", "format": "qr", "text": "SN-2026-000417", "seed": 4800, "module": 6 },
+    {
+      "id": "qr-02",
+      "format": "qr",
+      "text": "https://unit.example.test/a/4711?lot=ABC-7",
+      "seed": 4801,
+      "module": 6,
+      "turn": 20
+    },
+    {
+      "id": "qr-03",
+      "format": "qr",
+      "text": "https://shop.example.test/p/88120",
+      "seed": 4802,
+      "module": 7,
+      "turn": 45
+    },
+    {
+      "id": "qr-04",
+      "format": "qr",
+      "text": "PKG:0004417;WEIGHT:12.5",
+      "seed": 4803,
+      "module": 6,
+      "turn": 90
+    },
+    {
+      "id": "qr-05",
+      "format": "qr",
+      "text": "Room 12 / Shelf B / Bin 044",
+      "seed": 4804,
+      "module": 7,
+      "lean": 0.2,
+      "turn": 8
+    },
+    {
+      "id": "qr-06",
+      "format": "qr",
+      "text": "TESTVAN0123456789",
+      "seed": 4805,
+      "module": 7,
+      "shade": 0.6,
+      "shadeTurn": 25
+    },
+    {
+      "id": "qr-07",
+      "format": "qr",
+      "text": "KEY-7731-PLUM",
+      "seed": 4806,
+      "module": 7,
+      "dark": 90,
+      "light": 165
+    },
+    {
+      "id": "qr-08",
+      "format": "qr",
+      "text": "https://check.example.test/in/9f3a7c21",
+      "seed": 4807,
+      "module": 7,
+      "blur": 0.5
+    },
+    {
+      "id": "qr-09",
+      "format": "qr",
+      "text": "TOOL 5521 TORQUE WRENCH",
+      "seed": 4808,
+      "module": 6,
+      "noise": 14
+    },
+    {
+      "id": "qr-10",
+      "format": "qr",
+      "text": "https://unit.example.test/b/2024-55-817",
+      "seed": 4809,
+      "module": 7,
+      "turn": 33,
+      "lean": 0.12,
+      "shade": 0.45,
+      "shadeTurn": 70,
+      "noise": 8
+    },
+    {
+      "id": "data_matrix-01",
+      "format": "data_matrix",
+      "text": "PART-88121-C",
+      "seed": 4810,
+      "module": 7
+    },
+    {
+      "id": "data_matrix-02",
+      "format": "data_matrix",
+      "text": "TESTCAR9876543210",
+      "seed": 4811,
+      "module": 7,
+      "turn": 15
+    },
+    {
+      "id": "data_matrix-03",
+      "format": "data_matrix",
+      "text": "LOT 26-114 EXP 2028-05",
+      "seed": 4812,
+      "module": 7,
+      "turn": 40
+    },
+    {
+      "id": "data_matrix-04",
+      "format": "data_matrix",
+      "text": "SN 0099 1723 5540",
+      "seed": 4813,
+      "module": 7,
+      "turn": 180
+    },
+    {
+      "id": "data_matrix-05",
+      "format": "data_matrix",
+      "text": "BLISTER/40/774",
+      "seed": 4814,
+      "module": 8,
+      "lean": 0.2,
+      "turn": 355
+    },
+    {
+      "id": "data_matrix-06",
+      "format": "data_matrix",
+      "text": "WHEEL-FL-000218",
+      "seed": 4815,
+      "module": 8,
+      "shade": 0.6,
+      "shadeTurn": 110
+    },
+    {
+      "id": "data_matrix-07",
+      "format": "data_matrix",
+      "text": "BATTERY 48V 114 AH",
+      "seed": 4816,
+      "module": 8,
+      "dark": 95,
+      "light": 170
+    },
+    {
+      "id": "data_matrix-08",
+      "format": "data_matrix",
+      "text": "INJECTOR-3-51920",
+      "seed": 4817,
+      "module": 8,
+      "blur": 0.5
+    },
+    {
+      "id": "data_matrix-09",
+      "format": "data_matrix",
+      "text": "TESTVAN5550001112",
+      "seed": 4818,
+      "module": 7,
+      "noise": 14
+    },
+    {
+      "id": "data_matrix-10",
+      "format": "data_matrix",
+      "text": "KIT 17 OF 40 BOX C",
+      "seed": 4819,
+      "module": 8,
+      "turn": 28,
+      "lean": 0.1,
+      "dark": 70,
+      "light": 185,
+      "noise": 6
+    },
+    {
+      "id": "code_128-01",
+      "format": "code_128",
+      "text": "PKG-2026-001234",
+      "seed": 4820,
+      "module": 3
+    },
+    {
+      "id": "code_128-02",
+      "format": "code_128",
+      "text": "0034000017",
+      "seed": 4821,
+      "module": 4,
+      "turn": 12
+    },
+    {
+      "id": "code_128-03",
+      "format": "code_128",
+      "text": "BIN-A07-3",
+      "seed": 4822,
+      "module": 4,
+      "turn": 38
+    },
+    {
+      "id": "code_128-04",
+      "format": "code_128",
+      "text": "TESTTRK1234567890",
+      "seed": 4823,
+      "module": 3,
+      "turn": 90
+    },
+    {
+      "id": "code_128-05",
+      "format": "code_128",
+      "text": "ROLL 7745 M",
+      "seed": 4824,
+      "module": 4,
+      "lean": 0.15,
+      "turn": 5
+    },
+    {
+      "id": "code_128-06",
+      "format": "code_128",
+      "text": "20261224-0098",
+      "seed": 4825,
+      "module": 4,
+      "shade": 0.6,
+      "shadeTurn": 30
+    },
+    {
+      "id": "code_128-07",
+      "format": "code_128",
+      "text": "Asset 00451",
+      "seed": 4826,
+      "module": 4,
+      "dark": 85,
+      "light": 175
+    },
+    {
+      "id": "code_128-08",
+      "format": "code_128",
+      "text": "SHIP-55817-NL",
+      "seed": 4827,
+      "module": 4,
+      "blur": 0.45
+    },
+    {
+      "id": "code_128-09",
+      "format": "code_128",
+      "text": "9900112233445566",
+      "seed": 4828,
+      "module": 4,
+      "noise": 12
+    },
+    {
+      "id": "code_128-10",
+      "format": "code_128",
+      "text": "ORDER-70912",
+      "seed": 4829,
+      "module": 4,
+      "turn": 350,
+      "lean": 0.1,
+      "shade": 0.4,
+      "shadeTurn": 80,
+      "noise": 6
+    },
+    {
+      "id": "code_39-01",
+      "format": "code_39",
+      "text": "TESTVAN0246813579",
+      "seed": 4830,
+      "module": 3
+    },
+    {
+      "id": "code_39-02",
+      "format": "code_39",
+      "text": "RACK-0417",
+      "seed": 4831,
+      "module": 4,
+      "turn": 18
+    },
+    {
+      "id": "code_39-03",
+      "format": "code_39",
+      "text": "TOOL 5521",
+      "seed": 4832,
+      "module": 4,
+      "turn": 270
+    },
+    {
+      "id": "code_39-04",
+      "format": "code_39",
+      "text": "A7-1180",
+      "seed": 4833,
+      "module": 4,
+      "lean": 0.15,
+      "turn": 352
+    },
+    {
+      "id": "code_39-05",
+      "format": "code_39",
+      "text": "JOB-26-0088",
+      "seed": 4834,
+      "module": 4,
+      "shade": 0.55,
+      "shadeTurn": 35
+    },
+    {
+      "id": "code_39-06",
+      "format": "code_39",
+      "text": "PART 9914",
+      "seed": 4835,
+      "module": 4,
+      "dark": 85,
+      "light": 175,
+      "noise": 5
+    },
+    {
+      "id": "code_39-07",
+      "format": "code_39",
+      "text": "KEY-0312",
+      "seed": 4836,
+      "module": 4,
+      "blur": 0.45
+    },
+    {
+      "id": "code_39-08",
+      "format": "code_39",
+      "text": "BAY-12-C",
+      "seed": 4837,
+      "module": 4,
+      "turn": 25,
+      "lean": 0.08,
+      "shade": 0.4,
+      "shadeTurn": 100,
+      "noise": 6
+    },
+    { "id": "ean_13-01", "format": "ean_13", "text": "2001234004572", "seed": 4838, "module": 4 },
+    {
+      "id": "ean_13-02",
+      "format": "ean_13",
+      "text": "0212345678909",
+      "seed": 4839,
+      "module": 4,
+      "turn": 22
+    },
+    {
+      "id": "ean_13-03",
+      "format": "ean_13",
+      "text": "2900044178827",
+      "seed": 4840,
+      "module": 4,
+      "turn": 180
+    },
+    {
+      "id": "ean_13-04",
+      "format": "ean_13",
+      "text": "2044550011992",
+      "seed": 4841,
+      "module": 4,
+      "lean": 0.18,
+      "turn": 6
+    },
+    {
+      "id": "ean_13-05",
+      "format": "ean_13",
+      "text": "0277001357901",
+      "seed": 4842,
+      "module": 4,
+      "shade": 0.6,
+      "shadeTurn": 40
+    },
+    {
+      "id": "ean_13-06",
+      "format": "ean_13",
+      "text": "2119088776658",
+      "seed": 4843,
+      "module": 4,
+      "dark": 90,
+      "light": 175
+    },
+    {
+      "id": "ean_13-07",
+      "format": "ean_13",
+      "text": "2987654000120",
+      "seed": 4844,
+      "module": 4,
+      "blur": 0.45
+    },
+    {
+      "id": "ean_13-08",
+      "format": "ean_13",
+      "text": "2050506070807",
+      "seed": 4845,
+      "module": 4,
+      "turn": 345,
+      "shade": 0.45,
+      "shadeTurn": 75,
+      "noise": 10
+    },
+    {
+      "id": "ean_8-01",
+      "format": "ean_8",
+      "text": "20123451",
+      "seed": 4846,
+      "module": 5,
+      "turn": 16
+    },
+    {
+      "id": "ean_8-02",
+      "format": "ean_8",
+      "text": "20770013",
+      "seed": 4847,
+      "module": 5,
+      "turn": 90
+    },
+    {
+      "id": "ean_8-03",
+      "format": "ean_8",
+      "text": "29011889",
+      "seed": 4848,
+      "module": 5,
+      "lean": 0.18,
+      "turn": 356
+    },
+    {
+      "id": "ean_8-04",
+      "format": "ean_8",
+      "text": "25504170",
+      "seed": 4849,
+      "module": 5,
+      "shade": 0.6,
+      "shadeTurn": 20
+    },
+    {
+      "id": "ean_8-05",
+      "format": "ean_8",
+      "text": "24680240",
+      "seed": 4850,
+      "module": 5,
+      "blur": 0.45
+    },
+    {
+      "id": "ean_8-06",
+      "format": "ean_8",
+      "text": "21399572",
+      "seed": 4851,
+      "module": 5,
+      "turn": 30,
+      "dark": 80,
+      "light": 185,
+      "noise": 8
+    },
+    {
+      "id": "pdf417-01",
+      "format": "pdf417",
+      "text": "VAN TESTVAN0123456789 LOT 7",
+      "seed": 4852,
+      "module": 3
+    },
+    {
+      "id": "pdf417-02",
+      "format": "pdf417",
+      "text": "BOARDING TEST/PERSON GATE 14",
+      "seed": 4853,
+      "module": 3,
+      "turn": 7
+    },
+    {
+      "id": "pdf417-03",
+      "format": "pdf417",
+      "text": "PALLET 0044 OF 0120 STORE B",
+      "seed": 4854,
+      "module": 4,
+      "turn": 90
+    },
+    {
+      "id": "pdf417-04",
+      "format": "pdf417",
+      "text": "FORM 26-0991 PAGE 2",
+      "seed": 4855,
+      "module": 4,
+      "lean": 0.12,
+      "turn": 2
+    },
+    {
+      "id": "pdf417-05",
+      "format": "pdf417",
+      "text": "CARGO 7712 / 340 KG / BAY 3",
+      "seed": 4856,
+      "module": 3,
+      "shade": 0.55,
+      "shadeTurn": 30
+    },
+    {
+      "id": "pdf417-06",
+      "format": "pdf417",
+      "text": "PERMIT 55-10293 TEST",
+      "seed": 4857,
+      "module": 4,
+      "dark": 80,
+      "light": 180
+    },
+    {
+      "id": "pdf417-07",
+      "format": "pdf417",
+      "text": "CRATE 118 GLASS THIS SIDE UP",
+      "seed": 4858,
+      "module": 4,
+      "blur": 0.4
+    },
+    {
+      "id": "pdf417-08",
+      "format": "pdf417",
+      "text": "WAYBILL 900417 STOP 6",
+      "seed": 4859,
+      "module": 4,
+      "turn": 348,
+      "shade": 0.4,
+      "shadeTurn": 65,
+      "noise": 8
+    }
+  ],
+  "empty": [
+    { "id": "text-01", "shows": "text", "seed": 4860, "module": 3 },
+    { "id": "text-02", "shows": "text", "seed": 4861, "module": 4, "turn": 15 },
+    { "id": "text-03", "shows": "text", "seed": 4862, "module": 5, "turn": 90 },
+    { "id": "text-04", "shows": "text", "seed": 4863, "module": 3, "shade": 0.55, "shadeTurn": 35 },
+    { "id": "text-05", "shows": "text", "seed": 4864, "module": 4, "dark": 90, "light": 170 },
+    { "id": "text-06", "shows": "text", "seed": 4865, "module": 5, "blur": 0.5, "turn": 352 },
+    { "id": "text-07", "shows": "text", "seed": 4866, "module": 3, "noise": 14, "turn": 28 },
+    {
+      "id": "text-08",
+      "shows": "text",
+      "seed": 4867,
+      "module": 4,
+      "turn": 45,
+      "shade": 0.4,
+      "shadeTurn": 80,
+      "noise": 8
+    },
+    { "id": "grid-01", "shows": "grid", "seed": 4868, "module": 3 },
+    { "id": "grid-02", "shows": "grid", "seed": 4869, "module": 4, "turn": 15 },
+    { "id": "grid-03", "shows": "grid", "seed": 4870, "module": 5, "turn": 90 },
+    { "id": "grid-04", "shows": "grid", "seed": 4871, "module": 3, "shade": 0.55, "shadeTurn": 35 },
+    { "id": "grid-05", "shows": "grid", "seed": 4872, "module": 4, "dark": 90, "light": 170 },
+    { "id": "grid-06", "shows": "grid", "seed": 4873, "module": 5, "blur": 0.5, "turn": 352 },
+    { "id": "grid-07", "shows": "grid", "seed": 4874, "module": 3, "noise": 14, "turn": 28 },
+    {
+      "id": "grid-08",
+      "shows": "grid",
+      "seed": 4875,
+      "module": 4,
+      "turn": 45,
+      "shade": 0.4,
+      "shadeTurn": 80,
+      "noise": 8
+    },
+    { "id": "stripes-01", "shows": "stripes", "seed": 4876, "module": 3 },
+    { "id": "stripes-02", "shows": "stripes", "seed": 4877, "module": 4, "turn": 15 },
+    { "id": "stripes-03", "shows": "stripes", "seed": 4878, "module": 5, "turn": 90 },
+    {
+      "id": "stripes-04",
+      "shows": "stripes",
+      "seed": 4879,
+      "module": 3,
+      "shade": 0.55,
+      "shadeTurn": 35
+    },
+    { "id": "stripes-05", "shows": "stripes", "seed": 4880, "module": 4, "dark": 90, "light": 170 },
+    { "id": "stripes-06", "shows": "stripes", "seed": 4881, "module": 5, "blur": 0.5, "turn": 352 },
+    { "id": "stripes-07", "shows": "stripes", "seed": 4882, "module": 3, "noise": 14, "turn": 28 },
+    {
+      "id": "stripes-08",
+      "shows": "stripes",
+      "seed": 4883,
+      "module": 4,
+      "turn": 45,
+      "shade": 0.4,
+      "shadeTurn": 80,
+      "noise": 8
+    },
+    { "id": "noise-01", "shows": "noise", "seed": 4884, "module": 3 },
+    { "id": "noise-02", "shows": "noise", "seed": 4885, "module": 4, "turn": 15 },
+    { "id": "noise-03", "shows": "noise", "seed": 4886, "module": 5, "turn": 90 },
+    {
+      "id": "noise-04",
+      "shows": "noise",
+      "seed": 4887,
+      "module": 3,
+      "shade": 0.55,
+      "shadeTurn": 35
+    },
+    { "id": "noise-05", "shows": "noise", "seed": 4888, "module": 4, "dark": 90, "light": 170 },
+    { "id": "noise-06", "shows": "noise", "seed": 4889, "module": 5, "blur": 0.5, "turn": 352 },
+    { "id": "noise-07", "shows": "noise", "seed": 4890, "module": 3, "noise": 14, "turn": 28 },
+    {
+      "id": "noise-08",
+      "shows": "noise",
+      "seed": 4891,
+      "module": 4,
+      "turn": 45,
+      "shade": 0.4,
+      "shadeTurn": 80,
+      "noise": 8
+    },
+    { "id": "surface-01", "shows": "surface", "seed": 4892, "module": 3 },
+    { "id": "surface-02", "shows": "surface", "seed": 4893, "module": 4, "turn": 15 },
+    { "id": "surface-03", "shows": "surface", "seed": 4894, "module": 5, "turn": 90 },
+    {
+      "id": "surface-04",
+      "shows": "surface",
+      "seed": 4895,
+      "module": 3,
+      "shade": 0.55,
+      "shadeTurn": 35
+    },
+    { "id": "surface-05", "shows": "surface", "seed": 4896, "module": 4, "dark": 90, "light": 170 },
+    { "id": "surface-06", "shows": "surface", "seed": 4897, "module": 5, "blur": 0.5, "turn": 352 },
+    { "id": "surface-07", "shows": "surface", "seed": 4898, "module": 3, "noise": 14, "turn": 28 },
+    {
+      "id": "surface-08",
+      "shows": "surface",
+      "seed": 4899,
+      "module": 4,
+      "turn": 45,
+      "shade": 0.4,
+      "shadeTurn": 80,
+      "noise": 8
+    }
+  ]
+}

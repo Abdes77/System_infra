@@ -1,0 +1,41 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page of this list shows neither fields nor limit, and its sample has ids only: the media's own fields are put in.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "17920238422000001",
+          "caption": "Open on Saturday. https://example.com/l/abc",
+          "permalink": "https://www.instagram.com/p/Abc123/",
+          "timestamp": "2026-12-24T09:00:00+0000"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "state": "candidates",
+    "posts": [
+      {
+        "externalId": "17920238422000001",
+        "state": "public",
+        "url": "https://www.instagram.com/p/Abc123/",
+        "text": "Open on Saturday. https://example.com/l/abc",
+        "link": "https://example.com/l/abc",
+        "at": "2026-12-24T09:00:00.000Z",
+        "ours": null
+      }
+    ],
+    "next": null
+  }
+}

@@ -19,18 +19,28 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
 - A keyboard drag on the board: wait for each announcement (`getByRole('status')`) before the
   next key; the drag library listens for arrow keys only from the task after the lift.
 - A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
+- A test that writes to acme as a customer takes it out again with `e2e/channel-cleanup.ts` (channels, leads, conversations, messages, facts), in a hook and from Node: a test that ran out of time has no page left.
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
 - Tests of roles, access, the network list and the audit log, also with units, run on `nordic`, which has the keys already; the pages of the organisation alone on `basic`; never with `withPlan` (it waits for the 30 s plan cache). A member's roles and units are cached for 30 s from their first request: set roles and units before the member's first request (before that member signs in), and nothing has to be waited for. Put back what a test changed.
 - `scan` and `scanBoth` (`a11y/scan.ts`) wait until the page has come to rest (at least half a second, and as long as a sign of loading is there; a page that loads for ever fails the test); `scanState` of a journey leaves the half second out, so it only follows an `expect` of the content it scans. A request on its way shows no sign: after a click a test first waits for the content it means to scan, never for a time.
 - Journeys through the money and data settings share `journey.ts`: `adminOfGallery(browser)` (one kept sign-in,
   made anew when it is missing or refused), `scanState(page, label)` (a scan once the animations are over)
   and `ensureCompany(page)` (a company with a country).
+- A camera: `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of `camera.ts`,
+  before `page.goto`. From then on `getUserMedia` gives a stream drawn from that picture, ten times a second, with no
+  start option of the browser and no permission. After the page has loaded: `camera.show(picture)` shows another one,
+  `camera.refuse()` is a person who says no, `camera.takeAway()` pulls the camera out, `camera.isOn()` says whether a stream is
+  open. A new load begins again with the first picture. `emptyPicture()` has no code: begin with it when the test looks at the
+  open dialog, for a code closes it within a second. `codePicture` refuses a format the reader does not read and a text too long
+  for the picture; what it gives is a PNG file, also good for `setFiles`. A page whose Permissions-Policy closes the camera is
+  refused (`NotAllowedError`), as on the host. The browser's own way to a camera is not in it: `code-reader.spec.ts` goes that
+  way, with the device Chromium pretends and the headers of `apps/client/vercel.json`. A real camera is in neither.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
 - Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
-| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.ai.reply`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user has one |
+| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.widget`, `inbox.ai.reply`, `knowledge.core`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user has one |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
 | nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
 | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
@@ -38,6 +48,8 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
 
 acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.
+
+acme has the inbox, the website chat, the knowledge base and the calendar (the seven keys of its row above) by override, not `knowledge.crawl`; its inbox is bound by the seed. A page of another site is made as `website-chat.spec.ts` does it, its route removed before the page calls the API (while a route is active, Playwright answers every CORS preflight itself).
 
 basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.units`: not public, so no sign-up and no workspace is offered it, and no override. The staff form "Create tenant" does offer it, and starts on it (the first plan by key): a test that creates a tenant there chooses its plan. The plan is there because the server keeps a workspace's plan for up to 30 s: a test that moves a workspace to another plan (`withPlan` in `e2e/plan.ts`) waits for that twice, there and back, up to a minute. A test that needs a workspace without a feature, or with `org.units`, signs in on basic instead, and first expects `me.get` to list exactly the three features, so a change of the plan or an override turns it red. `expectBasicPlan` of `e2e/plan.ts` asks for that. `settings.module` and `design.packs` are on in the gallery by override for the same reason: `navigation.spec.ts` and `design-pickers.spec.ts` need them on and put back the values they set, never the features. Never change basic's plan, features or overrides in a test, and add no feature to its plan. `withPlan` is for a test that needs the change itself or another set of features.
 

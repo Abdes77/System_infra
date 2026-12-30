@@ -1,0 +1,659 @@
+{
+  "version": 1,
+  "project": "erp-final-TSHO18",
+  "branch": "claude/final-build-tsho18",
+  "verify": "node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "requirements": {
+    "Q56.1801": "The package: pure and total, imports only zod and @erp/money, times and amounts as whole numbers, at most 40 kB bundled without zod",
+    "Q56.1802": "Text in 1 to 10 languages, one stored form of every string, normName in one place",
+    "Q56.1803": "ListingDoc with its limits, at most 65,536 bytes",
+    "Q56.1804": "WantedDoc with its limits; a class, maker or model is named",
+    "Q56.1805": "MarketProfile; shownProfile gives name, country and region and nothing else",
+    "Q56.1806": "Strict parsers of unknown input, issues of path and code, bytesOf as the one text of a document",
+    "Q56.1807": "No member for a secret; the list of member names is frozen by a test",
+    "Q56.1808": "textIssues and listingTextIssues find identifiers, telephone numbers, e-mail and web addresses and the hidden name in every string",
+    "Q56.1809": "findOf gives the columns searched, usage in base units",
+    "Q56.1810": "matches and whyMatch: all that is named must fit, what a listing does not say is no reason; the table of cases",
+    "Q56.1811": "Steps of an auction, nextBid, checkAuctionPlan",
+    "Q56.1812": "checkBid with its codes in order",
+    "Q56.1813": "The end, the extension at most 60 times, the result, shownState without the reserve, resumed",
+    "Q56.1814": "The tables of moves, canMove, dealState",
+    "Q56.1815": "DealTerms with both profiles inside",
+    "Q56.1816": "feeOf and FEE_NONE",
+    "Q56.1817": "MARKET_TERMS version 1 as a draft, termsBytes",
+    "Q56.1818": "The exported lists, frozen by a test"
+  },
+  "kpis": [
+    {
+      "id": "KSHO17-pure",
+      "name": "A marked secret as an extra member or in free text, written in 12 ways",
+      "target": "0 of 1,000 documents accepted without an issue",
+      "how": "pnpm test packages/market/test/secrets.test.ts",
+      "step": "TSHO18S05"
+    },
+    {
+      "id": "KSHO11-pure",
+      "name": "Generated auctions against a second model written apart from the code",
+      "target": "0 of 10,000 different (winner, end, late bid, extension, reserve told)",
+      "how": "pnpm test packages/market/test/auction-model.test.ts",
+      "step": "TSHO18S05"
+    },
+    {
+      "id": "TSHO18-honest",
+      "name": "Honest descriptions with a false hit",
+      "target": "at most 2 % of 300",
+      "how": "pnpm test packages/market/test/text.test.ts",
+      "step": "TSHO18S02"
+    },
+    {
+      "id": "TSHO18-hostile",
+      "name": "Hostile input to each parser",
+      "target": "20,000 values each: 0 throws, at most 5 ms each",
+      "how": "pnpm test packages/market/test/hostile.test.ts",
+      "step": "TSHO18S05"
+    },
+    {
+      "id": "TSHO18-speed",
+      "name": "matches over 100,000 pairs; textIssues on 4,000 characters",
+      "target": "200 ms; 5 ms (CPU time, best of several runs, with a test of growth)",
+      "how": "pnpm test packages/market/test/speed.test.ts",
+      "step": "TSHO18S05"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The pure rules of the market, attacked, reviewed and accepted"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TSHO18S01",
+      "title": "The package and its documents",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Types, limits and shared lists are written out in the brief and proven by edge tests; the stronger reviewer walks the member list and the strictness every later track relies on.",
+      "depends_on": [],
+      "covers": [
+        "Q56.1801",
+        "Q56.1802",
+        "Q56.1803",
+        "Q56.1804",
+        "Q56.1805",
+        "Q56.1806",
+        "Q56.1807",
+        "Q56.1815"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^Verify: exit 0' autobuild/reports/TSHO18S01.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ls packages/market/test/docs.test.ts packages/market/test/members.test.ts packages/market/test/imports.test.ts packages/market/test/surface.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts >/dev/null && pnpm test packages/market/test/docs.test.ts packages/market/test/members.test.ts packages/market/test/imports.test.ts packages/market/test/surface.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "packages/money",
+        "packages/ads-signals",
+        "packages/posts",
+        "tools/checks/no-crm-code.mjs",
+        "tools/checks/pins.mjs",
+        "tools/checks/imports.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSHO18S02",
+      "title": "What free text may not hold",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Every kind has its written rule and settled edges, and 300 honest texts plus a table of hits check it; the stronger reviewer looks for what slips through.",
+      "depends_on": [
+        "TSHO18S01"
+      ],
+      "covers": [
+        "Q56.1808"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^Verify: exit 0' autobuild/reports/TSHO18S02.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "ls packages/market/test/text.test.ts packages/market/test/surface.test.ts packages/market/test/imports.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts >/dev/null && pnpm test packages/market/test/text.test.ts packages/market/test/surface.test.ts packages/market/test/imports.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "packages/money",
+        "packages/ads-signals",
+        "packages/posts",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/market/src/form.ts",
+        "packages/market/src/docs.ts",
+        "packages/market/src/parse.ts",
+        "packages/market/src/bytes.ts",
+        "packages/market/test/docs.test.ts",
+        "packages/market/test/members.test.ts",
+        "packages/market/test/imports.test.ts",
+        "packages/market/test/size.test.ts",
+        "packages/market/test/words.test.ts",
+        "packages/market/test/documents.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSHO18S03",
+      "title": "Searching, matching, the fee, the terms and the lists",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Small written rules with a table of cases, and a text with its points given; put together because none fills a step alone, and the reviewer reads the terms against the points.",
+      "depends_on": [
+        "TSHO18S01"
+      ],
+      "covers": [
+        "Q56.1809",
+        "Q56.1810",
+        "Q56.1816",
+        "Q56.1817",
+        "Q56.1818"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^Verify: exit 0' autobuild/reports/TSHO18S03.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "ls packages/market/test/match.test.ts packages/market/test/fee.test.ts packages/market/test/terms.test.ts packages/market/test/lists.test.ts packages/market/test/surface.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts packages/market/test/imports.test.ts >/dev/null && pnpm test packages/market/test/match.test.ts packages/market/test/fee.test.ts packages/market/test/terms.test.ts packages/market/test/lists.test.ts packages/market/test/surface.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts packages/market/test/imports.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "packages/money",
+        "packages/ads-signals",
+        "packages/posts",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/market/src/form.ts",
+        "packages/market/src/docs.ts",
+        "packages/market/src/parse.ts",
+        "packages/market/src/bytes.ts",
+        "packages/market/test/docs.test.ts",
+        "packages/market/test/members.test.ts",
+        "packages/market/test/imports.test.ts",
+        "packages/market/test/size.test.ts",
+        "packages/market/test/words.test.ts",
+        "packages/market/test/documents.ts",
+        "packages/market/src/text.ts",
+        "packages/market/test/text.test.ts",
+        "packages/market/test/honest-texts.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSHO18S04",
+      "title": "Auctions and states",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Signatures, order of codes and tables of moves are written out with their edges; the reviewer checks the edges and S05 compares the auction with a second model.",
+      "depends_on": [
+        "TSHO18S01"
+      ],
+      "covers": [
+        "Q56.1811",
+        "Q56.1812",
+        "Q56.1813",
+        "Q56.1814"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^Verify: exit 0' autobuild/reports/TSHO18S04.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "ls packages/market/test/auction.test.ts packages/market/test/states.test.ts packages/market/test/surface.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts packages/market/test/imports.test.ts >/dev/null && pnpm test packages/market/test/auction.test.ts packages/market/test/states.test.ts packages/market/test/surface.test.ts packages/market/test/size.test.ts packages/market/test/words.test.ts packages/market/test/imports.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "packages/money",
+        "packages/ads-signals",
+        "packages/posts",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/market/src/form.ts",
+        "packages/market/src/docs.ts",
+        "packages/market/src/parse.ts",
+        "packages/market/src/bytes.ts",
+        "packages/market/test/docs.test.ts",
+        "packages/market/test/members.test.ts",
+        "packages/market/test/imports.test.ts",
+        "packages/market/test/size.test.ts",
+        "packages/market/test/words.test.ts",
+        "packages/market/test/documents.ts",
+        "packages/market/src/text.ts",
+        "packages/market/test/text.test.ts",
+        "packages/market/test/honest-texts.ts",
+        "packages/market/src/find.ts",
+        "packages/market/src/match.ts",
+        "packages/market/src/match-cases.ts",
+        "packages/market/src/fee.ts",
+        "packages/market/src/terms.ts",
+        "packages/market/src/lists.ts",
+        "packages/market/test/match.test.ts",
+        "packages/market/test/fee.test.ts",
+        "packages/market/test/terms.test.ts",
+        "packages/market/test/lists.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSHO18S05",
+      "title": "Attack cases and the second model of an auction",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The model has to be thought out from the rules without the code, and a difference has to be judged by the rules; an easy wrong way (fitting one to the other) is caught by no command. No review of its own: S06 reads the same files as its review.",
+      "depends_on": [
+        "TSHO18S02",
+        "TSHO18S03",
+        "TSHO18S04"
+      ],
+      "covers": [
+        "Q56.1801",
+        "Q56.1802",
+        "Q56.1803",
+        "Q56.1804",
+        "Q56.1805",
+        "Q56.1806",
+        "Q56.1807",
+        "Q56.1808",
+        "Q56.1809",
+        "Q56.1810",
+        "Q56.1811",
+        "Q56.1812",
+        "Q56.1813",
+        "Q56.1814",
+        "Q56.1815",
+        "Q56.1816",
+        "Q56.1817",
+        "Q56.1818"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^Verify: exit 0' autobuild/reports/TSHO18S05.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "ls packages/market/test/secrets.test.ts >/dev/null && pnpm test packages/market/test/secrets.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ls packages/market/test/auction-model.test.ts >/dev/null && pnpm test packages/market/test/auction-model.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ls packages/market/test/hostile.test.ts >/dev/null && pnpm test packages/market/test/hostile.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ls packages/market/test/speed.test.ts >/dev/null && pnpm test packages/market/test/speed.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/market",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "packages/money",
+        "packages/ads-signals",
+        "packages/posts",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/market/test/members.test.ts",
+        "packages/market/test/size.test.ts",
+        "packages/market/test/imports.test.ts",
+        "packages/market/test/words.test.ts",
+        "packages/market/test/documents.ts",
+        "packages/market/test/honest-texts.ts",
+        "packages/market/test/lists.test.ts"
+      ],
+      "review": null
+    },
+    {
+      "id": "TSHO18S06",
+      "title": "Independent review of the package",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what is missing is judgment, by somebody who saw none of the work; what leaves a business and who wins depend on it. It is also the review of S05.",
+      "depends_on": [
+        "TSHO18S05"
+      ],
+      "covers": [
+        "Q56.1801",
+        "Q56.1802",
+        "Q56.1803",
+        "Q56.1804",
+        "Q56.1805",
+        "Q56.1806",
+        "Q56.1807",
+        "Q56.1808",
+        "Q56.1809",
+        "Q56.1810",
+        "Q56.1811",
+        "Q56.1812",
+        "Q56.1813",
+        "Q56.1814",
+        "Q56.1815",
+        "Q56.1816",
+        "Q56.1817",
+        "Q56.1818"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^Verify: exit 0' autobuild/reports/TSHO18S06.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --closed TSHO18S06",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --schema",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test packages/market",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "packages/money",
+        "packages/ads-signals",
+        "packages/posts",
+        "tools/checks",
+        ".dependency-cruiser.cjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TSHO18S07",
+      "title": "Acceptance and documents",
+      "milestone": "M1",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs what exists and writes documents after given points; the gate runs the checks itself and the stronger reviewer compares the documents with the code.",
+      "depends_on": [
+        "TSHO18S06"
+      ],
+      "covers": [
+        "Q56.1801",
+        "Q56.1802",
+        "Q56.1803",
+        "Q56.1804",
+        "Q56.1805",
+        "Q56.1806",
+        "Q56.1807",
+        "Q56.1808",
+        "Q56.1809",
+        "Q56.1810",
+        "Q56.1811",
+        "Q56.1812",
+        "Q56.1813",
+        "Q56.1814",
+        "Q56.1815",
+        "Q56.1816",
+        "Q56.1817",
+        "Q56.1818"
+      ],
+      "checks": [
+        {
+          "cmd": "grep -q '^Verify: exit 0' autobuild/reports/TSHO18S07.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q '^## The pure rules of the market (track TSHO18)' docs/ARCHITECTURE.md && grep -q '^market  *-> money' docs/ARCHITECTURE.md && test \"$(grep -c '^- TSHO18: ' docs/DECISIONS.md)\" -ge 26",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/market",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "skip_verify": true,
+      "protect": [
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "pnpm-workspace.yaml",
+        "package.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "packages/money",
+        "packages/ads-signals",
+        "packages/posts",
+        "tools/checks",
+        ".dependency-cruiser.cjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    }
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98s5a1N9DgoDNLMbEV"
+}

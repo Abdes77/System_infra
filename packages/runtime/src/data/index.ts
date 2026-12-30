@@ -13,6 +13,7 @@ export {
   onOtherUser,
   onRuntimeCacheCleared,
   ownCache,
+  ownerOf,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,

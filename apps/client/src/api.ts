@@ -10,6 +10,7 @@ import {
   followOwner,
   leaveTo,
   onOtherUser,
+  ownerOf,
   readsByItself,
   restedSince,
   restMark,
@@ -39,7 +40,9 @@ export type AppEventName =
   | 'other-person'
   | 'read-only-refused'
   | 'service-unavailable'
-  | 'limits-refused';
+  | 'limits-refused'
+  /** A call of the personal layer (`personal.*`) was refused: a part of it may be off by now. */
+  | 'personal-refused';
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
 export interface LimitsRefusal {
@@ -175,17 +178,16 @@ export function keepWanted(to: { pathname: string; publicHref: string }): KeptPa
   return isAppHost() || to.publicHref === '/' ? {} : { signinNext: shared ?? to.publicHref };
 }
 
+/** One call as the link hands it to an interceptor; `path` is the procedure's (`me.get`: two). */
+interface InterceptedCall {
+  next: () => Promise<unknown>;
+  signal?: AbortSignal | undefined;
+  path?: readonly string[];
+}
+
 /** `window`: a refusal for the sign-in raises `signin-again`; the offline queue asks by itself. */
 const interceptorsFor = (window: boolean) => [
-  async ({
-    path,
-    next,
-    signal,
-  }: {
-    path?: readonly string[];
-    next: () => Promise<unknown>;
-    signal?: AbortSignal | undefined;
-  }) => {
+  async ({ next, signal, path }: InterceptedCall) => {
     const began = Date.now();
     const mark = restMark();
     const pressed = !readsByItself();
@@ -223,6 +225,11 @@ const interceptorsFor = (window: boolean) => [
       if (code === 'QUOTA_EXCEEDED' && !QUOTA_SHOWN_BY_CALLER.includes(path?.join('.') ?? '')) {
         emitAppEvent('limits-refused', limitsRefusalOf(error));
       }
+      // Switched off, or the thing is gone: the shell reads the configuration again either way.
+      // That reading (`config.resolved`) is no such call, so it can never ask for another.
+      if (path?.[0] === 'personal' && (code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
+        emitAppEvent('personal-refused');
+      }
       throw error;
     }
   },
@@ -247,12 +254,16 @@ export const queueApi = (): ContractRouterClient<TenantContract> =>
   createORPCClient(linkFor(interceptorsFor(false)));
 
 /**
- * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,
- * `valueOf`, `toString` and `toJSON` to JavaScript's own functions, so `api.schedule.settings.bind()`
- * sends no request and hands back a function.
+ * `schedule.settings.bind` and `inbox.settings.bind`, each a client of its own, called by its path:
+ * the oRPC client gives the names `bind`, `valueOf`, `toString` and `toJSON` to JavaScript's own
+ * functions, so `api.schedule.settings.bind()` sends no request and hands back a function.
  */
-export const bindSchedule: ContractRouterClient<TenantContract>['schedule']['settings']['bind'] =
-  createORPCClient(link, { path: ['schedule', 'settings', 'bind'] });
+export const bindSchedule: typeof api.schedule.settings.bind = createORPCClient(link, {
+  path: ['schedule', 'settings', 'bind'],
+});
+export const bindInbox: typeof api.inbox.settings.bind = createORPCClient(link, {
+  path: ['inbox', 'settings', 'bind'],
+});
 
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {
@@ -395,8 +406,21 @@ onAppEvent('unauthenticated', () => {
   void bounded(wipeOnUnauthenticated());
 });
 
-export const meQuery = () =>
-  queryOptions({ queryKey: ['me'], queryFn: () => api.me.get(), staleTime: 30_000 });
+/**
+ * Reads `me`. When it names somebody else than before, `followOwner` above empties this client in
+ * the tick the answer is kept. A configuration held while nobody was known is not covered there (no
+ * user before, so nothing to leave), and it may hold what somebody made for themselves
+ * (`personal`): it is dropped before anybody is told who is signed in, and read anew where shown.
+ */
+async function readMe() {
+  const me = await api.me.get();
+  if (!ownerOf(queryClient)) {
+    void queryClient.resetQueries({ queryKey: ['config'], exact: true });
+  }
+  return me;
+}
+
+export const meQuery = () => queryOptions({ queryKey: ['me'], queryFn: readMe, staleTime: 30_000 });
 export const configQuery = () =>
   queryOptions({ queryKey: ['config'], queryFn: () => api.config.resolved(), staleTime: 30_000 });
 export const myTenantsQuery = () =>
