@@ -34,6 +34,11 @@ T16CS01b's last gate: `pnpm test packages/records` failed once and passed when r
 - `4179_retained_stock_ledger.sql` must hold every kind of main's list of that moment (`ledgeraccounts`, `payments`) plus `stockledger`, under the highest number in main (order 1190).
 - No test leans on the order of `ConflictError` and `document_posted` (order 1175).
 
+## Shared full verify of 07a, 07b, 08, 09, 10, 12 and 13 (one stack, order 1214)
+
+- 18:34, stack on main 9a262aa7a4 (merge 12): red. `field-options.test.ts` (the stock move's number pattern was not in its list) and the two inbox measurements `inbox/kpi.test.ts`, `inbox/meta/kpi.test.ts` (the reorder job ended `skipped` where there is no stock). Repairs: `autobuild/wip/T16CS07a-09-repairs.patch`, on top of all the draft patches; under review. Then the run again.
+- The line of `tools/checks/assistant-actions.mjs` that T16CS07a needs is a commit of its own before the step (board order 1218); `tools/checks` stays protected.
+
 ## Next
 
 Steps 1 and 2 are done (merge 11; the kinds test waits for the merge that brings T15I). The full verify of T16CS07a's content is next.
