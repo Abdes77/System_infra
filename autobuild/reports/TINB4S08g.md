@@ -49,3 +49,5 @@ Rule 14 and 15: the work is specific to this platform, so nothing was searched f
 FINDINGS: none.
 
 Skipped: none.
+
+Verify: exit 0 in 4867 s. This is the one whole run of 30 December 2026 on commit 069ba9b5d9 (163,378 passed, 0 failed, 89 skipped), which holds this step's code together with TINB4S08j, TINB4S09, TINB4S11's documents and main c504fa1d67 (order 1031: small steps of one package may share one whole run). Runs before it on this step's code: six red ones, named in `autobuild/FINDINGS.md`.

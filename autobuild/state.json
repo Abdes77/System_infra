@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TINB4S08g",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "146ef39fbee3653fee904a080e57e3d2efd74295",
-    "issued": true,
-    "issued_at": "2026-12-29T22:11:41Z"
+    "issued": false,
+    "issued_at": "2026-12-29T22:11:41Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TINB4S01": {
