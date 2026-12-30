@@ -21,10 +21,9 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Reviews of the steps: `autobuild/archive/TUI08/reports/TUI08*.review.md`; S06: `S06-review-report.md` here.
 
 ## Owed and known
-- The complete local verify of 5cc3702deb (30 December 2026): exit 0 in 4,537 s, 153,986 passed, 0 failed, 89 skipped. PostgreSQL was down when it was started, so the
-  test databases were those of the runs before, not made anew. It counted 154,075 tests in 3,548 files. The baseline in main then (148,053 in 3,367) had 226 names
-  that this run had not, all accounted for: 179 isolation cases stand in the other of the two `procedures` files, 47 were renamed or replaced by cases that check the same or more.
-  `tools/test/count-baseline.json` itself is still main's: it is made anew from a complete run on the tree that holds pull request 312 and the repair of the change of user.
+- The complete local verify of dadedfcd1c (30 December 2026, test databases made anew): exit 0 in 4,502 s, 162,145 passed, 0 failed, 89 skipped. The 29 test files that bundle 14
+  changed were run again on main c504fa1d67 joined with this branch: 886 passed in 28 files, the 29th is a slow one that `pnpm verify` leaves out. `tools/test/count-baseline.json` is written
+  from the two together. The 231 names of main's baseline before it that are gone are accounted for in `autobuild/archive/TUI08/reports/count-baseline-names.md`.
   **Never merge `tools/test/count-baseline.json` by hand.** At a conflict take main's (in a merge of main: `git checkout --theirs tools/test/count-baseline.json`), then make it anew from one
   complete run on the merged tree, committed and clean: `pnpm verify` (exit 0; its report is `.tmp/verify/vitest.json`);
   `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` (account for every "test lost" first);

@@ -68,3 +68,12 @@ packages/server/test/signup/signup-code.test.ts (1)
 47. is the HMAC under AUTH_SECRET of the first forwarded address, never the address -> ... of the address our proxy wrote, never the address
 
 HOW CHECKED: by title and by the number of cases, and by reading the tests where the title alone left a doubt; not every one of the 47 was read line by line.
+
+## Five more, by main's later work (track T20D, public links)
+
+The baseline was written on main c504fa1d67 (bundle 14). Against main's baseline before it 231 names were gone: the 226 above and these.
+
+- `packages/config/test/fair-use.test.ts`: names the nineteen keys of the design with their defaults -> names the twenty-two keys ...
+- `packages/server/test/isolation/cross-cutting.test.ts` (2, signin 11 and 12): money.numbering.setNext to print.preview -> the groups of procedures are cut anew: ... to print.outputAttach, print.outputDownload to signin.policyGet, signin.policyLoosen to workflows.start
+- `packages/server/test/isolation/portal.test.ts`: every member procedure of portalSettings and portalUsers as A ... -> ... of portalSettings, portalUsers and portalLinks as A ...
+- `packages/server/test/portal/quota.test.ts`: lists portal.users with the count and portal.links as not measured ... -> lists portal.users and portal.links with their count, ended links left out ...
