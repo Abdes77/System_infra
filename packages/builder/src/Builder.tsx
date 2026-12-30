@@ -53,7 +53,7 @@ type PublishedRoles = Awaited<
 /**
  * What the last refusal says of roles, and what is left of it. A role is in the draft, or it was
  * removed there and only the published version has its name, which is then asked for. Until that is
- * known nothing is said, because the line would show an id.
+ * known one general sentence stands, because the line would show an id.
  */
 function useRefusal(
   store: DraftStore,
@@ -102,7 +102,7 @@ function useRefusal(
     const others = otherRefusals(t('roles.refused.others'), rest, say, (id) =>
       objectName(objects, id, lang),
     );
-    return { roles, inDraft, error: waiting ? null : others };
+    return { roles, inDraft, error: waiting ? t('roles.refused.reading') : others };
   }, [objects, asks, published, refused, errorOfRefused, error, lang, t]);
 }
 

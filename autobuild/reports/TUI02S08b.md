@@ -1,26 +1,26 @@
-STATUS: DRAFT
+STATUS: DONE
 
 # TUI02S08b: A refusal is said where it comes from: roles, versions, members, export and PDF
 
 Verify: GitHub
 
-Drafted in a separate worktree on dbd83f89c7 (the draft of TUI02S08a) beside a running verify: single test files and folders, biome and the type check of four packages were run, nothing else. What is open stands under "To run in the main tree". Nothing was committed or pushed.
+Drafted in a separate worktree, reviewed early, then joined with TUI02S08a and main c504fa1d67 (`TUI02-merge-c504fa1d6.md`) in the main tree, where everything below was run on the joined code. The session starts the whole verify.
 
 ## Done when
 
-- **`pnpm test packages/builder packages/blocks/test/list packages/runtime apps/client/test/members-refusals.test.tsx apps/client/test/page-data-chunks.test.tsx` passes; no sentence shows a path, a code or an id.** Open as a whole. Run, one worker: `packages/builder/test/roles-editor`: `475 passed`, and after one more test there `refusals`, `roles-editor` and `unfinished`: `113 passed`; `test/{store,versions,access}` and `packages/i18n/test/i18n.test.ts`: `68 passed`; `test/{schema-editor,assist}`: `496 passed`; `packages/runtime/test/render`, `print-refused`, `print/export-pdf`, `packages/blocks/test/list/csv`, `test/calendar/print`, `members-refusals`, `members-roles`: `200 passed`; `page-data-chunks`: passed. The sentences about roles are tested against paths, codes and ids; two cases outside them keep main's line, see "Review items".
+- **`pnpm test packages/builder packages/blocks/test/list packages/runtime apps/client/test/members-refusals.test.tsx apps/client/test/page-data-chunks.test.tsx` passes; no sentence shows a path, a code or an id.** Run with packages/i18n, packages/config and members-roles: `342 passed (342)` files, `8442 passed (8442)`; builder, i18n and tools/bundle once more at the end: `3445 passed (3445)`. The sentences about roles are tested against paths, codes and ids; what keeps main's line stands in "Review items".
 - **Cases: one role, several, a removed one, `last_admin`, an unknown code, emptied by the next success, kept by a reload.** `packages/builder/test/roles-editor/refusals.test.tsx`; also a published version that cannot be asked, and a person without the role editor.
 - **The same on rollback.** `packages/builder/test/versions/versions.test.tsx`, "a rollback the server refuses for roles".
 - **The PDF with allow false, a condition that admits and one that does not, `opaque`, absent.** `packages/runtime/test/print-refused.test.tsx`.
-- **`pnpm test:e2e ...` with the pictures `role-refusal`, `member-roles-refusal`.** Open: the cases are written and were never run.
-- **`pnpm bundle:report` and `tui02-checks.mjs shell 1.5`.** Open. `OpenPageProvider.tsx` still loads `print/printPage.ts` with `import()` only; it compares the message `export_refused` as text, so that nothing of the file is imported.
-- **Typecheck, lint, check.** `tsc --noEmit` in `packages/builder`, `packages/blocks`, `packages/runtime` and `apps/client`: ok. Biome on the changed files: ok. `pnpm check`: open.
+- **`pnpm test:e2e ...` with the pictures `role-refusal`, `member-roles-refusal`.** All six specs passed at the first run (together with those of TUI02S08a: `21 passed`). Then the case of the lesser admin was made to prove the server's part: each of the three attempts has to be answered 422 `VALIDATION` with exactly `exceeds_own_rights` at that role, and the version in force stays the same; `access-rules.spec.ts` again: `5 passed`. Both pictures looked at in both widths: the sentence stands under its checkbox and at the head of its role, and wraps on the phone.
+- **`pnpm bundle:report` and `tui02-checks.mjs shell 1.5`.** `shell 340.82 kB, at most 342.25 (main 340.75 + 1.5)`. The chunk of `print/printPage.ts` is among those loaded on demand and not in the first load.
+- **Typecheck, lint, check.** `node tools/verify.mjs --only typecheck`, `lint`, `check`: exit 0. `pnpm i18n:test-language` changes nothing.
 
-Browser seconds: open, not measured yet
+Browser seconds: access-rules.spec.ts 34 s (5 tests), a11y/access.spec.ts 48 s (5), members.spec.ts 59 s (2), builder-roles.spec.ts 42 s (1), extras/pdf.spec.ts 7 s (3), extras/csv.spec.ts 23 s (4)
 
-First load: open, not measured yet (before: 340.49 kB by the design file, not read again here; TUI02S08a was not measured either)
+First load: 340.48 kB before this step (2b1bdfb15e), 340.68 kB with it (fe1428e887), three builds each: 0.2 kB, the check before the PDF, over the 0.1 kB the design file aims at and within the allowance. With main c504fa1d67 (340.75 kB by itself) and the additions below 340.82 kB, at most 342.25.
 
-Changed tests: none. Existing files only got additions; in `e2e/access-rules.spec.ts` the test of TUI02S08a goes on with the export and the PDF of the same member.
+Changed tests: `versions.test.tsx`, "names the feature key of a refusal, so whoever may switch it knows which": it held main's line with path, code and key, and now holds the new sentence, which names the feature, word for word. Other existing files only got additions; in `e2e/access-rules.spec.ts` the test of TUI02S08a goes on with the export and the PDF of the same member.
 
 NOT FROM BLOCKS: members page: coded before the rule, only its refusals change here
 NOT FROM BLOCKS: role editor: it edits roles and their conditions, which part 60 keeps as code
@@ -32,13 +32,11 @@ Both in `packages/builder/src/schema-editor/FieldForm.tsx`, tested in `field-tag
 1. The form that adds a field has no heading: after a refusal with the key taken meanwhile the focus goes to the key, which is marked as wrong, else to the form itself (`tabIndex` -1).
 2. The focus is given back once. The sentence stays until the next try, but a later save takes the focus from nobody.
 
-## To run in the main tree
+## Added in the main tree (lows of the early review)
 
-1. `pnpm test packages/builder packages/blocks/test/list packages/runtime packages/i18n apps/client/test/members-refusals.test.tsx apps/client/test/members-roles.test.tsx apps/client/test/page-data-chunks.test.tsx`
-2. `PICTURES_DIR=autobuild/reports/TUI02-screens PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/e2e.json pnpm test:e2e --reporter=list,json e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/members.spec.ts e2e/builder-roles.spec.ts e2e/extras/pdf.spec.ts e2e/extras/csv.spec.ts`; look at `role-refusal` and `member-roles-refusal` at both widths, put the pictures of earlier steps back to their committed content, fill in `Browser seconds:`
-3. `pnpm bundle:report`, then `node autobuild/steps/tui02-checks.mjs shell 1.5`; fill in `First load:`
-4. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-5. Then set line 1 to `STATUS: DONE`
+1. `refusals.ts`: a missing key at an object nobody can name (a rollback brings it back) is said without path, code or id, with the feature in words: "It needs the feature “Rules by unit, colleague or link”." or "“Tags and rules by tag”". The sentence says "a role or a field": both keys govern parts of both, and the refusal tells only the id.
+2. `Builder.tsx`: while the published version is asked for the name of a removed role the head says "This was refused. The reason follows in a moment."
+3. `packages/jobs/test/{sleep-others,sleep}.test.ts`: three cases wait for the touch of their first write (`TUI02-M4-1` in `autobuild/FINDINGS.md`), which was the red of the whole run of TUI02S07b. Test isolation only; both files: `33 passed`.
 
 ## Choices (in `docs/DECISIONS.md`)
 
@@ -53,7 +51,7 @@ Deviations:
 - Rule 14: no search outside; platform code only, no dependency added.
 
 Review items:
-- Main's line with path and id stays for what is no role (the brief wants it), for a missing key at an object nobody here can name (`versions.test.tsx` holds it), and for a removed role when `config.resolved` gives no answer.
+- Main's line with path and id stays for what is no role (the brief wants it), and for a removed role when `config.resolved` gives no answer.
 - The table of the members page shows the id of a role that is no longer in the configuration (`roleName`); that is main's and outside the dialog and the form.
 - `sales@nordic.test` gets another role in `access-rules.spec.ts` before its first request. No other browser test uses this member; one that does later has to come more than 30 s after it.
 

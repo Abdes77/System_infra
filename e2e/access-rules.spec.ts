@@ -465,7 +465,7 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
     role(lesser, { manageMembers: true, 'config.edit.roles': true, 'config.publish': true }),
     role(team, { customize: true }),
   ]);
-  await publishOps([
+  const inForce = await publishOps([
     { op: 'update', id: team.id, body: { name: { en: team.name }, grants: {}, rules: {} } },
   ]);
   // Set before this member's first request, so nothing waits for the roles kept for 30 s.
@@ -482,6 +482,17 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
     expect(main(page)).not.toContainText(
       /objects\.|roleIds|exceeds_own_rights|[0-9a-f]{8}-[0-9a-f]{4}-/,
     );
+  /** What the server answered: this refusal at the role, and nothing was published. */
+  const refusedBy = async (press: () => Promise<void>, procedure: string, path: string) => {
+    const answered = page.waitForResponse(`**/api/rpc/${procedure}`);
+    await press();
+    const answer = await answered;
+    expect(answer.status()).toBe(422);
+    const { json } = await answer.json();
+    expect(json.code).toBe('VALIDATION');
+    expect(json.data.issues).toEqual([{ path, code: 'exceeds_own_rights' }]);
+    expect(await latest()).toBe(inForce);
+  };
   await signIn(page, 'sales@nordic.test', NORDIC);
   await page.goto(`http://${NORDIC}/builder`);
   const sections = page.getByRole('navigation', { name: 'Sections' });
@@ -493,7 +504,11 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
   const work = page.locator('[data-slot="role-work"]');
   await work.getByRole('combobox', { name: 'Delete: Companies' }).selectOption('all');
   await expect(page.locator('[data-slot="draft-state"]')).toHaveText('Unpublished changes');
-  await page.getByRole('button', { name: 'Publish' }).click();
+  await refusedBy(
+    () => page.getByRole('button', { name: 'Publish' }).click(),
+    'builder/publish',
+    `objects.${team.id}`,
+  );
   const head = page.locator('[data-slot="roles-refused"]');
   await expect(head).toContainText('1 role was refused');
   await expect(work.locator('[data-slot="role-refusal"]')).toHaveText(sentence);
@@ -514,7 +529,7 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
   await sections.getByRole('button', { name: 'Versions', exact: true }).click();
   await page.getByRole('button', { name: `Roll back to version ${wider}`, exact: true }).click();
   const confirm = page.getByRole('button', { name: `Confirm rollback to version ${wider}` });
-  await confirm.click();
+  await refusedBy(() => confirm.click(), 'builder/rollback', `objects.${team.id}`);
   await expect(page.locator('[data-slot="versions-refused"]')).toContainText(
     `${team.name}: ${sentence}`,
   );
@@ -530,7 +545,11 @@ test('a refusal is said at the role: publishing, rolling back and giving roles',
   const dialog = page.getByRole('dialog');
   const box = dialog.getByRole('checkbox', { name: 'Admin', exact: true });
   await box.click();
-  await dialog.getByRole('button', { name: 'Save roles' }).click();
+  await refusedBy(
+    () => dialog.getByRole('button', { name: 'Save roles' }).click(),
+    'members/setRoles',
+    'roleIds.0190f200-0000-7000-8000-000000002001',
+  );
   await expect(box).toHaveAccessibleDescription(
     'You cannot give or take away this role: it holds more than you hold yourself.',
   );

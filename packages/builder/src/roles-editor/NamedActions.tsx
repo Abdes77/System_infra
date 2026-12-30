@@ -6,7 +6,7 @@
 import type { RoleBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ConditionLookups } from '../condition/types.ts';
 import { useBuilder } from '../context.tsx';
 import type { RoleRules } from './model.ts';
@@ -52,14 +52,18 @@ export function NamedActions({ type, rules, keys, onRules, ...picker }: NamedAct
   const held = [...invalid].some((c) => c.startsWith(`role:${picker.roleId}:${type.id}:actions.`));
   const shows = open || held;
   const own = Object.hasOwn(rules, type.id) ? rules[type.id]?.actions : undefined;
+  /** What the closed button does not let anyone overlook: exporting is not as reading. */
+  const exporting = ruleAt(rules, type.id, `actions.${EXPORT}`) as { allow?: unknown } | undefined;
+  const said = useId();
   return (
     <div data-slot="role-named-actions" className="flex flex-col gap-2">
-      <div>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           size="sm"
           variant="outline"
           aria-expanded={shows}
+          aria-describedby={exporting ? said : undefined}
           disabled={held}
           onClick={() => {
             setOpen(!open);
@@ -68,6 +72,11 @@ export function NamedActions({ type, rules, keys, onRules, ...picker }: NamedAct
         >
           {t('roles.named', { count: Object.keys(own ?? {}).length })}
         </Button>
+        {exporting ? (
+          <span id={said} data-slot="role-export-state" className="text-sm text-muted-foreground">
+            {t(exporting.allow === false ? 'roles.exportOff' : 'roles.exportOwn')}
+          </span>
+        ) : null}
       </div>
       {drawn ? (
         <div hidden={!shows} className="flex flex-col gap-2">

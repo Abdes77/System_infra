@@ -1,36 +1,32 @@
-STATUS: DRAFT
+STATUS: DONE
 
 # TUI02S08a: Role editor: tag rules and named actions, the export switch first
 
 Verify: GitHub
 
-Drafted in a separate worktree at d3c64d0596 beside a running verify: single test files, biome and the type check of two packages were run, nothing else. What is open stands under "To run in the main tree". Nothing was committed or pushed.
+Drafted in a separate worktree, reviewed early, then joined with TUI02S08b and main c504fa1d67 (`TUI02-merge-c504fa1d6.md`) in the main tree, where everything below was run on the joined code. The session starts the whole verify.
 
 ## Done when
 
-- **`pnpm test packages/builder` passes; `model.test.ts` and the tests of TUI02S07a stay as they are.** Open as a whole. Run: `vitest run packages/builder/test/roles-editor`: `13 passed (13)`, `454 passed (454)`; after one last change (the question about a looser rule is an alert) `tag-rules`, `named-actions` and `packages/i18n/test/i18n.test.ts`: `33 passed`. `packages/builder/test/store`: `36 passed`; `test/datasource-editor/*.test.tsx`: `92 passed`. `model.test.ts`, `reach.test.ts`, `kept-rules.test.tsx`, `unfinished.test.tsx` and `reach-picker.test.tsx` are unchanged.
+- **`pnpm test packages/builder` passes; `model.test.ts` and the tests of TUI02S07a stay as they are.** Run with blocks/test/list, runtime, i18n, config and the client tests of TUI02S08b: `342 passed (342)` files, `8442 passed (8442)`; builder, i18n and tools/bundle once more at the end: `3445 passed (3445)`. `model.test.ts`, `reach.test.ts`, `kept-rules.test.tsx`, `unfinished.test.tsx` and `reach-picker.test.tsx` are unchanged.
 - **Every combination of entry, role tag rule and type tag rule against `expandTagRules` and `effectivePolicy`.** `effective.test.ts`: 81 cases (27 each on a plain field, on a computed field and on the input of a computed field), every field of the type compared in each, and the reason checked; plus chains, starting values, a field of another type, a type the role may not read, a formula nobody can read, and a portal role.
 - **Unknown named actions, unknown tags and 20 tag rules stay deep equal; the 21st is refused in words; "Not allowed" for `export` is written and survives every other edit.** `tag-rules.test.tsx` and `named-actions.test.tsx`.
 - **The copy with and without each key.** `roles-editor.test.tsx`, "of a role whose rules need a key" (six cases added).
-- **`pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-many-roles.spec.ts` with the pictures `role-tags`, `role-export`.** Open: the cases are written and were never run.
-- **`pnpm bundle:report` and `tui02-checks.mjs shell 1.5`.** Open.
-- **Typecheck, lint, check.** `tsc --noEmit` in `packages/builder` (its tests included) and `packages/config`: ok. Biome on the changed files: ok. `pnpm check`: open.
+- **`pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-many-roles.spec.ts` with the pictures `role-tags`, `role-export`.** Passed at the first run (together with the specs of TUI02S08b: `21 passed`). Both pictures looked at in both widths: cards, 36 px controls, rows stacked with the select below the name at 390 px.
+- **`pnpm bundle:report` and `tui02-checks.mjs shell 1.5`.** `shell 340.82 kB, at most 342.25 (main 340.75 + 1.5)`, with TUI02S08b and main c504fa1d67.
+- **Typecheck, lint, check.** `node tools/verify.mjs --only typecheck`, `lint`, `check`: exit 0. `pnpm i18n:test-language` changes nothing.
 
-Browser seconds: open, not measured yet
+Browser seconds: access-rules.spec.ts 34 s (5 tests, one of them TUI02S08b's), a11y/access.spec.ts 48 s (5 tests, one of them TUI02S08b's), builder-many-roles.spec.ts 37 s (1 test)
 
-First load: open, not measured yet (before: 340.49 kB by the design file, not read again here). One class is new in the builder, `sm:items-center`; every other one was in use.
+First load: 340.47 kB before this step (d3c64d0596), 340.48 kB with it (2b1bdfb15e), three builds each. One class is new in the builder, `sm:items-center`.
 
-Changed tests: none. `roles-editor.test.tsx` and `helpers.tsx` only got additions.
+Changed tests: none of an earlier step. `roles-editor.test.tsx` and `helpers.tsx` only got additions.
 
 NOT FROM BLOCKS: role editor: it edits roles and their conditions, which part 60 keeps as code
 
-## To run in the main tree
+## Added in the main tree
 
-1. `pnpm test packages/builder packages/i18n packages/config`
-2. `PICTURES_DIR=autobuild/reports/TUI02-screens PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/e2e.json pnpm test:e2e --reporter=list,json e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/builder-many-roles.spec.ts`; look at `role-tags` and `role-export` at both widths, put the pictures of earlier steps back to their committed content, fill in `Browser seconds:`
-3. `pnpm bundle:report`, then `node autobuild/steps/tui02-checks.mjs shell 1.5`; fill in `First load:`
-4. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
-5. Then set line 1 to `STATUS: DONE`
+Beside the button of the named actions stands "Exporting is not allowed." or "Exporting has a rule of its own.", also while it is closed, and the button is described by it (a low of the early review). Two cases of `named-actions.test.tsx` hold it.
 
 ## Choices (in `docs/DECISIONS.md`)
 
@@ -43,7 +39,7 @@ Deviations:
 - Rule 14: no search outside; platform code only, no dependency added.
 
 Review items:
-- `kept-rules.test.tsx`, "condition: 100 lines in one group", took 4.5 to 4.7 s of its 5 s here (beside the running verify, at low priority) with this step, and 4.7 to 4.8 s with the files of d3c64d0596. It is near its limit without this step.
+- `kept-rules.test.tsx`, "condition: 100 lines in one group", took 4.5 to 4.7 s of its 5 s here (beside the running verify, at low priority) with this step, and 4.7 to 4.8 s with the files of d3c64d0596. It is near its limit without this step. Alone in the main tree: 3.6 s. A profile of the case shows the time in the simulated DOM and React (100 rows drawn four times); of the product's own code reading and checking the condition is the largest part with about 0.2 s, so no cheap gain was found and nothing was changed. The condition editor is memoised already.
 - A role with 20 named actions on one type cannot take another; the draft refuses it with the store's general words (refusals are TUI02S08b).
 
 Skipped: none.

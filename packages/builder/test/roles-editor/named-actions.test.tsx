@@ -47,6 +47,13 @@ async function open(typeRule: unknown, features?: string[], salesRule?: unknown)
 }
 const control = (host: ParentNode, action: string) =>
   actionOf(host, action).querySelector('select') as HTMLSelectElement;
+const namedButton = (host: HTMLElement) =>
+  dealBox(host).querySelector(
+    '[data-slot="role-named-actions"] button[aria-expanded]',
+  ) as HTMLButtonElement;
+/** What the description of the button of the named actions says. */
+const besides = (host: HTMLElement) =>
+  document.getElementById(namedButton(host).getAttribute('aria-describedby') ?? '')?.textContent;
 const optionsOf = (s: HTMLSelectElement) => [...s.options].map((o) => o.textContent);
 
 describe('export', () => {
@@ -63,6 +70,7 @@ describe('export', () => {
       'Records that match a condition',
     ]);
     expect(control(host, EXPORT).value).toBe('asRead');
+    expect(besides(host)).toBeUndefined();
     await chooseReach(host, EXPORT, 'none');
     await settle();
     expect(ruleRoleIn(source).rules[TYPE_ID]).toStrictEqual({
@@ -70,9 +78,14 @@ describe('export', () => {
       actions: { export: { allow: false } },
     });
     expect(control(host, EXPORT).value).toBe('none');
+    // The button says it too, also closed.
+    await click(namedButton(host));
+    expect(namedButton(host).getAttribute('aria-expanded')).toBe('false');
+    expect(besides(host)).toBe('Exporting is not allowed.');
     await chooseReach(host, EXPORT, 'asRead');
     await settle();
     expect(ruleRoleIn(source).rules[TYPE_ID]).toStrictEqual(READ);
+    expect(besides(host)).toBeUndefined();
   });
 
   it('"not allowed" survives every other edit of the role', async () => {
@@ -115,9 +128,7 @@ describe('export', () => {
     await click(byText(actionOf(host, EXPORT), 'Add condition'));
     expect(mayPublish(host)).toBe(false);
     // What holds publishing back cannot be closed out of sight.
-    const button = dealBox(host).querySelector(
-      '[data-slot="role-named-actions"] button[aria-expanded]',
-    ) as HTMLButtonElement;
+    const button = namedButton(host);
     expect(button.disabled).toBe(true);
     expect(source.calls).toEqual([]);
     await setValue(actionOf(host, EXPORT).querySelector('input.rule-value'), 'Roof');
@@ -138,6 +149,7 @@ describe('export', () => {
     expect(button.textContent).toBe('Export and other actions (1 rule)');
     await click(button);
     expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(besides(host)).toBe('Exporting has a rule of its own.');
   });
 
   it('keeps a link with an action in words, and one the key governs locked without it', async () => {

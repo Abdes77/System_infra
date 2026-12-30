@@ -304,6 +304,8 @@ const MEASURED = {
   b7b7de539b9230d006aee5d5e409dd51e8951c4b: 350.02,
   // Its kpi.json says 348.26 kB too; five builds on 30 December 2026: 340.61 to 340.63 kB (docs/DECISIONS.md).
   '5656e4d24aca2e9c3df57677521455c9310e188b': 340.62,
+  // Its kpi.json says 348.26 kB too; five builds on 30 December 2026: 340.74 to 340.75 kB (docs/DECISIONS.md).
+  'c504fa1d677cbf7410e7004a2f47b9940d253d04': 340.75,
 };
 
 const testCount = (text) => (text.match(/^\s*test\(/gm) ?? []).length;

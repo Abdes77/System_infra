@@ -44,3 +44,7 @@ Before this merge the track stood at 349.86 kB: main's cut (the library of the m
 ## For the second reviewer
 
 `packages/builder/src/schema-editor/FieldForm.tsx`, `packages/builder/src/schema-editor/TagsEditor.tsx`, `packages/builder/test/schema-editor/field-tags.test.tsx`, `packages/server/test/billing/advance-notices.test.ts`, `packages/server/test/billing/advance-notices.slow.test.ts`, `packages/server-admin/test/fleet/alert-rules.test.ts`, `tools/contract-frozen.json`. No code of isolation, sign-in or permissions was joined by hand.
+
+## Review
+
+Independent review of the merge at d3c64d0596: APPROVED, with two lows in `FieldForm.tsx`: the focus after a stale refusal in the form that adds a field, and a focus given back more than once. Both are repaired with TUI02S08b (its report, "Addition").

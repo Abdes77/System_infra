@@ -1896,6 +1896,8 @@
       "actionLabel": "{{action}}: {{type}}",
       "named_one": "Export and other actions ({{count}} rule)",
       "named_other": "Export and other actions ({{count}} rules)",
+      "exportOff": "Exporting is not allowed.",
+      "exportOwn": "Exporting has a rule of its own.",
       "namedHint": "This never reaches further than reading: nobody exports a record they may not read.",
       "mode": {
         "asRead": "As reading",
@@ -1959,6 +1961,9 @@
         "exceeds_own_rights": "You cannot publish this role: it gives, or gave before, more than you hold yourself.",
         "last_admin": "Nobody would be left who can manage members.",
         "feature_off": "This version has other access rules for this role than the plan of this workspace lets you change.",
+        "nameless_rules": "This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Rules by unit, colleague or link”.",
+        "nameless_tags": "This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Tags and rules by tag”.",
+        "reading": "This was refused. The reason follows in a moment.",
         "feature_off_tags": "This version has other rules by tag for this role than the plan of this workspace lets you change.",
         "unknown": "This role was refused. Look at what it allows and try again.",
         "mark": "Refused",

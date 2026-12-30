@@ -65,6 +65,15 @@ export function refusedRoles(
 }
 
 /**
+ * The sentences for a missing key at an object nobody can name, by the key. Both keys govern a part
+ * of roles and of fields, so without the object nothing tells which of the two it is.
+ */
+const NAMELESS: Readonly<Record<string, string>> = {
+  'access.rules': 'roles.refused.nameless_rules',
+  [TAGS_KEY]: 'roles.refused.nameless_tags',
+};
+
+/**
  * The issues beside those of roles as one line, null without any: what `describeError` says of
  * them. An object nobody here can name (a rollback brings back one that is gone from the draft and
  * from the published version) is said without its id where there is a sentence for the issue.
@@ -80,8 +89,10 @@ export function otherRefusals(
   const bare = new Set<string>();
   const named = rest.filter((issue) => {
     const id = issueObject(issue);
-    // Its own message names a field, which then needs its name.
-    const text = id !== undefined && objectName(id) === undefined ? textOf(issue) : undefined;
+    const nameless = id !== undefined && objectName(id) === undefined;
+    const missing = issue.code === 'feature_off' ? NAMELESS[String(issue.message)] : undefined;
+    const text = nameless ? (missing ? t(missing) : textOf(issue)) : undefined;
+    // `publishIssueText` puts the id where a field has no name.
     if (text === undefined || (id !== undefined && text.includes(id))) return true;
     bare.add(text);
     return false;

@@ -90,8 +90,19 @@ describe('the sentences of a refusal', () => {
     ).toBe(
       `${t('publishIssue.field_shown', { field: 'Name' })} (objects.${NAME_FIELD}: exceeds_own_rights)`,
     );
+    // Both keys govern roles and fields: without a name nothing tells which of the two it is.
     expect(otherRefusals('No.', [at(GONE, 'feature_off', 'access.rules')], t, field)).toBe(
-      `No. (objects.${GONE}: feature_off access.rules)`,
+      'This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Rules by unit, colleague or link”.',
+    );
+    expect(otherRefusals('No.', [at(GONE, 'feature_off', 'access.tags')], t, field)).toBe(
+      'This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Tags and rules by tag”.',
+    );
+    // With a name it stays what it was, and so does a key without a sentence.
+    expect(otherRefusals('No.', [at(NAME_FIELD, 'feature_off', 'access.tags')], t, field)).toBe(
+      `No. (objects.${NAME_FIELD}: feature_off access.tags)`,
+    );
+    expect(otherRefusals('No.', [at(GONE, 'feature_off', 'made.up')], t, field)).toBe(
+      `No. (objects.${GONE}: feature_off made.up)`,
     );
   });
 });
@@ -239,12 +250,14 @@ describe('a refused publish', () => {
     });
     publish.mockRejectedValueOnce(refusal(at(SALES, 'last_admin')));
     await press('Publish');
-    expect(q('builder-error')).toBeNull();
+    expect(said('builder-error')).toBe('This was refused. The reason follows in a moment.');
+    expect(q('roles-refused')).toBeNull();
     noPathOrId();
     await act(async () =>
       answer({ config: { roles: [{ id: SALES, key: 'sales', name: { en: 'Sales' } }] } }),
     );
     expect(said('roles-refused')).toContain(`Sales (removed): ${LAST}`);
+    expect(q('builder-error')).toBeNull();
   });
 
   it('says it as before when the published version cannot be asked', async () => {

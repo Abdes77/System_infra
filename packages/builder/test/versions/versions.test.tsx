@@ -156,7 +156,7 @@ describe('version history', () => {
     );
     await settle();
     expect(host.querySelector('[data-slot="versions-error"]')?.textContent).toBe(
-      `Validation failed (objects.${id}: feature_off access.rules)`,
+      'This version has a role or a field that the plan of this workspace does not let you change like this. It needs the feature “Rules by unit, colleague or link”.',
     );
   });
 
