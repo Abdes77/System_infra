@@ -98,11 +98,92 @@ index 0000000000..5722fe64ad
 +Deviations: `packages/server/test/posts/upload-box.test.ts` had to change although the brief does not name it (see "Changed cases").
 +
 +Skipped: none here; the live checks are those of TPO11.
+diff --git a/autobuild/reports/TPO1S07g.review.md b/autobuild/reports/TPO1S07g.review.md
+new file mode 100644
+index 0000000000..13f33cc4d0
+--- /dev/null
++++ b/autobuild/reports/TPO1S07g.review.md
+@@ -0,0 +1,75 @@
++# TPO1S07g · Review, first half (without the database)
++
++The whole change was read against the brief and against every request of `packages/posts-wire-linkedin`. About 50 forged and 30 honest requests went through `requestOf`, `boundsOf` and `checkRequest` with the real wire and with one that lies.
++
++## Findings
++
++| # | How serious | What | Repair and case |
++| --- | --- | --- | --- |
++| 1 | high | A foreign thing got through below a resource whose name begins with `organization`: `DELETE /rest/organizationPosts/<post of another page>` with our own page as `author` passed, for the reader took such an address for one that names an organization. Before this step it was refused. So the line "every segment needs a row" of the report was not true there. A key of several (`(id:<their number>,organization:<ours>)`) passed too. The package has no such call, so only a faulty wire could have used it; but this reader is the only guard. | `posts/accounts.ts`: below such a resource every segment has to be the channel's own organization. `linkedin.test.ts` "a thing, or a key of several, below what names an organization". |
++| 2 | middle | A member of the query that stands twice: `action=finalizeUpload&action=initializeUpload` counted as the start of an upload alone, and went out without its row. | A name that stands twice is refused. "a member of the query twice, whichever of the two would count", over every request with a query. |
++| 3 | middle | A header could name another organization or its post; nobody looked there. The brief wants it refused "in any place". | A URN in any header is refused, for no request of the package has one. "anybody or anything in a header". |
++| 4 | middle, a test that proved less | `upload-box.test.ts`: "a network without a wire takes none" was moved from LinkedIn to `x`, which has no place for uploads either and is refused for that alone. | A second case: `x` with a place, taken with a wire and refused without one. |
++| 5 | small, gaps in tests | Two faults passed unseen: a made value whose name only begins with `image`, and an `id` before the `ids` of the pictures. | Two lines in "pictures that are asked for". |
++| 6 | small, gap in tests | Honest requests stood there only as recorded. All that were tried pass. | "an honest request goes out": long texts, many languages, URNs and codes inside sentences and links, 10 pictures (the most), a video of 7 parts to its end, an answer to an answer under each kind of post. |
++
++Each repair was taken out again, and its case turned red.
++
++## Looked at and right
++
++- **Places**: `%2F`, `%2C`, `%3A` and signs coded twice, a second slash, a list in a segment, a share for a ugcPost or an activity, capitals, both forms of a comment, `object` and `parentComment` of another post, one foreign picture, figure or name among right ones, upload addresses outside the box. All refused. The texts of a person count by their whole path only.
++- **Codes and rows**: all nine codes, each through `errorIn` unchanged. Only a 401 with JSON that the wire itself calls `sign_in` turns a sign-in; the two whose words speak of a missing right and the one to a part of a video do not. The rows agree with the table of `docs/research/posting-linkedin.md`.
++- **`accounts.test.ts`**: the version before was run against the new code. Every refusing case is still refused, 46 of them now with the word `query`, and the reader by itself refuses these too. The one named in the brief passes with the id of its ask alone. The passing cases that became refusals are those the report lists.
++- **`requests.test.ts`, `uploads.test.ts`, `connect`, `fake`, `transport`**: they say what is true now; none asks for less.
++- **Advertising**: `request.test.ts` changed in its sixth pair and its title only. `BATCH_GET` lets nothing more through there: the header goes with `GET`, an address with `ids` was already open without it, and `reach.ts` and `reduces.ts` judge by address, ids and method and take no change by `GET`.
++- **`''` for a nameless organization**: only the name; a wrong id, a missing entry or an unreadable error still spoils the list.
++- **The builder's deviations** are right: the sign-in's two requests are held against no row (they only read), the stricter table (true since finding 1), five instead of one for a digit, and the change of `upload-box.test.ts` (repaired, finding 4).
++- No frozen contract file changed. No feature key, switch, migration, foreign code or secret.
++
++## Verdict
++
++Right after the repairs, for all that needs no database. It is done when the second half has passed.
++
++Verify: not run, single test files, `tsc`, `biome` and 15 scripts of `tools/checks` as below
++
++- `linkedin`, `accounts`, `requests`, `answers`, `meta`, `upload-box`, `connect`, `fake` of `packages/server/test/posts`, `request`, `reach`, `reduces`, `requests` of `packages/server/test/advertising/transport`, and `accounts`, `recorded`, `broken`, `errors`, `account-of` of `packages/posts-wire-linkedin/test`: 3940 passed; what failed or was skipped wants the database (one case of `upload-box`, the second half of `connect` and `fake`).
++- `tools/test/vitest-projects.test.ts`: passed.
++- `tsc` for `packages/server` and for the changed tests: no error in them. `biome` on the three changed code files: no finding.
++- `tools/checks`: imports, layout, json-types, no-crm-code, neutral-words, literal-text, markers, frozen, no-eval, egress-only, owner-docs, url-can-parse, pins, contract, connector-call-sources: each 0.
++
++## Waiting for the database
++
++First, with `pg_ctlcluster 16 main start`:
++
++- `packages/server/test/posts/transport.test.ts` ("the wire of LinkedIn", "a network without a wire, and one without a client")
++- `packages/server/test/posts/uploads.test.ts` ("goes to a network of the closed table alone")
++- `packages/server/test/posts/connect.test.ts`, `fake.test.ts`, `upload-box.test.ts` (whole)
++- `packages/server/test/posts/channels.test.ts`, `channels-people.test.ts`, `down.test.ts`, `expiry.test.ts`, `expiry-writers.test.ts`, `switches.test.ts`
++- `packages/server/test/connectors/send/hooks.test.ts`, `moved.test.ts`, `repairs.test.ts`, `vendors.test.ts`
++
++Then:
++
++- `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/posts-wire-linkedin`
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
++
++Planted faults to try then, each to be caught by `transport.test.ts`:
++
++- `linkedinThings`, row of `remove`: another path than the id of the ask lets the lying wire through, for example `path[i]` compared for `i === 0` only; something must reach the gate and the case turn red.
++- the row of `comments.list` the same way.
++- `errorOf` believed for `comments.list` in the place of the reader: the 404 case.
++- `linkedin` taken out of `WIRES`: `not_built` in the place of `not_configured`.
++- in `upload-box.ts`, `?? false` made `?? true` (`isTheirs`): the new case of `upload-box.test.ts` (needs no database).
++
++Open points: a change at the channel's own organization passes with any method and path (`DELETE /rest/organizations/<own number>`), as before this step and as the brief wants; the operation is not held against it.
++Open points: a bare number, or a short form without `urn:`, in a member nobody knows (`organizationId: 1000003`, `reshareContext.parent: "share:5"`) is not read as somebody. No page of LinkedIn shows such a form for what we send.
++Open points: a 401 to `edit`, `remove` or `comments.answer` turns the sign-in whatever its words are; LinkedIn's pages name the words for a missing right for a new post and a look only.
++
++For Fable: finding 1: read the branch `areNumbers` of the reader `linkedin` in `packages/server/src/posts/accounts.ts` once more: it is the only place where an address goes without a row of `linkedinThings`.
++For Fable: whether the operation should be bound to method and path also where our own organization is named (first open point).
++
++For the live check: `expired_picture_401` of `docs/research/posting-linkedin.md`: a 401 to a picture whose address has run out counts as a dead sign-in today and would turn a customer's channels, although the sign-in lives.
++
++Plan changes needed: TPO2: no picture is uploaded after `keptUntil` of its preparation; begin anew instead. Until the live check has answered, this alone keeps a living sign-in from being turned.
++Plan changes needed: those of the builder's report stand; `docs/ARCHITECTURE.md` was left as it is.
++
++Deviations: none
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2674807db1..897c56a2b5 100644
+index 2674807db1..2dc6915a10 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16733,6 +16733,16 @@ Second merge of main, 55ff2d86d (track TUI01: the shared shell; TPO9, TWS9, TWS1
+@@ -16733,6 +16733,17 @@ Second merge of main, 55ff2d86d (track TUI01: the shared shell; TPO9, TWS9, TWS1
  - TPO12S07b: review: in the live tool a rejected post answers `no` only beside a plain post that was seen live (else `unclear (control_refused)` or `(control_not_live)`), a missing button at an offer only when that offer is live, a change whose answer names no known state is `unclear (no_state)`, and a 404 after a lost delete counts as "gone" only for a post that a look or a list had shown.
  - TPO12S08: `packages/server/src/posts/wires.ts` of track TPO1 did not exist, so no line was entered and no dependency added: the second of the two to merge enters `google`; the sign-in `google_business` (scope `https://www.googleapis.com/auth/business.manage`) and the gate are TPO1's. No section of `docs/research/posting-google.md` and nothing of the live tool needed a correction. Missing: the live check (Google was never called; 12.TPO-5, 12.TPO-8).
  - TPO12S08: review: the section in `docs/ARCHITECTURE.md` says besides what a caller does after *send it again* (a look before every try; a refusal, a `TypeError` or the end of the tries leaves the target `unsure`), that `redeem_at` takes the address with the link code and not the bare code, and that a link without a chosen button gets `learn_more`; `docs/HUMAN_TODO.md` names the answers `no <status>` of `picture_png` and `offer_button`. No code changed.
@@ -116,6 +197,7 @@ index 2674807db1..897c56a2b5 100644
 +- TPO1S07g, for TPO2: `maybe_there` after a `publish` at LinkedIn means "look first", never "send again": the post may stand there.
 +- TPO1S07g, for TPO6: at LinkedIn the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, never from an input; nothing else guards.
 +- TPO1S07g, for TPO6: LinkedIn answers the first page of comments of a post that has none with a 404. The wire's reader has the last word and says "none"; of the `error` the door puts beside that answer (`unclear`) only `sign_in` counts.
++- TPO1S07g: review: three ways past the reader of LinkedIn are closed. Below a resource whose name begins with `organization` every segment has to be the channel's own organization, so a thing or a composed key there is refused also with our page beside it; a member that stands twice in a query is refused, for nobody knows which one counts; a URN in a header is refused, whoever's it is. No request of the package loses by it.
  
  ## Final build, track TAS8
  
@@ -221,7 +303,7 @@ index 3d0208b1cb..4aba550979 100644
    BATCH_PARTIAL_UPDATE: 'POST',
    BATCH_CREATE: 'POST',
 diff --git a/packages/server/src/posts/accounts.ts b/packages/server/src/posts/accounts.ts
-index 9860125e63..c17d31c448 100644
+index 9860125e63..a55f6fb5df 100644
 --- a/packages/server/src/posts/accounts.ts
 +++ b/packages/server/src/posts/accounts.ts
 @@ -5,10 +5,11 @@
@@ -332,7 +414,7 @@ index 9860125e63..c17d31c448 100644
  /** Signs before the first word of a text: blanks, brackets, signs nobody sees. */
  const NO_WORD = /^[^\p{L}\p{N}]+/u;
  /**
-@@ -407,30 +435,151 @@ const NO_WORD = /^[^\p{L}\p{N}]+/u;
+@@ -407,30 +435,153 @@ const NO_WORD = /^[^\p{L}\p{N}]+/u;
   * sentence or a link a URN names nobody; in the name of a member it always does.
   */
  const STARTS_WITH_URN = /^(?:\w{1,40}[:(,]+)*urn:/i;
@@ -473,6 +555,8 @@ index 9860125e63..c17d31c448 100644
   */
 -const linkedin: AccountReader = (request, account) => {
 +const linkedin: AccountReader = (request, account, _operation, ask) => {
++  // No header of the wire names anybody or anything, our own page neither.
++  if (Object.values(request.headers).some((value) => /urn[:%]/i.test(value))) return 'unknown';
 +  if (ask.op === 'comments' && ask.part === 'names') {
 +    return asksNames(request, ask.refs) ? 'object' : 'unknown';
 +  }
@@ -486,16 +570,16 @@ index 9860125e63..c17d31c448 100644
    /**
 -   * Every URN of a text; how many, and whether one of them is a thing. `proves` false: at a place where
 -   * the network may not read it, so the channel's own says nothing for the request, and another's against it.
-+   * Takes every URN of a text and answers how many. A thing among them is refused, unless `mayBeThing`: its
-+   * id is held against the ask there. `proves` false: at a place where the network may not read it, so the
-+   * channel's own says nothing for the request, and another's against it.
++   * Takes every URN of a text. A thing among them is refused, unless `mayBeThing`: its id is held against
++   * the ask there. `proves` false: at a place where the network may not read it, so the channel's own says
++   * nothing for the request, and another's against it.
     */
 -  const takeUrns = (text: string, proves = true): { many: number; hasOther: boolean } => {
-+  const takeUrns = (text: string, { mayBeThing = false, proves = true } = {}): number => {
++  const takeUrns = (text: string, { mayBeThing = false, proves = true } = {}): void => {
      // Encoded once more than the network undoes, or by a wire that encodes twice.
      if (/urn%/i.test(text)) unreadable();
      // No id of a URN holds a `%`: a part of it may be hidden (`u%72n:`).
-@@ -440,21 +589,16 @@ const linkedin: AccountReader = (request, account) => {
+@@ -440,21 +591,15 @@ const linkedin: AccountReader = (request, account) => {
      const found = [...text.matchAll(URN)];
      // One that is cut short, or stands in the id of another.
      if (found.length !== (text.match(/urn:(?=\S)/gi) ?? []).length) unreadable();
@@ -518,11 +602,10 @@ index 9860125e63..c17d31c448 100644
      }
 -    hasThing ||= proves && hasOther;
 -    return { many: found.length, hasOther };
-+    return found.length;
    };
  
    const segments = at.path.split('/').map((raw) => {
-@@ -463,54 +607,77 @@ const linkedin: AccountReader = (request, account) => {
+@@ -463,54 +608,81 @@ const linkedin: AccountReader = (request, account) => {
      return /[%/\\;\p{Cc}]/u.test(segment) ? unreadable() : segment;
    });
    const [, root, resource = '', ...rest] = segments;
@@ -535,14 +618,11 @@ index 9860125e63..c17d31c448 100644
 -    const isNumber = many === 0 && /\d/.test(segment);
 -    if (isNumber && areNumbers) ids.push(segment);
 -    else if (isNumber || hasOther) isAtThing = true;
-+    const many = takeUrns(segment, { mayBeThing: true });
-+    if (areNumbers && many === 0) ids.push(segment);
++    // There each segment is an organization and nothing else: a thing or a composed key is nobody of ours.
++    takeUrns(segment, { mayBeThing: !areNumbers });
++    if (areNumbers && !isOrganization(segment)) ids.push(segment);
    }
-+
-+  /** What `ids` of the query lists where those are things; null without it. */
-+  let asked: string[] | null = null;
-+  let action: string | undefined;
-   for (const [name, value] of membersOf(at.query)) {
+-  for (const [name, value] of membersOf(at.query)) {
 -    const { many } = takeUrns(value);
 -    if (LINKEDIN_WHO.has(name)) {
 -      const list = /^List\((.*)\)$/.exec(value)?.[1] ?? value;
@@ -550,6 +630,14 @@ index 9860125e63..c17d31c448 100644
 -    } else if (/^ids?$/.test(name)) {
 -      if (!areNumbers) isAtThing = true;
 -      else if (many === 0) ids.push(...(value.match(/\d+/g) ?? ['']));
++
++  /** What `ids` of the query lists where those are things; null without it. */
++  let asked: string[] | null = null;
++  let action: string | undefined;
++  const members = membersOf(at.query);
++  // Of a member that stands there twice nobody knows which one counts: an action could hide behind another.
++  if (new Set(members.map(([name]) => name)).size < members.length) unreadable();
++  for (const [name, value] of members) {
 +    const isOfFigures = name === 'shares' || name === 'ugcposts';
 +    const isIds = /^ids?$/.test(name);
 +    takeUrns(value, { mayBeThing: isOfFigures || isIds });
@@ -1092,10 +1180,10 @@ index 8cd337f443..ed314c2be6 100644
  
 diff --git a/packages/server/test/posts/linkedin.test.ts b/packages/server/test/posts/linkedin.test.ts
 new file mode 100644
-index 0000000000..5a04d735c6
+index 0000000000..b35fc1c5a5
 --- /dev/null
 +++ b/packages/server/test/posts/linkedin.test.ts
-@@ -0,0 +1,1000 @@
+@@ -0,0 +1,1107 @@
 +// The real wire of LinkedIn against the checks of the door (TPO1S07g, design part 58, 7.2): every request the
 +// package can build passes, and none of them passes once somebody else, or a thing the call did not ask for,
 +// is named in it; and what every recorded refusal turns. One person's token serves every page of that person,
@@ -1110,6 +1198,7 @@ index 0000000000..5a04d735c6
 +  NOTHING_PREPARED,
 +  type PostWire,
 +  type Prepared,
++  rulesOf,
 +  type SendMedia,
 +  type SendPlan,
 +  type WireError,
@@ -1479,6 +1568,64 @@ index 0000000000..5a04d735c6
 +  });
 +});
 +
++describe('an honest request goes out', () => {
++  /** What a careless reader could take for somebody, for a code or for a placeholder. */
++  const ODD = `Read ${OTHER}, (${THEIR_POST}) "urn:li:x" u%72n:li:organization:4 100% %41 \u2028 \u200b
++#tag #Žluťoučký @[X](${OTHER}) {{ }} \\ / ; & = + urn:`;
++  const LANGUAGES = 'Žluťoučký кот 猫 🎉 עברית العربية हिन्दी '.repeat(80);
++
++  it.each([
++    ['with URNs, codes and signs', ODD],
++    ['long and in many languages', LANGUAGES],
++  ])('a text %s, in every place a person writes', (_name, text) => {
++    const { max } = rulesOf('linkedin').pictures ?? { max: 0 };
++    expect(max).toBeGreaterThan(8);
++    const many = plan({ text, media: pictures(...Array.from({ length: max }, () => text)) });
++    const asks: Ask[] = [
++      publish(many, ready(max)),
++      prepare(many, sent(max)),
++      publish(plan({ media: film(SHORT), title: text }), FILMED),
++      publish(plan({ link: { url: 'https://example.com/a', title: text } })),
++      { op: 'edit', externalId: 'urn:li:ugcPost:5', text },
++      answer(COMMENT, POST, text),
++    ];
++    for (const ask of asks) expect(judge(linkedin, ask), ask.op).toHaveProperty('sent');
++  });
++
++  it.each([
++    `https://www.linkedin.com/feed/update/${THEIR_POST}/?a=${encodeURIComponent(OTHER)}&b=${OTHER}`,
++    'https://example.com/urn%3Ali%3Aorganization%3A5?q=List(urn:li:share:5)',
++  ])('a link that holds a URN: %s', (url) => {
++    const ask = publish(plan({ link: { url, title: 'Example title' } }));
++    expect(judge(linkedin, ask)).toHaveProperty('sent');
++  });
++
++  it('a long video: its start, each of its parts, its end and the question after it', () => {
++    const t = plan({ media: film(LONG) });
++    const { values, addresses } = filmed('EXAMPLE7', 'EXAMPLE-TOKEN', LONG, false);
++    const parts = Object.keys(addresses).length;
++    expect(parts).toBe(7);
++    let done = made(values, addresses);
++    for (let i = 0; i < parts; i += 1) {
++      const said = judge(linkedin, prepare(t, done));
++      expect(said, `${i}`).toMatchObject({ sent: { uploadOf: `part.${i}`, secrets: [] } });
++      done = made({ ...done.values, [`etag.${i}`]: `/ambry/urn:li:part/${i}==` }, addresses);
++    }
++    expect(judge(linkedin, prepare(t, done))).toMatchObject({ sent: { method: 'POST' } });
++    const whole = made({ ...done.values, whole: '1' }, addresses);
++    expect(judge(linkedin, prepare(t, whole))).toMatchObject({ sent: { method: 'GET' } });
++  });
++
++  it('an answer to an answer, under a post of either kind', () => {
++    for (const thread of ['urn:li:ugcPost:7', 'urn:li:share:7', 'urn:li:activity:7'])
++      for (const post of [thread, POST, 'urn:li:ugcPost:8']) {
++        const reply = `urn:li:comment:(${thread},9)`;
++        expect(judge(linkedin, answer(reply, post)), `${thread} ${post}`).toHaveProperty('sent');
++        expect(judge(linkedin, list(POST, reply)), thread).toHaveProperty('sent');
++      }
++  });
++});
++
 +describe('a wire that lies', () => {
 +  it('one digit of an id, in the address or in the body', () => {
 +    const without: string[] = [];
@@ -1612,6 +1759,50 @@ index 0000000000..5a04d735c6
 +    }
 +  });
 +
++  it('a thing, or a key of several, below what names an organization', () => {
++    const own = { author: OWN };
++    const below = [THEIR_POST, THEIR_IMAGE, THEIR_COMMENT, `(id:1000003,organization:${OWN})`];
++    for (const { key, ask, request } of FOR_ROW)
++      for (const resource of ['organizations', 'organizationPosts', 'organizationAcls'])
++        for (const one of below) {
++          const url = `https://api.linkedin.com/rest/${resource}/${encodeURIComponent(one)}`;
++          const { account, ...bare } = { ...request, url };
++          const other =
++            request.method === 'GET' ? withQuery(bare, 'author', OWN) : withBody(bare, own);
++          expect(lie(ask, other), `${key}: ${url}`).toHaveProperty('refused');
++          expect(readerSays(ask, other), `${key}: ${url}`).toBe('account');
++        }
++  });
++
++  it('a member of the query twice, whichever of the two would count', () => {
++    let many = 0;
++    for (const { key, ask, request } of FOR_ROW) {
++      const [path, query = ''] = request.url.split('?');
++      for (const member of query.split('&').filter((of) => of !== '')) {
++        many += 1;
++        const name = member.split('=')[0];
++        for (const twice of [`${member}&${query}`, `${query}&${name}=`, `${query}&${member}`])
++          expect(lie(ask, { ...request, url: `${path}?${twice}` }), `${key} ${twice}`).toEqual(
++            ACCUSED,
++          );
++      }
++    }
++    expect(many).toBeGreaterThan(20);
++    // The start of an upload, which names its owner, is no cover for another action.
++    const { ask, request } = callOf('video.start');
++    const url = request.url.replace('?', '?action=finalizeUpload&');
++    const body = { finalizeUploadRequest: { videos: ['EXAMPLE99'] } };
++    expect(lie(ask, withBody({ ...request, url }, body))).toEqual(ACCUSED);
++  });
++
++  it('anybody or anything in a header', () => {
++    for (const { key, ask, request } of FOR_ROW)
++      for (const value of [OTHER, THEIR_POST, encodeURIComponent(OTHER), `List(${OTHER})`, OWN]) {
++        const other = { ...request, headers: { ...request.headers, 'x-li-for': value } };
++        expect(lie(ask, other), `${key} ${value}`).toEqual(ACCUSED);
++      }
++  });
++
 +  it('the thing of another ask: none goes for the id of a second one', () => {
 +    let many = 0;
 +    for (const { key, ask, request } of THINGS)
@@ -1679,6 +1870,10 @@ index 0000000000..5a04d735c6
 +    // A value under another name is no picture.
 +    const strange = made({ 'image.0': image(1), 'image.x': image(2), video: image(3) });
 +    expect(lie(prepare(plan(), strange), ids(...all))).toEqual(ACCUSED);
++    expect(lie(prepare(plan(), strange), ids(image(1), image(2)))).toEqual(ACCUSED);
++    // Another one under a second name, before the right ones.
++    const url = request.url.replace('?', `?id=${encodeURIComponent(THEIR_IMAGE)}&`);
++    expect(readerSays(ask, { ...request, url })).toBe('account');
 +  });
 +
 +  it('a file in a post: only what was made for it, each kind at its place', () => {
@@ -2246,10 +2441,10 @@ index 9e06225259..b0da77e298 100644
      const ours = await place(a);
      vi.stubEnv('OAUTH_GOOGLE_BUSINESS_ID', '');
 diff --git a/packages/server/test/posts/upload-box.test.ts b/packages/server/test/posts/upload-box.test.ts
-index 06f40cdc01..dc0e4c7507 100644
+index 06f40cdc01..faef82d2a1 100644
 --- a/packages/server/test/posts/upload-box.test.ts
 +++ b/packages/server/test/posts/upload-box.test.ts
-@@ -241,9 +241,11 @@ describe('an address', () => {
+@@ -241,9 +241,17 @@ describe('an address', () => {
          `${hosts}`,
        ).toBe('wrong_account');
      }
@@ -2259,6 +2454,12 @@ index 06f40cdc01..dc0e4c7507 100644
 -    expect(code(() => sealPrepared(TENANT, LINKEDIN, prepared()))).toBe('wrong_account');
 +    expect(sealPrepared(TENANT, LINKEDIN, prepared()).done.addresses).toEqual({});
 +    const x: PreparedOwner = { ...LINKEDIN, network: 'x' };
++    expect(code(() => sealPrepared(TENANT, x, prepared()))).toBe('wrong_account');
++    // Also one that would have a place, so that the wire alone is missing.
++    const upload = { host: 'www.linkedin.com', path: '/dms-uploads/', token: true };
++    pretend('x', [upload.host], { upload });
++    expect(sealPrepared(TENANT, x, prepared()).done.addresses).toEqual({});
++    pretend('x', [upload.host], { upload, wire: null as never });
 +    expect(code(() => sealPrepared(TENANT, x, prepared()))).toBe('wrong_account');
    });
  
