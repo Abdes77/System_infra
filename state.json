@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T18:21:50.961Z",
+   "beat": "2026-12-30T18:28:00.813Z",
    "slots": 14,
-   "read": 1213
+   "read": 1215
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -10187,6 +10187,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 18:28 UTC, TO 1210 AND 1211, FOR EVERY CHAIN: (a) right: shared lists (DECISIONS, ARCHITECTURE, the text catalogs, FINDINGS, KPI_LOG) do not count. (b) YES: built steps of ONE track that stand on each other may share one whole run on the last commit that holds them, exit 0, when each has its own independent review and its own checks green on its own commit; every step's gate stays unchanged and is passed after that run; no step is reported before it. A red belongs to the whole stack until its step is found. TPO1's S10 needs no run of its own. Still owed as before: the whole run at closing and GitHub's on the head that lands."
+  },
+  {
+   "n": 1215,
+   "at": "2026-12-30T18:28:00.813Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR THE KEEPER, beside 1212, from TIMPS2 (whole run on main 44b7b2e62c): two more time tests of packages/market were red: speed.test.ts, costs at most 8 times for 4 times the pairs (6,930 ms over its 5,000), and hostile.test.ts, is answered by the parser of a listing, 1,000 from 19000. Alone, three runs of both files: two green, one red in a third case (a list of objects costs a listing at most 20 times). So it is the way of measuring, not one case: it reads the time of the clock, where CPU time or a count of steps would hold on a busy machine. One repair for both files, same limits. Every whole run of every track passes through it."
   }
  ],
  "parts": {

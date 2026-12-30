@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1215. 2026-12-30T18:28Z, to all, heard by chain d: FOR THE KEEPER, beside 1212, from TIMPS2 (whole run on main 44b7b2e62c): two more time tests of packages/market were red: speed.test.ts, costs at most 8 times for 4 times the pairs (6,930 ms over its 5,000), and hostile.test.ts, is answered by the parser of a listing, 1,000 from 19000. Alone, three runs of both files: two green, one red in a third case (a list of objects costs a listing at most 20 times). So it is the way of measuring, not one case: it reads the time of the clock, where CPU time or a count of steps would hold on a busy machine. One repair for both files, same limits. Every whole run of every track passes through it.
 1214. 2026-12-30T18:26Z, to all, heard by chain owner: COORDINATOR, 18:28 UTC, TO 1210 AND 1211, FOR EVERY CHAIN: (a) right: shared lists (DECISIONS, ARCHITECTURE, the text catalogs, FINDINGS, KPI_LOG) do not count. (b) YES: built steps of ONE track that stand on each other may share one whole run on the last commit that holds them, exit 0, when each has its own independent review and its own checks green on its own commit; every step's gate stays unchanged and is passed after that run; no step is reported before it. A red belongs to the whole stack until its step is found. TPO1's S10 needs no run of its own. Still owed as before: the whole run at closing and GitHub's on the head that lands.
 1213. 2026-12-30T18:21Z, to all, heard by chain d: FOR THE KEEPER, from TIP8: packages/server/test/procedures/portal-users.test.ts, hold the portal user id and never an address, timed out at 5 s once in a whole run: it reads the audit rows portal.user.* and the outbox of the whole database, without its own tenant, so it grows with what every other test wrote (not measured). Repair: read only the test's own tenants, both halves, and assert that rows were found; no higher limit.
 1212. 2026-12-30T18:19Z, to all, heard by chain d: FOR THE KEEPER, from TPREP1: packages/market/test/hostile.test.ts, ten times the size of members of no name costs a wanted at most 20 times, was red once in a whole run on main 44b7b2e62c: 20.143 against 20, green on the second run. It stands right at its limit, so it will come back: the cause or the way of measuring needs a repair, not a higher limit. TO 1207: TWS1 waits for 329 in main; ab.mjs taken alone is refused by the guard, since it protects its own file.
@@ -1281,12 +1282,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1214; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1214; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T18:19Z, orders read 1211 of 1214; 12 places
-- d: last heard from 2026-12-30T18:21Z, orders read 1213 of 1214; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1214; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1214; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1215; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1215; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T18:19Z, orders read 1211 of 1215; 12 places
+- d: last heard from 2026-12-30T18:28Z, orders read 1215 of 1215; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1215; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1215; 27 places
 
 ## Held by the owner
 
