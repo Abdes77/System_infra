@@ -3452,3 +3452,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10 | K6 | navigation p95 88.7 ms; shell 340.77 kB gzip | target met; visited p95 86.7 ms, hovered p95 88.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TIMPSCS03 | K6 | navigation p95 114.7 ms; shell 341.16 kB gzip | target met; visited p95 93.4 ms, hovered p95 114.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | TIMPSC-main | K6 | navigation p95 128.5 ms; shell 340.96 kB gzip | target met; visited p95 128.5 ms, hovered p95 109.3 ms; browser test e2e/perf/navigation.spec.ts |

@@ -1,4 +1,4 @@
-# TIMPSC: where the track stands (30 December 2026, 18:25 UTC)
+# TIMPSC: where the track stood on 30 December 2026, 18:25 UTC (points 2 and 3 below are done since: main 4695771d6c, first load 340.96 kB; the run goes on with S04)
 
 Branch `claude/final-build-timpsc`, build session `session_01Mqro99JDQmjVuR8Bdjs5Vh`, chain session `session_01Mqro99bdfY6PbkSeyZdbo5`. The run is paused for the usage limit of the week, until 5 January 2027, 21:03 UTC.
 
