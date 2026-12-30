@@ -5,7 +5,12 @@ import type * as dbModule from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AdsAlarm, adsAlarm, setAdsAlarm } from '../../src/advertising/core/alarm.ts';
+import {
+  type AdsAlarm,
+  adsAlarm,
+  LISTENER_LIMIT_MS,
+  setAdsAlarm,
+} from '../../src/advertising/core/alarm.ts';
 import { mistakeLine, noteMistake } from '../../src/advertising/core/mistake.ts';
 import { fundsAlarm, setFundsAlarm } from '../../src/advertising/funds/alarm.ts';
 import { attackCase } from './attacks/cases.ts';
@@ -139,6 +144,36 @@ describe('adsAlarm', () => {
       ['ads.alarm_not_heard', { code: 'billing', tenantId, error }],
     ]);
     expect(await counted()).toEqual([row('google', 'billing')]);
+  });
+
+  it('a listener that never answers holds its caller for the limit and no longer', async () => {
+    count.fails = async () => {};
+    let fail = (_: Error): void => {};
+    setAdsAlarm(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const ended = vi.fn();
+      const raised = adsAlarm('billing', { tenantId, platform: 'google' }).then(ended);
+      await vi.advanceTimersByTimeAsync(LISTENER_LIMIT_MS - 1);
+      expect(ended).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await raised;
+      // What it throws too late reaches nobody; an unhandled rejection would fail this file.
+      fail(new Error(SECRET));
+      await vi.advanceTimersByTimeAsync(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(lines.mock.calls).toEqual([
+      ['ads.alarm', { code: 'billing', tenantId, platform: 'google' }],
+      ['ads.alarm_not_heard', { code: 'billing', tenantId, error: 'ListenerTimeout' }],
+    ]);
   });
 
   it.each<[string, unknown]>([

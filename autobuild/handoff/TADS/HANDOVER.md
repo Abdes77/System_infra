@@ -6,6 +6,13 @@ For the session that goes on from this branch. Kept current at every closed step
 
 The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What this file says below about chain E's session, its check-in or 31 December is over.
 
+**RESTS since 30 December 2026, 19:00 UTC, until Tuesday 5 January 2027, 21:00 UTC** (the account's week is used up). First things after it:
+- a. **TADSS05d is open** (`status` says: build, attempt 1). It is built (9022e9270b), read by an independent reviewer and repaired (`autobuild/reports/TADSS05d.review.md`: no blocker, one medium repaired), pushed. **It has no full run and is not proven.** GitHub started none, because the draft 325 conflicts with `main` (autobuild/FABLE_OWED.md, FINDINGS.md, docs/DECISIONS.md, tools/test/count-baseline.json).
+- b. **Do not merge `main` while 05d is open** until the board names a repaired `autobuild/ab.mjs` (order 1199: the gate can delete `autobuild/plan.json`; if it did: `git checkout HEAD -- autobuild/plan.json`, no second gate, tell the chain session). With the repaired script: take it, merge main, push, GitHub's run, `node autobuild/steps/tads-checks.mjs github TADSS05d <sha>`. Without it: databases anew and `node autobuild/steps/tads-checks.mjs save TADSS05d` alone on the machine (about 95 minutes), nothing beside it.
+- c. Then `node autobuild/ab.mjs gate --wait 540`. The review it asks for is written already: a reviewer looks only at what came after it, and rewrites the file if the script deleted it (keep a copy first).
+- d. What does not belong to a step comes onto this branch as a side line joined with `git merge --no-ff`; a direct commit counts as the step's in `tads-checks.mjs scope`.
+- e. For the brief of 15c (put it in while no step is open): the claim's catch calls `adsAlarm('our_mistake', error.at)` for a `ClaimCheckError` after the transaction that writes `error.hold`; and 13b, 15c: `adsAlarm` is never called by who holds the tenant's row (its count would wait for the caller itself).
+
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
 2. Closed: up to TADSS04b (26 of 80 steps). Next is 05d, then 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule. 22c, 22e, 22f and 24b needed TADY in `main`: it is there.

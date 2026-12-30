@@ -22,6 +22,8 @@ export interface AdsAlarm extends AdsAlarmAt {
 
 type Listener = (alarm: AdsAlarm) => void | Promise<void>;
 let listener: Listener | null = null;
+/** How long a caller waits for the listener, which may still end after that. */
+export const LISTENER_LIMIT_MS = 5_000;
 
 /** The one listener of the process; null: none. */
 export function setAdsAlarm(next: Listener | null): void {
@@ -67,10 +69,29 @@ export function errorName(error: unknown): string {
   return isId(error.name) ? error.name : 'Error';
 }
 
+class ListenerTimeout extends Error {
+  override readonly name = 'ListenerTimeout';
+}
+
+/** Ends with the listener, or throws once the limit is over; what it throws after that is heard by nobody. */
+async function tell(alarm: AdsAlarm): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ListenerTimeout()), LISTENER_LIMIT_MS);
+    timer.unref?.();
+  });
+  try {
+    await Promise.race([listener?.(alarm), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Raises an alarm: the line `ads.alarm`, the count, then the listener. It never throws and never fails its
- * caller: a count or a listener that fails is a line of its own. An id that is none is left out, and its
- * name stands in the line under `bad_ref`; without a tenant's id the line is all there is.
+ * caller: a count or a listener that fails is a line of its own, and so is a listener that takes longer than
+ * `LISTENER_LIMIT_MS`. An id that is none is left out, and its name stands in the line under `bad_ref`;
+ * without a tenant's id the line is all there is.
  *
  * - Never inside a transaction: collect the alarms and raise them after the commit. A rolled back
  *   transaction would leave the count behind, and the count waits for the tenant's row.
@@ -91,7 +112,7 @@ export async function adsAlarm(code: AdsAlarmCode, at: AdsAlarmAt): Promise<void
     console.error('ads.alarm_not_counted', { code, tenantId }, scrubError(error));
   }
   try {
-    await listener?.({ ...found, tenantId });
+    await tell({ ...found, tenantId });
   } catch (error) {
     console.error('ads.alarm_not_heard', { code, tenantId, error: errorName(error) });
   }

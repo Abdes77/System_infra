@@ -406212,7 +406212,7 @@
    }
   },
   "packages/server/test/advertising/alarm.test.ts": {
-   "tests": 25,
+   "tests": 26,
    "skipped": 0,
    "names": {
     "adsAlarm > writes one line with ids and code, counts once and tells the listener": [
@@ -406244,6 +406244,10 @@
      0
     ],
     "adsAlarm > a listener that throws a text is logged by the code alone": [
+     1,
+     0
+    ],
+    "adsAlarm > a listener that never answers holds its caller for the limit and no longer": [
      1,
      0
     ],
@@ -636722,6 +636726,6 @@
    }
   }
  },
- "tests": 158413,
+ "tests": 158414,
  "skipped": 89
 }
