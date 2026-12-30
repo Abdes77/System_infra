@@ -1,4 +1,4 @@
-# Hand-over of track T17O (30 December 2026, 07:05 UTC)
+# Hand-over of track T17O (30 December 2026, 07:55 UTC)
 
 **Last state without T15I: commit 406444dfc5** (holds main 79c123d8e). By the chain session's decision of 30 December 2026, 04:35 UTC, T15I's branch `claude/final-build-t15i-f-a` is merged after it (merge commit, nothing pushed to that branch, nothing changed in its files) and T17OS04 to T17OS18 are built on it. If the full run of the three waiting steps is red only because of T15I's unfinished work, they are run on this commit plus main in a second worktree.
 
@@ -6,9 +6,11 @@
 
 **Full runs so far** (none counts): 5 red of 146,054 on af9c92ed0 (`revenue/deletion`, since repaired in main; T17O-F1); stopped at a red one on 9197e91d9 (T17O-F2); a third on 9197e91d9 with `packages/ads-wire-google/test/media.test.ts`, a limit in time (order 1043, repaired in pull request 304). No failure in this track's code.
 
-**State now:** main b7b7de539b (pull request 304, TUI08) is merged and reviewed (`autobuild/reports/T17Omerge4.md` and `.review.md`). T17OS04 is built, its permission review approves it, and what the reviews found is repaired. Ten test repairs of chain A are picked unchanged (orders 1092 and 1096; they come again with main). The whole run for T17OS02, 03, 06b and 04 was started at 07:02 UTC on fd8eccf2e2, log `.tmp/T17OS02-verify.log`. Next to build: T17OS07a.
+**State now (07:55 UTC):** main b7b7de539b (pull request 304, TUI08) is merged and reviewed (`autobuild/reports/T17Omerge4.md` and `.review.md`). T17OS04 is built, its permission review and the check of its repairs are closed, nothing open. Ten test repairs of chain A are picked unchanged (orders 1092 and 1096; they come again with main). T17OS07a (ee7bce852) and T17OS08 (e3897b145) are written, their tests run now, their required reviews come after that.
 
-**To close T17OS02, T17OS03, T17OS06b and T17OS04 with one whole run:**
+The whole run on fd8eccf2e2 was red after 1,455 files, nothing of T17O: T17O-F3 (chance in a test of T15I, proven; chain A is asked for the repair, pick it) and T17O-F4 (a time limit). **The next whole run covers T17OS02, 03, 06b, 04, 07a and 08 together, after the two reviews.**
+
+**To close the steps with one whole run:**
 1. The repair and the merge's tests are in and pushed, the tree is clean. At every later merge of main: since e7da8fba17 it carries TUI08's own run files, so keep our `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` whole and look at them even without a conflict (order 1079). Before the pull request, see whether TUI08 has archived its four files; if not, ask the chain session, because ours would replace them in main.
 2. `node autobuild/steps/t17o-checks.mjs verify T17OS02`, `wait T17OS02`; locally: T17O opens no pull request, not even a draft, before T15I is in main (chain session, 30 December 2026). After that `t17o-checks.mjs github <step>` can take GitHub's run instead (orders 1031, 1038).
 3. Exit 0: write `Verify: exit 0 in <n> s` in `autobuild/reports/T17OS02.md`, `verified T17OS02`, `node autobuild/ab.mjs gate --wait 540`. For the review action the independent review is done: its report is `autobuild/reviews-pending/T17OS02.review.md`; copy it to `autobuild/reports/`, then the gate.
