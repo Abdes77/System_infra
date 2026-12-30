@@ -8,6 +8,7 @@ import { saveOrgUnit, setUserRoles } from '@erp/permissions/server';
 import { listEntities } from '@erp/records/entities';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  namesIn,
   type PermitSchema,
   readPermit,
   resolveName,
@@ -328,5 +329,137 @@ describe('resolveNames', () => {
     expect((await read('Solo'))?.changes[0]).toMatchObject({ typeId: COMPANY, recordId: id });
     expect(await read('Pair')).toBeNull();
     expect(await read('Sol')).toBeNull();
+  });
+
+  it('F-94: is unclear for a name without marks that another one has with a word more', async () => {
+    const ask = async (ctx: TenantContext, of: string, name: string, quoted?: true) =>
+      (await resolveNames(ctx, [{ of, name, ...(quoted && { quoted }) }])).get(nameKey(of, name));
+    const id = await company('Norrvik');
+    const one = { kind: 'one', id };
+    // Another word in front, a part of a word, one behind a hyphen, two words more: other names.
+    for (const name of ['Nya Norrvik', 'Norrviken', 'Norrvik-Old', 'Norrvik Holding AB'])
+      await company(name);
+    expect(await ask(admin, COMPANY, 'Norrvik')).toEqual(one);
+    const syd = await admin.store.create(COMPANY, { values: { [COMPANY_NAME]: 'Norrvik Syd' } });
+    expect(await ask(admin, COMPANY, 'norrvik')).toEqual(UNCLEAR);
+    expect(await ask(admin, COMPANY, 'Norrvik', true)).toEqual(one);
+    expect(await ask(admin, COMPANY, 'Norrvik Syd')).toEqual({ kind: 'one', id: syd.id });
+    expect(await ask(admin, COMPANY, 'Norrvik AB')).toEqual(NONE);
+    // Of another kind, a longer one is no other one of that name.
+    await admin.store.create(DEAL, { values: { [NAME]: 'Norrvik', [STAGE]: 'lead' } });
+    expect(await ask(admin, DEAL, 'Norrvik')).toMatchObject({ kind: 'one' });
+    // With a space nobody sees, or a mark behind a word.
+    for (const [short, long] of [
+      ['Nordhavn', 'Nordhavn\u00a0Syd'],
+      ['Nordhus', 'Nordhus  AB'],
+      ["O'Nord", 'O\u2019Nord Ltd'],
+      ['Nordlund', 'Nordlund, Oslo'],
+      // A sign alone is no word, and a hyphen is a space in a twin.
+      ['Nordby', 'Nordby - Syd'],
+      ['Nordal', 'Nordal & Syd'],
+      ['Nordvik', 'Nordvik + Syd'],
+      ['Nordsol-Old', 'Nordsol Old Syd'],
+    ] as const) {
+      await company(short);
+      expect(await ask(admin, COMPANY, short), short).toMatchObject({ kind: 'one' });
+      await company(long);
+      expect(await ask(admin, COMPANY, short), long).toEqual(UNCLEAR);
+    }
+  });
+
+  it('F-94: a longer name the caller may not read changes nothing', async () => {
+    const add = async (name: string, stage: string) =>
+      (await admin.store.create(DEAL, { values: { [NAME]: name, [STAGE]: stage } })).id;
+    const id = await add('Sundby', 'qualified');
+    await add('Sundby Syd', 'lead');
+    const wanted = [{ of: DEAL, name: 'Sundby' }];
+    expect((await resolveNames(admin, wanted)).get(nameKey(DEAL, 'Sundby'))).toEqual(UNCLEAR);
+    expect((await resolveNames(partial, wanted)).get(nameKey(DEAL, 'Sundby'))).toEqual({
+      kind: 'one',
+      id,
+    });
+  });
+
+  it('F-94: people too; an error of the lookup is unclear', async () => {
+    const emails = [1, 2, 3].map(() => `${unique('p')}@example.test`);
+    const t = await seedTenant({ subdomain: unique('ppl'), plan: 'standard', users: emails });
+    const ids = emails.map((email) => t.users[email] as string);
+    for (const [i, name] of ['Anna Berg', 'Anna Berg Lind', 'Bo Ek'].entries())
+      await nameUser(ids[i] as string, name);
+    clearPeopleCache();
+    const ctx = withPart({ tenant: { ...admin.tenant, id: t.tenantId } });
+    const ask = async (name: string, quoted?: true) =>
+      (await resolveNames(ctx, [{ of: 'person', name, ...(quoted && { quoted }) }])).get(
+        nameKey('person', name),
+      );
+    expect(await ask('Anna Berg')).toEqual(UNCLEAR);
+    expect(await ask('Anna Berg', true)).toEqual({ kind: 'one', id: ids[0] });
+    expect(await ask('Bo Ek')).toEqual({ kind: 'one', id: ids[2] });
+    const list = async () => {
+      throw new Error('the database is away');
+    };
+    const broken = withPart({ store: { ...admin.store, list } });
+    const found = await resolveNames(broken, [{ of: COMPANY, name: 'Norrvik' }]);
+    expect(found.get(nameKey(COMPANY, 'Norrvik'))).toEqual(UNCLEAR);
+  }, 60_000);
+
+  it('F-94: gives no permit beside a longer name: the record, a linked one, and what is quoted', async () => {
+    const ids: Record<string, string> = {};
+    for (const name of ['Vik', 'Vik Syd', 'Dal', 'Dal Syd', 'Berget'])
+      ids[name] = await company(name);
+    const PARENT = newId();
+    const schema: PermitSchema = {
+      types: [
+        {
+          id: COMPANY,
+          names: ['Company'],
+          create: true,
+          update: true,
+          label: COMPANY_NAME,
+          fields: [
+            { id: COMPANY_NAME, names: ['Name'], type: 'text' },
+            { id: PARENT, names: ['Parent'], type: 'reference', targetTypeId: COMPANY },
+          ],
+        },
+      ],
+    };
+    const read = async (text: string, change: object) => {
+      const words = { typed: [text], place: {}, schema };
+      const answer = { changes: [change] };
+      const names = await resolveNames(admin, namesIn(answer, words));
+      return readPermit(answer, { ...words, names })?.changes[0];
+    };
+    const link = (record: string, piece: string) => ({
+      kind: 'update',
+      type: 'company',
+      record,
+      values: [{ field: 'Parent', piece }],
+    });
+    const parentOf = (name: string, parent: string) => ({
+      recordId: ids[name],
+      values: [{ fieldId: PARENT, value: ids[parent] }],
+    });
+    // The record, the linked one, both, and each in marks.
+    const [vik, dal] = [link('Vik', 'Berget'), link('Berget', 'Dal')];
+    expect(await read('Set company Vik parent to Berget', vik)).toBeUndefined();
+    expect(await read('Set company "Vik" parent to Berget', vik)).toMatchObject(
+      parentOf('Vik', 'Berget'),
+    );
+    expect(await read('Set company Berget parent to Dal', dal)).toBeUndefined();
+    expect(await read('Set company Berget parent to "Dal"', dal)).toMatchObject(
+      parentOf('Berget', 'Dal'),
+    );
+    const both = link('Vik', 'Dal');
+    expect(await read('Set company "Vik" parent to Dal', both)).toBeUndefined();
+    expect(await read('Set company "Vik" parent to "Dal"', both)).toMatchObject(
+      parentOf('Vik', 'Dal'),
+    );
+    // A new name stands in marks always: one with a word more is no reason to ask.
+    const made = { kind: 'create', type: 'company', values: [{ field: 'Name', piece: 'Sund' }] };
+    await company('Sund Syd');
+    expect(await read('Create company "Sund"', made)).toMatchObject({
+      kind: 'create',
+      values: [{ fieldId: COMPANY_NAME, value: 'Sund' }],
+    });
   });
 });

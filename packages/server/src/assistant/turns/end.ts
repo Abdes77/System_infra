@@ -45,6 +45,7 @@ import {
   type TurnRow,
   turnEvent,
 } from './store.ts';
+import type { Said } from './yes.ts';
 
 /** An answer the call has just stored, its parts as stored; given back only with the state `done`. */
 export type WrittenAnswer = ConverseAnswer;
@@ -62,6 +63,8 @@ export interface EndPort {
   digest: string;
   /** The digest differs from the row's, or `resumeTurn` said `access_changed`. */
   accessChanged: boolean;
+  /** The sentence a "yes" may confirm, of these proposals (`sentenceAtEnd`); a job gives none. */
+  sentence?(proposals: readonly ProposalRow[]): Promise<Said | null>;
 }
 
 export interface TurnEnd {
@@ -71,6 +74,9 @@ export interface TurnEnd {
   state: 'done' | 'stopped' | 'cancelled' | 'failed';
   code?: string;
   model: string;
+  /** Of the answer to a "yes": the proposals of earlier turns it speaks of, and the sentence it gives. */
+  about?: readonly string[];
+  said?: Said;
   /** What no write has stored yet. */
   last?: LastWrite;
 }
@@ -130,6 +136,11 @@ export async function endTurn(
   };
   // A right on a field can go while every record stays readable: never shown whole again.
   if (at.accessChanged) patch.groundsOverflow = true;
+  const said = answered ? (end.said ?? (await at.sentence?.(proposals))) : undefined;
+  if (said) {
+    patch.yesProposalId = said.proposalId;
+    patch.yesStatementHash = said.hash;
+  }
 
   const alone = async (over: TurnPatch = {}): Promise<Ended> => {
     const saved = await commitTurn(at.db, at.actor, 'end', turnId, async (tx) => {
@@ -144,11 +155,12 @@ export async function endTurn(
 
   const text = cutAnswerText(answered ? end.text : at.stoppedText);
   const shown = answered ? [...row.parts, ...(end.last?.parts ?? [])] : [];
+  const told = [...(answered ? (end.about ?? []) : []), ...proposals.map(({ id }) => id)];
   const parts: StoredPart[] = [
     ...(text.trim() === '' ? [] : [{ kind: 'text' as const, text }]),
     ...shown.filter(({ kind }) => kind !== 'proposal'),
     // From the rows, never from the last run: a save of a call that was killed is told too.
-    ...proposals.map(({ id }) => ({ kind: 'proposal' as const, proposalId: id })),
+    ...told.map((proposalId) => ({ kind: 'proposal' as const, proposalId })),
   ];
   let saved = row;
   const exchange: Exchange & { accessDigest: string } = {

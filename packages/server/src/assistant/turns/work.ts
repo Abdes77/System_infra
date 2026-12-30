@@ -45,6 +45,7 @@ import {
   type TurnRow,
 } from './store.ts';
 import { ReadEndedError, reasonOf } from './tools.ts';
+import { answerYes, sentenceAtEnd, statementNow, type YesAnswer, yesCalls } from './yes.ts';
 
 type AssistantTurn = schemas.AssistantTurn;
 
@@ -88,6 +89,7 @@ function portOf(
     stoppedText,
     digest,
     accessChanged: accessChanged || digest !== row.accessDigest,
+    sentence: (proposals) => sentenceAtEnd(ctx, proposals),
   };
 }
 
@@ -127,6 +129,7 @@ export async function startTurn(
     files: files ?? [],
     typed: typed ?? null,
     place: placeOf(place),
+    calls: await yesCalls(ctx, input),
     accessDigest: digestOf(ctx),
     counting: true,
   });
@@ -215,8 +218,10 @@ export async function workOn(
   };
 
   let resumed: Resumed;
+  let yes: YesAnswer | 'model' | 'later' = 'model';
   try {
     resumed = await resumeTurn(ctx, { row, lease }, clock);
+    if (!('ended' in resumed)) yes = await answerYes(ctx, { row: resumed.row, lease }, clock);
   } catch (error) {
     const reason = reasonOf(error);
     if (isLost(error)) return now();
@@ -230,6 +235,15 @@ export async function workOn(
     return finish(without('failed', 'internal'));
   }
   if ('ended' in resumed) return finish(without('stopped', resumed.ended), true);
+  if (yes === 'later') {
+    await giveBackUnused(ctx, { row, lease });
+    return now();
+  }
+  if (yes !== 'model') {
+    // The grounds of the history, the answer it confirms included: it is withheld when that is.
+    const last = { ...nothingOf(resumed.row), grounds: resumed.grounds.result() };
+    return finish({ ...yes, stopped: 'done', state: 'done', model: '', last });
+  }
 
   const outcome = await deps.run(ctx, { lease, startedAt, ...resumed }, deps);
   switch (outcome.kind) {
@@ -250,19 +264,21 @@ export async function workOn(
   }
 }
 
+/** What a call has left to write that asked no model. */
+const nothingOf = ({ cutSteps }: TurnRow): LastWrite => ({
+  calls: [],
+  counters: {},
+  grounds: { grounds: {}, overflow: false },
+  parts: [],
+  cutSteps,
+  declined: false,
+  unused: true,
+});
+
 /** The lease of a call that did nothing goes back; without room for that it ends by its own time. */
 async function giveBackUnused(ctx: TenantContext, held: { row: TurnRow; lease: Lease }) {
-  const nothing: LastWrite = {
-    calls: [],
-    counters: {},
-    grounds: { grounds: {}, overflow: false },
-    parts: [],
-    cutSteps: held.row.cutSteps,
-    declined: false,
-    unused: true,
-  };
   try {
-    await releaseTurn(ctx.db, ctx.actor, held.lease, nothing);
+    await releaseTurn(ctx.db, ctx.actor, held.lease, nothingOf(held.row));
   } catch (error) {
     if (reasonOf(error) === 'error') reportRunError(ctx, error);
   }
@@ -380,12 +396,16 @@ export async function showTurn(
     const progress = await progressOf(ctx, row);
     return { ...turn, progress, ...(wait > 0 ? { retryAfterMs: wait } : {}) };
   }
+  const answered = async (message: Message): Promise<AssistantTurn> => {
+    const statement = await statementNow(ctx, row, message.parts);
+    return { ...turn, progress: [], message, ...(statement === undefined ? {} : { statement }) };
+  };
   if (written) {
     const [parts = []] = await showParts(ctx, [written.message.parts]);
-    return { ...turn, progress: [], message: messageWith(written, parts) };
+    return answered(messageWith(written, parts));
   }
   const asked = await findAsked(ctx.db, ctx.user.id, turnId);
   // A question of the chat may have the same id; it is not the answer of this turn.
   const mine = asked?.mine && asked.answer.conversationId === conversationId ? asked : null;
-  return { ...turn, progress: [], ...(mine ? { message: await messageOf(ctx, mine) } : {}) };
+  return mine ? answered(await messageOf(ctx, mine)) : { ...turn, progress: [] };
 }

@@ -2229,6 +2229,13 @@ A save goes without a question only when the whole message is one sentence of th
   and the last message are kept by the object. The ids of its types are UUIDs.
 - `readPermit` gets the map of `resolveNames` as it is, without defaults: a name that is missing in
   it stops the permit, which is how a message with too many names to look up is asked.
+- A name typed without quotation marks is asked when the user can find another record of the type (or
+  another person) that has one word more at its end: a deal Norrvik beside a deal Norrvik Syd.
+  A sign alone is no word ("Norrvik - Syd"), and two words more are another name ("Acme Holding AB").
+  `namesIn` says which names stand in quotation marks (`quoted`), and `resolveNames` answers `unclear`
+  for the others: hand its list over as it is. Who leaves `quoted` out is asked more often.
+- In a turn of the assistant the caller is `permitOf` (`packages/server/src/assistant/turns/permit.ts`):
+  it asks the model once a turn and stores the permit. Ask it, not `readPermit`.
 
 ## Tell the assistant that something reacts to a save
 

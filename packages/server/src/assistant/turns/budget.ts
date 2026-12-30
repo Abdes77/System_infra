@@ -78,6 +78,9 @@ export function overLimit(row: Counters): LimitCode | null {
   return null;
 }
 
+/** The tokens of so many characters or bytes, by estimate. */
+export const quarter = (length: number): number => Math.ceil(length / 4);
+
 /**
  * The cost of a usage in millionths of a US dollar, a whole number, rounded up. A model without a
  * price costs what the dearest model of `MODEL_PRICES` would for the same usage.

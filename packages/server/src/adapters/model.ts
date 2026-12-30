@@ -503,7 +503,7 @@ function toSdkTools(tools: ModelTools): ToolSet | undefined {
  * provider that reports no `outputTokens` but a `totalTokens` has the rest of the total counted as
  * output, so the turn is never counted cheaper than the total it reported.
  */
-function usageOf(usage: LanguageModelUsage): ModelUsage {
+export function usageOf(usage: LanguageModelUsage): ModelUsage {
   const input = usage.inputTokens ?? 0;
   return {
     input,
