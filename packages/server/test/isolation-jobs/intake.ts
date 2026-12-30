@@ -5,7 +5,8 @@
 // them. The job reads the run, its project and its owner in the tenant it runs for only, so B's and
 // C's runs stay queued. `isolation/intake-cases/collect.ts` attacks the same job inside a workspace.
 // `intake.propose` runs on `job.intake.propose` in the same way, with waiting runs of its kind: A's
-// must end `done` with a plan saved (the control).
+// must end `done` with a plan saved (the control). So does `intake.preview` on `job.intake.preview`: A's
+// project has a plan for its table and must end with that run as its preview.
 //
 // `intake.sweep` runs on its topic `job.intake.sweep`, once with an empty payload (a schedule gives
 // it none) and once each naming the removed project and the tenant of B and of C. A, B and C hold
@@ -33,6 +34,32 @@ async function waiting(home: IntakeHome, kind: string): Promise<Waiting> {
     [ids.intakeRunId, kind],
   );
   return { projectId: ids.intakeProjectId, runId: ids.intakeRunId };
+}
+
+/** A run of a preview that waits, with the plan it is of: the table's column `Name` as a text. */
+async function waitingPreview(home: IntakeHome): Promise<Waiting> {
+  const ids = await waiting(home, 'preview');
+  await asTableOwner(
+    home.tenantId,
+    `update tenant.intake_projects p
+        set version = 1, plan = jsonb_build_object('version', 1, 'objects', jsonb_build_array(
+              jsonb_build_object('source', o.object_key, 'target', '{"typeKey": "x_item"}'::jsonb,
+                'sourceId', 'Id', 'match', '{"by": "link"}'::jsonb, 'fields', $2::jsonb)))
+       from tenant.intake_objects o
+      where p.id = $1::uuid and o.tenant_id = p.tenant_id and o.project_id = p.id`,
+    [
+      ids.projectId,
+      JSON.stringify([
+        {
+          to: { fieldKey: 'x_name' },
+          from: { column: 'Name' },
+          transform: { kind: 'text' },
+          onError: 'skip_value',
+        },
+      ]),
+    ],
+  );
+  return ids;
 }
 
 /** What `intake.sweep` has to do in one workspace: the projects by what is due of them. */
@@ -201,6 +228,7 @@ function runJob(
   name: string,
   kind: string,
   isDone: (run: RowOf, project: RowOf) => boolean,
+  make: (home: IntakeHome) => Promise<Waiting> = (home) => waiting(home, kind),
 ): JobEntry {
   /** The waiting runs of this case, made in `setup` before B's and C's rows are read. */
   let runs: { a: Waiting; b: Waiting; c: Waiting } | null = null;
@@ -211,9 +239,9 @@ function runJob(
   return {
     setup: async ({ a, b, c }) => {
       runs = {
-        a: await waiting(a, kind),
-        b: await waiting(b, kind),
-        c: await waiting({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }, kind),
+        a: await make(a),
+        b: await make(b),
+        c: await make({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }),
       };
     },
     events: ({ b, c }) => {
@@ -254,6 +282,12 @@ function runJob(
 export const jobs: JobInputs = {
   ...sweep,
   'intake.collect': runJob('intake.collect', 'collect', (run) => Boolean(run?.finished_at)),
+  'intake.preview': runJob(
+    'intake.preview',
+    'preview',
+    (run, project) => run?.state === 'done' && project?.preview_run_id === run.id,
+    waitingPreview,
+  ),
   'intake.propose': runJob(
     'intake.propose',
     'propose',

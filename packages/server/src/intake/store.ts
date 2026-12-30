@@ -117,6 +117,8 @@ type ObjectCounts = {
   /** The code of a dropped value, and its values. */
   issues: Record<string, number>;
   identicalRows: number;
+  /** Of a preview: the key of a field, and how many updates would empty it. */
+  clears?: Record<string, number>;
 };
 export type RunCounts = {
   /** By the key of the table. */
@@ -225,6 +227,8 @@ export class IntakeConflictError extends Error {
 export const COLLECT_JOB = 'intake.collect';
 /** The job in which the rules propose a plan. */
 export const PROPOSE_JOB = 'intake.propose';
+/** The job that says of every staged row what an import would do. */
+export const PREVIEW_JOB = 'intake.preview';
 /**
  * The job of each kind of run, by which a cancel and the sweep queue a run's own topic. A track
  * that builds the job of a kind adds its line; a run of a kind without one is ended at once.
@@ -232,6 +236,7 @@ export const PROPOSE_JOB = 'intake.propose';
 export const RUN_JOBS: Partial<Record<RunKind, string>> = {
   collect: COLLECT_JOB,
   propose: PROPOSE_JOB,
+  preview: PREVIEW_JOB,
 };
 /** The job that clears a removed project away, and once a day what is no longer needed. */
 export const SWEEP_JOB = 'intake.sweep';

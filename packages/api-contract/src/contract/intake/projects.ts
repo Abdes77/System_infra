@@ -78,6 +78,8 @@ export const intakeCountsSchema = z.object({
       /** The code of a dropped value, and its values. */
       issues: z.record(z.string(), count),
       identicalRows: count,
+      /** Only of a preview: the key of a field, and how many updates would empty it. */
+      clears: z.record(z.string(), count).optional(),
     }),
   ),
   /** Sums of money in whole minor units. */
