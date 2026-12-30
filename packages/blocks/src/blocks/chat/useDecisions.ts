@@ -70,6 +70,10 @@ function decisionActions(now: Now, out: Tell) {
     });
   const shows = (conversationId: string) => isShown(now.view, conversationId);
 
+  /** Nothing is kept any more, and a sentence stands in the place of the card. */
+  const standsGone = (id: string) =>
+    !now.view.kept && proposalsIn(now.view.messages).some((p) => p.proposalId === id);
+
   /** Whether the answer the card stands in is there and not withheld. */
   const hasCard = (conversationId: string, seq: number | null) =>
     shows(conversationId) && now.view.messages.some((m) => m.seq === seq && !m.withheld);
@@ -96,7 +100,7 @@ function decisionActions(now: Now, out: Tell) {
   const refused = (part: ProposalPart, seq: number | null, from: string, error: unknown) => {
     const id = part.proposalId;
     const code = codeOf(error);
-    const tell = hasCard(from, seq);
+    const tell = hasCard(from, seq) || standsGone(id);
     if (code === NOT_STORED) {
       // The cards go; in the place of this one stands that it can no longer be decided.
       put(id, { busy: null, code, errorKey: proposalErrorKey('PROPOSAL_NOT_OPEN'), tell });
@@ -137,7 +141,7 @@ function decisionActions(now: Now, out: Tell) {
     onItsWay.delete(id);
     if (!now.mounted) return;
     const settled = kind === 'confirm' ? 'confirmed' : 'dismissed';
-    put(id, { busy: null, settled, outcome, tell: shows(from) });
+    put(id, { busy: null, settled, outcome, tell: shows(from) || standsGone(id) });
     void readAgain(id, from);
   };
 
@@ -160,6 +164,14 @@ function decisionActions(now: Now, out: Tell) {
       if (!entry?.tell) return;
       put(id, { tell: false });
       out.told({ conversationId: now.view.id, seq: entry.seq, text, plain });
+    },
+    /** The conversation is opened again: what it brings was read after every answer before. */
+    opened(conversationId: string) {
+      for (const [id, entry] of now.entries) {
+        if (entry.conversationId === conversationId && entry.reread === 'failed') {
+          put(id, { reread: 'done', unread: false });
+        }
+      }
     },
     /** What a reading said of a proposal nobody had an answer for. */
     learn(parts: readonly ProposalPart[]) {
@@ -240,6 +252,9 @@ export function useDecisions(view: ConversationView): DecisionsView {
   useHours(view, entries);
 
   const { id, kept, messages, pending, send, state, status } = view;
+  useEffect(() => {
+    if (status === 'loading' && id !== null) actions.opened(id);
+  }, [status, id, actions]);
   useEffect(() => {
     actions.learn(proposalsIn(messages));
   }, [messages, actions]);

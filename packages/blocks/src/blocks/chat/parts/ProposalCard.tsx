@@ -109,15 +109,20 @@ export function ProposalCard(props: ProposalCardProps) {
   const { lines } = cardOf(part, type, row, { ...words, proposed: new Map() });
   // The value now as the open card showed it first: a proposed field that has another one since was
   // changed by somebody, and the server refuses the proposal then.
+  // One that was put back counts too: the server asks whether it was touched.
   const first = useRef<typeof row>(null);
+  const others = useRef<ReadonlySet<string>>(new Set());
   if (first.current === null && row !== null && isOpen(part)) first.current = row;
   const before = first.current;
-  const touched =
-    before === null || row === null || !isOpen(part)
-      ? []
-      : lines.flatMap(({ fieldId }) =>
-          sameValue(before.values[fieldId], row.values[fieldId]) ? [] : [fieldId],
-        );
+  if (before !== null && row !== null && isOpen(part)) {
+    const now = lines.flatMap(({ fieldId }) =>
+      sameValue(before.values[fieldId], row.values[fieldId]) ? [] : [fieldId],
+    );
+    if (now.some((id) => !others.current.has(id))) {
+      others.current = new Set([...others.current, ...now]);
+    }
+  }
+  const touched = row !== null && isOpen(part) ? [...others.current] : [];
   return (
     <Words lines={lines}>
       {(proposed) => (
@@ -204,15 +209,16 @@ function Shown({
   // Its own write may be what changed the record: then only the server's word counts.
   const changed = touched.length > 0 && open && !begun && !busy && instead === null && !reading;
   const conflict = part.state === 'failed' && part.code === 'conflict';
-  const allSame = card.lines.every((l) => l.same);
+  // The server refuses only where a changed value is not the proposed one.
+  const clashes = changed && card.lines.some((l) => touched.includes(l.fieldId) && !l.same);
 
   const askAgain = decisions?.askAgain ?? null;
   const useful = open
-    ? !begun && ((changed && !allSame) || (known && !card.complete))
+    ? !begun && (clashes || (known && !card.complete))
     : part.state === 'failed' || part.state === 'expired';
   const mayAsk = useful && instead === null && !busy;
   const ask = askAgain && question && mayAsk ? () => askAgain(question) : null;
-  const main = conflict || changed ? (allSame && !conflict ? null : 'ask') : 'confirm';
+  const main = conflict || clashes ? 'ask' : changed ? null : 'confirm';
 
   const stateKey =
     instead ??
@@ -322,11 +328,14 @@ function Shown({
 
           {open && instead === null ? (
             <div className="text-muted-foreground flex flex-col gap-1 text-sm">
-              <p>
-                {t('chat.proposal.until', {
-                  time: formatDateTime(part.expiresAt, i18n.language),
-                })}
-              </p>
+              {/* A begun one says itself that it cannot be confirmed again here. */}
+              {begun && known && !confirmable ? null : (
+                <p>
+                  {t('chat.proposal.until', {
+                    time: formatDateTime(part.expiresAt, i18n.language),
+                  })}
+                </p>
+              )}
               {/* Untrue once Confirm was pressed and nobody knows what came of it. */}
               {begun || busy === 'confirm' || decision?.unknown ? null : (
                 <p>{t('chat.proposal.nothingYet')}</p>

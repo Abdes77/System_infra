@@ -16513,3 +16513,5 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI16S10: when the session stops keeping conversations, one sentence without names stands in the place of each card: "Confirmed.", "Dismissed. Nothing was changed." or "This proposal can no longer be confirmed or dismissed.".
 - TUI16S10: while a press is on its way the state line says "Sent. Waiting for the answer.", because "Waiting for you to confirm." is no longer true then.
 - TUI16S10: "Ask again" is the main button after a conflict and after a change by somebody else, and a plain one on a failed, expired or incomplete proposal.
+- TUI16S10 (review): a changed field asks to "Ask again" only when its value now is not the proposed one, and one that was changed and put back counts as changed (that is what `mergePlan` refuses).
+- TUI16S10 (review): in a session that keeps nothing any more, the sentence in the place of a card is "Sent. Waiting for the answer.", "It is not known whether this was done." or "Confirm was pressed and the result is not known." where that is so, and not that the proposal can no longer be confirmed.

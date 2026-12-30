@@ -13,12 +13,11 @@ import {
 } from 'react';
 import type { AskPart } from '../../hooks.ts';
 import { AnswerText } from './AnswerText.tsx';
-import type { Decisions, ProposalCardProps } from './decisions.ts';
+import { type Decisions, goneKey, type ProposalCardProps } from './decisions.ts';
 import type { PartChartProps } from './parts/PartChart.tsx';
 import { PartTable } from './parts/PartTable.tsx';
 import { ProposalCard } from './parts/ProposalCard.tsx';
 import { RecordChip } from './parts/RecordChip.tsx';
-import type { ProposalPart } from './proposal.ts';
 import { answerNotice, type ShownMessage, textOf } from './shown.ts';
 
 // The chart library comes with the first chart of a conversation, not with the chat. The lazy
@@ -60,7 +59,7 @@ export function AnswerParts({ message, question, decisions, kept = true }: Answe
         // The parts of an answer keep their order.
         <PartBoundary key={`${i}`}>
           {part.kind === 'proposal' && !kept ? (
-            <CardGone state={decisions?.of(part.proposalId)?.settled ?? part.state} />
+            <CardGone says={goneKey(part, decisions?.of(part.proposalId))} />
           ) : (
             <Part part={part} seq={message.seq} question={question} decisions={decisions} />
           )}
@@ -76,12 +75,11 @@ function Unknown() {
 }
 
 /** In the place of a card in a session that keeps nothing any more; it names nothing. */
-function CardGone({ state }: { state: ProposalPart['state'] }) {
+function CardGone({ says }: { says: string }) {
   const { t } = useTranslation('records');
-  const decided = state === 'confirmed' || state === 'dismissed';
   return (
     <p data-slot="proposal-decided" className="text-sm">
-      {t(decided ? `chat.proposal.state.${state}` : 'chat.proposal.error.notOpen')}
+      {t(`chat.${says}`)}
     </p>
   );
 }

@@ -397,6 +397,17 @@ describe('what the server answers', () => {
     expect(cardText()).toContain('This workspace is read-only');
   });
 
+  it('a dismiss that met the Confirm of another tab says only that it is begun', async () => {
+    await start();
+    await click(button('Dismiss'));
+    await last(fake.dismissed).fail('PROPOSAL_NOT_OPEN');
+    await reads({ begun: true });
+    expect(cardText()).not.toContain('can no longer be confirmed');
+    expect(line()?.textContent).toContain('Confirm again to find out');
+    expect(said()).toBe(line()?.textContent);
+    expect(buttons()).toEqual(['Confirm again']);
+  });
+
   it('says that the outcome is not known', async () => {
     for (const code of [undefined, 'UNKNOWN', 'INTERNAL_SERVER_ERROR']) {
       await start();
@@ -452,6 +463,31 @@ describe('what the server answers', () => {
     expect(line()?.textContent).toBe('Confirmed.');
   });
 
+  it('a conversation opened again shows how it was read, not that the last reading failed', async () => {
+    await start();
+    await click(button('Confirm'));
+    await last(fake.confirmed).fail();
+    await last(fake.got).fail();
+    expect(buttons()).toEqual(['Check again']);
+    await open('c1');
+    await reads();
+    expect(line()?.textContent).toBe('Waiting for you to confirm.');
+    expect(cardText()).toContain(UNKNOWN);
+    expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+  });
+
+  it('a lost answer does not hide what a reading brought meanwhile', async () => {
+    await start();
+    await click(button('Confirm'));
+    await act(async () => void now().reread());
+    await reads({ state: 'confirmed' });
+    await last(fake.confirmed).fail();
+    await last(fake.got).fail();
+    expect(line()?.textContent).toBe('Confirmed.');
+    expect(cardText()).not.toContain(UNKNOWN);
+    expect(buttons()).toEqual([]);
+  });
+
   it('a confirmed answer is not undone by an older read', async () => {
     await start();
     const older = now().reread();
@@ -502,6 +538,7 @@ describe('a begun card says only what is true', () => {
     );
     // Neither is offered, so neither is said.
     expect(cardText()).not.toMatch(/Confirm again|Ask again|make the change yourself/);
+    expect(cardText()).not.toContain('Can be confirmed until');
     expect(buttons()).toEqual(['Check again']);
     await click(button('Check again'));
     expect(fake.confirm).not.toHaveBeenCalled();
@@ -597,6 +634,26 @@ describe('changed meanwhile', () => {
     expect(cells(page)).toEqual([['Title', 'New nameChanged', 'New nameNo change']]);
     expect(buttons()).toEqual(['Dismiss', 'Confirm']);
     expect(main()).toBeUndefined();
+  });
+
+  it('a changed value that is the proposed one is no reason to ask again', async () => {
+    // The server refuses only a changed field that would get another value.
+    await start();
+    await change({ [TITLE]: 'New name' });
+    expect(cardText()).toContain(CHANGED);
+    expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+    expect(main()).toBeUndefined();
+    await change({ [TITLE]: 'New name', [QTY]: 7 });
+    expect(main()).toBe('Ask again');
+  });
+
+  it('a value that was changed and put back is still refused by the server', async () => {
+    await start();
+    await change({ [QTY]: 7 });
+    await change({});
+    expect(cells(page)[1]).toEqual(['Quantity', '1Changed', '5']);
+    expect(cardText()).toContain(CHANGED);
+    expect(main()).toBe('Ask again');
   });
 
   it('its own write is not somebody else’s', async () => {
@@ -778,6 +835,40 @@ describe('a card that goes', () => {
     await last(fake.got).fail('HISTORY_UNAVAILABLE');
     expect(card(page)).toBeNull();
     expect(decided()).toEqual(['Confirmed.']);
+  });
+
+  it('a session that keeps nothing any more says of each card only what is known', async () => {
+    const notKept = 'This proposal can no longer be confirmed or dismissed.';
+    // A press on its way when another call ends the keeping, then its answer.
+    for (const [settle, then] of [
+      ['resolve', 'Confirmed.'],
+      ['fail', UNKNOWN],
+    ] as const) {
+      await start();
+      await click(button('Confirm'));
+      await act(async () => void now().reread());
+      await last(fake.got).fail('HISTORY_UNAVAILABLE');
+      expect(decided()).toEqual(['Sent. Waiting for the answer.']);
+      if (settle === 'resolve') await last(fake.confirmed).resolve(DONE);
+      else await last(fake.confirmed).fail();
+      expect(decided()).toEqual([then]);
+      expect(said()).toBe(then);
+      page.unmount();
+      page = mount();
+      fake = decideRunner();
+    }
+    for (const [part, then] of [
+      [{ begun: true }, 'Confirm was pressed and the result is not known.'],
+      [{}, notKept],
+    ] as const) {
+      await start(part);
+      await act(async () => void now().reread());
+      await last(fake.got).fail('HISTORY_UNAVAILABLE');
+      expect(decided()).toEqual([then]);
+      page.unmount();
+      page = mount();
+      fake = decideRunner();
+    }
   });
 
   it('an answer for a conversation that was left draws nothing', async () => {

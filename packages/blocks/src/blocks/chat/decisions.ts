@@ -98,6 +98,15 @@ export interface Standing {
   note: string | null;
 }
 
+/** What stands in the place of a card once nothing is kept any more (under `records:chat.`). */
+export function goneKey(part: ProposalPart, decision: Decision | undefined): string {
+  const state = decision?.settled ?? part.state;
+  if (state === 'confirmed' || state === 'dismissed') return `proposal.state.${state}`;
+  if (decision?.busy) return 'proposal.state.sent';
+  if (decision?.unknown) return UNKNOWN_KEY;
+  return isOpen(part) && part.begun ? 'proposal.state.begunUnsure' : 'proposal.error.notOpen';
+}
+
 /** An answered press as the part shows it: a decided proposal is never open again. */
 function settledPart(part: ProposalPart, { settled, outcome }: Decision): ProposalPart {
   if (settled === null || part.state === settled) return part;
@@ -122,8 +131,10 @@ export function standingOf(read: ProposalPart, decision: Decision | undefined): 
   const part = settledPart(read, decision);
   const { settled, code, unknown, reread } = decision;
   if (settled) return { part, instead: null, note: codeNote(part, code) };
+  // Another reading, begun before the press was given up, can have brought the end already.
+  const ended = part.state === 'confirmed' || part.state === 'dismissed';
   if (reread !== 'done') {
-    if (unknown) return { part, instead: UNKNOWN_KEY, note: null };
+    if (unknown && !ended) return { part, instead: UNKNOWN_KEY, note: null };
     if (code !== null && isOpen(part)) {
       const as = Object.hasOwn(REFUSED_AS, code) ? REFUSED_AS[code] : undefined;
       if (as) return { part: { ...part, ...as }, instead: null, note: null };
@@ -139,6 +150,8 @@ export function standingOf(read: ProposalPart, decision: Decision | undefined): 
 /** The refusal beside the state, unless the state says as much or has left it behind. */
 function codeNote(part: ProposalPart, code: string | null): string | null {
   if (code === null || (STAYS_OPEN.has(code) && !isOpen(part))) return null;
+  // A dismiss is refused so while another tab's Confirm is begun, and that can be confirmed again.
+  if (code === 'PROPOSAL_NOT_OPEN' && isOpen(part)) return null;
   const key = proposalErrorKey(code);
   if (part.state === 'expired' && code === 'PROPOSAL_EXPIRED') return null;
   if (
