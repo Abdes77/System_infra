@@ -39,6 +39,7 @@ const folders = [
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
+  'packages/market',
   'packages/money',
   'packages/permissions',
   'packages/posts-wire-google',
@@ -106,6 +107,8 @@ const allowed = {
   'packages/i18n': [],
   // Server-only reading of documents (TIMPU1): only the table types of intake (Q40.430).
   'packages/intake-docs': [T('intake')],
+  // Pure documents and rules of the marketplace (TSHO18S01): money (currency codes) and zod.
+  'packages/market': [T('money')],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -335,6 +338,8 @@ for (const f of folders) {
   if (f === 'packages/intake') continue;
   // @erp/posts-wire-google imports @erp/posts and nothing else of the workspace (TPO12).
   if (f === 'packages/posts-wire-google') continue;
+  // @erp/market imports @erp/money and nothing else of the workspace (TSHO18S01).
+  if (f === 'packages/market') continue;
   // @erp/posts imports no workspace package (TPO9).
   if (f === 'packages/posts') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
@@ -542,6 +547,15 @@ forbidden.push({
   comment: 'packages/posts/src is browser code (design part 58, 7.1): no Node built-in',
   severity: 'error',
   from: { path: '^packages/posts/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The marketplace package runs in the browser too (TSHO18S01): no Node built-in.
+forbidden.push({
+  name: 'market-core',
+  comment: 'packages/market/src is browser code: no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/market/src/' },
   to: { dependencyTypes: ['core'] },
 });
 
