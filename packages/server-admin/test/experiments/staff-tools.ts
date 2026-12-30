@@ -8,7 +8,7 @@ import { createSupportSession } from '@erp/server/auth';
 import { signInAs } from '@erp/server/testing';
 import { redeemedSupportHandoff } from '../../../server/test/notifications/support.ts';
 import { tableRolePermissions } from '../../src/staff-roles.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { adminTestApp } from '../staff-tasks/beside.ts';
 
 /** Someone of the staff with this role of `staff.roles`, whom no log knows yet. */
 export function staffMember(roleKey: string) {
@@ -27,8 +27,8 @@ export function staffMember(roleKey: string) {
 /** The action of the record of a look. */
 export const LOOK = 'experiments.staff_read';
 /**
- * The row every read of a staff member leaves in the tenant (`staffTenantDb`), one per request and
- * before anything else of the request, the record of the look included.
+ * The row every read of a staff member leaves in the tenant (the runner of the staff tasks), one per task
+ * and before anything else of it, the record of the look included.
  */
 export const OPENED = 'staff_access.tests_read';
 /** The same of a move, also of one that is refused after the tenant was opened. */
@@ -36,14 +36,18 @@ export const MOVED = 'staff_access.tests_write';
 /** What someone left who left no record. */
 export const NOTHING = { staff: [], tenant: [] };
 
-/** The actions a member of the staff left in the staff audit and in the tenant's audit log. */
+/**
+ * The actions a member of the staff left in the staff audit and in the tenant's audit log. The rows of
+ * the staff tasks themselves are left out: `tasksOf` (`../staff-tasks/beside.ts`) tells whether there are any.
+ */
 export async function auditOf(
   tenantId: string,
   staffId: string,
 ): Promise<{ staff: string[]; tenant: string[] }> {
   const staff = await withConn('migrator', 'platform', (c) =>
     c.query<{ action: string }>(
-      'select action from platform.staff_audit where staff_id = $1::uuid order by id',
+      `select action from platform.staff_audit
+        where staff_id = $1::uuid and action not like 'staff_task.%' order by id`,
       [staffId],
     ),
   );

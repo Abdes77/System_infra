@@ -4,21 +4,28 @@
 // `experiments.read`, everything else `experiments.manage`.
 //
 // Every handler checks its ids and its cursor first (`VALIDATION`), before anything is looked up or
-// written. Every tenant database is opened through `staffTenantDb`, which writes the tenant's log row
-// of the request first (`staff_access.tests_read`, `staff_access.tests_write`): nothing of the
-// tenant is read or written before it, the record of a look included. Staff see a tenant's own test
-// only after `noteStaffRead` has then written the record of the look: when either throws, the answer
-// is an error and nothing of the test. The list over all tenants is read from
-// `platform.experiment_index`, which holds codes only, so it needs no record.
+// written. What concerns a tenant's own test is a staff task (T12H, `../staff-tasks/kinds/experiments.ts`):
+// no request opens a tenant database. The task works with the functions below ("the work in a tenant"),
+// which stand here because no file of the kinds may import the engine
+// (`tools/checks/experiments-imports.mjs`). The runner writes the tenant's log row first
+// (`staff_access.tests_read`, `staff_access.tests_write`), and the task the record of the look: when
+// either throws, the answer is an error and nothing of the test. The list over all tenants is read from
+// `platform.experiment_index`, which holds codes only, so it needs neither.
+//
+// A tenant's words are in the task's input and result, which are cleared (`../staff-tasks/store.ts`), and
+// in no error: `create` is checked before its task is made, and `setShares` gives its task no name that
+// is no version's (`sharesByPlace`).
 //
 // A move of a platform test and its `platform.staff_audit` row are one transaction. A move of a
 // tenant's test is one change in the tenant, whose audit row names the staff member; the staff audit
 // row follows it. The content of a version is in neither, and the words of a test (name, subject, key)
 // are not in the staff audit (`REDACTED_INPUT`).
 import { type Actor, authDb, platformApi, type Row, type SqlRunner, type TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type { Goal, TestInput } from '@erp/experiments';
 import {
   type By,
+  createMove,
   createTenantTest,
   draftForecast,
   ExperimentError,
@@ -35,7 +42,6 @@ import {
 import { storableText } from '../audit.ts';
 import { baselineOf } from '../experiments/baseline.ts';
 import { reportAndFigures } from '../experiments/report.ts';
-import { noteStaffRead } from '../experiments/staff-read.ts';
 import {
   createPlatformTest,
   readPlatformTest,
@@ -43,7 +49,9 @@ import {
   startPlatformTest,
   stopPlatformTest,
 } from '../experiments/store.ts';
-import { type StaffTenantAccess, staffProcessRole, staffTenantDb } from '../tenant-access.ts';
+import { contractErrors } from '../staff-tasks/errors.ts';
+import type { StaffTaskAnswer } from '../staff-tasks/kinds.ts';
+import { runStaffTask } from '../staff-tasks/request.ts';
 import { type AdminContext, impl } from './base.ts';
 import { idIssues } from './fleet.ts';
 import { conflict, type Issue, refuse } from './plans.ts';
@@ -108,30 +116,21 @@ async function mustHaveFeature(errors: unknown, tenantId: string): Promise<void>
 }
 
 const byStaff = ({ staff }: AdminContext): By => ({ origin: 'staff', staffId: staff.staffId });
-const actorOf = ({ staff, requestId }: AdminContext): Actor => ({
-  userId: null,
-  staffId: staff.staffId,
-  requestId,
-});
-
-/** The tenant's database on the process role, after the tenant's log row of this request. */
-const opened = (
-  context: AdminContext,
-  tenantId: string,
-  access: Extract<StaffTenantAccess, 'tests_read' | 'tests_write'>,
-): Promise<TenantDb> => staffTenantDb(context, tenantId, access, staffProcessRole());
 
 /**
- * Opens a tenant's tests to staff: the tenant exists, the log row of the request is written, and
- * then the record of the look. The row comes first: `noteStaffRead` opens the tenant itself, reads
- * its configuration and roles for the notification, and writes nothing on a later look of the day.
+ * What the staff task `name` answers about a tenant's test. `known` refuses what needs no tenant
+ * database, by default a tenant that does not exist. A repeated call (`context.staffTask`) goes to its
+ * task without it: the tenant may have changed since the task was made.
  */
-async function lookInto(errors: unknown, context: AdminContext, tenantId: string) {
-  await featuresOf(errors, tenantId);
-  const db = await opened(context, tenantId, 'tests_read');
-  const { staff, requestId } = context;
-  await noteStaffRead(tenantId, { staffId: staff.staffId, requestId });
-  return db;
+async function byTask<T>(
+  errors: unknown,
+  context: AdminContext,
+  name: string,
+  input: { tenantId: string },
+  known: () => Promise<unknown> = () => featuresOf(errors, input.tenantId),
+): Promise<T> {
+  if (context.staffTask === undefined) await known();
+  return runStaffTask<T>(context, name, input.tenantId, input);
 }
 
 /** One move of a platform test with its audit row, in one transaction. */
@@ -149,17 +148,11 @@ const movePlatform = <T extends { testId: string }>(
     return moved;
   });
 
-/** The staff audit row of a move that a tenant's test has made. */
-const recordTenantMove = (
-  context: AdminContext,
-  tenantId: string,
-  testId: string,
-  detail: Record<string, unknown> = {},
-): Promise<void> =>
-  context.audit.record(undefined, {
-    target: `${TENANT_SCOPE}${tenantId}`,
-    detail: { testId, ...detail },
-  });
+/** What the staff audit row of the request says of a move that a tenant's test has made. */
+const tenantMove = (tenantId: string, testId: string, detail: Record<string, unknown> = {}) => ({
+  target: `${TENANT_SCOPE}${tenantId}`,
+  detail: { testId, ...detail },
+});
 
 /** The stored test after a move of it. */
 function existing(row: TestRow | null): TestRow {
@@ -291,6 +284,157 @@ const EVENTS = {
   row: eventRow,
 };
 
+/** One test as staff read it. */
+const testAnswer = (scope: 'platform' | 'tenant', row: TestRow) => {
+  const { versions, stages, goals, waived, ...rest } = row;
+  return {
+    ...rest,
+    scope,
+    versions: [...versions],
+    stages: stages.map((stage) => ({ ...stage, shares: { ...stage.shares } })),
+    goals: [...goals],
+    waived: [...waived],
+  };
+};
+
+type Told = Awaited<ReturnType<typeof reportAndFigures>>;
+const reportAnswer = ({ report, figures, ...rest }: Told) => ({
+  report: { ...report, drop: [...report.drop] },
+  figures: [...figures],
+  ...rest,
+});
+
+const forecastRow = (forecast: StoredForecast) => ({ ...forecast, codes: [...forecast.codes] });
+
+/** The forecast its start stored, or of a draft the one a start would store at `now`. */
+async function forecastAnswer(
+  found: TestRow | null,
+  now: Date,
+  figuresOf: (test: TestRow, goal: Goal) => ReturnType<typeof tenantBaselineOf>,
+) {
+  const test = existing(found);
+  if (test.state !== 'draft') {
+    // Written by the start (`startForecast`).
+    const stored = test.forecast as StoredForecast | null;
+    return { stored: stored && forecastRow(stored), now: null };
+  }
+  const forecast = await draftForecast(test, now, (goal) => figuresOf(test, goal));
+  return { stored: null, now: forecastRow(forecast) };
+}
+
+// ---- the work in a tenant ----
+// Called by the staff tasks alone, on the database of the tenant whose log has their row. They answer and
+// refuse as the contract says it.
+
+type Tenant = { tenantId: string };
+type Page = { cursor?: string | undefined; limit?: number | undefined };
+export type TenantTests = Tenant & Page & { kind?: string | undefined; state?: State | undefined };
+export type TenantTestRef = Tenant & { testId: string };
+export type TenantTestEvents = TenantTestRef & Page;
+export type NewTenantTest = Tenant & TestInput;
+export type TenantTestStart = TenantTestRef & { rev: number };
+export type TenantTestShares = TenantTestRef & {
+  shares: Record<string, number>;
+  rev?: number | undefined;
+};
+export type TenantTestStop = TenantTestRef & { reason: string; rev?: number | undefined };
+
+export const listTenantTests = (db: TenantDb, { kind, state, cursor, limit }: TenantTests) =>
+  db.read((tx) =>
+    pageOf(tx, {
+      ...FULL,
+      shape: 'tenant',
+      from: 'tenant.experiments',
+      equal: { tenant_id: [db.tenantId, 'uuid'], kind: [kind, 'text'], state: [state, 'text'] },
+      after: cursorOf('tenant', cursor).after,
+      limit,
+      row: fullRow('tenant'),
+    }),
+  );
+
+export async function getTenantTest(db: TenantDb, { testId }: TenantTestRef) {
+  const row = await readTenantTest(db, testId);
+  if (!row) throw contractErrors.NOT_FOUND();
+  return testAnswer('tenant', row);
+}
+
+export async function tenantTestEvents(db: TenantDb, { testId, cursor, limit }: TenantTestEvents) {
+  if (!(await readTenantTest(db, testId))) throw contractErrors.NOT_FOUND();
+  return db.read((tx) =>
+    pageOf(tx, {
+      ...EVENTS,
+      from: 'tenant.experiment_events',
+      equal: { tenant_id: [db.tenantId, 'uuid'], test_id: [testId, 'uuid'] },
+      after: cursorOf('events', cursor).after,
+      limit,
+    }),
+  );
+}
+
+export const tenantTestReport = (db: TenantDb, { testId }: TenantTestRef) =>
+  answered(contractErrors, async () =>
+    reportAnswer(await tenantReportAndFigures(db, testId, new Date())),
+  );
+
+export const tenantTestForecast = (db: TenantDb, { testId }: TenantTestRef) =>
+  answered(contractErrors, async () => {
+    const now = new Date();
+    return forecastAnswer(await readTenantTest(db, testId), now, ({ kind, subject }, goal) =>
+      tenantBaselineOf(db, kind, subject, { now, goal }),
+    );
+  });
+
+export const createTestOfTenant = (
+  db: TenantDb,
+  actor: Actor,
+  { tenantId: _, ...test }: NewTenantTest,
+): Promise<StaffTaskAnswer<{ testId: string; rev: number }>> =>
+  answered(contractErrors, async () => {
+    await mustHaveFeature(contractErrors, db.tenantId);
+    const { testId } = await createTenantTest(db, actor, test);
+    // A `key` that existed answers a test that may have moved since.
+    const { rev } = existing(await readTenantTest(db, testId));
+    return { output: { testId, rev }, audit: tenantMove(db.tenantId, testId) };
+  });
+
+export const startTestOfTenant = (
+  db: TenantDb,
+  actor: Actor,
+  { testId, rev }: TenantTestStart,
+): Promise<StaffTaskAnswer<{ rev: number }>> =>
+  answered(contractErrors, async () => {
+    await mustHaveFeature(contractErrors, db.tenantId);
+    await startTenantTest(db, actor, testId, { rev });
+    // A start is made on the `rev` the caller saw, and a move adds one.
+    return { output: { rev: rev + 1 }, audit: tenantMove(db.tenantId, testId) };
+  });
+
+export const setSharesOfTenant = (
+  db: TenantDb,
+  actor: Actor,
+  { testId, shares, rev }: TenantTestShares,
+): Promise<StaffTaskAnswer<{ stage: number; rev: number }>> =>
+  answered(contractErrors, async () => ({
+    output: await setTenantShares(db, actor, testId, shares, rev === undefined ? {} : { rev }),
+    audit: tenantMove(db.tenantId, testId),
+  }));
+
+export const stopTestOfTenant = (
+  db: TenantDb,
+  actor: Actor,
+  { testId, reason, rev }: TenantTestStop,
+): Promise<StaffTaskAnswer<{ rev: number }>> =>
+  answered(contractErrors, async () => {
+    await stopTenantTest(db, actor, testId, STOPPED, rev === undefined ? {} : { rev });
+    // Nothing moves a test that has ended.
+    const { rev: last } = existing(await readTenantTest(db, testId));
+    return { output: { rev: last }, audit: tenantMove(db.tenantId, testId, { reason }) };
+  });
+
+/** What a task about a tenant's test answers. */
+type Answer<F extends (...args: never[]) => unknown> =
+  Awaited<ReturnType<F>> extends StaffTaskAnswer<infer O> ? O : Awaited<ReturnType<F>>;
+
 // ---- reads ----
 
 export const experimentsList = impl.experiments.list.handler(async ({ input, errors, context }) => {
@@ -308,18 +452,8 @@ export const experimentsList = impl.experiments.list.handler(async ({ input, err
   ]);
   const equal = { kind: [kind, 'text'], state: [state, 'text'] } as const;
   if (tenantId !== undefined) {
-    const db = await lookInto(errors, context, tenantId);
-    return db.read((tx) =>
-      pageOf(tx, {
-        ...FULL,
-        shape,
-        from: 'tenant.experiments',
-        equal: { tenant_id: [tenantId, 'uuid'], ...equal },
-        after,
-        limit,
-        row: fullRow('tenant'),
-      }),
-    );
+    const asked: TenantTests = { tenantId, kind, state, cursor: input.cursor, limit };
+    return byTask<Answer<typeof listTenantTests>>(errors, context, 'experiments.list', asked);
   }
   if (shape === 'index') {
     return pageOf(authDb('admin'), {
@@ -348,89 +482,63 @@ export const experimentsList = impl.experiments.list.handler(async ({ input, err
 
 export const experimentsGet = impl.experiments.get.handler(async ({ input, errors, context }) => {
   const { testId, tenantId } = refOf(errors, input);
-  const row =
-    tenantId === undefined
-      ? await readPlatformTest(authDb('admin'), testId)
-      : await readTenantTest(await lookInto(errors, context, tenantId), testId);
+  if (tenantId !== undefined) {
+    const asked: TenantTestRef = { tenantId, testId };
+    return byTask<Answer<typeof getTenantTest>>(errors, context, 'experiments.get', asked);
+  }
+  const row = await readPlatformTest(authDb('admin'), testId);
   if (!row) throw notFound(errors);
-  const { versions, stages, goals, waived, ...rest } = row;
-  return {
-    ...rest,
-    scope: tenantId === undefined ? ('platform' as const) : ('tenant' as const),
-    versions: [...versions],
-    stages: stages.map((stage) => ({ ...stage, shares: { ...stage.shares } })),
-    goals: [...goals],
-    waived: [...waived],
-  };
+  return testAnswer('platform', row);
 });
 
 export const experimentsEvents = impl.experiments.events.handler(
   async ({ input, errors, context }) => {
     const { after, issues } = cursorOf('events', input.cursor);
     const { testId, tenantId } = refOf(errors, input, issues);
-    const { limit } = input;
-    if (tenantId === undefined) {
-      const db = authDb('admin');
-      if (!(await readPlatformTest(db, testId))) throw notFound(errors);
-      return pageOf(db, {
-        ...EVENTS,
-        from: 'platform.experiment_events',
-        equal: { test_id: [testId, 'uuid'] },
-        after,
-        limit,
-      });
+    const { cursor, limit } = input;
+    if (tenantId !== undefined) {
+      const asked: TenantTestEvents = { tenantId, testId, cursor, limit };
+      return byTask<Answer<typeof tenantTestEvents>>(errors, context, 'experiments.events', asked);
     }
-    const db = await lookInto(errors, context, tenantId);
-    if (!(await readTenantTest(db, testId))) throw notFound(errors);
-    return db.read((tx) =>
-      pageOf(tx, {
-        ...EVENTS,
-        from: 'tenant.experiment_events',
-        equal: { tenant_id: [tenantId, 'uuid'], test_id: [testId, 'uuid'] },
-        after,
-        limit,
-      }),
-    );
+    const db = authDb('admin');
+    if (!(await readPlatformTest(db, testId))) throw notFound(errors);
+    return pageOf(db, {
+      ...EVENTS,
+      from: 'platform.experiment_events',
+      equal: { test_id: [testId, 'uuid'] },
+      after,
+      limit,
+    });
   },
 );
 
 export const experimentsReport = impl.experiments.report.handler(
   async ({ input, errors, context }) => {
     const { testId, tenantId } = refOf(errors, input);
-    const db = tenantId === undefined ? null : await lookInto(errors, context, tenantId);
-    return answered(errors, async () => {
-      const now = new Date();
-      const { report, figures, ...rest } = db
-        ? await tenantReportAndFigures(db, testId, now)
-        : await reportAndFigures(testId, { now });
-      return { report: { ...report, drop: [...report.drop] }, figures: [...figures], ...rest };
-    });
+    if (tenantId !== undefined) {
+      const asked: TenantTestRef = { tenantId, testId };
+      return byTask<Answer<typeof tenantTestReport>>(errors, context, 'experiments.report', asked);
+    }
+    return answered(errors, async () =>
+      reportAnswer(await reportAndFigures(testId, { now: new Date() })),
+    );
   },
 );
-
-const forecastRow = (forecast: StoredForecast) => ({ ...forecast, codes: [...forecast.codes] });
 
 export const experimentsForecast = impl.experiments.forecast.handler(
   async ({ input, errors, context }) => {
     const { testId, tenantId } = refOf(errors, input);
-    const db = tenantId === undefined ? null : await lookInto(errors, context, tenantId);
+    if (tenantId !== undefined) {
+      const asked: TenantTestRef = { tenantId, testId };
+      type Forecast = Answer<typeof tenantTestForecast>;
+      return byTask<Forecast>(errors, context, 'experiments.forecast', asked);
+    }
     return answered(errors, async () => {
-      const test = existing(
-        await (db ? readTenantTest(db, testId) : readPlatformTest(authDb('admin'), testId)),
-      );
-      if (test.state !== 'draft') {
-        // Written by the start (`startForecast`).
-        const stored = test.forecast as StoredForecast | null;
-        return { stored: stored && forecastRow(stored), now: null };
-      }
-      const { kind, subject } = test;
       const now = new Date();
-      const forecast = await draftForecast(test, now, (goal) =>
-        db
-          ? tenantBaselineOf(db, kind, subject, { now, goal })
-          : baselineOf(kind, subject, { now, goal }),
+      const test = await readPlatformTest(authDb('admin'), testId);
+      return forecastAnswer(test, now, ({ kind, subject }, goal) =>
+        baselineOf(kind, subject, { now, goal }),
       );
-      return { stored: null, now: forecastRow(forecast) };
     });
   },
 );
@@ -449,21 +557,23 @@ export const experimentsCreate = impl.experiments.create.handler(
     const { tenantId: givenTenant, goals, ...rest } = input;
     refuse(errors, idIssues(givenTenant, 'tenantId'));
     const tenantId = givenTenant?.toLowerCase();
+    // What the contract leaves open, `checkTest` of the engine asks: it reads any input.
+    const test = () => ({ ...rest, goals: goals ?? goalsOf(rest.kind, rest.subject) }) as TestInput;
     return answered(errors, async () => {
-      if (tenantId !== undefined) await mustHaveFeature(errors, tenantId);
-      // What the contract leaves open, `checkTest` of the engine asks: it reads any input.
-      const test = { ...rest, goals: goals ?? goalsOf(rest.kind, rest.subject) } as TestInput;
       if (tenantId === undefined) {
+        const made = test();
         return movePlatform(context, async (tx) => {
-          const { testId } = await createPlatformTest(tx, test, byStaff(context));
+          const { testId } = await createPlatformTest(tx, made, byStaff(context));
           return { testId, rev: existing(await readPlatformTest(tx, testId)).rev };
         });
       }
-      const db = await opened(context, tenantId, 'tests_write');
-      const { testId } = await createTenantTest(db, actorOf(context), test);
-      await recordTenantMove(context, tenantId, testId);
-      // A `key` that existed answers a test that may have moved since.
-      return { testId, rev: existing(await readTenantTest(db, testId)).rev };
+      if (context.staffTask === undefined) await mustHaveFeature(errors, tenantId);
+      const asked: NewTenantTest = { tenantId, ...test() };
+      // Refuses here what the engine refuses: the task's JSON would change what is no JSON, and an
+      // error of a task is kept on the platform.
+      createMove('tenant', newId(), asked, byStaff(context), new Date());
+      type Made = Answer<typeof createTestOfTenant>;
+      return byTask<Made>(errors, context, 'experiments.create', asked, async () => {});
     });
   },
 );
@@ -472,53 +582,82 @@ export const experimentsStart = impl.experiments.start.handler(
   async ({ input, errors, context }) => {
     const { testId, tenantId } = refOf(errors, input);
     const { rev } = input;
+    if (tenantId !== undefined) {
+      const asked: TenantTestStart = { tenantId, testId, rev };
+      type Started = Answer<typeof startTestOfTenant>;
+      return byTask<Started>(errors, context, 'experiments.start', asked, () =>
+        mustHaveFeature(errors, tenantId),
+      );
+    }
     return answered(errors, async () => {
-      if (tenantId === undefined) {
-        await movePlatform(context, async (tx) => {
-          await startPlatformTest(tx, testId, byStaff(context), { codes: [], rev });
-          return { testId };
-        });
-      } else {
-        await mustHaveFeature(errors, tenantId);
-        const db = await opened(context, tenantId, 'tests_write');
-        await startTenantTest(db, actorOf(context), testId, { rev });
-        await recordTenantMove(context, tenantId, testId);
-      }
+      await movePlatform(context, async (tx) => {
+        await startPlatformTest(tx, testId, byStaff(context), { codes: [], rev });
+        return { testId };
+      });
       // A start is made on the `rev` the caller saw, and a move adds one.
       return { rev: rev + 1 };
     });
   },
 );
 
+const VERSION_KEYS: readonly string[] = ['a', 'b', 'c', 'd'];
+
+/**
+ * The shares for a task: a name that is no version's is replaced by its place (`#<n>`), because the
+ * refusal says it (`shares.<name>`) and what a caller wrote there would stand in the error of the task.
+ * `said` is that refusal with the name again, any other error as it is.
+ */
+function sharesByPlace(given: Record<string, number>) {
+  const names = Object.keys(given);
+  const shares = Object.fromEntries(
+    Object.values(given).map((share, i) => {
+      const name = names[i] as string;
+      return [VERSION_KEYS.includes(name) ? name : `#${i}`, share];
+    }),
+  );
+  const said = (errors: unknown, error: unknown): unknown => {
+    const { code, data } = (error ?? {}) as { code?: unknown; data?: { issues?: Issue[] } };
+    if (code !== 'VALIDATION' || !data?.issues) return error;
+    const issues = data.issues.map((issue) => {
+      const place = /^shares\.#(\d+)$/.exec(issue.path)?.[1];
+      const name = place === undefined ? undefined : names[Number(place)];
+      // As long as the engine says it.
+      return name === undefined ? issue : { ...issue, path: `shares.${name.slice(0, 40)}` };
+    });
+    return (errors as Record<string, (options: unknown) => Error>).VALIDATION?.({
+      data: { issues },
+    });
+  };
+  return { shares, said };
+}
+
 export const experimentsSetShares = impl.experiments.setShares.handler(
   async ({ input, errors, context }) => {
     const { testId, tenantId } = refOf(errors, input);
     const { shares, rev } = input;
-    return answered(errors, async () => {
-      if (tenantId === undefined) {
-        return movePlatform(context, async (tx) => {
-          const { stage } = await setPlatformShares(
-            tx,
-            testId,
-            shares,
-            byStaff(context),
-            new Date(),
-            rev,
-          );
-          return { testId, stage, rev: existing(await readPlatformTest(tx, testId)).rev };
-        });
+    if (tenantId !== undefined) {
+      const byPlace = sharesByPlace(shares);
+      const asked: TenantTestShares = { tenantId, testId, shares: byPlace.shares, rev };
+      type Moved = Answer<typeof setSharesOfTenant>;
+      try {
+        return await byTask<Moved>(errors, context, 'experiments.setShares', asked);
+      } catch (error) {
+        throw byPlace.said(errors, error);
       }
-      await featuresOf(errors, tenantId);
-      const moved = await setTenantShares(
-        await opened(context, tenantId, 'tests_write'),
-        actorOf(context),
-        testId,
-        shares,
-        rev === undefined ? {} : { rev },
-      );
-      await recordTenantMove(context, tenantId, testId);
-      return moved;
-    });
+    }
+    return answered(errors, () =>
+      movePlatform(context, async (tx) => {
+        const { stage } = await setPlatformShares(
+          tx,
+          testId,
+          shares,
+          byStaff(context),
+          new Date(),
+          rev,
+        );
+        return { testId, stage, rev: existing(await readPlatformTest(tx, testId)).rev };
+      }),
+    );
   },
 );
 
@@ -535,25 +674,21 @@ export const experimentsStop = impl.experiments.stop.handler(async ({ input, err
   const { reason, issues } = reasonOf(input.reason);
   const { testId, tenantId } = refOf(errors, input, issues);
   const { rev } = input;
-  return answered(errors, async () => {
-    if (tenantId === undefined) {
-      return movePlatform(
-        context,
-        async (tx) => {
-          await stopPlatformTest(tx, testId, STOPPED, byStaff(context), new Date(), rev);
-          return { testId, rev: existing(await readPlatformTest(tx, testId)).rev };
-        },
-        // Whole: the summary of the input cuts a long text.
-        { reason },
-      );
-    }
-    await featuresOf(errors, tenantId);
-    const db = await opened(context, tenantId, 'tests_write');
-    await stopTenantTest(db, actorOf(context), testId, STOPPED, rev === undefined ? {} : { rev });
-    await recordTenantMove(context, tenantId, testId, { reason });
-    // Nothing moves a test that has ended.
-    return { rev: existing(await readTenantTest(db, testId)).rev };
-  });
+  if (tenantId !== undefined) {
+    const asked: TenantTestStop = { tenantId, testId, reason, rev };
+    return byTask<Answer<typeof stopTestOfTenant>>(errors, context, 'experiments.stop', asked);
+  }
+  return answered(errors, () =>
+    movePlatform(
+      context,
+      async (tx) => {
+        await stopPlatformTest(tx, testId, STOPPED, byStaff(context), new Date(), rev);
+        return { testId, rev: existing(await readPlatformTest(tx, testId)).rev };
+      },
+      // Whole: the summary of the input cuts a long text.
+      { reason },
+    ),
+  );
 });
 
 // ---- the switch ----

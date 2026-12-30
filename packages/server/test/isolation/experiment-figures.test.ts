@@ -60,7 +60,6 @@ import {
   putPlatformTotals,
 } from '../../../server-admin/src/experiments/index.ts';
 import { deleteTenant } from '../../../server-admin/src/procedures/delete.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import type { PlannedUnit } from '../../../server-admin/test/experiments/figure-stories/home.ts';
 import {
   deleteFigures,
@@ -68,6 +67,11 @@ import {
   totalsOf,
 } from '../../../server-admin/test/experiments/figures-platform-home.ts';
 import { revenueRig } from '../../../server-admin/test/revenue/rig.ts';
+import {
+  adminTestApp,
+  clearTasks,
+  useOwnDatabase,
+} from '../../../server-admin/test/staff-tasks/beside.ts';
 import { putInvoiceRevenue } from '../../src/billing/revenue.ts';
 import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { registerServerJobs } from '../../src/index.ts';
@@ -126,6 +130,8 @@ vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
 vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
+
+useOwnDatabase();
 
 type Json = Record<string, unknown>;
 type Handed = PutTotals['rows'][number];
@@ -1241,6 +1247,8 @@ describe('attack 7, a mark in A', () => {
       expect(reports.join('\n'), code).toContain(code);
     }
 
+    // The staff tasks held what they answered until now.
+    await clearTasks();
     const { found, looked } = await placesOf(needles, b);
     expect(looked).toEqual(
       expect.arrayContaining([
@@ -1249,6 +1257,7 @@ describe('attack 7, a mark in A', () => {
         'platform.experiment_units',
         'platform.experiment_events',
         'platform.staff_audit',
+        'platform.staff_tenant_tasks',
         'jobs.due',
         'jobs.failures',
       ]),

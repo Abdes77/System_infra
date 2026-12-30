@@ -28,6 +28,7 @@ import {
 import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
 const SENTINEL = 'zq9sentinel7x4k';
@@ -45,6 +46,8 @@ const PRICED_PLAYBOOK = {
   ...ROOFING_PLAYBOOK,
   seasonalPatterns: ['A winter check costs $450.'],
 };
+
+useOwnDatabase();
 
 const staff = staffApp();
 let ws: Workspace;

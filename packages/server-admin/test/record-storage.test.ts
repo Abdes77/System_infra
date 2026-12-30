@@ -9,6 +9,9 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { useOwnDatabase } from './staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const staff = staffApp();
 const actor = { userId: null, staffId: null, requestId: 'record-storage-test' };

@@ -18,12 +18,13 @@ import {
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
 import type { StaffAuditEntry } from '../../src/audit.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import { deleteTests } from './platform-home.ts';
 import { testInput } from './stories/input.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+useOwnDatabase();
 afterAll(async () => {
   await closeConnections();
   vi.resetModules();
@@ -104,7 +105,7 @@ const sql = <R extends Json = Json>(text: string, params: unknown[] = []) =>
 const staffAudit = (id: string) =>
   sql<{ action: string; target: string; detail: Json }>(
     `select action, target, detail from platform.staff_audit
-      where staff_id = $1::uuid and action <> 'experiments.staff_read' order by id`,
+      where staff_id = $1::uuid and action <> 'experiments.staff_read' and action not like 'staff_task.%' order by id`,
     [id],
   );
 const tenantAudit = (tenantId: string, testId: string) =>
@@ -346,9 +347,10 @@ describe.each(['platform', 'tenant'] as const)('a test of the home %s', (home) =
       return [test.rev, events.rows.length];
     });
     expect(read).toEqual(ids.map(() => [3, 3]));
-    // One test, eight stops: one ends it, the others wait for it and are refused.
-    const stops = await eight(() =>
-      owner.call('experiments.stop', { testId: ids[0], ...at, reason: REASON }),
+    // One test, eight stops: one ends it, the others wait for it and are refused. Each has a reason of
+    // its own: equal requests of one member of the staff at once are one staff task.
+    const stops = await eight((n) =>
+      owner.call('experiments.stop', { testId: ids[0], ...at, reason: `${REASON} ${n}` }),
     );
     expect(stops.map((s) => s.status).sort()).toEqual([200, ...Array(7).fill(409)]);
     expect(await ok('get', { testId: ids[0], ...at })).toMatchObject({ state: 'ended', rev: 4 });

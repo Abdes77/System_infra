@@ -1,3 +1,6 @@
 // Every kind of staff task of the product (track T12H): each module registers its own when it loads.
 // Whoever asks for a task or runs one loads this through `../index.ts`.
+import './experiments.ts';
 import './jobs.ts';
+import './record-storage.ts';
+import './totals-rollups.ts';

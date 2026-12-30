@@ -26,9 +26,11 @@ import {
   underLock,
 } from '../../records/test/rollup/support.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { useOwnDatabase } from './staff-tasks/beside.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+useOwnDatabase();
 afterAll(async () => {
   await closeConnections();
   vi.resetModules();

@@ -127,6 +127,22 @@ export function processEnv(env: Env): void {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
 }
 
+/**
+ * Makes the database addresses of `env` those of the process and answers the undo. For a whole file: not
+ * by `vi.stubEnv`, whose stubs a case of the file may end.
+ */
+export function leadProcess(env: Env): () => void {
+  const addresses = () =>
+    Object.entries(process.env).filter(([name]) => /_DATABASE_URL(_[A-Z0-9_]+)?$/.test(name));
+  const lead = (next: NodeJS.ProcessEnv): void => {
+    for (const [name] of addresses()) delete process.env[name];
+    Object.assign(process.env, next);
+  };
+  const before = Object.fromEntries(addresses());
+  lead(env);
+  return () => lead(before);
+}
+
 /** The URL of the dispatcher, which alone sees every pointer and every job. */
 export const dispatchUrl = (env: Env): string => env.DISPATCH_TENANT_DATABASE_URL ?? '';
 

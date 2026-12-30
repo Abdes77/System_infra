@@ -53,8 +53,12 @@ import {
   PLATFORM_TICK_STEPS,
   type PlatformTickStep,
 } from '../../../server-admin/src/experiments/tick.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { testInput, version } from '../../../server-admin/test/experiments/stories/input.ts';
+import {
+  adminTestApp,
+  clearTasks,
+  useOwnDatabase,
+} from '../../../server-admin/test/staff-tasks/beside.ts';
 import { passGatesForTests } from '../../src/experiments/gates.ts';
 import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { openSeamForTests } from '../../src/experiments/open.ts';
@@ -106,6 +110,8 @@ vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
 vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
+
+useOwnDatabase();
 
 type Json = Record<string, unknown>;
 const RUN = newId().replaceAll('-', '').slice(-12);
@@ -856,12 +862,15 @@ describe('attack 6, a mark in A', () => {
     // Named, because the tick also reports the kinds of the tests of other files, which it does not know.
     expect(reports.join('\n'), 'the index row that failed was reported').toContain('index row');
 
+    // The staff tasks held what they were asked and what they answered until now.
+    await clearTasks();
     const { found, looked } = await placesOf(mark, w.b);
     expect(looked).toEqual(
       expect.arrayContaining([
         'platform.experiment_index',
         'platform.experiments',
         'platform.staff_audit',
+        'platform.staff_tenant_tasks',
         'jobs.failures',
       ]),
     );

@@ -1,12 +1,15 @@
-// The kinds of staff task of the product (T12HS07b), each over its row in `kind-inputs.ts`: it does its
-// work by the reach of the database, after one row in the log of its tenant, and an id of another tenant
-// is not found. Then `jobs.retry` and `jobs.discard` as the staff API answers them: a runner that dies
-// halfway, a repeated call, a deletion of the tenant.
+// The kinds of staff task of the product (T12HS07b, T12HS08a), each over its row in `kind-inputs.ts`: it
+// does its work by the reach of the database, after one row in the log of its tenant, and an id of
+// another tenant is not found; without that row it does nothing. Then `jobs.retry` and `jobs.discard` as
+// the staff API answers them: a runner that dies halfway, a repeated call, a deletion of the tenant. Then
+// the record of a look at a tenant's own tests.
 import { readFileSync } from 'node:fs';
 import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
 import { openQueue, type Queue } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
+import { changesSomething } from '../../src/audit.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { staffTaskKinds } from '../../src/staff-tasks/index.ts';
@@ -20,6 +23,17 @@ import { KIND_INPUTS } from './kind-inputs.ts';
 import { type Answer, gate, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
 
 const KINDS = Object.entries(KIND_INPUTS);
+/** The kinds that find their tenant in a row they read, the failure. */
+const BY_FAILURE = KINDS.filter(([name]) => name.startsWith('jobs.'));
+/** The kinds whose input names a tenant and something in it. */
+const NAMING = KINDS.flatMap(([name, { names, access }]) =>
+  names ? [[name, { names, access }] as const] : [],
+);
+const LOOKS = KINDS.filter(([, { access }]) => access === 'tests_read').map(([name]) => name);
+/** The action of the record of a look. */
+const LOOK = 'experiments.staff_read';
+/** Several staff requests one after the other, each with its task. */
+const CASE_MS = 30_000;
 let t: Tasks;
 let owner = '';
 let a = '';
@@ -28,6 +42,7 @@ let queues: Record<string, Queue> = {};
 let ask: (procedure: string, input: unknown, headers?: Record<string, string>) => Promise<Answer>;
 /** The touches of a tenant that began. */
 let opened: StaffTenantAccessEntry[] = [];
+let undoKinds = () => {};
 
 /** Opens the queues as they are, but that of `b` with other calls for its failures. */
 const useQueues = (failures: Partial<Queue['failures']> = {}): void =>
@@ -38,6 +53,7 @@ const useQueues = (failures: Partial<Queue['failures']> = {}): void =>
   });
 
 beforeAll(async () => {
+  undoKinds = useStandInKinds();
   t = await makeTasks('B');
   owner = await t.staff();
   a = await t.tenant();
@@ -62,26 +78,41 @@ beforeEach(async () => {
 afterEach(() => setStaffTenantAccessForTests(null));
 afterAll(async () => {
   await passesEnded();
+  undoKinds();
   setJobsQueueOpener(null);
   for (const queue of Object.values(queues)) await queue.close({ timeoutMs: 1_000 });
   await t?.drop();
 }, WORLD_MS);
 
+type Input = Record<string, unknown> & { id: string };
 /** What a kind asks about in `tenantId`, planted by the tenant's own side. */
-async function planted(name: string, tenantId: string): Promise<{ id: string }> {
+async function planted(name: string, tenantId: string): Promise<Input> {
   t.world.prepare();
   const input = await KIND_INPUTS[name]?.input(tenantId);
   t.be(true);
-  return input as { id: string };
+  return input as Input;
 }
 const queued = (kind: string, tenantId: string, input: unknown) =>
   queueTask({ kind, tenantId, staffId: owner, input: JSON.stringify(input) }, `req-${newId()}`);
 const accessRows = async (tenantId: string) =>
   (await t.log(tenantId)).filter((r) => String(r.action).startsWith('staff_access.'));
 
+/** The end of a deletion: the platform knows the tenant no more. */
+async function goes(tenantId: string): Promise<void> {
+  for (const [table, column] of [
+    ['tenant_domains', 'tenant_id'],
+    ['tenants', 'id'],
+  ]) {
+    await t.sql(`delete from platform.${table} where ${column} = $1::uuid`, [tenantId]);
+  }
+}
+
 /** Every row a kind could change of a tenant, as text. */
 async function rowsOf(tenantId: string): Promise<unknown[]> {
-  const tables = ['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2', 'jobs_done']
+  const tables = [
+    ...['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2', 'jobs_done', 'notifications'],
+    ...['totals_rollups', 'experiments', 'experiment_events'],
+  ]
     .map((name) => `tenant.${name}`)
     .concat('jobs.failures', 'jobs.due');
   return t.world.owner(
@@ -105,8 +136,10 @@ it('every kind of the product has its input, the permission of its procedure and
     new URL('../../../../docs/ARCHITECTURE.md', import.meta.url),
     'utf8',
   ).split('\n');
-  for (const { name, permission, access } of kinds) {
+  for (const { name, permission, access, mode } of kinds) {
     expect(contract.get(name), name).toMatchObject({ permission });
+    // What only reads may run again.
+    expect(mode, name).toBe(changesSomething(name) ? 'write' : 'read');
     expect(access, name).toBe(KIND_INPUTS[name]?.access);
     // The table writes the first procedure of a group in full and the others by their name.
     const row = doc.find((line) => line.startsWith(`| \`${access}\` |`));
@@ -144,26 +177,33 @@ describe.each(KINDS)('%s', (kind, { access }) => {
     expect({ a: await rowsOf(a), b: await rowsOf(b) }).toEqual(before);
   });
 
-  it('a failure that names tenant B once the work begins is not found: A’s log has the row, B stays as it was', async () => {
-    const own = await planted(kind, a);
-    const foreign = await planted(kind, b);
-    const before = await rowsOf(b);
-    let reads = 0;
-    useQueues({
-      get: async (failureId) => {
-        reads += 1;
-        // The runner read the tenant of the failure for the log row; now the work reads it again.
-        return (await queues.b?.failures.get(reads === 2 ? foreign.id : failureId)) ?? null;
-      },
+  it('is answered through the staff API, and a repeated call with the answer of the same task', async () => {
+    const input = await planted(kind, a);
+    const first = await ask(kind, input);
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    const [task = ''] = await t.taskIds();
+    expect(await ask(kind, input, { 'x-staff-task': task })).toMatchObject({
+      status: 200,
+      data: first.data,
     });
-    const id = await queued(kind, a, own);
-    expect((await t.pass()).tasks).toEqual({ failed: 1 });
-    expect(reads).toBe(2);
-    expect((await t.row(id))?.error).toMatchObject({ type: 'contract', code: 'NOT_FOUND' });
-    // The one tenant whose log says so is the one that could have been opened.
-    expect(opened).toMatchObject([{ tenantId: a, access }]);
-    expect(await rowsOf(b)).toEqual(before);
-    expect(await queues.b?.failures.get(own.id)).toMatchObject({ state: 'open' });
+    expect(await t.taskIds()).toEqual([task]);
+    expect(opened).toHaveLength(1);
+  });
+
+  it('without the row in the log of its tenant nothing is opened and nothing is done', async () => {
+    const input = await planted(kind, a);
+    const before = await rowsOf(a);
+    setStaffTenantAccessForTests({
+      write: () => {
+        throw new Error('the log row cannot be written (test)');
+      },
+      opened: (entry) => void opened.push(entry),
+    });
+    const res = await ask(kind, input);
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.data)).not.toContain('log row');
+    expect(opened).toEqual([]);
+    expect(await rowsOf(a)).toEqual(before);
   });
 
   it('while a deletion of the tenant runs: refused, no task, no row, nothing opened', async () => {
@@ -189,6 +229,140 @@ describe.each(KINDS)('%s', (kind, { access }) => {
   });
 });
 
+describe.each(BY_FAILURE)('%s', (kind, { access }) => {
+  it('a failure that names tenant B once the work begins is not found: A’s log has the row, B stays as it was', async () => {
+    const own = await planted(kind, a);
+    const foreign = await planted(kind, b);
+    const before = await rowsOf(b);
+    let reads = 0;
+    useQueues({
+      get: async (failureId) => {
+        reads += 1;
+        // The runner read the tenant of the failure for the log row; now the work reads it again.
+        return (await queues.b?.failures.get(reads === 2 ? foreign.id : failureId)) ?? null;
+      },
+    });
+    const id = await queued(kind, a, own);
+    expect((await t.pass()).tasks).toEqual({ failed: 1 });
+    expect(reads).toBe(2);
+    expect((await t.row(id))?.error).toMatchObject({ type: 'contract', code: 'NOT_FOUND' });
+    // The one tenant whose log says so is the one that could have been opened.
+    expect(opened).toMatchObject([{ tenantId: a, access }]);
+    expect(await rowsOf(b)).toEqual(before);
+    expect(await queues.b?.failures.get(own.id)).toMatchObject({ state: 'open' });
+  });
+});
+
+describe.each(NAMING)('%s', (kind, { names, access }) => {
+  it(`a ${names} of tenant B beside the tenant A is not found: A’s log has the row, B stays as it was`, async () => {
+    const own = await planted(kind, a);
+    const foreign = await planted(kind, b);
+    const before = await rowsOf(b);
+    const id = await queued(kind, a, { ...own, [names]: foreign[names] });
+    expect((await t.pass()).tasks).toEqual({ failed: 1 });
+    expect((await t.row(id))?.error).toMatchObject({ type: 'contract', code: 'NOT_FOUND' });
+    expect(opened).toMatchObject([{ tenantId: a, access }]);
+    expect(await rowsOf(b)).toEqual(before);
+  });
+});
+
+describe('the record of a look at a tenant’s own tests', () => {
+  /** What `staffId` left in the log of the tenant, and the records of a look in the staff audit. */
+  const left = async (tenantId: string) => ({
+    tenant: (await t.log(tenantId)).filter((r) => r.staff === owner).map((r) => r.action),
+    staff: (await t.audits(`tenant:${tenantId}`)).filter((r) => r.action === LOOK).length,
+  });
+  const ROW = 'staff_access.tests_read';
+
+  it(
+    'stands once per staff member and day after the row of the first task; each task has its row',
+    async () => {
+      const tenantId = await t.tenant();
+      for (const kind of LOOKS) {
+        const input = await planted(kind, tenantId);
+        expect((await ask(kind, input)).status, kind).toBe(200);
+      }
+      expect(LOOKS).toHaveLength(5);
+      expect(await left(tenantId)).toEqual({ tenant: [ROW, LOOK, ROW, ROW, ROW, ROW], staff: 1 });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'is not written when the row of the task cannot be written',
+    async () => {
+      const tenantId = await t.tenant();
+      setStaffTenantAccessForTests({
+        write: () => {
+          throw new Error('the log row cannot be written (test)');
+        },
+      });
+      for (const kind of LOOKS) {
+        const input = await planted(kind, tenantId);
+        expect((await ask(kind, input)).status, kind).toBe(500);
+      }
+      expect(await left(tenantId)).toEqual({ tenant: [], staff: 0 });
+      setStaffTenantAccessForTests(null);
+      expect((await ask('experiments.list', { tenantId })).status).toBe(200);
+      expect(await left(tenantId)).toEqual({ tenant: [ROW, LOOK], staff: 1 });
+    },
+    CASE_MS,
+  );
+});
+
+describe('a tenant that changed while the task waited', () => {
+  it(
+    'without the feature gets no new test and starts none, and the row says that staff came',
+    async () => {
+      const tenantId = await t.tenant();
+      for (const kind of ['experiments.create', 'experiments.start']) {
+        const input = await planted(kind, tenantId);
+        await t.sql(
+          `update platform.tenant_overrides set features = '{}'::jsonb where tenant_id = $1::uuid`,
+          [tenantId],
+        );
+        const id = await queued(kind, tenantId, input);
+        await t.pass();
+        expect((await t.row(id))?.error, kind).toMatchObject({
+          type: 'contract',
+          code: 'CONFLICT',
+          data: { reason: 'feature_off' },
+        });
+      }
+      expect((await accessRows(tenantId)).map((r) => r.action)).toEqual([
+        'staff_access.tests_write',
+        'staff_access.tests_write',
+      ]);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'that is gone is not found, and a repeated call still gets the answer of its task',
+    async () => {
+      const tenantId = await t.tenant();
+      const input = { tenantId };
+      const names = ['recordStorage.tenant', 'totalsRollups.tenant', 'experiments.list'];
+      const tasks: { name: string; id: string; data: unknown }[] = [];
+      for (const name of names) {
+        const { status, data } = await ask(name, input);
+        expect(status, name).toBe(200);
+        tasks.push({ name, id: (await t.taskIds()).at(-1) as string, data });
+      }
+      await goes(tenantId);
+      for (const { name, id, data } of tasks) {
+        const again = await ask(name, input, { 'x-staff-task': id });
+        expect(again, name).toMatchObject({ status: 200, data: data as object });
+        expect(await ask(name, input), name).toMatchObject({ status: 404 });
+        const waiting = await queued(name, tenantId, input);
+        await t.pass();
+        expect((await t.row(waiting))?.error, name).toMatchObject({ code: 'NOT_FOUND' });
+      }
+    },
+    CASE_MS,
+  );
+});
+
 describe.each([
   ['jobs.retry', 'retried'],
   ['jobs.discard', 'discarded'],
@@ -210,16 +384,6 @@ describe.each([
       a,
     );
     return row !== undefined;
-  }
-
-  /** The end of a deletion: the platform knows the tenant no more. */
-  async function goes(tenantId: string): Promise<void> {
-    for (const [table, column] of [
-      ['tenant_domains', 'tenant_id'],
-      ['tenants', 'id'],
-    ]) {
-      await t.sql(`delete from platform.${table} where ${column} = $1::uuid`, [tenantId]);
-    }
   }
 
   it('killed between the tenant’s change and the failure row: still open, and the repeat ends it', async () => {

@@ -31,7 +31,8 @@ import {
 } from '../../../server/test/experiments/platform-tests.ts';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
-import { adminTestApp, staffApp } from '../../src/testing.ts';
+import { staffApp } from '../../src/testing.ts';
+import { adminTestApp, tasksOf, useOwnDatabase } from '../staff-tasks/beside.ts';
 import { recordFaults } from './faulty-record.ts';
 import { deleteTests } from './platform-home.ts';
 import {
@@ -50,6 +51,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+useOwnDatabase();
 afterAll(async () => {
   restoreProcessEnv(envBefore);
   await closeConnections();
@@ -168,6 +170,7 @@ async function allRefused(role: string, names: readonly string[]): Promise<void>
       expect(JSON.stringify(data)).not.toContain(MARK);
     }
     expect(await auditOf(who.staffId), `${role}, ${home}`).toEqual(NOTHING);
+    expect(await tasksOf(who.staffId), `${role}, ${home}`).toEqual([]);
     expect(await stored(), `${role}, ${home}`).toBe(before);
   }
 }
@@ -212,7 +215,9 @@ afterAll(async () => {
   await deletePlatformTests();
   await deleteIndexRows([tenantId]);
   await sql('delete from platform.experiment_switches where scope like $1', [`%${RUN}%`]);
-  await sql('delete from staff.roles where key = any($1::text[])', [Object.keys(ROLES).map(keyOf)]);
+  const roles = [Object.keys(ROLES).map(keyOf)];
+  await sql('delete from staff."user" where role_key = any($1::text[])', roles);
+  await sql('delete from staff.roles where key = any($1::text[])', roles);
   clearStaffRoleCache();
   await purgeTenant(tenantId);
 });

@@ -3,9 +3,12 @@
 // off or on by hand. No answer, audit row or event holds a record value, a bucket, a dimension
 // value or a sum: ids, counts, states and times only.
 //
-// Every request opens the tenant through `staffTenantDb`, before it reads anything of it: the
-// tenant's own audit log says that staff looked at (`staff_access.totals_read`) or changed
-// (`staff_access.totals_write`) its stored totals.
+// No request opens a tenant database: the staff tasks of the same names (T12H,
+// `../staff-tasks/kinds/totals-rollups.ts`) do the work with the functions below, on the database and the
+// record types they are given. The runner writes the tenant's own log first: staff looked at
+// (`staff_access.totals_read`) or changed (`staff_access.totals_write`) its stored totals. The functions
+// stand here because this file alone of the staff side may use the maintenance code
+// (`tools/checks/rollup-importers.json`).
 //
 // Each write is one `commitChange` as the admin role with the staff member as actor, under the
 // tenant's lock on its stored totals. It queues `totals.sync` in the same change, which builds or
@@ -16,7 +19,6 @@
 // A replaced rollup is never given the reason `staff` by a rebuild: that reason is staff's "off",
 // which the plan never undoes (`planRollups`), so a rebuild would forbid the definition for good.
 
-import { toSchemaView } from '@erp/config';
 import {
   commitChange,
   type Json,
@@ -47,8 +49,8 @@ import {
   TOTALS_ROLLUPS_PER_TENANT,
   TOTALS_ROLLUPS_PER_TYPE,
 } from '@erp/records/rollup-plan';
-import { publishedConfigOf, TOTALS_SYNC_JOB } from '@erp/server';
-import { staffTenantDb } from '../tenant-access.ts';
+import { TOTALS_SYNC_JOB } from '@erp/server';
+import { runStaffTask } from '../staff-tasks/request.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const FEATURE = 'totals.rollups';
@@ -66,17 +68,20 @@ const notFound = (errors: unknown): Error => (errors as Raise).NOT_FOUND?.() as 
 
 const iso = (value: Date | null): string | null => (value === null ? null : value.toISOString());
 
-/** The runtime row of the tenant; `VALIDATION` for no id, `NOT_FOUND` for no tenant. */
-async function tenantOf(tenantId: string, errors: unknown) {
-  if (!UUID.test(tenantId)) throw invalid(errors, 'tenantId', 'invalid_id');
+/** The features of the tenant; `NOT_FOUND` for no tenant. */
+async function featuresOf(tenantId: string, errors: unknown): Promise<readonly string[]> {
   const runtime = await platformApi('admin').tenant_runtime(tenantId);
   if (!runtime) throw notFound(errors);
-  return runtime;
+  return runtime.features;
 }
 
-/** The record types of the tenant's published configuration; none before one exists. */
-const schemaOf = async (tenantId: string): Promise<SchemaView> =>
-  toSchemaView(await publishedConfigOf(tenantId));
+// ---- the work of the staff tasks ----
+
+/** Who asked for a change, as the tenant's audit row names them. */
+export interface AskedBy {
+  staffId: string;
+  requestId: string;
+}
 
 /** The rollup of this tenant with the id, or `NOT_FOUND`. */
 async function rollupOf(tx: TenantReadTx, rollupId: string, errors: unknown) {
@@ -96,7 +101,7 @@ function fullOf(active: StoredRollup[], typeId: string): 'typeId' | 'tenantId' |
  * audit detail; `totals.sync` is queued with it.
  */
 async function change<T extends Record<string, string | boolean>>(
-  context: AdminContext,
+  { staffId, requestId }: AskedBy,
   db: TenantDb,
   what: { action: string; object: { kind: string; id: string } },
   errors: unknown,
@@ -104,7 +109,7 @@ async function change<T extends Record<string, string | boolean>>(
 ): Promise<T> {
   try {
     return await commitChange<T>(db, {
-      actor: { userId: null, staffId: context.staff.staffId, requestId: context.requestId },
+      actor: { userId: null, staffId, requestId },
       ...what,
       authorize: async () => {},
       validate: async () => {},
@@ -122,37 +127,34 @@ async function change<T extends Record<string, string | boolean>>(
   }
 }
 
-export const totalsRollupsTenant = impl.totalsRollups.tenant.handler(
-  async ({ input, context, errors }) => {
-    const { tenantId } = input;
-    const runtime = await tenantOf(tenantId, errors);
-    const db = await staffTenantDb(context, tenantId, 'totals_read', 'admin');
-    const rollups = await db.read((tx) => storedRollups(tx));
-    const keys = new Map((await schemaOf(tenantId)).types.map((t) => [t.id, t.key]));
-    return {
-      feature: runtime.features.includes(FEATURE),
-      rollups: rollups.map((r) => ({
-        id: r.id,
-        typeId: r.typeId,
-        typeKey: keys.get(r.typeId) ?? null,
-        dateField: r.dateField,
-        grain: r.grain,
-        dims: r.dims,
-        measures: r.measures,
-        source: r.source,
-        state: r.state,
-        reason: r.reason,
-        rowCount: r.rowCount,
-        memberCount: r.memberCount,
-        syncedAt: iso(r.syncedAt),
-        checkedAt: iso(r.checkedAt),
-        createdAt: r.createdAt.toISOString(),
-      })),
-    };
-  },
-);
+export async function readTotals(db: TenantDb, schema: SchemaView, errors: unknown) {
+  const features = await featuresOf(db.tenantId, errors);
+  const rollups = await db.read((tx) => storedRollups(tx));
+  const keys = new Map(schema.types.map((t) => [t.id, t.key]));
+  return {
+    feature: features.includes(FEATURE),
+    rollups: rollups.map((r) => ({
+      id: r.id,
+      typeId: r.typeId,
+      typeKey: keys.get(r.typeId) ?? null,
+      dateField: r.dateField,
+      grain: r.grain,
+      dims: r.dims,
+      measures: r.measures,
+      source: r.source,
+      state: r.state,
+      reason: r.reason,
+      rowCount: r.rowCount,
+      memberCount: r.memberCount,
+      syncedAt: iso(r.syncedAt),
+      checkedAt: iso(r.checkedAt),
+      createdAt: r.createdAt.toISOString(),
+    })),
+  };
+}
 
-interface Requested {
+/** The definition `create` is asked for. */
+export interface Requested {
   typeId: string;
   dateField: string | null;
   dims: string[];
@@ -195,33 +197,33 @@ function definitionOf(input: Requested, schema: SchemaView, errors: unknown) {
   return { ...definition, defHash: defHash(definition, type) };
 }
 
-export const totalsRollupsCreate = impl.totalsRollups.create.handler(
-  async ({ input, context, errors }) => {
-    const { tenantId } = input;
-    await tenantOf(tenantId, errors);
-    const db = await staffTenantDb(context, tenantId, 'totals_write', 'admin');
-    const def = definitionOf(input, await schemaOf(tenantId), errors);
-    const made = await change(
-      context,
-      db,
-      { action: 'totalsRollups.create', object: { kind: 'totals', id: tenantId } },
-      errors,
-      async (tx) => {
-        const active = await storedRollups(tx, { states: ACTIVE });
-        if (active.some((r) => r.typeId === def.typeId && r.defHash === def.defHash)) {
-          throw conflict(errors, 'exists');
-        }
-        const full = fullOf(active, def.typeId);
-        if (full) throw invalid(errors, full);
-        const rollupId = await insertRollup(tx, def, 'staff');
-        if (rollupId === null) throw conflict(errors, 'exists');
-        return { rollupId, typeId: def.typeId };
-      },
-    );
-    await context.audit.record(undefined, { detail: { ...made } });
-    return { id: made.rollupId };
-  },
-);
+/** Stores the definition; answers the ids of the audit rows. */
+export async function createTotals(
+  by: AskedBy,
+  db: TenantDb,
+  schema: SchemaView,
+  asked: Requested,
+  errors: unknown,
+): Promise<{ rollupId: string; typeId: string }> {
+  const def = definitionOf(asked, schema, errors);
+  return change(
+    by,
+    db,
+    { action: 'totalsRollups.create', object: { kind: 'totals', id: db.tenantId } },
+    errors,
+    async (tx) => {
+      const active = await storedRollups(tx, { states: ACTIVE });
+      if (active.some((r) => r.typeId === def.typeId && r.defHash === def.defHash)) {
+        throw conflict(errors, 'exists');
+      }
+      const full = fullOf(active, def.typeId);
+      if (full) throw invalid(errors, full);
+      const rollupId = await insertRollup(tx, def, 'staff');
+      if (rollupId === null) throw conflict(errors, 'exists');
+      return { rollupId, typeId: def.typeId };
+    },
+  );
+}
 
 /**
  * Replaces the rollup, whatever its state, by a new one in `building` with a new id, which it
@@ -288,56 +290,117 @@ async function holdOff(
   return made.id;
 }
 
+/** Rebuilds the rollup under a new id; answers the ids of the audit rows. */
+export const renewTotals = (
+  by: AskedBy,
+  db: TenantDb,
+  schema: SchemaView,
+  rollupId: string,
+  errors: unknown,
+): Promise<{ rollupId: string; newRollupId: string }> =>
+  change(
+    by,
+    db,
+    { action: 'totalsRollups.rebuild', object: { kind: 'totals_rollup', id: rollupId } },
+    errors,
+    async (tx) => {
+      const old = await rollupOf(tx, rollupId, errors);
+      return { rollupId: old.id, newRollupId: await renew(tx, old, schema, errors) };
+    },
+  );
+
+/** Switches the rollup on or off; answers what the audit rows say. */
+export const switchTotals = (
+  by: AskedBy,
+  db: TenantDb,
+  schema: SchemaView,
+  { rollupId, enabled }: { rollupId: string; enabled: boolean },
+  errors: unknown,
+): Promise<Record<string, string | boolean>> =>
+  change(
+    by,
+    db,
+    { action: 'totalsRollups.setEnabled', object: { kind: 'totals_rollup', id: rollupId } },
+    errors,
+    async (tx) => {
+      const old = await rollupOf(tx, rollupId, errors);
+      const ids: Record<string, string | boolean> = { rollupId: old.id, enabled };
+      if (enabled) {
+        // One that is active stays as it is.
+        if (!isActive(old)) ids.newRollupId = await renew(tx, old, schema, errors);
+      } else if (isActive(old)) {
+        await setRollupState(tx, [old.id], 'disabled', 'staff');
+      } else if (old.reason !== 'staff' || !(await isLastWord(tx, old))) {
+        const held = await holdOff(tx, old, schema);
+        if (held !== null) ids.newRollupId = held;
+      }
+      return ids;
+    },
+  );
+
+// ---- the requests ----
+
+/**
+ * Refuses what needs no tenant database, in this order: no id (`VALIDATION`), no tenant, a rollup id that
+ * is none (`NOT_FOUND`). A repeated call (`context.staffTask`) waits for its task, whose tenant may be gone
+ * by now: it is not asked for. Answers the tenant's id as the task holds it.
+ */
+async function askable(
+  { staffTask }: AdminContext,
+  { tenantId, rollupId }: { tenantId: string; rollupId?: string },
+  errors: unknown,
+): Promise<string> {
+  if (!UUID.test(tenantId)) throw invalid(errors, 'tenantId', 'invalid_id');
+  if (staffTask === undefined) await featuresOf(tenantId, errors);
+  if (rollupId !== undefined && !UUID.test(rollupId)) throw notFound(errors);
+  return tenantId.toLowerCase();
+}
+
+export const totalsRollupsTenant = impl.totalsRollups.tenant.handler(
+  async ({ input, context, errors }) => {
+    const tenantId = await askable(context, input, errors);
+    return runStaffTask<Awaited<ReturnType<typeof readTotals>>>(
+      context,
+      'totalsRollups.tenant',
+      tenantId,
+      { tenantId },
+    );
+  },
+);
+
+export const totalsRollupsCreate = impl.totalsRollups.create.handler(
+  async ({ input, context, errors }) => {
+    const tenantId = await askable(context, { tenantId: input.tenantId }, errors);
+    const { typeId, dateField, dims, measures } = input;
+    return runStaffTask<{ id: string }>(context, 'totalsRollups.create', tenantId, {
+      tenantId,
+      typeId,
+      dateField,
+      dims,
+      measures,
+    });
+  },
+);
+
 export const totalsRollupsRebuild = impl.totalsRollups.rebuild.handler(
   async ({ input, context, errors }) => {
-    const { tenantId, rollupId } = input;
-    await tenantOf(tenantId, errors);
-    if (!UUID.test(rollupId)) throw notFound(errors);
-    const db = await staffTenantDb(context, tenantId, 'totals_write', 'admin');
-    const schema = await schemaOf(tenantId);
-    const made = await change(
-      context,
-      db,
-      { action: 'totalsRollups.rebuild', object: { kind: 'totals_rollup', id: rollupId } },
-      errors,
-      async (tx) => {
-        const old = await rollupOf(tx, rollupId, errors);
-        return { rollupId: old.id, newRollupId: await renew(tx, old, schema, errors) };
-      },
-    );
-    await context.audit.record(undefined, { detail: { ...made } });
-    return { id: made.newRollupId };
+    const tenantId = await askable(context, input, errors);
+    const { rollupId } = input;
+    return runStaffTask<{ id: string }>(context, 'totalsRollups.rebuild', tenantId, {
+      tenantId,
+      rollupId,
+    });
   },
 );
 
 export const totalsRollupsSetEnabled = impl.totalsRollups.setEnabled.handler(
   async ({ input, context, errors }) => {
-    const { tenantId, rollupId, enabled } = input;
-    await tenantOf(tenantId, errors);
-    if (!UUID.test(rollupId)) throw notFound(errors);
-    const db = await staffTenantDb(context, tenantId, 'totals_write', 'admin');
-    const schema = await schemaOf(tenantId);
-    const made = await change(
-      context,
-      db,
-      { action: 'totalsRollups.setEnabled', object: { kind: 'totals_rollup', id: rollupId } },
-      errors,
-      async (tx) => {
-        const old = await rollupOf(tx, rollupId, errors);
-        const ids: Record<string, string | boolean> = { rollupId: old.id, enabled };
-        if (enabled) {
-          // One that is active stays as it is.
-          if (!isActive(old)) ids.newRollupId = await renew(tx, old, schema, errors);
-        } else if (isActive(old)) {
-          await setRollupState(tx, [old.id], 'disabled', 'staff');
-        } else if (old.reason !== 'staff' || !(await isLastWord(tx, old))) {
-          const held = await holdOff(tx, old, schema);
-          if (held !== null) ids.newRollupId = held;
-        }
-        return ids;
-      },
-    );
-    await context.audit.record(undefined, { detail: { ...made } });
-    return { ok: true as const };
+    const tenantId = await askable(context, input, errors);
+    const { rollupId, enabled } = input;
+    return runStaffTask<{ ok: true }>(context, 'totalsRollups.setEnabled', tenantId, {
+      tenantId,
+      rollupId,
+      enabled,
+    });
   },
 );

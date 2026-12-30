@@ -27,6 +27,7 @@ import { putPlatformTotals } from '../../src/experiments/index.ts';
 import { clearStaffRoleCache } from '../../src/staff-roles.ts';
 import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
 import { staffApp } from '../../src/testing.ts';
+import { tasksOf, useOwnDatabase } from '../staff-tasks/beside.ts';
 import { recordFaults } from './faulty-record.ts';
 import { deleteFigures } from './figures-platform-home.ts';
 import { auditOf, LOOK, NOTHING, OPENED, staffMember, tenantCookies } from './staff-tools.ts';
@@ -36,6 +37,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+useOwnDatabase();
 afterAll(async () => {
   restoreProcessEnv(envBefore);
   await closeConnections();
@@ -107,6 +109,11 @@ async function plantedIn({ tenantId }: Tenant): Promise<Planted> {
   await putTenantTotals(getTenantDb(tenantId), SYSTEM, { testId, source: 'k1', seq: 1, rows });
   return { testId, figure: String(figure) };
 }
+/** The ids of five tests of A, the one of the case first. */
+const fiveOfA = async (): Promise<string[]> => [
+  ofA.testId,
+  ...(await Promise.all([1, 2, 3, 4].map(() => plantedIn(a)))).map(({ testId }) => testId),
+];
 async function plantedOnPlatform(): Promise<Planted> {
   const figure = ++numbers;
   const { id } = await storedPlatformTest(testWith(standIns().platform.key, figure));
@@ -148,9 +155,9 @@ afterAll(async () => {
   await deleteFigures(platformTests);
   await deletePlatformTests();
   await deleteIndexRows(tenants.map(({ tenantId }) => tenantId));
-  await sql('delete from staff.roles where key = any($1::text[])', [
-    (Object.keys(ROLES) as (keyof typeof ROLES)[]).map(keyOf),
-  ]);
+  const roles = [(Object.keys(ROLES) as (keyof typeof ROLES)[]).map(keyOf)];
+  await sql('delete from staff."user" where role_key = any($1::text[])', roles);
+  await sql('delete from staff.roles where key = any($1::text[])', roles);
   clearStaffRoleCache();
   for (const { tenantId } of tenants) await purgeTenant(tenantId);
 });
@@ -188,9 +195,14 @@ describe('attack 9, the staff and the figures', () => {
 
   it('TAB2 attack 9: twenty reads at once leave one record for each member of the staff, in each half', async () => {
     const staff = [staffMember('support'), staffMember('support')];
+    // Equal requests of one member at once are one staff task, so each names another test.
+    const five = await fiveOfA();
     const answers = await Promise.all(
       Array.from({ length: 20 }, (_, i) =>
-        staff[i % 2]?.call(READS[i % 4 < 2 ? 0 : 1], { tenantId: a.tenantId, testId: ofA.testId }),
+        staff[i % 2]?.call(READS[i % 4 < 2 ? 0 : 1], {
+          tenantId: a.tenantId,
+          testId: five[Math.floor(i / 4)],
+        }),
       ),
     );
     for (const answer of answers) expect(answer?.status).toBe(200);
@@ -221,6 +233,7 @@ describe('attack 9, the staff and the figures', () => {
         }
       }
       expect(await auditOf(a.tenantId, who.staffId)).toEqual(NOTHING);
+      expect(await tasksOf(who.staffId)).toEqual([]);
     },
   );
 
@@ -236,9 +249,12 @@ describe('attack 9, the staff and the figures', () => {
     async (half, left) => {
       const who = staffMember('support');
       const input = { tenantId: a.tenantId, testId: ofA.testId };
+      const five = await fiveOfA();
       recordFaults[half] = true;
       const answers = await Promise.all(
-        Array.from({ length: 10 }, (_, i) => who.call(READS[i % 2 ? 1 : 0], input)),
+        Array.from({ length: 10 }, (_, i) =>
+          who.call(READS[i % 2 ? 1 : 0], { ...input, testId: five[Math.floor(i / 2)] }),
+        ),
       );
       for (const { status, data } of answers) {
         expect(status).toBe(500);

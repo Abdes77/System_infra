@@ -14,9 +14,12 @@ import {
   contractToJson,
   STAFF_ROLES,
 } from '../../../api-contract-admin/src/index.ts';
-import { adminTestApp, staffApp } from '../../../server-admin/src/testing.ts';
+import { staffApp } from '../../../server-admin/src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { seedTenant, signInAs, type TestSession } from '../../src/testing.ts';
 import { PLAN } from './world.ts';
+
+useOwnDatabase();
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 

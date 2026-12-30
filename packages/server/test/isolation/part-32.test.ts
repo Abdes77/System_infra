@@ -39,7 +39,7 @@ import {
   type TestRecord,
   trace,
 } from '../../../records/test/rollup/support.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { registerServerJobs, TOTALS_SYNC_JOB } from '../../src/index.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
@@ -52,6 +52,8 @@ vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
 vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
   (await import('./faults.ts')).handoffModule(await importOriginal()),
 );
+
+useOwnDatabase();
 
 const actor = { userId: null, staffId: null, requestId: 'k1-part-32' };
 const en = (text: string) => ({ en: text });

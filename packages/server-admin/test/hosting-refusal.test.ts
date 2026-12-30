@@ -8,6 +8,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { impl } from '../src/procedures/base.ts';
 import { procedures } from '../src/procedures/index.ts';
 import { ADMIN_TEST_HOST, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { useOwnDatabase } from './staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 let tenantId = '';
 let owner: StaffTestSession;

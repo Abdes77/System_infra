@@ -45,15 +45,15 @@ async function auditStaffRead(
  * To be awaited before staff see a tenant's own test: records the look in the tenant (its audit log
  * and a notification to its administrators) and in the staff audit, each once per staff member and
  * UTC day. Throws when a part of it cannot be written; the caller then answers nothing of the test.
- * It opens the tenant itself, so a staff request calls it only after `staffTenantDb` wrote the log
- * row of the request (`lookInto` of `procedures/experiments.ts`).
+ * It opens the tenant itself and names no role: the staff tasks of `experiments.*` call it
+ * (`staff-tasks/kinds/experiments.ts`), by the reach of the runner and after its log row.
  */
 export async function noteStaffRead(
   tenantId: string,
   staff: { staffId: string; requestId: string },
   now: Date = new Date(),
 ): Promise<void> {
-  await commitStaffRead(getTenantDb(tenantId, 'admin'), staff, now);
+  await commitStaffRead(getTenantDb(tenantId), staff, now);
   const day = now.toISOString().slice(0, 10);
   await auditStaffRead(`tenant:${tenantId.toLowerCase()}`, staff, day);
 }

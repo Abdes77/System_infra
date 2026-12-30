@@ -4179,7 +4179,9 @@ The two links open no tenant database, but the file behind them is the tenant's 
 written before the link is made (`logLink` of `procedures/lifecycle.ts`) and there is no link
 without it. The retained file of a deleted tenant is linked without a row: its log is gone.
 
-Track T12H takes the staff API's reach into tenant databases away.
+Track T12H takes the staff API's reach into tenant databases away. The runner of the staff tasks writes
+the same row, one per task (T12HS07b, T12HS08a): for `job_retry`, `job_discard`, `storage_read`,
+`totals_read`, `totals_write`, `tests_read` and `tests_write` no request opens the tenant any more.
 
 **Background work opens a tenant by the reach of its database** (track T12H; `packages/db/src/reach.ts`).
 The fleet, rollout and lifecycle ticks, the staff jobs of the worker and of the cron route, and a
@@ -4265,6 +4267,18 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   whose log does not say so. A failure without a tenant or an
   event, or of a tenant that is gone, is discarded by the request itself. Every kind has a row in
   `packages/server-admin/test/staff-tasks/kind-inputs.ts`.
+- **Storage, stored totals and a tenant's own tests** (T12HS08a): `recordStorage.tenant`, `totalsRollups.*`
+  and, for a call that names a tenant, `experiments.*` but the switch. Tests of the platform and the list
+  over all tenants stay in the request. A request refuses what needs no tenant database (ids, cursors, an
+  unknown tenant, the feature) and what the engine refuses of a new test; a repeated call goes to its
+  task without that. The kinds open the tenant, by the reach and never by a role. The work with the
+  opened database of `totalsRollups.*` and `experiments.*` is in the file of the procedures, because
+  `rollup-importers.json` and `experiments-imports` let that file and no kind use the two engines.
+- **A tenant's words** may stand in the input and the result of a task until they are cleared, and in no
+  error: issues name places, and a share that is no version's is sent as `#<n>` and named again in the
+  answer. `packages/server-admin/test/staff-tasks/words.test.ts` plants a word and reads every table of
+  the platform. A software test that calls these procedures works in a database of its own
+  (`useOwnDatabase`, `test/staff-tasks/beside.ts`): in `erp_test` a pass of another file would take its task.
 - **The admin app** (`apps/admin/src/api.ts`, the link) repeats a call answered `task_pending` with the
   header after a pause of 1 second until it is answered; no repeat begins later than 2 minutes after the
   first call, then the page gets the error.
@@ -8111,10 +8125,11 @@ first change: the retry of a step that failed, and the run `again` asks for, wou
 **Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
 `experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so
 they hold the same units; of the sources only the number is told. `forecast` answers what the start stored, and for a
-draft what a start would store now (`draftForecast`). A tenant's figures are read in the tenant on the database
-`staffTenantDb` hands out: first the log row of the request (`staff_access.tests_read`), then `noteStaffRead`, then the
+draft what a start would store now (`draftForecast`). A tenant's figures are read in the tenant by a staff task
+("Staff tasks"): first the log row of the task (`staff_access.tests_read`), then `noteStaffRead`, then the
 figures; when either record cannot be written, the answer is an error and holds nothing of the tenant. No figure
-is copied to the platform, a log or an error: a figure the rules refuse is named by its path.
+is copied to a log or an error, and to the platform only as the answer of the task, for minutes: a figure the rules
+refuse is named by its path.
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
@@ -12129,7 +12144,7 @@ off: ignored at once, deleted within a day. A removed field or type: `config`. A
   (`COUNTS_OF_ALL`, `packages/server/src/procedures/audit.ts`).
 - **Staff procedures** (staff API, no screen yet): `totalsRollups.tenant` (`tenants.read`), `.create`,
   `.rebuild`, `.setEnabled` (`totals.manage`, role `owner` only). No answer holds a record value.
-  Each opens the tenant through `staffTenantDb`, so the workspace's log says that staff looked at or
+  Each is a staff task, whose runner first writes in the workspace's log that staff looked at or
   changed its stored totals (`staff_access.totals_read`, `staff_access.totals_write`).
 
 ## Reading from a connected platform (track TIMPV1)
@@ -12326,9 +12341,9 @@ file and one line in `PLATFORM_TICK_STEPS` or `TENANT_TICK_STEPS`.
 **Staff looking at a tenant's test** leaves, before anything is shown, an audit row in the tenant
 (`experiments.staff_read`) with a notification `staff.read_tests` to its administrators (needs
 `notifications.inbox`), and a row in `platform.staff_audit`; once per staff member and UTC day. Before
-it, and before anything else of the tenant is read or written, every request, a look or a move,
-leaves the row of `staffTenantDb` (`staff_access.tests_read` or `staff_access.tests_write`, "Staff
-access to a tenant database"): when that row cannot be written, no record of a look is written and
+it, and before anything else of the tenant is read or written, every staff task, a look or a move,
+leaves its row (`staff_access.tests_read` or `staff_access.tests_write`, "Staff access to a tenant
+database"): when that row cannot be written, no record of a look is written and
 no notification sent; a move that is refused after the tenant was opened leaves its row. The tenant's
 log shows the staff member's display name beside both rows. The list over all tenants reads
 `platform.experiment_index`, which holds ids and codes only, so it leaves no such record. Nobody who decides trusts an index row: the tenant's own rows are the truth.
