@@ -2,7 +2,7 @@
 
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for this session at its first wake after any stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed TWS1, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from this file, first merging main (8bd90d915 or later) between two steps.
 
-**Now (30 December, 02:45 UTC): this wins over everything below that says otherwise.** The account was stopped from 25 to 29 December; the board still shows TWS1 as chain D's and nobody touched the branch. **The chain session is now `session_01Mqro99bdfY6PbkSeyZdbo5`** (board order 1012). Twelve of 21 steps are closed, the last is S08c (its builder's full verify was the first of the merged tree: exit 0, 145,973 passed; the review repaired one slow condition after it). Main 4117a99956 is merged (0e755460c4 and seven repairs after it, `autobuild/reports/TWS1-merge-4.md`; TWS18 and TWS9 are in main, so TWS1 waits for no other track). S08c's reviewer read the merge (migration 4502, the region line, the line in `NEVER_REACTS`): right. The one isolation review of the whole track is the chain session's to start at the end. New step S08d: the staff setting of order 977 and the payments' address question. Order: S08d, S08b, S09, S10, S11a, S11b, S12, S13a, S13b. Each brief has a paragraph "Corrected on 30 December 2026". Main 79c123d8e2 is being merged before S08d (`autobuild/reports/TWS1-merge-5.md`).
+**Now (30 December, 03:40 UTC): this wins over everything below that says otherwise.** The account was stopped from 25 to 29 December; the board still shows TWS1 as chain D's and nobody touched the branch. **The chain session is now `session_01Mqro99bdfY6PbkSeyZdbo5`** (board order 1012). Twelve of 21 steps are closed, the last is S08c (its builder's full verify was the first of the merged tree: exit 0, 145,973 passed; the review repaired one slow condition after it). Main 4117a99956 is merged (0e755460c4 and seven repairs after it, `autobuild/reports/TWS1-merge-4.md`; TWS18 and TWS9 are in main, so TWS1 waits for no other track). S08c's reviewer read the merge (migration 4502, the region line, the line in `NEVER_REACTS`): right. The one isolation review of the whole track is the chain session's to start at the end. New step S08d: the staff setting of order 977 and the payments' address question. Order: S08d, S08b, S09, S10, S11a, S11b, S12, S13a, S13b. Each brief has a paragraph "Corrected on 30 December 2026". Main 79c123d8e2 is merged (c44f32b00d, `autobuild/reports/TWS1-merge-5.md`), and d4d0c906cd of TIMPS2 is taken; S08d's builder runs the full verify over both.
 
 **The whole verify (ruling 1031, 29 December):** stays required at exit 0; GitHub's run with every job green on the pushed head of a DRAFT pull request of this track (title with TWS1, not in the lane) may replace the local one. One run at a time, own older ones cancelled, no push for a run while a pull request of the lane waits for a machine, after 20 minutes of waiting cancel and run it here. A reviewer never runs a full verify (order 1007).
 
@@ -10,9 +10,9 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (30 December 2026, 02:40 UTC)
+## Where it stands (30 December 2026, 03:20 UTC)
 
-12 of 21 closed; next: merge main 79c123d8e2, then S08d
+12 of 21 closed; main 79c123d8e2 merged; S08d runs
 
 ## What comes next
 
