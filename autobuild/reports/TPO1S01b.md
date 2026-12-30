@@ -3,6 +3,7 @@ STATUS: DONE
 Verify: exit 0, in parts (3 and 8 shards, run 2, files f9b04f0b6997909a, packages 62711e4912e9ae4a), 6558 s, 150757 tests passed, 89 skipped
 
 Shared: TPO1S14, TPO1S10, TPO1S01b, run on what 9079962e56 holds
+Shared files (found on 30 December 2026, order 159 wants steps of one run to own different files): `docs/DECISIONS.md`; one line of `docs/ARCHITECTURE.md` with TPO1S14; `packages/i18n/locales/en.json` and `ar-XB.json` with TPO1S10. The coordinator decides whether a run of its own is owed.
 
 Built, in `packages/server/src/connectors/send/`: the seal and the caller's `beforeRenewal` right before the request of every renewal that a send starts; the gate's policy closed to callers; keys of pacing checked; `purpose` for both hooks; `pageRefused` and `timeoutMs`. `refreshConnection` got the optional `mayAsk` (`RefreshOptions`), `managerAccess` the same; advertising's `connectionSource` hands its vendor in.
 

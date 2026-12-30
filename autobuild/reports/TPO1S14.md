@@ -3,6 +3,7 @@ STATUS: DONE
 Verify: exit 0, in parts (3 and 8 shards, run 2, files f9b04f0b6997909a, packages 62711e4912e9ae4a), 6558 s, 150757 tests passed, 89 skipped
 
 Shared: TPO1S14, TPO1S10, TPO1S01b, run on what 9079962e56 holds
+Shared files (found on 30 December 2026, order 159 wants steps of one run to own different files): `docs/DECISIONS.md`; one line of `docs/ARCHITECTURE.md` with TPO1S01b. The coordinator decides whether a run of its own is owed.
 
 Built: the step of `autobuild/handoff/TPO1/group-1.patch`, brought onto the code after the merge of main 4117a9995. `StartOAuthFlowInput.back?: 'post_channels'` is sealed in the state's first box, beside `verifier`, `userId` and `host`, and nowhere else. The closed table `OAUTH_BACK_PATHS` is in `oauth/start.ts`. `finishOAuthFlow` (`oauth/callback.ts`) adds the page to every outcome that is sent back and whose box opened, at one place; the route sends the browser there. The caller of the key comes with TPO1S06c, the page with TPO1S15.
 

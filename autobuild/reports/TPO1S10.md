@@ -3,6 +3,7 @@ STATUS: DONE
 Verify: exit 0, in parts (3 and 8 shards, run 2, files f9b04f0b6997909a, packages 62711e4912e9ae4a), 6558 s, 150757 tests passed, 89 skipped
 
 Shared: TPO1S14, TPO1S10, TPO1S01b, run on what 9079962e56 holds
+Shared files (found on 30 December 2026, order 159 wants steps of one run to own different files): `docs/DECISIONS.md`; `packages/i18n/locales/en.json` and `ar-XB.json` with TPO1S01b. The coordinator decides whether a run of its own is owed.
 
 Built: the reader `isPostingOff(tenantId, network)` (`packages/server/src/posts/switches.ts`), the staff procedures `posts.status`, `posts.switch` and `posts.costs.set` (`packages/api-contract-admin/src/posts.ts`, `packages/server-admin/src/procedures/posts.ts`), the permissions `posts.read` and `posts.manage` with their texts, and migration 5807 (`posts.read` for `support`). Nothing asks the reader yet (TPO1S07). 5800 and 5804 are unchanged; nothing in them was found wrong.
 
