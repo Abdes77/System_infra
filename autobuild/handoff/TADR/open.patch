@@ -1,0 +1,784 @@
+diff --git a/autobuild/reports/TADRS02e.md b/autobuild/reports/TADRS02e.md
+new file mode 100644
+index 000000000..776c0f9e6
+--- /dev/null
++++ b/autobuild/reports/TADRS02e.md
+@@ -0,0 +1,33 @@
++STATUS: DONE
++
++# TADRS02e · What every wire must hold about money
++
++`PS/money-checks.ts` has `currencyProblems` and `countryProblems`, `PS/toy/money.ts` the good toy and the four broken ones, `PS/money-checks.test.ts` the tests and the listing of the five wires. The full verify is run by the track session, which adds its line.
++
++## Done when
++
++- **Good toy none; each broken one found by its own sentence; the four wrong splits are found.** `C quick PS/`: 11 files, 735 tests passed; typecheck, lint, check exit 0. In `money-checks.test.ts` (20 tests): `toyMoney.good` gives `[]`; `noCheck` gives four sentences (builds with wrong digits, builds an unknown currency, reads an amount with wrong digits, reads one of an unknown currency); `hufTwoDigits` gives `createAdGroup builds with wrong digits: HUF with 2 digits (1 pair)` and the same for `getObject` reading; `checksSendingAlone` gives the two reading sentences only; `refusesAll` gives `createAdGroup refuses a currency every wire takes: EUR, JPY, USD with 0/2 digits (3 pairs)`. Splits: the row without a country dropped (`unassigned is 60, it must be 100`), the platform's own amount counted twice (`140`, must be `100`), the rest spread over the countries (both countries and unassigned), below 0 (`unassigned is below 0`).
++- **The five lines** stand below under `Wires today:`.
++- **Under 5 s:** `pnpm exec vitest run PS/money-checks.test.ts`: 20 passed, `Duration 4.63s` with the global setup and the imports; the slowest single test (TikTok) 1.6 s alone, 2.4 s beside the three phases.
++- **Gates:** `C quick PS/` ok, `C types` ok, `C free` ok, `C scope TADRS02e` ok. The full verify is started after this report.
++
++Rule 14: nothing generic in this step
++
++Provides: `PS/money-checks.ts`: `currencyProblems(operations: SpeakerKit['operations'], probe: CurrencyProbe): string[]` (one sentence for each operation and fault, with codes and digits); `countryProblems(rows: readonly CountrySpend[], account: readonly { day: string; spendMinor: number }[], split: readonly DaySpend[]): string[]`; `interface CurrencyProbe { sends; reads }` as in the brief; `CURRENCY_MARK = '{currency}'` (stands for the code under test in a text of an input or of a response body); `UNKNOWN_CODES`. `PS/toy/money.ts`: `toyMoney`, `toyMoneyProbe`. The probes of the five real wires (`probeOf`, `WIRES`) are in the test file; TADRS05b takes them over from there.
++
++Wires today: found by the test, which lists and does not judge them (the 176 codes of `@erp/money`, each with 0 to 4 digits, and `XXX`, `ABC`, `usd`, `''`, `constructor`; the sentences name the first 8 codes and count the rest).
++- google (sends createCampaign, googleAds.accountCapFor, sendResults, setBid, setBudget; reads getObject, readFigures): nothing.
++- meta (sends createAdGroup, createCampaign, sendResults, setAccountCap, setBid, setBudget; reads listObjects, readFigures, getAccount): sendResults builds with wrong digits (AED, AFN, ALL, AMD, AOA, ARS, AUD, AWG and 168 more; 0/1/2/3/4; 704 pairs) and with an unknown currency (XXX, ABC, usd, '', constructor; 0/1/2/3/4; 25); getAccount reads with wrong digits (AED, ARS, AUD, BDT, BHD, BOB, BRL, CAD and 51 more; 0/1/2/3/4; 236); readFigures reads with wrong digits (AMD, AOA, AWG, AZN, BAM, BBD, BMD, BND and 80 more; 0/1/3/4; 352) and of an unknown currency (the five; 25).
++- microsoft (sends createCampaign, sendResults, setBid, setBudget; reads getObject): nothing.
++- tiktok (sends createAdGroup, createCampaign, manager.moveBalance, sendResults, setBid, setBudget; reads getObject, readFigures, manager.readBalance): createAdGroup, createCampaign, manager.moveBalance, setBid and setBudget each build with wrong digits (AED, ALL, AOA, ARS, AUD, BAM, BDT, BHD and 88 more; 0/1/2/3/4; 384 pairs); sendResults builds with wrong digits (AED, AFN, ALL, AMD, AOA, ARS, AUD, AWG and 168 more; 704) and with an unknown currency (the five; 25); getObject, readFigures and manager.readBalance read with wrong digits (AED, AFN, ALL, AMD, AOA, ARS, AUD, AWG and 168 more; 0/1/2/3/4; 704 each) and of an unknown currency (the five, 25; readBalance XXX, ABC, usd, constructor, 20).
++- linkedin (sends createAdGroup, sendResults, setBid, setBudget, linkedinAds.setGroupTotal; reads getObject, readFigures): nothing.
++
++For the wire tracks and TADRS05b: Meta's getAccount takes the digits from the currency of the answer, so its amount is right whatever the context says, and Meta's sendResults writes a result's value with the digits of the result's own currency (the probe gives it the code under test). The shared rule counts both all the same: parse gives no amount and build throws for a wrong pair. TADRS05b either holds Meta to that or says why not. A clean line means only that the named operations hold; an operation without a recorded input or answer with an amount is not probed (Meta's lifetime budget reads, Microsoft's report file).
++
++Deviations:
++- The notes on the date in the brief are older than the merge: Google, Microsoft and LinkedIn now come out clean.
++- A read is asked neither way where one send takes a currency and another refuses it; `docs/DECISIONS.md`.
++- `toy/wire.ts`: the toy's reader takes fewer decimals than the currency has, as the real wires do, so one recorded answer serves every number of digits; `docs/DECISIONS.md`.
++- The test reads the five wires by relative path and their recorded fixtures through `PS/fixtures.ts`, giving it Google's `$cursor` marker itself; `PS/fixtures.ts` is not changed.
++
++For the screens: none
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 337357c24..5b7cfa0e2 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19021,3 +19021,6 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TADRS02f: a mistake is made once for an operation (operation, place, path, mistake), in all its texts together: into the request the wire builds, into the speaker's answer as the wire gets it (the form of the speaker's own text is compared by `sayingProblems` already, so it would notice every rename), and into what the wire reads of an error. A dropped or changed member of an error is noticed only when an entry of `errors` or a value makes the speaker say that error.
+ - TADRS02f: paths of `unread` are `request.<place>`, `answer.<place>` or `error.<code>.<member>`; operations that share a request (`sameRequest`) are spoiled together with their group; `blindSpotReport` gives the number of mistakes tried beside the findings; `check/request.ts` exports its JSON reader (long ids stay whole) instead of a second copy.
+ - TADRS02f (review): the texts are searched as the real wires write them: an id also counts inside a text (`act_<id>`, Google's queries), each id of one text is a mistake of its own (`id 2 exchanged`), and a cursor counts by its parts too (`manual:2`, base64), unless the part stands in the input or the value for something else. Before, the account at Meta, the second id of Google's resource names and most pages of Google, Microsoft and TikTok were never spoiled.
++- TADRS02e: in `currencyProblems` a read must give an amount when every send takes the pair and none when no send takes it; where one send takes a currency and another refuses it (the value of a result beside a budget) nothing is asked, so that a platform with two tables of its own can still pass TADRS05b.
++- TADRS02e: in a probe `{currency}` in a text of an input or of a response body stands for the code under test, because two wires compare the currency an answer names; a send counts only when another amount makes another request (Google's `setAccountCap` and an ad group at Microsoft send none).
++- TADRS02e: the toy's reader takes an amount with fewer decimals than its currency has (`10000` for EUR), as the real wires do, so that one recorded answer can be read with every number of digits.
+diff --git a/packages/server/test/advertising/platforms/shared/money-checks.test.ts b/packages/server/test/advertising/platforms/shared/money-checks.test.ts
+new file mode 100644
+index 000000000..b465e43f7
+--- /dev/null
++++ b/packages/server/test/advertising/platforms/shared/money-checks.test.ts
+@@ -0,0 +1,378 @@
++// @vitest-environment node
++import { describe, expect, it } from 'vitest';
++import { writeCursor } from '../../../../../ads-wire-google/src/cursor.ts';
++import { wire as google, googleAds } from '../../../../../ads-wire-google/src/index.ts';
++import { wire as linkedin, linkedinAds } from '../../../../../ads-wire-linkedin/src/index.ts';
++import { wire as meta } from '../../../../../ads-wire-meta/src/index.ts';
++import {
++  wire as microsoft,
++  microsoftCall,
++  microsoftTargeting,
++} from '../../../../../ads-wire-microsoft/src/index.ts';
++import { wire as tiktok } from '../../../../../ads-wire-tiktok/src/index.ts';
++import type { CountrySpend, DaySpend } from '../../../../src/advertising/platforms/by-country.ts';
++import type { BuiltAdsPlatform } from '../../../../src/advertising/transport/platforms.ts';
++import type { WireContext } from '../../../../src/advertising/transport/wire-types.ts';
++import { FIXTURE_SOURCES, type RecordedFixture, readFixtures } from './fixtures.ts';
++import type { AnyOperation } from './kit.ts';
++import {
++  CURRENCY_MARK,
++  type CurrencyProbe,
++  countryProblems,
++  currencyProblems,
++} from './money-checks.ts';
++import { toyMoney, toyMoneyProbe } from './toy/money.ts';
++
++describe('currencyProblems', () => {
++  const problems = (operations: ReadonlyMap<string, AnyOperation>) =>
++    currencyProblems(operations, toyMoneyProbe);
++
++  it('finds nothing at a wire that holds the digits of every currency', () => {
++    expect(problems(toyMoney.good)).toEqual([]);
++  });
++
++  it('finds a wire with no check, sending and reading, unknown codes too', () => {
++    const found = problems(toyMoney.noCheck);
++    expect(found).toEqual(
++      expect.arrayContaining([
++        expect.stringMatching(
++          /^createAdGroup builds with wrong digits: .* more with 0\/1\/2\/3\/4/,
++        ),
++        expect.stringMatching(/^createAdGroup builds an unknown currency: XXX, ABC, usd, '', con/),
++        expect.stringMatching(/^getObject reads an amount with wrong digits: /),
++        expect.stringMatching(/^getObject reads an amount of an unknown currency: XXX, /),
++      ]),
++    );
++    expect(found).toHaveLength(4);
++  });
++
++  it('finds a table with 2 digits for HUF', () => {
++    expect(problems(toyMoney.hufTwoDigits)).toEqual([
++      'createAdGroup builds with wrong digits: HUF with 2 digits (1 pair)',
++      'getObject reads an amount with wrong digits: HUF with 2 digits (1 pair)',
++    ]);
++  });
++
++  it('finds a wire that checks when it sends alone', () => {
++    expect(problems(toyMoney.checksSendingAlone)).toEqual([
++      expect.stringMatching(/^getObject reads an amount with wrong digits: /),
++      expect.stringMatching(/^getObject reads an amount of an unknown currency: /),
++    ]);
++  });
++
++  it('finds a wire that refuses every pair', () => {
++    expect(problems(toyMoney.refusesAll)).toEqual([
++      'createAdGroup refuses a currency every wire takes: EUR, JPY, USD with 0/2 digits (3 pairs)',
++    ]);
++  });
++
++  it('finds a send the wire takes whose amount it does not read', () => {
++    const blind = new Map(toyMoney.good);
++    const read = blind.get('getObject') as AnyOperation;
++    blind.set('getObject', {
++      ...read,
++      parse: (ctx, input, response) =>
++        ctx.currency === 'SEK'
++          ? { ok: true, value: { dailyMinor: null } }
++          : read.parse(ctx, input, response),
++    });
++    expect(problems(blind)).toEqual([
++      'getObject reads no amount of a currency the wire sends: SEK with 2 digits (1 pair)',
++    ]);
++  });
++
++  it('asks nothing of a read where one send takes a currency and another refuses it', () => {
++    const narrow = new Map(toyMoney.good);
++    const send = narrow.get('createAdGroup') as AnyOperation;
++    narrow.set('narrowSend', {
++      ...send,
++      build: (ctx, input) => {
++        if (ctx.currency === 'SEK') throw new TypeError('not taken here');
++        return send.build(ctx, input);
++      },
++    });
++    const read = narrow.get('getObject') as AnyOperation;
++    narrow.set('getObject', {
++      ...read,
++      parse: (ctx, input, response) =>
++        ctx.currency === 'SEK'
++          ? { ok: true, value: { dailyMinor: null } }
++          : read.parse(ctx, input, response),
++    });
++    const sends = [
++      ...toyMoneyProbe.sends,
++      ...toyMoneyProbe.sends.map((one) => ({ ...one, operation: 'narrowSend' })),
++    ];
++    expect(currencyProblems(narrow, { ...toyMoneyProbe, sends })).toEqual([]);
++  });
++
++  it('does not take a probe without a send or a read', () => {
++    expect(currencyProblems(toyMoney.good, { ...toyMoneyProbe, sends: [] })).not.toEqual([]);
++    expect(currencyProblems(toyMoney.good, { ...toyMoneyProbe, reads: [] })).not.toEqual([]);
++  });
++});
++
++describe('countryProblems', () => {
++  const day = '2027-03-01';
++  const rows: CountrySpend[] = [
++    { country: 'AT', day, spendMinor: 300, known: true },
++    { country: 'GB', day, spendMinor: 200, known: true },
++    // The platform's own amount of no country, and a place we do not know.
++    { country: null, day, spendMinor: 40, known: false },
++    { country: 'ZZ', day, spendMinor: 10, known: false },
++  ];
++  const account = [{ day, spendMinor: 600 }];
++  const good: DaySpend = {
++    day,
++    countries: [
++      { country: 'AT', spendMinor: 300 },
++      { country: 'GB', spendMinor: 200 },
++    ],
++    unassignedMinor: 100,
++    differs: false,
++  };
++  const check = (change: Partial<DaySpend>, figures = account) =>
++    countryProblems(rows, figures, [{ ...good, ...change }]);
++
++  it('finds nothing in a right split', () => {
++    expect(check({})).toEqual([]);
++    expect(check({ unassignedMinor: 50 }, [])).toEqual([]);
++  });
++
++  it('finds a split that drops the row without a country', () => {
++    expect(check({ unassignedMinor: 60 })).toEqual([`${day}: unassigned is 60, it must be 100`]);
++  });
++
++  it("finds one that counts the platform's own unassigned amount twice", () => {
++    expect(check({ unassignedMinor: 140 })).toEqual([`${day}: unassigned is 140, it must be 100`]);
++  });
++
++  it('finds one that spreads the rest over the countries', () => {
++    const countries = [
++      { country: 'AT', spendMinor: 360 },
++      { country: 'GB', spendMinor: 240 },
++    ];
++    expect(check({ countries, unassignedMinor: 0 })).toEqual([
++      `${day}: AT has 360, its rows have 300`,
++      `${day}: GB has 240, its rows have 200`,
++      `${day}: unassigned is 0, it must be 100`,
++    ]);
++  });
++
++  it('finds one that goes below 0', () => {
++    // The rows are 550, the account says 500; taking the surplus off goes below what the rows hold.
++    expect(check({ unassignedMinor: -50, differs: true }, [{ day, spendMinor: 500 }])).toEqual([
++      `${day}: unassigned is below 0`,
++      `${day}: unassigned is -50, it must be 50`,
++    ]);
++  });
++
++  it('says differs only for a surplus above one minor unit for each row', () => {
++    const at = (spendMinor: number, differs: boolean) =>
++      check({ unassignedMinor: 50, differs }, [{ day, spendMinor }]);
++    expect(at(546, false)).toEqual([]);
++    expect(at(545, true)).toEqual([]);
++    expect(at(545, false)).toEqual([`${day}: differs must be true`]);
++    expect(at(546, true)).toEqual([`${day}: differs must be false`]);
++  });
++
++  it('wants each day of either list once', () => {
++    const later = '2027-03-02';
++    const figures = [...account, { day: later, spendMinor: 7 }];
++    const second: DaySpend = { day: later, countries: [], unassignedMinor: 7, differs: false };
++    expect(countryProblems(rows, figures, [good, second])).toEqual([]);
++    expect(countryProblems(rows, figures, [good])).toEqual([`${later}: the day is not there once`]);
++    expect(countryProblems(rows, account, [good, good])).toEqual([
++      `${day}: the day is not there once`,
++    ]);
++    expect(countryProblems(rows, account, [good, second])).toEqual([
++      `${later}: a day in neither the rows nor the account's figures`,
++    ]);
++  });
++});
++
++// ---------- the five wires in this checkout: listed, not judged (TADRS05b makes it a test) ----------
++
++/** Large enough that no currency's digits leave nothing of it. */
++const AMOUNT = 10_000_000;
++
++/** The input with this amount, and the code under test wherever it names a currency. */
++function probeInput(value: unknown, amount: number): unknown {
++  if (Array.isArray(value)) return value.map((item) => probeInput(item, amount));
++  if (typeof value !== 'object' || value === null || value instanceof Uint8Array) return value;
++  return Object.fromEntries(
++    Object.entries(value).map(([name, item]) => {
++      if (name.endsWith('Minor') && typeof item === 'number' && item > 0) return [name, amount];
++      if (name === 'currency' && typeof item === 'string') return [name, CURRENCY_MARK];
++      return [name, probeInput(item, amount)];
++    }),
++  );
++}
++
++/**
++ * Does another amount make another request? Some recorded inputs hold an amount that the operation
++ * sends nowhere (a budget of an ad group at Microsoft, Google's `setAccountCap`).
++ */
++function sendsIt(operation: AnyOperation, ctx: WireContext, input: unknown): boolean {
++  const request = (amount: number) => {
++    const given = JSON.stringify(probeInput(input, amount)).replaceAll(CURRENCY_MARK, ctx.currency);
++    return JSON.stringify(operation.build(ctx, JSON.parse(given)));
++  };
++  return request(AMOUNT) !== request(2 * AMOUNT);
++}
++
++const AMOUNT_MEMBERS = ['spendMinor', 'dailyMinor', 'lifetimeMinor', 'amountMinor', 'balanceMinor'];
++
++/** The first amount anywhere in a value a wire read. */
++function firstAmount(value: unknown): number | null {
++  if (typeof value !== 'object' || value === null) return null;
++  for (const [name, item] of Object.entries(value)) {
++    const found =
++      AMOUNT_MEMBERS.includes(name) && typeof item === 'number' ? item : firstAmount(item);
++    if (found !== null) return found;
++  }
++  return null;
++}
++
++/** A recorded answer, its amounts written as whole numbers that every number of digits can hold. */
++type Read = [fixture: string, replaced: readonly (readonly [RegExp, string])[]];
++
++const currencyCode: readonly [RegExp, string] = [
++  /"(currency|currencyCode)":"USD"/g,
++  `"$1":"${CURRENCY_MARK}"`,
++];
++
++const READS: Readonly<Record<BuiltAdsPlatform, readonly Read[]>> = {
++  google: [
++    [
++      'getObject/answer-campaign-new-budget.json',
++      [[/"amountMicros":"\d+"/g, '"amountMicros":"10000000000"']],
++    ],
++    [
++      'readFigures/answer-ad-asset_group.json',
++      [[/"costMicros":"\d+"/g, '"costMicros":"10000000000"']],
++    ],
++  ],
++  meta: [
++    [
++      'listObjects/answer-budget-whole-unit.json',
++      [[/"daily_budget":"\d+"/g, '"daily_budget":"1000000"']],
++    ],
++    ['readFigures/answer-ad-group.json', [[/"spend":"[\d.]+"/g, '"spend":"10000"']]],
++    ['getAccount/answer-cap-set.json', [currencyCode]],
++  ],
++  microsoft: [
++    ['getObject/answer-campaign.json', [[/"DailyBudget":[\d.]+/g, '"DailyBudget":10000']]],
++  ],
++  tiktok: [
++    ['getObject/answer-campaign.json', [[/"budget":[\d.]+/g, '"budget":10000']]],
++    ['readFigures/answer-account.json', [[/"spend":"[\d.]+"/g, '"spend":"10000"']]],
++    ['manager.readBalance/answer.json', [currencyCode]],
++  ],
++  linkedin: [
++    ['getObject/answer-ad-group.json', [[/"amount":"[\d.]+"/g, '"amount":"10000"'], currencyCode]],
++    [
++      'readFigures/answer-number.json',
++      [[/"costInLocalCurrency":[\d.]+/g, '"costInLocalCurrency":10000']],
++    ],
++  ],
++};
++
++/** `name` or `<object>.name` for every operation of a wire. */
++function named(groups: Readonly<Record<string, object>>): Map<string, AnyOperation> {
++  return new Map(
++    Object.entries(groups).flatMap(([prefix, group]) =>
++      Object.entries(group).map(
++        ([name, operation]) =>
++          [prefix === '' ? name : `${prefix}.${name}`, operation as AnyOperation] as const,
++      ),
++    ),
++  );
++}
++
++const WIRES: Readonly<Record<BuiltAdsPlatform, Map<string, AnyOperation>>> = {
++  google: named({
++    '': google.operations,
++    manager: google.manager ?? {},
++    googleAds: {
++      ...googleAds,
++      // The fixtures write it as `{ ids, value }`: the ids of the recorded account without a budget.
++      accountCapFor: googleAds.accountCapFor({ billingSetupId: '555', accountBudgetId: null }),
++    },
++  }),
++  meta: named({ '': meta.operations, manager: meta.manager ?? {} }),
++  microsoft: named({
++    '': microsoft.operations,
++    manager: microsoft.manager ?? {},
++    microsoftCall,
++    microsoftTargeting,
++  }),
++  tiktok: named({ '': tiktok.operations, manager: tiktok.manager ?? {} }),
++  linkedin: named({ '': linkedin.operations, manager: linkedin.manager ?? {}, linkedinAds }),
++};
++
++/** Every operation with a recorded input that holds an amount sends it; the reads are named above. */
++function probeOf(platform: BuiltAdsPlatform): CurrencyProbe {
++  const source = FIXTURE_SOURCES[platform];
++  // `$cursor` is Google's own marker.
++  const fixtures = readFixtures({
++    ...source,
++    markers: {
++      ...source.markers,
++      $cursor: (value) => {
++        const { stage, token } = value as { stage: string; token: string };
++        return writeCursor(stage, token);
++      },
++    },
++  });
++  const sends = new Map<string, CurrencyProbe['sends'][number]>();
++  for (const { kind, operation, ctx, input } of fixtures) {
++    const holdsAmount = /Minor":[1-9]/.test(JSON.stringify(input));
++    if (kind !== 'build' || !holdsAmount || sends.has(operation)) continue;
++    const own = operation === 'googleAds.accountCapFor' ? input.value : input;
++    if (!sendsIt(WIRES[platform].get(operation) as AnyOperation, ctx, own)) continue;
++    sends.set(operation, { operation, ctx, input: probeInput(own, AMOUNT) });
++  }
++  return {
++    sends: [...sends.values()],
++    reads: READS[platform].map(([name, replaced]) => {
++      const fixture = fixtures.find((one) => one.name === name) as RecordedFixture;
++      const { operation, ctx, input, response } = fixture;
++      const recorded = new TextDecoder().decode(response?.body);
++      const body = replaced.reduce((text, [from, to]) => text.replace(from, to), recorded);
++      return {
++        operation,
++        ctx,
++        input,
++        response: {
++          status: response?.status ?? 200,
++          headers: response?.headers ?? {},
++          body: new TextEncoder().encode(body),
++        },
++        amountOf: firstAmount,
++      };
++    }),
++  };
++}
++
++describe('the five wires', () => {
++  it.each(Object.keys(WIRES) as BuiltAdsPlatform[])('are listed with what is found: %s', (name) => {
++    const probe = probeOf(name);
++    const found = currencyProblems(WIRES[name], probe);
++    const sends = probe.sends.map(({ operation }) => operation).join(', ');
++    const reads = probe.reads.map(({ operation }) => operation).join(', ');
++    console.info(`${name} (sends ${sends}; reads ${reads}): ${found.join('; ') || 'nothing'}`);
++    // The probe itself holds: in the currency of its own recordings each read gives an amount.
++    for (const read of probe.reads) {
++      const wire = WIRES[name].get(read.operation) as AnyOperation;
++      const own = { ...read.ctx, currency: 'USD', currencyDigits: 2 };
++      const text = new TextDecoder().decode(read.response.body).replaceAll(CURRENCY_MARK, 'USD');
++      const response = { ...read.response, body: new TextEncoder().encode(text) };
++      const answer = wire.parse(own, read.input as never, response);
++      expect(
++        answer.ok ? read.amountOf(answer.value) : answer.error,
++        read.operation,
++      ).toBeGreaterThan(0);
++    }
++  });
++});
+diff --git a/packages/server/test/advertising/platforms/shared/money-checks.ts b/packages/server/test/advertising/platforms/shared/money-checks.ts
+new file mode 100644
+index 000000000..686f24a59
+--- /dev/null
++++ b/packages/server/test/advertising/platforms/shared/money-checks.ts
+@@ -0,0 +1,218 @@
++// What every wire must hold about money, judged by behaviour alone: only what it sends and what it reads
++// count, never the table it keeps. It imports no wire. Wires take digits from the caller, so a wrong
++// pair of currency and digits is an amount that is wrong by a factor (docs/DECISIONS.md, chain E,
++// 25 December 2026).
++import { CURRENCY_CODES, currencyDigits } from '@erp/money';
++import type { CountrySpend, DaySpend } from '../../../../src/advertising/platforms/by-country.ts';
++import type {
++  WireContext,
++  WireResponse,
++} from '../../../../src/advertising/transport/wire-types.ts';
++import type { AnyOperation, SpeakerKit } from './kit.ts';
++
++/** In a text of an input, or in a response body: the code under test stands there. */
++export const CURRENCY_MARK = '{currency}';
++
++export interface CurrencyProbe {
++  /** An operation that sends an amount, and one input for it; one that reads an amount, with an answer that holds one. */
++  sends: readonly { operation: string; ctx: WireContext; input: unknown }[];
++  reads: readonly {
++    operation: string;
++    ctx: WireContext;
++    input: unknown;
++    response: WireResponse;
++    amountOf(value: unknown): number | null;
++  }[];
++}
++
++/** Codes nobody knows; the last one is a member of every object. */
++export const UNKNOWN_CODES = ['XXX', 'ABC', 'usd', '', 'constructor'] as const;
++/** Every wire takes these, so a wire that refuses everything is found. */
++const ALWAYS_TAKEN: readonly string[] = ['USD', 'EUR', 'JPY'];
++const DIGITS = [0, 1, 2, 3, 4] as const;
++/** Codes a sentence names before it only counts. */
++const NAMED = 8;
++
++function withCode(value: unknown, code: string): unknown {
++  if (typeof value === 'string') return value.replaceAll(CURRENCY_MARK, code);
++  if (Array.isArray(value)) return value.map((item) => withCode(item, code));
++  if (typeof value !== 'object' || value === null || value instanceof Uint8Array) return value;
++  return Object.fromEntries(
++    Object.entries(value).map(([name, item]) => [name, withCode(item, code)]),
++  );
++}
++
++/** A body without the mark, a packed file for one, stays byte for byte. */
++function responseWithCode(response: WireResponse, code: string): WireResponse {
++  const text = new TextDecoder().decode(response.body);
++  if (!text.includes(CURRENCY_MARK)) return response;
++  const body = new TextEncoder().encode(text.replaceAll(CURRENCY_MARK, code));
++  return { ...response, body };
++}
++
++/** The faults found, one sentence for each operation and fault, with its codes and digits. */
++class Found {
++  readonly #pairs = new Map<string, { code: string; digits: number }[]>();
++
++  add(operation: string, fault: string, code: string, digits: number): void {
++    const key = `${operation} ${fault}`;
++    const pairs = this.#pairs.get(key) ?? [];
++    pairs.push({ code, digits });
++    this.#pairs.set(key, pairs);
++  }
++
++  sentences(): string[] {
++    return [...this.#pairs].map(([key, pairs]) => {
++      const codes = [...new Set(pairs.map(({ code }) => code))];
++      const named = codes.slice(0, NAMED).map((code) => (code === '' ? "''" : code));
++      const more = codes.length > NAMED ? ` and ${codes.length - NAMED} more` : '';
++      const digits = [...new Set(pairs.map((pair) => pair.digits))].sort();
++      const count = `${pairs.length} ${pairs.length === 1 ? 'pair' : 'pairs'}`;
++      return `${key}: ${named.join(', ')}${more} with ${digits.join('/')} digits (${count})`;
++    });
++  }
++}
++
++function operationOf(operations: SpeakerKit['operations'], name: string): AnyOperation {
++  const operation = operations.get(name);
++  if (operation === undefined) throw new Error(`the probe names no operation of the wire: ${name}`);
++  return operation;
++}
++
++/** Every pair of a code and 0 to 4 digits, over every probe. */
++export function currencyProblems(
++  operations: SpeakerKit['operations'],
++  probe: CurrencyProbe,
++): string[] {
++  if (probe.sends.length === 0) return ['the probe sends no amount'];
++  if (probe.reads.length === 0) return ['the probe reads no amount'];
++  const sends = probe.sends.map((one) => ({
++    ...one,
++    wire: operationOf(operations, one.operation),
++  }));
++  const reads = probe.reads.map((one) => ({
++    ...one,
++    wire: operationOf(operations, one.operation),
++  }));
++  const found = new Found();
++  const known = new Set<string>(CURRENCY_CODES);
++
++  for (const code of [...CURRENCY_CODES, ...UNKNOWN_CODES]) {
++    for (const digits of DIGITS) {
++      const isRight = known.has(code) && digits === currencyDigits(code);
++      const isKnown = known.has(code);
++      // How many sends take the pair.
++      let taken = 0;
++
++      for (const { operation, ctx, input, wire } of sends) {
++        let thrown: unknown;
++        let built = false;
++        try {
++          wire.build(
++            { ...ctx, currency: code, currencyDigits: digits },
++            withCode(input, code) as never,
++          );
++          built = true;
++        } catch (error) {
++          thrown = error;
++        }
++        if (!built && !(thrown instanceof TypeError)) {
++          found.add(operation, 'throws something else than a TypeError', code, digits);
++        }
++        if (built && !isRight)
++          found.add(
++            operation,
++            `builds ${isKnown ? 'with wrong digits' : 'an unknown currency'}`,
++            code,
++            digits,
++          );
++        if (built) taken += 1;
++        if (!built && isRight && ALWAYS_TAKEN.includes(code)) {
++          found.add(operation, 'refuses a currency every wire takes', code, digits);
++        }
++      }
++
++      // Where one send takes a currency and another refuses it (the value of a result beside a
++      // budget), the platform's own tables differ and a read is asked neither way.
++      for (const { operation, ctx, input, response, amountOf, wire } of reads) {
++        let amount: number | null = null;
++        try {
++          const answer = wire.parse(
++            { ...ctx, currency: code, currencyDigits: digits },
++            withCode(input, code) as never,
++            responseWithCode(response, code),
++          );
++          if (answer.ok) amount = amountOf(answer.value);
++        } catch {
++          found.add(operation, 'throws while it reads', code, digits);
++          continue;
++        }
++        if (amount !== null && !isRight) {
++          const what = isKnown ? 'with wrong digits' : 'of an unknown currency';
++          found.add(operation, `reads an amount ${what}`, code, digits);
++        } else if (amount !== null && taken === 0) {
++          found.add(operation, 'reads an amount of a currency no send takes', code, digits);
++        } else if (amount === null && isRight && taken === sends.length) {
++          found.add(operation, 'reads no amount of a currency the wire sends', code, digits);
++        }
++      }
++    }
++  }
++  return found.sentences();
++}
++
++/** Rows, the account's own figure of each day, and what the platform's split made of them. */
++export function countryProblems(
++  rows: readonly CountrySpend[],
++  account: readonly { day: string; spendMinor: number }[],
++  split: readonly DaySpend[],
++): string[] {
++  const problems: string[] = [];
++  const days = new Set([...rows, ...account].map(({ day }) => day));
++  for (const { day } of split) {
++    if (!days.has(day))
++      problems.push(`${day}: a day in neither the rows nor the account's figures`);
++  }
++
++  for (const day of [...days].sort()) {
++    const [one, ...others] = split.filter((entry) => entry.day === day);
++    if (one === undefined || others.length > 0) {
++      problems.push(`${day}: the day is not there once`);
++      continue;
++    }
++    const ofDay = rows.filter((row) => row.day === day);
++    const expected = new Map<string, number>();
++    let unknownMinor = 0;
++    let rowsMinor = 0;
++    for (const { country, spendMinor, known } of ofDay) {
++      rowsMinor += spendMinor;
++      if (known && country !== null) {
++        expected.set(country, (expected.get(country) ?? 0) + spendMinor);
++      } else unknownMinor += spendMinor;
++    }
++
++    const given = new Map<string, number>();
++    for (const { country, spendMinor } of one.countries) {
++      if (given.has(country)) problems.push(`${day}: ${country} is there twice`);
++      if (spendMinor < 0) problems.push(`${day}: ${country} is below 0`);
++      given.set(country, (given.get(country) ?? 0) + spendMinor);
++    }
++    for (const country of new Set([...expected.keys(), ...given.keys()])) {
++      const want = expected.get(country) ?? 0;
++      const has = given.get(country) ?? 0;
++      if (want !== has) problems.push(`${day}: ${country} has ${has}, its rows have ${want}`);
++    }
++
++    // What the platform itself names as of no country is among the rows, so it is counted there
++    // and is no part of the difference.
++    const figure = account.find((entry) => entry.day === day)?.spendMinor ?? rowsMinor;
++    const unassigned = unknownMinor + Math.max(0, figure - rowsMinor);
++    if (one.unassignedMinor < 0) problems.push(`${day}: unassigned is below 0`);
++    if (one.unassignedMinor !== unassigned) {
++      problems.push(`${day}: unassigned is ${one.unassignedMinor}, it must be ${unassigned}`);
++    }
++    const differs = rowsMinor - figure > ofDay.length;
++    if (one.differs !== differs) problems.push(`${day}: differs must be ${differs}`);
++  }
++  return problems;
++}
+diff --git a/packages/server/test/advertising/platforms/shared/toy/money.ts b/packages/server/test/advertising/platforms/shared/toy/money.ts
+new file mode 100644
+index 000000000..e50cd2927
+--- /dev/null
++++ b/packages/server/test/advertising/platforms/shared/toy/money.ts
+@@ -0,0 +1,104 @@
++// The toy with its repair about money, and four that lack a part of it, for the tests of
++// `money-checks.ts`. The toy's own wire takes the caller's digits and is the one with no check.
++import { CURRENCY_CODES, currencyDigits } from '@erp/money';
++import type { WireContext } from '../../../../../src/advertising/transport/wire-types.ts';
++import type { AnyOperation } from '../kit.ts';
++import { CURRENCY_MARK, type CurrencyProbe } from '../money-checks.ts';
++import { toyOperations } from './wire.ts';
++
++type Table = ReadonlyMap<string, number>;
++
++const right: Table = new Map(CURRENCY_CODES.map((code) => [code, currencyDigits(code)]));
++
++const fits = (table: Table, { currency, currencyDigits: digits }: WireContext): boolean =>
++  table.get(currency) === digits;
++
++function guarded(table: Table, operation: AnyOperation, alsoReads: boolean): AnyOperation {
++  return {
++    effect: operation.effect,
++    build(ctx, input) {
++      // A read holds no amount on its way out; it is refused where its answer is.
++      if (operation.effect === 'change' && !fits(table, ctx)) {
++        throw new TypeError('The currency does not have these digits');
++      }
++      return operation.build(ctx, input);
++    },
++    parse(ctx, input, response) {
++      if (!alsoReads || fits(table, ctx)) return operation.parse(ctx, input, response);
++      return {
++        ok: false,
++        error: {
++          class: 'invalid',
++          code: 'bad_currency',
++          message: 'The currency does not have these digits',
++          retryAfterMs: null,
++          field: 'currencyDigits',
++          outcome: 'unknown',
++        },
++      };
++    },
++  };
++}
++
++const toy = (table: Table, alsoReads = true): ReadonlyMap<string, AnyOperation> =>
++  new Map(
++    [...toyOperations].map(([name, operation]) => [name, guarded(table, operation, alsoReads)]),
++  );
++
++export const toyMoney = {
++  good: toy(right),
++  noCheck: toyOperations,
++  hufTwoDigits: toy(new Map([...right, ['HUF', 2]])),
++  checksSendingAlone: toy(right, false),
++  refusesAll: toy(new Map()),
++};
++
++const ctx: WireContext = {
++  accountId: '1001',
++  managerId: null,
++  currency: 'USD',
++  currencyDigits: 2,
++  timeZone: 'America/New_York',
++  identityId: '3001',
++  now: '2026-12-22T12:00:00.000Z',
++};
++
++export const toyMoneyProbe: CurrencyProbe = {
++  sends: [
++    {
++      operation: 'createAdGroup',
++      ctx,
++      input: {
++        campaignId: '4001',
++        name: 'Spring',
++        goal: 'visits',
++        dailyMinor: 10_000_000,
++        startDay: '2027-01-04',
++        places: [],
++        requestId: 'r1',
++      },
++    },
++  ],
++  reads: [
++    {
++      operation: 'getObject',
++      ctx,
++      input: { kind: 'campaign', id: '4001', parentId: null },
++      response: {
++        status: 200,
++        headers: {},
++        body: new TextEncoder().encode(
++          JSON.stringify({
++            id: '4001',
++            parent_id: null,
++            name: 'Spring',
++            status: 'ACTIVE',
++            daily_budget: '10000',
++            currency: CURRENCY_MARK,
++          }),
++        ),
++      },
++      amountOf: (value) => (value as { dailyMinor: number | null }).dailyMinor,
++    },
++  ],
++};
+diff --git a/packages/server/test/advertising/platforms/shared/toy/wire.ts b/packages/server/test/advertising/platforms/shared/toy/wire.ts
+index 88eb1d1ca..dfd9918d4 100644
+--- a/packages/server/test/advertising/platforms/shared/toy/wire.ts
++++ b/packages/server/test/advertising/platforms/shared/toy/wire.ts
+@@ -101,8 +101,9 @@ function text(value: unknown): string {
+ }
+ function minorOf(value: unknown, digits: number): number {
+   const [, whole, part = ''] = /^(\d+)(?:\.(\d+))?$/.exec(text(value)) ?? [];
+-  if (whole === undefined || part.length !== digits) throw new Unreadable('no amount');
+-  return Number(whole + part);
++  if (whole === undefined || part.length > digits) throw new Unreadable('no amount');
++  // As the real platforms write it: decimals that are nought may be left out.
++  return Number(whole + part.padEnd(digits, '0'));
+ }
+ 
+ const CLASSES: Readonly<Record<string, WireError['class']>> = {
