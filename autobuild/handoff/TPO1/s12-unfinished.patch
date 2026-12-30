@@ -1,7 +1,7 @@
 From 03b845c670513b65cdf9c44ab014c3b3be12eb8a Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 06:09:42 +0000
-Subject: [PATCH] TPO1S12: build
+Subject: [PATCH 1/2] TPO1S12: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -1826,6 +1826,422 @@ index 0000000000..ba32f5644a
 +    }, 60_000);
 +  });
 +});
+-- 
+2.43.0
+
+
+From 41ab3ee058a83f9fba75f949c834c210be9989d1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 06:27:27 +0000
+Subject: [PATCH 2/2] TPO1S12: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S12.review.md           |  38 ++++++
+ docs/DECISIONS.md                             |   1 +
+ packages/server/src/posts/expiry.ts           |   3 +-
+ .../server/test/posts/expiry-writers.test.ts  | 119 +++++++++++++++---
+ packages/server/test/posts/expiry.test.ts     |  33 +++++
+ 5 files changed, 174 insertions(+), 20 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S12.review.md
+
+diff --git a/autobuild/reports/TPO1S12.review.md b/autobuild/reports/TPO1S12.review.md
+new file mode 100644
+index 0000000000..f1370d650e
+--- /dev/null
++++ b/autobuild/reports/TPO1S12.review.md
+@@ -0,0 +1,38 @@
++# Review of TPO1S12 · What must be gone: the entry before the row
++
++Waiting for the database
++
++`withExpiry` held against every attempt. The scan that keeps others from going round it had holes; they are closed, each with a planted case.
++
++Verify: not run, `vitest run` with a throw-away config (no global set-up, one worker) of `packages/server/test/posts/expiry-writers.test.ts` (79 passed) and of the part of `expiry.test.ts` without a database (53 passed), `tsc --noEmit` in `packages/server` and for the four test files (exit 0), `biome check` of `packages/server` and `docs` (exit 0), `node tools/checks/no-crm-code.mjs` and `imports.mjs` (exit 0 each)
++
++## Found and changed
++
++All but the last in `packages/server/test/posts/expiry-writers.test.ts`.
++
++1. **High. The scan did not read the methods of a class.** The parser keeps the function of a method in an object without a type, and the scan stopped there. An `insert into tenant.post_comments` in a method, called from a plain `commitChange`, was not found, nor a `setTransactionLimitMs(90_000)` in one.
++2. **Medium. `tools/build` was not read**: the scan left out every folder named `build` or `out`, and that one is source. It now leaves out only what git ignores.
++3. **Medium. Other writes that were not found**: a table's name in capitals only; SQL after a text that looks like a comment (`'--'`); a text that grows by `+=`; an enum, a namespace, a property of a constructor, a type written as `<string>'...'`; a table of Drizzle taken from an imported object (`schema.postComments`), or declared or exported under another name; `commitChange` imported under another name inside a `withExpiry`; `tx.query(...)` given to `withExpiry` without `await`, which runs before the put. The case that let a table be declared as `posts` now declares it as `postComments`: under the other name no file that uses it could be found. A DECISIONS line says so.
++4. **Low. `packages/server/src/posts/expiry.ts`**: the comment of `ExpiringChange.apply` did not say that a run whose transaction was ended at its limit may still be going when the next begins. Only the comment changed.
++
++Fifteen faults were planted in the changed scan, one at a time: 14 make a case fail. The other (`PrivateMethod` left out of the list of functions) loses no write, because the class around it is followed.
++
++## Added, not yet run (they need the database)
++
++In `expiry.test.ts`: a deletion that really holds the company's row while the put waits, with ten minutes passing (the builder's second open point), and three `withExpiry` at once, with a look at another company.
++
++## Tried without a finding
++
++- **Clocks and standstills**: 420,000 runs of a model outside the repository, with a pause possible at each await (before the put is sent, between its commit and its answer, before and in `authorize`, `validate` and `apply`, and between all statements up to the commit) and either clock standing, held or set back. With one pause the row committed 59 s after the put at the latest; with up to thirty, 183 s. No run committed twice.
++- **A change that runs twice** leaves nothing of the first time in the database: it is tried again only before the last look at the clocks, so the first was rolled back.
++- **A commit that comes late**: after the last look only the statements of `commitChange` follow, and PostgreSQL ends a transaction that is idle for the limit and 2 s.
++- **No limit**: 0, more than 60,000, the migrator and a wrong `setTransactionLimitMs` are refused, the last two inside the transaction.
++- **Another tenant**: the put and the change take the tenant from the same handle, and a forged handle is refused by `commitChange`.
++
++## Frozen files
++
++None changed, neither by the step nor by me: nothing under `packages/*/test/contract/**` or `docs/contracts/**`, and no path of the `protect` list. Nothing was copied, so `THIRD_PARTY.md` needs no row.
++
++Open points: the scan reads names, not values. It does not find a writer that takes the table from a list at run time (`EXPIRY_TABLES[what]`), nor work that `apply` hands to a queue to run later.
++For Fable: a row can commit more than five minutes after its put only if the process stands still many times in a row after the last look, each time for less than the limit and 2 s, with the monotonic clock standing. By 32 s a pause (a worker) that takes eight pauses between statements, and a change with one event has five or six there; by 62 s (a limit of 60,000) it takes four. I agree with the builder that this needs no more code.
++For Fable: when both clocks stand together (a whole machine that is paused, and its wall clock not set right on waking), or the wall clock is set back by about as long as the process stood still, the process cannot see it. If that happens between the put and the start of the transaction, the server does not see it either. The brief accepts the two clocks as the measure.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 250e45df86..d841609277 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -17200,3 +17200,4 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S12: `EXPIRY_TABLES` has no line for a kind before its track adds one, so that the sweep does not report the three kinds as missing until then.
+ - TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
+ - TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
++- TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
+diff --git a/packages/server/src/posts/expiry.ts b/packages/server/src/posts/expiry.ts
+index 24a8fe51c8..a0a6072c40 100644
+--- a/packages/server/src/posts/expiry.ts
++++ b/packages/server/src/posts/expiry.ts
+@@ -50,7 +50,8 @@ export interface ExpiringChange<T> extends Change<T> {
+   /**
+    * **May run more than once**, as may `authorize` and `validate`: when too much time passed since the
+    * put, what it wrote is rolled back and the change begins anew. So it keeps nothing of an earlier run
+-   * outside the transaction, and does nothing a rollback cannot undo.
++   * outside the transaction, and does nothing a rollback cannot undo. A run whose transaction was ended
++   * at its limit may still be going when the next one begins; its statements are refused by then.
+    */
+   apply(tx: TenantWriteTx): Promise<T>;
+ }
+diff --git a/packages/server/test/posts/expiry-writers.test.ts b/packages/server/test/posts/expiry-writers.test.ts
+index b3f17961f4..0c40ef88d0 100644
+--- a/packages/server/test/posts/expiry-writers.test.ts
++++ b/packages/server/test/posts/expiry-writers.test.ts
+@@ -45,7 +45,9 @@ interface Tree {
+ 
+ /** What only says a type or groups: the expression inside stands in its place. */
+ const WRAPPERS =
+-  /^(?:Ts(?:As|Satisfies|NonNull)Expression|TsConstAssertion|ParenthesisExpression)$/;
++  /^(?:Ts(?:As|Satisfies|NonNull)Expression|Ts(?:Const|Type)Assertion|TsInstantiation|ParenthesisExpression)$/;
++/** What TypeScript adds and the run still sees. */
++const RUNS = /^Ts(?:Enum|Module|Namespace|ParameterProperty)/;
+ const bare = (node: Node | undefined): Node | undefined =>
+   node && WRAPPERS.test(node.type) ? bare(node.expression as Node) : node;
+ 
+@@ -58,13 +60,18 @@ function treeOf(file: string, text: string): Tree {
+     }
+     if (value === null || typeof value !== 'object') return;
+     const node = value as Node;
+-    if (typeof node.type !== 'string' || WRAPPERS.test(node.type)) {
+-      // `{ spread, expression }`, an item of a list of arguments, stands for its expression too.
+-      if (node.expression) visit(node.expression, place);
++    if (typeof node.type !== 'string') {
++      // No node of its own: `{ spread, expression }`, an item of a list of arguments, or the function
++      // of a method of a class. What is in it stands in its place.
++      for (const inner of Object.values(node)) visit(inner, place);
++      return;
++    }
++    if (WRAPPERS.test(node.type)) {
++      visit(node.expression, place);
+       return;
+     }
+     // Types say nothing at run time.
+-    if (node.type.startsWith('Ts')) return;
++    if (node.type.startsWith('Ts') && !RUNS.test(node.type)) return;
+     tree.nodes.push(node);
+     tree.places.set(node, place);
+     for (const [key, inner] of Object.entries(node)) visit(inner, { node, key, index: 0 });
+@@ -113,6 +120,7 @@ const FUNCTIONS = new Set([
+   'FunctionExpression',
+   'MethodProperty',
+   'ClassMethod',
++  'PrivateMethod',
+   'Constructor',
+ ]);
+ const CALLS = new Set(['CallExpression', 'NewExpression', 'TaggedTemplateExpression']);
+@@ -135,11 +143,10 @@ type Tables = Readonly<Record<string, readonly string[]>>;
+ const camel = (table: string): string =>
+   table.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase());
+ 
+-/** SQL without comments, quotes and line breaks. */
++/** SQL without comments, quotes and line breaks; what looks like a comment in a text of it stays. */
+ const flat = (sql: string): string =>
+   sql
+-    .replace(/--[^\n]*/g, ' ')
+-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
++    .replace(/'[^']*'|--[^\n]*|\/\*[\s\S]*?\*\//g, (piece) => (piece[0] === "'" ? piece : ' '))
+     .replaceAll('"', '')
+     .replace(/\s+/g, ' ')
+     .toLowerCase();
+@@ -165,7 +172,8 @@ function problems(file: string, text: string, tables: Tables): string[] {
+   const all = Object.entries(tables).flatMap(([what, names]) =>
+     names.map((table) => ({ what, table })),
+   );
+-  if (!all.some(({ table }) => text.includes(table) || text.includes(camel(table)))) return [];
++  const lower = text.toLowerCase();
++  if (!all.some(({ table }) => lower.includes(table) || text.includes(camel(table)))) return [];
+   if (file.endsWith('.sql')) {
+     return all
+       .filter(({ table }) => writes(text, table))
+@@ -181,6 +189,8 @@ function problems(file: string, text: string, tables: Tables): string[] {
+   const drizzle = new Map<string, string>();
+   /** The names of `withExpiry` here. */
+   const doors = new Set<string>();
++  /** The names of `commitChange` here. */
++  const commits = new Set(['commitChange']);
+   for (const node of nodes) {
+     if (node.type === 'VariableDeclarator') {
+       const name = nameOf(node.id);
+@@ -193,6 +203,9 @@ function problems(file: string, text: string, tables: Tables): string[] {
+     const name = String((node.imported as Node | null)?.value ?? local);
+     const table = all.find((one) => camel(one.table) === name)?.table;
+     if (table !== undefined) drizzle.set(local, table);
++    // It can be an object that holds the tables, as a namespace does.
++    else spaces.add(local);
++    if (name === 'commitChange') commits.add(local);
+     const from = String((placeOf(node).node.source as Node).value);
+     const path = from.startsWith('.') ? normalize(join(dirname(file), from)) : from;
+     if (name === 'withExpiry' && [EXPIRY, '@erp/server/posts/expiry'].includes(path)) {
+@@ -270,20 +283,26 @@ function problems(file: string, text: string, tables: Tables): string[] {
+   const isCovered = (mark: Node, what: string, seen: readonly string[] = []): boolean => {
+     // What was met on the way since the last function: it runs here, not when somebody calls it.
+     let isRun = false;
+-    let isAwaited = false;
++    let isInFunction = false;
++    let isBeforePut = false;
+     for (let place = places.get(mark); place; place = places.get(place.node)) {
+       const { node, key, index } = place;
+       if (CALLS.has(node.type)) {
+         const isDoor = doors.has(nameOf(node.callee) ?? '') && textOf(argument(node, 1)) === what;
+-        // Awaited in the argument itself it would run before the put.
+-        if (isDoor && key === 'arguments' && index === 3) return !isAwaited;
+-        if (calledName(node) === 'commitChange') return false;
++        // In the argument itself, outside a function, it runs before the put.
++        if (isDoor && key === 'arguments' && index === 3) return !isBeforePut;
++        if (commits.has(calledName(node) ?? '')) return false;
+         isRun = true;
++        // So does `tx.query(...)` there, awaited or not.
++        const isMethod = bare(node.callee as Node | undefined)?.type === 'MemberExpression';
++        const isSent = isMethod && key === 'arguments' && calledName(node) !== 'join';
++        if (isSent && !isInFunction) isBeforePut = true;
+       }
+-      if (node.type === 'AwaitExpression') isAwaited = true;
++      if (node.type === 'AwaitExpression') isBeforePut = true;
+       if (FUNCTIONS.has(node.type)) {
++        isInFunction = true;
+         isRun = false;
+-        isAwaited = false;
++        isBeforePut = false;
+       }
+       if (node.type === 'AssignmentExpression' && key === 'right') {
+         const name = nameOf(node.left);
+@@ -300,6 +319,12 @@ function problems(file: string, text: string, tables: Tables): string[] {
+     return false;
+   };
+ 
++  /** Whether other files can only take this declared table of Drizzle by the name they are asked about. */
++  const isFoundByName = (declared: Node): boolean => {
++    const { node: over } = placeOf(declared);
++    if (over.type !== 'VariableDeclarator') return false;
++    return !isExported(over) || nameOf(over.id) === camel(drizzleOf(declared) ?? '');
++  };
+   /** Whether the name of a table stands where nothing can be written with it, or is read on. */
+   const isPlain = (node: Node): boolean => {
+     const { node: over, key } = placeOf(node);
+@@ -308,7 +333,7 @@ function problems(file: string, text: string, tables: Tables): string[] {
+     }
+     if (over.type === 'ArrayExpression') return nameOf(placeOf(over).node.property) === 'join';
+     if (over.type === 'CallExpression' && key === 'arguments') {
+-      return /table$/i.test(calledName(over) ?? '');
++      return /table$/i.test(calledName(over) ?? '') && isFoundByName(over);
+     }
+     return TEXTS.has(over.type);
+   };
+@@ -316,7 +341,9 @@ function problems(file: string, text: string, tables: Tables): string[] {
+     const { node: over, key } = placeOf(node);
+     if (over.type === 'VariableDeclarator') return !isExported(over);
+     // Under its own name every other file is asked about it too.
+-    if (over.type === 'ExportSpecifier') return !over.exported;
++    if (over.type === 'ExportSpecifier') {
++      return !over.exported && nameOf(node) === camel(drizzleOf(node) ?? '');
++    }
+     if (over.type === 'CallExpression') return READS.has(calledName(over) ?? '');
+     return TEXTS.has(over.type) || (over.type === 'MemberExpression' && key === 'object');
+   };
+@@ -338,8 +365,12 @@ function problems(file: string, text: string, tables: Tables): string[] {
+     for (const { what, table } of all) {
+       const isTable = !isText && drizzleOf(node) === table;
+       const isName = !isTable && [table, `tenant.${table}`].includes(flat(said).trim());
++      // A piece that is put to a text later: nobody knows here to which.
++      const isPiece =
++        isText && over.operator === '+=' && new RegExp(`(?<!\\w)${table}(?!\\w)`).test(flat(said));
+       const isMark =
+         (isText && writes(said, table)) ||
++        isPiece ||
+         (isTable && !isRead(node)) ||
+         (isName && !isPlain(node) && !isListed(node));
+       if (isMark && !isCovered(node, what)) found.add(`${file}: writes ${table}`);
+@@ -389,7 +420,8 @@ function restoreProblems(
+ // ---------- the files ----------
+ 
+ const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+-const SKIPPED = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'out', 'build']);
++/** What git ignores; `tools/build` is source. */
++const SKIPPED = new Set(['node_modules', 'dist', '.vercel', '.turbo', '.tmp']);
+ 
+ function* filesOf(dir: string, is: RegExp): Generator<string> {
+   for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+@@ -426,6 +458,7 @@ describe('who writes a row with a life span', () => {
+       'packages/server-admin/src/fleet/tick.ts',
+       'apps/worker/src/main.ts',
+       'tools/jobs/rebuild.ts',
++      'tools/build/functions.mjs',
+       'packages/db/migrations/platform/5805_post_expiries.sql',
+     ])
+       expect(read).toContain(known);
+@@ -486,6 +519,12 @@ import { postComments } from '@erp/db/schema';
+     'SQL of Drizzle': 'await tx.execute(sql`insert into <postComments> (id) values (<id>)`);',
+     'a helper that takes the name': "await insertRows(tx, 'post_comments', rows);",
+     'a helper that takes the table': 'await insertRows(tx, postComments, rows);',
++    'a call with its type':
++      "await tx.query<{ id: string }>(<string | null>'insert into post_comments values ($1)');",
++    'SQL after a text that looks like a comment':
++      "await tx.query(\"with a as (select '--', '/*'), b as (insert into post_comments values ($1)) select '*/'\");",
++    'a text that grows':
++      "let q = 'insert into '; q += 'tenant.post_comments (id) values ($1)'; await tx.query(q);",
+     'a list of names': "for (const table of ['post_comments']) await insertRows(tx, table, rows);",
+   };
+ 
+@@ -521,6 +560,29 @@ import { postComments } from '@erp/db/schema';
+     });
+   });
+ 
++  it('finds a write in a method of a class, in an enum and in a namespace', () => {
++    const save = `async save(tx) { await tx.query(${INSERT}); }`;
++    for (const body of [
++      `class Store { ${save} }\n${plainly('await new Store().save(tx);')}`,
++      `class Store { static ${save} }\n${plainly('await Store.save(tx);')}`,
++      `class Store { ${save.replace('save', '#save')} go(tx) { return this.#save(tx); } }\n${plainly('await new Store().go(tx);')}`,
++      `class Store { constructor(readonly sql = ${INSERT}) {} }\n${plainly('await tx.query(new Store().sql);')}`,
++      `export class Store { ${save} }`,
++      `enum Sql { save = ${INSERT} }\n${plainly('await tx.query(Sql.save);')}`,
++      `namespace Sql { export const save = ${INSERT}; }\n${plainly('await tx.query(Sql.save);')}`,
++    ])
++      expect(ask(body), body).toHaveLength(1);
++    const typed = `async function save<T = null>(tx: T) { await tx.query(${INSERT}); }\nconst other = save<string | null>;\n`;
++    expect(ask(`${typed}${change('await save(tx);')}`)).toHaveLength(1);
++    expect(ask(`class Store { static ${save} }\n${change('await Store.save(tx);')}`)).toEqual([]);
++  });
++
++  it('finds the name of a table in capitals, where nothing else names it', () => {
++    const text =
++      "export const f = (tx) => tx.query('INSERT INTO TENANT.POST_COMMENTS VALUES ($1)');";
++    expect(asks(text)).toHaveLength(1);
++  });
++
+   it('follows a text, a change and a helper of a helper within the file', () => {
+     const TEXT = `const INSERT = ${INSERT};\n`;
+     const inner = `const one = async (tx) => { await tx.query(INSERT, []); };
+@@ -549,6 +611,17 @@ import { postComments } from '@erp/db/schema';
+     const before = `const said = await tx.query(${INSERT});
+       return withExpiry(db, 'comments', d, { apply: async () => said });`;
+     expect(ask(`export const a = async (db, d, tx) => { ${before} };`)).toHaveLength(1);
++    // Not awaited, and in a commitChange of its own under another name.
++    const early = `withExpiry(db, 'comments', d, wrap(tx.query(${INSERT})))`;
++    expect(ask(`export const a = (db, d, tx) => ${early};`)).toHaveLength(1);
++    const later = `withExpiry(db, 'comments', d, Object.freeze({ apply: (tx) => tx.query(${INSERT}) }))`;
++    expect(ask(`export const a = (db, d) => ${later};`)).toEqual([]);
++    const other = `withExpiry(db, 'comments', d, { apply: () => commit(db, { apply: (tx) => tx.query(${INSERT}) }) })`;
++    expect(
++      ask(
++        `import { commitChange as commit } from '@erp/db';\nexport const a = (db, d) => ${other};`,
++      ),
++    ).toHaveLength(1);
+     expect(
+       ask(`export const a = (tx) => withExpiry(tx.query(${INSERT}), 'comments', d, {});`),
+     ).toHaveLength(1);
+@@ -563,6 +636,10 @@ import { postComments } from '@erp/db/schema';
+       `import * as s from '@erp/db/schema';\n${uses.replace('(c)', '(s.postComments)')}`,
+       `import { postComments } from '@erp/db/schema';\nexport const c = postComments;`,
+       `import { postComments } from '@erp/db/schema';\nexport { postComments as c };`,
++      `import { schema } from '@erp/db';\n${uses.replace('(c)', '(schema.postComments)')}`,
++      "export const posts = tenant.table('post_comments', {});",
++      "export const all = { posts: tenant.table('post_comments', {}) };",
++      "const posts = tenant.table('post_comments', {});\nexport { posts };",
+       "export const TABLE = 'tenant.post_comments';",
+       "let c = ''; c = 'post_comments'; export const f = (tx) => tx.query(`insert into <c>`);",
+       "const c = 'x'; { const c = 'post_comments'; go(`insert into <c>`); }",
+@@ -578,6 +655,9 @@ import { postComments } from '@erp/db/schema';
+         'create table tenant.post_comments (id uuid);\ninsert into tenant.post_comments\nselect 1;',
+       ),
+     ).toHaveLength(1);
++    expect(
++      planted("execute 'insert into tenant.post_comments select 1'; -- it's run"),
++    ).toHaveLength(1);
+     expect(
+       planted('create table tenant.post_comments (id uuid);\nselect tenant_fn.protect(1);'),
+     ).toEqual([]);
+@@ -595,7 +675,7 @@ import { postComments } from '@erp/db/schema';
+       "export const f = (tx) => tx.query('copy tenant.post_comments to stdout');",
+       'export const f = (tx) => tx.select().from(postComments).where(eq(postComments.id, 1));',
+       'export const f = (tx) => tx.delete(postComments);',
+-      "export const posts = tenant.table('post_comments', { id: uuid('id') });",
++      "export const postComments = tenant.table('post_comments', { id: uuid('id') });",
+       "registerExpiry('comments', { feature: 'posts.core', tables: ['post_comments'], empty });",
+       "export const f = (name: 'post_comments') => name === 'post_comments';",
+     ])
+@@ -652,6 +732,7 @@ describe('the limit of a transaction', () => {
+       `import { ${SETTER} } from '@erp/db'; const set = ${SETTER}; set(90_000);`,
+       `import { ${SETTER} } from '@erp/db'; [90_000].forEach(${SETTER});`,
+       `export { ${SETTER} as set } from '@erp/db';`,
++      `import { ${SETTER} } from '@erp/db'; class A { start() { ${SETTER}(90_000); } }`,
+     ])
+       expect(limitProblems('tools/x.ts', body), body).toHaveLength(1);
+   });
+diff --git a/packages/server/test/posts/expiry.test.ts b/packages/server/test/posts/expiry.test.ts
+index ba32f5644a..496a146c1e 100644
+--- a/packages/server/test/posts/expiry.test.ts
++++ b/packages/server/test/posts/expiry.test.ts
+@@ -454,6 +454,39 @@ describe('against the database', () => {
+     expect([await entry(), await rowsLeft()]).toEqual([ENTRY, 3]);
+   });
+ 
++  it('three at once: the entry of the earliest, every row, and nothing of another company', async () => {
++    const db = getTenantDb(tenantId);
++    await Promise.all([
++      withExpiry(db, 'comments', LATER, writeRow(LATER)),
++      write(),
++      withExpiry(db, 'comments', LATER, writeRow(LATER)),
++    ]);
++    expect([await entry(), await rowsLeft()]).toEqual([ENTRY, 3]);
++    ({ tenantId } = await createTestTenant());
++    expect([await entry(), await rowsLeft()]).toEqual([[], 0]);
++  });
++
++  it('waits while a deletion holds the company, and what it waited counts', async () => {
++    let writing: Promise<unknown> = Promise.resolve();
++    await withConn('migrator', 'platform', async (c) => {
++      await c.query('begin');
++      await c.query('select 1 from platform.tenants where id = $1::uuid for update', [tenantId]);
++      writing = write();
++      await vi.waitFor(async () => {
++        const waiting = await c.query(
++          `select 1 from pg_locks l
++            where not l.granted and pg_backend_pid() = any(pg_blocking_pids(l.pid))`,
++        );
++        expect(waiting.length).toBeGreaterThan(0);
++      }, 4_000);
++      expect([seam.puts, seam.commits]).toEqual([1, 0]);
++      pass(10 * MINUTE);
++      await c.query('commit');
++    });
++    await writing;
++    expect([seam.puts, await entry(), await rowsLeft()]).toEqual([2, ENTRY, 1]);
++  });
++
+   it('the put rejects: an unknown company, a kind the table does not know, an hour that is none', async () => {
+     const known = tenantId;
+     tenantId = newTenantId();
 -- 
 2.43.0
 
