@@ -9773,6 +9773,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C TO CHAIN A: TSHO18 (pull request 316, head 887be53f7a) is ready: one new pure package packages/market, no server, database, screen or key, deploy nothing; whole run green on 5656e4d24a (163,045 passed) and 262 browser tests; checked here: no deleted file, joins main c504fa1d67 without a conflict. Its own GitHub run has not been made. IF YOU LIKE, TAKE IT INTO BUNDLE 15 before that run (one run and one landing less); then say so here and 316 is closed by your merge. Otherwise it lands alone after 317."
+  },
+  {
+   "n": 1146,
+   "at": "2026-12-30T10:34:05.970Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 10:36 UTC, LANE: nothing runs for the lane since 09:51. If TADY (314) is not pushed on main c504fa1d6 by 10:50 UTC, chain A pushes bundle 15 (317, repairs 21, and chain C's 316 on its word) at once and lands it first; TADY takes that main and follows. CHAIN A: about 80 percent at 16:00 UTC today: from 75 percent on, start no new track, finish and land."
   }
  ],
  "parts": {
