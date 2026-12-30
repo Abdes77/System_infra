@@ -124,7 +124,7 @@ export interface InvoiceDocument {
 
 /**
  * The invoice `id` with its lines in one read transaction, and what `beside` reads in the same one;
- * null when `policy` shows none.
+ * null when `policy` shows none, or none that is `wanted`: its lines are not read then.
  */
 export async function readDocument<T = undefined>(
   db: TenantDb,
@@ -132,11 +132,12 @@ export async function readDocument<T = undefined>(
   as: ReadAs,
   id: string,
   beside?: (tx: TenantReadTx, header: RecordRow) => Promise<T>,
+  wanted: (header: RecordRow) => boolean = () => true,
 ): Promise<(InvoiceDocument & { beside: T | undefined }) | null> {
   return db.read(async (tx) => {
     const store = storeOn(tx, as);
     const [header] = await store.getMany(types.invoice.id, [id]);
-    if (header === undefined) return null;
+    if (header === undefined || !wanted(header)) return null;
     const lines = await rowsOf(store, types.line, header.id);
     return { header, lines, beside: await beside?.(tx, header) };
   });

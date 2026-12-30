@@ -31,9 +31,13 @@ const REGIONS = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none'
 /** Codes the list of regions names beside the countries: unions, zones and ones for tests. */
 const NO_COUNTRY: ReadonlySet<string> = new Set(['EU', 'EZ', 'QO', 'UN', 'XA', 'XB', 'ZZ']);
 /**
- * Whether `code` is a country of ISO 3166-1, in its form of today, or `XI`, which the tax rules know.
- * Any other pair of letters would count as a country outside the EU, and the sale as an export
- * without VAT: `EL`, which a Greek VAT number starts with but whose country is `GR`.
+ * Whether `code` is a country of ISO 3166-1, in its form of today, or `XI`, which the tax rules know,
+ * or `XK`. With them stand the codes ISO only keeps reserved for a part of a country: `AC`, `CP`,
+ * `CQ`, `DG`, `EA`, `IC` and `TA`. Each names a place outside the VAT area of the EU, so goods sent
+ * there are an export, and for the Canary Islands (`IC`) and Ceuta and Melilla (`EA`) their country
+ * `ES` would be wrong. Any other pair of letters would count as a country outside the EU, and the
+ * sale as an export without VAT: `EL`, which a Greek VAT number starts with but whose country is
+ * `GR`.
  */
 const isCountry = (code: string): boolean =>
   code === 'XI' ||

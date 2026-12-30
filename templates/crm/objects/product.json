@@ -71,7 +71,8 @@
         "name": {
           "en": "Unit price"
         },
-        "order": 40
+        "order": 40,
+        "tags": ["financial"]
       }
     },
     {

@@ -5,10 +5,12 @@
 // product, which the line shows to everybody who may read it. Nothing is written and VIES is never
 // asked. Server only.
 //
-// A posting refuses more than the issues answered here, among it a missing issue date or buyer's
-// name, a currency nobody knows, an archived company, a VAT number nobody could check, a missing
-// rate, a locked period, a value a field of the header does not take, and a formula that turns a
-// figure over (`post.ts`).
+// Beside what stands against the figures it says what else a posting would refuse and nobody needs to
+// be asked about (`foreseenIssues` of `post.ts`): no issue date, no buyer's name, a currency nobody
+// knows, an archived company, and a configuration that gives no number at posting. The figures stay.
+// A buyer's name hidden from the caller, on the invoice or on the customer, gives no issue. Only the
+// posting says: a VAT number nobody could check, everything about the exchange rate, a locked
+// period, a value a field of the header does not take, and a formula that turns a figure over.
 import { ForbiddenError } from '@erp/db';
 import type { RecordRow } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
@@ -23,7 +25,13 @@ import {
 } from './context.ts';
 import { InvoicingNotFound } from './errors.ts';
 import { cellsOf, hiddenOf, loadInvoiceContext } from './load.ts';
-import { computeDocument, creditedInvoice, placeReaderOf, sightOfCredited } from './post.ts';
+import {
+  computeDocument,
+  creditedInvoice,
+  foreseenIssues,
+  placeReaderOf,
+  sightOfCredited,
+} from './post.ts';
 import { rateText, rowsOf } from './rows.ts';
 import type { TaxRow } from './tax-engine.ts';
 import { unstoredIssues } from './unstored.ts';
@@ -146,10 +154,10 @@ function storedFigures(
 }
 
 /**
- * The figures of a draft with every issue that stands against them, or the stored ones of a posted
- * document. `InvoicingNotFound` for an invoice the caller may not read; `ForbiddenError` when a
- * figure or a value behind it is hidden from the caller, on a credit note also of what it credits.
- * Lines a rule hides are not in the answer.
+ * The figures of a draft with every issue that stands against them or against posting it as it is,
+ * or the stored ones of a posted document. `InvoicingNotFound` for an invoice the caller may not
+ * read; `ForbiddenError` when a figure or a value behind it is hidden from the caller, on a credit
+ * note also of what it credits. Lines a rule hides are not in the answer.
  */
 export async function calculateInvoice(
   ctx: InvoicingContext,
@@ -202,11 +210,12 @@ export async function calculateInvoice(
       netTotal: null,
       taxTotal: null,
       total: null,
-      issues: unstored,
+      issues: foreseenIssues(ctx, types, header, loaded, unstored),
     };
   }
   return {
     ...figures,
+    issues: foreseenIssues(ctx, types, header, loaded, figures.issues),
     // The base amounts a credit note's row may carry are no part of the answer.
     breakdown: breakdown.map(({ taxableBase: _taxable, taxBase: _tax, ...row }) => ({
       ...row,

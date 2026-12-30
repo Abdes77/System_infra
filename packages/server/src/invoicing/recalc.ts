@@ -336,9 +336,11 @@ async function recalcInvoice(
     const types = invoicingTypes(schema);
     if (types === null) return false;
     const as: ReadAs = { schema, policy: systemPolicy(), actor };
-    const document = await readDocument(ctx.db, types, as, id);
+    // A posting of 1,000 lines leaves an event for each: such a run ends without reading the lines.
+    const isDraft = (header: RecordRow) =>
+      cellsOf(types.invoice, header).text('status') === 'draft';
+    const document = await readDocument(ctx.db, types, as, id, undefined, isDraft);
     if (document === null) return false;
-    if (cellsOf(types.invoice, document.header).text('status') !== 'draft') return false;
     const read: Read = { types, basis: await readBasis(ctx, as, types, document, deps) };
     const places = read.basis !== null && 'loaded' in read.basis ? read.basis.loaded.places : [];
     if (places.length > 0 && !unkept) {

@@ -177,7 +177,8 @@
         },
         "order": 70,
         "required": true,
-        "column": "unit_price"
+        "column": "unit_price",
+        "tags": ["financial"]
       }
     },
     {
@@ -254,7 +255,8 @@
           "en": "Net amount"
         },
         "order": 110,
-        "column": "net_amount"
+        "column": "net_amount",
+        "tags": ["financial"]
       }
     },
     {
@@ -269,7 +271,8 @@
           "en": "Net amount in base currency"
         },
         "order": 120,
-        "column": "net_base"
+        "column": "net_base",
+        "tags": ["financial"]
       }
     },
     {

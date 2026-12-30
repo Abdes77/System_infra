@@ -6,7 +6,7 @@
 // posting comes with T15IS06.
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, type TenantDb } from '@erp/db';
+import { getTenantDb, type JsonObject, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { RoleDef } from '@erp/permissions';
@@ -33,7 +33,7 @@ import {
 } from '../../src/invoicing/context.ts';
 import { loadInvoiceContext } from '../../src/invoicing/load.ts';
 import { fillTenantIndexOnce } from '../../src/jobs/records-index-fill.ts';
-import type { EntityInput } from '../../src/money/entities.ts';
+import { type EntityInput, setEntityArchived } from '../../src/money/entities.ts';
 import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { useXa } from '../packs/support.ts';
@@ -42,12 +42,14 @@ import { objectOf } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
 import {
   adminWithout,
+  documentMaker,
   errorOf,
   fieldId,
   type InvoicingWorkspace,
   invoicingWorkspace,
   memberOf,
   pastMidnight,
+  post,
   refusal,
   sql,
   TYPES,
@@ -96,12 +98,16 @@ const make = async (type: TypeName, values: ValuesPatch): Promise<string> =>
 const company = (values: ValuesPatch = {}) => make('company', { name: 'Buyer', ...values });
 const product = (values: ValuesPatch = {}) => make('product', { name: 'Thing', ...values });
 
-/** A draft of `seller` with these lines, in this order; answers the ids. */
+/**
+ * A draft of `seller` with these lines, in this order, to a person by name unless the header names
+ * a customer; answers the ids.
+ */
 async function draft(
   header: ValuesPatch = {},
   lines: ValuesPatch[] = [{}],
 ): Promise<{ id: string; lines: string[] }> {
-  const id = await make('invoice', { legal_entity: seller, issue_date: DAY, ...header });
+  const buyer = 'customer' in header ? {} : { buyer_name: 'Kim Berg' };
+  const id = await make('invoice', { legal_entity: seller, issue_date: DAY, ...buyer, ...header });
   const made: string[] = [];
   for (const [i, values] of lines.entries()) {
     made.push(
@@ -660,8 +666,80 @@ describe('the legal entity', () => {
     });
     const now = pastMidnight();
     const answer = await calculateInvoice(admin, id, { adapter: null, now });
-    expect(answer).toMatchObject({ taxPoint: '2026-06-15', netTotal: 10_000, issues: [] });
+    expect(answer).toMatchObject({
+      taxPoint: '2026-06-15',
+      netTotal: 10_000,
+      issues: [{ path: 'issue_date', code: 'required' }],
+    });
     expect(now().toISOString()).toBe('2026-06-15T22:00:01.000Z');
+  });
+});
+
+// ---------- what else a posting would refuse ----------
+
+describe('what a posting would refuse and nobody needs to be asked about', () => {
+  const FIGURES = { netTotal: 10_000, taxTotal: 2_500, total: 12_500 };
+  const issue = (path: string, code: string) => ({ path, code });
+  const now = () => new Date('2026-06-15T12:00:00Z');
+  const said = (id: string, ctx = admin) => calculateInvoice(ctx, id, { adapter: null, now });
+  const refusedPosting = async (id: string) => (await post(admin, { id })).refused;
+
+  it('is said beside the figures, which stay: no day, no name, an archived company', async () => {
+    const to = documentMaker(w, admin);
+    const { id } = await draft({ buyer_name: null });
+    // The table gives today when none is sent: a person emptied it.
+    await to.change('invoice', id, { issue_date: null });
+    const [day, name] = [issue('issue_date', 'required'), issue('buyer_name', 'required')];
+    expect(await said(id)).toMatchObject({ ...FIGURES, issues: [day, name] });
+    expect(await refusedPosting(id)).toEqual([day]);
+    await to.change('invoice', id, { issue_date: DAY });
+    expect(await said(id)).toMatchObject({ ...FIGURES, issues: [name] });
+    expect(await refusedPosting(id)).toEqual([name]);
+    await to.change('invoice', id, { buyer_name: 'Kim Berg' });
+    expect(await said(id)).toMatchObject({ ...FIGURES, issues: [] });
+
+    const gone = await sweden();
+    const last = await draft({ legal_entity: gone });
+    await setEntityArchived(w.ctx, { id: gone, archived: true });
+    const archived = [issue('legalEntityId', 'archived_entity')];
+    expect(await said(last.id)).toMatchObject({ ...FIGURES, issues: archived });
+    expect(await refusedPosting(last.id)).toEqual(archived);
+  });
+
+  it('is said with the issues of the lines: a currency nobody knows', async () => {
+    const { id, lines } = await draft({ currency: 'XQQ' });
+    const unknown = issue('currency', 'unknown_currency');
+    expect((await said(id)).issues).toEqual([unknown, issue(`lines.${lines[0]}`, 'currency_mix')]);
+    expect(await refusedPosting(id)).toEqual([unknown]);
+  });
+
+  it('is said of a configuration that gives no number at posting', async () => {
+    const field = objectOf('field', 'number', TYPES.invoice);
+    const { autoNumber: _taken, ...body } = field.body as JsonObject;
+    const plain = { ...field, base: { layer: w.ws.pin.templateId, rev: field.rev }, body };
+    const own = await invoicingWorkspace([plain as unknown as ConfigObject]);
+    const client = await memberOf(own, templateRole('admin'));
+    const to = documentMaker(own, client);
+    const { id } = await to.draft({ legal_entity: await to.sweden(), buyer_name: 'Kim Berg' });
+    const none = [issue(fieldId('invoice', 'number'), 'no_number_at_posting')];
+    expect(await said(id, client)).toMatchObject({ ...FIGURES, issues: none });
+    expect((await post(client, { id })).refused).toEqual(none);
+  }, 60_000);
+
+  it('never of a buyer`s name the caller may not see, whether there is one or not', async () => {
+    const [nameless, named] = [await draft({ buyer_name: null }), await draft()];
+    const ofInvoice = await memberOf(w, adminWithout({ invoice: ['buyer_name'] }));
+    for (const { id } of [nameless, named]) {
+      expect(await said(id, ofInvoice)).toMatchObject({ ...FIGURES, issues: [] });
+    }
+    const customer = await company({ country: 'SE' });
+    const taken = await draft({ customer, buyer_country: 'SE' });
+    for (const role of [adminWithout({ company: ['name'] }), adminWithout({}, { company: null })]) {
+      const ctx = await memberOf(w, role);
+      expect(await said(taken.id, ctx)).toMatchObject({ ...FIGURES, issues: [] });
+      // Where nothing is hidden, because the invoice names no customer, the name is asked for.
+      expect((await said(nameless.id, ctx)).issues).toEqual([issue('buyer_name', 'required')]);
+    }
   });
 });
 
@@ -1086,7 +1164,13 @@ describe('a product and a customer of the tenant`s own types', () => {
     const one = await add(THING, { [nameId]: 'It' });
     const id = await add(
       TYPES.invoice,
-      valuesOf('invoice', { legal_entity: entity, issue_date: DAY, customer: one }),
+      // Such a customer has no name to take over: it is typed.
+      valuesOf('invoice', {
+        legal_entity: entity,
+        issue_date: DAY,
+        customer: one,
+        buyer_name: 'It AB',
+      }),
     );
     await add(
       TYPES.line,
@@ -1294,7 +1378,11 @@ describe('invoicing.documents.calculate', () => {
       expect(res.status, JSON.stringify(res.data)).toBe(200);
       return (res.data as { id: string }).id;
     };
-    const id = await create('invoice', { legal_entity: seller, issue_date: DAY });
+    const id = await create('invoice', {
+      legal_entity: seller,
+      issue_date: DAY,
+      buyer_name: 'Kim Berg',
+    });
     const line = await create('line', {
       invoice: id,
       description: 'Bread',

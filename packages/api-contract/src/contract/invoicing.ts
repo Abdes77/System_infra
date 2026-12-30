@@ -25,8 +25,9 @@ const core = { feature: 'invoicing.core', scope: 'tenant' } as const;
 export const invoicing = {
   documents: {
     /**
-     * The figures of a draft with every issue that stands against them, or those a posted document
-     * has. A posting refuses more: a missing buyer's name or issue date, a rate, a closed period.
+     * The figures of a draft with every issue that stands against them or against posting it as it
+     * is, or those a posted document has. A missing buyer's name is left out when the caller may not
+     * see it. Only the posting says what it has to ask for: a VAT check, a rate, a closed period.
      * `NOT_FOUND` for one the caller may not read, and with the reason `invoicing_not_installed`
      * where the workspace has no invoice types; `FORBIDDEN` when a figure, or a value it is made
      * of, is hidden from the caller. Writes nothing and never asks VIES.
@@ -42,6 +43,7 @@ export const invoicing = {
      * `expectedTotal` is given and is not what the document comes to now: a line changed by
      * somebody else shows only there. The same `commandId` sent again posts nothing and answers the
      * record. `warnings` name what of a line's tax a person should confirm; they stop nothing.
+     * Who may not see the status gets `hidden_field` at `id` for every refusal of the document.
      */
     post: procedure({ ...core, effect: 'change' })
       .input(invoicingPostInputSchema)

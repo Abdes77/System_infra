@@ -218,6 +218,14 @@ describe('computeInvoice', () => {
     expect(irish.issues).toEqual([]);
   });
 
+  it('takes the codes ISO 3166-1 only reserves: each is a place outside the VAT area of the EU', async () => {
+    // Ascension, Clipperton, Sark, Diego Garcia, Ceuta and Melilla, the Canary Islands, Tristan da Cunha.
+    for (const country of ['AC', 'CP', 'CQ', 'DG', 'EA', 'IC', 'TA']) {
+      const result = await run([line('a')], { buyer: buyer({ country }) });
+      expect(result, country).toMatchObject({ issues: [], lines: [{ category: 'G', rate: '0' }] });
+    }
+  });
+
   it('counts an empty buyer country as the seller country', async () => {
     for (const country of [null, '']) {
       const result = await run([line('a')], { buyer: buyer({ country }) });

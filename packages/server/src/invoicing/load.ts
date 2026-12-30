@@ -69,6 +69,8 @@ export interface LoadInput extends InvoiceRows {
  */
 export interface CustomerDetails {
   name: string | null;
+  /** The reader may not see the name, or not the customer: whether there is one is not known then. */
+  nameHidden: boolean;
   registrationNumber: string | null;
   peppolId: string | null;
   address: string | null;
@@ -392,6 +394,7 @@ export async function loadInvoiceContext(
     ...(answer?.check === undefined ? {} : { vatCheck: answer.check }),
     customer: {
       name: ofCustomer('name').value,
+      nameHidden: ofCustomer('name').hidden,
       registrationNumber: ofCustomer('registration_number').value,
       peppolId: ofCustomer('peppol_id').value,
       address: ofCustomer('billing_address').value,

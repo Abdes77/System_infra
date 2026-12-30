@@ -92,7 +92,8 @@
           "en": "Taxable amount"
         },
         "order": 50,
-        "column": "taxable"
+        "column": "taxable",
+        "tags": ["financial"]
       }
     },
     {
@@ -107,7 +108,8 @@
           "en": "Tax"
         },
         "order": 60,
-        "column": "tax"
+        "column": "tax",
+        "tags": ["financial"]
       }
     },
     {
@@ -122,7 +124,8 @@
           "en": "Taxable amount in base currency"
         },
         "order": 70,
-        "column": "taxable_base"
+        "column": "taxable_base",
+        "tags": ["financial"]
       }
     },
     {
@@ -137,7 +140,8 @@
           "en": "Tax in base currency"
         },
         "order": 80,
-        "column": "tax_base"
+        "column": "tax_base",
+        "tags": ["financial"]
       }
     },
     {

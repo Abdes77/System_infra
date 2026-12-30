@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15IS17",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e852d7eeff77fa0151690c3735a08116cee8615e",
+    "issued": false,
+    "issued_at": "2026-12-30T10:40:02Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -193,7 +202,7 @@
     },
     "T15IS17": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15IS18": {
       "status": "todo",
@@ -261,6 +270,5 @@
   ],
   "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-30T08:41:04Z",
-  "reason": "taking the prepared code of T15IS17"
+  "taken_over_at": "2026-12-30T08:41:04Z"
 }

@@ -28,6 +28,7 @@ import { useXa } from '../packs/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { objectOf } from '../procedures/support.ts';
 import {
+  adminWithout,
   checked,
   type DocumentMaker,
   documentMaker,
@@ -784,6 +785,37 @@ describe('one run', () => {
     expect(await auditOf(ctx)).toEqual([]);
   });
 
+  it('reads no line of an invoice that is posted: a long one can leave a run for each', async () => {
+    const { id } = await draft({}, [{}, {}]);
+    const asked: string[] = [];
+    const listening: TenantDb = {
+      ...w.ws.db,
+      tenantId,
+      read: (fn) =>
+        w.ws.db.read((tx) =>
+          fn({
+            ...tx,
+            tenantId: tx.tenantId,
+            query: (text, params) => {
+              asked.push(text);
+              return tx.query(text, params);
+            },
+          } as typeof tx),
+        ),
+    };
+    const linesAsked = async () => {
+      asked.length = 0;
+      const job = { typeId: TYPES.invoice, id };
+      await recalcInvoices(delivery(`job.${INVOICING_RECALC_JOB}`, job, listening), { adapter });
+      return asked.filter((text) => text.includes('rt_invoice_line')).length;
+    };
+    // The control: of a draft they are read.
+    expect(await linesAsked()).toBeGreaterThan(0);
+    await post(id);
+    expect(await linesAsked()).toBe(0);
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
   it('reads the configuration again when it is not the published one, and gives up for the queue', async () => {
     const old: SchemaView = structuredClone(admin.schema);
     for (const type of old.types) if (type.id === TYPES.line) type.key = 'x_old';
@@ -1010,7 +1042,7 @@ describe('a formula of the tenant on a value of the money', () => {
       return { total, issues: said.issues };
     };
     const { db } = own.ws;
-    return { member, maker, db, tenant, run, figuresNow, seller: await maker.sweden() };
+    return { w: own, member, maker, db, tenant, run, figuresNow, seller: await maker.sweden() };
   }
 
   it('that reads the figure it leads to: the job writes once and does not start itself again', async () => {
@@ -1133,7 +1165,7 @@ describe('a formula of the tenant on a value of the money', () => {
     const product = await discounted.member.store.create(TYPES.product, {
       values: { ...valuesOf('product', { name: 'Thing' }), [half.id]: 50 },
     });
-    const at = { legal_entity: discounted.seller };
+    const at = { legal_entity: discounted.seller, buyer_name: 'Kim Berg' };
     const { id } = await discounted.maker.draft(at, [{ product: product.id }]);
     expect(await discounted.figuresNow(id)).toEqual(issue('lines', 'value_not_stored'));
 
@@ -1147,7 +1179,8 @@ describe('a formula of the tenant on a value of the money', () => {
       const other = await store.create(TYPES.product, { values: named });
       const values = { ...valuesOf('product', { name: 'Thing' }), [like.id]: other.id };
       const line = { product: (await store.create(TYPES.product, { values })).id };
-      const asks = await own.maker.draft({ legal_entity: own.seller }, [line]);
+      const at = { legal_entity: own.seller, buyer_name: 'Kim Berg' };
+      const asks = await own.maker.draft(at, [line]);
       expect(await own.figuresNow(asks.id)).toEqual(issue(`lines.${asks.lines[0]}`, code));
       // A line that says its code does not ask the product.
       await own.maker.change('line', asks.lines[0] as string, { tax_code: 'S25' });
@@ -1168,6 +1201,28 @@ describe('a formula of the tenant on a value of the money', () => {
     expect(await buyers.figuresNow(bought.id)).toEqual({ total: 12_500, issues: [] });
     const own = await owned([onTemplate('buyer_country', 'invoice', shown)]);
     const sold = await own.maker.draft({ legal_entity: own.seller });
-    expect(await own.figuresNow(sold.id)).toEqual(buyer);
+    // What a posting would refuse besides is said with it.
+    expect(await own.figuresNow(sold.id)).toEqual({
+      total: null,
+      issues: [{ path: 'buyer_name', code: 'required' }, ...buyer.issues],
+    });
   }, 120_000);
+
+  it('on the name of the buyer: calculate and the posting say the same, and nothing to who may not see what it is made of', async () => {
+    const own = await owned([
+      onTemplate('buyer_name', 'invoice', { formula: 'IF(ISBLANK(note), note, "To " & note)' }),
+    ]);
+    const { id } = await own.maker.draft({ legal_entity: own.seller });
+    const missing = [{ path: 'buyer_name', code: 'required' }];
+    const blind = await memberOf(own.w, adminWithout({ invoice: ['note'] }));
+    const said = async (by: InvoicingContext) =>
+      (await calculateInvoice(by, id, { adapter })).issues;
+    expect(await said(own.member)).toEqual(missing);
+    expect(await said(blind)).toEqual([]);
+    expect((await postDocument(own.member, { id })).refused).toEqual(missing);
+    await own.maker.change('invoice', id, { note: 'Kim' });
+    expect([await said(own.member), await said(blind)]).toEqual([[], []]);
+    expect((await postDocument(own.member, { id })).refused).toBeNull();
+    expect(await storedInvoice(own.tenant, id)).toMatchObject({ buyer_name: 'To Kim' });
+  }, 60_000);
 });

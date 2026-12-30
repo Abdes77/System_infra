@@ -4,10 +4,12 @@
 // store; `me` is exactly `me.get`'s answer; every RPC answer, refusals included, is `no-store`;
 // neither the key nor the index ever reaches the console.
 import { createCipheriv, randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import { platformApi } from '@erp/db';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { DEVICE_INDEX_AAD, deriveDevice } from '../../src/device/key.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -175,6 +177,15 @@ function seal(keyText: string, items: Item[]): Sealed {
   return { iv: iv.toString('base64url'), data: data.toString('base64url') };
 }
 
+const crm = readTemplate(join(templatesDir, 'crm')) as {
+  doc: { objects: { id: string; kind: string; body: { typeId?: string; tags?: string[] } }[] };
+};
+/** The ids of the fields of a type that the template gives a tag, sorted. */
+const taggedOf = (typeId: string): string[] =>
+  crm.doc.objects
+    .filter((o) => o.kind === 'field' && o.body.typeId === typeId && o.body.tags !== undefined)
+    .map((o) => o.id)
+    .sort();
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const money = (amount: number) => ({ amount, currency: 'EUR' });
 const deal = (name: string) => ({ [NAME]: name, [STAGE]: 'lead', [AMOUNT]: money(1000) });
@@ -283,8 +294,11 @@ describe('device.open', () => {
     expect(ids).toEqual(expect.arrayContaining([DEAL, COMPANY]));
     for (const t of o.types) {
       expect(t.digest).toMatch(/^[0-9a-f]{16}$/);
-      expect(t.offDevice).toEqual([]);
+      // Off the device stay the fields with a tag, as the template has them (T15IS17).
+      expect(t.offDevice, t.typeId).toEqual(taggedOf(t.typeId));
     }
+    expect(taggedOf(DEAL)).toEqual([]);
+    expect(taggedOf(objectOf('record_type', 'invoice').id)).toHaveLength(9);
   });
 
   it('answers fresh, and asks the store nothing, for a store id of another profile although the index opens', async () => {

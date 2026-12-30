@@ -5,11 +5,13 @@
 // `granted`, with the feature on and one role per grant, and `bare`, without the feature (it is in
 // no plan). Documents and payments (cases 4 to 6): what a role may do and may not learn, through the
 // API, in a third workspace whose roles are all published with it; one member takes each in turn.
+// Every amount carries the tag `financial` (T15IS17): the roles `byTag` and `byTypeTag` hide by it.
 // The server's test helpers are imported by relative path.
 
 import { newId } from '@erp/db/id';
 import type { ValuesPatch } from '@erp/records';
 import { ensureDefaultEntity } from '@erp/records/entities';
+import { effectivePolicy } from '@erp/records/model';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConfigObject } from '../../../config/src/index.ts';
 import { applyDraftOps, publish, resetLoaderCaches } from '../../../config/src/server/index.ts';
@@ -20,6 +22,7 @@ import { setMockFixtures } from '../../../server/src/adapters/model.ts';
 import { createSupportSession } from '../../../server/src/auth/handoff.ts';
 import { registerInvoicingJobs } from '../../../server/src/invoicing/jobs.ts';
 import { testApp } from '../../../server/src/testing.ts';
+import { keyFor, v1 } from '../../../server/test/api-keys/support.ts';
 import {
   adminWithout,
   type DocumentMaker,
@@ -53,7 +56,7 @@ import {
   ROLE_NAMES,
   type Workspace,
 } from '../../../server/test/procedures/support.ts';
-import type { RoleDef } from '../../src/index.ts';
+import { buildAccessPolicy, type RoleDef } from '../../src/index.ts';
 import { createRoleCache, setUserRoles } from '../../src/server/index.ts';
 
 const GET = 'invoicing.settings.get';
@@ -186,6 +189,18 @@ const viewerRules = templateRole('viewer').rules;
 const FIGURES = (['invoice', 'line', 'tax'] as const).flatMap((type) =>
   Object.keys(viewerRules[TYPES[type]]?.fields ?? {}),
 );
+/** The amounts of the invoice types and of the product, by type: the fields with the tag `financial`. */
+const AMOUNTS = {
+  invoice: [
+    ...['net_total', 'tax_total', 'total', 'net_total_base', 'tax_total_base', 'total_base'],
+    ...['paid_amount', 'credited_amount', 'open_amount'],
+  ],
+  line: ['unit_price', 'net_amount', 'net_base'],
+  tax: ['taxable', 'tax', 'taxable_base', 'tax_base'],
+  product: ['unit_price'],
+} as const;
+const amountsOf = (type: keyof typeof AMOUNTS) => AMOUNTS[type].map((key) => fieldId(type, key));
+const AMOUNT_IDS = (['invoice', 'line', 'tax', 'product'] as const).flatMap(amountsOf);
 /** Reads as the viewer, holds `manageMembers`, posts and pays. */
 const blindRole = (invoice: Record<string, unknown> = {}): RoleDef => ({
   id: newId(),
@@ -229,10 +244,14 @@ const ROLES = {
   noUnitPrice: adminWithout({ line: ['unit_price'] }),
   noPaidAmount: adminWithout({ invoice: ['paid_amount'] }),
   tagged: { ...adminWithout({}), tagRules: { [TAG]: 'hidden' } } as RoleDef,
+  // Hide by the tag of the template alone: of every type, and of the invoice only.
+  byTag: { ...adminWithout({}), tagRules: { financial: 'hidden' } } as RoleDef,
+  byTypeTag: patched('invoice', { tags: { financial: 'hidden' } }),
   blind: blindRole(),
   blindSomeRows: blindRole({ read: only('invoice', 'order_reference', 'ne', SECRET) }),
 } satisfies Record<string, RoleDef>;
 type RoleKey = keyof typeof ROLES;
+type TemplateRole = Parameters<typeof templateRole>[0];
 
 const roleObjects = Object.entries(ROLES).map(
   ([key, { id, ...body }], n) =>
@@ -271,13 +290,15 @@ describe('part 15 K2 invoices and payments', () => {
       'records.comments': true,
       'changes.feed': true,
       'ai.chat': true,
+      'api.keys': true,
       builder: true,
       'builder.role_preview': true,
     });
     // The two figures `tagged` may not see carry a tag of the workspace's own.
     const ops = ['total', 'paid_amount'].map((key) => {
       const { id, body } = objectOf('field', key, TYPES.invoice);
-      return { op: 'update', id, body: { ...body, tags: [TAG] } };
+      const { tags } = body as { tags: string[] };
+      return { op: 'update', id, body: { ...body, tags: [...tags, TAG] } };
     });
     const draft = await applyDraftOps(w.ws.db, actor, { expectedRev: 0, ops: ops as never });
     await publish(w.ws.db, actor, { baseVersion: 1, expectedRev: draft.rev });
@@ -291,9 +312,9 @@ describe('part 15 K2 invoices and payments', () => {
   const byAdmin = (path: string, input?: unknown) => as(w.ws.members.admin.session, path, input);
   const byMember = (path: string, input?: unknown) => as(w.ws.mover.session, path, input);
   /** Gives the member this role, or a role of the template, and nothing else. */
-  const hold = (role: RoleKey | 'viewer') =>
+  const hold = (role: RoleKey | TemplateRole) =>
     setUserRoles(w.ws.db, actor, w.ws.mover.userId, [
-      role === 'viewer' ? templateRole('viewer').id : ROLES[role].id,
+      role in ROLES ? ROLES[role as RoleKey].id : templateRole(role as TemplateRole).id,
     ]);
   const done = async <T = { id: string }>(call: Promise<Res>): Promise<T> => {
     const res = await call;
@@ -738,7 +759,9 @@ describe('part 15 K2 invoices and payments', () => {
       for (const amount of Object.values(NUMBERS)) {
         expect(amounts, `${name}: ${amount}`).not.toContain(String(amount));
       }
-      for (const id of FIGURES) expect(text, `${name}: field ${id}`).not.toContain(id);
+      for (const id of [...FIGURES, ...AMOUNT_IDS]) {
+        expect(text, `${name}: field ${id}`).not.toContain(id);
+      }
     };
 
     it('part 15 K2 case 6: calculate and payments.list are FORBIDDEN to who may not see a figure they show, also by a tag, and NOT_FOUND for an invoice a row rule hides', async () => {
@@ -747,6 +770,8 @@ describe('part 15 K2 invoices and payments', () => {
         ['noUnitPrice', false, true],
         ['noPaidAmount', true, false],
         ['tagged', false, false],
+        ['byTag', false, false],
+        ['byTypeTag', false, false],
         ['blind', false, false],
         ['viewer', false, false],
       ] as const) {
@@ -844,6 +869,12 @@ describe('part 15 K2 invoices and payments', () => {
         expect(JSON.stringify(tagged)).not.toContain(fieldId('invoice', key));
       }
       expect(JSON.stringify(tagged)).toContain(fieldId('invoice', 'net_total'));
+      await hold('byTag');
+      for (const [way, items] of Object.entries(await log(w.ws.mover.session))) {
+        const shown = items.filter((item) => item.objectKind === 'record');
+        expect(shown.map((item) => item.objectId)).toContain(one);
+        expectNoFigure(shown, `${way} by the tag`);
+      }
     });
 
     it('part 15 K2 case 6: the log names the check of the VAT number of a buyer only to who sees that number on the invoice', async () => {
@@ -888,22 +919,25 @@ describe('part 15 K2 invoices and payments', () => {
       expectNoFigure(made, 'payment');
     });
 
-    it('part 15 K2 case 6: who may not see the total is not told whether the one they name is right', async () => {
-      const id = await draft({}, [{ unit_price: SEK(PRICE) }]);
-      const input = { id, expectedVersion: (await invoice(id)).version };
-      const before = await counts();
-      await hold('noTotal');
-      const answers: Res[] = [];
-      for (const amount of [NUMBERS.total, NUMBERS.total + 1]) {
-        const command = { ...input, commandId: newId(), expectedTotal: SEK(amount) };
-        answers.push(await postByCall(tenantId, { call: byMember }, command));
-      }
-      expect(issuesOf(answers[0] as Res)).toEqual([
-        { path: 'expectedTotal', code: 'hidden_field' },
-      ]);
-      expect(answers[1]).toEqual(answers[0]);
-      expect(await counts()).toEqual(before);
-    });
+    it.each(['noTotal', 'byTag', 'byTypeTag'] as const)(
+      'part 15 K2 case 6: who may not see the total is not told whether the one they name is right (%s)',
+      async (role) => {
+        const id = await draft({}, [{ unit_price: SEK(PRICE) }]);
+        const input = { id, expectedVersion: (await invoice(id)).version };
+        const before = await counts();
+        await hold(role);
+        const answers: Res[] = [];
+        for (const amount of [NUMBERS.total, NUMBERS.total + 1]) {
+          const command = { ...input, commandId: newId(), expectedTotal: SEK(amount) };
+          answers.push(await postByCall(tenantId, { call: byMember }, command));
+        }
+        expect(issuesOf(answers[0] as Res)).toEqual([
+          { path: 'expectedTotal', code: 'hidden_field' },
+        ]);
+        expect(answers[1]).toEqual(answers[0]);
+        expect(await counts()).toEqual(before);
+      },
+    );
 
     it('part 15 K2 case 6: who may pay but not see the paid amount gets the payment they made, also again, and learns nothing of its void', async () => {
       const id = await sale();
@@ -923,81 +957,238 @@ describe('part 15 K2 invoices and payments', () => {
       }
     });
 
-    it('part 15 K2 case 6: lists, exports, search, history, the feed, comments and the assistant show the viewer none of them', async () => {
-      const { cursor } = await done<{ cursor: string }>(byAdmin('changes.since', { cursor: null }));
-      const later = await sale({}, [{ unit_price: SEK(PRICE), description: 'k2figures' }]);
-      setMockFixtures([
-        {
-          match: 'k2 invoices',
-          steps: [
-            {
-              toolCalls: [TYPES.invoice, TYPES.line, TYPES.tax].map((typeId) => ({
-                name: 'list_records',
-                input: { typeId },
-              })),
-            },
-            { text: 'Read: {{last}}' },
-          ],
-        },
-      ]);
-      const [line] = await storedRows(tenantId, 'rt_invoice_line', one);
-      const reads: [string, Record<string, unknown>][] = [
-        ...[TYPES.invoice, TYPES.line, TYPES.tax].flatMap((typeId): typeof reads => [
-          ['records.list', { typeId }],
-          ['records.exportCsv', { typeId }],
-        ]),
-        ['records.search', { query: 'k2figures' }],
-        ['records.search', { query: 'Kim' }],
-        ['records.get', { typeId: TYPES.invoice, id: one }],
-        ['records.history', { typeId: TYPES.invoice, id: one, limit: 100 }],
-        ['records.history', { typeId: TYPES.line, id: line?.id as string, limit: 100 }],
-        ['comments.list', { typeId: TYPES.invoice, recordId: one, limit: 50 }],
-        ['changes.since', { cursor }],
-        ['ai.ask', { messages: [{ role: 'user', content: 'k2 invoices' }] }],
-      ];
-      // The control: the admin finds the figures in the same places.
-      const listed = await done(byAdmin('records.list', { typeId: TYPES.invoice }));
-      expect(JSON.stringify(listed)).toContain(String(NUMBERS.total));
-      await hold('viewer');
-      for (const [path, input] of reads) {
-        expectNoFigure(
-          await done<unknown>(byMember(path, input)),
-          `${path} ${JSON.stringify(input)}`,
-        );
-      }
-      const total = fieldId('invoice', 'total');
-      const sum = await byMember('records.totals', {
-        typeId: TYPES.invoice,
-        measures: [{ fn: 'sum', field: total }],
+    const AMOUNT_TYPES = ['invoice', 'line', 'tax', 'product'] as const;
+    /** A sum, a condition and an order over each amount of the type. */
+    const over = (type: (typeof AMOUNT_TYPES)[number]) => {
+      const typeId = TYPES[type];
+      return amountsOf(type).flatMap((field): [string, object][] => {
+        const root = { op: 'gt', left: { field }, right: { value: SEK(1) } };
+        return [
+          ['records.totals', { typeId, measures: [{ fn: 'sum', field }] }],
+          ['records.list', { typeId, filter: { v: 1, root } }],
+          ['records.list', { typeId, sort: [{ field, dir: 'desc' }] }],
+        ];
       });
-      expect(sum.status).toBeGreaterThanOrEqual(400);
-      const above = await byMember('records.list', {
-        typeId: TYPES.invoice,
-        filter: { v: 1, root: { op: 'gt', left: { field: total }, right: { value: SEK(1) } } },
-      });
-      expect(above.status).toBeGreaterThanOrEqual(400);
-      const feed = await done<{ types: { typeId: string; ids: string[] }[] }>(
-        byMember('changes.since', { cursor }),
-      );
-      expect(feed.types.find((t) => t.typeId === TYPES.invoice)?.ids).toContain(later);
+    };
+    it.each(AMOUNT_TYPES)(
+      'part 15 K2 case 6: no sum, condition or order over an amount of the type %s is answered to the viewer or by the tag',
+      async (type) => {
+        for (const role of ['viewer', 'byTag'] as const) {
+          await hold(role);
+          for (const [path, input] of over(type)) {
+            const { status } = await byMember(path, input);
+            expect(status, `${role} ${path} ${JSON.stringify(input)}`).toBe(422);
+          }
+        }
+        // The control: they are sound questions.
+        for (const [path, input] of over(type)) await done(byAdmin(path, input));
+      },
+    );
 
-      // A row rule leaves the invoice out of each of them.
-      await hold('blindSomeRows');
-      for (const [path, input] of [
-        ['records.list', { typeId: TYPES.invoice }],
-        ['records.exportCsv', { typeId: TYPES.invoice }],
-        ['records.search', { query: 'Kim' }],
-      ] as const) {
-        const answer = await done<{ rows: { id: string }[] | number }>(byMember(path, input));
-        expect(JSON.stringify(answer), path).not.toContain(SECRET);
-        // Its credit note, which they may read, names it by its id alone.
-        if (Array.isArray(answer.rows)) expect(answer.rows.map((r) => r.id)).not.toContain(hidden);
+    it('part 15 K2 case 6: an API key of the viewer, or of a role that hides by the tag, reads none of them', async () => {
+      for (const role of [templateRole('viewer').id, ROLES.byTag.id]) {
+        const { key } = await keyFor(w.ws, role);
+        for (const typeId of [TYPES.invoice, TYPES.line, TYPES.tax, TYPES.product]) {
+          const { status, body } = await v1(app, w.ws.host, key, 'records/list', { typeId });
+          expect(status, JSON.stringify(body)).toBe(200);
+          expectNoFigure(body, `API key ${typeId}`);
+        }
       }
-      for (const path of ['records.history', 'comments.list']) {
-        const at = path === 'comments.list' ? { recordId: hidden } : { id: hidden };
-        expect(await byMember(path, { typeId: TYPES.invoice, ...at }), path).toMatchObject(
-          NOT_FOUND,
+    });
+
+    it.each(['viewer', 'byTag'] as const)(
+      'part 15 K2 case 6: lists, exports, search, history, the feed, comments and the assistant show %s none of them',
+      async (role) => {
+        const { cursor } = await done<{ cursor: string }>(
+          byAdmin('changes.since', { cursor: null }),
         );
+        const later = await sale({}, [{ unit_price: SEK(PRICE), description: 'k2figures' }]);
+        setMockFixtures([
+          {
+            match: 'k2 invoices',
+            steps: [
+              {
+                toolCalls: [TYPES.invoice, TYPES.line, TYPES.tax, TYPES.product].map((typeId) => ({
+                  name: 'list_records',
+                  input: { typeId },
+                })),
+              },
+              { text: 'Read: {{last}}' },
+            ],
+          },
+        ]);
+        const [line] = await storedRows(tenantId, 'rt_invoice_line', one);
+        const product = await to.product({ unit_price: SEK(PRICE) });
+        const reads: [string, Record<string, unknown>][] = [
+          ...[TYPES.invoice, TYPES.line, TYPES.tax, TYPES.product].flatMap(
+            (typeId): typeof reads => [
+              ['records.list', { typeId }],
+              ['records.exportCsv', { typeId }],
+            ],
+          ),
+          ['records.search', { query: 'k2figures' }],
+          ['records.search', { query: 'Kim' }],
+          ['records.get', { typeId: TYPES.invoice, id: one }],
+          ['records.history', { typeId: TYPES.invoice, id: one, limit: 100 }],
+          ['records.history', { typeId: TYPES.line, id: line?.id as string, limit: 100 }],
+          ['records.get', { typeId: TYPES.product, id: product }],
+          ['records.history', { typeId: TYPES.product, id: product, limit: 100 }],
+          ['comments.list', { typeId: TYPES.invoice, recordId: one, limit: 50 }],
+          ['changes.since', { cursor }],
+          ['ai.ask', { messages: [{ role: 'user', content: 'k2 invoices' }] }],
+        ];
+        // The control: the admin finds the figures in the same places.
+        const listed = await done(byAdmin('records.list', { typeId: TYPES.invoice }));
+        expect(JSON.stringify(listed)).toContain(String(NUMBERS.total));
+        await hold(role);
+        for (const [path, input] of reads) {
+          expectNoFigure(
+            await done<unknown>(byMember(path, input)),
+            `${path} ${JSON.stringify(input)}`,
+          );
+        }
+        const feed = await done<{ types: { typeId: string; ids: string[] }[] }>(
+          byMember('changes.since', { cursor }),
+        );
+        expect(feed.types.find((t) => t.typeId === TYPES.invoice)?.ids).toContain(later);
+
+        // A row rule leaves the invoice out of each of them.
+        await hold('blindSomeRows');
+        for (const [path, input] of [
+          ['records.list', { typeId: TYPES.invoice }],
+          ['records.exportCsv', { typeId: TYPES.invoice }],
+          ['records.search', { query: 'Kim' }],
+        ] as const) {
+          const answer = await done<{ rows: { id: string }[] | number }>(byMember(path, input));
+          expect(JSON.stringify(answer), path).not.toContain(SECRET);
+          // Its credit note, which they may read, names it by its id alone.
+          if (Array.isArray(answer.rows))
+            expect(answer.rows.map((r) => r.id)).not.toContain(hidden);
+        }
+        for (const path of ['records.history', 'comments.list']) {
+          const at = path === 'comments.list' ? { recordId: hidden } : { id: hidden };
+          expect(await byMember(path, { typeId: TYPES.invoice, ...at }), path).toMatchObject(
+            NOT_FOUND,
+          );
+        }
+      },
+    );
+  });
+
+  // ---------- the tag `financial` ----------
+
+  describe('the amounts carry the tag `financial`', () => {
+    it('part 15 K2 tag: who may not see it posts without a total, is shown no amount, and credits only when all that is copied is seen', async () => {
+      for (const role of ['byTag', 'byTypeTag'] as const) {
+        const id = await draft();
+        await hold(role);
+        const { values } = await done<{ values: object }>(post(byMember, id));
+        expect(await invoice(id)).toMatchObject({ status: 'posted', total: 12_500 });
+        expect(Object.keys(values)).toContain(fieldId('invoice', 'number'));
+        for (const field of amountsOf('invoice')) expect(values, role).not.toHaveProperty(field);
+        const before = await counts();
+        const credited = await credit(byMember, id);
+        if (role === 'byTypeTag') {
+          // A credit note copies the lines, whose amounts this role sees, and no total.
+          expect(credited).toEqual({ status: 200, data: { id: expect.any(String) } });
+          continue;
+        }
+        expect(credited, role).toMatchObject(FORBIDDEN);
+        expect(await counts()).toEqual(before);
+      }
+    });
+
+    it('part 15 K2 tag: a rule on the tag of the invoice alone hides its nine amounts, and none of a line, a tax row or a product', async () => {
+      const id = await sale();
+      const [line] = await storedRows(tenantId, 'rt_invoice_line', id);
+      const [tax] = await storedRows(tenantId, 'rt_invoice_tax', id);
+      const product = await to.product({ unit_price: SEK(500) });
+      const seen = async (type: keyof typeof AMOUNTS, record: unknown) => {
+        const input = { typeId: TYPES[type], id: record };
+        const { values } = await done<{ values: object }>(byMember('records.get', input));
+        return amountsOf(type).filter((field) => field in values);
+      };
+      await hold('byTypeTag');
+      expect(await seen('invoice', id)).toEqual([]);
+      expect(await seen('line', line?.id)).toEqual(amountsOf('line'));
+      expect(await seen('tax', tax?.id)).toEqual(amountsOf('tax'));
+      expect(await seen('product', product)).toEqual(amountsOf('product'));
+    });
+
+    it('part 15 K2 tag: no role of the template sees more or less than it did without the tags', async () => {
+      const { schema } = await memberOf(w, templateRole('admin'));
+      const plain = {
+        ...schema,
+        types: schema.types.map((type) => ({
+          ...type,
+          fields: type.fields.map(({ tags: _tags, ...field }) => field),
+        })),
+      };
+      const user = { id: newId() };
+      for (const key of ['admin', 'finance', 'sales', 'viewer'] as const) {
+        const policy = buildAccessPolicy([templateRole(key)], user);
+        const [now, was] = [effectivePolicy(policy, schema), effectivePolicy(policy, plain)];
+        for (const type of ['invoice', 'line', 'tax', 'product'] as const) {
+          const [at, before] = [now.types[TYPES[type]], was.types[TYPES[type]]];
+          expect([...(at?.hidden ?? [])].sort(), key).toEqual([...(before?.hidden ?? [])].sort());
+          expect([...(at?.readonly ?? [])].sort(), key).toEqual(
+            [...(before?.readonly ?? [])].sort(),
+          );
+          const hidden = amountsOf(type).filter((field) => at?.hidden.includes(field));
+          expect(hidden, `${key} ${type}`).toEqual(key === 'viewer' ? amountsOf(type) : []);
+        }
+      }
+    });
+
+    it('part 15 K2 tag: sales drafts and computes, finance and admin also post, credit and pay with every amount in the answer', async () => {
+      const byKey = (type: TypeName, values: ValuesPatch) =>
+        Object.fromEntries(Object.entries(values).map(([key, v]) => [fieldId(type, key), v]));
+      const create = async (type: TypeName, values: ValuesPatch) =>
+        (
+          await done(
+            byMember('records.create', { typeId: TYPES[type], values: byKey(type, values) }),
+          )
+        ).id;
+      for (const role of ['sales', 'finance', 'admin'] as const) {
+        await hold(role);
+        const id = await create('invoice', {
+          ...{ legal_entity: seller, buyer_name: 'Kim Berg', issue_date: '2026-06-15' },
+        });
+        await create('line', {
+          ...{ invoice: id, description: 'Work', quantity: 1, unit_price: SEK(10_000) },
+        });
+        expect(await done(calculate(byMember, id)), role).toMatchObject({
+          ...{ netTotal: 10_000, taxTotal: 2_500, total: 12_500, issues: [] },
+        });
+        const total = async (one: string) => ({
+          ...{ id: one, commandId: newId(), expectedVersion: (await invoice(one)).version },
+          expectedTotal: SEK(12_500),
+        });
+        if (role === 'sales') {
+          expect(await byMember('invoicing.documents.post', await total(id))).toMatchObject(
+            FORBIDDEN,
+          );
+          expect(await credit(byMember, id)).toMatchObject(FORBIDDEN);
+          expect(await pay(byMember, id)).toMatchObject(FORBIDDEN);
+          continue;
+        }
+        const send = async (one: string) =>
+          done<{ values: Record<string, unknown> }>(
+            postByCall(tenantId, { call: byMember }, await total(one)),
+          );
+        const { values } = await send(id);
+        expect(values, role).toMatchObject(
+          byKey('invoice', {
+            ...{ net_total: SEK(10_000), tax_total: SEK(2_500), total: SEK(12_500) },
+            ...{ net_total_base: SEK(10_000), tax_total_base: SEK(2_500), total_base: SEK(12_500) },
+            ...{ paid_amount: SEK(0), credited_amount: SEK(0), open_amount: SEK(12_500) },
+          }),
+        );
+        const made = await done(pay(byMember, id, 500));
+        expect(JSON.stringify(await done(payments(byMember, id)))).toContain(made.id);
+        await done(voided(byMember, made.id));
+        await send((await done(credit(byMember, id))).id);
+        expect(await invoice(id)).toMatchObject({ status: 'reversed', open_amount: 0 });
       }
     });
   });

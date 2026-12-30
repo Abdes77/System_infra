@@ -8,6 +8,8 @@
 // two until an admin adds them. The third is a tenant whose stored document holds the bare keys
 // `product`, `country` and `vat_number`, which no builder writes: nothing is applied until they are
 // renamed. The fourth is a tenant that has invoices and not yet the place of a service (T15IS16b).
+// The fifth has a role of its own that hides what carries the tag `financial`, which the amounts of
+// the new types do (T15IS17).
 // "The version before" is the template as it is without the objects of this file's own list. The
 // template is the test's own, so the shared `crm` template other files seed is untouched.
 import { join } from 'node:path';
@@ -1025,4 +1027,114 @@ describe('a tenant on the CRM version with invoices and without the place of a s
     });
     expect(await placeOf(id.posted)).toEqual({ service_place: 'supplier', posted_tax_code: 'S25' });
   });
+});
+
+describe('a tenant whose own role hides the tag `financial`', () => {
+  const OWN = { type: newId(), name: newId(), cost: newId(), role: newId(), twice: newId() };
+  const AMOUNTS = after.objects.filter(
+    (o) => typeIdOf(o) === INVOICE && (o.body as { tags?: string[] }).tags?.includes('financial'),
+  );
+  const allow = { allow: true };
+  const roleBody = (types: string[]) => ({
+    name: en('Storage'),
+    grants: {},
+    tagRules: { financial: 'hidden' },
+    rules: Object.fromEntries(types.map((typeId) => [typeId, { read: allow }])),
+  });
+  let c: Customer;
+  let admin: Member;
+  let keeper: Member;
+
+  async function change(ops: unknown[], baseVersion: number): Promise<void> {
+    const db = getTenantDb(c.tenantId);
+    const expectedRev = (await getDraft(db))?.rev ?? 0;
+    const draft = await applyDraftOps(db, actor, { expectedRev, ops: ops as never });
+    await publish(db, actor, { baseVersion, expectedRev: draft.rev });
+    resetLoaderCaches();
+  }
+
+  beforeAll(async () => {
+    c = await customer(2, [], { admin: ROLE.admin, keeper: ROLE.viewer });
+    ({ admin, keeper } = c.member as Record<'admin' | 'keeper', Member>);
+    const cost = { typeId: OWN.type, type: 'number', name: en('Cost'), order: 910 };
+    const type = { name: en('Shelf'), pluralName: en('Shelves'), storage: 'json' };
+    await change(
+      [
+        { id: OWN.type, kind: 'record_type', key: 'x_shelf', body: type },
+        ownField(OWN.name, OWN.type, 'x_name', 'Name'),
+        { id: OWN.cost, kind: 'field', key: 'x_cost', body: { ...cost, tags: ['financial'] } },
+        { id: OWN.role, kind: 'role', key: 'x_storage', body: roleBody([OWN.type, COMPANY]) },
+      ].map((object) => ({ op: 'add', object })),
+      1,
+    );
+    await setUserRoles(getTenantDb(c.tenantId), actor, keeper.userId, [OWN.role]);
+  }, 60_000);
+
+  it('has nothing to choose, keeps its fields, and once given the invoice shows that role no amount, nor a formula over one', async () => {
+    expect(AMOUNTS).toHaveLength(9);
+    const own = [OWN.type, OWN.name, OWN.cost, OWN.role];
+    const bodies = async () => {
+      const now = await live(c.tenantId);
+      return own.map((objectId) => now.get(objectId));
+    };
+    const before = await bodies();
+    const plan = await upgrade('plan', c.tenantId);
+    expect(plan).toMatchObject({ ok: true, issues: [] });
+    const items = plan.items ?? [];
+    expect(items.flatMap((i) => i.units ?? []).filter((u) => u.status === 'both')).toEqual([]);
+    expect(items.filter((i) => own.includes(i.id) && i.change !== 'kept')).toEqual([]);
+    expect(await upgrade('apply', c.tenantId)).toMatchObject({ ok: true });
+    expect(await issuesOf(c.tenantId)).toEqual([]);
+    expect(await bodies()).toEqual(before);
+
+    const twice = {
+      ...{ typeId: INVOICE, type: 'number', name: en('Twice'), order: 910 },
+      computed: { formula: 'AMOUNT(total) * 2' },
+    };
+    await change(
+      [
+        { op: 'add', object: { id: OWN.twice, kind: 'field', key: 'x_twice', body: twice } },
+        { op: 'update', id: OWN.role, body: roleBody([OWN.type, COMPANY, INVOICE]) },
+      ],
+      (await getPublished(getTenantDb(c.tenantId)))?.version as number,
+    );
+    for (const key of ['invoicing.core', 'money.entities', 'money.packs']) {
+      await staffCall('overrides.setFeature', { tenantId: c.tenantId, key, enabled: true });
+    }
+    const entity = await ok<{ id: string }>(
+      admin.call('money.entities.create', {
+        ...{ code: 'MAIN', name: 'Seller AB', baseCurrency: 'SEK', country: 'SE' },
+        vatNumber: 'SE556677889901',
+      }),
+      'money.entities.create',
+    );
+    await ok(admin.call('money.packs.apply', { legalEntityId: entity.id }), 'money.packs.apply');
+    const id = await create(
+      admin,
+      INVOICE,
+      valuesOf(INVOICE, {
+        ...{ legal_entity: entity.id, buyer_name: 'Kim Berg', issue_date: '2026-06-15' },
+      }),
+    );
+    await create(
+      admin,
+      LINE,
+      valuesOf(LINE, {
+        ...{ invoice: id, description: 'Work', quantity: 1 },
+        unit_price: { amount: 10_000, currency: 'SEK' },
+      }),
+    );
+    const { version } = (await get(admin, INVOICE, id)) as Row;
+    const input = { id, expectedVersion: version, commandId: newId() };
+    await ok(admin.call('invoicing.documents.post', input), 'invoicing.documents.post');
+
+    const hidden = [...AMOUNTS.map((o) => o.id), OWN.twice];
+    const whole = (await get(admin, INVOICE, id)) as Row;
+    expect(Object.keys(whole.values)).toEqual(expect.arrayContaining(hidden));
+    // `AMOUNT` counts in whole kronor: twice 125.00.
+    expect(whole.values[OWN.twice]).toBe(250);
+    const cut = (await get(keeper, INVOICE, id)) as Row;
+    expect(cut.values).toMatchObject(valuesOf(INVOICE, { buyer_name: 'Kim Berg' }));
+    for (const field of hidden) expect(cut.values).not.toHaveProperty(field);
+  }, 60_000);
 });

@@ -213,6 +213,10 @@ function headerIssues(types: InvoicingTypes, header: RecordRow): Issue[] {
   ];
 }
 
+/** The issue of a company that posts nothing any more. */
+const entityIssues = ({ archivedAt }: Pick<LegalEntity, 'archivedAt'>): Issue[] =>
+  archivedAt === null ? [] : [{ path: 'legalEntityId', code: 'archived_entity' }];
+
 /** The fields of the type that a formula gives: nobody writes them. */
 const formulasOf = (type: RecordTypeDef): ReadonlySet<string> =>
   new Set(type.fields.filter((f) => f.computed !== undefined).map((f) => f.id));
@@ -225,7 +229,7 @@ function issuesOf(
   types: InvoicingTypes,
   header: RecordRow,
   loaded: LoadedInvoice,
-  computed: ComputedInvoice,
+  computed: Pick<ComputedInvoice, 'issues'>,
 ): Issue[] {
   const name = cellsOf(types.invoice, header).text('buyer_name') ?? loaded.customer.name;
   return [
@@ -235,6 +239,30 @@ function issuesOf(
       ? [{ path: 'buyer_name', code: 'required' }]
       : []),
     ...computed.issues,
+  ];
+}
+
+/**
+ * What a posting would refuse of the draft as `ctx` sees it, for `calculate`: beside `found`, the
+ * issues of its figures, all that is known without a question to anybody. A buyer's name the caller
+ * may not see, on the invoice or on the customer, is not called missing: nobody knows that here, and
+ * it would tell something about it.
+ */
+export function foreseenIssues(
+  ctx: Pick<InvoicingContext, 'policy' | 'schema'>,
+  types: InvoicingTypes,
+  header: RecordRow,
+  loaded: LoadedInvoice,
+  found: readonly Issue[],
+): Issue[] {
+  const unseen =
+    loaded.customer.nameHidden ||
+    hides(effectivePolicy(ctx.policy, ctx.schema), types.invoice, ['buyer_name']);
+  const issues = issuesOf(types, header, loaded, { issues: [...found] });
+  return [
+    ...numberIssues(types),
+    ...entityIssues(loaded.entity),
+    ...issues.filter(({ path }) => !(unseen && path === 'buyer_name')),
   ];
 }
 
@@ -622,9 +650,8 @@ export async function preparePosting(
   // Before the loader, which may ask VIES: a question for a company that posts nothing any more
   // would count for the day's cap. The change asks again under its lock.
   const seller = await getEntity(ctx.db, cells.text('legal_entity_id') ?? '');
-  if (seller !== null && seller.archivedAt !== null) {
-    throw refused('legalEntityId', 'archived_entity');
-  }
+  const archived = seller === null ? [] : entityIssues(seller);
+  if (archived.length > 0) throw new ValidationError(archived);
   const loaded = await loadInvoiceContext(
     ctx,
     {
@@ -803,7 +830,8 @@ async function holdEntity(tx: TenantWriteTx, was: LegalEntity): Promise<LegalEnt
   // A statement of its own, after the wait.
   const entity = await entityIn(tx, was.id);
   if (entity === null) throw stale();
-  if (entity.archivedAt !== null) throw refused('legalEntityId', 'archived_entity');
+  const archived = entityIssues(entity);
+  if (archived.length > 0) throw new ValidationError(archived);
   const same = (['baseCurrency', 'country', 'vatNumber'] as const).every(
     (key) => entity[key] === was[key],
   );
@@ -1213,7 +1241,10 @@ async function seesWarnings(
   return lines.every((row) => seen.has(row.id));
 }
 
-/** What the caller sent, and the configuration: what is said there says nothing about the document. */
+/**
+ * What the caller sent, and the configuration: what is said there says nothing about the document but
+ * its status, which is asked before this.
+ */
 const isBeside = ({ path, code }: Issue): boolean =>
   path === 'commandId' || path === 'expectedTotal' || code === 'invalid_rate' || code === NO_NUMBER;
 
@@ -1233,6 +1264,10 @@ const namesHidden = (
  * them (a column, or a line their rules leave out), every refusal that rests on the document is the
  * one issue `hidden_field`, whatever stands behind it. So is one at any hidden column of the invoice,
  * its lines or its tax rows: it says what the posting would write there, or that the column is empty.
+ *
+ * From whom the status is hidden, every refusal of the call is that one, whatever it rests on: some
+ * are reached by a draft alone (another version or total, no right on this row, no number at posting)
+ * and others by a posted invoice alone, so any second answer would tell the two apart.
  */
 async function forPoster(
   ctx: InvoicingContext,
@@ -1240,9 +1275,13 @@ async function forPoster(
   id: string,
   error: unknown,
 ): Promise<unknown> {
-  if (!(error instanceof ValidationError)) return error;
   // As the store applies it: a computed field over a hidden one is hidden too.
   const policy = effectivePolicy(ctx.policy, ctx.schema);
+  const refusal = [ValidationError, InvoicingConflict, ForbiddenError].some(
+    (kind) => error instanceof kind,
+  );
+  if (refusal && hides(policy, types.invoice, ['status'])) return refused('id', 'hidden_field');
+  if (!(error instanceof ValidationError)) return error;
   const beside = error.issues.every(isBeside);
   let masked =
     !beside &&
@@ -1285,7 +1324,8 @@ async function forPoster(
  * poster may see it. `InvoicingNotFound` for a record they may not read, `ForbiddenError` without
  * the right `post` on it, `InvoicingConflict` when it is not the version they saw or something it
  * rests on changed meanwhile, `ValidationError` for everything that stands against the document. A
- * poster from whom something the tax rests on is hidden is told no warning.
+ * poster from whom something the tax rests on is hidden is told no warning, and one from whom the
+ * status is hidden one refusal for every cause (`forPoster`).
  */
 export async function postInvoice(
   ctx: InvoicingContext,

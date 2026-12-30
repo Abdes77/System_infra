@@ -512,7 +512,8 @@
           "en": "Net total"
         },
         "order": 300,
-        "column": "net_total"
+        "column": "net_total",
+        "tags": ["financial"]
       }
     },
     {
@@ -527,7 +528,8 @@
           "en": "Tax total"
         },
         "order": 310,
-        "column": "tax_total"
+        "column": "tax_total",
+        "tags": ["financial"]
       }
     },
     {
@@ -542,7 +544,8 @@
           "en": "Total"
         },
         "order": 320,
-        "column": "total"
+        "column": "total",
+        "tags": ["financial"]
       }
     },
     {
@@ -557,7 +560,8 @@
           "en": "Net total in base currency"
         },
         "order": 330,
-        "column": "net_total_base"
+        "column": "net_total_base",
+        "tags": ["financial"]
       }
     },
     {
@@ -572,7 +576,8 @@
           "en": "Tax total in base currency"
         },
         "order": 340,
-        "column": "tax_total_base"
+        "column": "tax_total_base",
+        "tags": ["financial"]
       }
     },
     {
@@ -587,7 +592,8 @@
           "en": "Total in base currency"
         },
         "order": 350,
-        "column": "total_base"
+        "column": "total_base",
+        "tags": ["financial"]
       }
     },
     {
@@ -602,7 +608,8 @@
           "en": "Paid amount"
         },
         "order": 360,
-        "column": "paid_amount"
+        "column": "paid_amount",
+        "tags": ["financial"]
       }
     },
     {
@@ -617,7 +624,8 @@
           "en": "Credited amount"
         },
         "order": 370,
-        "column": "credited_amount"
+        "column": "credited_amount",
+        "tags": ["financial"]
       }
     },
     {
@@ -632,7 +640,8 @@
           "en": "Open amount"
         },
         "order": 380,
-        "column": "open_amount"
+        "column": "open_amount",
+        "tags": ["financial"]
       }
     },
     {
