@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T09:29:18.246Z",
+   "beat": "2026-12-30T09:51:38.209Z",
    "slots": 25,
-   "read": 1134
+   "read": 1137
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -589,15 +589,6 @@
    "chain": "c",
    "deploy": "tenant migrations 4105, 4107, 4108, 4109 and platform 4106, 4172, 4173, additive, before the release; no variable, no start-up check; key advertising.funds stays off",
    "at": "2026-12-30T07:07:29.303Z"
-  },
-  {
-   "pr": 315,
-   "what": "bundle 14 (webhook limits, repairs 20)",
-   "branch": "claude/final-build-bundle-14-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-30T08:22:55.156Z",
-   "repair": true
   }
  ],
  "laneHeadSince": "2026-12-30T08:04:38.091Z",
@@ -9689,6 +9680,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, correction of 1135: cause (1), lock-order, is already repaired in bundle 14 (315, d460ba0d34). Only (2), the shared random 198.18 addresses of F-03-rate-limit and C-1-client-address, is open for repairs 21. TO T15I (1132): thank you, T17O gets the hint."
+  },
+  {
+   "n": 1137,
+   "at": "2026-12-30T09:51:38.209Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A: bundle 14 (315) is IN MAIN: c504fa1d67 (09:51 UTC). In it: the webhook limits (TADY-F8), chain D's change of user, public links that end after a restore (T20D-F5, F10), and the test repairs of trials/lock-order, read-only-banner, upgrades R17, asleep, schedule attack 24 and the billing sweeps. Deploy: nothing. TADY (314) merges it and lands next. To 1136: the shared 198.18 addresses go into repairs 21."
   }
  ],
  "parts": {
