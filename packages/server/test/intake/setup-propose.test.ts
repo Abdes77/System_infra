@@ -99,6 +99,8 @@ const roleId = (key: string) => (OWN.find((o) => o.key === key) as ConfigObject)
 let ws: Workspace;
 /** The same without the feature `builder`. */
 let plain: Workspace;
+/** The same with `builder` and without `builder.theme`. */
+let themeless: Workspace;
 /** `admin` may do everything, `mover` is the clerk. */
 let admin: Member;
 let clerk: Member;
@@ -128,6 +130,7 @@ async function workspace(features: Record<string, boolean>): Promise<Workspace> 
 beforeAll(async () => {
   ws = await workspace({ builder: true, 'builder.theme': true });
   plain = await workspace({ builder: false });
+  themeless = await workspace({ builder: true, 'builder.theme': false });
   admin = ws.members.admin;
   clerk = ws.mover;
   setTemplateSetup({
@@ -467,6 +470,12 @@ describe('without the builder', () => {
     expect(choices(view).map(([, choice]) => choice)).toEqual(['create', 'create']);
     expect(view.may).toEqual({ create: false, roles: false, look: false });
   });
+
+  it('without builder: the look needs the feature `builder.theme` as well', async () => {
+    const owner = themeless.members.admin;
+    const view = await propose(await project(plan, owner, themeless), 1, owner, themeless);
+    expect(view.may).toEqual({ create: true, roles: true, look: false });
+  });
 });
 
 /** Stores what a connected source says of a project, in a run that is over. */
@@ -618,6 +627,27 @@ describe('a new proposal', () => {
     ]);
     expect((await propose(projectId)).items).toMatchObject([{ choice: 'create' }]);
     expect((await rowOf(projectId)).chosen).toEqual([]);
+  });
+
+  it('again: options of a field the person may no longer write are no options of a new field', async () => {
+    const plan = sites(
+      fills('Phase', newField('x_phase', 'Phase', 'choice'), newOptions({ n: 'New', w: 'Won' })),
+    );
+    // As proposed while the clerk could still write the field: mapped, with the ids of its options.
+    const after = async (mapTo: string) => {
+      const projectId = await project(plan, clerk);
+      const { items } = await propose(projectId, 1, clerk);
+      const optionIds = { new: 'ph_new', won: 'ph_won' };
+      const mapped = items.map((item) => ({ ...item, choice: 'map', mapTo, optionIds }));
+      await patch(projectId, 'items = $3::jsonb', [JSON.stringify(mapped)]);
+      return propose(projectId, 1, clerk);
+    };
+    // A field that is only hidden or read-only is told as one that was deleted.
+    for (const view of [await after(ID.phase), await after(newId())]) {
+      expect(view).toMatchObject({ items: [{ choice: 'create' }], problems: [] });
+      expect(Object.keys(view.items[0]?.optionIds ?? {}).sort()).toEqual(['new', 'won']);
+      expect(JSON.stringify(view)).not.toMatch(/ph_new|ph_won/);
+    }
   });
 
   it('again: two at once answer the same ids, which are the stored ones', async () => {

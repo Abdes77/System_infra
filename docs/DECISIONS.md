@@ -16546,6 +16546,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS04: the look counts as one of the 500 things of a round (`setup-wishes.ts`): 500 wishes and the look would be 501 items, which the check of the table refuses.
 - TIMPCS04: `order: 'first'` is set only on an item that would else say `last` and that nobody chose; it stays in later proposals, as its key is in `chosen`, also once there are records. A list refused as too slow counts as one with records.
 - TIMPCS04: `may.create` needs the feature `builder` with `config.publish` and `config.edit.data`, `may.roles` (a new record type) also `customize`, `may.look` `builder.theme`, `config.publish` and `config.edit.pages`: the rights D34 names.
+- TIMPCS04 review: an item that was mapped to a field the person does not see or may not write any more loses the ids of its options in the next proposal, as for a deleted field: a new field would get the option ids of the hidden one, and the problem `stale` for ever.
 
 ## Final build, track T15D
 

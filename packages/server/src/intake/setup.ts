@@ -132,6 +132,21 @@ type Proposal = Pick<SetupRow, 'wishes' | 'items' | 'chosen'> & {
   counts: Required<SetupRow['counts']>;
 };
 
+/**
+ * The items as they were, without the ids of options in a field the person does not see or may not
+ * write any more. A new field would get these ids: they tell of the hidden field, and `setupOps`
+ * refuses them (`stale`) for as long as that field has them. A deleted field is treated the same.
+ */
+function withoutLostOptions(items: readonly SetupItem[], seen: readonly LiveObject[]): SetupItem[] {
+  const there = new Set(seen.map(({ id }) => id));
+  for (const { kind, objectId } of items) if (kind === 'field') there.add(objectId);
+  return items.map((item) => {
+    if (item.mapTo === undefined || there.has(item.mapTo)) return item;
+    const { optionIds: _, ...rest } = item;
+    return rest;
+  });
+}
+
 /** Of the chosen keys those whose item is still what was chosen. */
 function stillChosen(row: SetupRow, items: readonly SetupItem[]): Set<string> {
   const now = new Map(items.map((item) => [item.key, item]));
@@ -189,7 +204,14 @@ async function proposalOf(
     ...(was && { before: was.wishes }),
   });
   const items = was
-    ? reviseSetup(was.items, wishes, seen, hints, newId, new Set(was.chosen))
+    ? reviseSetup(
+        withoutLostOptions(was.items, seen),
+        wishes,
+        seen,
+        hints,
+        newId,
+        new Set(was.chosen),
+      )
     : proposeSetup(wishes, seen, hints, newId);
   const chosen = was ? stillChosen(was, items) : new Set<string>();
   return {
