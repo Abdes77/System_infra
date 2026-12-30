@@ -46,5 +46,7 @@
   "experiments-imports",
   "site-script",
   "ops-role",
+  "automations-registered",
+  "neutral-words",
   "selftest"
 ]

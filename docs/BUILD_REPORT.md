@@ -7485,6 +7485,66 @@ Not verified:
   (`packages/server-admin/test/plans/billing-policies.test.ts`), TADK-F3 (`tools/db/prune-test-tenants.test.ts`,
   120 s time-out on a grown test database).
 
+## Final build, track TUI08
+
+Track TUI08 built the screens for plans, trials, billing, limits and module settings, and repaired the server code that charges money. **This part describes what stands on the branch, not a closed track**: the steps S01 to S05 passed their gates; S06 to S16 and the later work are written and reviewed (`autobuild/reports/TUI08*.review.md`) and their gates have not run. S16c (pictures) and S17 (acceptance run) have not been done. S16b changed nothing: main has no `registerShellEntries`. The newest state is `autobuild/handoff/TUI08/HANDOVER.md`.
+
+### Screens
+
+Feature keys as the contracts name them. All staff pages are of the feature `admin.core`; the right named is the staff permission. There are no pictures yet.
+
+| Route | App | Who sees it | Feature |
+| --- | --- | --- | --- |
+| `/plans`, `/plans/$planKey` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/billing-policies` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/trials` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/limits` | admin | `usage.read` | `admin.core` |
+| `/setting-presets` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/tenants/$tenantId?tab=plan` (plan, features, limits, preset) | admin | staff with the customer page; changes `plans.write` | `admin.core` |
+| `/tenants/$tenantId?tab=billing` (stage, rules, extend a trial) | admin | staff with the customer page; changes `billing.override` | `admin.core` |
+| `/billing` | client | every member; paying and changing only the billing user; the trial also for `manageMembers` | `core`; plan and seat change `billing.self_service` |
+| `/settings/usage` | client | `manageMembers` | `core` |
+| `/settings/modules`, `/settings/modules/$module` | client | `customize` | `settings.module` |
+| `/signup`, `/signup/done` | client, `app.` host | anybody who signs up | `core` |
+
+Also: `tenants.reopen` on the customer's page opens a closed workspace again (`tenants.write`), and the list of workspaces shows a member his closed ones. New or extended procedures: `settings.module.list`, the plan's name in `billing.status`, `staff.settingPresets.modules`, `settingPreset` in `overrides.get`, an `expectedVersion` on `plans.save` and `trials.offers.save` (without it a save still overwrites), and `alerts.resolve` (`alerts.manage`; its page is TUI19's). The three entries for the shell are in `apps/client/src/views/plan-pages/entries.ts`.
+
+### Server repairs
+
+Platform migrations 5980 to 5989, additive. The release order is in `docs/RUNBOOK.md`, "The whole release of track TUI08 in its order".
+
+- Payments are applied once: one Checkout session per workspace (5980) and per signup (5981), an event is recorded only after it was applied, a second subscription is cancelled with an alert, and a payment that matches no signup makes no workspace (5987).
+- Order of events: a state from Stripe is never written over a newer one (5983); `billing.change` saves only over the state it read.
+- Also: an alert closed by a person stays closed (5982); limits and descriptions stored as a JSON string (5984, `pnpm db:repair-5984`); fixed lock and shut dates end with the debt (5985); plans that are not public, at signup and for their own workspace (5986, 5988); closed workspaces of a person (5989).
+
+### Deviations
+
+- A customer cannot stop a subscription in our app: no procedure does it. It is asked of us.
+- A customer whose plan lacks `billing.self_service` changes his seats only in Stripe's billing portal, within the bounds set there per product (`docs/HUMAN_TODO.md` item 5.3, "Billing portal"). Our checks and the audit log do not see that change.
+- A locked module page says what module settings do and whom to ask, not what they cost. The cost is not proven until the entries are in the shell's registry (S16b).
+
+### Not verified
+
+- The whole browser suite passes on this code, in three parts one after the other: 74, 69 and 70 of 213 (12.7, 20.5 and 10.6 minutes), none failed, skipped or repeated. `test:e2e: not run whole locally`: it does not fit one local run of 2,400 s, so its row in `docs/acceptance/suites.json` stays main's.
+- The slow tests did not run (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
+- `pnpm verify` ended with exit 1 on 33c48b7f0: 112,741 passed, 2 failed, both the 200 ms limit of `packages/ads-text/test/hardening.test.ts`, which is red now and then on plain main too.
+- Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
+- K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
+- K1: 0 leaks in 3,920 cases on 33c48b7f0.
+- Nothing was run against the real Stripe. Do check 9.TUI08-1 of `docs/HUMAN_TODO.md` before the release.
+
+### Known and open
+
+- A cancellation to a day other than the period's end still reads as paid (needs a migration).
+- Bank debit at Stripe stays off (`docs/HUMAN_TODO.md` 1.TUI08-2); no yearly plan beside a monthly one (1.TUI08-5).
+- `signup.start`'s first payment page stays payable after a signup was started again, and two people can take the last place of an offer (1.TUI08-6, 1.TUI08-7).
+- Some states of the alerts `billing_duplicate`, `billing_duplicate_late` and `billing_unprovisioned` cannot be closed by hand and stay open (review of S12d).
+- Amounts in RSD are rounded on the screen by Chromium (review of S13).
+- The server answers `custom` for several refusals of a setting, so the page says only "This value is not allowed" (reviews of S09 and S15). Leaving a module's page drops unsaved changes without a question.
+- A session that ends during signup leads to the list of workspaces, which shows none until the workspace is made.
+- The staff overview calls every closed workspace "payment is overdue", also one whose trial ended (review of reopening).
+- The findings with a home are in `autobuild/FINDINGS.md`.
+
 ## Final build, track T15K
 
 Track T15K built the tax setup from the country pack: three tables (migrations `1500` to `1502`), the server code in `packages/server/src/finance/`, the pack applier `packs/tax.ts`, VAT number checks against VIES, nine procedures `finance.tax.*` and `finance.vat.*`, and the feature key `finance.tax` (off). No screen. Described in `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)", runbook section "Tax setup and VAT checks (track T15K)" and how-to "Add a country pack".
@@ -9350,3 +9410,81 @@ them. No migration, no online step, no new feature key, no new variable.
 The three features stay off and are in no plan. At the release: `MIN_CLIENT_BUILD`
 (`docs/HUMAN_TODO.md` 5.TUI05-1). Not solved: the hosted function's time limit of 30 seconds can cut a
 long question to the AI; a view or a block over an unpublished record type has no preview.
+## Final build, track TVSP2
+
+The track set out to bring a whole `pnpm verify` back to 850 s. **It did not.** On 29 and 30 December 2026 one whole local run took 5,691 s and one 5,912 s, over the unchanged 1,000 s limit, and neither was green. The suite had grown from 34,822 tests to about 145,000 meanwhile. What the track did reach: fewer test files need a process of their own, GitHub's shards carry equal work, causes of tests that failed now and then are repaired, and the time of a whole run is measured. The last steps were adapted to that (`docs/DECISIONS.md`, TVSP2S08): GitHub's run takes the place of the whole local run.
+
+| Requirement | Result | Evidence |
+| --- | --- | --- |
+| QVSP2.1 | Met: measured on the tree of 18 December, on the merged tree of 22 December and once more on 29 December | `autobuild/archive/TVSP2/reports/TVSP2S01.md`, `TVSP2S05b.md`, `TVSP2-local-time.md` |
+| QVSP2.2 | Met: each passes 20 of 20 under load within its own limit | KVSP3 below |
+| QVSP2.3 | Met as far as it goes: 22 repairs of slow files by cause; what is left is flat | `TVSP2S05.md`, `TVSP2S07.md`, `TVSP2-local-time.md` |
+| QVSP2.4 | Met: files with undo blocks share a worker (`node-fresh`), old rows are deleted by the setup. This track's compaction was replaced by main's rebuild of a grown database | `TVSP2S06.md`, `TVSP2-merge-main.md`, `TVSP2-merge-main-2.md` |
+| QVSP2.5 | **Not met**, here or on GitHub, where one of its two halves is reached. Here 5,691 s and 5,912 s against 850 s; three runs in a row were not taken. GitHub, pull request 196: the slowest of the eight shards 1,020 s, all together 6,176 s, against 1,285 s and 8,366 s on main's run before it (whole jobs), so not slower than main; the slowest job is over 1,000 s | `docs/KPI_LOG.md`, "Track TVSP2" |
+| QVSP2.6 | Met by name: no test of the baseline is missing. Cases removed by the track are listed with their reason (10 whose code went with a merge, one renamed). No limit was raised | the list in `TVSP2-merge-main-2.md`; `tools/test/count-baseline.json`: 3,338 files, 146,898 tests, 89 skipped |
+| QVSP2.7 | Met. Product files changed without a change of behaviour: `keepParsed` in `@erp/config`, `date-fns` by its own files in `@erp/intake`. Three more were changed by the track and are main's own versions now: the client's start, how `METAS` is filled in `packages/server/src/middleware/rpc.ts`, and the test option `scheduleEveryMs` in `packages/jobs/src/worker.ts` | `TVSP2-merge-main-2.md`, "Product code that differs from main"; `TVSP2S05.md`, `TVSP2S06c.md` |
+| QVSP2.8 | Met: this section, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/KPI_LOG.md`, `docs/DECISIONS.md` | |
+| QVSP2.9 | Met; for `sql-isolation` and `isolation/print` main's own repair stands | `TVSP2S05c.md`, `TVSP2S05d.md`, `TVSP2-merge-main.md` |
+| QVSP2.10 | **Not proven for today's tree.** `pnpm test:split` had no failure when it last ran in this track (24 December, 84,079 tests, 1,787 s of 960 s, so its limit was missed); it was not run again | `TVSP2-merge-main.md` |
+| QVSP2.11 | Partly: the named tests are repaired. Chain A's session looks after the time of `pnpm kpi:k1` (pull request 181): 284.8 s of 240 s, missed, with 0 leaks | `TVSP2S06c.md`, `TVSP2S06d.md`, `TVSP2S08.md` |
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KVSP1 | at most 850 s in each of 3 runs in a row here; on GitHub under 1,000 s and not slower than main | 5,691 s and 5,912 s here, two runs, neither green; GitHub's shards 658 to 1,020 s (whole jobs) | missed, over the 1,000 s limit; GitHub: not slower than main, slowest job 20 s over |
+| KVSP2 | no test lost | 3,338 files, 146,898 tests, none missing by name | met by name; not compared with the results of a green whole run |
+| KVSP3 | 20 of 20 under load, each | 20/20 in each of the six tests; slowest runs: 2,083, 10,100, 2,887, 2,800, 8,174 and 792 ms | met |
+
+| Suite | Result | Seconds |
+| --- | --- | --- |
+| views-resolve | pass | 4.9 |
+
+The suite `views-resolve` ran out of its 15 s at the first try (15.1 s) and passed at the second: the set-up of the test database had old rows to delete, and Vitest was slow to end. The file's own cases take about 4 s.
+
+Not verified: a green whole `pnpm verify` on this machine; `pnpm test:split` and `pnpm test:legacy` on today's tree (hours on this machine, and GitHub's shards run neither, so nothing says that they pass); whether the small repairs after pull request 196 make a run faster (their estimate, 3 of 95 minutes, is less than the difference between two runs); why two equal local runs differ by 4 %; why `ads-wire-linkedin/test/results-generated.test.ts` ran out of its 5 s once.
+
+For the chain session:
+
+- **The GitHub half of QVSP2.5 is settled** with the run of pull request 196, which holds the track's work on the layout: not slower than main (6,176 s against 8,366 s together), but its slowest job took 1,020 s, so "under 1,000 s" is missed. The run of the second, small pull request is a check of its tree, not a new reading.
+- **Number of workers.** Two test workers left about 2 of 4 CPUs idle. Done since by chain A (`workersFor`, 30 December 2026): all but one CPU outside GitHub, 4,243 s against 5,675 s.
+- **`pnpm test:split` and `pnpm test:legacy`** run nowhere by themselves now. Someone has to decide where they run, or whether they still have to.
+- **`pnpm kpi:k1`** takes 284.8 s of 240 s and its self-test 582.4 s of 300 s here. Both are green.
+- **Isolation tests** `packages/server/test/isolation/changes.test.ts` calls `feed.expire()` without a second try and can fail with 55P03 beside a capture (`pastFeedReaders` of `packages/db/test/feed-lock.ts` would serve it).
+- **Six digits beside random ids** are still searched for in 15 test files (`TVSP2S08.md` lists them): about one id in a million holds them.
+- **Failed once, cause not found:** `packages/server/test/email/events.test.ts`, `packages/server/test/email/cron-drain.test.ts`.
+- **Product, measured and left alone, each guarded for this track.** Every signed-in request asks nine platform statements (`authenticate`, `packages/server/src/middleware/session.ts`). `evaluate` of `packages/records/src/expr/evaluate.ts` checks the same rule again for every record (17 µs, 95 % of its cost). `revertTenantRecords` waits a fixed 10 s for a lock (`packages/db/src/records-split.ts`). The delete of old `tenant.jobs_done` rows compares every row with every row while the statistics are stale (`packages/db/src/logs.ts`, over 10 s for 2,500 rows). The dispatcher sends events one by one (`packages/db/src/queue.ts`). `contractToJson` runs three times at every start of the server (0.13 to 0.2 s each).
+- **Small security finding.** The first password reset for a known address in a new process takes about 20 ms longer than one for an unknown address (`packages/server/src/auth/after-answer.ts` starts the work at once).
+- **KINB9 does not count a worker's polling:** a customer can wait up to about 1.5 s more than it says.
+
+Owed reviews: S03: `apps/client/server/index.ts`; S03, S06: `packages/records/test/scope-index-review/implies.test.ts`; S05, S05e, S06, S07: `packages/db/src/testing.ts`; S05: `packages/jobs/src/worker.ts`, `packages/db/test/queue-dead.test.ts`, `packages/db/test/queue.test.ts`; S05c: `packages/config/src/format/document.ts`, `packages/config/src/server/tenant-store.ts`, `packages/server/test/request-path/request-path.test.ts`, `packages/server/test/request-path/remembered-sign-in.ts`; S05d: `packages/db/test/contract/sql-isolation.test.ts`; S05e, S06c: `packages/db/test/isolation-probe.test.ts`; S05e, S06: `packages/db/test/tenant/tenant-db.test.ts`; S05e: `packages/db/test/migrate/support.ts`; S06: `packages/db/test/dated/uuid7.test.ts`, `packages/db/test/id/id.test.ts`, `packages/db/test/jobs-roles.test.ts`, `packages/db/test/ping-cancel.test.ts`, `packages/db/test/resolve-tenant-domain.test.ts`, `packages/db/test/snapshot.test.ts`, `packages/db/test/storage-state.test.ts`, `packages/db/test/tenant-work.test.ts`, `packages/db/test/tx-limit.test.ts`, `packages/db/test/write-path/commit-change.test.ts`, `packages/db/test/write-path/exports.test.ts`, `packages/records/test/formula/classify.test.ts`, `packages/records/test/formula/to-expr-sql.test.ts`, `packages/records/test/guard/guard.test.ts`, `packages/records/test/index-plan-statements.test.ts`, `packages/records/test/index-plan.test.ts`, `packages/records/test/org-unit-field/index.test.ts`, `packages/records/test/org-unit-field/statements.test.ts`, `packages/records/test/scope-index-review/agreement.test.ts`, `packages/records/test/scope-index/agreement.test.ts`, `packages/records/test/scope-index/leak.test.ts`, `packages/records/test/scope-index/plan.test.ts`, `packages/records/test/store/computed-kpi.test.ts`, `packages/records/test/totals-then-by.kpi.test.ts`, `packages/server/test/auth/census.test.ts`, `packages/server/test/auth/email-meter.test.ts`, `packages/server/test/auth/secret.test.ts`, `packages/server/test/auth/signin-account.test.ts`, `packages/server/test/auth/signin-founder.test.ts`, `packages/server/test/auth/signin-handoff.test.ts`, `packages/server/test/auth/signin-methods.test.ts`, `packages/server/test/auth/signin-options.test.ts`, `packages/server/test/auth/signin-passkey.test.ts`, `packages/server/test/auth/signin-password.test.ts`, `packages/server/test/auth/signin-pending.test.ts`, `packages/server/test/auth/signin-reset-timing.test.ts`, `packages/server/test/auth/signin-routes.test.ts`, `packages/server/test/auth/signin-second-factor.test.ts`, `packages/server/test/auth/signin-session.test.ts`, `packages/server/test/auth/signin-social.test.ts`, `packages/server/test/auth/signin-switch-off.test.ts`, `packages/server/test/auth/signin-takeover.test.ts`, `packages/server/test/auth/signin-workspace.test.ts`, `packages/server/test/request-path/access-attributes.test.ts`, `packages/server/test/request-path/app-domain.test.ts`, `packages/server/test/request-path/one-reporter.test.ts`, `packages/server/test/request-path/route-limiter.test.ts`, `packages/db/test/close-connections.test.ts`; S06, S07: `packages/records/test/index-end-to-end.test.ts`; S06c: `packages/server/src/middleware/rpc.ts`, `packages/server/test/request-path/procedure-metas.test.ts`, `packages/db/test/feed-lock.ts`, `packages/db/test/feed-roles.test.ts`, `packages/db/test/change-feed-read.test.ts`; S06d: `packages/jobs/src/testing.ts`; S07: `packages/records/src/testing.ts`, `packages/db/test/kept-conn.test.ts`, `packages/records/test/raw-records.test.ts`, `packages/records/test/index-fill.test.ts`, `packages/records/test/formula/load.test.ts`
+
+The independent reviews of those steps are done (`autobuild/archive/TVSP2/reports/*.review.md`); the list stays for the later review of the owner's rule on sensitive files. New since: `packages/server/test/without-ids.ts` and the six hidden-field tests that use `withoutChance`: independently reviewed on 30 December, accepted.
+
+## Final build, track TIP1
+
+Built: `packages/industry-packs`, the format of an industry pack as a pure package: the ten words and their
+placeholders, sections with their helpers and `schemaRules`, the check `checkPack` with stable codes and the rules
+between versions, patterns matched without a regular expression, the fields of a pack as layer objects, the registry
+and three packs (`vehicles`, `boats`, `services`); the check `neutral-words`; the runner
+`tools/kpi/industry.mjs` with KIP1 and KIP2. Described in `docs/ARCHITECTURE.md`, "Industry packs: the format";
+how to add to it in `docs/HOWTO.md`. No app or package imports the package: there is no variable, migration, job,
+screen or start-up check, and nothing to deploy.
+
+| KPI | Target | Reading (TIP1S14) | Verdict |
+| --- | --- | --- | --- |
+| KIP1 broken packs accepted / good refused / other answer | 0 / 0 / 0 | 0 of 200 / 0 of 3 / 0 | met |
+| KIP2 industry words outside packs | 0 | 0 (3226 files, 19 exceptions) | met |
+
+At the closing, with main 79c123d8e merged: KIP1 0 / 0 / 0, KIP2 0 (3341 files, 19 exceptions), both met.
+
+Not confirmed (`docs/HUMAN_TODO.md`, TIP1-2): parts left out of the facts VEH-1, VEH-2, VEH-3, VEH-5, BT-1 and
+BT-2; the pack's steps did not read the standards ISO 3779 and ISO 10087. For BT-1 and BT-2, `docs/DECISIONS.md`
+(TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006 (14 characters, 2 + 3 + 5 + 4, no
+check digit); left is to confirm it at the source and enter it in pack-facts.md. The Swedish words still need one
+reading (TIP1-1).
+
+Left to other tracks: publishing and storing packs and the raising of `rev` (TIP8), the words in built-in texts and
+AI texts (TIP11), the unit's screens, which must ask the pack whether a field is retired (TIP12), the pack editor
+(TIP13), and the section `post_kinds`, which needs the pack's key in `PackRefs` and the import of `@erp/posts`
+(a step of its own). Known limits: what `looksLikeAddress` does not see (`docs/DECISIONS.md`, `TIP1S03` and
+`TIP1S11`), and what the format cannot say: equipment and options per class, words per class, names of headings,
+the Swedish mil.

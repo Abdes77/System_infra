@@ -238,6 +238,9 @@ const ENTRY_FUNCTIONS = [
   // T12HS03: the ids of every tenant database, from the environment and the registry's list; it
   // opens no tenant database and no credential.
   'staffDatabaseIds',
+  // TUI08 (migration 5984): a pure reading of a jsonb map that an old server stored as text; it
+  // reaches no database.
+  'storedMap',
   'sweepCommands',
   // TS7BS04 (part 31, 2.19): one page of tenant ids through a `platform_api` function; no tenant data.
   'sweepLocalTenants',
@@ -495,6 +498,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T12HS03: the look that decides as which role a tenant database is opened for background
         // work: fixed reads of its reach record and the role catalog, no row of a tenant.
         'reach.ts',
+        // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
+        // two platform tables; not exported from the entry.
+        'repair-5984.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         // The one read of a connection's own role and the check of a named one, over the caller's

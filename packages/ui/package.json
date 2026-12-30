@@ -8,8 +8,10 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./formula-editor": "./src/formula-editor/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./meter": "./src/components/meter.tsx",
+    "./setting-field": "./src/components/setting-field/index.ts",
+    "./formula-editor": "./src/formula-editor/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
