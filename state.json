@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T13:45:50.533Z",
+   "beat": "2026-12-30T13:50:49.543Z",
    "slots": 12,
    "read": 1173
   },
@@ -563,8 +563,17 @@
    "at": "2026-12-26T13:56:44.732Z"
   }
  },
- "lane": [],
- "laneHeadSince": null,
+ "lane": [
+  {
+   "pr": 322,
+   "track": "TIP10",
+   "branch": "claude/final-build-tip10-c",
+   "chain": "c",
+   "deploy": "nothing",
+   "at": "2026-12-30T13:50:49.543Z"
+  }
+ ],
+ "laneHeadSince": "2026-12-30T13:50:49.543Z",
  "orders": [
   {
    "n": 1,
