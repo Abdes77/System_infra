@@ -7491,7 +7491,7 @@ Not verified:
 
 ## Final build, track TUI08
 
-Track TUI08 built the screens for plans, trials, billing, limits and module settings, and repaired the server code that charges money. **This part describes what stands on the branch, not a closed track**: the steps S01 to S05 passed their gates; S06 to S16 and the later work are written and reviewed (`autobuild/reports/TUI08*.review.md`) and their gates have not run. S16c (pictures) and S17 (acceptance run) have not been done. S16b changed nothing: main has no `registerShellEntries`. The newest state is `autobuild/handoff/TUI08/HANDOVER.md`.
+Track TUI08 built the screens for plans, trials, billing, limits and module settings, and repaired the server code that charges money. **This part describes what stands on the branch, not a closed track**: the steps S01 to S05 passed their gates; S06 to S16 and the later work are written and reviewed (`autobuild/archive/TUI08/reports/TUI08*.review.md`) and their gates have not run. S16c (pictures) and S17 (acceptance run) have not been done. S16b changed nothing: main has no `registerShellEntries`. The newest state is `autobuild/handoff/TUI08/HANDOVER.md`.
 
 ### Screens
 
