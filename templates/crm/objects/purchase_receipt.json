@@ -1,0 +1,265 @@
+{
+  "objects": [
+    {
+      "id": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+      "kind": "record_type",
+      "key": "purchase_receipt",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Goods receipt"
+        },
+        "pluralName": {
+          "en": "Goods receipts"
+        },
+        "storage": "table",
+        "table": "rt_purchase_receipt",
+        "labelFieldId": "01a2c54f-6f87-7327-bf91-e41327e909bd"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7327-bf91-e41327e909bd",
+      "kind": "field",
+      "key": "number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "text",
+        "name": {
+          "en": "Number"
+        },
+        "order": 10,
+        "column": "number",
+        "autoNumber": {
+          "pattern": "GR-{FY}-{seq:6}",
+          "perFieldId": "01a2c54f-6f87-7329-89de-5e497455a94f",
+          "dateFieldId": "01a2c54f-6f87-732c-914d-44be43ccadfa",
+          "at": "post"
+        }
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7328-afd7-0820bf8bb5ab",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 20,
+        "options": [
+          {
+            "id": "draft",
+            "label": {
+              "en": "Draft"
+            }
+          },
+          {
+            "id": "posted",
+            "label": {
+              "en": "Posted"
+            }
+          },
+          {
+            "id": "reversed",
+            "label": {
+              "en": "Reversed"
+            }
+          }
+        ],
+        "column": "status"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7329-89de-5e497455a94f",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "legalEntity",
+        "name": {
+          "en": "Company"
+        },
+        "order": 30,
+        "required": true,
+        "column": "legal_entity_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-732a-a28d-bb0e360c9970",
+      "kind": "field",
+      "key": "order",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "reference",
+        "name": {
+          "en": "Purchase order"
+        },
+        "order": 40,
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "column": "order_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-732b-8951-0fb77d7144eb",
+      "kind": "field",
+      "key": "supplier",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "reference",
+        "name": {
+          "en": "Supplier"
+        },
+        "order": 50,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+        "column": "supplier_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-732c-914d-44be43ccadfa",
+      "kind": "field",
+      "key": "receipt_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "date",
+        "name": {
+          "en": "Receipt date"
+        },
+        "order": 60,
+        "defaultValue": {
+          "formula": "TODAY()"
+        },
+        "column": "receipt_date"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-732d-b99d-cd64ce2e2de6",
+      "kind": "field",
+      "key": "warehouse",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "orgUnit",
+        "name": {
+          "en": "Warehouse"
+        },
+        "order": 70,
+        "column": "warehouse_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-732e-8ca5-491894cc06c7",
+      "kind": "field",
+      "key": "delivery_note",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "text",
+        "name": {
+          "en": "Delivery note number"
+        },
+        "order": 80,
+        "column": "delivery_note"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-732f-8cf3-6b10318a9d1d",
+      "kind": "field",
+      "key": "note",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "longText",
+        "name": {
+          "en": "Note"
+        },
+        "order": 90,
+        "column": "note"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7330-92c3-ca9857eb41e7",
+      "kind": "field",
+      "key": "stock_move",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "text",
+        "name": {
+          "en": "Stock move"
+        },
+        "order": 100,
+        "column": "stock_move_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7331-943e-2ec1416701f1",
+      "kind": "field",
+      "key": "reversed_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "dateTime",
+        "name": {
+          "en": "Reversed at"
+        },
+        "order": 110,
+        "column": "reversed_at"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7332-be80-945c0ee0903e",
+      "kind": "field",
+      "key": "reversed_by",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "user",
+        "name": {
+          "en": "Reversed by"
+        },
+        "order": 120,
+        "column": "reversed_by"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7333-bcb4-83ccb2f8f8a5",
+      "kind": "field",
+      "key": "posted_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "dateTime",
+        "name": {
+          "en": "Posted at"
+        },
+        "order": 130,
+        "column": "posted_at"
+      }
+    },
+    {
+      "id": "01a2c54f-6f87-7334-ba58-05313acf2057",
+      "kind": "field",
+      "key": "posted_by",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7476-9fef-6ed9ffc817f6",
+        "type": "user",
+        "name": {
+          "en": "Posted by"
+        },
+        "order": 140,
+        "column": "posted_by"
+      }
+    }
+  ]
+}

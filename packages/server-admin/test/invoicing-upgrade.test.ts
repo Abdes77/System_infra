@@ -36,11 +36,13 @@ import { recordTablesOf } from '@erp/records/testing';
 import { seedTenant, signInAs, type TestSession, testApp } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { opsBetween, readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
+import { withoutPurchasing } from '../../config/test/templates/purchasing-objects.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 
 // ---------- the template before and after ----------
 
-const after = readTemplate(join(templatesDir, 'crm')).doc;
+// Purchasing (T17OS04) came later and points at `product`, so it is in neither version.
+const after = withoutPurchasing(readTemplate(join(templatesDir, 'crm')).doc);
 const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
 const idOf = (doc: ConfigDoc, kind: string, key: string, typeId?: string): string => {
   const found = doc.objects.find(

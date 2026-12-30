@@ -518,6 +518,7 @@ describe('F-40: a field that decides who may see a record', () => {
   const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
   const DEAL_NAME = objectOf('field', 'name', DEAL).id;
   const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+  const IS_SUPPLIER = objectOf('field', 'is_supplier', COMPANY).id;
   const isWon = {
     v: 1,
     root: { op: 'not', arg: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
@@ -541,7 +542,10 @@ describe('F-40: a field that decides who may see a record', () => {
       expect(await updated(as, DEAL, [DEAL_NAME]), action).toBe(false);
       // Who does not say which fields is asked for all.
       expect(await updated(as, DEAL), action).toBe(true);
-      expect(await updated(as, COMPANY), action).toBe(false);
+      expect(await updated(as, CONTACT), action).toBe(false);
+      // A company has a condition of the template's own: `purchasing` changes suppliers (T17OS04).
+      expect(await updated(as, COMPANY, [COMPANY_NAME]), action).toBe(false);
+      expect(await updated(as, COMPANY, [IS_SUPPLIER]), action).toBe(true);
       expect(await reactsTo(as, DEAL, 'created'), action).toBe(false);
     }
   }, 60_000);
@@ -616,7 +620,8 @@ describe('F-40: a field that decides who may see a record', () => {
       expect(await updated(as, DEAL, [field])).toBe(true);
       expect(await updated(as, DEAL)).toBe(true);
       expect(await updated(as, DEAL, [DEAL_NAME])).toBe(false);
-      expect(await updated(as, COMPANY)).toBe(false);
+      expect(await updated(as, CONTACT)).toBe(false);
+      expect(await updated(as, COMPANY, [COMPANY_NAME])).toBe(false);
       expect(await reactsTo(as, DEAL, 'created', [field])).toBe(false);
     }
     // A named action that allows nothing tells no record from another.

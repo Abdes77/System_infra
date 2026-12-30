@@ -236,6 +236,72 @@
             "read": {
               "allow": true
             }
+          },
+          "01a2c54f-6f86-7474-86ea-624bb3f727d8": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            },
+            "actions": {
+              "post": {
+                "allow": true
+              }
+            }
+          },
+          "01a2c54f-6f86-7475-827e-fb836f0fc36a": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7476-9fef-6ed9ffc817f6": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            },
+            "actions": {
+              "post": {
+                "allow": true
+              }
+            }
+          },
+          "01a2c54f-6f86-7477-a85d-b216e5085de2": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
           }
         }
       }
@@ -876,7 +942,8 @@
               "allow": true
             },
             "fields": {
-              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden"
+              "01a2a1e7-59bb-74c3-85a2-91384681d201": "hidden",
+              "01a2c54f-6f88-7452-be34-a6e925a0a19b": "hidden"
             }
           },
           "01a2a4c9-29a4-74a2-b780-eafb8b022a24": {
@@ -914,6 +981,38 @@
               "01a2a4c9-29a5-77b7-ad1d-f1d38bb921ce": "hidden",
               "01a2a4c9-29a5-77b8-a63f-83990f9f7e73": "hidden",
               "01a2a4c9-29a5-77b9-8426-5d43e42e26bf": "hidden"
+            }
+          },
+          "01a2c54f-6f86-7474-86ea-624bb3f727d8": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c54f-6f86-7482-89ca-4ae2b82b62bf": "hidden"
+            }
+          },
+          "01a2c54f-6f86-7475-827e-fb836f0fc36a": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c54f-6f86-748f-ad39-24951bf12ab9": "hidden",
+              "01a2c54f-6f86-7493-af71-49527a91fa1a": "hidden",
+              "01a2c54f-6f86-7499-845f-9bdf05b4c56c": "hidden",
+              "01a2c54f-6f86-749a-8057-78f4c07b80f7": "hidden"
+            }
+          },
+          "01a2c54f-6f86-7476-9fef-6ed9ffc817f6": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7477-a85d-b216e5085de2": {
+            "read": {
+              "allow": true
+            },
+            "fields": {
+              "01a2c54f-6f88-744e-8de4-d54a3ad40d3c": "hidden"
             }
           }
         }
@@ -992,6 +1091,194 @@
           },
           "01a2a4c9-29a4-74a4-8390-8472b4460e50": {
             "read": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7474-86ea-624bb3f727d8": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7475-827e-fb836f0fc36a": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7476-9fef-6ed9ffc817f6": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7477-a85d-b216e5085de2": {
+            "read": {
+              "allow": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "01a2c54f-6f89-7567-a530-29ae854fab9b",
+      "kind": "role",
+      "key": "purchasing",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Purchasing"
+        },
+        "grants": {},
+        "rules": {
+          "0190f200-0000-7000-8000-000000000101": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2c54f-6f88-744f-ae4a-20790475d505"
+                  },
+                  "right": {
+                    "value": true
+                  }
+                }
+              }
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2c54f-6f88-744f-ae4a-20790475d505"
+                  },
+                  "right": {
+                    "value": true
+                  }
+                }
+              }
+            }
+          },
+          "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534": {
+            "read": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7474-86ea-624bb3f727d8": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2c54f-6f86-7479-800d-174a4efecffc"
+                  },
+                  "right": {
+                    "value": "draft"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2c54f-6f86-7479-800d-174a4efecffc"
+                  },
+                  "right": {
+                    "value": "draft"
+                  }
+                }
+              }
+            },
+            "actions": {
+              "post": {
+                "allow": true
+              }
+            }
+          },
+          "01a2c54f-6f86-7475-827e-fb836f0fc36a": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
+              "allow": true
+            }
+          },
+          "01a2c54f-6f86-7476-9fef-6ed9ffc817f6": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2c54f-6f87-7328-afd7-0820bf8bb5ab"
+                  },
+                  "right": {
+                    "value": "draft"
+                  }
+                }
+              }
+            },
+            "delete": {
+              "allow": true,
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2c54f-6f87-7328-afd7-0820bf8bb5ab"
+                  },
+                  "right": {
+                    "value": "draft"
+                  }
+                }
+              }
+            },
+            "actions": {
+              "post": {
+                "allow": true
+              }
+            }
+          },
+          "01a2c54f-6f86-7477-a85d-b216e5085de2": {
+            "read": {
+              "allow": true
+            },
+            "create": {
+              "allow": true
+            },
+            "update": {
+              "allow": true
+            },
+            "delete": {
               "allow": true
             }
           }

@@ -22,6 +22,14 @@
               "en": "Use the two-letter country code, for example SE"
             },
             "fieldId": "01a2a1e7-59bb-74ca-a294-a7953ad7d03b"
+          },
+          {
+            "id": "01a2c54f-6f88-7451-8fdd-cf3b0575e4c3",
+            "check": "OR(ISBLANK(supplier_currency), AND(LEN(supplier_currency) = 3, supplier_currency = UPPER(supplier_currency), LEFT(supplier_currency, 1) <> LOWER(LEFT(supplier_currency, 1)), RIGHT(LEFT(supplier_currency, 2), 1) <> LOWER(RIGHT(LEFT(supplier_currency, 2), 1)), RIGHT(supplier_currency, 1) <> LOWER(RIGHT(supplier_currency, 1))))",
+            "message": {
+              "en": "Use the three-letter currency code, for example EUR"
+            },
+            "fieldId": "01a2c54f-6f88-7450-91e2-c8bce3e2596d"
           }
         ]
       }
@@ -311,6 +319,34 @@
           "en": "Payment terms (days)"
         },
         "order": 150
+      }
+    },
+    {
+      "id": "01a2c54f-6f88-744f-ae4a-20790475d505",
+      "kind": "field",
+      "key": "is_supplier",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "boolean",
+        "name": {
+          "en": "Supplier"
+        },
+        "order": 160
+      }
+    },
+    {
+      "id": "01a2c54f-6f88-7450-91e2-c8bce3e2596d",
+      "kind": "field",
+      "key": "supplier_currency",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "Supplier currency"
+        },
+        "order": 170
       }
     }
   ]

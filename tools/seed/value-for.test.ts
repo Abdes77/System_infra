@@ -42,4 +42,12 @@ describe('seed value of a country', () => {
     expect(text('x_country')).toBe('SE');
     expect(text('city')).toBe('city 3');
   });
+
+  it('is a three-letter code for the currency of a supplier', () => {
+    const text = (key: string) =>
+      valueFor({ id: 'f4', key, type: 'text' }, { key: 'x_item' }, 2, ctx);
+    expect(text('supplier_currency')).toBe('EUR');
+    expect(text('x_supplier_currency')).toBe('EUR');
+    expect(text('currency')).toBe('currency 3');
+  });
 });

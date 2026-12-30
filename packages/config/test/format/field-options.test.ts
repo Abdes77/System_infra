@@ -248,10 +248,13 @@ describe('existing documents', () => {
       // An invoice's lines and tax rows go with it (step T15IS01b, design part 15, 3.2).
       '01a2a4c9-29a5-77a3-8120-f82fc5ea5637': 'cascade',
       '01a2a4c9-29a5-77b2-9337-ab8500da4e12': 'cascade',
+      // The lines of a purchase order and of a goods receipt go with it (step T17OS04).
+      '01a2c54f-6f86-7489-99ad-b52f55f80799': 'cascade',
+      '01a2c54f-6f88-7446-8e66-b7c7fdcc0568': 'cascade',
     },
   };
   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01)
-  // and the invoice's (T15IS01b).
+  // the invoice's (T15IS01b), and those of the purchase order and the goods receipt (T17OS04).
   // Every other field of every document has none.
   const AUTO_NUMBERS: Record<string, Record<string, unknown>> = {
     'template crm': {
@@ -261,6 +264,18 @@ describe('existing documents', () => {
         pattern: 'INV-{FY}-{seq:6}',
         perFieldId: '01a2a4c9-29a4-74a8-8c4a-e8acf8545d5a',
         dateFieldId: '01a2a4c9-29a5-777e-b7a1-f03194161b72',
+        at: 'post',
+      },
+      '01a2c54f-6f86-7478-a4eb-de3b1077b151': {
+        pattern: 'PO-{FY}-{seq:6}',
+        perFieldId: '01a2c54f-6f86-747a-b922-e80eca4dec36',
+        dateFieldId: '01a2c54f-6f86-747c-8df0-33a40b3b5c33',
+        at: 'post',
+      },
+      '01a2c54f-6f87-7327-bf91-e41327e909bd': {
+        pattern: 'GR-{FY}-{seq:6}',
+        perFieldId: '01a2c54f-6f87-7329-89de-5e497455a94f',
+        dateFieldId: '01a2c54f-6f87-732c-914d-44be43ccadfa',
         at: 'post',
       },
     },

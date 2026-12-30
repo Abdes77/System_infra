@@ -1,5 +1,5 @@
 // The configuration milestone as one piece (step S036): the CRM template seeded the way
-// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its four roles
+// `pnpm seed:templates` seeds it, a tenant provisioned on a pin of it, and each of its five roles
 // resolved through the loader. Runs in one database (`pnpm test`) and in three (`pnpm test:split`).
 import { join } from 'node:path';
 import { getTenantDb } from '@erp/db';
@@ -38,6 +38,7 @@ const ROLES = {
   sales: objectOf('role', 'sales').id,
   viewer: objectOf('role', 'viewer').id,
   finance: objectOf('role', 'finance').id,
+  purchasing: objectOf('role', 'purchasing').id,
 };
 type RoleKey = keyof typeof ROLES;
 const USERS: Record<RoleKey, string> = {
@@ -45,6 +46,7 @@ const USERS: Record<RoleKey, string> = {
   sales: newId(),
   viewer: newId(),
   finance: newId(),
+  purchasing: newId(),
 };
 const FEATURES = ['core'];
 const seedActor = { userId: null, staffId: null, requestId: 'config-integration-seed' };
@@ -100,6 +102,10 @@ describe('a tenant pinned to the seeded crm template', () => {
       'lead',
       'note',
       'product',
+      'purchase_order',
+      'purchase_order_line',
+      'purchase_receipt',
+      'purchase_receipt_line',
       'quote',
       'quote_line',
       'schedule_booking',
@@ -147,7 +153,7 @@ describe('a tenant pinned to the seeded crm template', () => {
     expect(schemaDeal?.fields.map((f) => f.id)).toContain(AMOUNT);
   });
 
-  it('resolves for finance (T15IS14): invoices, products and customers, and nothing else', async () => {
+  it('resolves for finance (T15IS14): invoices, products and customers, and what is bought', async () => {
     const { config, policy } = await accessOf('finance');
     expect(config.heldRoleIds).toEqual([ROLES.finance]);
     expect(Object.values(config.grants)).not.toContain(true);
@@ -158,6 +164,10 @@ describe('a tenant pinned to the seeded crm template', () => {
       'invoice_line',
       'invoice_tax',
       'product',
+      'purchase_order',
+      'purchase_order_line',
+      'purchase_receipt',
+      'purchase_receipt_line',
     ]);
     const invoice = objectOf('record_type', 'invoice').id;
     // `export` is what the role reads (permissions.md §2.2).
@@ -170,6 +180,26 @@ describe('a tenant pinned to the seeded crm template', () => {
       update: { allow: false },
       delete: { allow: false },
     });
+  });
+
+  it('resolves for purchasing (T17OS04): orders, receipts, products and companies, nothing else', async () => {
+    const { config, policy } = await accessOf('purchasing');
+    expect(config.heldRoleIds).toEqual([ROLES.purchasing]);
+    expect(Object.values(config.grants)).not.toContain(true);
+    expect(config.recordTypes.map((t) => t.key)).toEqual([
+      'company',
+      'product',
+      'purchase_order',
+      'purchase_order_line',
+      'purchase_receipt',
+      'purchase_receipt_line',
+    ]);
+    // `post` on the two documents alone; `export` beside it is what the role reads (§2.2).
+    const post = { export: { allow: true }, post: { allow: true } };
+    for (const { key, id } of config.recordTypes) {
+      const document = key === 'purchase_order' || key === 'purchase_receipt';
+      expect(policy.types[id]?.actions, key).toEqual(document ? post : undefined);
+    }
   });
 
   it('keeps the amount out of what the viewer reads through the record store', async () => {

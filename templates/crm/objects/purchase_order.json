@@ -1,0 +1,350 @@
+{
+  "objects": [
+    {
+      "id": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+      "kind": "record_type",
+      "key": "purchase_order",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Purchase order"
+        },
+        "pluralName": {
+          "en": "Purchase orders"
+        },
+        "storage": "table",
+        "table": "rt_purchase_order",
+        "labelFieldId": "01a2c54f-6f86-7478-a4eb-de3b1077b151"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7478-a4eb-de3b1077b151",
+      "kind": "field",
+      "key": "number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "text",
+        "name": {
+          "en": "Number"
+        },
+        "order": 10,
+        "column": "number",
+        "autoNumber": {
+          "pattern": "PO-{FY}-{seq:6}",
+          "perFieldId": "01a2c54f-6f86-747a-b922-e80eca4dec36",
+          "dateFieldId": "01a2c54f-6f86-747c-8df0-33a40b3b5c33",
+          "at": "post"
+        }
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7479-800d-174a4efecffc",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 20,
+        "options": [
+          {
+            "id": "draft",
+            "label": {
+              "en": "Draft"
+            }
+          },
+          {
+            "id": "posted",
+            "label": {
+              "en": "Ordered"
+            }
+          },
+          {
+            "id": "reversed",
+            "label": {
+              "en": "Cancelled"
+            }
+          }
+        ],
+        "column": "status"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-747a-b922-e80eca4dec36",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "legalEntity",
+        "name": {
+          "en": "Company"
+        },
+        "order": 30,
+        "required": true,
+        "column": "legal_entity_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-747b-97e7-33349a9d7261",
+      "kind": "field",
+      "key": "supplier",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "reference",
+        "name": {
+          "en": "Supplier"
+        },
+        "order": 40,
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+        "column": "supplier_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-747c-8df0-33a40b3b5c33",
+      "kind": "field",
+      "key": "order_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "date",
+        "name": {
+          "en": "Order date"
+        },
+        "order": 50,
+        "defaultValue": {
+          "formula": "TODAY()"
+        },
+        "column": "order_date"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-747d-93bd-aba6e1be4259",
+      "kind": "field",
+      "key": "expected_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "date",
+        "name": {
+          "en": "Expected date"
+        },
+        "order": 60,
+        "column": "expected_date"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-747e-acb2-8f71a48e4a3c",
+      "kind": "field",
+      "key": "deliver_to",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "orgUnit",
+        "name": {
+          "en": "Deliver to"
+        },
+        "order": 70,
+        "column": "warehouse_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-747f-8560-9e041b79d266",
+      "kind": "field",
+      "key": "currency",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "text",
+        "name": {
+          "en": "Currency"
+        },
+        "order": 80,
+        "column": "currency"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7480-930c-6b248a531a47",
+      "kind": "field",
+      "key": "supplier_reference",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "text",
+        "name": {
+          "en": "Supplier reference"
+        },
+        "order": 90,
+        "column": "supplier_reference"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7481-9668-e562055c4078",
+      "kind": "field",
+      "key": "note",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "longText",
+        "name": {
+          "en": "Note"
+        },
+        "order": 100,
+        "column": "note"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7482-89ca-4ae2b82b62bf",
+      "kind": "field",
+      "key": "net_total",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "money",
+        "name": {
+          "en": "Net total"
+        },
+        "order": 110,
+        "tags": ["financial"],
+        "column": "net_total"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7483-abfb-b7a4cb52304a",
+      "kind": "field",
+      "key": "receipt_state",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "choice",
+        "name": {
+          "en": "Receipt state"
+        },
+        "order": 120,
+        "options": [
+          {
+            "id": "none",
+            "label": {
+              "en": "Not received"
+            }
+          },
+          {
+            "id": "partial",
+            "label": {
+              "en": "Partly received"
+            }
+          },
+          {
+            "id": "full",
+            "label": {
+              "en": "Received"
+            }
+          }
+        ],
+        "column": "receipt_state"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7484-8a48-344f3148f3b6",
+      "kind": "field",
+      "key": "invoice_state",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "choice",
+        "name": {
+          "en": "Invoice state"
+        },
+        "order": 130,
+        "options": [
+          {
+            "id": "none",
+            "label": {
+              "en": "Not invoiced"
+            }
+          },
+          {
+            "id": "partial",
+            "label": {
+              "en": "Partly invoiced"
+            }
+          },
+          {
+            "id": "full",
+            "label": {
+              "en": "Invoiced"
+            }
+          }
+        ],
+        "column": "invoice_state"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7485-b1e0-bf6a4b74c119",
+      "kind": "field",
+      "key": "closed_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "dateTime",
+        "name": {
+          "en": "Closed at"
+        },
+        "order": 140,
+        "column": "closed_at"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7486-8395-8180378a7d65",
+      "kind": "field",
+      "key": "sent_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "dateTime",
+        "name": {
+          "en": "Sent at"
+        },
+        "order": 150,
+        "column": "sent_at"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7487-99ec-0df3928c43c7",
+      "kind": "field",
+      "key": "posted_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "dateTime",
+        "name": {
+          "en": "Ordered at"
+        },
+        "order": 160,
+        "column": "posted_at"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7488-aee7-7772210fc268",
+      "kind": "field",
+      "key": "posted_by",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "type": "user",
+        "name": {
+          "en": "Ordered by"
+        },
+        "order": 170,
+        "column": "posted_by"
+      }
+    }
+  ]
+}

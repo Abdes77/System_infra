@@ -215,7 +215,7 @@ describe('templates', () => {
     ]);
   });
 
-  it('crm has the sixteen record types, their storage, and four roles', () => {
+  it('crm has the twenty record types, their storage, and five roles', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const types = doc.objects.filter((o) => o.kind === 'record_type');
@@ -232,16 +232,24 @@ describe('templates', () => {
       'lead',
       'note',
       'product',
+      'purchase_order',
+      'purchase_order_line',
+      'purchase_receipt',
+      'purchase_receipt_line',
       'quote',
       'quote_line',
       'schedule_booking',
       'task',
     ]);
-    // The invoice types stand on the document tables (T15IS01b); every other type is `json`.
+    // The invoice (T15IS01b) and purchasing (T17OS04) types stand on the document tables; every other type is `json`.
     const tables: Record<string, string> = {
       invoice: 'rt_invoice',
       invoice_line: 'rt_invoice_line',
       invoice_tax: 'rt_invoice_tax',
+      purchase_order: 'rt_purchase_order',
+      purchase_order_line: 'rt_purchase_order_line',
+      purchase_receipt: 'rt_purchase_receipt',
+      purchase_receipt_line: 'rt_purchase_receipt_line',
     };
     for (const o of types) {
       const { storage, table } = o.body as { storage: string; table?: string };
@@ -255,7 +263,7 @@ describe('templates', () => {
         .filter((o) => o.kind === 'role')
         .map((o) => o.key)
         .sort(),
-    ).toEqual(['admin', 'finance', 'sales', 'viewer']);
+    ).toEqual(['admin', 'finance', 'purchasing', 'sales', 'viewer']);
     const deal = types.find((o) => o.key === 'deal');
     const stage = doc.objects.find(
       (o) =>
