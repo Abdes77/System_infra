@@ -1,7 +1,13 @@
 // The business profile of a tenant (docs/design/part-45.md section 6, Q45.502): the one row of
 // `tenant.knowledge_profile`, and the pictures of `tenant.knowledge_images` as readers get them.
-// `saveProfile` is the only writer of the profile, through `commitChange`, but for one: inside the
-// change that takes a public page back, `changePublicValues` changes the values it gave.
+// The profile has two writers, both here:
+// - `saveProfile`, a change of its own (`commitChange`), for every origin;
+// - `changePublicValues`, a step of the change that takes a public page back: it clears values of
+//   the origin `public` or puts another value of that origin in their place, and can write no other.
+//
+// The order of the locks a change takes, for both: the tenant's source lock, the rows of its sources,
+// their pages, the knowledge lock (./items.ts), the profile's row. The profile's row comes last, and
+// whoever holds it takes none of the others, so no two changes can wait for each other.
 //
 // Each field is stored as `{ value, from, url, at }`. Which origin may replace which is decided
 // here and nowhere else (`mayReplace`): what a person wrote is never overwritten by an answer or
@@ -29,6 +35,7 @@ import {
   type ProfileFieldName,
   type ProfileFrom,
   type ProfileValues,
+  type PublicValue,
   parseProfileValue,
 } from '@erp/knowledge';
 import { sameValue } from '@erp/settings-registry';
@@ -254,7 +261,11 @@ export async function saveProfile(
   fields: ProfileInput,
   options: {
     expectedVersion?: number | null | undefined;
-    /** Runs in the change before the profile is locked; what it throws ends the change. */
+    /**
+     * Runs in the change before the profile's row is locked, so it may take any lock of the order at
+     * the head of this file (./brand.ts holds the public pages it read from). What it throws ends the
+     * change, and nothing is written.
+     */
     first?: ((tx: TenantWriteTx) => Promise<void>) | undefined;
   } = {},
 ): Promise<SaveProfileResult> {
@@ -339,39 +350,45 @@ export async function saveProfile(
   }
 }
 
+/** What becomes of a value of a public page: another one of a public page, or null to clear it. */
+export type PublicValues = Readonly<Record<string, PublicValue | null | undefined>>;
+
 /**
- * Changes values that came from a public page, inside the caller's change: `decide` gets the stored
- * fields and answers what becomes of some (null clears one). A field of any other origin is left as
- * it is, whatever it answers, and a value the profile does not take clears the field. Resolves to
- * the event the caller's change has to give out; none when nothing changed. The audit row names the
- * fields, as that of `saveProfile`.
+ * Changes values of the origin `public`, inside the caller's change: `decide` gets the stored fields
+ * and answers what becomes of some. What it answers is stored as `public`, whatever else it holds; a
+ * field of any other origin stays as it is, and a value the profile does not take clears the field.
+ * Resolves to the event the caller's change has to give out; none when nothing changed. The audit row
+ * names the fields, as that of `saveProfile`. All of it stands or falls with the caller's change.
+ *
+ * Call it as the last step that takes a lock: it locks the profile's row, which comes after the
+ * tenant's source lock, the sources' rows, their pages and the knowledge lock (see the head of this
+ * file). The version is read under that lock, so a change beside it is waited for and not lost.
  */
 export async function changePublicValues(
   tx: TenantWriteTx,
   actor: Actor,
-  decide: (
-    stored: StoredFields,
-  ) => Readonly<Record<string, { value: unknown; from: ProfileFrom; url: string } | null>>,
+  decide: (stored: StoredFields) => PublicValues,
 ): Promise<OutboxEvent[]> {
   const row = await lockedRow(tx);
   if (row === undefined) return [];
   const fields = { ...row.fields };
-  const from: Record<string, ProfileFrom> = {};
+  const replaced: string[] = [];
   const cleared: string[] = [];
   const at = new Date().toISOString();
   for (const [name, given] of Object.entries(decide(row.fields))) {
-    if (!isFieldName(name) || storedOrigin(fields[name]) !== 'public') continue;
+    if (given === undefined || !isFieldName(name)) continue;
+    if (storedOrigin(fields[name]) !== 'public') continue;
     const parsed = given === null ? null : parseProfileValue(name, given.value);
     const url = sourceSchema.safeParse(given?.url);
-    if (given !== null && parsed?.ok === true && url.success) {
-      fields[name] = { value: parsed.value, from: given.from, url: url.data, at };
-      from[name] = given.from;
+    if (parsed?.ok === true && url.success && url.data !== null) {
+      fields[name] = { value: parsed.value, from: 'public', url: url.data, at };
+      replaced.push(name);
     } else {
       delete fields[name];
       cleared.push(name);
     }
   }
-  const changed = [...Object.keys(from), ...cleared];
+  const changed = [...replaced, ...cleared];
   if (changed.length === 0) return [];
   const version = row.version + 1;
   await tx.query(
@@ -384,7 +401,12 @@ export async function changePublicValues(
     actor,
     action: 'knowledge.profile.update',
     object: { kind: 'knowledge_profile', id: tx.tenantId },
-    detail: { changed, kept: [], from, cleared },
+    detail: {
+      changed,
+      kept: [],
+      from: Object.fromEntries(replaced.map((name) => [name, 'public'])),
+      cleared,
+    },
   });
   return [{ topic: KNOWLEDGE_PROFILE_CHANGED, payload: { version } }];
 }

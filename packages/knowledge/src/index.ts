@@ -72,6 +72,7 @@ export type {
   MergedProfile,
   MergedValues,
   MergeQuestion,
+  PublicValue,
   TakenBack,
 } from './profile/merge.ts';
 export { mergeProfile, withoutPage } from './profile/merge.ts';

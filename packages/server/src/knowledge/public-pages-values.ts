@@ -30,16 +30,17 @@ const findsOf = (rows: readonly PageRow[]): PageFound[] =>
   rows.flatMap(({ read, found }) => (read && found !== null ? [found] : []));
 
 /**
- * Takes back what the public page gave the profile. Runs in the change that removes the page, under
- * the tenant's source lock and before its rows go; answers the events that change has to give out.
- * A page nobody confirmed was never read and gave nothing.
+ * Reads what the public page gave, in the change that removes it, under the tenant's source lock and
+ * before its rows go. The answer takes it out of the profile and resolves to the events that change
+ * has to give out. It is called last: the profile's row is locked after everything else (the order
+ * stands at the head of ./profile.ts). A page nobody confirmed was never read and gave nothing.
  */
-export async function withdrawValues(
+export async function givenBy(
   tx: TenantWriteTx,
   actor: Actor,
   page: { id: string; url: string; confirmed: boolean },
-): Promise<OutboxEvent[]> {
-  if (!page.confirmed) return [];
+): Promise<() => Promise<OutboxEvent[]>> {
+  if (!page.confirmed) return async () => [];
   const rows = await tx.query<PageRow>(
     `select s.id::text as source_id, s.kind, s.url as source_url, p.url,
             p.found - 'outside' - 'sameAs' as found,
@@ -59,7 +60,9 @@ export async function withdrawValues(
     // says where. Nobody else's address, so it is taken for this page's.
     return sameSite(url, page.url) && !otherKeys.has(keyOf(url));
   };
-  return changePublicValues(tx, actor, (stored) =>
-    withoutPage(stored as KnownProfile, { found: findsOf(own), isOwn }, findsOf(others)),
-  );
+  const taken = { found: findsOf(own), isOwn };
+  return () =>
+    changePublicValues(tx, actor, (stored) =>
+      withoutPage(stored as KnownProfile, taken, findsOf(others)),
+    );
 }

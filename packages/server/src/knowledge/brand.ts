@@ -270,7 +270,8 @@ async function readFinds(db: TenantDb): Promise<{ found: PageFound[]; pages: Con
 /**
  * Holds the public pages the finds came from for the rest of the change; `KnowledgeConflictError`
  * when one was removed since, also when it was listed and confirmed again: what it gave was taken
- * out of the profile and must not come back.
+ * out of the profile and must not come back. Runs before the profile's row is locked, as a removal
+ * locks the two in that order too (the head of ./profile.ts).
  */
 async function holdPages(tx: TenantWriteTx, pages: readonly ConfirmedPage[]): Promise<void> {
   if (pages.length === 0) return;

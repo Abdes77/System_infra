@@ -633,19 +633,25 @@ describe('a public page taken back', () => {
       open('/c', { phone: ['08-465 00 49'] }),
     ];
     expect(withoutPage(old, taken(), rest)).toEqual({
-      phone: { value: '08-465 00 41', from: 'public', url: B },
+      phone: { value: '08-465 00 41', url: B },
     });
   });
 
-  it('gives a field nothing is left of what the others say, the own website first', () => {
+  it('gives a field nothing is left of what the other public pages say, and never the website’s', () => {
     const old = { phone: from(A, '08-465 00 41') };
     const other = open('/b', { phone: ['08-465 00 42'] });
     expect(withoutPage(old, taken(), [other])).toEqual({
-      phone: { value: '08-465 00 42', from: 'public', url: B },
+      phone: { value: '08-465 00 42', url: B },
     });
+    // What the website says is for the next reading to write: the field is cleared until then.
     const website = own('/', { phone: ['08-465 00 43'] });
-    expect(withoutPage(old, taken(), [other, website])).toEqual({
-      phone: { value: '08-465 00 43', from: 'website', url: `${SITE}/` },
+    expect(withoutPage(old, taken(), [website])).toEqual({ phone: null });
+    expect(withoutPage(old, taken(), [other, website])).toEqual({ phone: null });
+    // The website's word alone bears nothing out; another public page's does.
+    const same = { phone: ['08-465 00 41'] };
+    expect(withoutPage(old, taken(), [own('/', same)])).toEqual({ phone: null });
+    expect(withoutPage(old, taken(), [website, open('/b', same)])).toEqual({
+      phone: { value: '08-465 00 41', url: B },
     });
   });
 
@@ -653,7 +659,7 @@ describe('a public page taken back', () => {
     const names = ['Bakery', 'The Other Bakery', 'Bakery Ltd'];
     const page = taken({ names: ['BAKERY', 'The Other Bakery'] });
     const rest = [open('/b', { names: ['Bakery', 'Bakery Ltd'] })];
-    const left = { value: ['Bakery', 'Bakery Ltd'], from: 'public', url: B };
+    const left = { value: ['Bakery', 'Bakery Ltd'], url: B };
     expect(withoutPage({ names: from(A, names) }, page, rest)).toEqual({ names: left });
     expect(withoutPage({ names: from(B, names) }, page, rest)).toEqual({ names: left });
     // The other page's last reading failed: what this page did not say stays.

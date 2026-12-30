@@ -29,7 +29,7 @@ import { egress } from '../adapters/egress.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
 import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems } from './items.ts';
 import { clearEvents, dropWebsitePictures } from './pictures.ts';
-import { withdrawValues } from './public-pages-values.ts';
+import { givenBy } from './public-pages-values.ts';
 import { siteOf, sitePolicy } from './site.ts';
 
 /** The topic of every change of a source; its payload is `{ id }` only. */
@@ -363,10 +363,12 @@ export async function dropPublicReading(
   actor: Actor,
   page: { id: string; url: string; confirmed: boolean },
 ): Promise<{ archived: string[]; events: OutboxEvent[] }> {
-  const events = await withdrawValues(tx, actor, page);
+  const takeBack = await givenBy(tx, actor, page);
   await deletePages(tx, page.id);
   await lockActiveItems(tx);
-  return { archived: await archiveFacts(tx, page.id, 'public_page'), events };
+  const archived = await archiveFacts(tx, page.id, 'public_page');
+  // Last: the profile's row is locked after all others (./profile.ts).
+  return { archived, events: await takeBack() };
 }
 
 /**

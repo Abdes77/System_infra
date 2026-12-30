@@ -453,19 +453,27 @@ export interface TakenBack {
   isOwn(url: string | null): boolean;
 }
 
+/** A value of a public page: its origin is `public`, always. */
+export interface PublicValue {
+  value: unknown;
+  /** The address it was read at. */
+  url: string;
+}
+
 /**
  * The fields of the stored profile to change when a public page is taken back ("this is not us"):
  * what they hold then, or null to clear one. Only a value from a public page is looked at. `rest`
  * is what the other confirmed pages gave: a value one of them gives too stays, with that page's
  * address; of a list only the entries of the page taken back go. A field nothing is left of gets
- * what the others say, as `mergeProfile` joins it, so that a reading would not change it again.
+ * what the other public pages say, as `mergeProfile` joins it. What the own website says is no
+ * answer of this function: such a field is cleared, and the next reading fills it.
  */
 export function withoutPage(
   old: KnownProfile,
   page: TakenBack,
   rest: readonly PageFound[],
-): { [K in FoundFieldName]?: MergedField<unknown> | null } {
-  const out: { [K in FoundFieldName]?: MergedField<unknown> | null } = {};
+): { [K in FoundFieldName]?: PublicValue | null } {
+  const out: { [K in FoundFieldName]?: PublicValue | null } = {};
   const others = readPages(rest);
   const joined: { [K in FoundFieldName]?: MergedField<unknown> } = mergeProfile({}, rest).fields;
 
@@ -492,11 +500,11 @@ export function withoutPage(
 
     const [first] = kept;
     const at = named ? first?.group && chosen(first.group).url : url;
-    // The own website goes before a public page, as in `mergeProfile`.
-    if (joined[field]?.from !== 'website' && first !== undefined && typeof at === 'string') {
+    const said = joined[field];
+    if (first !== undefined && typeof at === 'string') {
       const left = kept.map(({ entry }) => entry);
-      out[field] = { value: list === 0 ? left[0] : left, from: 'public', url: at };
-    } else out[field] = joined[field] ?? null;
+      out[field] = { value: list === 0 ? left[0] : left, url: at };
+    } else out[field] = said?.from === 'public' ? { value: said.value, url: said.url } : null;
   }
   return out;
 }
