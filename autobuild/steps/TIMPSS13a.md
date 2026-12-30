@@ -11,7 +11,7 @@ Every figure the track promises without undo is measured on the reviewed code, a
 ## Owns
 
 - docs/ARCHITECTURE.md ("Import: preview, load and report (track TIMPS)" and the table of section 10), docs/HOWTO.md ("Load many records from the server"), docs/HUMAN_TODO.md ("Loading imports (track TIMPS)"), docs/DECISIONS.md, docs/BUILD_REPORT.md, docs/KPI_LOG.md and autobuild/kpi.json (by the tools), autobuild/FINDINGS.md
-- tools/test/count-baseline.json, by its command, only if `count.mjs --compare` asks for it
+- tools/test/count-baseline.json, by its command (`preview-procedures.test.ts` has 14 tests since S05's review, the baseline must not say 13), only if `count.mjs --compare` asks for it
 
 ## Do not change
 

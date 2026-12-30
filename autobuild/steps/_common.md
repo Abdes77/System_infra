@@ -34,7 +34,7 @@ Reasons in brackets are `data.reason` of `CONFLICT`. An unknown project, a run t
 - **A procedure**: feature `intake.core`, `effect`, its row in `S/assistant/rules/intake.ts` (class `never`), `T/isolation-inputs/intake.ts`, the read list of `T/billing-stage/matrix.test.ts` when it only reads. Every changing one uses `changing(…)` of `procedures/intake/projects.ts` and asks `ownProject` first.
 - **A job**: `registerIntakeJobs()`, `RUN_JOBS`, its account (`account: 'drops'` with `dropped`), `T/isolation-jobs/intake.ts`, `T/jobs/accounts.test.ts` if it lists the job.
 - Audit entries, events, errors, counts, `cursor` and `progress` hold ids, codes and numbers. Never a cell, a key of the source or a value.
-- docs/ARCHITECTURE.md, FINDINGS.md, FABLE_OWED.md and `tools/test/count-baseline.json`: not in a build step. Say in the report what S13a has to write.
+- docs/ARCHITECTURE.md (but the row of a new procedure in its section 10 belongs to the step that adds the procedure), FINDINGS.md, FABLE_OWED.md and `tools/test/count-baseline.json`: not in a build step. Say in the report what S13a has to write.
 
 ## A file that is not yours
 

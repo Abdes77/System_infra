@@ -30,6 +30,8 @@ Examine, by trying and not only by reading:
 6. Empty cells and defaults, cleared fields, unused columns and unmapped tables: is there a way to write or drop something the confirmation did not name? Can a link's hash belong to a row that was never written, or say `unchanged` where an update would change something (it is taken over the row as a create)?
 7. Exactly once: each commit, each end, the sweep and a turn at the same moment.
 
+8. Every answer that carries a run or its counts (`runs.get`, `runs.cancel`, `projects.get`, `projects.update`, `preview.get`, `report.get`, the notices): does it still name a field, a type or a sum hidden since the run?
+
 Remove `ready.ts`, both ready folders and `TIMPS_CASES` (its line in `.env.example` too): every case runs always. **One** line in FABLE_OWED.md for the whole track: `| TIMPS | TIMPSS12a | whole track: isolation, permissions, the import mark (steps S02, S03, S05 to S09b), done on Opus at high | <commits> |`.
 
 ## Done when
@@ -37,8 +39,8 @@ Remove `ready.ts`, both ready folders and `TIMPS_CASES` (its line in `.env.examp
 - The gate's `cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14`, `matrix preview load`, `switched`, `owed`, `untouched` and `owns TIMPSS12a` pass
 - `pnpm test packages/server/test/intake` passes
 - `pnpm kpi:k1 --gate` (0 leaks, every procedure and job covered) and `pnpm kpi:k2 --gate` pass, after the prune
-- The report has `Examined:` (the seven points, what was tried), `Findings:` (MUST, SHOULD, each with file and test, or why not), `K1:`, `K2:`, `Tenants:`, `Verdict:`
-- typecheck, lint and check pass; no open MUST. The reviewer of this step reads the repairs and looks for what the seven points missed; it never runs the full verify
+- The report has `Examined:` (the eight points, what was tried), `Findings:` (MUST, SHOULD, each with file and test, or why not), `K1:`, `K2:`, `Tenants:`, `Verdict:`
+- typecheck, lint and check pass; no open MUST. The reviewer of this step reads the repairs and looks for what the eight points missed; it never runs the full verify
 
 ## Out of scope
 

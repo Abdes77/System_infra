@@ -11,7 +11,7 @@ A person starts a load, follows it and gets its report through the API; every at
 
 ## Owns
 
-- packages/api-contract/src/contract/intake/load.ts and report.ts, packages/server/src/procedures/intake/load.ts and report.ts (new); lines in both index.ts, packages/server/src/assistant/rules/intake.ts, test/isolation-inputs/intake.ts, test/billing-stage/matrix.test.ts
+- packages/api-contract/src/contract/intake/load.ts and report.ts, packages/server/src/procedures/intake/load.ts and report.ts (new); lines in both index.ts, packages/server/src/assistant/rules/intake.ts, test/isolation-inputs/intake.ts, test/billing-stage/matrix.test.ts; docs/ARCHITECTURE.md, only the rows of `load.*` and `report.*` in section 10 (`packages/api-contract/test/contract.test.ts` is red without them)
 - packages/server/test/intake/load-procedures.test.ts, report.test.ts (new); isolation/intake-cases/ready/load.json (`load:2, 4, 5, 6, 16, 17, 18`), ready/report.json (`report:14`); packages/permissions/test/matrix/part-40-load-ready/load.json (`["load"]`) (all new)
 
 ## Do not change
@@ -20,7 +20,7 @@ A person starts a load, follows it and gets its report through the API; every at
 
 ## Interfaces
 
-- Thin handlers over `startLoad`, `reportOf` and `skippedPage`; the errors mapped as the other intake procedures do. `report.skipped` hands out mass data: assistant class `never`.
+- Thin handlers over `startLoad`, `reportOf` and `skippedPage`; the errors mapped as the other intake procedures do. `report.get` answers its run and totals through the filter of S09 (rights of now), with a test of a field hidden after the load. `report.skipped` hands out mass data: assistant class `never`.
 
 ## Done when
 

@@ -99,6 +99,7 @@ const OWNS = {
   TIMPSS09: [
     `${S}/intake/report.ts`, `${S}/notifications/kinds.ts`, `${S}/notifications/locales/en.json`, `${T}/intake/report-parts.test.ts`,
     `${T}/notifications/`,
+    `${S}/procedures/intake/projects.ts`, `${S}/intake/preview-read.ts`, `${T}/intake/run-hidden.test.ts`,
   ],
   TIMPSS08: [
     `${S}/jobs/intake-load.ts`, `${S}/intake/load.ts`, `${S}/intake/jobs.ts`, `${T}/intake/load.test.ts`,
@@ -108,7 +109,7 @@ const OWNS = {
     `${C}/load.ts`, `${C}/report.ts`, `${C}/index.ts`, `${S}/procedures/intake/load.ts`, `${S}/procedures/intake/report.ts`,
     `${S}/procedures/intake/index.ts`, `${S}/assistant/rules/intake.ts`, `${T}/isolation-inputs/intake.ts`, `${T}/billing-stage/matrix.test.ts`,
     `${T}/intake/load-procedures.test.ts`, `${T}/intake/report.test.ts`, `${T}/isolation/intake-cases/ready/load.json`,
-    `${T}/isolation/intake-cases/ready/report.json`, `${M}/part-40-load-ready/load.json`,
+    `${T}/isolation/intake-cases/ready/report.json`, `${M}/part-40-load-ready/load.json`, 'docs/ARCHITECTURE.md',
   ],
   TIMPSS10b: [`${T}/intake/load-path.test.ts`, `${T}/intake/path-support.ts`],
   TIMPSS10: [`${T}/intake/load-once.slow.test.ts`, 'tools/kpi/intake-load.mjs', 'package.json'],
