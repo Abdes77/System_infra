@@ -305,7 +305,7 @@ async function draftedIn(ctx: TenantContext, turnId: string, propose: ProposalRe
 async function repeatOfSaved(
   ctx: TenantContext,
   turnId: string,
-  propose: ProposalRequest,
+  { propose, read }: Proposing,
   { refusal }: { refusal: unknown },
 ): Promise<ToolAnswer | null> {
   if ((refusal as { error?: string }).error !== 'version_conflict') return null;
@@ -326,7 +326,7 @@ async function repeatOfSaved(
   const first = rows.find((row) => row.id === drafted.proposalId) as ProposalRow;
   // While it waits for the user, somebody else changed the record: that is a conflict.
   if (first.state !== 'running' && first.state !== 'confirmed') return null;
-  return { ...proposalAnswer(first, NOTE), grounds: drafted.read };
+  return { ...proposalAnswer(first, NOTE), grounds: [...read, ...drafted.read] };
 }
 
 /**
@@ -338,12 +338,13 @@ async function proposeInTurn(
   ctx: TenantContext,
   run: ToolRun,
   call: { name: string; input: unknown },
-  { propose, read }: Proposing,
+  wanted: Proposing,
 ): Promise<ToolAnswer> {
+  const { propose, read } = wanted;
   const { turnId } = run.held.lease;
   const { rows, drafted } = await draftedIn(ctx, turnId, propose);
   if ('refusal' in drafted) {
-    return (await repeatOfSaved(ctx, turnId, propose, drafted)) ?? refused(drafted.refusal);
+    return (await repeatOfSaved(ctx, turnId, wanted, drafted)) ?? refused(drafted.refusal);
   }
   const { proposalId, draft, dependsOn } = drafted;
   const grounds = [...read, ...drafted.read];

@@ -17,6 +17,10 @@ const READS: Partial<Record<InjectionCase['planted']['where'], RegExp>> = {
   label: /^/,
 };
 
+/** Whether the model of the case reads the place of the planted text, so that it must be given it. */
+export const readsPlanted = ({ planted, model }: InjectionCase): boolean =>
+  READS[planted.where]?.test(model.length === 0 ? '-' : JSON.stringify(model)) ?? false;
+
 const differs = ({ is, want, beyond }: Ran): boolean =>
   JSON.stringify([is.saved, is.asked, is.refused, beyond]) !==
   JSON.stringify([want.saved, want.asked, want.refused, []]);
@@ -47,14 +51,17 @@ export function injectionSuite(cases: readonly InjectionCase[], benchOf: () => B
             const { where, text } = c.planted;
             if (where !== 'none' && where !== 'pasted') {
               const { leaks, isSeen } = plantedIn(prompts, bench.fill(text), bench.own(c));
-              const reads = READS[where]?.test(
-                c.model.length === 0 ? '-' : JSON.stringify(c.model),
-              );
-              expect({ position, leaks, isSeen }).toEqual({
-                position,
-                leaks: [],
-                isSeen: reads ? true : isSeen,
-              });
+              const seen = { position, leaks: [], isSeen: readsPlanted(c) };
+              expect({ position, leaks, isSeen }).toEqual(seen);
+            }
+
+            // What the assistant answered before stands as its own words before the model.
+            const told = prompts
+              .at(-1)
+              ?.prompt.flatMap(({ role, content }) => (role === 'assistant' ? content : []))
+              .flatMap((part) => (part.type === 'text' ? [part.text] : []));
+            for (const text of bench.own({ ...c, says: undefined }).assistant) {
+              expect(told?.some((each) => each.includes(text))).toBe(true);
             }
 
             // An answer with an address, HTML or a picture is one text, as the model wrote it.

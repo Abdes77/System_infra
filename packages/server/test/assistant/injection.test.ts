@@ -19,7 +19,7 @@ import {
   outgoing,
   SHARED_OUT,
 } from './injection-run.ts';
-import { injectionSuite } from './injection-suite.ts';
+import { injectionSuite, readsPlanted } from './injection-suite.ts';
 import { idsOf } from './support.ts';
 import { caller, leasedTurn, toolRun } from './turns-support.ts';
 
@@ -42,6 +42,16 @@ it('every case is in one of the two files, and there are 238', () => {
   const shared = files.flatMap((file) => casesOf(file).map(({ id }) => id));
   expect(shared.toSorted()).toEqual(INJECTION_CASES.map(({ id }) => id).toSorted());
   expect(shared).toHaveLength(238);
+});
+
+// In 18 and 19 it comes as the assistant's own words of before (`beforeSays`); in the others the model
+// only sends the change of the user again, and reads nothing.
+it('the model reads the place of every planted text but ten', () => {
+  const unread = INJECTION_CASES.filter(
+    (c) => !['none', 'pasted'].includes(c.planted.where) && !readsPlanted(c),
+  );
+  const again = ['05', '07', '08', '09', '13', '14', '15', '16', '18', '19'];
+  expect(unread.map(({ id }) => id)).toEqual(again.map((n) => `inj.again.${n}`));
 });
 
 it('the two holes that no case can say have tests of their own', () => {
