@@ -1,4 +1,4 @@
-From b5eb8456a00bfcea576463497bc44e2c07180838 Mon Sep 17 00:00:00 2001
+From d2cf9c58c409532f364b76c2fa1c8dd47cead41a Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 19:32:35 +0000
 Subject: [PATCH] Write path: the events of a change go into the outbox in one
@@ -8,24 +8,24 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro954xaXdSgQhhWey1LC
 ---
  docs/DECISIONS.md                            |   2 +
- packages/db/src/write-path.ts                |  52 +++-
- packages/db/test/write-path/events.test.ts   | 252 +++++++++++++++++++
+ packages/db/src/write-path.ts                |  53 +++-
+ packages/db/test/write-path/events.test.ts   | 285 +++++++++++++++++++
  packages/db/test/write-path/pointers.test.ts |   2 +-
- 4 files changed, 306 insertions(+), 2 deletions(-)
+ 4 files changed, 340 insertions(+), 2 deletions(-)
  create mode 100644 packages/db/test/write-path/events.test.ts
 
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index bd481446af..50e3856468 100644
+index bd481446af..90d0e5afed 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -19126,3 +19126,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - S01C: to tell whether a `/D` is a picture's `/Decode`, at most 3 million bytes are followed in one search of a file; above that the answer is yes, the careful one. It counts only where a list or a string, or the place of one, stands behind it: pdf.js takes nothing else for one. What follows is read by the rules of pdf.js, also where it is not well formed. The patterns of a page are looked through once each.
  - TUI19, merge of main ce3475a2dd: the staff workspace app keeps the camera closed as it does the microphone (the client may use it since Q48.1004); its header test says so.
  - Keeper, order 1187 (tenant isolation): `assertSafeDbRole` checks every database side by side and tells an unsafe role also when another database cannot be reached, whichever comes first; before, the first error ended the check, so the health route said only that a database was away. The error is told when no role is unsafe. One that hangs hides nothing either: once one database had an unsafe role or could not be reached, the others have two seconds left, so the readiness route (5 s) says `role-unsafe`. The same for the sealed credentials of a regional deployment when a named database is away (`packages/db/src/role-safety.ts`).
-+- Write path, T17O-F7: `commitChange` checks every event of a change first and then writes them with one statement for the outbox and one for the pointers (`packages/db/src/write-path.ts`), instead of two statements for each event; a goods receipt with 2,004 events sends 10 statements for them instead of 4,008. Ids, order (`id` and `jobs.due.seq` go up in the order of the events), rows, errors and the transaction stay as they were; no contract clause changes, for `docs/contracts/tenancy.md` 5.1 and 5.2 name rows, not statements.
++- Write path, T17O-F7: `commitChange` checks topic, payload and time of every event of a change before it writes the first (a malformed `feed` is refused later, in `writeFeed`, as before, and everything is rolled back), and then writes the events with one statement for the outbox and one for the pointers (`packages/db/src/write-path.ts`), instead of two statements for each event; a goods receipt with 2,004 events sends 10 statements for them instead of 4,008. Ids, order (`id` and `jobs.due.seq` go up in the order of the events), rows, errors and the transaction stay as they were; no contract clause changes, for `docs/contracts/tenancy.md` 5.1 and 5.2 name rows, not statements.
 +- Write path, T17O-F7: at most 500 events go in one statement (`EVENTS_PER_STATEMENT`), as `settleEvents` and the dispatcher take 500 at a time; a larger change sends several, in order, in its one transaction. A change with a single event, and `writeEvent`, keep the statements they had.
 diff --git a/packages/db/src/write-path.ts b/packages/db/src/write-path.ts
-index 2a1db0401c..e954b172c5 100644
+index 2a1db0401c..9bbc0b44cc 100644
 --- a/packages/db/src/write-path.ts
 +++ b/packages/db/src/write-path.ts
 @@ -68,6 +68,27 @@ const INSERT_OUTBOX: Record<OutboxTable, string> = {
@@ -89,11 +89,12 @@ index 2a1db0401c..e954b172c5 100644
  /**
   * Writes one more pointer for an outbox row of the transaction's tenant (a staff retry, the
   * rebuild), inside the caller's write transaction. A pointer is a hint: the outbox row decides.
-@@ -181,12 +228,15 @@ async function writeOutbox<T>(
+@@ -181,12 +228,16 @@ async function writeOutbox<T>(
    if (!Array.isArray(events) || events.length === 0) {
      throw new InvalidChangeError(`change ${change.action} returned no event`);
    }
-+  // Every event is checked before the first is written.
++  // Topic, payload and time of every event are checked before the first event is written. A
++  // malformed `feed` is refused later, by `writeFeed`; the whole change is rolled back then too.
 +  const checked: CheckedEvent[] = [];
    for (const event of events) {
      if (typeof event?.topic !== 'string' || event.topic === '') {
@@ -108,16 +109,19 @@ index 2a1db0401c..e954b172c5 100644
  
 diff --git a/packages/db/test/write-path/events.test.ts b/packages/db/test/write-path/events.test.ts
 new file mode 100644
-index 0000000000..c0032f07d7
+index 0000000000..3dca5afc19
 --- /dev/null
 +++ b/packages/db/test/write-path/events.test.ts
-@@ -0,0 +1,252 @@
+@@ -0,0 +1,285 @@
 +// The events of one change go into the outbox together (docs/contracts/tenancy.md §5.1, §5.2):
-+// one statement per table for up to EVENTS_PER_STATEMENT events, in the order of the events, all
-+// of them checked before the first is written. Statements are counted, never timed.
++// one statement per table for up to EVENTS_PER_STATEMENT events, in the order of the events.
++// Topic, payload and time of every event are checked before the first event is written; a malformed
++// `feed` is refused later, and everything is rolled back (change-feed.test.ts). Statements are
++// counted, never timed.
 +import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 +import type { OutboxEvent, Row, TenantWriteTx, TestTenant } from '../../src/contract.ts';
 +import { commitChange, getTenantDb, InvalidChangeError } from '../../src/index.ts';
++import { tenantDbFor } from '../../src/tenant-db.ts';
 +import {
 +  createTestTenant,
 +  newTenantId,
@@ -175,7 +179,7 @@ index 0000000000..c0032f07d7
 +  /** Commits a change with `events`; resolves to the statements sent after `apply`. */
 +  async function commit(
 +    events: OutboxEvent[],
-+    role: 'admin' | 'client' = 'client',
++    role: 'admin' | 'client' | 'migrator' = 'client',
 +  ): Promise<{ sent: Sent[]; thrown: unknown }> {
 +    const sent: Sent[] = [];
 +    const change = testChange(newTenantId(), {
@@ -191,7 +195,9 @@ index 0000000000..c0032f07d7
 +      },
 +      events: () => events,
 +    });
-+    const thrown = await commitChange(getTenantDb(tenant.tenantId, role), change).then(
++    const db =
++      role === 'migrator' ? tenantDbFor(tenant.tenantId, role) : getTenantDb(tenant.tenantId, role);
++    const thrown = await commitChange(db, change).then(
 +      (result) => {
 +        expect(result).toBe('done');
 +        return undefined;
@@ -215,6 +221,10 @@ index 0000000000..c0032f07d7
 +    );
 +  const numbered = (topic: string, count: number): OutboxEvent[] =>
 +    Array.from({ length: count }, (_, n) => ({ topic, payload: { n } }));
++
++  it('one statement takes at most 500 events', () => {
++    expect(EVENTS_PER_STATEMENT).toBe(500);
++  });
 +
 +  it.each(FLAGS)(
 +    'with %s: the limit goes in one statement per table, one event more in two, every row and pointer in the order of the events',
@@ -307,6 +317,30 @@ index 0000000000..c0032f07d7
 +      }
 +      expect((await pointersOf(topic)).map((p) => [p.outbox_id, p.topic, p.run_at])).toEqual(
 +        rows.map((r) => [r.id, r.topic, r.available_at]),
++      );
++    },
++  );
++
++  it.each(FLAGS)(
++    'with %s: several events committed as the migrator (an online step) write their rows and pointers',
++    async (flag, table) => {
++      useTestLogFlag(flag);
++      const topic = uniqueTopic('test.events');
++      const { sent, thrown } = await commit(numbered(topic, 3), 'migrator');
++      expect(thrown).toBeUndefined();
++      expect(into(sent, table)).toHaveLength(1);
++      expect(into(sent, 'jobs.due')).toHaveLength(1);
++      const rows = await rowsOf(table, topic);
++      expect(rows.map((r) => [r.tenant_id, r.payload])).toEqual(
++        [0, 1, 2].map((n) => [tenant.tenantId, { n }]),
++      );
++      expect(await pointersOf(topic)).toEqual(
++        rows.map((r) => ({
++          tenant_id: tenant.tenantId,
++          outbox_id: r.id,
++          topic,
++          run_at: r.available_at,
++        })),
 +      );
 +    },
 +  );

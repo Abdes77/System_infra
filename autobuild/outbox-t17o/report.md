@@ -1,11 +1,11 @@
 # Write path: the events of a change in one statement (T17O-F7)
 
-Branch `t17o-outbox`, commit b5eb8456a00bfcea576463497bc44e2c07180838, on 9a262aa7a4. Not pushed.
+Branch `t17o-outbox`, commit d2cf9c58c409532f364b76c2fa1c8dd47cead41a, on 9a262aa7a4 (amended after the review of b5eb8456a0: words about `feed`, the limit pinned as a number, a migrator case; no change of behaviour). Not pushed.
 No test was run against a database: the SQL itself has not been executed yet.
 
 ## What changed
 - `packages/db/src/write-path.ts`: `writeOutbox` checks all events, then `insertEvents` (new) writes them with one insert for the outbox and one for `jobs.due` for up to 500 events.
-- `packages/db/test/write-path/events.test.ts`: new, 9 cases.
+- `packages/db/test/write-path/events.test.ts`: new, 11 cases.
 - `packages/db/test/write-path/pointers.test.ts`: one comment (the bad third event is now refused before the first is written).
 - `docs/DECISIONS.md`: two lines at the end.
 - `writeEvent`, and a change with a single event, keep their two one-row statements. `exports.test.ts` pins them for `writeEvent`.
@@ -14,11 +14,11 @@ No test was run against a database: the SQL itself has not been executed yet.
 - Same transaction: same `tx`, 203-204; a throw rolls all back.
 - Same ids: `newId()` once per event, in event order, 199.
 - Same order: `with ordinality ... order by e.place`, 79-81 and 88-90; parts in order, 197. `jobs.due.seq` is an identity column, numbered as the sorted rows are inserted.
-- Checked before writing: 221-239, same checks, per event and in the same sequence, same messages (`checkedEvent`, 159). As before, the audit row is sent before `events()` is called, and a malformed `feed` is found only in `writeFeed`, after the insert; both are rolled back with the change.
+- Checked before writing (topic, payload, time): 221-240, same checks, per event and in the same sequence, same messages (`checkedEvent`, 159). As before, the audit row is sent before `events()` is called, and a malformed `feed` is found only in `writeFeed`, after the insert; both are rolled back with the change.
 - Same pointers, same answer: `run_at` is the event's time or `now()`, as `available_at`; `writeOutbox` still returns the events.
 - Notification: `writeFeed` and its one tick are untouched.
 - Isolation: tenant is `$1::uuid`, bound from `tx.tenantId`; no role, grant, policy, trigger or migration changed. The staff-topic trigger and the row rules act per row.
-- Limit: `EVENTS_PER_STATEMENT = 500`, 72; tested at 1, 2, 500 and 501.
+- Limit: `EVENTS_PER_STATEMENT = 500`, 72; pinned as 500 by a test, and tested at 1, 2, 500 and 501.
 - Parameters only: arrays, one per column; the only text put together is the table name from the fixed pair, as before.
 
 ## Contract
