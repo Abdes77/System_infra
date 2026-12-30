@@ -213,6 +213,16 @@ export const testObject = (testId: string): Change<unknown>['object'] => ({
 export type Commit = <T>(change: Change<T>) => Promise<T>;
 
 /**
+ * A `commit` that a caller hands in changes the tenant of `db`, or nothing: with the handle of another one the
+ * rules would be asked of one tenant and the change made in the other. For this folder only.
+ */
+export function mustBeOf(db: TenantDb, tx: TenantWriteTx): void {
+  if (tx.tenantId !== db.tenantId) {
+    throw new TypeError('experiments: `commit` is not one of the tenant of `db`');
+  }
+}
+
+/**
  * One change with its audit row and outbox entry, then the index row of a test that moved; answers the
  * test as it is now. `decide` runs in `validate`, in the transaction of the change: it takes the locks
  * and refuses. The audit row holds the detail of the last move, or of the note. `isIndexLater`: the
@@ -235,6 +245,7 @@ export async function commitMove(
     object,
     authorize: async () => mustBeAllowed(actor),
     validate: async (tx) => {
+      mustBeOf(db, tx);
       decided = await decide(tx);
     },
     apply: async (tx) => {

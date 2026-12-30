@@ -141,7 +141,8 @@ describe('the step of the platform', () => {
         detail: { ...by, rev: 4, limitsRev: limitsRev + 1, dropped: ['b'] },
       },
     ]);
-    expect(JSON.stringify(audits)).not.toMatch(/ref-1|700|A test of the platform/);
+    // The price as a number of its own: the ids of the requests may hold these digits by chance.
+    expect(JSON.stringify(audits)).not.toMatch(/ref-1|\b700\b|A test of the platform/);
   });
 });
 

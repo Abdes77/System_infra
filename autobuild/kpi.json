@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4588 cases, 0 failed; tenant tables covered 156 of 156; tenant procedures covered 349 of 349; tenant jobs covered 77 of 77"
+    "detail": "4626 cases, 0 failed; tenant tables covered 156 of 156; tenant procedures covered 349 of 349; tenant jobs covered 77 of 77"
   },
   "K2": {
     "value": 100,
@@ -367,10 +367,10 @@
     "detail": "0 lost, 0 doubled, 0 with two versions in 1,000 histories (0 broken); 39,304 acknowledged units compared, 81,569 answers, 24,291 units asked by both processes at the same moment, 3,671 visitors became persons, 1,987 new stages; 397 kills, one inside a call in 300 histories (5 units stored without an answer)"
   },
   "KTB3": {
-    "value": 1.0435,
+    "value": 1.0009,
     "target": "p95 of a list and of the home page with 200 open platform tests and 20 of the tenant at most 1.05 times that with none; 0 statements added; a planted import is found, none stands outside the list",
     "pass": true,
-    "detail": "list 1.0434 (p95 44.63 ms with, 42.77 ms without; p50 32.71 ms and 30.67 ms; 27.03 and 27.04 statements a timed call), home 1.0057 (p95 109.38 ms with, 108.75 ms without; p50 88.10 ms and 83.55 ms; 180.31 and 180.29 statements a timed call); 208 statements for a list and a home page (8 requests) without open tests, 208 with (0 that came only then); 5,000 deals, 200 platform tests, 20 of the tenant, 40 blocks, 2,000 calls per state and load; 0 imports outside the list, a planted one found"
+    "detail": "list 1.0008 (p95 35.12 ms with, 35.10 ms without; p50 24.56 ms and 24.10 ms; 27.05 and 27.04 statements a timed call), home 1.0003 (p95 102.11 ms with, 102.08 ms without; p50 80.12 ms and 78.77 ms; 180.56 and 180.62 statements a timed call); 208 statements for a list and a home page (8 requests) without open tests, 208 with (0 that came only then); 5,000 deals, 200 platform tests, 20 of the tenant, 40 blocks, 2,000 calls per state and load; 0 imports outside the list, a planted one found"
   },
   "KTB4": {
     "value": 8.68,
@@ -525,7 +525,7 @@
     "value": 0,
     "target": "0 of 100,000 histories break a rule; every event, why and do occurs; under 60 s",
     "pass": true,
-    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,830, off 26,267, returning 13,879, not_taking_part 112,304, paused 137,974, dropped 18,886, refused 24,962, drawn 176,509, none_allowed 26,129; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 17.5 s"
+    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,830, off 26,267, returning 13,879, not_taking_part 112,304, paused 137,974, dropped 18,886, refused 24,962, drawn 176,509, none_allowed 26,129; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 14.7 s"
   },
   "KTB2-results": {
     "value": 0,
@@ -667,7 +667,7 @@
     "value": 0,
     "target": "0 broken in 1,000 histories with the database, two ticks at once and stored figures, >= 200 of them with a process killed inside a call; 12 of 12 planted faults found",
     "pass": true,
-    "detail": "0 broken in 1,000 histories of 42,048 steps, decided by stored figures: totals handed in in 697, units the engine measured in 128, a given verdict in 71; 295 kills inside a call; 29,914 answers to who asked for a version and 6,263 moves judged, 718 of them made for the figures; a list that stops the old version: nothing given before the check 206 of the platform and 142 of tenants, after a return 852 of the platform and 936 of tenants, the watched winner stood in 55 of the platform and 62 of tenants; 0 answers waited in vain and gave what is in use"
+    "detail": "0 broken in 1,000 histories of 41,657 steps, decided by stored figures: totals handed in in 717, units the engine measured in 129, a given verdict in 71; 299 kills inside a call; 29,329 answers to who asked for a version and 6,272 moves judged, 753 of them made for the figures; a list that stops the old version: nothing given before the check 157 of the platform and 118 of tenants, after a return 773 of the platform and 975 of tenants, the watched winner stood in 54 of the platform and 44 of tenants; 0 answers waited in vain and gave what is in use"
   },
   "KTB8": {
     "value": 0.9818,

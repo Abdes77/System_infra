@@ -329,6 +329,29 @@ describe('a refused act of a platform test', () => {
     expect(await touchesOf(NIL)).toEqual([{ version: 'b', code: 'floor', tenant_id: null, n: 2 }]);
   });
 
+  it('of a tenant’s test, or under a tenant’s id, is refused; a test of the platform is looked for first', async () => {
+    const { tenantId } = await createTestTenant();
+    const theirs = newId();
+    const index = (id: string) => pa.experiment_index_put(tenantId, id, KIND, 'running', null, 1);
+    try {
+      await index(theirs);
+      for (const never of [true, false]) {
+        for (const test of [theirs, tenantId]) {
+          expect(await outcome(touch({ test, never }))).toBe('TEST_TAKEN');
+          expect(await touchesOf(test)).toEqual([]);
+        }
+        // An index row that is wrong: the test is the platform's.
+        const own = await createTest();
+        await index(own);
+        expect(await touch({ test: own, never })).toBe(never ? 'dropped' : 'counted');
+      }
+      expect(await touch({ test: theirs, tenant: tenantId })).toBe('counted');
+      expect(await touch({ test: null, tenant: tenantId })).toBe('counted');
+    } finally {
+      await sql('delete from platform.experiment_index where tenant_id = $1::uuid', [tenantId]);
+    }
+  });
+
   it('one of three challengers after another: the shares sum to 10,000 and `a` has the rest', async () => {
     const id = await createTest({}, { a: 4000, b: 2500, c: 2000, d: 1500 });
     expect(await touch({ test: id, version: 'c' })).toBe('dropped');

@@ -41,6 +41,7 @@ import {
   lockedForUse,
   moveStored,
   mustBeAllowed,
+  mustBeOf,
   NothingToWrite,
   readerOver,
   stopTenantTest,
@@ -351,7 +352,7 @@ export async function confirmTenantTests(
       action: 'experiments.confirm',
       object: { kind: 'experiment', id: db.tenantId },
       authorize: async () => mustBeAllowed(actor),
-      validate: async () => {},
+      validate: async (tx) => mustBeOf(db, tx),
       async apply(tx) {
         const rows = await tx.query(
           `with looked_at as (

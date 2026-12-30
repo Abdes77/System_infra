@@ -932,16 +932,17 @@ async function verdict({ now }: { now: string }) {
 
 /** What of the product and its test helpers only these two measurements need. */
 async function loadPages() {
-  const [rows, columns, support, app, context, records, blocks] = await Promise.all([
+  const [rows, columns, brake, support, app, context, records, blocks] = await Promise.all([
     import('../../packages/server/test/experiments/platform-tests.ts'),
     import('../../packages/server/src/experiments/row.ts'),
+    import('../../packages/server/test/experiments/planted-brake.ts'),
     import('../../packages/server/test/procedures/support.ts'),
     import('../../packages/server/src/testing.ts'),
     import('../../packages/server/src/context.ts'),
     import('../../packages/records/src/testing.ts'),
     import('../../packages/blocks/src/index.ts'),
   ]);
-  return { ...rows, ...columns, ...support, ...app, ...context, ...records, ...blocks };
+  return { ...rows, ...columns, ...brake, ...support, ...app, ...context, ...records, ...blocks };
 }
 
 const JSON_COLUMNS = ['versions', 'stages', 'goals'];
@@ -1055,7 +1056,8 @@ export async function openNow(tenantId: string) {
 
 /**
  * KTB 3. The same two loads in blocks without any open test (A) and in blocks with `platformTests`
- * open tests of the platform, `tenantTests` of this tenant and the feature on (B): A B B A, and
+ * open tests of the platform, `tenantTests` of this tenant and the feature on (B), with limits, modes and
+ * refusals of their kinds beside them (`setBrake`): A B B A, and
  * again. One call after the other, list and home page in turn. Each block has an app of its own,
  * because an app remembers the features of a tenant for 30 seconds; its first calls are not timed.
  *
@@ -1126,13 +1128,22 @@ async function pages(o: {
   }
 
   // ---- the two states
-  const platformRows = await runningTests(o.platformTests);
-  const tenantRows = await runningTests(o.tenantTests, { kind: 'standin.tenant' });
+  const checked = { limitsRev: 1 };
+  const platformRows = await runningTests(o.platformTests, checked);
+  const tenantRows = await runningTests(o.tenantTests, { ...checked, kind: 'standin.tenant' });
   const ids = platformRows.map((row) => row.id);
+  const brake = {
+    kinds: ['standin.platform', 'standin.tenant'],
+    tests: [
+      ...platformRows.map(({ id }) => ({ id, kind: 'standin.platform', tenant: null })),
+      ...tenantRows.map(({ id }) => ({ id, kind: 'standin.tenant', tenant: tenantId })),
+    ],
+  };
   const setState = (open: boolean) =>
     withConn('migrator', 'platform', async (c) => {
       await c.query('delete from platform.experiment_index where tenant_id = $1::uuid', [tenantId]);
       await c.query('delete from platform.experiments where id = any($1::uuid[])', [ids]);
+      await p.setBrake(c, brake, open);
       if (open) {
         await insertPlatformTests(c, platformRows);
         await insertIndexRows(
