@@ -38,6 +38,7 @@ import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
+import { portalLinks } from './portal-links.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { publicApi } from './public-api.ts';
@@ -117,6 +118,7 @@ export const contract = {
   changes,
   portalSettings,
   portalUsers,
+  portalLinks,
   portalDomains,
   voice,
   billing,

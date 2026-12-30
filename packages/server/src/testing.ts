@@ -21,6 +21,7 @@ import {
   createPortalApp,
   dropPortalSettings,
   PORTAL_COOKIE,
+  PORTAL_LINK_HEADER,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   type PortalAppDeps,
@@ -81,12 +82,17 @@ export interface PortalTestApp {
   fetch(request: Request): Promise<Response>;
   /** A client on one portal hostname, with a portal session's cookie or (null) without one. */
   as(session: { cookie: string } | null, host: string): PortalTestClient;
+  /**
+   * A client whose requests carry the token of a public link (`x-portal-link`, any text), and the
+   * cookie of `session` beside it when one is given.
+   */
+  asLink(token: string, host: string, session?: { cookie: string }): PortalTestClient;
 }
 
 /** The staff feature `admin.core` and the tenant entitlement `staff` belong to no test plan. */
 // `email.domains` is left out like `domains.custom`: a test switches it on through an override.
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
-// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*`, `access.rules`, `access.tags` and `access.explain`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` and `ai.history` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities`, `money.currencies`, `money.packs` and `money.numbering` of part 14; `finance.tax` of part 15; `audit.log` of part 12, which a test grants by override; `datasources.core` and `imports.scheduled` of part 9, which a test grants by override; `webhooks.core` of part 9, which a test grants by override; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41, which a test grants by override; `automations.*` of part 44, which a test grants by override).
+// A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*`, `access.rules`, `access.tags` and `access.explain`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` and `portal.links` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` and `ai.history` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities`, `money.currencies`, `money.packs` and `money.numbering` of part 14; `finance.tax` of part 15; `audit.log` of part 12, which a test grants by override; `datasources.core` and `imports.scheduled` of part 9, which a test grants by override; `webhooks.core` of part 9, which a test grants by override; `intake.*` of part 40, granted by override; the `advertising.*` keys of part 41, which a test grants by override; `automations.*` of part 44, which a test grants by override).
 // `ai.builder` (builder help) and `ai.actions` (proposed actions) of part 13 are off unless granted: a test grants them by override.
 // `experiments.core` of part 43 too.
 // `assistant.*` (the assistant of part 46, its files, its voice, the screens it makes and shares) likewise.
@@ -140,6 +146,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     !key.startsWith('signin.') &&
     key !== 'changes.feed' &&
     key !== 'portal' &&
+    key !== 'portal.links' &&
     key !== 'portal.domains' &&
     key !== 'ai.route_eu' &&
     key !== 'money.entities' &&
@@ -278,10 +285,12 @@ function clientOn(
   fetch: (request: Request) => Promise<Response>,
   session: { cookie: string } | null,
   host: string,
+  always: Record<string, string> = {},
 ): PortalTestClient {
   const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
     origin: `https://${host}`,
     ...(session ? { cookie: session.cookie } : {}),
+    ...always,
     ...extra,
   });
   return {
@@ -409,7 +418,12 @@ export function testApp(deps?: AppDeps): TestApp {
 export function portalApp(deps: PortalAppDeps = {}): PortalTestApp {
   const app = createPortalApp({ ...deps, startMinMs: deps.startMinMs ?? 0 });
   const fetch = async (request: Request): Promise<Response> => app.fetch(request);
-  return { fetch, as: (session, host) => clientOn(fetch, session, host) };
+  return {
+    fetch,
+    as: (session, host) => clientOn(fetch, session, host),
+    asLink: (token, host, session) =>
+      clientOn(fetch, session ?? null, host, { [PORTAL_LINK_HEADER]: token }),
+  };
 }
 
 /**
