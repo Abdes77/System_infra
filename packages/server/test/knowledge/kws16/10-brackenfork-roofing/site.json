@@ -1,0 +1,10 @@
+{
+  "host": "brackenforkroofing.example.com",
+  "trade": "roofer",
+  "pictures": {
+    "/wp-content/uploads/2021/08/bf-logo-stacked.png": [600, 330, "#c62828"],
+    "/wp-content/uploads/2021/09/partner-logo-tarmac-shingle.png": [540, 180, "#2b4c7e"],
+    "/wp-content/uploads/2022/05/crew-on-roof.jpg": [1024, 576, "#93a5b5"],
+    "/wp-content/uploads/2022/06/lap-siding.jpg": [800, 600, "#b9b2a2"]
+  }
+}

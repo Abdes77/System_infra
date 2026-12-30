@@ -1115,7 +1115,8 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-08T09:00:00Z',
     },
   }),
-  // Knowledge base (TKNW, migrations 3700 to 3702).
+  // Knowledge base (TKNW, migrations 3700 to 3702). The source and the fact name no column of 4540
+  // or 4545, as the app before them does; the crawled page holds what 4545 added.
   knowledge_sources: (tenantId) => {
     const id = newId();
     return {
@@ -1163,6 +1164,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
         source_id: newId(),
         url_hash: createHash('sha256').update(url).digest('hex'),
         url,
+        found: { site: 'https://example.test/' },
+        pictures: [],
+        says: [newId()],
       },
     };
   },

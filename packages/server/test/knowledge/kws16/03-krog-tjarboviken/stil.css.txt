@@ -1,0 +1,17 @@
+@charset "utf-8";
+html{scroll-behavior:smooth}
+body{margin:0;background:#FBF8F1;color:#222;font:18px/1.6 Georgia,"Times New Roman",serif}
+header{position:sticky;top:0;background:#24493A;padding:14px 4vw;overflow:hidden}
+header nav{float:right}
+header nav a{color:#FBF8F1;margin-left:28px;text-decoration:none}
+.marke img{height:44px;float:left}
+.knapp{background:#D9A441;color:#24493A!important;padding:8px 18px;border:0}
+.hjalte{min-height:70vh;background-size:cover;color:#fff;text-align:center;padding-top:22vh}
+h2{color:#24493A;font-weight:normal;border-bottom:1px solid #24493A}
+section{max-width:720px;margin:60px auto}
+.nyhet{background:#A33A2C;color:#fff;padding:20px;text-align:center}
+dt{float:left;clear:left;width:220px}
+.meny b{float:right;color:#24493A}
+footer{background:#24493A;color:#FBF8F1;padding:40px;text-align:center}
+footer a{color:#D9A441}
+.liten{font-size:13px}

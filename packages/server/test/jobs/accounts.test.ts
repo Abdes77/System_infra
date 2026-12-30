@@ -187,6 +187,8 @@ describe('the list of job accounts', () => {
       'inbox.whatsapp.templates.sync',
       'intake.collect',
       'intake.propose',
+      // the pictures stay `new` on their pages: the end of the next reading asks for them again
+      'knowledge.pictures',
       'notifications.deliver',
       'notifications.digest',
       'schedule.calendars.sync',
@@ -215,6 +217,8 @@ describe('the list of job accounts', () => {
     ]) {
       expect(SERVER_JOB_ACCOUNTS[name], name).toBe('records');
     }
+    // Names its own: removes the files of pictures that are gone.
+    expect(of('records')).toContain('knowledge.pictures.clear');
   });
 });
 

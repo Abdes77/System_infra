@@ -11,37 +11,80 @@
 // page read with new content and at least `MIN_PAGE_CHARS` of text, `knowledge.page.changed`
 // with the page's text for the extraction (TKNWS07). On its last attempt a run first closes the
 // source as `failed` (`knowledge_crawl_failed`), so a run cut off then still leaves it closed.
+//
+// With the feature `knowledge.profile` only a source the tenant confirmed as its own is read
+// (Q45.1107): a run of any other, queued before the feature was on or by an older build, ends as
+// `failed` (`knowledge_confirm_own`) without a request, whatever its attempt. A website's sitemap
+// is asked for too, and its pages give the business profile (./brand.ts): each page's row gets what
+// the page says of the business (`found`) and its candidate pictures (`pictures`), and before the
+// change that ends the run `saveFinds` joins them into the profile. Neither may fail a reading: an
+// error leaves the page without finds, or the audit row of the finish with `finds: "failed"`, and
+// one line in the log. That last change also queues `knowledge.pictures` when a page of a website
+// names a picture nobody tried yet. Before it, the pages about the business that the website names
+// are listed as proposals (./public-pages.ts), which asks for none of them.
+//
+// A public page is one page: no link of it is followed, no sitemap, style sheet or picture asked
+// for. It is read only with the feature on, while a person's confirmation stands and while its
+// address is allowed: all three are looked at before the first request, the confirmation again
+// before every request, and a page that was removed takes no write. When it cannot be read, its
+// source is `failed` with the page's code.
+import { fairUseOf } from '@erp/config';
 import type { Change, Json, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
 import { commitChange } from '@erp/db';
-import type { JobContext, JobResult } from '@erp/jobs';
+import type { Egress } from '@erp/egress';
+import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
+import { styleSheetsOf } from '@erp/knowledge';
 import { egress } from '../adapters/egress.ts';
+import { runtimeReader } from '../middleware/tenant-state.ts';
+import {
+  onPageRead,
+  type PageFinds,
+  type PictureCandidate,
+  saveFinds,
+  storedFound,
+} from './brand.ts';
 import {
   type CrawlLimits,
   type CrawlLink,
   type CrawlPage,
   type CrawlPageStore,
   crawlSlice,
+  MAX_PAGE_URL,
   MIN_PAGE_CHARS,
   type PageOutcome,
 } from './crawl.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
 import { AI_OFF } from './extract-gate.ts';
 import { mayLeave } from './may-leave.ts';
+import { publicPageAllowed, suggestPublicPages } from './public-pages.ts';
 import { extractReader } from './readers.ts';
 import { siteOf, sitePolicy } from './site.ts';
-import { KNOWLEDGE_SOURCE_UPDATED } from './sources.ts';
+import { CONFIRM_OWN, KNOWLEDGE_SOURCE_UPDATED, listSources } from './sources.ts';
 
 /** One event per page the crawl recorded: `{ sourceId, urlHash }`. */
 export const KNOWLEDGE_PAGE_RECORDED = 'knowledge.page.recorded';
 /**
  * A page read with new content: `{ sourceId, urlHash, contentHash, url, title, description,
- * text }`. Taken by the extraction (TKNWS07).
+ * text, origin, audience, fileId, page }`. Taken by the extraction (TKNWS07).
  */
 export const KNOWLEDGE_PAGE_CHANGED = 'knowledge.page.changed';
+/**
+ * The job that stores the pictures the pages name (./brand-pictures.ts), started by its own topic
+ * `job.knowledge.pictures { sourceId }`, which the finish of a website's reading writes.
+ */
+export const KNOWLEDGE_PICTURES_JOB = 'knowledge.pictures';
 /** The crawl's user agent; robots.txt groups address it as `VanyreBot`. */
 export const CRAWL_USER_AGENT = 'VanyreBot/1.0';
 /** The source's code when a run failed for good. */
 export const CRAWL_FAILED = 'knowledge_crawl_failed';
+
+/** The feature that reads the business profile off the website, and wants it confirmed. */
+export const PROFILE_FEATURE = 'knowledge.profile';
+
+/** A public page is read alone. */
+const ONE_PAGE = { maxPages: 1, maxDepth: 0 } as const;
+
+const sharedRuntime = runtimeReader();
 
 export interface CrawlJobOptions {
   /** Test seam: smaller limits than `DEFAULT_CRAWL_LIMITS`. */
@@ -54,21 +97,31 @@ export function crawlUserAgent(info = process.env.KNOWLEDGE_CRAWL_INFO_URL): str
   return url === '' ? CRAWL_USER_AGENT : `${CRAWL_USER_AGENT} (+${url})`;
 }
 
-type SourceRow = { id: string; url: string; status: string };
+export type SourceRow = {
+  id: string;
+  kind: 'website' | 'public_page';
+  url: string;
+  status: string;
+  confirmed: boolean;
+  /** When it was confirmed, as the database writes it: which confirmation a run is for. */
+  confirmed_at: string | null;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function sourceIdOf(payload: Json | undefined): string | null {
+export function sourceIdOf(payload: Json | undefined): string | null {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
   const id = (payload as { sourceId?: unknown }).sourceId;
   return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null;
 }
 
-async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow | null> {
+export async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow | null> {
   const [row] = await db.read((tx) =>
     tx.query<SourceRow>(
-      `select id::text, url, status from tenant.knowledge_sources
-        where tenant_id = $1::uuid and id = $2::uuid`,
+      `select id::text, kind, url, status, confirmed_at is not null as confirmed,
+              confirmed_at::text
+         from tenant.knowledge_sources
+        where tenant_id = $1::uuid and id = $2::uuid and declined_at is null`,
       [tx.tenantId, id],
     ),
   );
@@ -76,21 +129,49 @@ async function readSourceRow(db: TenantDb, id: string): Promise<SourceRow | null
 }
 
 /** `commitChange(ctx.db, …)`, refused once the run is cut off: the next run goes on. */
-function commitOf(ctx: JobContext) {
+export function commitOf(ctx: JobContext) {
   return <T>(change: Change<T>): Promise<T> => {
-    if (ctx.signal.aborted) return Promise.reject(new Error('knowledge.crawl: run cut off'));
+    if (ctx.signal.aborted) return Promise.reject(new Error(`${ctx.job}: run cut off`));
     return commitChange(ctx.db, change);
   };
 }
 
-/** Holds the source row for the rest of the change; not found once it was removed. */
-async function holdSource(tx: TenantWriteTx, id: string): Promise<void> {
+/**
+ * Holds the source row for the rest of the change; not found once it was removed. The row of a
+ * removed public page stays, without its confirmation: also when it was listed again since.
+ */
+export async function holdSource(tx: TenantWriteTx, id: string): Promise<void> {
   const [row] = await tx.query<{ id: string }>(
     `select id::text from tenant.knowledge_sources
-      where tenant_id = $1::uuid and id = $2::uuid for share`,
+      where tenant_id = $1::uuid and id = $2::uuid
+        and (kind = 'website' or confirmed_at is not null) for share`,
     [tx.tenantId, id],
   );
   if (row === undefined) throw new KnowledgeNotFoundError();
+}
+
+/**
+ * `commitOf` for the run of one source. A public page is read for the confirmation the run found: a
+ * page that was removed and confirmed again meanwhile has a run of its own, and this one ends
+ * without a write (`KnowledgeNotFoundError`), as when the page is gone.
+ */
+function commitFor(ctx: JobContext, source: SourceRow) {
+  const commit = commitOf(ctx);
+  if (source.kind !== 'public_page') return commit;
+  return <T>(change: Change<T>): Promise<T> =>
+    commit({
+      ...change,
+      validate: async (tx) => {
+        await change.validate(tx);
+        const same = await tx.query(
+          `select 1 as same from tenant.knowledge_sources
+            where tenant_id = $1::uuid and id = $2::uuid
+              and confirmed_at is not distinct from $3::timestamptz`,
+          [tx.tenantId, source.id, source.confirmed_at],
+        );
+        if (same.length === 0) throw new KnowledgeNotFoundError();
+      },
+    });
 }
 
 /** One change of the source row; `set` is SQL over the row's own columns, `$3` and on. */
@@ -120,9 +201,157 @@ function sourceChange(
   };
 }
 
+/**
+ * Ends the run of a source nobody confirmed. A source confirmed since the run read it (by a new
+ * request, this run being taken for dead) is left alone: the next attempt reads it.
+ */
+function refuseUnconfirmed(ctx: JobContext, sourceId: string): Change<void> {
+  const change = sourceChange(
+    ctx,
+    sourceId,
+    'knowledge.crawl.fail',
+    `status = 'failed', last_error_code = $3`,
+    [CONFIRM_OWN],
+    { status: 'failed', code: CONFIRM_OWN },
+  );
+  return {
+    ...change,
+    validate: async (tx) => {
+      const [row] = await tx.query<{ confirmed: boolean }>(
+        `select confirmed_at is not null as confirmed from tenant.knowledge_sources
+          where tenant_id = $1::uuid and id = $2::uuid for update`,
+        [tx.tenantId, sourceId],
+      );
+      if (row === undefined) throw new KnowledgeNotFoundError();
+      if (row.confirmed) throw new Error('knowledge.crawl: confirmed meanwhile');
+    },
+  };
+}
+
+/** Ends a run as failed with a code. */
+const failWith = (ctx: JobContext, sourceId: string, code: string): Change<void> =>
+  sourceChange(
+    ctx,
+    sourceId,
+    'knowledge.crawl.fail',
+    `status = 'failed', last_error_code = $3`,
+    [code],
+    { status: 'failed', code },
+  );
+
+/** The gate for a public page: before every request the run's confirmation has to stand still. */
+function whileConfirmed(ctx: JobContext, source: SourceRow, gate: Egress): Egress {
+  return {
+    check: (url, policy) => gate.check(url, policy),
+    async request(req, policy) {
+      const now = await readSourceRow(ctx.db, source.id);
+      if (now?.confirmed !== true || now.confirmed_at !== source.confirmed_at) {
+        throw new KnowledgeNotFoundError();
+      }
+      return gate.request(req, policy);
+    },
+  };
+}
+
+/** Why the one page of a public page was not read; null: it was. */
+async function missedCode(db: TenantDb, sourceId: string): Promise<string | null> {
+  const [page] = await db.read((tx) =>
+    tx.query<{ state: string; error_code: string | null }>(
+      `select state, error_code from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and source_id = $2::uuid order by fetched_at desc nulls last limit 1`,
+      [tx.tenantId, sourceId],
+    ),
+  );
+  if (page?.state === 'read' || page?.state === 'unchanged') return null;
+  if (page?.state === 'disallowed' || page?.state === 'off_site') return page.state;
+  return page?.error_code ?? CRAWL_FAILED;
+}
+
+/** One line for an error the reading goes on after: its name, never its text. */
+function logFailed(what: string, ctx: JobContext, sourceId: string, error: unknown): void {
+  const code = error instanceof Error ? error.name : 'unknown';
+  console.error(`knowledge.${what}.failed`, { tenantId: ctx.tenantId, sourceId, code });
+}
+
+/** What a page gives for the profile; null when it was not read or its finds failed. */
+function findsOf(
+  ctx: JobContext,
+  source: SourceRow,
+  page: CrawlPage,
+  outcome: PageOutcome,
+): PageFinds | null {
+  if (outcome.state !== 'read' && outcome.state !== 'unchanged') return null;
+  const { finalUrl, html, styles, content } = outcome;
+  try {
+    return onPageRead(
+      {
+        url: finalUrl,
+        address: finalUrl.length <= MAX_PAGE_URL ? finalUrl : page.url,
+        html,
+        styles,
+        structured: content.structured,
+        contacts: content.contacts,
+        depth: page.depth,
+      },
+      source.kind === 'public_page' ? 'public' : 'website',
+    );
+  } catch (error) {
+    logFailed('page_finds', ctx, source.id, error);
+    return null;
+  }
+}
+
+/**
+ * The pictures of a page read again, with what became of those that were there before. A refused
+ * one is new again once the page has another content (`changed`); how often one was tried counts for
+ * one reading only.
+ */
+function withStates(
+  pictures: PictureCandidate[],
+  before: PictureCandidate[] | null,
+  changed: boolean,
+): PictureCandidate[] {
+  const known = new Map(before?.map((picture) => [picture.src, picture]));
+  return pictures.map((picture) => {
+    const old = known.get(picture.src);
+    if (old === undefined || (changed && old.state === 'refused')) return picture;
+    const { state, code, image } = old;
+    return { ...picture, state, code, ...(image === undefined ? {} : { image }) };
+  });
+}
+
+/** Writes a page's finds into its row, which this change wrote just before. */
+async function writeFinds(
+  tx: TenantWriteTx,
+  sourceId: string,
+  urlHash: string,
+  finds: PageFinds | null,
+  changed: boolean,
+): Promise<void> {
+  const [row] = await tx.query<{ pictures: PictureCandidate[] | null }>(
+    `select pictures from tenant.knowledge_crawl_pages
+      where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
+    [tx.tenantId, sourceId, urlHash],
+  );
+  await tx.query(
+    `update tenant.knowledge_crawl_pages set found = $4::jsonb, pictures = $5::jsonb
+      where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
+    [
+      tx.tenantId,
+      sourceId,
+      urlHash,
+      finds === null ? null : JSON.stringify(storedFound(finds)),
+      finds === null
+        ? null
+        : JSON.stringify(withStates(finds.pictures, row?.pictures ?? null, changed)),
+    ],
+  );
+}
+
 /** The store of one source's run: rows of `tenant.knowledge_crawl_pages`. */
-function pageStore(ctx: JobContext, sourceId: string): CrawlPageStore {
-  const commit = commitOf(ctx);
+function pageStore(ctx: JobContext, source: SourceRow, profile: boolean): CrawlPageStore {
+  const sourceId = source.id;
+  const commit = commitFor(ctx, source);
   const count = async (where: string) => {
     const [row] = await ctx.db.read((tx) =>
       tx.query<{ n: number }>(
@@ -153,18 +382,40 @@ function pageStore(ctx: JobContext, sourceId: string): CrawlPageStore {
     },
     fetched: () => count(`and state <> 'queued'`),
     known: () => count(''),
-    record: (page, outcome, links) => commit(pageChange(ctx, sourceId, page, outcome, links)),
+    async knownOf(urlHashes) {
+      const rows = await ctx.db.read((tx) =>
+        tx.query<{ url_hash: string }>(
+          `select url_hash from tenant.knowledge_crawl_pages
+            where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = any($3::text[])`,
+          [tx.tenantId, sourceId, urlHashes],
+        ),
+      );
+      return new Set(rows.map((r) => r.url_hash));
+    },
+    record: (page, outcome, links) => {
+      const finds = profile ? findsOf(ctx, source, page, outcome) : undefined;
+      return commit(pageChange(ctx, source, page, outcome, links, finds));
+    },
   };
 }
 
-/** The change that records one page: its row, its new links and its events. */
+/** Half of a character pair, which the database refuses in JSON: a text cut inside one ends on it. */
+const HALF_PAIR = /\p{Surrogate}/gu;
+const whole = (text: string) => text.replaceAll(HALF_PAIR, '\ufffd');
+
+/**
+ * The change that records one page: its row, its new links and its events; with `finds` (null: the
+ * page gives none) also what it says for the profile.
+ */
 function pageChange(
   ctx: JobContext,
-  sourceId: string,
+  source: SourceRow,
   page: CrawlPage,
   outcome: PageOutcome,
   links: CrawlLink[],
+  finds: PageFinds | null | undefined,
 ): Change<number> {
+  const sourceId = source.id;
   const read = outcome.state === 'read' || outcome.state === 'unchanged';
   const contentHash = read ? outcome.contentHash : null;
   const code = outcome.state === 'failed' ? outcome.code.slice(0, 64) : null;
@@ -195,6 +446,9 @@ function pageChange(
           code,
         ],
       );
+      if (finds !== undefined) {
+        await writeFinds(tx, sourceId, page.urlHash, finds, outcome.state === 'read');
+      }
       if (links.length === 0) return 0;
       const added = await tx.query<{ url_hash: string }>(
         `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state, depth)
@@ -230,9 +484,14 @@ function pageChange(
             urlHash: page.urlHash,
             contentHash: outcome.contentHash,
             url: outcome.finalUrl,
-            title: outcome.content.title,
-            description: outcome.content.description,
-            text: outcome.content.text,
+            title: outcome.content.title === null ? null : whole(outcome.content.title),
+            description:
+              outcome.content.description === null ? null : whole(outcome.content.description),
+            text: whole(outcome.content.text),
+            origin: source.kind === 'public_page' ? 'public' : 'website',
+            audience: 'public',
+            fileId: null,
+            page: null,
           },
         });
       }
@@ -253,11 +512,54 @@ async function pagesFound(db: TenantDb, sourceId: string): Promise<number> {
   return Number(row?.n ?? 0);
 }
 
+/** Whether a page of the reading holds a picture nobody tried yet. */
+async function hasNewPictures(db: TenantDb, sourceId: string): Promise<boolean> {
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select 1 as there from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and source_id = $2::uuid and state in ('read', 'unchanged')
+          and pictures @> '[{"state":"new"}]'::jsonb limit 1`,
+      [tx.tenantId, sourceId],
+    ),
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Joins the finds of all pages into the profile, for the audit row of the finish: the names of the
+ * fields written and of those pages differ about, or `failed`. Only a run that is cut off throws:
+ * the next one does it again.
+ */
+async function profileOfRun(ctx: JobContext, sourceId: string): Promise<Json> {
+  if (ctx.signal.aborted) throw new Error('knowledge.crawl: run cut off');
+  try {
+    const { changed, questions } = await saveFinds(ctx.db, ctx.actor);
+    return { changed, questions: questions.map(({ field }) => field) };
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    logFailed('finds', ctx, sourceId, error);
+    return 'failed';
+  }
+}
+
+/** Lists the pages elsewhere that the website names; an error of it is one line in the log. */
+async function suggestAfter(ctx: JobContext, sourceId: string, max: number): Promise<void> {
+  if (ctx.signal.aborted) throw new Error('knowledge.crawl: run cut off');
+  try {
+    await suggestPublicPages(ctx.db, ctx.actor, max);
+  } catch (error) {
+    if (ctx.signal.aborted) throw error;
+    logFailed('public_pages', ctx, sourceId, error);
+  }
+}
+
 /**
  * The handler of `knowledge.crawl` for the event `job.knowledge.crawl { sourceId }`: one slice,
  * then `{ again: {} }` while pages remain. The end sets the source `ready` (with `pages_found`,
  * `last_crawl_at`, and no error, or `ai_off` while the setting `ai.sends` lets no page go to the
- * extraction); a blocked run sets it `failed` with the code of its robots.txt.
+ * extraction); a blocked run sets it `failed` with the code of its robots.txt, a run of a source
+ * nobody confirmed, with the feature `knowledge.profile`, with `knowledge_confirm_own`. A public page
+ * nobody confirmed ends so whatever the features say, one whose address is refused with that code.
  */
 export async function runKnowledgeCrawl(
   ctx: JobContext,
@@ -267,21 +569,36 @@ export async function runKnowledgeCrawl(
   if (sourceId === null) return;
   const source = await readSourceRow(ctx.db, sourceId);
   if (source === null || (source.status !== 'queued' && source.status !== 'crawling')) return;
-  const commit = commitOf(ctx);
+  const commit = commitFor(ctx, source);
+  const isPublic = source.kind === 'public_page';
 
   try {
-    if (ctx.lastAttempt) {
-      await commit(
-        sourceChange(
-          ctx,
-          sourceId,
-          'knowledge.crawl.fail',
-          `status = 'failed', last_error_code = $3`,
-          [CRAWL_FAILED],
-          { status: 'failed', code: CRAWL_FAILED },
-        ),
-      );
-    } else if (source.status === 'queued') {
+    if (isPublic) {
+      if (!source.confirmed) {
+        await commit(refuseUnconfirmed(ctx, sourceId));
+        return;
+      }
+      // The website may have been added after the page was confirmed.
+      const [website] = await listSources(ctx.db);
+      const allowed = publicPageAllowed(source.url, website?.url ?? null);
+      if (!allowed.ok) {
+        await commit(failWith(ctx, sourceId, allowed.code));
+        return;
+      }
+    }
+    if (ctx.lastAttempt) await commit(failWith(ctx, sourceId, CRAWL_FAILED));
+    const state = await sharedRuntime.get(ctx.tenantId);
+    // With the feature a source needs a confirmation and gives the profile.
+    const profile = state?.features.includes(PROFILE_FEATURE) === true;
+    if (isPublic && !profile) {
+      if (!ctx.lastAttempt) await commit(failWith(ctx, sourceId, CRAWL_FAILED));
+      return;
+    }
+    if (profile && !source.confirmed) {
+      await commit(refuseUnconfirmed(ctx, sourceId));
+      return;
+    }
+    if (!ctx.lastAttempt && source.status === 'queued') {
       await commit(
         sourceChange(ctx, sourceId, 'knowledge.crawl.start', `status = 'crawling'`, [], {
           status: 'crawling',
@@ -293,12 +610,13 @@ export async function runKnowledgeCrawl(
     const result =
       site === null
         ? { finished: true, fetched: 0, blocked: 'knowledge_url_refused' }
-        : await crawlSlice(site, pageStore(ctx, sourceId), {
-            gate: egress(),
+        : await crawlSlice(site, pageStore(ctx, source, profile), {
+            gate: isPublic ? whileConfirmed(ctx, source, egress()) : egress(),
             policy: sitePolicy(site),
             userAgent: crawlUserAgent(),
             signal: ctx.signal,
-            ...(options.limits === undefined ? {} : { limits: options.limits }),
+            limits: { ...options.limits, ...(isPublic ? ONE_PAGE : {}) },
+            ...(profile && !isPublic ? { styles: styleSheetsOf, sitemap: true } : {}),
           });
 
     if (result.blocked !== undefined) {
@@ -314,19 +632,50 @@ export async function runKnowledgeCrawl(
       );
       return;
     }
-    if (result.finished) {
-      const found = await pagesFound(ctx.db, sourceId);
-      const code = (await mayLeave(ctx.db, extractReader)) === 'nothing' ? AI_OFF : null;
+    const missed = result.finished && isPublic ? await missedCode(ctx.db, sourceId) : null;
+    if (missed !== null) {
       await commit(
         sourceChange(
           ctx,
           sourceId,
           'knowledge.crawl.finish',
-          `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = $4`,
-          [found, code],
-          { status: 'ready', pagesFound: found, ...(code === null ? {} : { code }) },
+          `status = 'failed', last_error_code = $3, last_crawl_at = now(), pages_found = 0`,
+          [missed.slice(0, 64)],
+          { status: 'failed', code: missed },
         ),
       );
+      return;
+    }
+    if (result.finished) {
+      // Before the change that ends the run, so a run cut off between the two does it again.
+      const finds = profile ? await profileOfRun(ctx, sourceId) : undefined;
+      if (profile && !isPublic) {
+        const { knowledgePublicPages } = fairUseOf(state.limits);
+        await suggestAfter(ctx, sourceId, knowledgePublicPages);
+      }
+      const found = await pagesFound(ctx.db, sourceId);
+      const code = (await mayLeave(ctx.db, extractReader)) === 'nothing' ? AI_OFF : null;
+      const pictures = profile && !isPublic && (await hasNewPictures(ctx.db, sourceId));
+      const finish = sourceChange(
+        ctx,
+        sourceId,
+        'knowledge.crawl.finish',
+        `status = 'ready', pages_found = $3, last_crawl_at = now(), last_error_code = $4`,
+        [found, code],
+        {
+          status: 'ready',
+          pagesFound: found,
+          ...(code === null ? {} : { code }),
+          ...(finds === undefined ? {} : { finds }),
+        },
+      );
+      await commit({
+        ...finish,
+        events: (result) => [
+          ...finish.events(result),
+          ...(pictures ? [jobEvent(KNOWLEDGE_PICTURES_JOB, { sourceId })] : []),
+        ],
+      });
       return;
     }
     // A last attempt has closed the source already: what it read stays, the rest waits for a

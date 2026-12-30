@@ -1062,6 +1062,10 @@ async function buildTenant(
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+  const knowledgePublicPageId = newId();
+  await seedKnowledgePublicPage(seeded.tenantId, sentinel, knowledgePublicPageId);
+  const knowledgePictureId = newId();
+  await seedKnowledgePicture(seeded.tenantId, sentinel, knowledgePictureId);
   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
   // and a spare connection of another number of the same business account.
   await useWorldGraph();
@@ -1883,6 +1887,8 @@ async function buildTenant(
     knowledgeSourceVersion: 1,
     knowledgeItemId: knowledge.itemId,
     knowledgeItemVersion: 1,
+    knowledgePublicPageId,
+    knowledgePictureId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -1998,6 +2004,8 @@ async function buildTenant(
       ids.inboxFailedMessageId,
       ids.knowledgeSourceId,
       ids.knowledgeItemId,
+      ids.knowledgePublicPageId,
+      ids.knowledgePictureId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -2377,6 +2385,64 @@ export async function seedIntake(
     intakeFileId: file,
     intakeObjectKey: objectKey,
   };
+}
+
+/**
+ * A public page about the tenant (TWS11S07): one its website named and nobody confirmed, so nothing
+ * asks for it, at version 1. Called again it is as it was before a call confirmed or removed it.
+ */
+export async function seedKnowledgePublicPage(
+  tenantId: string,
+  sentinel: string,
+  pageId: string,
+): Promise<void> {
+  const host = `${sentinel}.directory.example.org`;
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, found_by)
+       values ($1::uuid, $2::uuid, 'public_page', $3, $4, 'website')
+       on conflict (tenant_id, id) do update
+         set status = 'idle', confirmed_at = null, confirmed_by = null, declined_at = null,
+             crawl_started_at = null, version = 1`,
+      [tenantId, pageId, `https://${host}/firm`, host],
+    );
+    await c.query('commit');
+  });
+}
+
+/**
+ * A picture of the tenant (TWS11S06b): one a person uploaded, shown, at version 1, with its file's
+ * row and no bytes. Called again it is as it was before a call hid or removed it.
+ */
+export async function seedKnowledgePicture(
+  tenantId: string,
+  sentinel: string,
+  pictureId: string,
+): Promise<void> {
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, sha256, status)
+       values ($1::uuid, $2::uuid, 'knowledge_image', 'picture.webp', 'image/webp', 10,
+               encode(sha256($2::text::bytea), 'hex'), 'clean')
+       on conflict (tenant_id, id) do update set deleted_at = null`,
+      [tenantId, pictureId],
+    );
+    await c.query(
+      `insert into tenant.knowledge_images
+         (tenant_id, id, source, object_key, sha256, width, height, role, alt)
+       values ($1::uuid, $2::uuid, 'file', 't/' || $1::text || '/' || $2::text,
+               encode(sha256($2::text::bytea), 'hex'), 40, 30, 'photo', $3)
+       on conflict (tenant_id, id) do update
+         set object_key = excluded.object_key, alt = excluded.alt, hidden = false, version = 1`,
+      [tenantId, pictureId, `${sentinel} roof`],
+    );
+    await c.query('commit');
+  });
 }
 
 /**

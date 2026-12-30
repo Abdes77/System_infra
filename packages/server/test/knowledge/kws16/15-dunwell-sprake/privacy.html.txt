@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy - Dunwell & Sprake</title>
+<link rel="stylesheet" href="assets/css/main.css">
+</head>
+<body class="is-preload">
+<div id="page-wrapper">
+<header id="header"><h1 id="logo"><a href="index.html">Dunwell &amp; Sprake</a></h1><nav id="nav"><ul><li><a href="index.html#services">Services</a></li><li><a href="index.html#area">Area</a></li><li><a href="boilers.html">Boilers</a></li><li><a href="index.html#contact" class="button primary">Get a quote</a></li></ul></nav></header>
+<section class="wrapper"><h2>Privacy</h2><p>We keep your name, address and number so that we can find you again. We don't sell anything to anybody. Our accountant, Pettifer Blenkinsop, 27 Ledgerhouse Yard, London EC2A 9QQ, sees the invoices.</p></section>
+<footer id="footer"><ul class="copyright"><li>&copy; Dunwell &amp; Sprake Plumbing and Heating</li><li>Design: a mate of Terry's</li><li><a href="privacy.html">Privacy</a></li></ul></footer>
+</div>
+</body>
+</html>

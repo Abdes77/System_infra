@@ -133,6 +133,12 @@ export const KEEP_ISOLATED_FILES: Record<string, string> = {
   // Pure CPU. Isolated 1.2 to 1.7 s a case on GitHub (four runs of main), in a worker that had run
   // hundreds of other files 1.4, 2.6 and 4.1 s: what V8 compiled for others does not fit it.
   'tools/kpi/test/posts.test.ts': 'pure CPU cases that a shared worker makes much slower',
+  // The same: 4,000 characters in under 5 ms, 1.3 ms by itself and with its own package, 5.4 ms in a
+  // worker that had run files of other packages (merge of 4117a9995 into TWS11).
+  // Its work cannot be counted instead: `tools/test/work.ts` refuses its patterns, which look at more
+  // than one character ahead and behind (TWS11S06b).
+  'packages/knowledge/test/profile/people.test.ts':
+    'pure CPU cases that a shared worker makes much slower',
 };
 const OWN_FILE_PATTERNS: Record<string, RegExp> = {
   'adds process listeners':

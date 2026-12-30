@@ -130,16 +130,16 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id connection_id flow expires_at scopes connected_at connected_by refreshed_at refresh_failed_at refresh_failed_code refresh_lease_id refresh_lease_until refresh_retry_at refresh_tries refresh_refused_since refresh_refused_code refresh_away_since version updated_at',
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
-    'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',
+    'tenant_id source_id url_hash url state depth fetched_at content_hash error_code found pictures says',
   knowledge_images:
     'tenant_id id source page_url object_key sha256 width height role alt hidden version created_at updated_at created_by updated_by',
   knowledge_items:
-    'tenant_id id source_id origin category title content quote page_url key pinned archived_at edited_by position search version created_at updated_at created_by updated_by audience taken_at',
+    'tenant_id id source_id origin category title content quote page_url key pinned archived_at edited_by position search version created_at updated_at created_by updated_by audience taken_at file_id file_page',
   knowledge_playbook_overrides:
     'tenant_id section content base_version version created_at updated_at updated_by',
   knowledge_profile: 'tenant_id fields version updated_at updated_by',
   knowledge_sources:
-    'tenant_id id kind url host status crawl_started_at last_crawl_at last_error_code pages_found version created_at updated_at created_by updated_by',
+    'tenant_id id kind url host status crawl_started_at last_crawl_at last_error_code pages_found version created_at updated_at created_by updated_by confirmed_at confirmed_by found_by declined_at',
   legal_entities:
     'tenant_id id code name legal_name country registration_number vat_number address base_currency rate_type fiscal_year_start_month time_zone is_default archived_at currency_locked_at version created_at updated_at',
   module_settings: 'tenant_id module key value cleared_at version updated_by updated_at',

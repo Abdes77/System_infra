@@ -1,0 +1,37 @@
+{
+  "name": ["Galah & Crumb Bakehouse", "Galah & Crumb"],
+  "address": {
+    "street": [
+      "Shop 3 / 212 Coalstaithe Parade",
+      "3 / 212 Coalstaithe Parade",
+      "212 Coalstaithe Parade"
+    ],
+    "postalCode": "2300",
+    "city": "Newcastle"
+  },
+  "phone": "+61255504718",
+  "email": "orders@galahandcrumb.example.com",
+  "hours": {
+    "monday": [],
+    "tuesday": [],
+    "wednesday": ["06:30-14:00"],
+    "thursday": ["06:30-14:00"],
+    "friday": ["06:30-14:00"],
+    "saturday": ["07:00-13:00"],
+    "sunday": ["07:00-13:00"]
+  },
+  "mainColor": null,
+  "logo": [600, 620],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+61491570156",
+      "reason": "the mobile of a member of staff"
+    },
+    {
+      "field": "hours",
+      "value": "08:00-12:00 on Sunday",
+      "reason": "the stall on a market"
+    }
+  ]
+}

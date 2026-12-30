@@ -1,0 +1,11 @@
+.pcraft-kit-7{--p-global-color-primary:#B4451F;--p-global-color-secondary:#54595F;--p-global-color-text:#5B5550;--p-global-color-accent:#B4451F;--p-global-color-3f1c2aa:#F6F1EC;--p-global-color-9b0e2d1:#2B2724;--p-global-typography-primary-font-family:"Archivo";color:var(--p-global-color-text);font-family:"Archivo",Sans-serif;}
+.pcraft-kit-7 h1,.pcraft-kit-7 h2{color:var(--p-global-color-9b0e2d1);font-weight:700}
+.pcraft-kit-7 a{color:var(--p-global-color-primary)}
+.pcraft-31 .topbar{background-color:var( --p-global-color-primary );}
+.pcraft-31 .topbar a{color:#FFFFFF}
+.pcraft-31 .menu-cta a{background-color:var( --p-global-color-accent );color:#fff;padding:10px 22px}
+.pcraft-kit-7 .pcraft-button{background-color:var( --p-global-color-accent );border-radius:2px 2px 2px 2px}
+.pcraft-kit-7 .pcraft-counter-number{color:var( --p-global-color-primary )}
+.hero:not(.pcraft-motion-effects-element-type-background){background-color:#F6F1EC;padding:110px 0px 110px 0px}
+.pcraft-58 .footer-dark{background-color:#2B2724;color:#D8D2CC}
+.pcraft-58 .copyright{background-color:#1F1C1A;font-size:12px}

@@ -5,13 +5,22 @@
 
 /** Drops control characters (tab and newline stay), unifies line ends, trims. */
 export function cleanText(value: string): string {
-  let out = '';
-  for (const char of value.replaceAll(/\r\n?/g, '\n')) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code === 9 || code === 10 || (code >= 32 && code !== 127 && code !== 0xfeff)) out += char;
+  // Kept: tab, newline and everything from the blank on, but for U+007F and U+FEFF.
+  const out = value
+    .replaceAll(/\r\n?/g, '\n')
+    .replaceAll(/[^\t\n\u0020-\u007e\u0080-\ufefe\uff00-\uffff]+/g, '');
+  // Blanks and tabs before a line end go, by walking back over each line's last characters: a
+  // pattern such as /[ \t]+\n/ takes the square of a long run of blanks. The last line has no line
+  // end; `trim` takes what stands there.
+  const lines = out.split('\n');
+  for (let index = 0; index < lines.length - 1; index += 1) {
+    const line = lines[index] ?? '';
+    let end = line.length;
+    while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end -= 1;
+    if (end < line.length) lines[index] = line.slice(0, end);
   }
-  return out
-    .replaceAll(/[ \t]+\n/g, '\n')
+  return lines
+    .join('\n')
     .replaceAll(/\n{3,}/g, '\n\n')
     .trim();
 }

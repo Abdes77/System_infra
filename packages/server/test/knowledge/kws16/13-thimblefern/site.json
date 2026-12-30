@@ -1,0 +1,9 @@
+{
+  "host": "www.thimblefern.example.com",
+  "trade": "plant shop",
+  "pictures": {
+    "/cdn/shop/files/Thimblefern_Wordmark_Green.png": [500, 144, "#2f6b3e"],
+    "/cdn/shop/files/greenhouse.jpg": [1500, 844, "#7fa07a"],
+    "/cdn/shop/products/button-fern.jpg": [990, 1000, "#c9d4c0"]
+  }
+}

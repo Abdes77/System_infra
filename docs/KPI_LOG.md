@@ -3298,6 +3298,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 60.4 ms; shell 323.38 kB gzip | target met; visited p95 60.4 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 72 ms; shell 323.38 kB gzip | target met; visited p95 72 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 110.6 ms; shell 347.95 kB gzip | target met; visited p95 110.6 ms, hovered p95 109.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TWS11 | K1 | 0 leaks | target met; `pnpm kpi:k1 --gate` on the merged tree (main fccd63fb6, 61d82438c): exit 0 in 351 s; tenants after 177; 3869 cases, 0 failed; tenant tables 132 of 132, procedures 308 of 308, jobs 70 of 70; rebuilt database, 4 CPUs, 0 tenants before |
 | 2026-12-29 | S081 | K6 | navigation p95 95 ms; shell 344.26 kB gzip | target met; visited p95 88.1 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | S083 | K4 | 0 failed of 5471; old session worked; jobs 1642 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 8410 ms, p95 10761 ms; queue empty after 43 s | target met; pnpm rehearse:upgrade |
 | 2026-12-29 | TSI1S13 | KSI5-pick | p95 6.76 ms | target met; ms until the run begins: p50 3.38, p95 6.76, p99 9.11 of 5000 picks, 8 at once (122 got the text of the code by a switch); cold contents: p50 10.61, p95 15.65, p99 18.3 of 1000; putTotals of a day of 100 units: p50 15.21, p95 23.63, p99 65.03 of 500 |
@@ -3450,3 +3451,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10S08 | K6 | navigation p95 95.6 ms; shell 340.62 kB gzip | target met; visited p95 82.5 ms, hovered p95 95.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TIP10 | K6 | navigation p95 88.7 ms; shell 340.77 kB gzip | target met; visited p95 86.7 ms, hovered p95 88.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | TWS11S10a | KWS16 | 69.4 | target missed; 20 sites: 84 of 121 right (69.4 %), 12 of 96 given wrong (12.5 %), 28 missing; holdout: none yet |

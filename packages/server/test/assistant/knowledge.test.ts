@@ -6,6 +6,7 @@
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardOf, runAction } from '../../src/assistant/index.ts';
+import { callAsUser, contractProcedures } from '../../src/assistant/run.ts';
 import type { AiSends } from '../../src/knowledge/settings.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { type TestSession, testApp } from '../../src/testing.ts';
@@ -46,7 +47,7 @@ const EVERYTHING = { open: true, secret: true };
 
 beforeAll(async () => {
   t = await crmWorkspace();
-  await grantFeatures(t.tenantId, KNOWLEDGE_FEATURES);
+  await grantFeatures(t.tenantId, [...KNOWLEDGE_FEATURES, 'knowledge.profile']);
   const fact = { origin: 'manual', category: 'faq' } as const;
   [openId, secretId] = (await seedFacts(t, [
     { ...fact, id: 'open', title: `Gutters ${OPEN}`, content: `We clean gutters ${OPEN}.` },
@@ -107,6 +108,19 @@ describe('a read of the knowledge base through the assistant', () => {
     const found = await run('knowledge.search', { query: 'gutters' });
     expect(found).toMatchObject({ ok: true, output: { facts: [] } });
     expect(marks(await screen('knowledge.search', { query: 'gutters' }))).toEqual(EVERYTHING);
+  });
+
+  // Its rule is `never`; the handler asks the setting all the same, should that change.
+  it('of the pictures is not offered, and gives nothing at off', async () => {
+    const path = 'knowledge.images.list';
+    expect(await run(path)).toEqual({ ok: false, code: 'NOT_FOUND' });
+    const meta = contractProcedures().get(path)?.meta;
+    if (!meta) throw new Error(path);
+    const given = () => callAsUser({ ...ctx, toModel: true }, path, meta, undefined);
+    expect(await given()).toEqual({ images: [] });
+    await setAiSends(t, 'off');
+    await expect(given()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await screen(path)).toMatchObject({ ok: true, output: { images: [] } });
   });
 
   it('is what the assistant asks for, never what the caller can set over HTTP', async () => {

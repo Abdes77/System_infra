@@ -14,7 +14,7 @@ defineRules('knowledge', {
   'sources.add': {
     class: 'always',
     about:
-      'Adds the website of the workspace and starts reading facts from it. It costs money and is limited per day.',
+      'Adds the website of the workspace and reads facts from it. It costs money and is limited per day. Set own only when the user says the site is theirs.',
     words: ['website', 'crawl', 'import'],
     repeat: 'safe',
   },
@@ -83,6 +83,49 @@ defineRules('knowledge', {
     words: ['firm', 'business', 'opening hours', 'address', 'phone number', 'edit'],
     repeat: 'safe',
     ids: { 'fields.logoId': 'picture' },
+  },
+  'publicPages.list': {
+    class: 'read',
+    about:
+      'Lists public pages about the business on other websites: those read for facts and those waiting to be confirmed.',
+    words: ['directory', 'public page', 'website', 'knowledge base'],
+    grounds: 'none',
+  },
+  'publicPages.add': {
+    class: 'always',
+    about:
+      'Lists the address of a public page about the business. Nothing is read before it is confirmed. Only an address the user gave.',
+    words: ['directory', 'public page', 'website'],
+    repeat: 'safe',
+  },
+  'publicPages.confirm': {
+    class: 'always',
+    about:
+      'Confirms that a public page is about this business and reads facts from it. It costs money and is limited per day. Only when the user says so.',
+    words: ['directory', 'public page', 'confirm'],
+    repeat: 'safe',
+    ids: { id: 'publicPage' },
+  },
+  'publicPages.remove': {
+    class: 'always',
+    about:
+      'Takes a public page that is not about this business off the list for good and archives its facts that nobody edited.',
+    words: ['directory', 'public page', 'delete'],
+    repeat: 'safe',
+    ids: { id: 'publicPage' },
+  },
+  // Its links work by themselves, and a picture has no name a card could tell.
+  'images.list': {
+    class: 'never',
+    why: 'The answer holds links to the pictures that work by themselves.',
+  },
+  'images.hide': {
+    class: 'never',
+    why: 'A picture has no name to ask about: the user picks it where it can be seen.',
+  },
+  'images.remove': {
+    class: 'never',
+    why: 'Removes a picture for good, and it has no name to ask about: the user picks it by eye.',
   },
   'playbook.get': {
     class: 'read',

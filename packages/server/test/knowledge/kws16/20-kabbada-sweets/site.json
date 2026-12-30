@@ -1,0 +1,9 @@
+{
+  "host": "kabbadasweets.example.org",
+  "trade": "sweets shop",
+  "pictures": {
+    "/wp-content/uploads/2020/03/kabbada-ar.png": [480, 190, "#d9601a"],
+    "/wp-content/uploads/2020/03/baklawa-tray.jpg": [1100, 733, "#b5803d"],
+    "/wp-content/uploads/2020/03/shopfront.jpg": [1000, 620, "#9a8f80"]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "host": "dunwellsprake.example.net",
+  "trade": "plumber",
+  "pictures": {
+    "/images/van.jpg": [1200, 675, "#0b5fa5"]
+  }
+}

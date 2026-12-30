@@ -454,7 +454,7 @@ async function crawlUntilDone(sourceId: string): Promise<void> {
   throw new Error('the crawl did not end in 20 slices');
 }
 
-/** A's sources, as the table holds them. */
+/** A's sources of both kinds, as the table holds them, without the one public page of the world. */
 const sourcesOfA = () =>
   rowsIn<{
     id: string;
@@ -465,7 +465,8 @@ const sourcesOfA = () =>
   }>(
     w.a.ids.tenantId,
     `select id::text, host, status, last_error_code, version from tenant.knowledge_sources
-      where tenant_id = $1::uuid order by created_at`,
+      where tenant_id = $1::uuid and id <> $2::uuid order by created_at`,
+    [w.a.ids.knowledgePublicPageId],
   );
 /** The crawl jobs queued in A so far. */
 const crawlJobsOfA = async () =>
@@ -494,9 +495,11 @@ async function seedPage(
        values ($1::uuid, $2::uuid, $3, $4, 'ready') on conflict do nothing`,
       [tenantId, p.sourceId, `https://${host}/`, host],
     );
-    // A crawl the tenant asked for, under way: a run that found the source would read the site.
+    // A crawl the tenant asked for, under way, of a website it confirmed as its own: a run that
+    // found the source would read the site.
     await conn.query(
-      `update tenant.knowledge_sources set status = 'queued', crawl_started_at = now()
+      `update tenant.knowledge_sources
+          set status = 'queued', crawl_started_at = now(), confirmed_at = now()
         where tenant_id = $1::uuid and id = $2::uuid`,
       [tenantId, p.sourceId],
     );
@@ -634,7 +637,7 @@ let siteRun: Promise<SiteRun> | null = null;
 /** Adds A's website through the procedure, crawls it and extracts its pages, once. */
 function crawledSite(): Promise<SiteRun> {
   siteRun ??= (async () => {
-    const added = await asOwner('knowledge.sources.add', { url: `https://${SITE}/` });
+    const added = await asOwner('knowledge.sources.add', { url: `https://${SITE}/`, own: true });
     if (added.status !== 200) throw new Error(`k1 knowledge: add answered ${added.raw}`);
     const sourceId = (added.data as { id: string }).id;
     const from = calls.length;
@@ -747,7 +750,7 @@ describe('K1 knowledge: attacks of tenant A', () => {
   });
 
   it('TKNW attack 4: a public-looking name that resolves to a private address is refused by the gate before any connection, the source ends failed', async () => {
-    const added = await asOwner('knowledge.sources.add', { url: `https://${PRIVATE}/` });
+    const added = await asOwner('knowledge.sources.add', { url: `https://${PRIVATE}/`, own: true });
     expect(added.status, added.raw).toBe(200);
     const id = (added.data as { id: string }).id;
     const from = calls.length;
@@ -1041,6 +1044,8 @@ describe('K1 knowledge: attacks of tenant A', () => {
                    from tenant.knowledge_sources where tenant_id = $1::uuid) as sources,
                 (select string_agg(id::text || ':' || version, ',' order by id)
                    from tenant.knowledge_items where tenant_id = $1::uuid) as items,
+                (select string_agg(id::text || ':' || version || ':' || hidden, ',' order by id)
+                   from tenant.knowledge_images where tenant_id = $1::uuid) as images,
                 (select version || ':' || fields::text
                    from tenant.knowledge_profile where tenant_id = $1::uuid) as profile`,
       );
@@ -1052,6 +1057,13 @@ describe('K1 knowledge: attacks of tenant A', () => {
       'knowledge.sources.crawl': { id: sourceId },
       'knowledge.profile.get': undefined,
       'knowledge.profile.update': { expectedVersion: null, fields: { phone: '+1 555 010 0199' } },
+      'knowledge.publicPages.list': undefined,
+      'knowledge.publicPages.add': { url: `https://k1page${run}.example.org/` },
+      'knowledge.publicPages.confirm': { id: a.ids.knowledgePublicPageId, expectedVersion: 1 },
+      'knowledge.publicPages.remove': { id: a.ids.knowledgePublicPageId, expectedVersion: 1 },
+      'knowledge.images.list': undefined,
+      'knowledge.images.hide': { id: a.ids.knowledgePictureId, expectedVersion: 1, hidden: true },
+      'knowledge.images.remove': { id: a.ids.knowledgePictureId, expectedVersion: 1 },
       'knowledge.items.list': {},
       'knowledge.items.create': { category: 'faq', title: 'K1 spare', content: 'K1 spare.' },
       'knowledge.items.update': { id: a.ids.knowledgeItemId, expectedVersion: 1, title: 'K1' },

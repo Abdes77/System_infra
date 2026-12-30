@@ -1,0 +1,53 @@
+{
+  "name": ["Lindtorpets Tandvård"],
+  "address": {
+    "street": ["Kvarnhjulsgatan 27 B", "Lindtorpet, plan 2, Kvarnhjulsgatan 27 B"],
+    "postalCode": "211 49",
+    "city": "Malmö"
+  },
+  "phone": "+46406280436",
+  "email": "reception@lindtorpetstandvard.example.org",
+  "hours": {
+    "monday": ["08:00-12:00", "13:00-17:00"],
+    "tuesday": ["08:00-12:00", "13:00-17:00"],
+    "wednesday": ["08:00-12:00", "13:00-19:00"],
+    "thursday": ["08:00-12:00", "13:00-17:00"],
+    "friday": ["08:00-14:00"],
+    "saturday": [],
+    "sunday": []
+  },
+  "mainColor": "#0f7a6c",
+  "logo": [360, 96],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+46701740652",
+      "reason": "the mobile of a member of staff"
+    },
+    {
+      "field": "phone",
+      "value": "+46846500497",
+      "reason": "the emergency dentist elsewhere"
+    },
+    {
+      "field": "email",
+      "value": "hanna.savebring@lindtorpetstandvard.example.org",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "hours",
+      "value": "17:00-22:00 every day",
+      "reason": "the emergency dentist elsewhere"
+    },
+    {
+      "field": "mainColor",
+      "value": "#0d6efd",
+      "reason": "the blue of the framework sheet"
+    },
+    {
+      "field": "logo",
+      "value": [192, 192],
+      "reason": "the icon of the tab"
+    }
+  ]
+}

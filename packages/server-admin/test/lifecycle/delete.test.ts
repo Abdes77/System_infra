@@ -434,6 +434,53 @@ describe('the deletion operation', () => {
   const fileRowCount = async (tenantId: string) =>
     (await rowCounts('tenant', tenantId, ['file_objects'])).file_objects;
 
+  it('leaves no object of a picture of the website, whatever its state', async () => {
+    const t = await newTenant('dlk');
+    // Shown, hidden, and two whose job never ran: removed and cleared away.
+    const states = ['shown', 'hidden', 'removed', 'cleared'];
+    const ids = states.map(() => newId());
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      for (const [i, id] of ids.entries()) {
+        await c.query(
+          `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
+           values ($1, $2, 'knowledge_image', 'picture.webp', 'image/webp', 7, 'clean')`,
+          [t.tenantId, id],
+        );
+        await c.query(
+          `insert into tenant.knowledge_images
+             (tenant_id, id, source, object_key, sha256, width, height, role, hidden)
+           values ($1, $2, 'website', $3, $4, 1, 1, 'photo', $5)`,
+          [
+            t.tenantId,
+            id,
+            i < 2 ? `t/${t.tenantId}/${id}` : states[i],
+            createHash('sha256').update(id).digest('hex'),
+            i > 0,
+          ],
+        );
+      }
+      await c.query('commit');
+    });
+    for (const fileId of ids) {
+      await stores.objects.write({
+        tenantId: t.tenantId,
+        fileId,
+        contentType: 'image/webp',
+        bytes: new Uint8Array(Buffer.from('picture')),
+      });
+    }
+    const op = await createOperation(t.tenantId, 'delete');
+    const runner = createDeleteRunner({ onlyTables: ['file_objects', 'knowledge_images'] });
+    expect((await runToEnd(op.id, { runner })).state).toBe('done');
+    expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(false);
+    expect(await rowCounts('tenant', t.tenantId, ['file_objects', 'knowledge_images'])).toEqual({
+      file_objects: 0,
+      knowledge_images: 0,
+    });
+  });
+
   it.each(['objects', 'purge'] as const)(
     'removes no object and no row when the ops store is gone at phase %s',
     async (phase) => {

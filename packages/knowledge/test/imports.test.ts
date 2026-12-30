@@ -1,8 +1,9 @@
 // @vitest-environment node
 // The package stands alone (design part 37 M1): every file under `src` imports only a relative
-// path that stays inside `src`, or one of its three npm packages. No `@erp/` package, no `node:`
-// module; only files under `src/playbooks/` may also import `@erp/money`, which is as pure (the
-// currency check of the price norms, TKNW2S03). `categories.ts` imports nothing at all.
+// path that stays inside `src`, or one of its npm packages (of a few of them also a listed
+// subpath). No `@erp/` package, no `node:` module; only files under `src/playbooks/` may also
+// import `@erp/money`, which is as pure (the currency check of the price norms, TKNW2S03).
+// `categories.ts` imports nothing at all.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,17 @@ export function specifiers(source: string): string[] {
 }
 
 /** The npm packages the knowledge package may use. */
-export const ALLOWED_PACKAGES = ['htmlparser2', 'robots-parser', 'zod'];
+export const ALLOWED_PACKAGES = [
+  '@csstools/css-tokenizer',
+  'htmlparser2',
+  'jsvat',
+  'libphonenumber-js',
+  'robots-parser',
+  'zod',
+];
+
+/** The subpaths of those packages that may be imported, each by exact match. */
+export const ALLOWED_SUBPATHS = ['libphonenumber-js/max'];
 
 /** The one workspace package, and the only folder that may import it. */
 const MONEY = '@erp/money';
@@ -32,8 +43,9 @@ const MONEY_FOLDER = 'src/playbooks/';
 
 /**
  * `files` maps a path relative to the package folder (`src/index.ts`) to its source. Returns one
- * line per violation: anything but a relative path that stays inside `src` or an allowed package;
- * `src/categories.ts` may import nothing, and `@erp/money` is for `src/playbooks/` alone.
+ * line per violation: anything but a relative path that stays inside `src`, an allowed package or
+ * an allowed subpath; `src/categories.ts` may import nothing, and `@erp/money` is for
+ * `src/playbooks/` alone.
  */
 export function importViolations(files: Record<string, string>): string[] {
   const errors: string[] = [];
@@ -43,7 +55,7 @@ export function importViolations(files: Record<string, string>): string[] {
         errors.push(`${file} imports ${spec}, and it must import nothing`);
         continue;
       }
-      if (ALLOWED_PACKAGES.includes(spec)) continue;
+      if (ALLOWED_PACKAGES.includes(spec) || ALLOWED_SUBPATHS.includes(spec)) continue;
       if (spec === MONEY && file.startsWith(MONEY_FOLDER)) continue;
       if (!spec.startsWith('./') && !spec.startsWith('../')) {
         errors.push(`${file} imports ${spec}, which is not a relative path`);
@@ -80,7 +92,7 @@ describe('imports of packages/knowledge/src', () => {
     expect(specifiers(files['src/categories.ts'] ?? 'missing import x from "y"')).toEqual([]);
   });
 
-  it('keeps the dependencies of package.json to the three packages and @erp/money', () => {
+  it('keeps the dependencies of package.json to the allowed packages and @erp/money', () => {
     const pkg = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')) as {
       dependencies: Record<string, string>;
       exports: Record<string, string>;
@@ -122,7 +134,7 @@ describe('imports of packages/knowledge/src', () => {
     }
   });
 
-  it('accepts its three packages and refuses any other', () => {
+  it('accepts its packages and refuses any other', () => {
     expect(
       importViolations({
         'src/a.ts':
@@ -131,6 +143,38 @@ describe('imports of packages/knowledge/src', () => {
     ).toEqual([]);
     expect(importViolations({ 'src/a.ts': "import Big from 'big.js';" })).toHaveLength(1);
     expect(importViolations({ 'src/a.ts': "export * from 'zod/v4';" })).toHaveLength(1);
+  });
+
+  it('accepts the added packages and the listed subpaths', () => {
+    const source = [
+      "import { tokenize } from '@csstools/css-tokenizer';",
+      "import { parsePhoneNumberFromString } from 'libphonenumber-js';",
+      "import max from 'libphonenumber-js/max';",
+      "import { checkVAT, sweden } from 'jsvat';",
+    ].join('\n');
+    expect(importViolations({ 'src/a.ts': source })).toEqual([]);
+  });
+
+  it('refuses a subpath that is not listed', () => {
+    for (const spec of [
+      'libphonenumber-js/min',
+      'libphonenumber-js/max/metadata',
+      'jsvat/lib/es6',
+      'jsvat/',
+      '@csstools/css-tokenizer/dist',
+      '@csstools/css-parser-algorithms',
+      'htmlparser2/lib/Parser',
+      'css-tree',
+    ]) {
+      expect(importViolations({ 'src/a.ts': `import x from '${spec}';` })).toHaveLength(1);
+    }
+  });
+
+  // Its README names python-stdnum (LGPL) as the source of many of its algorithms.
+  it('refuses stdnum', () => {
+    for (const spec of ['stdnum', 'stdnum/se', 'stdnum/gb']) {
+      expect(importViolations({ 'src/a.ts': `import x from '${spec}';` })).toHaveLength(1);
+    }
   });
 
   it('refuses any import in categories.ts', () => {

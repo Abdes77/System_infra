@@ -35,6 +35,42 @@
     "reason": "\"bil\" is short for billion; \"car\" stands in a comment that the tokeniser reads as text after a regular expression with a quote."
   },
   {
+    "file": "packages/knowledge/src/profile/details-jsonld.ts",
+    "words": { "dealer": 2, "motorcycle": 1, "bike": 1, "tire": 1 },
+    "reason": "Names of schema.org's kinds of business (AutoDealer, BikeStore), as every website writes them."
+  },
+  {
+    "file": "packages/knowledge/src/profile/details-text.ts",
+    "words": { "dealer": 1 },
+    "reason": "One of the headings, with partners and suppliers, under which a page names other firms: their details are not taken for the business's own."
+  },
+  {
+    "file": "packages/knowledge/src/profile/people.ts",
+    "words": { "workshop": 1, "verkstad": 1, "car": 1 },
+    "reason": "Two names of general mailboxes (workshop@), which are nobody's own address; \"car\" is the start of cares, cared and caring in a pattern."
+  },
+  {
+    "file": "packages/knowledge/src/profile/person-names.ts",
+    "words": {
+      "bike": 1,
+      "boat": 1,
+      "car": 1,
+      "garage": 1,
+      "tire": 1,
+      "tyre": 1,
+      "workshop": 2,
+      "bil": 1,
+      "bilar": 1,
+      "båtar": 1,
+      "däck": 1,
+      "verkstad": 2,
+      "vin": 1,
+      "marina": 1,
+      "dealer": 1
+    },
+    "reason": "Words of every trade by which a firm, a place or a thing is told from a person's name: the word is the content of the list (\"vin\" is Swedish for wine)."
+  },
+  {
     "file": "packages/knowledge/src/rank.ts",
     "words": { "dealer": 1 },
     "reason": "A word list for ranking."

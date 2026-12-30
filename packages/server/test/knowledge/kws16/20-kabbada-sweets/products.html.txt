@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أصنافنا | حلويات كبادة</title>
+<meta property="og:site_name" content="حلويات كبادة">
+<link rel="stylesheet" href="/wp-content/themes/souk/style.css?ver=5.9">
+<link rel="stylesheet" href="/wp-content/themes/souk/style-rtl.css?ver=5.9">
+</head>
+<body class="rtl home">
+<header class="hd"><div class="cont"><a class="hd-logo" href="/"><img src="/wp-content/uploads/2020/03/kabbada-ar.png" alt="حلويات كبادة"></a>
+<nav class="hd-nav"><a href="/">الرئيسية</a><a href="/products">أصنافنا</a><a href="/about">من نحن</a><a href="/orders">طلبات المناسبات</a><a href="/contact">اتصل بنا</a></nav></div></header>
+<main class="cont">
+<h1>أصنافنا</h1><table class="t"><tr><th>الصنف</th><th>السعر للكيلو</th></tr><tr><td>بقلاوة مشكّلة</td><td>£24</td></tr><tr><td>كنافة</td><td>£18</td></tr><tr><td>معمول بالتمر</td><td>£16</td></tr><tr><td>برازق</td><td>£15</td></tr></table><img src="/wp-content/uploads/2020/03/baklawa-tray.jpg" alt="صينية بقلاوة">
+</main>
+<footer class="ft"><div class="cont"><p>حلويات كبادة &copy; ٢٠٢٤ &ndash; جميع الحقوق محفوظة</p><p><a href="https://www.instagram.com/kabbadasweets.example">إنستغرام</a> <a href="https://www.facebook.com/kabbadasweets.example">فيسبوك</a></p><p class="by">تصميم وبرمجة: <a href="https://midadstudio.example.net">استوديو مداد</a> &ndash; هاتف <span dir="ltr">020 7946 0907</span></p></div></footer>
+</body>
+</html>

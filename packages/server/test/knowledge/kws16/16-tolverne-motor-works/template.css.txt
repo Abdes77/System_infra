@@ -1,0 +1,14 @@
+body{background:#D8DCD6 url(../images/bg.gif) repeat-x;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#333}
+#wrap{width:940px;margin:0 auto;background:#fff}
+#top{height:120px}.logo{float:left}.notice{float:right;background:#FFF3A0;color:#7a6200;padding:8px;margin:20px}
+#nav{background:#2E6B4F;height:38px}
+#nav ul{margin:0;padding:0;list-style:none}#nav li{float:left}
+#nav a{display:block;color:#fff;padding:11px 20px;font-weight:bold;text-decoration:none}
+#nav a:hover{background:#1f4d38}
+h2{color:#2E6B4F;font-size:20px}
+a:link,a:visited{color:#2E6B4F}
+.fltrt{float:right;margin-left:12px}
+#main{padding:20px;min-height:360px}
+#foot{background:#2E6B4F;color:#fff;padding:20px;font-size:12px}#foot td{color:#fff}
+.legal{font-size:10px;color:#bcd3c8}
+.system-error{background:#EFE7B8;color:#c00}

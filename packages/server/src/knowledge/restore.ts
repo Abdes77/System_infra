@@ -8,10 +8,15 @@
 //
 // What was in force is read from the live rows, inside the swap's transaction and before a row is
 // replaced (docs/DECISIONS.md KR3-11): they are the outcome of every committed change, a restore
-// before this one included. Neither the audit log nor a time is asked. No text of a fact is read.
+// before this one included. No time is asked, and nothing of the audit log about a fact that is there.
+// A fact an earlier restore took away has no live row, and a later one to another point brings it
+// back: such a fact is internal when any entry of the audit log, which no restore rewinds, says it
+// once was; so every change that makes a fact internal, or adds one that is, writes such an entry.
+// No order is read from the entries, so one that was made public again before it went comes back
+// internal too. No text of a fact is read.
 // The replay hook `knowledge.audience` of `@erp/server-admin` calls the one before and the other
 // after the rows are replaced.
-import type { TenantReadTx, TenantWriteTx } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import { aiSendsOf } from './may-leave.ts';
 import { AI_SENDS, type AiSends, KNOWLEDGE_MODULE } from './settings.ts';
 
@@ -20,7 +25,10 @@ const LEAVES: Readonly<Record<AiSends, number>> = { off: 0, public: 1, all: 2 };
 
 /** What was in force in the live rows before a restore replaced them. */
 export interface KnowledgeInForce {
-  /** The ids of the internal facts, the archived ones too: the restore may bring them back. */
+  /**
+   * The ids of the internal facts, the archived ones too, and of those no longer there that once
+   * were internal: the restore may bring them back.
+   */
   internal: string[];
   /** The setting `ai.sends`, the version of its row (0: none) and who set it last. */
   sends: { value: AiSends; version: number; by: string | null };
@@ -47,8 +55,14 @@ export async function knowledgeInForce(
   tx: TenantReadTx | TenantWriteTx,
 ): Promise<KnowledgeInForce> {
   const internal = await tx.query<{ id: string }>(
-    `select id::text from tenant.knowledge_items
-      where tenant_id = $1::uuid and audience = 'internal'`,
+    `select id::text as id from tenant.knowledge_items
+      where tenant_id = $1::uuid and audience = 'internal'
+     union
+     select a.object_id from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.object_kind = 'knowledge_item'
+        and a.detail ->> 'audience' = 'internal'
+        and not exists (select 1 from tenant.knowledge_items i
+                         where i.tenant_id = $1::uuid and i.id::text = a.object_id)`,
     [tx.tenantId],
   );
   const row = await sendsRow(tx);
@@ -62,13 +76,16 @@ export async function knowledgeInForce(
   };
 }
 
-/** Facts restored as public that were internal become internal. */
+/**
+ * Facts restored as public that were internal become internal. The ids are compared as text: the
+ * audit log takes any text as the id of an object, and one that is no UUID must not end a restore.
+ */
 async function keepInternalFacts(tx: TenantWriteTx, internal: readonly string[]): Promise<void> {
   if (internal.length === 0) return;
   await tx.query(
-    `update tenant.knowledge_items
-        set audience = 'internal', version = version + 1, updated_at = now()
-      where tenant_id = $1::uuid and id = any($2::uuid[]) and audience = 'public'`,
+    `update tenant.knowledge_items i
+        set audience = 'internal', version = i.version + 1, updated_at = now()
+      where i.tenant_id = $1::uuid and i.id::text = any($2::text[]) and i.audience = 'public'`,
     [tx.tenantId, [...internal]],
   );
 }

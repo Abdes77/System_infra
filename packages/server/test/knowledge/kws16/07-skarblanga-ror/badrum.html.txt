@@ -1,0 +1,15 @@
+<html>
+<head>
+<title>Badrum - Skärblånga Rör &amp; Värme</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://skarblangaror.example.net/files/theme/base.css" type="text/css">
+<link rel="stylesheet" href="https://skarblangaror.example.net/files/theme/main_style.css?1622" type="text/css">
+</head>
+<body class="page-has-banner">
+<div id="wrapper"><div id="header"><div id="logo"><img src="/uploads/1/3/9/rorlogga.png" alt="Skärblånga Rör" /></div>
+<ul class="menu"><li><a href="/">Hem</a><li><a href="/varmepumpar.html">Värmepumpar</a><li><a href="/badrum.html">Badrum</a><li><a href="/kontakta-oss.html">Kontakta oss</a></ul></div>
+<div id="content">
+<h2>Badrum</h2><div class="paragraph">Vi samarbetar med plattsättare och elektriker i bygden så att du bara behöver prata med en person. Ett normalt badrum på fem kvadratmeter tar fyra till fem veckor.</div><ul><li>Rivning och bilning<li>Rör i vägg<li>Tätskikt och plattor<li>Porslin och blandare</ul>
+</div>
+<div id="footer">Skärblånga Rör &amp; Värme - vi finns nära dig</div></div>
+</body></html>

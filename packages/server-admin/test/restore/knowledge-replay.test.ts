@@ -6,7 +6,9 @@
 //   column `audience`, as from a snapshot before migration 4540. B is never run and holds facts
 //   with the same ids and entries of its own: none of its rows changes.
 // - The repair alone, in a change of the admin role: the setting case by case, the live rows
-//   against the log, archived facts, and the tenant every statement is bound to. Each is run twice in its transaction.
+//   against the log in its two tables, archived facts, facts an earlier restore took away (only the
+//   log still says they once were internal), and the tenant every statement is bound to. Each is run
+//   twice in its transaction.
 // - Who has the hook: a process that loads only the staff jobs (the command line's is in
 //   tools/tenant-restore/test/cli.test.ts).
 // Rows of the restore point are written by SQL, without an audit entry: the capture is dated
@@ -21,13 +23,14 @@ import {
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections } from '@erp/db/testing';
+import { closeConnections, useTestLogFlag } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { keepStricterAfterRestore, knowledgeInForce } from '@erp/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createItem,
   type KnowledgeAudience,
+  pinItem,
   readItem,
   updateItem,
 } from '../../../server/src/knowledge/items.ts';
@@ -95,14 +98,20 @@ const actorOf = (tenant: RestoreTestTenant): Actor => ({
 
 /** A fact as the restore point holds it, at version 3. */
 const putFact = (tenant: RestoreTestTenant, id: string, audience: KnowledgeAudience) =>
-  onTenant(tenant.tenantId, (q) =>
-    q(
-      `insert into tenant.knowledge_items
-         (tenant_id, id, origin, category, title, content, audience, version, updated_at)
-       values ($1::uuid, $2::uuid, 'manual', 'services', 'At the point', 'As it was.', $3, 3,
-               '2026-01-05T08:00:00Z')`,
-      [tenant.tenantId, id, audience],
-    ),
+  onTenant(tenant.tenantId, (q) => factRow(q, tenant, id, audience));
+
+const factRow = (
+  q: (text: string, params?: readonly unknown[]) => Promise<unknown>,
+  tenant: RestoreTestTenant,
+  id: string,
+  audience: KnowledgeAudience,
+): Promise<unknown> =>
+  q(
+    `insert into tenant.knowledge_items
+       (tenant_id, id, origin, category, title, content, audience, version, updated_at)
+     values ($1::uuid, $2::uuid, 'manual', 'services', 'At the point', 'As it was.', $3, 3,
+             '2026-01-05T08:00:00Z')`,
+    [tenant.tenantId, id, audience],
   );
 
 /** The tenant's facts by id: every column but the generated one. */
@@ -288,7 +297,8 @@ beforeAll(async () => {
   aAtPoint = await factsOf(a);
   await kit.capture(takenAt);
 
-  // Since the point, through the store. An entry alone, without the change, is not read.
+  // Since the point, through the store. The entries of a fact that is there are not read: this one
+  // says internal of a fact that is public.
   await onTenant(a.tenantId, (q) =>
     q(
       `insert into tenant.audit_log (tenant_id, id, at, action, object_kind, object_id, detail)
@@ -329,6 +339,7 @@ beforeAll(async () => {
 }, HOOK_MS);
 
 afterEach(() => {
+  useTestLogFlag(null);
   vi.restoreAllMocks();
 });
 
@@ -523,6 +534,75 @@ describe('the facts without a run', () => {
     },
   );
 
+  it.each([
+    ['internal in the old table, public in the new one', 'internal', 'public', 'public', 3],
+    ['public in the old table, internal in the new one', 'public', 'internal', 'internal', 4],
+  ] as const)(
+    'the live row counts, whichever log table named it: %s',
+    async (_name, first, second, audience, version) => {
+      const id = newId();
+      await putFact(d, id, 'public');
+      useTestLogFlag('legacy');
+      await change(d, id, { audience: first });
+      useTestLogFlag('v2');
+      await change(d, id, { audience: second });
+      // A later change of something else leaves the audience.
+      const db = getTenantDb(d.tenantId);
+      const expectedVersion = (await readItem(db, id))?.version as number;
+      await pinItem(db, actorOf(d), { id, expectedVersion, pinned: true });
+      useTestLogFlag(null);
+      await repair(d, (q) => run(q, id));
+      expect((await factsOf(d))[id]).toMatchObject({ audience, version });
+    },
+  );
+
+  /** Takes the fact away, as a restore to a time before it does. */
+  const takeAway = (id: string): Promise<unknown> =>
+    onTenant(d.tenantId, (q) =>
+      q('delete from tenant.knowledge_items where tenant_id = $1::uuid and id = $2::uuid', [
+        d.tenantId,
+        id,
+      ]),
+    );
+
+  it.each([
+    ['internal when it went', ['internal'], 'legacy', 'internal', 4],
+    ['internal when it went, in the new log table', ['internal'], 'v2', 'internal', 4],
+    // The entries do not say which of two came last, so the stricter counts.
+    ['internal once, public when it went', ['internal', 'public'], 'legacy', 'internal', 4],
+    ['never internal', ['public'], 'legacy', 'public', 3],
+  ] as const)(
+    'a fact an earlier restore took away comes back: %s',
+    async (_name, since, log, audience, version) => {
+      const id = newId();
+      await putFact(d, id, 'public');
+      useTestLogFlag(log);
+      for (const to of since) await change(d, id, { audience: to });
+      useTestLogFlag(null);
+      await takeAway(id);
+      await repair(d, (q) => factRow(q, d, id, 'public'));
+      expect((await factsOf(d))[id]).toMatchObject({ audience, version });
+    },
+  );
+
+  it('an entry whose object id is no id of a fact does not stop the restore', async () => {
+    const id = newId();
+    await putFact(d, id, 'public');
+    await change(d, id, { audience: 'internal' });
+    await takeAway(id);
+    // The log is append-only and takes any text: one such entry would end every later restore.
+    await onTenant(d.tenantId, (q) =>
+      q(
+        `insert into tenant.audit_log (tenant_id, id, action, object_kind, object_id, detail)
+         values ($1::uuid, $2::uuid, 'test.odd', 'knowledge_item', 'no uuid',
+                 '{"audience": "internal"}'::jsonb)`,
+        [d.tenantId, newId()],
+      ),
+    );
+    await repair(d, (q) => factRow(q, d, id, 'public'));
+    expect((await factsOf(d))[id]).toMatchObject({ audience: 'internal', version: 4 });
+  });
+
   it('an archived internal fact the restore brings back is internal', async () => {
     const id = newId();
     await putFact(d, id, 'public');
@@ -586,10 +666,14 @@ describe('the facts without a run', () => {
   });
 
   it('a repair of one tenant reads and writes no other tenant', async () => {
-    // B's rows would match by id: D has the same fact, public, and B's setting is stricter.
+    // B's rows would match by id: its fact of this id is internal, its setting `public`.
     await putFact(d, F.untouched, 'public');
     await putSetting(d, { value: 'all', version: 1 });
     await repair(d, async () => {});
+    expect((await factsOf(d))[F.untouched]).toMatchObject({ audience: 'public', version: 3 });
+    // Now D's comes only with the restore: B's entry that made its own internal is not D's.
+    await takeAway(F.untouched);
+    await repair(d, (q) => factRow(q, d, F.untouched, 'public'));
     expect((await factsOf(d))[F.untouched]).toMatchObject({ audience: 'public', version: 3 });
     expect(await settingOf(d)).toMatchObject({ value: 'all', version: 1 });
     expect(await tenantState(b.tenantId)).toEqual(bBefore);

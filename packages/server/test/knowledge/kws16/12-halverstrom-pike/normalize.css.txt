@@ -1,0 +1,1 @@
+/*! resetty v8 */html{line-height:1.15}body{margin:0}main{display:block}h1{font-size:2em;margin:.67em 0}hr{box-sizing:content-box;height:0}img{border-style:none}button,input{font:inherit}

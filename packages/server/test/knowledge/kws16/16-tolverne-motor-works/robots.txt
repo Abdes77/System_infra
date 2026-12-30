@@ -1,0 +1,7 @@
+# If the site is installed within a folder this file must be moved
+User-agent: *
+Disallow: /administrator/
+Disallow: /cache/
+Disallow: /includes/
+Disallow: /media/
+Disallow: /tmp/

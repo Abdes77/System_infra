@@ -578,6 +578,74 @@ describe('tenant export and deletion', () => {
       }
     });
 
+  // Since TWS11S06b a picture has a row of `file_objects`, so its bytes are with the other files.
+  it('archives the pictures of the website once with their bytes, hidden ones too, none that is gone', async () => {
+    const pictures = new Map([
+      [newId(), Buffer.from('picture one')],
+      [newId(), Buffer.from('picture two')],
+    ]);
+    const removed = newId();
+    const users = [`${unique('p')}@example.test`];
+    const c = await seedTenant({ subdomain: unique('xp'), plan: 'standard', users });
+    await withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      await conn.query(`select set_config('app.tenant_id', $1, true)`, [c.tenantId]);
+      // The third is removed: its row stays, its file is marked gone. The fourth, a planted fault,
+      // names an object of another tenant and has none of its own: no entry.
+      for (const [i, id] of [...pictures.keys(), removed, newId()].entries()) {
+        await conn.query(
+          `insert into tenant.file_objects
+             (tenant_id, id, kind, name, content_type, size, status, deleted_at)
+           values ($1, $2, 'knowledge_image', 'picture.webp', 'image/webp', 11, 'clean',
+                   case when $3::boolean then now() end)`,
+          [c.tenantId, id, id === removed],
+        );
+        await conn.query(
+          `insert into tenant.knowledge_images
+             (tenant_id, id, source, object_key, sha256, width, height, role, hidden)
+           values ($1, $2, 'website', $3, $4, 1, 1, 'photo', $5)`,
+          [
+            c.tenantId,
+            id,
+            pictures.has(id)
+              ? `t/${c.tenantId}/${id}`
+              : id === removed
+                ? 'removed'
+                : `t/${b.tenantId}/${[...filesB.live.keys()][0]}`,
+            createHash('sha256').update(id).digest('hex'),
+            i === 1 || i === 2,
+          ],
+        );
+      }
+      await conn.query('commit');
+    });
+    // The bytes of the removed one are still there: not even then are they in the archive.
+    for (const [fileId, bytes] of [...pictures, [removed, Buffer.from('gone')] as const]) {
+      await store.write({
+        tenantId: c.tenantId,
+        fileId,
+        contentType: 'image/webp',
+        bytes: new Uint8Array(bytes),
+      });
+    }
+    const { entries } = await downloaded(c.tenantId, c.subdomain);
+    const names = [...entries.keys()].filter((name) =>
+      /^(file_objects|knowledge_images)\//.test(name),
+    );
+    expect(names.sort()).toEqual([...pictures.keys()].map((id) => `file_objects/${id}`).sort());
+    for (const [id, bytes] of pictures) {
+      expect(entries.get(`file_objects/${id}`)?.equals(bytes), id).toBe(true);
+    }
+    for (const bytes of filesB.live.values()) {
+      expect([...entries.values()].some((entry) => entry.equals(bytes))).toBe(false);
+    }
+    const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}');
+    expect(manifest.counts['tenant.knowledge_images']).toBe(4);
+    expect(manifest.counts['tenant.file_objects']).toBe(4);
+    expect(manifest.entries).toMatchObject({ file_objects: 2 });
+    expect(manifest.entries).not.toHaveProperty('knowledge_images');
+  });
+
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
     const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
     const { entries, manifest } = await archiveOf(c.tenantId, c.subdomain, 'split');

@@ -1,0 +1,43 @@
+{
+  "name": ["حلويات كبادة", "Kabbada Sweets"],
+  "address": {
+    "street": ["146 Lampwick Road"],
+    "postalCode": "W12 9ZZ",
+    "city": "London"
+  },
+  "phone": "+442079460555",
+  "email": null,
+  "hours": {
+    "monday": ["09:00-20:00"],
+    "tuesday": ["09:00-20:00"],
+    "wednesday": ["09:00-20:00"],
+    "thursday": ["09:00-20:00"],
+    "friday": ["09:00-20:00"],
+    "saturday": ["09:00-20:00"],
+    "sunday": ["10:00-18:00"]
+  },
+  "mainColor": "#d9601a",
+  "logo": [480, 190],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+442079460907",
+      "reason": "the web agency in the footer"
+    },
+    {
+      "field": "phone",
+      "value": "+447700900538",
+      "reason": "a number the page calls private"
+    },
+    {
+      "field": "hours",
+      "value": "14:00-23:00",
+      "reason": "Ramadan only"
+    },
+    {
+      "field": "name",
+      "value": "استوديو مداد",
+      "reason": "the web agency"
+    }
+  ]
+}

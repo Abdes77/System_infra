@@ -1,0 +1,32 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<HTML>
+<HEAD>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=utf-8">
+<META NAME="GENERATOR" CONTENT="Sidmakaren 4.0">
+<TITLE>Kvistrums Bilverkstad i Skövde</TITLE>
+<LINK REL=stylesheet TYPE="text/css" HREF="mall.css">
+</HEAD>
+<BODY BGCOLOR="#FFFFFF" TEXT="#000000" LINK="#003366" VLINK="#663399" TOPMARGIN=0 LEFTMARGIN=0>
+<TABLE WIDTH="780" BORDER="0" CELLSPACING="0" CELLPADDING="0" ALIGN="center">
+<TR><TD COLSPAN=2 BGCOLOR="#003366"><A HREF="index.htm"><IMG SRC="grafik/logga.gif" WIDTH=468 HEIGHT=60 BORDER=0 ALT="Kvistrums Bilverkstad"></A></TD></TR>
+<TR><TD WIDTH="150" VALIGN="top" BGCOLOR="#DDE6EF" CLASS="meny">
+<FONT FACE="Verdana" SIZE="2">
+<A HREF="index.htm">Startsida</A><BR>
+<A HREF="service.htm">Service</A><BR>
+<A HREF="priser.htm">Priser</A><BR>
+<A HREF="dack.htm">D&auml;ckhotell</A><BR>
+<A HREF="kontakt.htm">Kontakt</A><BR><BR>
+<IMG SRC="grafik/kort.gif" WIDTH=110 HEIGHT=34 ALT="Vi tar kort">
+</FONT></TD>
+<TD VALIGN="top"><TABLE CELLPADDING=12><TR><TD><FONT FACE="Verdana" SIZE="2">
+<H2>V&auml;lkommen till Kvistrums!</H2>
+<P>Vi &auml;r en m&auml;rkesoberoende verkstad som lagar <B>alla bilm&auml;rken</B>. Bosse och Kent Kvistrum har skruvat bil sedan 1979 och Kents pojke Linus &auml;r med sedan 2008.
+<P><IMG SRC="grafik/verkstan.jpg" WIDTH=400 HEIGHT=266 ALIGN=right HSPACE=8>L&aring;nebil finns, boka i god tid.
+<P><FONT COLOR="#CC0000"><B>OBS!</B> Semesterst&auml;ngt vecka 29-31.</FONT>
+<P>Vi godk&auml;nns av de flesta f&ouml;rs&auml;kringsbolag.
+</FONT></TD></TR></TABLE>
+</TD></TR>
+<TR><TD COLSPAN=2 BGCOLOR="#003366" ALIGN="center"><FONT COLOR="#FFFFFF" SIZE="1" FACE="Verdana">Senast uppdaterad 2024-06-02 &nbsp; Sidan g&ouml;rs b&auml;st i 1024x768</FONT></TD></TR>
+</TABLE>
+</BODY>
+</HTML>

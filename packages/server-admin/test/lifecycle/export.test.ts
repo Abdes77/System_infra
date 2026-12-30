@@ -291,6 +291,61 @@ describe('the export operation (T11FS07)', () => {
     expect(bytes.equals(expected)).toBe(true);
   });
 
+  it('writes each picture of the website once when a slice is cut off among them', async () => {
+    const d = await newTenant('exd', 'active');
+    const object = await plantObject(d.tenantId, Buffer.from('object of D'));
+    const pictures = Array.from({ length: 3 }, () => newId()).sort();
+    await inTenant(d.tenantId, async (q) => {
+      for (const id of pictures) {
+        await q(
+          `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
+           values ($1, $2, 'knowledge_image', 'picture.webp', 'image/webp', 44, 'clean')`,
+          [d.tenantId, id],
+        );
+        await q(
+          `insert into tenant.knowledge_images
+             (tenant_id, id, source, object_key, sha256, width, height, role)
+           values ($1, $2, 'website', $3, $4, 1, 1, 'photo')`,
+          [d.tenantId, id, `t/${d.tenantId}/${id}`, createHash('sha256').update(id).digest('hex')],
+        );
+      }
+    });
+    for (const id of pictures) {
+      const bytes = new Uint8Array(Buffer.from(`picture ${id}`));
+      await stores.objects.write({
+        tenantId: d.tenantId,
+        fileId: id,
+        contentType: 'image/webp',
+        bytes,
+      });
+    }
+    // Since TWS11S06b they are stored files like any other: the first unit of the phase has them all.
+    let cuts = 0;
+    const cutRunner = runner({
+      afterAppend: (phase, unit) => {
+        if (phase === 'files' && unit === 1 && cuts === 0) {
+          cuts += 1;
+          throw new Error('cut in the pictures');
+        }
+      },
+    });
+    const op = await createOperation(d.tenantId, 'export', { notBefore: START });
+    expect((await runExport(op.id, { runner: cutRunner, start: START })).state).toBe('done');
+    expect(cuts).toBe(1);
+    const store = opsStore();
+    if (!store) throw new Error('no ops store');
+    const archive = readArchive(await exportedFile(op.id, store));
+    expect(archive.names.filter((n) => /^(file_objects|knowledge_images)\//.test(n))).toEqual([
+      `file_objects/${object}`,
+      ...pictures.map((id) => `file_objects/${id}`),
+    ]);
+    for (const id of pictures) {
+      expect(archive.entries.get(`file_objects/${id}`)?.toString('utf8')).toBe(`picture ${id}`);
+    }
+    expect(archive.manifest.entries).toMatchObject({ file_objects: 4 });
+    expect((await operationRow(op.id))?.progress).toMatchObject({ files: 4 });
+  });
+
   it('fails tenant_gone for an unknown tenant, no_store without an ops store, and while a deletion runs', async () => {
     const gone = await createOperation(newId(), 'export', { notBefore: START });
     expect((await runExport(gone.id, { runner: runner(), start: START })).state).toBe('failed');

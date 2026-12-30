@@ -39,6 +39,7 @@ interface Source {
   version: number;
   createdAt: string;
   updatedAt: string;
+  confirmedAt: string | null;
 }
 interface Item {
   id: string;
@@ -67,6 +68,7 @@ interface Fact {
 }
 
 const SOURCE_KEYS = [
+  'confirmedAt',
   'createdAt',
   'host',
   'id',
@@ -308,6 +310,7 @@ describe('knowledge.sources', () => {
       lastErrorCode: null,
       pagesFound: 0,
       version: 1,
+      confirmedAt: null,
     });
     sourceId = added.data.id;
     const queued = await sql<{ n: number }>(

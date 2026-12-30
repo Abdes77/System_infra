@@ -50,6 +50,8 @@ export const FAIR_USE = {
   portalUsers: { key: 'portal.users', default: 1000 },
   /** Public links that are neither expired nor revoked. */
   portalLinks: { key: 'portal.links', default: 1000 },
+  /** Public pages about the business that are read or proposed. */
+  knowledgePublicPages: { key: 'knowledge.public_pages', default: 5 },
   /** 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE`. */
   limitsEnforce: { key: 'limits.enforce', default: null },
 } as const;
@@ -78,6 +80,7 @@ export interface FairUse {
   apiKeysMax: number;
   portalUsers: number;
   portalLinks: number;
+  knowledgePublicPages: number;
   /** 1 enforce, 0 observe, `null` absent. */
   limitsEnforce: 0 | 1 | null;
 }
@@ -104,7 +107,8 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'apiCallsMonth'
       | 'apiKeysMax'
       | 'portalUsers'
-      | 'portalLinks',
+      | 'portalLinks'
+      | 'knowledgePublicPages',
   ): number => {
     const v = read(member);
     return isLimitValue(v) ? v : FAIR_USE[member].default;
@@ -136,6 +140,7 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     apiKeysMax: orDefault('apiKeysMax'),
     portalUsers: orDefault('portalUsers'),
     portalLinks: orDefault('portalLinks'),
+    knowledgePublicPages: orDefault('knowledgePublicPages'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,
   };
 }

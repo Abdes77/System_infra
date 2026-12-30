@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boilers - Dunwell & Sprake</title>
+<link rel="stylesheet" href="assets/css/main.css">
+</head>
+<body class="is-preload">
+<div id="page-wrapper">
+<header id="header"><h1 id="logo"><a href="index.html">Dunwell &amp; Sprake</a></h1><nav id="nav"><ul><li><a href="index.html#services">Services</a></li><li><a href="index.html#area">Area</a></li><li><a href="boilers.html">Boilers</a></li><li><a href="index.html#contact" class="button primary">Get a quote</a></li></ul></nav></header>
+<section class="wrapper"><h2>Boilers</h2><p>A yearly service is &pound;95 and takes 45 minutes. We check the flue, the pressure and the seals, and leave you the record for your landlord or insurer.</p><p>New boilers come with a 7 or 10 year guarantee from the maker. Smell gas? Don't call us, call the gas emergency line first and open the windows.</p></section>
+<footer id="footer"><ul class="copyright"><li>&copy; Dunwell &amp; Sprake Plumbing and Heating</li><li>Design: a mate of Terry's</li><li><a href="privacy.html">Privacy</a></li></ul></footer>
+</div>
+</body>
+</html>

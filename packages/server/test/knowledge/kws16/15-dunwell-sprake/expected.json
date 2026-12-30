@@ -1,0 +1,34 @@
+{
+  "name": ["Dunwell & Sprake Plumbing and Heating", "Dunwell & Sprake"],
+  "address": null,
+  "phone": "+442079460318",
+  "email": "jobs@dunwellsprake.example.net",
+  "hours": {
+    "monday": ["08:00-18:00"],
+    "tuesday": ["08:00-18:00"],
+    "wednesday": ["08:00-18:00"],
+    "thursday": ["08:00-18:00"],
+    "friday": ["08:00-18:00"],
+    "saturday": ["08:00-18:00"],
+    "sunday": []
+  },
+  "mainColor": "#0b5fa5",
+  "logo": null,
+  "mustNot": [
+    {
+      "field": "address",
+      "value": "27 Ledgerhouse Yard, London EC2A 9QQ",
+      "reason": "the accountant; the site gives no address of its own"
+    },
+    {
+      "field": "phone",
+      "value": "+447700900461",
+      "reason": "the mobile for emergencies"
+    },
+    {
+      "field": "logo",
+      "value": [1200, 675],
+      "reason": "a photo; the site has its name as text"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "name": ["Harrowmere House Hotel", "Harrowmere House"],
+  "address": {
+    "street": ["Tup Lane", "Harrowmere House, Tup Lane", "Harrowmere House Hotel, Tup Lane"],
+    "postalCode": "DH1 9TT",
+    "city": "Durham"
+  },
+  "phone": "+441914980260",
+  "email": "stay@harrowmere.example.com",
+  "hours": null,
+  "mainColor": "#5a1f33",
+  "logo": [440, 250],
+  "mustNot": [
+    {
+      "field": "address",
+      "value": "14 Kittiwake Row, Whitby YO21 9TT",
+      "reason": "the sister hotel"
+    },
+    {
+      "field": "phone",
+      "value": "+441914980275",
+      "reason": "the sister hotel"
+    },
+    {
+      "field": "phone",
+      "value": "+447700900382",
+      "reason": "the mobile of a member of staff"
+    },
+    {
+      "field": "phone",
+      "value": "+441914980290",
+      "reason": "a taxi firm"
+    },
+    {
+      "field": "email",
+      "value": "philippa@harrowmere.example.com",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "hours",
+      "value": "18:00-21:00",
+      "reason": "when dinner is served"
+    },
+    {
+      "field": "name",
+      "value": "The Saltgarth Inn",
+      "reason": "the sister hotel"
+    }
+  ]
+}

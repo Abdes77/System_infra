@@ -4129,6 +4129,7 @@
       "voice_user_day_seconds": "Seconds of speech per person and day",
       "portal_users": "Portal users",
       "portal_links": "Public links",
+      "knowledge_public_pages": "Public pages about the business",
       "portal_rolesPerUser": "Roles per portal user",
       "intake_rows": "Rows of one import project",
       "intake_projects": "Open import projects",
@@ -6017,9 +6018,11 @@
     "error": {
       "knowledge_url_refused": "This address cannot be read. Use the public address of your own website.",
       "knowledge_one_source": "The workspace already has a website. Remove it before adding another.",
+      "knowledge_confirm_own": "Confirm that this website and its pictures belong to your company.",
       "knowledge_crawl_running": "The website is being read already. Wait until it is done.",
       "knowledge_crawl_limit": "The website was read too often today. Try again tomorrow.",
       "knowledge_crawl_failed": "The website could not be read.",
+      "feature_off": "Reading websites is switched off for the workspace.",
       "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first.",
       "knowledge_ai_limit": "The workspace has used today's AI requests.",
       "knowledge_ai_month_limit": "The workspace has used this month's AI allowance.",
@@ -6052,7 +6055,12 @@
       "too_long": "The address is too long (300 characters at most).",
       "ai_off": "The website was read. Its text was not turned into facts, because the setting \"What the AI may be sent\" is off.",
       "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
-      "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered."
+      "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered.",
+      "knowledge_picture_limit": "The workspace shows its most pictures of the website (60). Hide or remove another one first.",
+      "knowledge_network_refused": "Pages of social networks, search and review sites, registers of people and link shorteners are not read.",
+      "knowledge_own_website": "This page is on your own website, which is read by itself.",
+      "knowledge_public_page_limit": "The workspace already has its most public pages. Remove another one first.",
+      "disallowed": "The page may not be read (robots.txt)."
     },
     "settings": {
       "aiSends": "What the AI may be sent",
@@ -6650,6 +6658,12 @@
           "archive": "Archive or restore a knowledge fact",
           "pin": "Pin or unpin a knowledge fact"
         },
+        "publicPages": {
+          "list": "List public pages about the business",
+          "add": "Add a public page about the business",
+          "confirm": "Confirm and read a public page",
+          "remove": "Remove a public page about the business"
+        },
         "search": "Search the knowledge base",
         "playbook": {
           "get": "Show the trade playbook",
@@ -6882,6 +6896,7 @@
       "comment": "Comment",
       "fact": "Fact",
       "source": "Website",
+      "publicPage": "Public page",
       "entity": "Legal entity",
       "notification": "Notification",
       "device": "Device",
@@ -7055,6 +7070,7 @@
       "logoId": "Logo",
       "picture": "Picture",
       "social": "Social media addresses",
+      "own": "The website and its pictures are our own",
       "fields": "Fields",
       "part": "{{label}}: {{text}}",
       "settingModules": {

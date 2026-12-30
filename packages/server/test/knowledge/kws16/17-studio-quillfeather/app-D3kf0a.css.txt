@@ -1,0 +1,12 @@
+:root{--plum:oklch(0.42 0.13 330);--plum-fallback:#7A2E6E;--cream:#FAF5EF;--ink:#2d2430}
+body{margin:0;background:var(--cream);color:var(--ink);font-family:"Fraunces",serif;font-size:1.15rem}
+.shell{display:grid;grid-template-columns:240px 1fr}
+.side{background:#7A2E6E;min-height:100vh;padding:2rem}
+.side nav a{display:block;color:#fff;padding:.5rem 0;text-decoration:none}
+h1{color:#7A2E6E;font-size:3.2rem;line-height:1.05;font-weight:600}
+h2{color:#7A2E6E}
+a{color:#7A2E6E}
+.cta{background:#7A2E6E;color:var(--cream);padding:1rem 2rem;border-radius:999px;text-decoration:none}
+.day{float:left;width:32%}
+main{padding:3rem}
+footer{clear:both;padding:2rem;border-top:4px solid #E9B44C;font-size:.9rem}

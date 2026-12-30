@@ -63,6 +63,7 @@ const source = (over: Partial<Source> = {}): Source => ({
   id: 's1',
   kind: 'website',
   url: 'https://www.example.com/',
+  confirmedAt: null,
   host: 'www.example.com',
   status: 'ready',
   lastCrawlAt: '2026-12-01T10:00:00.000Z',

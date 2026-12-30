@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <base href="">
+  <title>Tamsin&rsquo;s Griddle</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="//tamsinsgriddle.example.com/static/vta/base.css" />
+  <link rel="stylesheet" href="//tamsinsgriddle.example.com/static/site.css" />
+</head>
+<body id="collection-5a1" class="header-overlay tweak-blog">
+<div id="siteWrapper" class="clearfix site-wrapper">
+<header data-test="header" class="Header"><div class="header-inner"><div class="header-title-logo"><a href="/" data-animation-role="header-element"><img elementtiming="nbf-header-logo-desktop" src="//tamsinsgriddle.example.com/s/files/griddle-badge.jpg?format=1500w" alt="Tamsin&rsquo;s Griddle" fetchpriority="high" /></a></div>
+<div class="header-nav"><a href="/menu">Menu</a><a href="/our-story">Our Story</a><a href="/catering">Catering</a></div></div></header>
+<main id="page" class="container">
+<section class="page-section full-bleed-section"><img data-src="/s/files/pancake-stack.jpg" data-image-dimensions="1500x1000" data-image-focal-point="0.5,0.5" alt=""><noscript><img src="/s/files/pancake-stack.jpg" alt=""></noscript><h1>Breakfast, all of it, all day.</h1><p>Sourdough pancakes, bay shrimp hash and coffee that keeps coming.</p><a class="sqs-block-button-element" href="/menu">See the menu</a></section>
+<section class="page-section"><h3>No reservations</h3><p>Put your name on the clipboard and go look at the boats.</p></section>
+<section class="page-section"><h3>A second Griddle!</h3><p>This fall we open the doors at 88 Lanternfish Way, Seaside, OR 97138. Watch this space.</p></section>
+</main>
+<footer class="sections" id="footer-sections"><section class="page-section"><div class="fluid-engine"><div class="sqs-block html-block"><div class="sqs-html-content"><h4 style="white-space:pre-wrap;">Tamsin&rsquo;s Griddle</h4><p style="white-space:pre-wrap;">618 Copperkettle St<br>Astoria, OR 97103</p><p>503.555.0128</p></div></div><div class="sqs-block html-block"><div class="sqs-html-content"><p>Open daily 6am&ndash;2pm<br>Closed Tuesdays</p></div></div><div class="sqs-block socials"><a href="https://www.instagram.com/tamsinsgriddle.example" aria-label="Instagram"></a></div></div></section></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "host": "lyftsagen.example.net",
+  "trade": "gym",
+  "pictures": {
+    "/img/lokal.jpg": [1600, 760, "#4a4038"],
+    "/img/nadja.jpg": [720, 960, "#6e5a4e"]
+  }
+}

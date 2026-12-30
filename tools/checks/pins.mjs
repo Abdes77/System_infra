@@ -190,6 +190,10 @@ const allowedMajor = {
   // Property tests of @erp/experiment-rules (TAB7S01) and @erp/automations (TSI0), and generated histories in the tests of
   // @erp/ads (TADKS01); MIT, development only.
   'fast-check': '5',
+  // VAT numbers with their check digits, packages/knowledge (TWS11S01c; MIT, no dependencies).
+  jsvat: '2',
+  // Reads style sheets for the brand colours, packages/knowledge (TWS11S01a; MIT, no dependencies).
+  '@csstools/css-tokenizer': '4',
   // What counts as one emoji when a post's text is counted, @erp/posts (TPO9S03a; MIT, no dependencies).
   'emoji-regex': '11',
   // The top-level domains that exist, to find an address in a post's text (TPO9S03a; MIT, no dependencies).

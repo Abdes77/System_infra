@@ -18,8 +18,8 @@ const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
   'utf8',
 );
-/** The limits of the public links (T20D) are newer than the migration: their 0 always allowed none. */
-const NEWER = ['rate.links', 'rate.linksTenant', 'rate.perLink'];
+/** Limits newer than the migration, whose 0 always allowed none: public links (T20D), public pages (TWS11). */
+const NEWER = ['rate.links', 'rate.linksTenant', 'rate.perLink', 'knowledge.public_pages'];
 /** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
 const KEYS = [
   ...Object.values(FAIR_USE)

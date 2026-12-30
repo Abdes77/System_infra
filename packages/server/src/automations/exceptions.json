@@ -67,6 +67,7 @@
         "notifications.digest",
         "notifications.cleanup",
         "assistant.files.sweep",
+        "knowledge.pictures.clear",
         "records.commands.sweep",
         "connections.oauth.refresh",
         "records.counts",

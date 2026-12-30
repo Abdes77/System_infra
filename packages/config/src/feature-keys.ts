@@ -63,6 +63,7 @@ const KEYS = [
   'reports.export',
   'knowledge.core',
   'knowledge.crawl',
+  'knowledge.profile',
   'inbox.ai.reply',
   'api.keys',
   'changes.feed',

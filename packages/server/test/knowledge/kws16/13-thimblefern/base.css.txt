@@ -1,0 +1,14 @@
+.color-background-1{--color-background:var(--color-base-background-1);--color-foreground:var(--color-base-text)}
+*,*::before,*::after{box-sizing:inherit}
+body{color:rgba(var(--color-foreground),.75);background-color:rgb(var(--color-background));font-family:Assistant,sans-serif;margin:0}
+.button{background-color:rgba(var(--color-base-accent-1),1);color:rgb(var(--color-base-solid-button-labels));border:0;padding:1rem 3rem;display:inline-flex}
+.button--secondary{background-color:#fff;color:rgb(var(--color-base-accent-1))}
+.announcement-bar{background:var(--gradient-base-accent-1);color:#fff;text-align:center}
+.link,a{color:rgb(var(--color-base-accent-1))}
+.badge--sale{background-color:rgb(var(--color-base-accent-2));color:#fff;border-radius:4rem}
+.header__heading{float:left;margin:0}.list-menu{list-style:none}.list-menu li{float:left;padding-right:20px}
+.header{border-bottom:1px solid rgba(18,18,18,.08)}
+.page-width{max-width:120rem;margin:0 auto}
+.field__input:focus{box-shadow:0 0 0 .2rem rgba(18,18,18,.5)}
+.form__message--error{color:#eb001b}
+.footer{border-top:.1rem solid rgba(var(--color-foreground),.08)}

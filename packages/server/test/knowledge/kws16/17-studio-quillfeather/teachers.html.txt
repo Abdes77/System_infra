@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<title>Teachers | Studio Quillfeather</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="Teachers | Studio Quillfeather"><meta property="og:site_name" content="Studio Quillfeather">
+<link rel="preconnect" href="https://fonts.example.net" crossorigin>
+<link rel="stylesheet" href="https://studioquillfeather.example/assets/app-D3kf0a.css">
+</head>
+<body>
+<div class="shell"><aside class="side"><a href="/" aria-label="Studio Quillfeather"><picture><source srcset="/img/quillfeather-mark.webp" type="image/webp"><img src="/img/quillfeather-mark.png" alt="Studio Quillfeather logo" width="140"></picture></a>
+<nav><a href="/schedule">Schedule</a><a href="/prices">Prices</a><a href="/teachers">Teachers</a><a href="/fr">Français</a><a href="/contact">Contact</a></nav></aside>
+<main>
+<h1>Teachers</h1><h2>Saoirse Quillfeather</h2><p>Founder. Used to be a deckhand.</p><h2>Benoît Larivière-Tams</h2><p>Teaches in both languages. For private lessons reach him directly: benoit@larivieretams.example.net, 782-555-0163.</p>
+</main></div>
+<footer><p>Studio Quillfeather Yoga is on unceded Mi&rsquo;kma&rsquo;ki.</p><p><a href="https://www.instagram.com/studioquillfeather.example">@studioquillfeather.example</a></p></footer>
+</body>
+</html>

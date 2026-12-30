@@ -17,7 +17,8 @@
 //   without a restore (the control) and refused after one: what it was based on is gone;
 // - W: a write is under way when the swap begins; its version counts too;
 // - G: rows the product deletes for good (a schedule of imports, a project of the intake, a section
-//   of the playbook, a website source), which leave no version in their table: they come back above it too.
+//   of the playbook, a website source with its picture), which leave no version in their table: they
+//   come back above it too.
 // - S: settings rows with a fixed key, made after the point, which the restore takes away and
 //   somebody makes again; and a website source whose removal named no version.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
@@ -43,6 +44,7 @@ import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
 import { removeProject } from '../../../server/src/intake/store.ts';
 import { runIntakeSweep } from '../../../server/src/jobs/intake-sweep.ts';
 import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts';
+import { clearPictures } from '../../../server/src/knowledge/pictures.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
 import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
@@ -253,6 +255,8 @@ const removable = (): Promise<Record<string, unknown>[]> =>
          from tenant.import_schedules where tenant_id = $1::uuid
        union all select 'intake_projects', version::int, name
          from tenant.intake_projects where tenant_id = $1::uuid
+       union all select 'knowledge_images', version::int, alt
+         from tenant.knowledge_images where tenant_id = $1::uuid
        union all select 'knowledge_playbook_overrides', version::int, content #>> '{}'
          from tenant.knowledge_playbook_overrides where tenant_id = $1::uuid
        union all select 'knowledge_sources', version::int, status
@@ -290,6 +294,13 @@ async function seedRemovable(): Promise<void> {
       [g.tenantId, sourceId],
     );
     await q(
+      `insert into tenant.knowledge_images
+         (tenant_id, id, source, object_key, sha256, width, height, role, alt)
+       values ($1::uuid, $2::uuid, 'website', 't/' || $1::text || '/' || $2::text,
+               repeat('a', 64), 1, 1, 'photo', 'at the point')`,
+      [g.tenantId, newId()],
+    );
+    await q(
       `insert into tenant.legal_entities (tenant_id, id, code, base_currency, is_default)
        values ($1::uuid, $2::uuid, 'EGTAX', 'USD', false)`,
       [g.tenantId, entityOfG],
@@ -312,8 +323,11 @@ async function seedRemovable(): Promise<void> {
 async function changeAndRemove(): Promise<void> {
   await onTenant(g.tenantId, async (q) => {
     for (const table of Object.keys(REMOVALS)) {
-      await q(`update tenant.${table} set version = version + 2 where tenant_id = $1::uuid`, [
+      // Clearing a picture away, which comes before its deletion, is one of its two changes.
+      const changes = table === 'knowledge_images' ? 1 : 2;
+      await q(`update tenant.${table} set version = version + $2 where tenant_id = $1::uuid`, [
         g.tenantId,
+        changes,
       ]);
     }
     await q('delete from tenant.user_groups where tenant_id = $1::uuid', [g.tenantId]);
@@ -324,7 +338,15 @@ async function changeAndRemove(): Promise<void> {
   await removeProject(db, actor, g.ownerId, projectId);
   await runIntakeSweep(contextOf('intake.sweep', db, undefined));
   await resetOverride(db, actor, { section: 'objections' });
+  // The picture of the website is cleared away with it; its job deletes the row.
   await removeSource(db, actor, { id: sourceId, expectedVersion: 3 });
+  await clearPictures({
+    job: 'knowledge.pictures.clear',
+    tenantId: g.tenantId,
+    db,
+    actor,
+    signal: new AbortController().signal,
+  } as Parameters<typeof clearPictures>[0]);
   await removeRegistration(
     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
     { id: registrationId },

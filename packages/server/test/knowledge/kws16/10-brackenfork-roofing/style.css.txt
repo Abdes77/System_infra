@@ -1,0 +1,20 @@
+/*
+ Theme Name: Bigsky Child
+ Template: bigsky
+*/
+body{font-family:"Open Sans",sans-serif;font-size:16px;line-height:1.8;color:#4a4a4a;margin:0}
+a:hover{color:#13aff0}
+#top-bar-wrap{background-color:#C62828;color:#fff;font-size:13px;padding:8px 0}
+#top-bar-wrap a{color:#fff;font-weight:700}
+#site-header{background-color:#fff;border-bottom:1px solid #f1f1f1;overflow:hidden}
+#site-logo-inner{float:left}
+#site-navigation{float:right}
+.main-menu li{float:left;list-style:none}
+.main-menu a{color:#333;padding:0 15px;line-height:74px;text-decoration:none}
+.main-menu a:hover{color:#C62828}
+.btn-cta,.btn-cta:visited,input[type="submit"],button{background-color:#C62828 !important;color:#fff}
+h1,h2,h3{color:#222}
+blockquote{border-left:4px solid #C62828;padding-left:20px}
+.widget-title{border-left:3px solid #C62828;color:#fff;padding-left:12px}
+.site-footer{background:#222;color:#aaa;clear:both}
+.footer-box{float:left;width:33%}

@@ -1,0 +1,19 @@
+/* Theme: Lindtorpet  */
+@import url("https://fonts.example.net/css2?family=Nunito:wght@400;700");
+:root {
+  --brand: #0F7A6C;
+  --brand-dark: #0b5c51;
+  --sand: #f4efe6;
+}
+body { font-family: Nunito, sans-serif; color: #2f3a38; }
+a { color: var(--brand) }
+.btn-brand { background: var(--brand); color: #fff; border-radius: 50px; padding: .6rem 1.6rem }
+.btn-brand:hover { background: var(--brand-dark); color:#fff }
+.btn-outline-brand { border: 2px solid var(--brand); color: var(--brand); border-radius: 50px }
+.text-brand, h1, .h1 { color: var(--brand) }
+.hero { background: var(--sand) }
+.site-footer { background: var(--brand-dark); color: #dff0ed }
+.site-footer a { color: #fff }
+/* old
+.btn-brand { background: #8e44ad }
+*/

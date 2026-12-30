@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the twenty-two keys of the design with their defaults', () => {
+  it('names the twenty-three keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -25,6 +25,7 @@ describe('fairUseOf', () => {
       ['api.keys_max', 10],
       ['portal.users', 1000],
       ['portal.links', 1000],
+      ['knowledge.public_pages', 5],
       ['limits.enforce', null],
     ]);
   });
@@ -52,6 +53,7 @@ describe('fairUseOf', () => {
       apiKeysMax: 10,
       portalUsers: 1000,
       portalLinks: 1000,
+      knowledgePublicPages: 5,
       limitsEnforce: null,
     });
   });
@@ -75,6 +77,7 @@ describe('fairUseOf', () => {
       'api.keys_max': 3,
       'portal.users': 2500,
       'portal.links': 10,
+      'knowledge.public_pages': 0,
       'limits.enforce': 1,
     });
     expect(f).toMatchObject({
@@ -96,6 +99,7 @@ describe('fairUseOf', () => {
       apiKeysMax: 3,
       portalUsers: 2500,
       portalLinks: 10,
+      knowledgePublicPages: 0,
       limitsEnforce: 1,
     });
   });
@@ -120,6 +124,7 @@ describe('fairUseOf', () => {
         'api.keys_max': bad,
         'portal.users': bad,
         'portal.links': bad,
+        'knowledge.public_pages': bad,
         'records.count': bad,
         'storage.bytes': bad,
         'ai.tokens_month': bad,

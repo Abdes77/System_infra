@@ -1,0 +1,10 @@
+html{font-size:62.5%}body{margin:0;font:1.7rem/1.65 "Source Serif 4",Georgia,serif;color:#23262d;background:#fff}
+.page__inner{max-width:118rem;margin:0 auto;padding:0 2.4rem}.page__header{background:#1C2B4A;padding:2.6rem 0}.page__header:after{content:"";display:table;clear:both}
+.logo{float:left}.logo__img{height:4.8rem}.nav{float:right;padding-top:1.4rem}.nav__item{color:#fff;text-decoration:none;margin-left:3.2rem;font-family:"Inter",sans-serif;font-size:1.5rem}.nav__item:hover{color:#C9B27C}
+.intro{background:#1C2B4A;color:#fff;padding:12rem 2.4rem}.intro__title{font-size:5.6rem;font-weight:400;max-width:70rem}
+.grid{display:grid;grid-template-columns:repeat(3,1fr)}.grid__cell{padding:4rem;border-right:1px solid #dcdfe5;color:inherit;text-decoration:none}.grid__cell h2{color:#1C2B4A}
+.text{max-width:72rem;margin:6rem auto}.text h2{color:#1C2B4A;font-size:2.4rem}
+a{color:#1C2B4A}.people{list-style:none;padding:0}.person{float:left;width:33.33%}.person img{width:22rem}
+.office{float:left;width:50%}.small{clear:both;font-size:1.4rem}
+.page__footer{background:#F2F0EA;clear:both;padding:4rem 0;border-top:3px solid #C9B27C}
+@media print{.nav{display:none}a{color:#000}}

@@ -172,7 +172,7 @@ export interface SiteOptions {
   /** The start host does not resolve: its robots.txt is an `EgressError` (`dns_failed`). */
   unresolved?: boolean;
   /** Serves these answers instead (the wide site of the page limit). */
-  handler?: (host: string, path: string) => TestReply;
+  handler?: (host: string, path: string) => TestReply | Promise<TestReply>;
 }
 
 /** One call the gate was asked for. */
@@ -203,7 +203,7 @@ const hostOf = (req: RecordedRequest) =>
 /** Starts the fixture website and its gate. */
 export async function startSite(options: SiteOptions = {}): Promise<FixtureSite> {
   const served = pages();
-  const answer = (host: string, path: string): TestReply => {
+  const answer = (host: string, path: string): TestReply | Promise<TestReply> => {
     if (options.handler) return options.handler(host, path);
     if (path === '/robots.txt') {
       if (host === SITE_HOST && options.robotsStatus !== undefined) {

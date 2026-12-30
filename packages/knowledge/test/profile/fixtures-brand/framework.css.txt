@@ -1,0 +1,24 @@
+@charset "UTF-8";
+/* A framework's sheet, made up in the shape of a common one: a palette nobody on the page uses. */
+:root,
+[data-bs-theme=light] {
+  --bs-blue: #0d6efd;
+  --bs-indigo: #6610f2;
+  --bs-primary: #0d6efd;
+  --bs-secondary: #6c757d;
+  --bs-success: #198754;
+  --bs-primary-rgb: 13, 110, 253;
+  --bs-primary-text-emphasis: #052c65;
+  --bs-primary-bg-subtle: #cfe2ff;
+  --bs-primary-border-subtle: #9ec5fe;
+}
+@font-face { font-family: "Icons"; src: url("icons.woff2"); }
+@keyframes spin { from { color: #123456; } to { background: #654321; } }
+.btn { display: inline-block; color: var(--bs-btn-color); background-color: transparent; }
+.btn-danger { background-color: #dc3545; }
+.btn-warning { background-color: #ffc107; }
+.btn-outline-info:hover { background-color: #0dcaf0; }
+.link-warning { color: #ffc107 !important; }
+.bg-primary { background-color: rgba(var(--bs-primary-rgb), var(--bs-bg-opacity, 1)) !important; }
+.pagination .page-link { color: var(--bs-primary); }
+.navbar-toggler { background-color: #6610f2; }

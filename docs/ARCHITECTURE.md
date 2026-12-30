@@ -3199,6 +3199,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming` (track TSCH, `docs/design/part-37.md` §4: `limit?` 1 to 100, default 20; `{ rows }`, the held and confirmed bookings the caller may read from now on, by start) |
 | `knowledge.sources` (feature `knowledge.crawl`, grant `customize`) | `list`, `add`, `remove`, `crawl` (track TKNW, design part 37 §4, `packages/server/src/procedures/knowledge.ts`: one website source per workspace, its address checked by the gate on `add`; `add` and `crawl` are `spend` and queue the job `knowledge.crawl`, at most 3 crawls of one site per UTC day counted with `countRequest` keyed by tenant, bare host and day, so `remove` and `add` again do not reset it; `remove` deletes the pages and archives the website facts no person edited; a source answers no person id and no page text) |
 | `knowledge.profile` (feature `knowledge.core`, grant `customize`) | `get`, `update` (track TWS5, design part 45 §6: the business profile field by field, each as `{ value, from, url, at }`, with its `version` (null before the first write); an update gives values only, null clears a field, and the server records them as a person's; a wrong value is `VALIDATION` at `fields.<name>`, a stale `expectedVersion` `CONFLICT`; no answer names a person) |
+| `knowledge.publicPages` (feature `knowledge.profile`, grant `customize`) | `list`, `add`, `confirm`, `remove` (track TWS11, design part 45 §6: public pages about the business, at most the fair-use limit `knowledge.public_pages` (5); `add` lists an address and asks for nothing; `confirm` ("This is us") is `spend`, queues the reading of that one page and counts against the 3 readings of a site a UTC day; `remove` takes back what was read, the values it gave the profile too, and keeps the address from being proposed again; refusals `knowledge_url_refused`, `knowledge_network_refused`, `knowledge_own_website`, `knowledge_public_page_limit`, `knowledge_crawl_running`, `knowledge_crawl_limit`, `feature_off` (`confirm` without `knowledge.crawl`); an unknown or removed page `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`; no answer names who confirmed) |
+| `knowledge.images` (feature `knowledge.profile`, grant `customize`) | `list`, `hide`, `remove` (track TWS11, design part 45 §6: the pictures of the own website, shown ones first, at most 200, each with a link that ends after a minute and never its key or hash; `hide` also shows one again, `VALIDATION` `knowledge_picture_limit` at `hidden` when 60 of the website are shown; `remove` is final; an unknown or removed one `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`) |
 | `knowledge.items` (feature `knowledge.core`, grant `customize`) | `list`, `create`, `update`, `archive`, `pin` (TKNW: the facts in display order, at most 500 not archived (`knowledge_item_limit`), a person's change marks the fact `edited`, a boolean, never who) |
 | `knowledge.playbook` (feature `knowledge.playbooks`, grant `customize`) | `get`, `override`, `reset` (track TKNW2, design part 37 §4: the published playbook of the workspace's trade, the AI setting `playbook.trade`, with the sections the workspace replaced; no input names a segment, a version or a tenant; `override` checks the section's content and refuses by path and code; the inbox's reply reads the same playbook with `playbookFor`) |
 | `knowledge` (feature `knowledge.core`, any member) | `search` (TKNW: `retrieveKnowledge` in the caller's workspace, `{ facts: { id, category, title, content }[] }`, no archived fact) |
@@ -5989,7 +5991,8 @@ the metric `storage_bytes` per tenant: the size of the live `file_objects` rows 
 whose status is neither `uploading` nor `failed`, and the `failed` ones a record keeps because the
 scanner can never judge them (`KEEPS_BYTES`, `files/stored.ts`, which the storage limit's own sum reads
 too). The staff export (`tenants.export`) holds the bytes
-of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
+of every stored file as `file_objects/<id>`, those of the website's pictures too (kind
+`knowledge_image`, "Knowledge base"), and the count as `objects` in `manifest.json`; a live
 row whose object is missing gets no entry. The export holds the tenant's own data whatever the scanner
 said, so files still `scanning` and files nobody can check (`failed`, `cannot be scanned`) are in it,
 although the platform never serves them: `notClean` of `manifest.json` counts those entries by status,
@@ -8585,6 +8588,13 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
 | `knowledge.sources.add` | `knowledge.crawl` | `customize` | spend (queues the first crawl) |
 | `knowledge.sources.remove` | `knowledge.crawl` | `customize` | change (deletes the pages, archives the website facts no person edited) |
 | `knowledge.sources.crawl` | `knowledge.crawl` | `customize` | spend (3 crawls of a site per UTC day, counted with `countRequest` by tenant, bare host and day) |
+| `knowledge.publicPages.list` | `knowledge.profile` | `customize` | read |
+| `knowledge.publicPages.add` | `knowledge.profile` | `customize` | change (asks for nothing) |
+| `knowledge.publicPages.confirm` | `knowledge.profile` | `customize` | spend (queues the reading; counted with the crawls of the site) |
+| `knowledge.publicPages.remove` | `knowledge.profile` | `customize` | change (deletes the page rows, archives the facts no person edited, keeps the row as declined) |
+| `knowledge.images.list` | `knowledge.profile` | `customize` | read |
+| `knowledge.images.hide` | `knowledge.profile` | `customize` | change |
+| `knowledge.images.remove` | `knowledge.profile` | `customize` | change (the file goes by a job) |
 | `knowledge.items.list` | `knowledge.core` | `customize` | read |
 | `knowledge.items.create` | `knowledge.core` | `customize` | change |
 | `knowledge.items.update` | `knowledge.core` | `customize` | change (marks the fact edited) |
@@ -8593,6 +8603,37 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
 | `knowledge.search` | `knowledge.core` | any member | read |
 
 An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`. No answer holds a person's id, a job payload or a page's text. Both feature keys start off.
+
+**Public pages about the business** (track TWS11; `packages/server/src/knowledge/public-pages.ts`). A public page is a row of `tenant.knowledge_sources` of the kind `public_page`. Its state stands in two columns:
+
+| State | `confirmed_at` | `declined_at` | Listed, one of the places | Is asked for |
+| --- | --- | --- | --- | --- |
+| proposal | null | null | yes | never |
+| confirmed | set | null | yes | when a reading is queued |
+| declined | null | set | no | never, and no website or search proposes it again |
+
+Proposals come from the end of a website's reading (`suggestPublicPages`: the addresses elsewhere that its pages name, those of `sameAs` first, then by how many pages name them), from the tenant (`add`), and from a search once a provider is chosen (`packages/server/src/adapters/public-search.ts`, null today). They fill free places only; an address the tenant gives takes that of the youngest page nobody confirmed. The places are counted in the change, under the tenant's source lock.
+
+`publicPageAllowed` says which addresses are never taken: what the gate refuses, the networks of `public-pages-networks.ts` with every host under them, and the own website. It is asked when an address is given, when it is confirmed, and by the job before the first request. The job reads the confirmation again before each request, and every write of a run wants it to stand still, so a page removed meanwhile is neither asked for nor written. A run asks for robots.txt and that one page (`maxPages` 1, `maxDepth` 0; no sitemap, style sheet or picture), follows a redirect inside the site only, and ends `failed` with the page's own code when it was not read. The page's text goes to `knowledge.extract` as origin and audience `public`; its values go into the profile only where neither the website, an answer nor a person gave one, and a person's mail address (`first.last@`) on it is not kept at all. When the limit was lowered after pages were listed, `confirm` is refused with `knowledge_public_page_limit` once as many pages are confirmed, and at 0 for every page.
+
+Taking a page back takes back what it gave, in one change: its page rows, its facts no person edited, and the values of the profile that came from it (`public-pages-values.ts`; the rule is `withoutPage` of `@erp/knowledge`). A stored value names the address it was read at, so a value alone goes with the page it names, and a list loses the entries only that page gave. What another confirmed page says too stays, with that page's address; a field nothing is left of gets what the other public pages say, and is cleared where the website has a value, which its next reading writes. Values of the website, an answer or a person are not looked at. A run that read the finds before the removal cannot write them after it: `saveFinds` holds the public pages it read from inside the change that writes the profile, and reads anew when one has lost its confirmation. The profile has two writers, `saveProfile` and, for values of the origin `public` only, `changePublicValues`; both lock the profile's row last, after the source lock, the sources' rows, their pages and the knowledge lock. A run also belongs to the confirmation it started with: a page removed and confirmed again has a run of its own.
+
+The reading needs the feature `knowledge.crawl` too. Without it `confirm` is refused (`feature_off`) and the page stays a proposal, and a page that was queued before is given out as `failed`; so is, after 30 minutes, every reading that nothing goes on with.
+
+What a page calls private is not the business's: a telephone number or mail address behind or before a word such as "privat", "home phone" or "hem" is no value of the profile, whatever else gives it, on the own website too (`details-private.ts` of `@erp/knowledge`). From a public page a person's mail address (`first.last@` and the like) is not kept either.
+
+`pnpm knowledge:drop-public-pages [--tenant <id>] [--apply]` deletes all these rows (a build from before this track takes one for the tenant's website). It is needed before such a build goes live again, with the feature `knowledge.profile` off.
+
+**Pictures of the website** (track TWS11; `packages/server/src/knowledge/brand-pictures.ts` brings them in, `pictures.ts` hides, removes and clears them). A picture is a row of `tenant.knowledge_images` and, with the same id, a file of kind `knowledge_image` in the object store with its row of `tenant.file_objects`; so the stored bytes (`storage_bytes`, the quota `storage.bytes`), the staff export and the tenant's deletion cover it. No reader of files gives one out by its id.
+
+| State | `hidden` | File | One of the 60 | Counts in storage |
+| --- | --- | --- | --- | --- |
+| shown | false | there | yes | yes |
+| hidden by a person | true | there | no | yes |
+| removed by a person | true, `object_key` `removed`, no text and address | gone | no | no |
+| cleared away | no row (until the job ran: `object_key` `cleared`) | gone | no | no |
+
+Only a person hides, shows again or removes one. No reading, no other address of the same bytes and no removed and added website brings back what a person hid or removed: the row stays for its `sha256`. When every place is taken, a new picture takes that of one the website dropped (named by no page after a whole reading; photos first, the longest there first), never of one still on the site, an uploaded one or the logo. Removing the website clears its shown pictures away, except the logo a person chose, and makes the hidden ones removed. Files go by the job `knowledge.pictures.clear { fileIds }` (queue `bulk`, feature `core`): the object first, then `deleted_at`, then the rows that were cleared away. Its own daily run finds those whose event was lost.
 
 **Model adapter.** `AskModelInput` of `packages/server/src/adapters/model.ts` gained the optional members `toolChoice` (`{ tool }`, forces one tool), `maxOutputTokens` (capped), `abortSignal`, `timeoutMs` and `maxRetries`; a caller that sets none behaves as before. Since the merge with main (TEVLS01b), `maxOutputTokens` is one member for both tracks, capped at 16,000 (the largest limit a caller asks for, the evaluation judge), and main's `signal` is combined with `abortSignal` and `timeoutMs` into the one signal `generateText` gets.
 
@@ -8678,11 +8719,11 @@ While a website is read again its pages stand at `queued`: until the source is `
 
 **Profile and pictures.** `tenant.knowledge_profile` is one row per tenant, each field `{ value, from, url, at }`; `tenant.knowledge_images` holds what a picture is and where its file lies. `saveProfile(db, actor, fields)` is the only writer of the profile and keeps the order of origins: `person` replaces anything; `answer` replaces anything but `person`; `website` and `public` replace only each other. A field a person cleared stays empty. Audit rows and events carry field names and origins, never a value. Procedures: `knowledge.profile.get` and `.update` (feature `knowledge.core`, grant `customize`); `knowledge.items.create` and `.update` take `audience`.
 
-Precisely: the audit row of a profile change holds the names of the changed and the kept fields with their origins; its event `knowledge.profile.changed` holds `{ version }` only. No procedure lists or takes a picture yet, so `logoId` can be set only by who knows the id.
+Precisely: the audit row of a profile change holds the names of the changed and the kept fields with their origins; its event `knowledge.profile.changed` holds `{ version }` only. The pictures are listed, hidden and removed by `knowledge.images.*` (feature `knowledge.profile`, grant `customize`).
 
 **Extraction.** The handler of `knowledge.extract` is `runKnowledgeExtractIfAllowed` (`extract-gate.ts`): at `off` the page is marked `ai_off`, no model is called and no request is counted, and a website read at `off` ends `ready` with the code `ai_off`. The titles sent as already known are those of public facts only. A proposed fact whose quote overlaps the quote of an internal fact of the same site is not stored, and an internal website fact is left alone.
 
-**Restore.** A tenant restore puts facts and settings back, so the replay hook `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, calling `keepStricterAfterRestore`) keeps the stricter side inside the swap's transaction: a fact marked internal stays internal, and `ai.sends` never comes back looser than it was. What was in force is read from the live rows (`knowledgeInForce`, in the hook's step `before`; archived facts count too), never from the audit log or a time (KR3-11).
+**Restore.** A tenant restore puts facts and settings back, so the replay hook `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, calling `keepStricterAfterRestore`) keeps the stricter side inside the swap's transaction: a fact marked internal stays internal, and `ai.sends` never comes back looser than it was. What was in force is read from the live rows (`knowledgeInForce`, in the hook's step `before`; archived facts count too), never from a time (KR3-11). The audit log is asked only about a fact that has no live row any more, as after an earlier restore: it counts as internal when any entry says that it once was.
 
 **Migrations.** Tenant 4540 (`audience`, `taken_at`, three more origins; the checks `not valid`), 4541 (profile), 4542 (pictures), 4543 (validates the checks of 4540). 4544 is not used and there is no new index.
 
@@ -16087,6 +16128,14 @@ cost (TSI0): with 10 to about 80 active tenants a good version goes back too oft
 484 cells. The automatic return and the tick's own switch are not built. TSI3 records each return with its cause and the tenants that counted, measures from that how
 often one tenant's own switch fires, shows it and tunes nothing from it. Also open for TSI3: `kept_facts` can credit a version with another's facts (runs on number 0
 leave no row; an earlier version that reads the page again after being put back), and `checkContent` accepts an empty tool description.
+
+**Pages of other origins** (track TWS11, `unitOfRun` of `knowledge/automation-run.ts`). `knowledge.extract` also reads public pages and pages of files, internal ones
+too. They run with the text of the version, and every proposed fact is asked about with its limits. What is kept of such a run is its row in
+`tenant.automation_units` with runs, failures, touches and tokens, and the version's label in the tenant's own audit entry. The unit begins with the origin (`public:`,
+`file:`) and so names no source: `kept_facts` ends without a value and without a look at the facts, and the tenant's mean stays that of its website pages. A fact that
+concerns a person (`withoutPersonal`) goes before the version is asked, whatever its text or limits say, and is no failure of the version. **For TSI2 to TSI4:** past
+cases, examples, corrections and anything staff or another workspace sees are taken from units that begin with a source id only, never from one that begins with an
+origin. An internal website fact is no kept fact.
 
 **Picking.** A content is judged once per process, when it arrives; the kernel knows the very object `checkContent` made for that definition. A pick's p95 was 8 to 12
 ms before (target 10) and 4.4 to 4.6 ms after, on the builder's machine; 6.76 ms at acceptance. Writing `platform_api.automation_state` in `plpgsql` would save about

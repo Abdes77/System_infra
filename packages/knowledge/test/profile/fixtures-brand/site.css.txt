@@ -1,0 +1,19 @@
+@import url("other.css");
+:root {
+  --brand: #0b5d3b;
+  --accent-color: hsl(28 90% 50%);
+  --ink: #1c1c1c;
+}
+body { color: var(--ink); background: #fff; }
+.site-header { background: var(--brand); }
+.navbar .nav-link { color: #fefefe; }
+.btn-primary { background: var(--accent-color); color: white; }
+.btn-primary:hover { background: #7a00ff; }
+a { color: #0c5e3c; }
+h1, h2 { color: var(--brand); }
+@media (prefers-color-scheme: dark) {
+  :root { --brand: #ff33aa; }
+  .site-header { background: #330066; }
+}
+@media print { a { color: #cc0000; } }
+.cookie-consent button { background: #00aa44; }

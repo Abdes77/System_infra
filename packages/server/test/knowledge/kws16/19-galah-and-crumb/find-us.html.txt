@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"/>
+<title>Find us / Galah &amp; Crumb</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="stylesheet" href="/theme/mono.css"/>
+</head>
+<body>
+<div class="head"><a href="/"><img class="stamp" src="/theme/img/g-and-c-stamp.png" alt="Galah &amp; Crumb"/></a>
+<p class="nav"><a href="/bread">Bread</a> / <a href="/cakes">Cakes</a> / <a href="/find-us">Find us</a></p></div>
+<h1>Find us</h1><p>Shop 3 / 212 Coalstaithe Parade<br/>Newcastle NSW 2300</p><p>Ph (02) 5550 4718<br/>orders (at) galahandcrumb.example.com</p>
+<h1>Open</h1><p>Wed&ndash;Fri 6.30am&ndash;2pm<br/>Sat &amp; Sun 7am&ndash;1pm<br/>Mon &amp; Tue we sleep</p><p>Anzac Day: from noon. Our stall at the Saltbush Park markets runs the second Sunday of the month, 8am&ndash;12pm.</p>
+<div class="foot">Galah &amp; Crumb Bakehouse &mdash; ABN 47 998 204 417<br/>We bake on Awabakal and Worimi land and pay our respects to Elders past and present.</div>
+</body>
+</html>

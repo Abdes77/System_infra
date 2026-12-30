@@ -33,6 +33,8 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
 export const REMOVALS: Readonly<Record<string, string>> = {
   import_schedules: 'import_schedule.remove',
   intake_projects: 'intake.project.remove',
+  // The job that deletes the rows of pictures that were cleared away; its version is the greatest.
+  knowledge_images: 'knowledge.pictures.clear',
   knowledge_playbook_overrides: 'knowledge.playbook.reset',
   knowledge_sources: 'knowledge.source.remove',
   tax_registrations: 'finance.tax.registration.remove',

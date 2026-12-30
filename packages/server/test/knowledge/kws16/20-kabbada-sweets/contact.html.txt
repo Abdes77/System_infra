@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اتصل بنا | حلويات كبادة</title>
+<meta property="og:site_name" content="حلويات كبادة">
+<link rel="stylesheet" href="/wp-content/themes/souk/style.css?ver=5.9">
+<link rel="stylesheet" href="/wp-content/themes/souk/style-rtl.css?ver=5.9">
+</head>
+<body class="rtl home">
+<header class="hd"><div class="cont"><a class="hd-logo" href="/"><img src="/wp-content/uploads/2020/03/kabbada-ar.png" alt="حلويات كبادة"></a>
+<nav class="hd-nav"><a href="/">الرئيسية</a><a href="/products">أصنافنا</a><a href="/about">من نحن</a><a href="/orders">طلبات المناسبات</a><a href="/contact">اتصل بنا</a></nav></div></header>
+<main class="cont">
+<h1>اتصل بنا</h1><h3>العنوان</h3><p dir="ltr">Kabbada Sweets<br>146 Lampwick Road<br>London W12 9ZZ</p><h3>الهاتف</h3><p><a href="tel:+442079460555" dir="ltr">020 7946 0555</a></p><h3>أوقات العمل</h3><p>من الاثنين إلى السبت: ٩ صباحاً &ndash; ٨ مساءً<br>الأحد: ١٠ صباحاً &ndash; ٦ مساءً</p><img src="/wp-content/uploads/2020/03/shopfront.jpg" alt="واجهة المحل"><p>أقرب محطة على بعد خمس دقائق مشياً.</p>
+</main>
+<footer class="ft"><div class="cont"><p>حلويات كبادة &copy; ٢٠٢٤ &ndash; جميع الحقوق محفوظة</p><p><a href="https://www.instagram.com/kabbadasweets.example">إنستغرام</a> <a href="https://www.facebook.com/kabbadasweets.example">فيسبوك</a></p><p class="by">تصميم وبرمجة: <a href="https://midadstudio.example.net">استوديو مداد</a> &ndash; هاتف <span dir="ltr">020 7946 0907</span></p></div></footer>
+</body>
+</html>

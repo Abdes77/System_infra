@@ -1,0 +1,9 @@
+{
+  "host": "www.ekelovstenhag.example.com",
+  "trade": "law firm",
+  "pictures": {
+    "/media/1021/ekeloev-stenhag-logo-neg.png": [560, 112, "#c9b27c"],
+    "/media/1088/johanna-ekeloev.jpg": [640, 800, "#8d99a8"],
+    "/media/1089/viktor-stenhag.jpg": [640, 760, "#7e8b97"]
+  }
+}

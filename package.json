@@ -40,6 +40,7 @@
     "ai:eval": "node tools/ai-eval/run.mjs",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
     "tenant:restore": "tsx tools/tenant-restore/cli.ts",
+    "knowledge:drop-public-pages": "tsx tools/knowledge/drop-public-pages.ts",
     "ai-evals": "tsx packages/ai-evals/src/cli.ts",
     "files:move-logos": "tsx tools/files/move-logos.ts",
     "push:keys": "node tools/push/keys.mjs",

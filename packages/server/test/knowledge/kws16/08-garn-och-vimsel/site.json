@@ -1,0 +1,10 @@
+{
+  "host": "garnochvimsel.example.com",
+  "trade": "yarn shop",
+  "pictures": {
+    "/wp-content/uploads/2021/02/garn-vimsel-logo.webp": [520, 208, "#6b3fa0"],
+    "/wp-content/uploads/2021/02/betalsatt.png": [600, 76, "#777777"],
+    "/wp-content/uploads/2024/02/farhult-lamm.jpg": [800, 790, "#d9c7ad"],
+    "/wp-content/uploads/2024/02/farhult-lin.jpg": [800, 900, "#bfc7b2"]
+  }
+}

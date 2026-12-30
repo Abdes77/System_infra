@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!--[if IE 8]> <html class="ie8" lang="sv"> <![endif]-->
+<!--[if !IE]><!--> <html lang="sv"> <!--<![endif]-->
+<head>
+  <meta charset="utf-8">
+  <title>Advokatfirman Ekelöv Stenhag</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="/dist/main.4f2a91.css">
+  <link rel="shortcut icon" href="/favicon.ico">
+</head>
+<body>
+  <div class="page">
+    <header class="page__header">
+      <div class="page__inner">
+        <a class="logo" href="/"><img class="logo__img" src="/media/1021/ekeloev-stenhag-logo-neg.png" alt="Logotyp"></a>
+        <nav class="nav" aria-label="Huvudmeny">
+          <a class="nav__item" href="/verksamhetsomraden">Verksamhetsområden</a>
+          <a class="nav__item" href="/medarbetare">Medarbetare</a>
+          <a class="nav__item" href="/om-byran">Om byrån</a>
+          <a class="nav__item" href="/karriar">Karriär</a>
+          <a class="nav__item" href="/kontakt">Kontakt</a>
+        </nav>
+      </div>
+    </header>
+    <main class="page__main">
+      <section class="intro"><h1 class="intro__title">Affärsjuridik med korta svar</h1><p class="intro__text">Vi hjälper ägarledda företag när det ska köpas, säljas, anställas eller tvistas. Tolv jurister, två kontor och en överenskommelse: du får svar inom en dag.</p></section>
+      <section class="grid"><a class="grid__cell" href="/verksamhetsomraden"><h2>Företagsöverlåtelser</h2><p>Från avsiktsförklaring till tillträde.</p></a><a class="grid__cell" href="/verksamhetsomraden"><h2>Arbetsrätt</h2><p>Avtal, omorganisation, förhandling.</p></a><a class="grid__cell" href="/verksamhetsomraden"><h2>Tvister</h2><p>Domstol, skiljenämnd och helst varken eller.</p></a></section>
+    </main>
+    <footer class="page__footer"><div class="page__inner">
+      <p>Advokatfirman Ekelöv Stenhag är ledamot av Sveriges advokatsamfund.</p>
+      <p><a href="/integritetspolicy">Integritetspolicy</a> <a href="https://www.linkedin.com/company/ekelov-stenhag.example">LinkedIn</a></p>
+    </div></footer>
+  </div>
+</body>
+</html>

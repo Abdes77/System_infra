@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://garnochvimsel.example.com/</loc><lastmod>2024-04-02</lastmod></url>
+  <url><loc>https://garnochvimsel.example.com/garn/</loc><lastmod>2024-04-02</lastmod></url>
+  <url><loc>https://garnochvimsel.example.com/produkt/farhult-lamm/</loc><lastmod>2024-04-02</lastmod></url>
+  <url><loc>https://garnochvimsel.example.com/produkt/farhult-lin/</loc><lastmod>2024-04-02</lastmod></url>
+  <url><loc>https://garnochvimsel.example.com/om-oss/</loc><lastmod>2024-04-02</lastmod></url>
+  <url><loc>https://garnochvimsel.example.com/butiken/</loc><lastmod>2024-04-02</lastmod></url>
+  <url><loc>https://garnochvimsel.example.com/kundservice/</loc><lastmod>2024-04-02</lastmod></url>
+  <url><loc>https://garnochvimsel.example.com/kopvillkor/</loc><lastmod>2024-04-02</lastmod></url>
+</urlset>

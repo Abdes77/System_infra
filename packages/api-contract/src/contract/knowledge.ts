@@ -1,7 +1,8 @@
 // `knowledge`: the knowledge base of a workspace (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). Administrators (grant `customize`) keep its facts (`knowledge.items.*`, feature
 // `knowledge.core`), its business profile (`knowledge.profile.*`, docs/design/part-45.md section 6)
-// and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
+// with the public pages about the business (`knowledge.publicPages.*`) and the pictures of its website
+// (`knowledge.images.*`), both feature `knowledge.profile`, and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
 // workspace with `knowledge.core` may try what the AI would find (`knowledge.search`).
 // They also replace sections of the playbook of their trade (`knowledge.playbook.*`, feature
 // `knowledge.playbooks`, Q37.24); the trade is the AI setting `playbook.trade` (`inbox.ai.settings.*`).
@@ -16,6 +17,8 @@ import { procedure } from '../meta.ts';
 const sourceAdmin = { feature: 'knowledge.crawl', scope: 'tenant', grant: 'customize' } as const;
 /** The facts and the profile: feature `knowledge.core`, administrators only. */
 const itemAdmin = { feature: 'knowledge.core', scope: 'tenant', grant: 'customize' } as const;
+/** The public pages and the pictures of the website: `knowledge.profile`, administrators only. */
+const profileAdmin = { feature: 'knowledge.profile', scope: 'tenant', grant: 'customize' } as const;
 /** The playbook of the workspace's trade: feature `knowledge.playbooks`, administrators only. */
 const playbookAdmin = {
   feature: 'knowledge.playbooks',
@@ -48,7 +51,7 @@ export const knowledgeAudienceSchema = z.enum(['public', 'internal']);
 export const KNOWLEDGE_SEARCH_LIMIT_MAX = 20;
 export const KNOWLEDGE_SEARCH_QUERY_MAX = 500;
 
-/** A website source as the administrator sees it: never who added it nor a page's text. */
+/** A website source as the administrator sees it: never who added or confirmed it nor a page's text. */
 export const knowledgeSourceSchema = z.object({
   id: z.string(),
   kind: z.enum(['website']),
@@ -66,7 +69,15 @@ export const knowledgeSourceSchema = z.object({
   version: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** When an administrator confirmed that the website and its pictures are the business's own. */
+  confirmedAt: z.string().nullable(),
 });
+
+/**
+ * The confirmation that the website and its pictures belong to the business. Needed once per source
+ * in a workspace with the feature `knowledge.profile`; without the feature it is ignored.
+ */
+const ownWebsite = z.literal(true).optional();
 
 /** A fact: `edited` says a person changed it (the crawl leaves it alone), never who. */
 export const knowledgeItemSchema = z.object({
@@ -192,6 +203,42 @@ export const knowledgeProfileUpdateSchema = z.object({
   }),
 });
 
+/** A public page about the business as an administrator sees it: never who confirmed it. */
+export const knowledgePublicPageSchema = z.object({
+  id: z.string(),
+  /** `https:`, the host in lower case. */
+  url: z.string(),
+  host: z.string(),
+  /** Who named it: the business's own website, the workspace, or a search. */
+  foundBy: z.enum(['website', 'tenant', 'search']),
+  /** `suggested`: nobody confirmed it, so nothing was asked for. */
+  state: z.enum(['suggested', 'reading', 'read', 'failed']),
+  /** When an administrator said that the page is about this business. */
+  confirmedAt: z.string().nullable(),
+  lastReadAt: z.string().nullable(),
+  /** The code of the last reading; `ai_off` beside the state `read` when no text goes to the AI. */
+  lastErrorCode: z.string().nullable(),
+  version: z.number().int(),
+});
+
+/** A picture of the business as an administrator sees it: never where its file lies. */
+export const knowledgeImageSchema = z.object({
+  id: z.string(),
+  source: z.enum(['website', 'file']),
+  /** What it is used for: `logo` or `photo`. */
+  role: z.string(),
+  alt: z.string().nullable(),
+  width: z.number().int(),
+  height: z.number().int(),
+  /** The page it was found on. */
+  pageUrl: z.string().nullable(),
+  /** Hidden by a person: no reader gets it, its file stays. */
+  hidden: z.boolean(),
+  version: z.number().int(),
+  /** A link to the picture that ends soon; null while the server keeps no files. */
+  url: z.string().nullable(),
+});
+
 /**
  * The sections of a playbook a workspace can replace, in document order: every one but the sources
  * (`OVERRIDABLE_SECTIONS` of `@erp/knowledge/playbooks`, which the server checks again).
@@ -243,10 +290,11 @@ export const knowledge = {
     /**
      * Adds the workspace's website and queues its first crawl, which counts against the daily
      * cap. `VALIDATION` (path `url`): `knowledge_url_refused` (the gate's code in `message`),
-     * `knowledge_one_source`, `knowledge_crawl_limit` (3 crawls of the site this UTC day).
+     * `knowledge_one_source`, `knowledge_crawl_limit` (3 crawls of the site this UTC day);
+     * (path `own`): `knowledge_confirm_own` without the confirmation the workspace needs.
      */
     add: procedure({ ...sourceAdmin, effect: 'spend' })
-      .input(z.object({ url: z.string() }))
+      .input(z.object({ url: z.string(), own: ownWebsite }))
       .output(knowledgeSourceSchema),
     /**
      * Removes the source at `expectedVersion`: its pages are deleted and its website facts no
@@ -257,10 +305,12 @@ export const knowledge = {
       .output(z.object({ removed: z.literal(true) })),
     /**
      * Reads the website again. `VALIDATION` (path `id`): `knowledge_crawl_running` while a crawl
-     * is queued or under way, `knowledge_crawl_limit` after 3 crawls of the site this UTC day.
+     * is queued or under way, `knowledge_crawl_limit` after 3 crawls of the site this UTC day;
+     * (path `own`): `knowledge_confirm_own` while the workspace needs a confirmation of the source
+     * and has none.
      */
     crawl: procedure({ ...sourceAdmin, effect: 'spend' })
-      .input(z.object({ id: z.string() }))
+      .input(z.object({ id: z.string(), own: ownWebsite }))
       .output(knowledgeSourceSchema),
   },
   profile: {
@@ -274,6 +324,56 @@ export const knowledge = {
     update: procedure({ ...itemAdmin, effect: 'change' })
       .input(knowledgeProfileUpdateSchema)
       .output(knowledgeProfileSchema),
+  },
+  publicPages: {
+    /** The public pages, oldest first: those that are read and those that wait for "Is this you?". */
+    list: procedure({ ...profileAdmin, effect: 'read' }).output(
+      z.object({ pages: z.array(knowledgePublicPageSchema) }),
+    ),
+    /**
+     * Lists an address, which is asked for only once it is confirmed; one that is listed already is
+     * answered as it is. With every place taken it gets that of the youngest page nobody confirmed.
+     * `VALIDATION` (path `url`): `knowledge_url_refused` (the gate's code in `message`),
+     * `knowledge_network_refused` (a social network, a search or review site, a register of people,
+     * a link shortener), `knowledge_own_website`, `knowledge_public_page_limit`.
+     */
+    add: procedure({ ...profileAdmin, effect: 'change' })
+      .input(z.object({ url: z.string() }))
+      .output(knowledgePublicPageSchema),
+    /**
+     * "This is us": confirms the page and queues its reading; of a confirmed page it asks for a new
+     * reading. `VALIDATION` (path `id`): `knowledge_crawl_running`, `knowledge_crawl_limit` after 3
+     * readings of a site this UTC day, `feature_off` without `knowledge.crawl` (nothing would read
+     * it), or a code of `add` when the address is no longer allowed or the limit was lowered.
+     */
+    confirm: procedure({ ...profileAdmin, effect: 'spend' })
+      .input(idVersion)
+      .output(knowledgePublicPageSchema),
+    /**
+     * "This is not us": takes the page off the list for good (nothing proposes it again; the
+     * workspace may add it), archives its facts that no person edited, and clears what it gave the
+     * business profile unless another confirmed page says the same.
+     */
+    remove: procedure({ ...profileAdmin, effect: 'change' })
+      .input(idVersion)
+      .output(z.object({ removed: z.literal(true) })),
+  },
+  images: {
+    /** The pictures, those shown first, then the hidden ones, oldest first; at most 200. */
+    list: procedure({ ...profileAdmin, effect: 'read' }).output(
+      z.object({ images: z.array(knowledgeImageSchema) }),
+    ),
+    /**
+     * Hides a picture from every reader, or shows it again. `VALIDATION` (path `hidden`):
+     * `knowledge_picture_limit` when 60 pictures of the website are shown already.
+     */
+    hide: procedure({ ...profileAdmin, effect: 'change' })
+      .input(idVersion.extend({ hidden: z.boolean() }))
+      .output(z.object({ id: z.string(), hidden: z.boolean(), version: z.number().int() })),
+    /** Removes a picture and its file for good, the logo too; no reading brings it back. */
+    remove: procedure({ ...profileAdmin, effect: 'change' })
+      .input(idVersion)
+      .output(z.object({ removed: z.literal(true) })),
   },
   items: {
     /** The facts in display order; the archived ones only with `includeArchived`. */

@@ -8,7 +8,8 @@ import { defineAutomation } from '@erp/automations';
 export const KNOWLEDGE_EXTRACT = defineAutomation({
   key: 'knowledge.extract',
   format: 1,
-  // One page of one website of a tenant.
+  // One page: of a website of the tenant, or a public page or a page of a file (`unitOfRun`), whose
+  // runs are counted and nothing more.
   unit: 'case',
   parts: [
     {

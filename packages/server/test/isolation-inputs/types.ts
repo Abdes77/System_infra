@@ -134,6 +134,13 @@ export interface TenantIds {
   knowledgeItemId: string;
   /** Read again before every call: the `version` of `knowledgeItemId`. */
   knowledgeItemVersion: number;
+  /**
+   * A public page of this tenant alone (`knowledge.publicPages.*`), proposed by its website and not
+   * confirmed, at version 1; its address names the tenant.
+   */
+  knowledgePublicPageId: string;
+  /** A picture of this tenant alone (`knowledge.images.*`), shown, at version 1; it names the tenant. */
+  knowledgePictureId: string;
   /** A published configuration version; tenant B has versions tenant A does not have. */
   version: number;
   /** Read again before every call: the open draft's `rev`. */

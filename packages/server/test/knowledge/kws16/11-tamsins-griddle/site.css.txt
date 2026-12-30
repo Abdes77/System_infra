@@ -1,0 +1,9 @@
+:root{--accent-hsl:42,88%,47%;--white-hsl:0,0%,100%;--black-hsl:20,22%,14%}
+body{color:hsla(var(--black-hsl),1);font-family:"Alegreya Sans",sans-serif;background:#fffdf8}
+.Header{background-color:#E3A00E}
+.Header a{color:#2c211c}
+.header-nav{float:right}
+.header-nav a{margin-left:30px;text-transform:uppercase}
+.sqs-block-button-element,.sqs-block-button-element:hover{background-color:#E3A00E;color:#2c211c;border-radius:4px}
+.menu-item-price-top{float:right;color:#E3A00E}
+#footer-sections{background-color:#2c211c;color:#fffdf8;text-align:center}

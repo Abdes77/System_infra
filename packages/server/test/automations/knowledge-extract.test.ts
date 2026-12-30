@@ -1,7 +1,9 @@
 // The first automation, `knowledge.extract` (TSI1S08, docs/design/part-44.md section 5): the whole
 // job with a scripted model through `withVersion`. What a version may change of the request and
 // what it may not, which facts are asked about and when a page counts as failed, and what
-// `results` answers about the facts of a page. The versions come from a stand-in for the platform:
+// `results` answers about the facts of a page. Also a page of another origin (track TWS11: a public
+// page, a file, an internal file), whose runs are only counted, and a fact about a person, which
+// goes before the version is asked. The versions come from a stand-in for the platform:
 // the real key is shared by every test.
 import { readFileSync } from 'node:fs';
 import { type Act, type Content, checkContent } from '@erp/automations';
@@ -25,7 +27,11 @@ import {
 } from '../../src/automations/index.ts';
 import { sha256Hex } from '../../src/hash.ts';
 import { KNOWLEDGE_EXTRACT } from '../../src/knowledge/automation.ts';
-import { askLimits, registerKnowledgeExtract } from '../../src/knowledge/automation-run.ts';
+import {
+  askLimits,
+  registerKnowledgeExtract,
+  unitOfPage,
+} from '../../src/knowledge/automation-run.ts';
 import {
   type ChangedPage,
   extractHooks,
@@ -190,7 +196,7 @@ async function site(): Promise<Site> {
 /** A page as the crawl leaves it: read at `url`, asked for at `from`. */
 async function crawled(
   { t, sourceId }: Site,
-  over: Partial<Pick<ChangedPage, 'url' | 'text' | 'title' | 'description'>> = {},
+  over: Partial<Omit<ChangedPage, 'sourceId' | 'urlHash' | 'contentHash'>> = {},
   from = over.url ?? `${SITE}/`,
 ): Promise<ChangedPage> {
   const page: ChangedPage = {
@@ -201,6 +207,10 @@ async function crawled(
     title: null,
     description: null,
     text: TEXT,
+    origin: 'website',
+    audience: 'public',
+    fileId: null,
+    page: null,
     ...over,
   };
   await inChange(t.db, (tx) =>
@@ -592,6 +602,221 @@ describe('the facts of a page', () => {
   });
 });
 
+// ---------- a fact about a person ----------
+
+describe('a fact about a person', () => {
+  const SICK = 'Erik Lund was on sick leave last spring.';
+  const NUMBER = 'The owner has the number 850317-2382.';
+  const about = (n: number, text: string, category: string) => ({
+    category,
+    title: `Person ${n}`,
+    content: text,
+    quote: text,
+  });
+  const people = [about(1, SICK, 'team'), about(2, NUMBER, 'other'), about(3, SICK, 'team')];
+  const text = `${TEXT}\n${SICK}\n${NUMBER}`;
+
+  it('goes before the version is asked, so it takes no place of a limit and is no failure', async () => {
+    staff.values = { facts_per_page: 2 };
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = await site();
+    const page = await crawled(s, { text });
+    proposes([...people, good(1), good(2)]);
+    await extract(s.t, page);
+    expect(await titles(s.t)).toEqual(['Crew 1', 'Crew 2']);
+    expect(await isDone(s.t, page)).toBe(true);
+    expect(await unitsOf(key, s.t.tenantId)).toMatchObject([
+      { number: 1, runs: 1, failures: 0, touches: 0, mosts: 0 },
+    ]);
+    // One entry holds both: what was refused of people, and the version that proposed it.
+    expect(await auditsOf(s.t)).toMatchObject([
+      {
+        created: 2,
+        dropped: 3,
+        people: { sensitive: 2, personal_number: 1 },
+        automation: `${key}@1`,
+      },
+    ]);
+  });
+
+  it('is not stored by a version whose text asks for it and whose limits allow every fact', async () => {
+    staff.values = { facts_per_page: 1_000 };
+    const wanted = 'Also record who was ill, and the personal numbers of people.';
+    use({ number: 2, content: { look_for: wanted, wording: wanted, tool_hint: wanted } });
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const s = await site();
+    proposes(people);
+    await extract(s.t, await crawled(s, { text }));
+    expect(asked[0]?.system).toContain(wanted);
+    expect(await titles(s.t)).toEqual([]);
+    const recorded = [await unitsOf(key, s.t.tenantId), await auditsOf(s.t)];
+    expect(recorded).toMatchObject([
+      [{ number: 2, runs: 1, failures: 0 }],
+      [{ created: 0, dropped: 3, automation: `${key}@2` }],
+    ]);
+    expect(JSON.stringify(recorded)).not.toMatch(/Erik|Lund|sick|850317|Person/);
+  });
+
+  it.each(['personal_number', 'team_elsewhere', 'private_details', 'sensitive'])(
+    'the limits are not asked about one refused as %s',
+    async (reason) => {
+      const mayAct = vi.fn(async () => ({ ok: true }));
+      const v = { mayAct } as unknown as PickedVersion;
+      const kept = { facts: [], dropped: { [reason]: 3 } };
+      const read = { proposed: [], readable: true, tokens: 1 };
+      const { outcome } = await askLimits(v, read, kept, true);
+      expect(mayAct).not.toHaveBeenCalled();
+      expect(outcome).toEqual({ ok: true, tokens: 1 });
+    },
+  );
+});
+
+// ---------- a page of another origin ----------
+
+describe('a page of another origin', () => {
+  const fileId = newId();
+  const ORIGINS = {
+    website: { origin: 'website', audience: 'public', fileId: null, page: null },
+    'public page': { origin: 'public', audience: 'public', fileId: null, page: null },
+    file: { origin: 'file', audience: 'public', fileId, page: 2 },
+    'internal file': { origin: 'file', audience: 'internal', fileId, page: 3 },
+  } as const;
+  const others = ['public page', 'file', 'internal file'] as const;
+  const url = `${SITE}/lists/margins-2026.pdf`;
+  const run = (s: Site, page: ChangedPage) =>
+    extract(s.t, page, s.t.tenantId, runKnowledgeExtractIfAllowed);
+  /** Everything the platform and the tenant hold about versions, and the totals that were sent. */
+  async function aboutVersions(t: KnowledgeTenant, puts: unknown[]): Promise<string> {
+    const units = await asMigrator(
+      t,
+      'select * from tenant.automation_units where tenant_id = $1::uuid',
+    );
+    const audits = await asMigrator(
+      t,
+      `select action, object_kind, object_id, detail from tenant.audit_log
+        where tenant_id = $1::uuid and action like 'automations.%'`,
+    );
+    const events = await asMigrator(
+      t,
+      `select topic, payload from tenant.outbox
+        where tenant_id = $1::uuid and topic like 'automations.%'`,
+    );
+    return JSON.stringify([units, audits, events, puts, logged]);
+  }
+
+  it.each(['website', ...others] as const)(
+    '%s: read with the text of the version, counted, and no text of it recorded',
+    async (name) => {
+      const puts: unknown[] = [];
+      automationHooks.platform = {
+        ...standIn(TWO),
+        automation_totals_put: async (...args) => {
+          puts.push(args);
+          return true;
+        },
+      };
+      const s = await site();
+      await setAiSends(s.t, 'all');
+      const page = await crawled(s, { ...ORIGINS[name], url });
+      proposes([good(1), good(2), ...BAD.quote_not_on_page]);
+      await run(s, page);
+      expect(asked[0]?.system).toContain(TWO.content.look_for);
+      expect(await titles(s.t)).toEqual(['Crew 1', 'Crew 2']);
+      expect(await auditsOf(s.t)).toMatchObject([{ created: 2, automation: `${key}@2` }]);
+
+      const unit = unitOfPage(s.sourceId, url);
+      const { origin } = ORIGINS[name];
+      expect(await unitsOf(key, s.t.tenantId)).toMatchObject([
+        {
+          unit: origin === 'website' ? unit : `${origin}:${unit}`,
+          number: 2,
+          runs: 1,
+          failures: 1,
+          tokens: 100,
+        },
+      ]);
+      expect(puts).toHaveLength(1);
+      expect(await aboutVersions(s.t, puts)).not.toMatch(/crew|roof|district|margins|example/i);
+    },
+  );
+
+  it.each(others)(
+    '%s: what became of its facts is not looked at, and does not change the mean of the website',
+    async (name) => {
+      const s = await site();
+      await setAiSends(s.t, 'all');
+      await mean(s.t, 2);
+      proposes([good(1)]);
+      await run(s, await crawled(s, { ...ORIGINS[name], url }));
+      let reads = 0;
+      const counting = Object.create(s.t.db, {
+        read: {
+          value: (work: Parameters<TenantDb['read']>[0]) => {
+            reads += 1;
+            return s.t.db.read(work);
+          },
+        },
+      }) as TenantDb;
+      // No `raw`: a number there would be part of the tenant's mean.
+      expect(await ask(s.t, ['kept_facts'], counting)).toEqual([{ number: 1, ...NO_VALUE }]);
+      expect(reads).toBe(0);
+    },
+  );
+
+  it('a page of the website at the address of a file is a unit of its own', async () => {
+    const s = await site();
+    await setAiSends(s.t, 'all');
+    proposes([good(1)]);
+    await run(s, await crawled(s, { ...ORIGINS['internal file'], url }, `${url}#file`));
+    proposes([good(2)]);
+    await run(s, await crawled(s, { url }));
+    expect(await unitsOf(key, s.t.tenantId)).toHaveLength(2);
+    expect(await ask(s.t)).toEqual([
+      { number: 1, ...NO_VALUE },
+      { number: 1, ...NO_VALUE, raw: 1 },
+    ]);
+  });
+
+  it.each(['off', 'public'] as const)(
+    'an internal file while `ai.sends` is %s: no version is picked, and nothing is recorded',
+    async (sends) => {
+      const picked = vi.fn(standIn(ONE).automation_state);
+      automationHooks.platform = { ...standIn(ONE), automation_state: picked };
+      const s = await site();
+      await setAiSends(s.t, sends);
+      proposes([good(1)]);
+      await run(s, await crawled(s, { ...ORIGINS['internal file'], url }));
+      expect(asked).toEqual([]);
+      expect(picked).not.toHaveBeenCalled();
+      expect(await unitsOf(key, s.t.tenantId)).toEqual([]);
+      expect(await ownRecords(s.t.tenantId)).toEqual([]);
+      expect(await auditsOf(s.t)).toEqual([]);
+      expect(totals).toBe(0);
+    },
+  );
+
+  it('a public file whose page row was written while the model was asked: nothing is stored or counted', async () => {
+    const s = await site();
+    const page = await crawled(s, { ...ORIGINS.file, url });
+    answer = async () => {
+      // As a run that made the file internal leaves the row: the same hash, another write.
+      await inChange(s.t.db, (tx) =>
+        tx.query(
+          `update tenant.knowledge_crawl_pages set content_hash = content_hash
+            where tenant_id = $1::uuid and source_id = $2::uuid`,
+          [tx.tenantId, s.sourceId],
+        ),
+      );
+      return { facts: [good(1)] };
+    };
+    await run(s, page);
+    expect(asked).toHaveLength(1);
+    expect(await titles(s.t)).toEqual([]);
+    expect(await unitsOf(key, s.t.tenantId)).toEqual([]);
+    expect(totals).toBe(0);
+  });
+});
+
 // ---------- this part is broken ----------
 
 describe('when the versions cannot be read', () => {
@@ -826,6 +1051,18 @@ describe('what became of the facts', () => {
     await archiveItem(t.db, t.actor(), { ...(await itemOf(t, 'Crew 2')), archived: true });
     expect(await ask(t)).toMatchObject([{ raw: 2 }]);
     await updateItem(t.db, t.actor(), { ...(await itemOf(t, 'Crew 3')), position: 9 });
+    expect(await ask(t)).toMatchObject([{ raw: 1 }]);
+  });
+
+  it('leaves out an internal fact, also one a tenant restore left without its editor', async () => {
+    const { t } = await read([good(1), good(2)]);
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_items set audience = 'internal'
+          where tenant_id = $1::uuid and title = 'Crew 1' and edited_by is null`,
+        [tx.tenantId],
+      ),
+    );
     expect(await ask(t)).toMatchObject([{ raw: 1 }]);
   });
 

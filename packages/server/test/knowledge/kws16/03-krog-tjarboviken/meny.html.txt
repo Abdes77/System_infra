@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Meny – Krog Tjärboviken</title>
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#24493A">
+<link href="stil.css" rel="stylesheet">
+</head>
+<body>
+<header id="topp">
+<a href="/#topp" class="marke"><img src="/bilder/tjarboviken.svg" alt="Krog Tjärboviken"></a>
+<nav><a href="/#om">Krogen</a><a href="/meny">Menyn</a><a href="/#oppet">Öppet</a><a href="/#hitta">Hitta hit</a><a class="knapp" href="/boka">Boka bord</a></nav>
+</header>
+<section class="meny"><h1>Menyn</h1><p>Ändras varje vecka. Den här gäller fram till söndag.</p>
+<h2>Smått</h2><p>Rostat surdegsbröd, brynt smör <b>55</b><br>Ostron från Grebbestad, styck <b>42</b><br>Rökt märgben, persilja <b>125</b></p>
+<h2>Stort</h2><p>Hel rödspätta från elden, kapris <b>285</b><br>Lammnacke, bondbönor, mynta <b>265</b><br>Kolgrillad selleri, hasselnöt, lagrad ost <b>225</b></p>
+<h2>Sött</h2><p>Bränd vaniljkräm <b>95</b><br>Rabarber, havre, gräddfil <b>98</b></p>
+<p><i>Avsmakning, fem rätter 695 kr. Vinpaket 540 kr.</i></p></section>
+<footer>
+<p>Krog Tjärboviken &nbsp;|&nbsp; <a href="https://www.instagram.com/krogtjarboviken.example/">Instagram</a> &nbsp;|&nbsp; <a href="/boka">Boka bord</a></p>
+<p class="liten">Vi värnar om allergiker – prata med personalen.</p>
+</footer>
+</body>
+</html>

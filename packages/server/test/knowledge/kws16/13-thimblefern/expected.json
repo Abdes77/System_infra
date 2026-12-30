@@ -1,0 +1,58 @@
+{
+  "name": ["Thimblefern Plant Co.", "Thimblefern"],
+  "address": {
+    "street": ["4405 Sedgewren Lane"],
+    "postalCode": "28806",
+    "city": "Asheville"
+  },
+  "phone": null,
+  "email": "hello@thimblefern.example.com",
+  "hours": {
+    "monday": [],
+    "tuesday": [],
+    "wednesday": [],
+    "thursday": ["10:00-17:00"],
+    "friday": ["10:00-17:00"],
+    "saturday": ["10:00-17:00"],
+    "sunday": ["10:00-17:00"]
+  },
+  "mainColor": "#2f6b3e",
+  "logo": [500, 144],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+18005550199",
+      "reason": "a carrier; the shop says it has no phone"
+    },
+    {
+      "field": "address",
+      "value": "121 Banjo Street, Asheville, NC 28801",
+      "reason": "the stall on a market"
+    },
+    {
+      "field": "address",
+      "value": "PO Box 9120, Asheville, NC 28815",
+      "reason": "where returns go"
+    },
+    {
+      "field": "email",
+      "value": "odalys.pennyfeather@thimblefern.example.com",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "hours",
+      "value": "10:00-14:00 on Friday",
+      "reason": "Black Friday only"
+    },
+    {
+      "field": "hours",
+      "value": "08:00-12:00 on Saturday",
+      "reason": "the stall on a market"
+    },
+    {
+      "field": "mainColor",
+      "value": "#334fb4",
+      "reason": "the badge of a sale"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "name": [
+    "Kvistrums Bilverkstad",
+    "Bröderna Kvistrums Bilverkstad",
+    "Bröderna Kvistrums Bilverkstad HB"
+  ],
+  "address": {
+    "street": ["Fjäderbladsgatan 11"],
+    "postalCode": "541 34",
+    "city": "Skövde"
+  },
+  "phone": "+46846500458",
+  "email": "verkstan@kvistrumsbil.example.net",
+  "hours": {
+    "monday": ["07:00-16:30"],
+    "tuesday": ["07:00-16:30"],
+    "wednesday": ["07:00-16:30"],
+    "thursday": ["07:00-16:30"],
+    "friday": ["07:00-15:00"],
+    "saturday": [],
+    "sunday": []
+  },
+  "mainColor": "#003366",
+  "logo": [468, 60],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+46846500413",
+      "reason": "the old number, still on the page of prices"
+    },
+    {
+      "field": "phone",
+      "value": "+46846500459",
+      "reason": "the fax"
+    },
+    {
+      "field": "address",
+      "value": "Ventilvägen 2, 532 40 Skara",
+      "reason": "a supplier"
+    },
+    {
+      "field": "logo",
+      "value": [110, 34],
+      "reason": "the card mark"
+    },
+    {
+      "field": "mainColor",
+      "value": "#cc0000",
+      "reason": "the colour of the notices"
+    }
+  ]
+}

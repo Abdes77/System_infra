@@ -151,6 +151,9 @@ catalog:
   # Draws the codes of the reader's tests (TIP10S03; MIT, development only). Not `bwip-js`: that one
   # is the same code with the font Inconsolata, whose licence (OFL-1.1) is not on our list.
   "@bwip-js/generic": 4.11.4
+  # VAT numbers and CSS tokens of @erp/knowledge (TWS11S01a, TWS11S01c; MIT, no dependencies).
+  jsvat: 2.5.4
+  "@csstools/css-tokenizer": 4.0.3
   # Checks the query texts of the monday.com and Jobber fakes against a schema (TIMPVDS01b, TIMPVJS02; MIT,
   # development only).
   graphql: 17.1.0

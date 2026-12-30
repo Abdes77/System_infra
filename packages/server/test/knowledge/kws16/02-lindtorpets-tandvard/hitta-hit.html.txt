@@ -1,0 +1,47 @@
+<!doctype html>
+<html class="no-js" lang="sv">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<title>Hitta hit | Lindtorpets Tandvård</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<link rel="icon" type="image/png" sizes="192x192" href="/assets/img/favicon-192.png">
+<link rel="stylesheet" href="/assets/css/framework.css">
+<link rel="stylesheet" href="/assets/css/theme.css?v=14">
+</head>
+<body>
+<header class="navbar navbar-expand-lg navbar-light bg-white sticky-top border-bottom">
+  <div class="container">
+    <a class="navbar-brand" href="/"><img src="/assets/img/lindtorpet-logotyp.webp" alt="Lindtorpets Tandvård" height="52"></a>
+    <button class="navbar-toggler" type="button"><span class="navbar-toggler-icon"></span></button>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav ms-auto">
+        <li class="nav-item"><a class="nav-link" href="/behandlingar">Behandlingar</a></li>
+        <li class="nav-item"><a class="nav-link" href="/priser">Priser</a></li>
+        <li class="nav-item"><a class="nav-link" href="/personal">Personal</a></li>
+        <li class="nav-item"><a class="nav-link" href="/akut">Akut</a></li>
+        <li class="nav-item"><a class="nav-link" href="/hitta-hit">Hitta hit</a></li>
+      </ul>
+      <a href="/hitta-hit#boka" class="btn btn-brand ms-3">Boka tid</a>
+    </div>
+  </div>
+</header>
+<main>
+<div class="container py-5"><h1>Hitta hit</h1><div class="row">
+<div class="col-md-5"><h2 class="h5 text-brand">Adress</h2><p>Lindtorpet, plan 2<br>Kvarnhjulsgatan 27 B<br>211 49 Malmö</p>
+<h2 class="h5 text-brand">Telefon</h2><p>040-628 04 36</p>
+<h2 class="h5 text-brand">E-post</h2><p><a href="mailto:reception@lindtorpetstandvard.example.org?subject=Fr%C3%A5ga">reception@lindtorpetstandvard.example.org</a></p>
+<h2 class="h5 text-brand">Öppettider</h2>
+<table class="table table-sm"><tr><td>Måndag</td><td>08.00–12.00, 13.00–17.00</td></tr><tr><td>Tisdag</td><td>08.00–12.00, 13.00–17.00</td></tr><tr><td>Onsdag</td><td>08.00–12.00, 13.00–19.00</td></tr><tr><td>Torsdag</td><td>08.00–12.00, 13.00–17.00</td></tr><tr><td>Fredag</td><td>08.00–14.00</td></tr><tr><td>Lördag</td><td>Stängt</td></tr><tr><td>Söndag</td><td>Stängt</td></tr></table></div>
+<div class="col-md-7"><img src="/assets/img/karta.png" alt="Karta" class="img-fluid"><p id="boka">Buss 5 och 32 stannar utanför. Parkering finns i Kvarngaraget, två timmar gratis.</p></div></div></div>
+</main>
+<footer class="site-footer pt-5 pb-3">
+  <div class="container"><div class="row">
+    <div class="col-md-4"><strong>Lindtorpets Tandvård</strong><br>Allmäntandvård, implantat och tandreglering i centrala Malmö.</div>
+    <div class="col-md-4"><a href="/priser">Prislista</a><br><a href="/personal">Personal</a><br><a href="/akut">Akut tandvärk</a></div>
+    <div class="col-md-4"><div class="small text-muted">Vi är anslutna till Försäkringskassan och tar emot patienter från hela Skåne.</div></div>
+  </div>
+  <p class="small mt-4 mb-0">Lindtorpet Tandhälsa AB, 559976-3314</p></div>
+</footer>
+<script src="/assets/js/bundle.min.js" defer></script>
+</body></html>

@@ -1,0 +1,9 @@
+{
+  "host": "halverstrompike.example.org",
+  "trade": "law firm",
+  "pictures": {
+    "/images/ingrid.jpg": [640, 720, "#8c8c8c"],
+    "/images/desmond.jpg": [640, 800, "#7d7d7d"],
+    "/images/ruthanne.jpg": [640, 660, "#989898"]
+  }
+}

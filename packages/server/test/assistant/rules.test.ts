@@ -501,6 +501,17 @@ describe('the rows whose second call does more than the first', () => {
     expect(ruleOf('knowledge.profile.update')?.class).toBe('always');
   });
 
+  // The list holds links that work by themselves; a card could not say which picture is meant.
+  it('leave the pictures of the website to the screen that shows them', () => {
+    for (const path of [
+      'knowledge.images.hide',
+      'knowledge.images.list',
+      'knowledge.images.remove',
+    ]) {
+      expect(ruleOf(path)?.class, path).toBe('never');
+    }
+  });
+
   // The handler refuses a report's file (`report_not_attachable`).
   it('say that only a printed file can be attached to a record', () => {
     const rule = ruleOf('print.outputAttach');

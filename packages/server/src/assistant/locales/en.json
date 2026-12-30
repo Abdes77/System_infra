@@ -169,6 +169,12 @@
           "archive": "Archive or restore a knowledge fact",
           "pin": "Pin or unpin a knowledge fact"
         },
+        "publicPages": {
+          "list": "List public pages about the business",
+          "add": "Add a public page about the business",
+          "confirm": "Confirm and read a public page",
+          "remove": "Remove a public page about the business"
+        },
         "search": "Search the knowledge base",
         "playbook": {
           "get": "Show the trade playbook",
@@ -401,6 +407,7 @@
       "comment": "Comment",
       "fact": "Fact",
       "source": "Website",
+      "publicPage": "Public page",
       "entity": "Legal entity",
       "notification": "Notification",
       "device": "Device",
@@ -574,6 +581,7 @@
       "logoId": "Logo",
       "picture": "Picture",
       "social": "Social media addresses",
+      "own": "The website and its pictures are our own",
       "fields": "Fields",
       "part": "{{label}}: {{text}}",
       "settingModules": {

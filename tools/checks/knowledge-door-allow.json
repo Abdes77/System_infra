@@ -31,8 +31,28 @@
       "reason": "The profile store: reads and writes the profile and lists the pictures."
     },
     {
+      "file": "packages/server/src/knowledge/public-pages.ts",
+      "reason": "The store of the public pages: lists, adds, confirms and removes them, and reads the addresses elsewhere that the website's pages name; selects no fact."
+    },
+    {
+      "file": "packages/server/src/knowledge/public-pages-values.ts",
+      "reason": "What a public page gave the profile, taken back when the page is: reads the finds of the confirmed pages and hands the values to changePublicValues; selects no fact."
+    },
+    {
       "file": "packages/server/src/knowledge/crawl-job.ts",
       "reason": "The crawl job: moves the source's status and keeps the pages it has read."
+    },
+    {
+      "file": "packages/server/src/knowledge/brand.ts",
+      "reason": "What the pages of confirmed sources gave for the profile: reads the finds of their rows and hands them to saveProfile."
+    },
+    {
+      "file": "packages/server/src/knowledge/brand-pictures.ts",
+      "reason": "The pictures job: reads the candidates of the website's pages, writes what became of them and the rows of the stored pictures."
+    },
+    {
+      "file": "packages/server/src/knowledge/pictures.ts",
+      "reason": "What a person does with the pictures (list, hide, remove), how one gives its place to another and how its rows and files go."
     },
     {
       "file": "packages/server/src/knowledge/extract.ts",
@@ -40,11 +60,15 @@
     },
     {
       "file": "packages/server/src/knowledge/automation-run.ts",
-      "reason": "What became of the website facts of a page: reads the address, the time and whether a person touched it, and gives back a count; selects no title, content or quote."
+      "reason": "What became of the website facts of a page: reads the address, the time and whether a person touched it or made it internal, and gives back a count; selects no title, content or quote."
+    },
+    {
+      "file": "packages/server/src/knowledge/narrow.ts",
+      "reason": "Makes the facts of a file that became internal internal; answers their ids only."
     },
     {
       "file": "packages/server/src/knowledge/restore.ts",
-      "reason": "After a tenant restore, keeps the stricter audience of a fact; selects no fact for a caller."
+      "reason": "Around a tenant restore, keeps the stricter audience of a fact; of the internal facts it reads the ids only, and no caller gets a text."
     }
   ]
 }

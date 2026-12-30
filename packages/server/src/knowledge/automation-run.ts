@@ -2,7 +2,7 @@
 // 5): registering it, the check of every fact before it is stored, the outcome of a page, and what
 // became of the facts of a page two weeks later. The definition is `automation.ts`.
 import type { TenantDb } from '@erp/db';
-import { type DropReason, pageKey, type VerifiedFacts } from '@erp/knowledge';
+import { type DropReason, type PersonalReason, pageKey, type VerifiedFacts } from '@erp/knowledge';
 import {
   meanBefore,
   type PickedVersion,
@@ -13,6 +13,7 @@ import {
 } from '../automations/index.ts';
 import { sha256Hex } from '../hash.ts';
 import { KNOWLEDGE_EXTRACT } from './automation.ts';
+import type { FactSource } from './extract.ts';
 import type { FactsAnswer } from './model.ts';
 
 /** Tells the platform about the automation; again changes nothing. */
@@ -31,6 +32,20 @@ const pageHash = (pageUrl: string): string => sha256Hex(pageKey(pageUrl) ?? page
 export const unitOfPage = (sourceId: string, pageUrl: string): string =>
   `${sourceId}:${pageHash(pageUrl)}`;
 
+/**
+ * The case unit of a run. A page of the business's own website is `unitOfPage`. A public page and a
+ * page of a file run with the text of the version too, and their runs, failures and tokens are
+ * counted, but nothing is ever read about their facts: the unit begins with the origin and so names
+ * no source, for which `keptFacts` answers no value without a look. The figure compares a page with
+ * the tenant's other website pages. Of a public page the better origins and the rule about people
+ * decide what is stored; a file may be internal, now or later, and nothing is to be learned from
+ * what became of its facts.
+ */
+export const unitOfRun = (
+  { origin, sourceId }: Pick<FactSource, 'origin'> & { sourceId: string },
+  pageUrl: string,
+): string => `${origin === 'website' ? '' : `${origin}:`}${unitOfPage(sourceId, pageUrl)}`;
+
 /** Where facts are written to: the tenant, the source and the page. */
 export const placeOfFacts = (tenantId: string, sourceId: string, pageUrl: string): string =>
   `${tenantId.toLowerCase()}:${unitOfPage(sourceId, pageUrl)}`;
@@ -40,9 +55,10 @@ export const placeOfFacts = (tenantId: string, sourceId: string, pageUrl: string
 /**
  * Whether a dropped fact counts against the version: the model wrote something the page does not
  * bear out, or nothing usable. An instruction was put there by the website; a duplicate and a fact
- * over the limit are on the page and only not needed.
+ * over the limit are on the page and only not needed. What concerns a person is on the page too:
+ * the platform refuses it, and that says nothing about the version.
  */
-const VERSION_AT_FAULT: Readonly<Record<DropReason, boolean>> = {
+const VERSION_AT_FAULT: Readonly<Record<DropReason | PersonalReason, boolean>> = {
   quote_not_on_page: true,
   figure_not_on_page: true,
   invalid: true,
@@ -51,6 +67,10 @@ const VERSION_AT_FAULT: Readonly<Record<DropReason, boolean>> = {
   instruction: false,
   duplicate: false,
   over_limit: false,
+  personal_number: false,
+  team_elsewhere: false,
+  private_details: false,
+  sensitive: false,
 };
 
 /**
@@ -115,7 +135,11 @@ interface RunRow extends Record<string, unknown> {
   shared: boolean;
 }
 
-/** The website facts of a source and the runs on its units, or null when the source is gone. */
+/**
+ * The website facts of a source and the runs on its units, or null when the source is gone. An
+ * internal fact is not kept: a person took it from the public, also when a tenant restore left it
+ * without `edited_by` (restore.ts).
+ */
 function readSource(
   db: TenantDb,
   sourceId: string,
@@ -124,7 +148,7 @@ function readSource(
   return db.read(async (tx) => {
     const facts = await tx.query<FactRow>(
       `select i.page_url, (extract(epoch from i.created_at) * 1000000)::float8 as created,
-              i.archived_at is null and i.edited_by is null as kept
+              i.archived_at is null and i.edited_by is null and i.audience = 'public' as kept
          from tenant.knowledge_sources s
          left join tenant.knowledge_items i
            on i.tenant_id = s.tenant_id and i.source_id = s.id and i.origin = 'website'
