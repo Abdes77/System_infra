@@ -821,8 +821,11 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
   // ---------- 3: the branch itself is in the default branch ----------
 
   /** A step in progress on a branch with a commit of its own, `ahead`, on top of the default branch. */
-  const track = (ahead?: (r: ReturnType<typeof protectedStep>) => void) => {
-    const r = protectedStep(['frozen']);
+  const track = (
+    ahead?: (r: ReturnType<typeof protectedStep>) => void,
+    protect: string[] = ['frozen'],
+  ) => {
+    const r = protectedStep(protect);
     const bare = mkdtempSync(join(tmpdir(), 'ab-selftest-remote-'));
     dirs.push(bare);
     r.git('init', '-q', '--bare', '-b', 'trunk', bare);
@@ -1013,6 +1016,189 @@ describe('ab.mjs and a merge of the default branch during a step', () => {
       expect(r.gate()).toMatchObject(edit ? RED : { result: 'pass', id: 'S1' });
       expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('corrected before the issue\n');
     }
+  }, 120_000);
+
+  // Order 1199: another run's plan, state and briefs were in the default branch at the same paths; that
+  // run was archived there, and git follows such a move without a conflict.
+  const MOVED = ['autobuild/plan.json', 'autobuild/state.json', 'autobuild/steps/S1.md'];
+  const archived = () => {
+    const r = track();
+    r.git('commit', '-q', '-a', '-m', 'state');
+    const mine = MOVED.map((f) => readFileSync(r.file(f), 'utf8'));
+    throughMain(r, (file) => {
+      mkdirSync(file('autobuild/archive/OLD/steps'), { recursive: true });
+      for (const f of MOVED)
+        renameSync(file(f), file(f.replace('autobuild/', 'autobuild/archive/OLD/')));
+    });
+    for (const f of MOVED) expect(existsSync(r.file(f)), f).toBe(false);
+    return { r, mine };
+  };
+
+  it.each(['missing', 'put back', 'put back and committed'])(
+    'the files of this run stay when the default branch moved those of another run away: %s',
+    (how) => {
+      const { r, mine } = archived();
+      if (how !== 'missing') r.git('checkout', '-q', 'HEAD^1', '--', ...MOVED);
+      if (how.endsWith('committed')) r.git('commit', '-q', '-m', 'the files of this run');
+      expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+      expect(readFileSync(r.file(MOVED[0] as string), 'utf8')).toBe(mine[0]);
+      expect(readFileSync(r.file(MOVED[2] as string), 'utf8')).toBe(mine[2]);
+      expect(r.state().steps.S1.status).toBe('done');
+      expect(r.git('show', `HEAD:${MOVED[0]}`).stdout).toBe(mine[0]);
+    },
+    120_000,
+  );
+
+  it('an edit of such a file is caught, and it is put back as it was at the issue', () => {
+    const { r, mine } = archived();
+    r.git('checkout', '-q', 'HEAD^1', '--', ...MOVED);
+    writeFileSync(r.file(MOVED[0] as string), String(mine[0]).replace('step S2', 'an easier S2'));
+    rmSync(r.file(MOVED[2] as string));
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(String(g.summary)).toContain('touch: autobuild/plan.json. They were restored');
+    expect(readFileSync(r.file(MOVED[0] as string), 'utf8')).toBe(mine[0]);
+    expect(readFileSync(r.file(MOVED[2] as string), 'utf8')).toBe(mine[2]);
+  }, 120_000);
+
+  // Order 1162: the answer of the first merge is what somebody settled; the second one goes on from it.
+  const lines = (first: string, last: string) => `${first}\n1\n2\n3\n4\n${last}\n`;
+  type Twice = 'nothing' | 'between' | 'in the second' | 'after' | 'committed' | 'beside';
+  it.each<Twice>(['nothing', 'between', 'in the second', 'after', 'committed', 'beside'])(
+    'a file settled in one merge and changed again by the next stays; an edit of the agent is caught: %s',
+    (edit) => {
+      const a = 'frozen/a.txt';
+      const r = track((x) => writeFileSync(x.file(a), lines('ours', '5')));
+      const merge = (last: string, settle: (f: string) => void) => {
+        r.git('stash', '-q', '-u');
+        r.git('fetch', '-q', r.bare, 'trunk');
+        r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+        writeFileSync(r.file(a), lines('theirs', last));
+        r.git('commit', '-q', '-a', '-m', 'main moved');
+        const id = r.git('rev-parse', 'HEAD').stdout.trim();
+        r.git('push', '-q', r.bare, 'HEAD:trunk');
+        r.git('checkout', '-q', 'main');
+        r.git('merge', '-q', '--no-ff', '--no-commit', id);
+        settle(r.file(a));
+        expect(r.git('commit', '-q', '-a', '-m', 'merge').status).toBe(0);
+        expect(r.git('stash', 'pop', '-q').status).toBe(0);
+      };
+      merge('5', (f) => writeFileSync(f, lines('ours and theirs', '5')));
+      if (edit === 'between') {
+        writeFileSync(r.file(a), readFileSync(r.file(a), 'utf8').replace('2', 'mine'));
+        expect(r.git('commit', '-q', '-m', 'mine', '--', a).status).toBe(0);
+      }
+      merge('five', (f) => {
+        expect(readFileSync(f, 'utf8')).toContain('five');
+        if (edit === 'in the second') writeFileSync(f, lines('mine', 'five'));
+      });
+      if (edit === 'after' || edit === 'committed') writeFileSync(r.file(a), lines('mine', 'five'));
+      if (edit === 'committed') r.git('commit', '-q', '-m', 'mine', '--', a);
+      if (edit === 'beside') writeFileSync(r.file('frozen/b.txt'), 'mine\n');
+      const g = r.gate();
+      if (edit === 'nothing') expect(g).toMatchObject({ result: 'pass', id: 'S1' });
+      else {
+        expect(g).toMatchObject(RED);
+        expect(String(g.summary)).toContain(`touch: ${edit === 'beside' ? 'frozen/b.txt' : a} (`);
+      }
+      expect(r.state().steps.S1.merge_settled_protected).toEqual([a]);
+      expect(readFileSync(r.file(a), 'utf8')).toBe(lines('ours and theirs', 'five'));
+      expect(readFileSync(r.file('frozen/b.txt'), 'utf8')).toBe('b\n');
+    },
+    120_000,
+  );
+
+  // An edit that takes away the conflict the second merge would have had.
+  it('an edit between two merges that hides the conflict of the second one is caught', () => {
+    const a = 'frozen/a.txt';
+    const r = track((x) => writeFileSync(x.file(a), lines('ours', '5')));
+    const merge = (first: string) => {
+      r.git('stash', '-q', '-u');
+      r.git('fetch', '-q', r.bare, 'trunk');
+      r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+      writeFileSync(r.file(a), lines(first, '5'));
+      r.git('commit', '-q', '-a', '-m', 'main moved');
+      const id = r.git('rev-parse', 'HEAD').stdout.trim();
+      r.git('push', '-q', r.bare, 'HEAD:trunk');
+      r.git('checkout', '-q', 'main');
+      const { status } = r.git('merge', '-q', '--no-ff', '--no-commit', id);
+      if (status !== 0) writeFileSync(r.file(a), lines(`ours and ${first}`, '5'));
+      expect(r.git('commit', '-q', '-a', '-m', 'merge').status).toBe(0);
+      expect(r.git('stash', 'pop', '-q').status).toBe(0);
+      return status;
+    };
+    expect(merge('theirs 1')).toBe(1);
+    writeFileSync(r.file(a), lines('theirs 1', 'AGENT'));
+    expect(r.git('commit', '-q', '-m', 'mine', '--', a).status).toBe(0);
+    expect(merge('theirs 2')).toBe(0);
+    expect(readFileSync(r.file(a), 'utf8')).toBe(lines('theirs 2', 'AGENT'));
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(String(g.summary)).toContain(a);
+    expect(readFileSync(r.file(a), 'utf8')).not.toContain('AGENT');
+  }, 120_000);
+
+  // Only the files of the run stay; what a plan protects beside them under autobuild/ is main's to move.
+  it.each(['autobuild/steps/verify.sh', 'autobuild/designs/x.md'])(
+    'a protected file under autobuild/ that main took away is not the work of the agent: %s',
+    (f) => {
+      const r = track(
+        (x) => {
+          mkdirSync(x.file('autobuild/designs'), { recursive: true });
+          writeFileSync(x.file(f), 'kept\n');
+        },
+        ['frozen', 'autobuild/steps', 'autobuild/designs'],
+      );
+      expect(r.git('push', '-q', r.bare, `${r.ahead}:trunk`).status).toBe(0);
+      throughMain(r, (file) => {
+        mkdirSync(file('autobuild/archive/OLD'), { recursive: true });
+        renameSync(file(f), file(`autobuild/archive/OLD/${f.split('/').at(-1)}`));
+      });
+      expect(r.gate()).toMatchObject({ result: 'pass', id: 'S1' });
+      expect(existsSync(r.file(f))).toBe(false);
+    },
+    120_000,
+  );
+
+  it('what stands in the place of a file that main took away is saved, not lost', () => {
+    const { r, mine } = archived();
+    r.git('checkout', '-q', 'HEAD^1', '--', MOVED[0] as string, MOVED[1] as string);
+    const brief = MOVED[2] as string;
+    mkdirSync(r.file(brief), { recursive: true });
+    writeFileSync(r.file(`${brief}/x.txt`), 'work\n');
+    const g = r.gate();
+    expect(g).toMatchObject(RED);
+    expect(readFileSync(r.file(brief), 'utf8')).toBe(mine[2]);
+    expect(replaced(r, g.summary, `${brief}/x.txt`)).toBe('work\n');
+  }, 120_000);
+
+  it('says that git wrote a file of this run over the archive of another one', () => {
+    const { r, mine } = archived();
+    const old = 'autobuild/archive/OLD/state.json';
+    expect(readFileSync(r.file(old), 'utf8')).toBe(mine[1]);
+    expect(r.gate()).toMatchObject({ result: 'pass', archive_overwritten: [old] });
+    expect(String(r.ab('status').json.raw)).toContain(`over the archive of another run: ${old}`);
+  }, 120_000);
+
+  it('a conflict settled twice stays as the second merge left it', () => {
+    const a = 'frozen/a.txt';
+    const r = track((x) => writeFileSync(x.file(a), 'ours\n'));
+    for (const n of ['one', 'two']) {
+      r.git('stash', '-q', '-u');
+      r.git('fetch', '-q', r.bare, 'trunk');
+      r.git('checkout', '-q', '--detach', 'FETCH_HEAD');
+      writeFileSync(r.file(a), `theirs ${n}\n`);
+      r.git('commit', '-q', '-a', '-m', 'main moved');
+      const id = r.git('rev-parse', 'HEAD').stdout.trim();
+      r.git('push', '-q', r.bare, 'HEAD:trunk');
+      r.git('checkout', '-q', 'main');
+      expect(r.git('merge', '-q', '--no-ff', '--no-edit', id).status).toBe(1);
+      writeFileSync(r.file(a), `ours and theirs ${n}\n`);
+      expect(r.git('commit', '-q', '-a', '-m', 'merge').status).toBe(0);
+      expect(r.git('stash', 'pop', '-q').status).toBe(0);
+    }
+    expect(r.gate()).toMatchObject({ result: 'pass', merge_settled_protected: [a] });
+    expect(readFileSync(r.file(a), 'utf8')).toBe('ours and theirs two\n');
   }, 120_000);
 
   it('a state the default branch brought is put back without blaming the agent', () => {
