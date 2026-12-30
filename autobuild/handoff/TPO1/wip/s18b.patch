@@ -1,5 +1,159 @@
 On: TPO1S18b: review (uncommitted work, not checked)
 
+diff --git a/autobuild/reports/TPO1S18b.review.md b/autobuild/reports/TPO1S18b.review.md
+index fd6e3760ee..42cdc11596 100644
+--- a/autobuild/reports/TPO1S18b.review.md
++++ b/autobuild/reports/TPO1S18b.review.md
+@@ -1,8 +1,6 @@
+-Waiting for the database
+-
+ Verify: not run, I ran what is listed under "Commands run"
+ 
+-First half of the review, without a database: the change read whole against the brief, repaired, and tested as far as that goes. No case of `leak.test.ts` and `leak-rows.test.ts` has run yet, neither the builder's nor mine; both files load and stop at the closed port.
++Both halves of the review are done. The first repaired the change as far as it goes without a database. The second ran every case with the database, repaired two more places in the product, put the cases right that were wrong, and split the files that took over a minute.
+ 
+ ## Findings
+ 
+@@ -14,7 +12,26 @@ First half of the review, without a database: the change read whole against the
+ | 4 | `DOORS` said "every operation", but 16 were missing: publish, look, figures and four on comments at Instagram; figures and five on comments at LinkedIn; one comment and new fields of notices at Facebook; the rights at Instagram | middle (test) | Added, 51 doors now (35 before; the report of the builder says 33). A new case holds the list against the functions of the four wires, so one that is added later without a door is red |
+ | 5 | The repair in `upload-box.ts` was half: the path with query of a signed address was not found in base64, nor an address with `&` as `\u0026` escaped twice | low | Both found now, with cases for each way of writing, for honest texts beside them, and for a million backslashes (no slow search) |
+ | 6 | A value that was escaped first and put into base64 or hex after it was not found by the harness | low (test) | The random middle is searched in base64 and hex too, with cases |
+-| 7 | `leak.test.ts`: the check by each code of the gate, and by each status, passed also when nothing was asked; the queue counted as read when a table of that name exists, and the rows of these calls are in a queue of another name; no case let a wire throw under the check | middle (test) | Requests and failures are counted, rows of the companies in their own queue are asked for, one new case. **Written, not run** |
++| 7 | `leak.test.ts`: the check by each code of the gate, and by each status, passed also when nothing was asked; the queue counted as read when a table of that name exists, and the rows of these calls are in a queue of another name; no case let a wire throw under the check | middle (test) | Requests and failures are counted, rows of the companies in their own queue are asked for, one new case. Green with the database |
++| 8 | The authorization code of a sign-in stood in our log. When the exchange breaks off with an error that has no code of the gate, `connectors/oauth/callback.ts` threw it on whole, and the text can quote the request | high (product, true leak) | An error of our own with the class alone. Case: a sign-in with the failure `no code`, `leak.test.ts`; red without the repair |
++| 9 | After a renewal within a call the access token of before was not cleaned out of what the network answers (`connectors/send/token.ts`); it can live on. This holds for every connector that sends this way, not for posting alone | middle (product, gap) | It is one of `madeFrom` now. Case: "granted" in `leak-renewal.test.ts`; red without the repair |
++| 10 | The refused rows at Facebook, LinkedIn and Google proved nothing: the renewals before them had deleted the channels, and one sum over all doors hid it | middle (test) | The renewals have a file and a company of their own; each door shows by itself that a write was refused after a 401. The upload of a picture to LinkedIn carries no token and is left out by name |
++| 11 | "Refused in every way" of `leak.test.ts` did not show that the request it means was reached | low (test) | Asserted |
++
++## Red cases of the first run with a database
++
++| Case | Wrong | What it was |
++|---|---|---|
++| `leak.test.ts`: sign-ins and removal, no variables of our apps | case | The stubs were missing in two nested hooks |
++| Several over 5 seconds | case | Pacing gives a company one call a second at LinkedIn and Google. A wait now begins a new window (`leak-mocks.ts`); no limit was raised |
++| Sign-in, `no code` and refused tokens: another address than expected | case | `code=oauth_error` is what `test/connectors/oauth-return.test.ts` holds; expected word for word now |
++| Sign-in, `no code`: the code in the console | **product** | Finding 8 |
++| Renewal granted: the old access token in the answer | **product** | Finding 9 |
++| Renewal granted: `proof` of the old token in the answer | case | The pretended Meta echoed a value it is never sent in that call; the token itself it still echoes |
++| Refused rows, `accounts` and others of a sign-in: token or proof of a Page | case | The same, and the token Meta gives there unasked is the answer itself, as `door.given` says in the other cases |
++| Refused tokens counted 5 times, not 4 | case | Four tries and the lease given back; both numbers are asked for exactly |
++| Label of the token of a Page | case | My own change of the first half to the order of the labels |
++| `change_log` with no row | case | Posting writes no record. `leak.test.ts` and `leak-procedures*` plant a row to show it is read; the files of the doors ask that the table was searched |
+ 
+ ## The questions asked
+ 
+@@ -23,12 +40,39 @@ First half of the review, without a database: the change read whole against the
+ - **`connectors/send/secrets.ts`**: no true hole in this track, not changed. The access tokens of the four networks are, as far as they are known, letters, digits, `.`, `_` and `-`; no escape changes those, so a token escaped twice is cleaned like a plain one. No network is known to answer in hex. A refresh token of Google can hold `/`, but goes only to the token and revoke endpoints, whose answers give codes alone.
+ - **Doors, failures, sinks**: with the above all of the brief are there. A throw in a wire under `add` and `test` has no case of its own; it goes the same way (`readBy`, the door) as `found` and the check, which have one.
+ - **Marks of a network**: searched outside `found`, `post_channels.name` and `list`; the exceptions are by column and by kind of word.
+-- **Canary**: sound for answers, errors, reports, console and both streams. For the tables it is written and waits.
++- **Canary**: sound for answers, errors, reports, console and both streams. In the tables a planted row in each half of the search is found.
+ - **Frozen files changed**: none. No limit raised, no check changed, no test weakened.
+ 
+-## Planted leaks, each taken back
++## Files and times
++
++| File | Cases | Seconds |
++|---|---|---|
++| `leak-door.test.ts` | 273 | 31 |
++| `leak-rows-facebook.test.ts` | 116 | 54 |
++| `leak-rows-instagram.test.ts` | 95 | 48 |
++| `leak-rows-linkedin.test.ts` | 71 | 25 |
++| `leak-rows-google.test.ts` | 31 | 11 |
++| `leak-renewal.test.ts` | 19 | 10 |
++| `leak-procedures-meta.test.ts` | 21 | 30 |
++| `leak-procedures.test.ts` (LinkedIn, Google) | 34 | 42 |
++| `leak.test.ts` (sign-ins, removal, jobs) | 31 | 29 |
++
++All in `packages/server/test/posts`, 114 s together. Before: `leak-rows.test.ts` 245 s, `leak.test.ts` 99 s. No door and no failure was dropped. The least numbers of answers and errors that the last case of a file asks for were set anew for the smaller files.
++
++## Planted leaks, each red, each taken back
++
++With the database, in product code:
+ 
+-Without the database, in product code, each by itself against `leak-door.test.ts`, each red:
++1. the first error thrown on by the callback of a sign-in: `console: code` (`leak.test.ts`)
++2. the old token left out of `madeFrom`: 27 finds (`leak-renewal.test.ts`)
++3. `throw error` in `commitAnswer` and `guarded` at once: `error of the API: page name` (`leak-procedures-meta.test.ts`)
++4. a network's name in `facts` of a new channel (`leak-procedures-meta.test.ts`). `leak-procedures.test.ts` stays green with it: at LinkedIn and Google no case ends with a new row; the code is the same
++5. a secret in the data of a job: `tenant.outbox: app secret` (`leak.test.ts`)
++6. a secret in the payload of `posts.channel.lost`, planted together with 5: the case of the event is red by itself
++
++Not tried: `response` in the audit row, a network's text as `code` in the address, the verifier unsealed in `platform.oauth_states`.
++
++Without the database, against `leak-door.test.ts`:
+ 
+ 1. answer: the bytes of an unread answer beside its code (`posts/transport.ts`)
+ 2. log line: a header of the network in `posts.answer_unusable`
+@@ -39,40 +83,32 @@ Without the database, in product code, each by itself against `leak-door.test.ts
+ 
+ ## Commands run
+ 
+-Throw-away vitest config, every database address at a dead port, one at a time.
+-
+-- `leak-door.test.ts`: 273 passed, 62 s in all, about 28 s of it tests.
+-- `upload-box.test.ts`: 162 passed, 1 failed ("opens after a round through a `jsonb` column", needs the database). `uploads.test.ts`, `leak.test.ts`, `leak-rows.test.ts`: load, need the database.
+-- `procedures/posts-channels.test.ts`, `connectors/send/importers.test.ts`, `posts/{requests,meta,linkedin,answers}.test.ts`: 874 passed, 5 with a database skipped.
+-- `tools/test/vitest-projects.test.ts`: 93 passed.
+-- `biome check` on the eight files: clean. `tsc` on the three test files and what they import: no error in them; two in `test/procedures/support.ts`, untouched and in no `tsconfig`.
+-- 16 single checks of `tools/checks`: ok. No full `pnpm check`.
+-
+-## Second half, with the database
++With the database, `pnpm test <files>`, one command at a time, on the final code unless it says otherwise:
+ 
+-1. One file at a time: `packages/server/test/posts/leak.test.ts`, `leak-rows.test.ts`, `leak-door.test.ts`.
+-2. The gate's other two: `packages/server/test/connectors/leak.test.ts`, `packages/server/test/advertising/transport/leak.test.ts`.
+-3. What the repairs touch: `packages/server/test/posts/{upload-box,uploads,transport,channels,channels-people,check-job,connect,remove}.test.ts`, `packages/server/test/procedures/posts-channels.test.ts`.
+-4. `node tools/verify.mjs --only typecheck`, `lint`, `check`.
+-5. Look at the times. `leak-rows.test.ts` grew from 231 to 329 cases with the new doors. If it takes much over a minute, split it by network; drop no door.
+-6. Look first at what I wrote unseen in `leak.test.ts`: the rows in `pgboss_t_*`, a request at each status of the check, the wire that throws under the check.
+-7. Planted faults to try, each has to be red: `response` in the audit row of `commitAnswer`; `facts: { ...facts, token }` in `add`; the network's `message` in the payload of `posts.channel.lost`; a network's text as `code` in the address after a failed sign-in; the verifier unsealed in `platform.oauth_states`; `throw error` in `commitAnswer` and in `guarded` at once; a token in the data of a job.
++- `packages/server/test/posts/leak*.test.ts` and `tools/test/vitest-projects.test.ts`: 784 passed.
++- `packages/server/test/connectors/leak.test.ts` (15) and `packages/server/test/advertising/transport/leak.test.ts` (75): passed.
++- `packages/server/test/posts/{upload-box,uploads,transport,channels,channels-people,check-job,connect,remove}.test.ts` and `packages/server/test/procedures/posts-channels.test.ts`: 734 passed.
++- `packages/server/test/connectors/oauth*.test.ts` and `packages/server/test/connectors/send/*.test.ts`: 1192 passed.
++- `node tools/verify.mjs --only typecheck`, `lint`, `check`: exit 0 each.
++- `tsc` on the test files, which no `tsconfig` holds: no error but two in `test/procedures/support.ts`, untouched.
++- First half, no database: `connectors/send/importers.test.ts`, `posts/{requests,meta,linkedin,answers}.test.ts`: passed; not run again.
+ 
+ ## Verdict
+ 
+-Good work with a real blind spot (1) and two halves (2, 3 and 5), all mended. Nothing known stands against it; it is accepted only when the second half has run green.
++Accepted. The leak test does what the brief asks, and it found two things in code that was there before it. The full `pnpm verify` is left to the gate.
+ 
+-Open points: the second half above.
+ Open points: `commitTurn` and `commitAsked` still throw the driver's error whole; their callers keep only its code or class, so nothing leaves today.
+ Open points: `ExpiryError` of `posts/expiry.ts` keeps the driver's error as its cause. No row with a network's words goes through it yet; the step that writes comments has to pass it through `withoutValues`.
+ Open points: `CODES` of advertising's leak test still names `redirect_blocked`, a code the gate no longer has (that test is not to be edited here).
+ 
+ For Fable: `posts/in-time.ts` (`withoutValues`) and `posts/upload-box.ts` (`namesAddress`, the new pattern for escapes) change what leaves the server.
++For Fable: `connectors/oauth/callback.ts` and `connectors/send/token.ts` belong to every connector, not to posting; the changes are findings 8 and 9.
+ For Fable: the brief allows a network's name in `found`, `post_channels.name` and `list` alone, but a notice shows the names of its channels too when it is read (`posts/channels/names.ts`, only to who holds `customize`; the row holds ids). By design part 58, 7.3; left as it is.
+ 
+ For the live check: none
+ 
+-Plan changes needed: the gate of TPO1S18b names `leak.test.ts` alone; add `packages/server/test/posts/leak-door.test.ts` and `leak-rows.test.ts`.
++Plan changes needed: the gate of TPO1S18b names `packages/server/test/posts/leak.test.ts` alone; the other eight files of the table above belong to it: `leak-door`, `leak-renewal`, `leak-procedures`, `leak-procedures-meta`, `leak-rows-facebook`, `leak-rows-instagram`, `leak-rows-linkedin`, `leak-rows-google`. `leak-rows.test.ts` is gone.
+ 
+-Deviations: `docs/DECISIONS.md`: three lines added in the section of the track, and half a sentence of the builder's corrected that was no longer true (double escapes).
++Deviations: `docs/DECISIONS.md`: seven lines added in the section of the track, and half a sentence of the builder's corrected that was no longer true (double escapes).
+ Deviations: the builder's report stays as written; its open point on `add` and `test` and the one on double escapes of an address are closed by this review.
++Deviations: the builder's report names three files of tests; the table above replaces it.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index d7e92e0799..3c29630dee 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18417,6 +18417,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S18b (review): `withoutValues` stands in `posts/in-time.ts` and is called by `commitAnswer` too, so `add`, `test`, going on after a pause and the check throw the driver's error without its values, whoever calls them; the procedures keep it for `set`, `connect` and `remove`. It also takes `where` off, the server's context, which quotes the parameter it could not read, and does the same to each cause.
+ - TPO1S18b (review): `namesAddress` finds the path with query of an address in base64 as well as the whole one, and signs escaped more than once (JSON inside a text of JSON).
+ - TPO1S18b (review): `connectors/send/secrets.ts` stays as it is. The access tokens of the four networks are, as far as they are known, made of letters, digits, `.`, `_` and `-`, which no escape changes, so one written into JSON twice is cleaned all the same. No network is known to write one in hex, and no door hands such an answer to a person, a row or a line.
++- TPO1S18b (review): `leak-rows.test.ts` took four minutes, so it is now one file a network (`leak-rows-facebook`, `-instagram`, `-linkedin`, `-google`) and `leak-renewal.test.ts`; what a person asks of a network left `leak.test.ts` for `leak-procedures-meta.test.ts` and `leak-procedures.test.ts`. Same cases, no door dropped. This replaces "three files" of the line above.
++- TPO1S18b (review): in the leak tests over real rows a call that pacing would hold back begins a new window instead of waiting (`unwaitingPace` in `leak-mocks.ts`): the wait is a real second for each request, and is tested in `connectors/send`. Everything else of pacing runs.
++- TPO1S18b (review): `connectors/oauth/callback.ts` throws an error of its own, with the class of the first alone, when the exchange of a code breaks off without a code of the gate: the text of the first can quote the request, and the log had the authorization code from it.
++- TPO1S18b (review): after a renewal within a call the access token of before is cleaned out of the network's answer too (`madeFrom` in `connectors/send/token.ts`): it can live on after the renewal. This holds for every connector that sends this way.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/src/connectors/oauth/callback.ts b/packages/server/src/connectors/oauth/callback.ts
 index 917d9e702c..9b19525a97 100644
 --- a/packages/server/src/connectors/oauth/callback.ts
@@ -134,12 +288,690 @@ index 0000000000..2f72aeb1aa
 +    real.takeSlot(input, { sleep: () => pace.renew(input.tenantId) });
 +  return { ...real, takeSlot };
 +}
+diff --git a/packages/server/test/posts/leak-people-support.ts b/packages/server/test/posts/leak-people-support.ts
+new file mode 100644
+index 0000000000..952d9cc87e
+--- /dev/null
++++ b/packages/server/test/posts/leak-people-support.ts
+@@ -0,0 +1,370 @@
++// What `leak.test.ts` and `leak-procedures*.test.ts` share (step TPO1S18b): a company with a member who holds
++// `customize`, a second one whose people hear of a lost channel, the API as they call it, and the search of
++// every sink at the end. The names below are filled by the first hook of `openPeople`. The mocks, and the block
++// that undoes them, stand in the test files.
++import { AUDIT_LOG_SOURCE, platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import type { TestHandler } from '@erp/egress/testing';
++import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
++import { createRoleCache } from '@erp/permissions/server';
++import { NETWORKS } from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { onConnectionDown } from '../../src/connectors/down.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import { registerPosts } from '../../src/posts/register.ts';
++import { setPostNetworkForTests } from '../../src/posts/seams.ts';
++import { testApp } from '../../src/testing.ts';
++import { type AdsTenant, ALL_ON, mark, markPlain } from '../advertising/transport/support.ts';
++import { captureOutput, tenantRows } from '../connectors/leak-support.ts';
++import { rootsOf } from '../connectors/needles.ts';
++import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
++import { company } from './check-support.ts';
++import type { Mocks } from './leak-rows-support.ts';
++import {
++  type Addresses,
++  addressesFor,
++  hostileNetworks,
++  isTokenCall,
++  type Live,
++  ORGANIZATION,
++  openBook,
++  openHealer,
++  scanDatabase,
++  valuesOf,
++} from './leak-support.ts';
++import {
++  type Account,
++  inTenant,
++  type Networks,
++  PAGE,
++  PLACE,
++  plantChannel,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++export const LONG = 60_000;
++export const book = openBook('tpo1s18b');
++export const talk = hostileNetworks(book);
++export const healer = openHealer();
++export const CONNECTORS = ['meta_social', 'linkedin_social', 'google_social'] as const;
++export type Connector = (typeof CONNECTORS)[number];
++export const COMPANY_PAGE: Account = {
++  ...{ network: 'linkedin', externalId: ORGANIZATION, parentExternalId: null },
++};
++/** What each connector's list names, as `hostileNetworks` answers it. */
++export const LISTED: Record<Connector, Account> = {
++  meta_social: PAGE,
++  linkedin_social: COMPANY_PAGE,
++  google_social: PLACE,
++};
++const ON = Object.fromEntries(
++  [
++    ...[...Object.keys(ALL_ON), 'org.units', 'notifications.inbox', 'posts.core'],
++    ...['facebook', 'instagram', 'linkedin', 'google_business'].map((one) => `posts.${one}`),
++  ].map((key) => [key, true]),
++);
++
++export let world: Networks;
++export let g: GrantWorkspace;
++/** The company of `g`, as the helpers of posting take one. */
++export let mine: AdsTenant;
++/** One whose people hear of a lost channel. */
++export let theirs: Awaited<ReturnType<typeof company>>;
++export let at: Addresses;
++const ours: Record<string, string> = {};
++/** Also for a `beforeAll` further down: the case before it has undone all stubs. */
++export const stubOurs = (): void => {
++  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
++};
++/**
++ * State and verifier of every sign-in. They are ours, so they share no mark: one sign-in of each case has them
++ * among the needles of the book, the others are searched by `passed`, or the search of the database would take
++ * minutes.
++ */
++export const passing: string[] = [];
++export const passed = (where: string, text: string): string[] => {
++  const lower = text.toLowerCase();
++  const shows = (value: string) => rootsOf(value).some((root) => lower.includes(root));
++  return passing.filter(shows).map(() => `${where}: state or verifier`);
++};
++/** The errors that reached the reporter of the API. */
++export let reported = 0;
++
++export const api = testApp({
++  ...{ roles: createRoleCache({ ttlMs: 0 }), now: () => 0, openRouteLimits: [] },
++  // Hundreds of calls in a minute, all of one person.
++  rateStore: {
++    hit: (_: string, limit: number) => ({ ok: true, limit, remaining: limit, resetSeconds: 0 }),
++    peek: (_: string, limit: number) => ({ limit, remaining: limit, resetSeconds: 0 }),
++  },
++  reportError: (error) => {
++    reported += 1;
++    book.keepError('the API', error);
++  },
++});
++
++export type Bag = Record<string, unknown>;
++export interface Got {
++  status: number;
++  headers: [string, string][];
++  text: string;
++  data: Bag;
++}
++export async function gets(request: Request): Promise<Got> {
++  const res = await api.fetch(request);
++  const text = await res.text();
++  let data: Bag = {};
++  try {
++    data = (JSON.parse(text) as { json?: Bag }).json ?? {};
++  } catch {
++    // A redirect has no body, or a line of text.
++  }
++  return { status: res.status, headers: [...res.headers], text, data };
++}
++/** Without what a network may say there: the texts of `found`, the names of `list`. */
++function withoutNames(name: string, { status, headers, data }: Got): unknown {
++  type Rows = Bag[] | undefined;
++  if (name === 'found') {
++    const networks = ((data.networks as Rows) ?? []).map((one) => ({
++      ...one,
++      accounts: ((one.accounts as Rows) ?? []).map(({ name: _, detail: __, ...rest }) => rest),
++    }));
++    return { status, headers, networks };
++  }
++  const channels = ((data.channels as Rows) ?? []).map(({ name: _, ...rest }) => rest);
++  return { status, headers, data: { ...data, channels } };
++}
++/** A call of `posts.channels.*` as the member who holds `customize`, kept with all its headers. */
++export async function ask(name: string, input?: unknown, how = ''): Promise<Got> {
++  const { ws } = g;
++  const got = await gets(
++    new Request(`https://${ws.host}/api/rpc/posts/channels/${name}`, {
++      method: 'POST',
++      headers: {
++        ...{ origin: `https://${ws.host}`, cookie: ws.mover.session.cookie },
++        'content-type': 'application/json',
++      },
++      body: JSON.stringify({ json: input }),
++    }),
++  );
++  const where = `${name} ${how}`;
++  if (name === 'connect') {
++    // The address of the sign-in is what this answer is for; `signsIn` looks into it.
++    book.keepAnswer(where, { ...got, text: '', data: { kind: got.data.kind } });
++  } else if (name === 'found' || name === 'list') {
++    book.keepAnswer(where, got, withoutNames(name, got));
++    const may = name === 'found' ? ['page name', 'detail'] : ['page name'];
++    expect(book.words.in([{ where, text: got.text }], ...may)).toEqual([]);
++  } else {
++    book.keepAnswer(where, got);
++  }
++  return got;
++}
++
++export const answers = (asked: TestHandler, token: TestHandler = talk.noToken): void => {
++  world.onApi = (req) => (isTokenCall(req) ? token(req) : asked(req));
++  world.onToken = token;
++};
++export const healed = async (of: AdsTenant = mine): Promise<void> => {
++  await healer.heal(of.tenantId);
++};
++
++/** A signed-in connection with the channel of what it lists; the networks know all of it. */
++export async function planted(
++  connector: Connector | 'meta_ads',
++  of: AdsTenant = mine,
++  account?: Account,
++) {
++  const { connectionId, access, refresh } = await signInTo(of, connector);
++  const isMeta = connector.startsWith('meta');
++  const pageToken = isMeta ? talk.state.pageToken : undefined;
++  const values = valuesOf(book, connector, { access, refresh, pageToken });
++  const its = account ?? (connector === 'meta_ads' ? null : LISTED[connector]);
++  const channelId = its === null ? null : await plantChannel(of, its, connectionId);
++  // No question of a sign-in goes with what is made of a Page's token: `valuesOf` puts it last.
++  return { connectionId, channelId, values: isMeta ? values.slice(0, 6) : values };
++}
++
++/** Sets the hooks of a test file, whose `vi.mock`s read `refuse` and `pace`. */
++export function openPeople({ refuse, pace }: Mocks): void {
++  beforeAll(async () => {
++    pace.renew = healer.freshPace;
++    captureOutput({
++      canary: book.canary,
++      consoleLines: book.consoleLines,
++      streamWrites: book.streamWrites,
++    });
++    world = await startNetworks(['www.linkedin.com']);
++    stubPosts();
++    vi.stubEnv('POSTS_FAKE', '');
++    vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
++    vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', mark('app'));
++    for (const [name, value] of Object.entries(process.env)) {
++      if (/^(?:OAUTH|POSTS|ADS)_/.test(name)) ours[name] = value ?? '';
++    }
++    at = addressesFor(book);
++    talk.state.uploads = { reel: at.reel, image: at.image };
++    talk.state.pageToken = book.secret('token of a Page', markPlain('page'));
++    g = await grantWorkspace({ features: ON });
++    await g.hold('customize');
++    mine = {
++      ...{ tenantId: g.ws.tenantId, db: g.ws.db },
++      actor: { userId: g.ws.mover.userId, staffId: null, requestId: 'tpo1s18b' },
++    };
++    theirs = await company();
++  }, 180_000);
++
++  beforeEach(async () => {
++    stubOurs();
++    world.reset();
++    talk.state.long = 'message';
++    talk.state.values = [];
++    answers(talk.good);
++    setEgressForTests(world.gate());
++    onConnectionDown.length = 0;
++    registerPosts();
++    resetJobs();
++    registerServerJobs();
++    await healer.freshPace(mine.tenantId, theirs.tenantId);
++  });
++  afterEach(() => {
++    Object.assign(refuse, { at: null, count: 0 });
++    onConnectionDown.length = 0;
++    for (const network of NETWORKS) setPostNetworkForTests(network, null);
++    setEgressForTests(null);
++    vi.unstubAllEnvs();
++  });
++  afterAll(async () => {
++    onConnectionDown.length = 0;
++    setEgressForTests(null);
++    healer.close();
++    resetJobs();
++    await closeJobsHarness();
++    await world?.close();
++  }, LONG);
++}
++
++/**
++ * Every sink in memory and every row of every table, each with its canary. `lines`: some of the door's own;
++ * `tables`: more of those these calls are known to have written.
++ */
++export async function nothingLeakedAnywhere({
++  lines,
++  tables = [],
++}: {
++  lines: readonly string[];
++  tables?: readonly string[];
++}): Promise<Live> {
++  expect(book.heard.reports).toBe(book.heard.errors);
++  expect(book.credentials.uncovered()).toEqual([]);
++  expect(book.words.uncovered()).toEqual([]);
++
++  console.error(book.canary);
++  process.stdout.write(`${book.canary}\n`);
++  process.stderr.write(`${book.canary}\n`);
++  expect(book.consoleLines.filter((line) => line.includes(book.canary))).toHaveLength(1);
++  expect(book.streamWrites.filter((line) => line.includes(book.canary))).toHaveLength(2);
++  const written = book.consoleLines.join('\n');
++  for (const line of lines) expect(written).toContain(line);
++  expect(book.leaks()).toEqual([]);
++  expect(passed('lines', [...book.consoleLines, ...book.streamWrites].join('\n'))).toEqual([]);
++  // Every row of the company, and the table the states stand in until they are used.
++  for (const { where, text } of await tenantRows(mine.tenantId)) {
++    expect(passed(where, text)).toEqual([]);
++  }
++  const states = await withConn('migrator', 'platform', (c) =>
++    c.query<{ t: string }>('select s::text as t from platform.oauth_states s'),
++  );
++  expect(passed('oauth_states', states.map(({ t }) => t).join('\n'))).toEqual([]);
++
++  // Leaks planted in tables of the company are found: a token inside base64, and a word of a network in
++  // another column than the one it may stand in. Then they are taken away again.
++  const secret = book.secret('planted', mark('planted'));
++  const hidden = Buffer.from(`Bearer ${secret}`).toString('base64');
++  const { connectionId, channelId } = await planted('google_social');
++  const name = (to: string) =>
++    inTenant(mine, 'update tenant.integration_connections set name = $2 where id = $1::uuid', [
++      ...[connectionId, to],
++    ]);
++  await name(hidden.slice(0, 100));
++  expect(book.credentials.in(await tenantRows(mine.tenantId))).not.toEqual([]);
++  await name(talk.state.text.message.slice(0, 100));
++  const found = book.words.in(await tenantRows(mine.tenantId, { post_channels: 'name' }));
++  expect(found.length).toBeGreaterThan(0);
++  expect(found.every((one) => one.startsWith('tenant.integration_connections: message'))).toBe(
++    true,
++  );
++  await name('Sign-in');
++  // The name of a channel holds the name of its page, as `add` writes it, and no other word.
++  await inTenant(mine, 'update tenant.post_channels set name = $2 where id = $1::uuid', [
++    ...[channelId, talk.state.text['page name'].slice(0, 60)],
++  ]);
++  const whole = book.words.in(await tenantRows(mine.tenantId));
++  expect(whole.length).toBeGreaterThan(0);
++  expect(whole.every((one) => one.startsWith('tenant.post_channels: page name'))).toBe(true);
++
++  // Posting writes no record, so nothing of it stands in the change feed: this row shows that it is read.
++  await inTenant(
++    mine,
++    `insert into tenant.change_log (tenant_id, id, subject, kind)
++     values ($1::uuid, $2::uuid, 'leak_canary', 'subject')`,
++    [mine.tenantId, newId()],
++  );
++
++  // Rows of the company in the platform's tables of posting: the planted leak stands in one of them.
++  const scope = `tenant:${mine.tenantId}`;
++  const platform = (sql: string, params: unknown[]) =>
++    withConn('migrator', 'platform', (c) => c.query(sql, params));
++  await platform(
++    `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
++     values ($1, $2::uuid, false, $3, $4::uuid)`,
++    [scope, mine.tenantId, hidden, newId()],
++  );
++  await platform(
++    `insert into platform.post_costs (id, purpose, month, tenant_id, reserved_micro_usd, at)
++     values ($1::uuid, 'pictures', '2001-01-01', $2::uuid, 1, '2001-01-01')`,
++    [newId(), mine.tenantId],
++  );
++  await platform(
++    `insert into platform.post_expiries (tenant_id, what, due_at, rev)
++     values ($1::uuid, 'comments', '2099-01-01', 1)`,
++    [mine.tenantId],
++  );
++  // Kept by `list`; this table and that of the ceilings name no company.
++  for (const network of ['facebook', 'linkedin'] as const) {
++    await platformApi('client').post_network_note(network, true);
++  }
++  const { leaks, isPlantedFound, live, rowsIn } = await scanDatabase(
++    book,
++    [mine.tenantId, theirs.tenantId],
++    { platform: scope },
++  ).finally(async () => {
++    for (const table of ['post_switches', 'post_costs', 'post_expiries']) {
++      await platform(`delete from platform.${table} where tenant_id = $1::uuid`, [mine.tenantId]);
++    }
++  });
++  expect(isPlantedFound, 'the planted row').toBe(true);
++  expect(leaks).toEqual([]);
++
++  // Each table that these calls are known to have written was read.
++  for (const table of [
++    ...['post_channels', 'integration_connections', 'integration_oauth', 'outbox', 'change_log'],
++    ...['platform.post_switches', 'platform.post_costs', 'platform.post_expiries', ...tables],
++  ]) {
++    expect(live.get(table), table).toBeGreaterThan(0);
++  }
++  expect(rowsIn.get('platform.post_networks')).toBeGreaterThan(0);
++  expect(rowsIn.has('platform.post_cost_limits')).toBe(true);
++  const [audited] = await inTenant(
++    mine,
++    `select count(*)::int as n from ${AUDIT_LOG_SOURCE} a where a.tenant_id = $1::uuid`,
++    [mine.tenantId],
++  );
++  const read = [...live].filter(([table]) => /^audit_log/.test(table));
++  expect(read.reduce((sum, [, rows]) => sum + rows, 0)).toBeGreaterThanOrEqual(Number(audited?.n));
++  return live;
++}
+diff --git a/packages/server/test/posts/leak-procedures-meta.test.ts b/packages/server/test/posts/leak-procedures-meta.test.ts
+new file mode 100644
+index 0000000000..73253e6ff3
+--- /dev/null
++++ b/packages/server/test/posts/leak-procedures-meta.test.ts
+@@ -0,0 +1,68 @@
++// "Nothing leaks" of posting, what a person asks of Meta (step TPO1S18b; see `leak-procedures-support.ts`), and
++// the token of a Page, which Meta writes into an answer nobody asked it of.
++import { inspect } from 'node:util';
++import { closeConnections } from '@erp/db/testing';
++import type { RecordedRequest } from '@erp/egress/testing';
++import { afterAll, expect, it, vi } from 'vitest';
++import { ask, book, mine, openPeople, planted, talk, world } from './leak-people-support.ts';
++import { procedureCases } from './leak-procedures-support.ts';
++import { inTenant, PAGE, PROFILE } from './support.ts';
++
++/** Which statement of a change the database refuses, and how a call begins a new window of pacing. */
++const { refuse, pace } = vi.hoisted(() => ({
++  refuse: { at: null as RegExp | null, count: 0 },
++  pace: { renew: async (_tenantId: string) => {} },
++}));
++vi.mock('@erp/db', async (importOriginal) => {
++  const { refusingDb } = await import('./leak-mocks.ts');
++  return refusingDb(await importOriginal<typeof import('@erp/db')>(), refuse);
++});
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => {
++  const { unwaitingPace } = await import('./leak-mocks.ts');
++  const real = await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>();
++  return unwaitingPace(real, pace);
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++openPeople({ refuse, pace });
++
++it('the token of a Page that nobody asked for is in no answer and in no row', async () => {
++  const { connectionId } = await planted('meta_social');
++  await inTenant(mine, 'delete from tenant.post_channels where connection_id = $1::uuid', [
++    connectionId,
++  ]);
++  const added: string[] = [];
++  for (const { network, externalId } of [PAGE, PROFILE]) {
++    const { text, data } = await ask('add', { connectionId, network, externalId }, network);
++    expect(text).toContain('"added"');
++    added.push(String(data.channelId));
++  }
++  // The control: Meta did write it into this very answer.
++  const body = inspect(talk.good(world.api[0] as RecordedRequest), { maxStringLength: null });
++  expect(book.credentials.in([{ where: 'x', text: body }]).join()).toContain(
++    'x: token of a Page (',
++  );
++  const rows = await inTenant(
++    mine,
++    'select c::text as row, facts::text as facts, name from tenant.post_channels c where id = any($1::uuid[])',
++    [added],
++  );
++  expect(rows).toHaveLength(2);
++  for (const row of rows) {
++    expect(book.credentials.in([{ where: 'x', text: JSON.stringify(row) }])).toEqual([]);
++    expect(book.words.in([{ where: 'x', text: String(row.facts) }])).toEqual([]);
++    expect(String(row.name)).toContain(talk.state.text['page name'].slice(0, 30));
++  }
++  const { data } = await ask('list');
++  expect(JSON.stringify(data)).toContain(talk.state.text['page name'].slice(0, 30));
++});
++
++procedureCases(refuse, ['meta_social']);
+diff --git a/packages/server/test/posts/leak-procedures-support.ts b/packages/server/test/posts/leak-procedures-support.ts
+new file mode 100644
+index 0000000000..4b8ec92b46
+--- /dev/null
++++ b/packages/server/test/posts/leak-procedures-support.ts
+@@ -0,0 +1,166 @@
++import type { RecordedRequest, TestHandler } from '@erp/egress/testing';
++import { expect, it } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import type { Refusing } from './leak-mocks.ts';
++import {
++  answers,
++  ask,
++  book,
++  type Connector,
++  healed,
++  LISTED,
++  mine,
++  nothingLeakedAnywhere,
++  planted,
++  reported,
++  talk,
++  world,
++} from './leak-people-support.ts';
++import { brokenGate, CODES, STATUSES } from './leak-support.ts';
++import { inTenant } from './support.ts';
++
++/** The cases of these connectors; the file has called `openPeople` with the same `refuse`. */
++export function procedureCases(refuse: Refusing, connectors: readonly Connector[]): void {
++  type Made = Awaited<ReturnType<typeof planted>>;
++  const CALLS: Record<string, (made: Made, connector: Connector) => [string, unknown]> = {
++    found: ({ connectionId }) => ['found', { connectionId }],
++    add: ({ connectionId }, connector) => {
++      const { network, externalId } = LISTED[connector];
++      return ['add', { connectionId, network, externalId }];
++    },
++    test: ({ channelId }) => ['test', { channelId }],
++    usable: () => ['usable', { network: 'facebook' }],
++  };
++  /** Each with the number of its requests, so that every one of them fails by itself. */
++  const POINTS: [call: string, connector: Connector, requests: number][] = [
++    ['found', 'meta_social', 2],
++    ['found', 'linkedin_social', 2],
++    ['found', 'google_social', 2],
++    ['add', 'meta_social', 2],
++    ['add', 'linkedin_social', 2],
++    ['add', 'google_social', 2],
++    ['test', 'meta_social', 2],
++    ['test', 'linkedin_social', 2],
++    ['test', 'google_social', 2],
++    ['usable', 'meta_social', 1],
++  ];
++  const points = POINTS.filter(([, connector]) => connectors.includes(connector));
++  const each = points.flatMap(([name, connector, requests]) =>
++    Array.from({ length: requests }, (_, i) => [name, connector, i + 1] as const),
++  );
++  async function prepared(name: string, connector: Connector) {
++    const made = await planted(connector);
++    // `usable` looks at the sign-ins of advertising: one alone, or each call asks for all.
++    if (name === 'usable') {
++      await inTenant(
++        mine,
++        `delete from tenant.integration_connections where tenant_id = $1::uuid and connector = 'meta_ads'`,
++        [mine.tenantId],
++      );
++      made.values = (await planted('meta_ads')).values;
++    }
++    talk.state.values = made.values;
++    const [procedure, input] = (CALLS[name] as (typeof CALLS)[string])(made, connector);
++    return {
++      call: async (how: string) => {
++        await healed();
++        return ask(procedure, input, `${connector}, ${how}`);
++      },
++    };
++  }
++
++  it.each(points)('%s, %s: all goes well', async (name, connector, requests) => {
++    const { call } = await prepared(name, connector);
++    const { status, text } = await call('good');
++    expect(status, text).toBe(200);
++    expect(world.api.length).toBeGreaterThanOrEqual(requests);
++    if (name === 'found') {
++      // The control: the words of the network may stand here, and do.
++      expect(text).toContain(talk.state.text['page name'].slice(0, 30));
++      expect(text).not.toMatch(/[\u202e\u2066\u200f]/);
++    }
++    if (name === 'add') expect(text).toContain('"added"');
++    if (name === 'test') expect(text).toContain('"listed"');
++    if (name === 'usable') expect(text).toContain('"meta_ads"');
++  });
++
++  it.each(each)('%s, %s: request %i is refused in every way', async (name, connector, nth) => {
++    const { call: asks } = await prepared(name, connector);
++    let n = 0;
++    const at = (make: TestHandler): void => {
++      n = 0;
++      answers((req) => {
++        n += 1;
++        return n === nth ? make(req) : talk.good(req);
++      });
++    };
++    const call = async (how: string) => {
++      const got = await asks(how);
++      expect(n, how).toBeGreaterThanOrEqual(nth);
++      return got;
++    };
++    for (const status of STATUSES) {
++      at((req) => talk.refusal(status, req));
++      expect((await call(`${status} at ${nth}`)).status).toBe(200);
++      at((req) => talk.html(status, req));
++      expect((await call(`HTML ${status} at ${nth}`)).status).toBe(200);
++    }
++    for (const make of [
++      talk.longHeader,
++      talk.longBody,
++      (r: RecordedRequest) => talk.html(200, r),
++    ]) {
++      at(make);
++      expect((await call(`nonsense at ${nth}`)).status).toBe(200);
++    }
++  });
++
++  it.each(each)('%s, %s: request %i fails at the gate', async (name, connector, nth) => {
++    const { call } = await prepared(name, connector);
++    for (const code of [...CODES, 'no code'] as const) {
++      let failed = 0;
++      const onFail = () => {
++        failed += 1;
++      };
++      setEgressForTests(brokenGate(book, world.gate(), 'request', code, onFail, nth));
++      // An error the gate has no code for is an answer of ours too, never the text of the error.
++      expect([200, 500]).toContain((await call(`${code} at ${nth}`)).status);
++      expect(failed, code).toBeGreaterThan(0);
++    }
++  });
++
++  it.each(connectors)('%s: the database refuses the row after the answer', async (connector) => {
++    const made = await planted(connector);
++    talk.state.values = made.values;
++    const { network, externalId } = LISTED[connector];
++    const add = { connectionId: made.connectionId, network, externalId };
++    const before = reported;
++    for (const [name, input, statement] of [
++      ['test', { channelId: made.channelId }, /update tenant\.post_channels/i],
++      ['add', add, /update tenant\.post_channels/i],
++      ['add', add, /insert into tenant\.post_channels/i],
++    ] as const) {
++      await healed();
++      if (statement.source.startsWith('insert')) {
++        await inTenant(
++          mine,
++          'delete from tenant.post_channels where tenant_id = $1::uuid and external_id = $2',
++          [mine.tenantId, externalId],
++        );
++      }
++      Object.assign(refuse, { at: statement, count: 0 });
++      expect((await ask(name, input, `${connector}, refused by the database`)).status).toBe(500);
++      expect(refuse.count, `${name}, ${statement.source}`).toBeGreaterThan(0);
++      Object.assign(refuse, { at: null });
++    }
++    // Each of them reached the reporter, whose errors are searched with their hidden fields.
++    expect(reported - before).toBe(3);
++  });
++
++  it('nothing leaked: every answer, error, report, line and row, and each sink was read', async () => {
++    expect(book.heard.answers).toBeGreaterThan(150 * connectors.length);
++    // The database refused three changes at each connector.
++    expect(book.heard.errors).toBeGreaterThanOrEqual(3 * connectors.length);
++    await nothingLeakedAnywhere({ lines: ['posts.'] });
++  }, 120_000);
++}
+diff --git a/packages/server/test/posts/leak-procedures.test.ts b/packages/server/test/posts/leak-procedures.test.ts
+new file mode 100644
+index 0000000000..6e5bc8d043
+--- /dev/null
++++ b/packages/server/test/posts/leak-procedures.test.ts
+@@ -0,0 +1,50 @@
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { afterAll, expect, it, vi } from 'vitest';
++import { ask, openPeople, planted } from './leak-people-support.ts';
++
++import { procedureCases } from './leak-procedures-support.ts';
++
++/** Which statement of a change the database refuses, and how a call begins a new window of pacing. */
++const { refuse, pace } = vi.hoisted(() => ({
++  refuse: { at: null as RegExp | null, count: 0 },
++  pace: { renew: async (_tenantId: string) => {} },
++}));
++vi.mock('@erp/db', async (importOriginal) => {
++  const { refusingDb } = await import('./leak-mocks.ts');
++  return refusingDb(await importOriginal<typeof import('@erp/db')>(), refuse);
++});
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => {
++  const { unwaitingPace } = await import('./leak-mocks.ts');
++  const real = await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>();
++  return unwaitingPace(real, pace);
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++openPeople({ refuse, pace });
++
++it('what a person does with a channel, and what is wrong with a call', async () => {
++  const { channelId } = await planted('google_social');
++  const rev = async () => {
++    const { data } = await ask('list');
++    return (data.channels as { id: string; rev: number }[]).find(({ id }) => id === channelId)?.rev;
++  };
++  const everybody = { orgUnitIds: 'everybody', automatic: true };
++  expect((await ask('set', { channelId, rev: await rev(), ...everybody })).status).toBe(200);
++  for (const paused of [true, false]) {
++    expect((await ask('pause', { channelId, rev: await rev(), paused })).status).toBe(200);
++  }
++  expect((await ask('removePreview', { channelId })).status).toBe(200);
++  expect((await ask('set', { channelId, rev: 999, automatic: false })).status).toBe(409);
++  expect((await ask('found', { connectionId: newId() })).status).toBe(404);
++});
++
++procedureCases(refuse, ['linkedin_social', 'google_social']);
 diff --git a/packages/server/test/posts/leak-renewal.test.ts b/packages/server/test/posts/leak-renewal.test.ts
 new file mode 100644
-index 0000000000..4824c5a330
+index 0000000000..068854043f
 --- /dev/null
 +++ b/packages/server/test/posts/leak-renewal.test.ts
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,224 @@
 +// The leak test of posting's door while a token is renewed (step TPO1S18b): refused in every way, broken off at
 +// the gate, granted, after a `401`, and with a database that does not take the new tokens. See
 +// `leak-rows-support.ts`.
@@ -280,10 +1112,13 @@ index 0000000000..4824c5a330
 +  });
 +
 +  it.each(NETS)('%s: granted, and the network knows the old and the new', async (network) => {
-+    const { send, values } = await signedIn(network);
++    const { send, values, access } = await signedIn(network);
 +    const given = next(network);
 +    rows.answers(talk.good, () => granted(given));
-+    talk.state.values = [...values, given.access, given.refresh];
++    // The old token went into the renewal; what is made of it and our secret beside a request did not.
++    const old = network === 'facebook' ? proofOf('meta_social', access) : '';
++    const heard = values.filter((value) => value !== old);
++    talk.state.values = [...heard, given.access, given.refresh];
 +    expect(await send('granted')).toBe('answered 200');
 +    expect(renewals()).toBe(1);
 +    const got = JSON.stringify(rows.world.api.filter((req) => !isTokenCall(req)).at(-1)?.headers);
@@ -359,7 +1194,7 @@ index 0000000000..4824c5a330
 +it('nothing leaked: every answer, error, report, line and row, and each sink was read', async () => {
 +  // Three networks by every end of a renewal.
 +  expect(book.heard.answers).toBeGreaterThan(100);
-+  await nothingLeaked(rows, 'connections.');
++  await nothingLeaked(rows, ['connections.']);
 +}, 120_000);
 diff --git a/packages/server/test/posts/leak-rows-facebook.test.ts b/packages/server/test/posts/leak-rows-facebook.test.ts
 new file mode 100644
@@ -507,10 +1342,10 @@ index 0000000000..24b3af6f20
 +networkDoors(openRows('tpo1s18b-linkedin', { refuse, pace }), 'linkedin');
 diff --git a/packages/server/test/posts/leak-rows-support.ts b/packages/server/test/posts/leak-rows-support.ts
 new file mode 100644
-index 0000000000..928c505933
+index 0000000000..4a317f6aa1
 --- /dev/null
 +++ b/packages/server/test/posts/leak-rows-support.ts
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,250 @@
 +// The doors of posting over real rows, one network a file (step TPO1S18b): `leak-rows-facebook.test.ts` and its
 +// neighbours, and `leak-renewal.test.ts`, which renews the tokens. As in `leak-door.test.ts`, but tokens, boxes,
 +// channels and pacing are those of the database, and what the door writes after an answer (a channel turned
@@ -694,12 +1529,22 @@ index 0000000000..928c505933
 +    // Every door by every failure is among them.
 +    expect(rows.book.heard.answers).toBeGreaterThan(doors.length * 60);
 +    expect(rows.book.heard.errors).toBeGreaterThan(doors.length);
-+    await nothingLeaked(rows, 'posts.turn_failed');
++    const isMeta = ownConnector(network) === 'meta_social';
++    // At the others a refused token ends in a renewal, which writes for itself.
++    const lines = ['posts.answer_unusable', ...(isMeta ? ['posts.turn_failed'] : [])];
++    await nothingLeaked(rows, lines, ['platform.ads_pace_tenants']);
 +  }, 120_000);
 +}
 +
-+/** The end of a file: every sink in memory and every table, each with its canary. `line`: one of the door. */
-+export async function nothingLeaked({ book, t }: Rows, line: string): Promise<void> {
++/**
++ * The end of a file: every sink in memory and every table, each with its canary. `lines`: some of the door's own; `tables`: more
++ * of those these calls are known to have written last.
++ */
++export async function nothingLeaked(
++  { book, t }: Rows,
++  lines: readonly string[],
++  tables: readonly string[] = [],
++): Promise<void> {
 +  expect(book.heard.reports).toBe(book.heard.errors);
 +  expect(book.credentials.uncovered()).toEqual([]);
 +  expect(book.words.uncovered()).toEqual([]);
@@ -709,7 +1554,8 @@ index 0000000000..928c505933
 +  process.stderr.write(`${book.canary}\n`);
 +  expect(book.consoleLines.filter((line) => line.includes(book.canary))).toHaveLength(1);
 +  expect(book.streamWrites.filter((line) => line.includes(book.canary))).toHaveLength(2);
-+  expect(book.consoleLines.join('\n')).toContain(line);
++  const written = book.consoleLines.join('\n');
++  for (const line of lines) expect(written).toContain(line);
 +  expect(book.leaks()).toEqual([]);
 +
 +  // A leak planted in a table of the company is found, inside base64; then it is taken away again.
@@ -738,7 +1584,7 @@ index 0000000000..928c505933
 +  // What the doors are known to have written was read.
 +  for (const table of [
 +    ...['post_channels', 'integration_connections', 'integration_oauth', 'outbox'],
-+    ...['platform.ads_pace_tenants', 'platform.tenant_overrides'],
++    ...['platform.tenant_overrides', ...tables],
 +  ]) {
 +    expect(live.get(table), table).toBeGreaterThan(0);
 +  }
@@ -1371,46 +2217,120 @@ index 49256953d3..95eeefd2bb 100644
 -  return `${newId()}:`;
 -}
 diff --git a/packages/server/test/posts/leak.test.ts b/packages/server/test/posts/leak.test.ts
-index 017814e458..ac3664e590 100644
+index 017814e458..707b2f9777 100644
 --- a/packages/server/test/posts/leak.test.ts
 +++ b/packages/server/test/posts/leak.test.ts
-@@ -3,7 +3,7 @@
- // file has what people and jobs do: the procedures, a sign-in through both hops for each of the three
- // connectors, the check of the sign-ins and its notices, taking a sign-in away with its revoke, and a
- // database that refuses the write after the answer. The door itself, by every operation and every failure, is
+@@ -1,23 +1,19 @@
+ // "Nothing leaks" of posting (step TPO1S18b, design part 58, section 9): no token, no address that lets
+ // somebody act and no word of a network is found where it does not belong, in any door, whatever fails. This
+-// file has what people and jobs do: the procedures, a sign-in through both hops for each of the three
+-// connectors, the check of the sign-ins and its notices, taking a sign-in away with its revoke, and a
+-// database that refuses the write after the answer. The door itself, by every operation and every failure, is
 -// `leak-door.test.ts` (no database) and `leak-rows.test.ts`.
-+// `leak-door.test.ts` (no database), `leak-rows-*.test.ts` and `leak-renewal.test.ts`.
++// file has a sign-in through both hops for each of the three connectors, taking a sign-in away with its
++// revoke, the check of the sign-ins, its event and its notices. What a person asks of a network is
++// `leak-procedures*.test.ts`; the door itself, by every operation and every failure, is `leak-door.test.ts`
++// (no database), `leak-rows-*.test.ts` and `leak-renewal.test.ts`.
  //
  // The networks write back all they were sent, in every way they know, and say in words of their own what
  // they like. Every answer is kept with all its headers; the last case searches every table of both schemas.
-@@ -26,7 +26,6 @@ import {
+-import { inspect } from 'node:util';
+-import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE, platformApi } from '@erp/db';
+-import { newId } from '@erp/db/id';
+-import { closeConnections, withConn } from '@erp/db/testing';
++import { OUTBOX_SOURCE, platformApi } from '@erp/db';
++import { closeConnections } from '@erp/db/testing';
+ import type { RecordedRequest, TestHandler, TestReply } from '@erp/egress/testing';
+-import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+-import { createRoleCache } from '@erp/permissions/server';
+-import { NETWORKS, type Network } from '@erp/posts';
+-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { runJobsUntilIdle } from '@erp/jobs/testing';
++import type { Network } from '@erp/posts';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+-import { onConnectionDown } from '../../src/connectors/down.ts';
+ import {
+   OAUTH_CALLBACK_PATH,
+   OAUTH_FINISH_PATH,
+@@ -26,64 +22,58 @@ import {
    type SecretBox,
    stateHash,
  } from '../../src/connectors/index.ts';
 -import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
  import { platformAppHost } from '../../src/domain.ts';
- import { registerServerJobs } from '../../src/index.ts';
+-import { registerServerJobs } from '../../src/index.ts';
  import { wantCheckNow } from '../../src/posts/channels/turn.ts';
-@@ -50,15 +49,13 @@ import {
-   addressesFor,
+ import { checkSignIns, takeUnusedSignIns, UNUSED_SIGN_INS_JOB } from '../../src/posts/jobs.ts';
+-import { registerPosts } from '../../src/posts/register.ts';
+ import { setPostNetworkForTests } from '../../src/posts/seams.ts';
+-import { testApp } from '../../src/testing.ts';
++import { mark, markPlain, reply } from '../advertising/transport/support.ts';
++import { contextOf, toldOf } from './check-support.ts';
+ import {
+-  type AdsTenant,
+-  ALL_ON,
+-  mark,
+-  markPlain,
+-  reply,
+-} from '../advertising/transport/support.ts';
+-import { captureOutput, tenantRows } from '../connectors/leak-support.ts';
+-import { rootsOf } from '../connectors/needles.ts';
+-import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
+-import { company, contextOf, toldOf } from './check-support.ts';
++  answers,
++  ask,
++  book,
++  COMPANY_PAGE,
++  CONNECTORS,
++  type Connector,
++  g,
++  gets,
++  healed,
++  LONG,
++  mine,
++  nothingLeakedAnywhere,
++  openPeople,
++  passed,
++  passing,
++  planted,
++  stubOurs,
++  talk,
++  theirs,
++  world,
++} from './leak-people-support.ts';
+ import {
+-  type Addresses,
+-  addressesFor,
    brokenGate,
    CODES,
 -  freshPace,
 -  healRows,
    heardWire,
-   hostileNetworks,
-   isTokenCall,
-   ORGANIZATION,
-   openBook,
-+  openHealer,
+-  hostileNetworks,
+-  isTokenCall,
+-  ORGANIZATION,
+-  openBook,
    ownConnector,
 -  refusedAfter,
    STATUSES,
-   scanDatabase,
+-  scanDatabase,
    valuesOf,
-@@ -77,13 +74,19 @@ import {
-   stubPosts,
- } from './support.ts';
+   written,
+ } from './leak-support.ts';
+-import {
+-  type Account,
+-  inTenant,
+-  type Networks,
+-  PAGE,
+-  PLACE,
+-  PROFILE,
+-  plantChannel,
+-  signInTo,
+-  startNetworks,
+-  stubPosts,
+-} from './support.ts';
++import { type Account, inTenant, PAGE, PLACE } from './support.ts';
  
 -/** Which statement of a change the database refuses; null: none. */
 -const refuse = vi.hoisted(() => ({ at: null as RegExp | null, count: 0 }));
@@ -1434,105 +2354,387 @@ index 017814e458..ac3664e590 100644
  });
  
  // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
-@@ -98,6 +101,7 @@ afterAll(async () => {
- const LONG = 60_000;
- const book = openBook('tpo1s18b');
- const talk = hostileNetworks(book);
-+const healer = openHealer();
- const CONNECTORS = ['meta_social', 'linkedin_social', 'google_social'] as const;
- type Connector = (typeof CONNECTORS)[number];
- const COMPANY_PAGE: Account = {
-@@ -124,6 +128,10 @@ let mine: AdsTenant;
- let theirs: Awaited<ReturnType<typeof company>>;
- let at: Addresses;
- const ours: Record<string, string> = {};
-+/** Also for a `beforeAll` further down: the case before it has undone all stubs. */
-+const stubOurs = (): void => {
-+  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
-+};
- /**
-  * State and verifier of every sign-in. They are ours, so they share no mark: one sign-in of each case has them
-  * among the needles of the book, the others are searched by `passed`, or the search of the database would take
-@@ -214,8 +222,7 @@ const answers = (asked: TestHandler, token: TestHandler = talk.noToken): void =>
-   world.onToken = token;
- };
- const healed = async (of: AdsTenant = mine): Promise<void> => {
+@@ -95,378 +85,7 @@ afterAll(async () => {
+   vi.resetModules();
+ });
+ 
+-const LONG = 60_000;
+-const book = openBook('tpo1s18b');
+-const talk = hostileNetworks(book);
+-const CONNECTORS = ['meta_social', 'linkedin_social', 'google_social'] as const;
+-type Connector = (typeof CONNECTORS)[number];
+-const COMPANY_PAGE: Account = {
+-  ...{ network: 'linkedin', externalId: ORGANIZATION, parentExternalId: null },
+-};
+-/** What each connector's list names, as `hostileNetworks` answers it. */
+-const LISTED: Record<Connector, Account> = {
+-  meta_social: PAGE,
+-  linkedin_social: COMPANY_PAGE,
+-  google_social: PLACE,
+-};
+-const ON = Object.fromEntries(
+-  [
+-    ...[...Object.keys(ALL_ON), 'org.units', 'notifications.inbox', 'posts.core'],
+-    ...['facebook', 'instagram', 'linkedin', 'google_business'].map((one) => `posts.${one}`),
+-  ].map((key) => [key, true]),
+-);
+-
+-let world: Networks;
+-let g: GrantWorkspace;
+-/** The company of `g`, as the helpers of posting take one. */
+-let mine: AdsTenant;
+-/** One whose people hear of a lost channel. */
+-let theirs: Awaited<ReturnType<typeof company>>;
+-let at: Addresses;
+-const ours: Record<string, string> = {};
+-/**
+- * State and verifier of every sign-in. They are ours, so they share no mark: one sign-in of each case has them
+- * among the needles of the book, the others are searched by `passed`, or the search of the database would take
+- * minutes.
+- */
+-const passing: string[] = [];
+-const passed = (where: string, text: string): string[] => {
+-  const lower = text.toLowerCase();
+-  const shows = (value: string) => rootsOf(value).some((root) => lower.includes(root));
+-  return passing.filter(shows).map(() => `${where}: state or verifier`);
+-};
+-/** The errors that reached the reporter of the API. */
+-let reported = 0;
+-
+-const api = testApp({
+-  ...{ roles: createRoleCache({ ttlMs: 0 }), now: () => 0, openRouteLimits: [] },
+-  // Hundreds of calls in a minute, all of one person.
+-  rateStore: {
+-    hit: (_: string, limit: number) => ({ ok: true, limit, remaining: limit, resetSeconds: 0 }),
+-    peek: (_: string, limit: number) => ({ limit, remaining: limit, resetSeconds: 0 }),
+-  },
+-  reportError: (error) => {
+-    reported += 1;
+-    book.keepError('the API', error);
+-  },
+-});
+-
+-type Bag = Record<string, unknown>;
+-interface Got {
+-  status: number;
+-  headers: [string, string][];
+-  text: string;
+-  data: Bag;
+-}
+-async function gets(request: Request): Promise<Got> {
+-  const res = await api.fetch(request);
+-  const text = await res.text();
+-  let data: Bag = {};
+-  try {
+-    data = (JSON.parse(text) as { json?: Bag }).json ?? {};
+-  } catch {
+-    // A redirect has no body, or a line of text.
+-  }
+-  return { status: res.status, headers: [...res.headers], text, data };
+-}
+-/** Without what a network may say there: the texts of `found`, the names of `list`. */
+-function withoutNames(name: string, { status, headers, data }: Got): unknown {
+-  type Rows = Bag[] | undefined;
+-  if (name === 'found') {
+-    const networks = ((data.networks as Rows) ?? []).map((one) => ({
+-      ...one,
+-      accounts: ((one.accounts as Rows) ?? []).map(({ name: _, detail: __, ...rest }) => rest),
+-    }));
+-    return { status, headers, networks };
+-  }
+-  const channels = ((data.channels as Rows) ?? []).map(({ name: _, ...rest }) => rest);
+-  return { status, headers, data: { ...data, channels } };
+-}
+-/** A call of `posts.channels.*` as the member who holds `customize`, kept with all its headers. */
+-async function ask(name: string, input?: unknown, how = ''): Promise<Got> {
+-  const { ws } = g;
+-  const got = await gets(
+-    new Request(`https://${ws.host}/api/rpc/posts/channels/${name}`, {
+-      method: 'POST',
+-      headers: {
+-        ...{ origin: `https://${ws.host}`, cookie: ws.mover.session.cookie },
+-        'content-type': 'application/json',
+-      },
+-      body: JSON.stringify({ json: input }),
+-    }),
+-  );
+-  const where = `${name} ${how}`;
+-  if (name === 'connect') {
+-    // The address of the sign-in is what this answer is for; `signsIn` looks into it.
+-    book.keepAnswer(where, { ...got, text: '', data: { kind: got.data.kind } });
+-  } else if (name === 'found' || name === 'list') {
+-    book.keepAnswer(where, got, withoutNames(name, got));
+-    const may = name === 'found' ? ['page name', 'detail'] : ['page name'];
+-    expect(book.words.in([{ where, text: got.text }], ...may)).toEqual([]);
+-  } else {
+-    book.keepAnswer(where, got);
+-  }
+-  return got;
+-}
+-
+-const answers = (asked: TestHandler, token: TestHandler = talk.noToken): void => {
+-  world.onApi = (req) => (isTokenCall(req) ? token(req) : asked(req));
+-  world.onToken = token;
+-};
+-const healed = async (of: AdsTenant = mine): Promise<void> => {
 -  setPaceScopeForTests(await freshPace([of.tenantId]));
 -  await healRows(of);
-+  await healer.heal(of.tenantId);
- };
- 
- /** A signed-in connection with the channel of what it lists; the networks know all of it. */
-@@ -231,6 +238,7 @@ async function planted(connector: Connector | 'meta_ads', of: AdsTenant = mine,
- }
- 
- beforeAll(async () => {
-+  pace.renew = healer.freshPace;
-   captureOutput({
-     canary: book.canary,
-     consoleLines: book.consoleLines,
-@@ -257,7 +265,7 @@ beforeAll(async () => {
- }, 180_000);
- 
- beforeEach(async () => {
+-};
+-
+-/** A signed-in connection with the channel of what it lists; the networks know all of it. */
+-async function planted(connector: Connector | 'meta_ads', of: AdsTenant = mine, account?: Account) {
+-  const { connectionId, access, refresh } = await signInTo(of, connector);
+-  const isMeta = connector.startsWith('meta');
+-  const pageToken = isMeta ? talk.state.pageToken : undefined;
+-  const values = valuesOf(book, connector, { access, refresh, pageToken });
+-  const its = account ?? (connector === 'meta_ads' ? null : LISTED[connector]);
+-  const channelId = its === null ? null : await plantChannel(of, its, connectionId);
+-  // No question of a sign-in goes with what is made of a Page's token: `valuesOf` puts it last.
+-  return { connectionId, channelId, values: isMeta ? values.slice(0, 6) : values };
+-}
+-
+-beforeAll(async () => {
+-  captureOutput({
+-    canary: book.canary,
+-    consoleLines: book.consoleLines,
+-    streamWrites: book.streamWrites,
+-  });
+-  world = await startNetworks(['www.linkedin.com']);
+-  stubPosts();
+-  vi.stubEnv('POSTS_FAKE', '');
+-  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_ID', 'client-of-posting');
+-  vi.stubEnv('OAUTH_LINKEDIN_SOCIAL_SECRET', mark('app'));
+-  for (const [name, value] of Object.entries(process.env)) {
+-    if (/^(?:OAUTH|POSTS|ADS)_/.test(name)) ours[name] = value ?? '';
+-  }
+-  at = addressesFor(book);
+-  talk.state.uploads = { reel: at.reel, image: at.image };
+-  talk.state.pageToken = book.secret('token of a Page', markPlain('page'));
+-  g = await grantWorkspace({ features: ON });
+-  await g.hold('customize');
+-  mine = {
+-    ...{ tenantId: g.ws.tenantId, db: g.ws.db },
+-    actor: { userId: g.ws.mover.userId, staffId: null, requestId: 'tpo1s18b' },
+-  };
+-  theirs = await company();
+-}, 180_000);
+-
+-beforeEach(async () => {
 -  for (const [name, value] of Object.entries(ours)) vi.stubEnv(name, value);
-+  stubOurs();
-   world.reset();
-   talk.state.long = 'message';
-   talk.state.values = [];
-@@ -267,7 +275,7 @@ beforeEach(async () => {
-   registerPosts();
-   resetJobs();
-   registerServerJobs();
+-  world.reset();
+-  talk.state.long = 'message';
+-  talk.state.values = [];
+-  answers(talk.good);
+-  setEgressForTests(world.gate());
+-  onConnectionDown.length = 0;
+-  registerPosts();
+-  resetJobs();
+-  registerServerJobs();
 -  setPaceScopeForTests(await freshPace([mine.tenantId, theirs.tenantId]));
-+  await healer.freshPace(mine.tenantId, theirs.tenantId);
- });
- afterEach(() => {
-   Object.assign(refuse, { at: null, count: 0 });
-@@ -279,7 +287,7 @@ afterEach(() => {
- afterAll(async () => {
-   onConnectionDown.length = 0;
-   setEgressForTests(null);
+-});
+-afterEach(() => {
+-  Object.assign(refuse, { at: null, count: 0 });
+-  onConnectionDown.length = 0;
+-  for (const network of NETWORKS) setPostNetworkForTests(network, null);
+-  setEgressForTests(null);
+-  vi.unstubAllEnvs();
+-});
+-afterAll(async () => {
+-  onConnectionDown.length = 0;
+-  setEgressForTests(null);
 -  setPaceScopeForTests(null);
-+  healer.close();
-   resetJobs();
-   await closeJobsHarness();
-   await world?.close();
-@@ -353,14 +361,20 @@ describe('the procedures that ask a network', () => {
-   });
- 
-   it.each(each)('%s, %s: request %i is refused in every way', async (name, connector, nth) => {
+-  resetJobs();
+-  await closeJobsHarness();
+-  await world?.close();
+-}, LONG);
+-
+-// ---------------------------------------------------------------------------------------------
+-// What a person asks of a network
+-// ---------------------------------------------------------------------------------------------
+-
+-describe('the procedures that ask a network', () => {
+-  type Made = Awaited<ReturnType<typeof planted>>;
+-  const CALLS: Record<string, (made: Made, connector: Connector) => [string, unknown]> = {
+-    found: ({ connectionId }) => ['found', { connectionId }],
+-    add: ({ connectionId }, connector) => {
+-      const { network, externalId } = LISTED[connector];
+-      return ['add', { connectionId, network, externalId }];
+-    },
+-    test: ({ channelId }) => ['test', { channelId }],
+-    usable: () => ['usable', { network: 'facebook' }],
+-  };
+-  /** Each with the number of its requests, so that every one of them fails by itself. */
+-  const POINTS: [call: string, connector: Connector, requests: number][] = [
+-    ['found', 'meta_social', 2],
+-    ['found', 'linkedin_social', 2],
+-    ['found', 'google_social', 2],
+-    ['add', 'meta_social', 2],
+-    ['add', 'linkedin_social', 2],
+-    ['add', 'google_social', 2],
+-    ['test', 'meta_social', 2],
+-    ['test', 'linkedin_social', 2],
+-    ['test', 'google_social', 2],
+-    ['usable', 'meta_social', 1],
+-  ];
+-  const each = POINTS.flatMap(([name, connector, requests]) =>
+-    Array.from({ length: requests }, (_, i) => [name, connector, i + 1] as const),
+-  );
+-  async function prepared(name: string, connector: Connector) {
+-    const made = await planted(connector);
+-    // `usable` looks at the sign-ins of advertising: one alone, or each call asks for all.
+-    if (name === 'usable') {
+-      await inTenant(
+-        mine,
+-        `delete from tenant.integration_connections where tenant_id = $1::uuid and connector = 'meta_ads'`,
+-        [mine.tenantId],
+-      );
+-      made.values = (await planted('meta_ads')).values;
+-    }
+-    talk.state.values = made.values;
+-    const [procedure, input] = (CALLS[name] as (typeof CALLS)[string])(made, connector);
+-    return {
+-      call: async (how: string) => {
+-        await healed();
+-        return ask(procedure, input, `${connector}, ${how}`);
+-      },
+-    };
+-  }
+-
+-  it.each(POINTS)('%s, %s: all goes well', async (name, connector, requests) => {
 -    const { call } = await prepared(name, connector);
-+    const { call: asks } = await prepared(name, connector);
-+    let n = 0;
-     const at = (make: TestHandler): void => {
+-    const { status, text } = await call('good');
+-    expect(status, text).toBe(200);
+-    expect(world.api.length).toBeGreaterThanOrEqual(requests);
+-    if (name === 'found') {
+-      // The control: the words of the network may stand here, and do.
+-      expect(text).toContain(talk.state.text['page name'].slice(0, 30));
+-      expect(text).not.toMatch(/[\u202e\u2066\u200f]/);
+-    }
+-    if (name === 'add') expect(text).toContain('"added"');
+-    if (name === 'test') expect(text).toContain('"listed"');
+-    if (name === 'usable') expect(text).toContain('"meta_ads"');
+-  });
+-
+-  it.each(each)('%s, %s: request %i is refused in every way', async (name, connector, nth) => {
+-    const { call } = await prepared(name, connector);
+-    const at = (make: TestHandler): void => {
 -      let n = 0;
-+      n = 0;
-       answers((req) => {
-         n += 1;
-         return n === nth ? make(req) : talk.good(req);
-       });
-     };
-+    const call = async (how: string) => {
-+      const got = await asks(how);
-+      expect(n, how).toBeGreaterThanOrEqual(nth);
-+      return got;
-+    };
-     for (const status of STATUSES) {
-       at((req) => talk.refusal(status, req));
-       expect((await call(`${status} at ${nth}`)).status).toBe(200);
-@@ -432,8 +446,8 @@ describe('the procedures that ask a network', () => {
-     }
-     // The control: Meta did write it into this very answer.
-     const body = inspect(talk.good(world.api[0] as RecordedRequest), { maxStringLength: null });
+-      answers((req) => {
+-        n += 1;
+-        return n === nth ? make(req) : talk.good(req);
+-      });
+-    };
+-    for (const status of STATUSES) {
+-      at((req) => talk.refusal(status, req));
+-      expect((await call(`${status} at ${nth}`)).status).toBe(200);
+-      at((req) => talk.html(status, req));
+-      expect((await call(`HTML ${status} at ${nth}`)).status).toBe(200);
+-    }
+-    for (const make of [
+-      talk.longHeader,
+-      talk.longBody,
+-      (r: RecordedRequest) => talk.html(200, r),
+-    ]) {
+-      at(make);
+-      expect((await call(`nonsense at ${nth}`)).status).toBe(200);
+-    }
+-  });
+-
+-  it.each(each)('%s, %s: request %i fails at the gate', async (name, connector, nth) => {
+-    const { call } = await prepared(name, connector);
+-    for (const code of [...CODES, 'no code'] as const) {
+-      let failed = 0;
+-      const onFail = () => {
+-        failed += 1;
+-      };
+-      setEgressForTests(brokenGate(book, world.gate(), 'request', code, onFail, nth));
+-      // An error the gate has no code for is an answer of ours too, never the text of the error.
+-      expect([200, 500]).toContain((await call(`${code} at ${nth}`)).status);
+-      expect(failed, code).toBeGreaterThan(0);
+-    }
+-  });
+-
+-  it.each(CONNECTORS)('%s: the database refuses the row after the answer', async (connector) => {
+-    const made = await planted(connector);
+-    talk.state.values = made.values;
+-    const { network, externalId } = LISTED[connector];
+-    const add = { connectionId: made.connectionId, network, externalId };
+-    const before = reported;
+-    for (const [name, input, statement] of [
+-      ['test', { channelId: made.channelId }, /update tenant\.post_channels/i],
+-      ['add', add, /update tenant\.post_channels/i],
+-      ['add', add, /insert into tenant\.post_channels/i],
+-    ] as const) {
+-      await healed();
+-      if (statement.source.startsWith('insert')) {
+-        await inTenant(
+-          mine,
+-          'delete from tenant.post_channels where tenant_id = $1::uuid and external_id = $2',
+-          [mine.tenantId, externalId],
+-        );
+-      }
+-      Object.assign(refuse, { at: statement, count: 0 });
+-      expect((await ask(name, input, `${connector}, refused by the database`)).status).toBe(500);
+-      expect(refuse.count, `${name}, ${statement.source}`).toBeGreaterThan(0);
+-      Object.assign(refuse, { at: null });
+-    }
+-    // Each of them reached the reporter, whose errors are searched with their hidden fields.
+-    expect(reported - before).toBe(3);
+-  });
+-
+-  it('the token of a Page that nobody asked for is in no answer and in no row', async () => {
+-    const { connectionId } = await planted('meta_social');
+-    await inTenant(mine, 'delete from tenant.post_channels where connection_id = $1::uuid', [
+-      connectionId,
+-    ]);
+-    const added: string[] = [];
+-    for (const { network, externalId } of [PAGE, PROFILE]) {
+-      const { text, data } = await ask('add', { connectionId, network, externalId }, network);
+-      expect(text).toContain('"added"');
+-      added.push(String(data.channelId));
+-    }
+-    // The control: Meta did write it into this very answer.
+-    const body = inspect(talk.good(world.api[0] as RecordedRequest), { maxStringLength: null });
 -    expect(book.credentials.in([{ where: 'x', text: body }])).toContain(
 -      'x: token of a Page (plain)',
-+    expect(book.credentials.in([{ where: 'x', text: body }]).join()).toContain(
-+      'x: token of a Page (',
-     );
-     const rows = await inTenant(
-       mine,
-@@ -475,6 +489,7 @@ describe('the procedures that ask a network', () => {
+-    );
+-    const rows = await inTenant(
+-      mine,
+-      'select c::text as row, facts::text as facts, name from tenant.post_channels c where id = any($1::uuid[])',
+-      [added],
+-    );
+-    expect(rows).toHaveLength(2);
+-    for (const row of rows) {
+-      expect(book.credentials.in([{ where: 'x', text: JSON.stringify(row) }])).toEqual([]);
+-      expect(book.words.in([{ where: 'x', text: String(row.facts) }])).toEqual([]);
+-      expect(String(row.name)).toContain(talk.state.text['page name'].slice(0, 30));
+-    }
+-    const { data } = await ask('list');
+-    expect(JSON.stringify(data)).toContain(talk.state.text['page name'].slice(0, 30));
+-  });
+-
+-  it('what a person does with a channel, and what is wrong with a call', async () => {
+-    const { channelId } = await planted('google_social');
+-    const rev = async () => {
+-      const { data } = await ask('list');
+-      return (data.channels as { id: string; rev: number }[]).find(({ id }) => id === channelId)
+-        ?.rev;
+-    };
+-    const everybody = { orgUnitIds: 'everybody', automatic: true };
+-    expect((await ask('set', { channelId, rev: await rev(), ...everybody })).status).toBe(200);
+-    for (const paused of [true, false]) {
+-      expect((await ask('pause', { channelId, rev: await rev(), paused })).status).toBe(200);
+-    }
+-    expect((await ask('removePreview', { channelId })).status).toBe(200);
+-    expect((await ask('set', { channelId, rev: 999, automatic: false })).status).toBe(409);
+-    expect((await ask('found', { connectionId: newId() })).status).toBe(404);
+-  });
+-});
++openPeople({ refuse, pace });
+ 
+ // ---------------------------------------------------------------------------------------------
+ // A sign-in through both hops
+@@ -475,6 +94,7 @@ describe('the procedures that ask a network', () => {
  describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
    let channelId: string;
    beforeAll(async () => {
@@ -1540,7 +2742,7 @@ index 017814e458..ac3664e590 100644
      channelId = String((await planted(connector)).channelId);
    }, LONG);
  
-@@ -533,6 +548,8 @@ describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
+@@ -533,6 +153,8 @@ describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
    }
    const DONE = '/settings/post-channels?oauth=ok';
    const FAILED = /^\/settings\/post-channels\?oauth=failed&code=[a-z0-9_]{1,40}$/;
@@ -1549,7 +2751,7 @@ index 017814e458..ac3664e590 100644
    const granted =
      (more = '') =>
      ({ access, refresh }: { access: string; refresh: string }): TestHandler =>
-@@ -584,7 +601,9 @@ describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
+@@ -584,7 +206,9 @@ describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
            failed += 1;
          }),
        );
@@ -1560,7 +2762,7 @@ index 017814e458..ac3664e590 100644
        expect(failed, code).toBe(1);
      }
    });
-@@ -605,7 +624,7 @@ describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
+@@ -605,7 +229,7 @@ describe.each(CONNECTORS)('a sign-in: %s', (connector) => {
        const ended = await signsIn(`refused at ${statement.source}`, refusing(statement));
        expect(refuse.count, statement.source).toBeGreaterThan(0);
        Object.assign(refuse, { at: null });
@@ -1569,7 +2771,7 @@ index 017814e458..ac3664e590 100644
      }
    });
  });
-@@ -726,6 +745,7 @@ describe('the jobs about the sign-ins', () => {
+@@ -726,6 +350,7 @@ describe('the jobs about the sign-ins', () => {
      );
    };
    beforeAll(async () => {
@@ -1577,3 +2779,116 @@ index 017814e458..ac3664e590 100644
      const values: string[] = [];
      for (const [network, account] of NETS) {
        const connector = ownConnector(network) as Connector;
+@@ -881,105 +506,16 @@ describe('the jobs about the sign-ins', () => {
+ // ---------------------------------------------------------------------------------------------
+ 
+ it('nothing leaked: every answer, error, report, line and row, and each sink was read', async () => {
+-  expect(book.heard.answers).toBeGreaterThan(700);
+-  expect(book.heard.errors).toBeGreaterThan(10);
+-  expect(book.heard.reports).toBe(book.heard.errors);
+-  expect(book.credentials.uncovered()).toEqual([]);
+-  expect(book.words.uncovered()).toEqual([]);
+-
+-  console.error(book.canary);
+-  process.stdout.write(`${book.canary}\n`);
+-  process.stderr.write(`${book.canary}\n`);
+-  expect(book.consoleLines.filter((line) => line.includes(book.canary))).toHaveLength(1);
+-  expect(book.streamWrites.filter((line) => line.includes(book.canary))).toHaveLength(2);
+-  expect(book.consoleLines.join('\n')).toContain('connections.grant_left');
+-  expect(book.leaks()).toEqual([]);
++  // With those of `leak-procedures*.test.ts` more than 700.
++  expect(book.heard.answers).toBeGreaterThan(350);
++  expect(book.heard.errors).toBeGreaterThan(5);
++  // About a hundred sign-ins, and the control of their own search.
+   expect(passing.length).toBeGreaterThan(150);
+-  expect(passed('lines', [...book.consoleLines, ...book.streamWrites].join('\n'))).toEqual([]);
+-  // The control, then every row of the company, and the table the states stand in until they are used.
+   expect(passed('x', Buffer.from(`s=${passing[0]}`).toString('base64'))).not.toEqual([]);
+-  for (const { where, text } of await tenantRows(mine.tenantId)) {
+-    expect(passed(where, text)).toEqual([]);
+-  }
+-  const states = await withConn('migrator', 'platform', (c) =>
+-    c.query<{ t: string }>('select s::text as t from platform.oauth_states s'),
+-  );
+-  expect(passed('oauth_states', states.map(({ t }) => t).join('\n'))).toEqual([]);
+-
+-  // Leaks planted in tables of the company are found: a token inside base64, and a word of a network in
+-  // another column than the one it may stand in. Then they are taken away again.
+-  const secret = book.secret('planted', mark('planted'));
+-  const hidden = Buffer.from(`Bearer ${secret}`).toString('base64');
+-  const { connectionId } = await planted('google_social');
+-  const name = (to: string) =>
+-    inTenant(mine, 'update tenant.integration_connections set name = $2 where id = $1::uuid', [
+-      ...[connectionId, to],
+-    ]);
+-  await name(hidden.slice(0, 100));
+-  expect(book.credentials.in(await tenantRows(mine.tenantId))).not.toEqual([]);
+-  await name(talk.state.text.message.slice(0, 100));
+-  const found = book.words.in(await tenantRows(mine.tenantId, { post_channels: 'name' }));
+-  expect(found.length).toBeGreaterThan(0);
+-  expect(found.every((one) => one.startsWith('tenant.integration_connections: message'))).toBe(
+-    true,
+-  );
+-  await name('Sign-in');
+-  // The name of a channel holds the name of its page, and no other word.
+-  const whole = book.words.in(await tenantRows(mine.tenantId));
+-  expect(whole.length).toBeGreaterThan(0);
+-  expect(whole.every((one) => one.startsWith('tenant.post_channels: page name'))).toBe(true);
+-
+-  // Rows of the company in the platform's tables of posting: the planted leak stands in one of them.
+-  const scope = `tenant:${mine.tenantId}`;
+-  const platform = (sql: string, params: unknown[]) =>
+-    withConn('migrator', 'platform', (c) => c.query(sql, params));
+-  await platform(
+-    `insert into platform.post_switches (scope, tenant_id, off, reason, set_by)
+-     values ($1, $2::uuid, false, $3, $4::uuid)`,
+-    [scope, mine.tenantId, hidden, newId()],
+-  );
+-  await platform(
+-    `insert into platform.post_costs (id, purpose, month, tenant_id, reserved_micro_usd, at)
+-     values ($1::uuid, 'pictures', '2001-01-01', $2::uuid, 1, '2001-01-01')`,
+-    [newId(), mine.tenantId],
+-  );
+-  await platform(
+-    `insert into platform.post_expiries (tenant_id, what, due_at, rev)
+-     values ($1::uuid, 'comments', '2099-01-01', 1)`,
+-    [mine.tenantId],
+-  );
+-  // Kept by `list`; this table and that of the ceilings name no company.
+-  for (const network of ['facebook', 'linkedin'] as const) {
+-    await platformApi('client').post_network_note(network, true);
+-  }
+-  const { leaks, isPlantedFound, live, rowsIn } = await scanDatabase(
+-    book,
+-    [mine.tenantId, theirs.tenantId],
+-    { platform: scope },
+-  ).finally(async () => {
+-    for (const table of ['post_switches', 'post_costs', 'post_expiries']) {
+-      await platform(`delete from platform.${table} where tenant_id = $1::uuid`, [mine.tenantId]);
+-    }
++  const live = await nothingLeakedAnywhere({
++    lines: ['connections.grant_left'],
++    tables: ['notifications'],
+   });
+-  expect(isPlantedFound, 'the planted row').toBe(true);
+-  expect(leaks).toEqual([]);
+-
+-  // Each table that these calls are known to have written was read.
+-  for (const table of [
+-    ...['post_channels', 'integration_connections', 'integration_oauth', 'outbox', 'change_log'],
+-    ...['notifications', 'platform.post_switches', 'platform.post_costs', 'platform.post_expiries'],
+-  ]) {
+-    expect(live.get(table), table).toBeGreaterThan(0);
+-  }
+-  expect(rowsIn.get('platform.post_networks')).toBeGreaterThan(0);
+-  expect(rowsIn.has('platform.post_cost_limits')).toBe(true);
+-  const [audited] = await inTenant(
+-    mine,
+-    `select count(*)::int as n from ${AUDIT_LOG_SOURCE} a where a.tenant_id = $1::uuid`,
+-    [mine.tenantId],
+-  );
+-  const read = [...live].filter(([table]) => /^audit_log/.test(table));
+-  expect(read.reduce((sum, [, rows]) => sum + rows, 0)).toBeGreaterThanOrEqual(Number(audited?.n));
+   // The jobs of these calls went through a queue of their own, whose rows stay after a run.
+   const queue = [...live].filter(([table]) => /^pgboss_t_\w+\./.test(table));
+   expect(
