@@ -3,8 +3,16 @@
   "status": "running",
   "started_at": "2026-12-23T02:41:33Z",
   "runner": "01Mqro97bVgFszEXjvfxTy61",
-  "lean": true,
-  "current": null,
+  "lean": false,
+  "current": {
+    "id": "T16CS03",
+    "phase": "build",
+    "attempt": 2,
+    "base": "299f5a7d0f31c570677f3658f68fe2176dd8122c",
+    "issued": false,
+    "issued_at": "2026-12-30T06:24:16Z",
+    "idle": 0
+  },
   "steps": {
     "T16CS02a": {
       "status": "done",
@@ -49,7 +57,7 @@
     },
     "T16CS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T16CS15": {
       "status": "todo",
@@ -185,15 +193,15 @@
     "T16CS21",
     "T16CS22"
   ],
-  "watchdog": "trig_01DkrpcrCcvzfZjAK4GUEiR6",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:41:36Z",
   "last_failure": {
-    "id": "T16CS04",
+    "id": "T16CS03",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T16CS04.md) says:\n# T16CS04: feature key inventory.core and the two warehouse procedures\n\nThe code of the step is complete and its own tests pass. One \"Done when\" item does not hold: the full `pnpm verify` exited 1 on one test in `packages/db`, which this step may not change (\"Blocker\").\n\nVerify: exit 1 (`.tmp/T16CS04-verify.log`, run once on the code as left: 1580 test files passed, 1 failed, 26 skipped; 62365 tests passed, 1 failed, 48 skipped; `pnpm test` is the last phase, typecheck, lint and check before it were ok). This step adds no skip.\n\n## Blocker\n\n`packages/db/test/inventory-tables.test.ts` > \"the stock tables (main) > serve the stock card in the order of the record store from its index\" (T16CS02a).\n\n- In the full verify: failed. Alone afterwards, twice: failed both times (36 of 37 tests pass). It passed in the full verify of T16CS05; `packages/db` and `packages/records` have no change in this step.\n- What is wrong: the test expects the planner to choose `rt_stock_entry_card_idx`, but that choice depends on the physical state of the shared database `erp_test`. The index has grown to 4 pages there while the table holds 2 rows, so the planner costs it at 12.27 and takes the 2-page `rt_stock",
+    "summary": "The agent changed files it must not touch: autobuild/steps/T16CS01b.md; autobuild/steps/T16CS07a.md; autobuild/steps/T16CS13.md; autobuild/steps/WAITS.md; packages/api-contract/test/contract.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/api-contract/test/contract.test.ts (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. What they held is saved in commit 90f835cd8438364828501915d20459b7377ff2d0 (git show 90f835cd8438364828501915d20459b7377ff2d0:<file>). Do the work without editing them.",
     "log": null,
-    "at": "2026-12-23T12:48:21Z"
+    "at": "2026-12-30T06:24:16Z"
   },
-  "taken_over_at": "2026-12-29T23:22:01Z"
+  "taken_over_at": "2026-12-30T06:25:07Z"
 }
