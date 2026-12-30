@@ -1,4 +1,4 @@
-From 7a6a75dbb49ca81a142ee40810df427bcb22eee6 Mon Sep 17 00:00:00 2001
+From d8c92e83be74dca328c60387d191b492a6d39f41 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:36:36 +0000
 Subject: [PATCH 1/6] TPO1S06: build
@@ -92,10 +92,10 @@ index 0000000000..d6ef261142
 +
 +Skipped: none.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index d7a6cb20d8..4be5862107 100644
+index 5f115befb7..1cda4ae09d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17850,6 +17850,99 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18127,6 +18127,99 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07f, for TPO2: Meta fetches our files with `facebookexternalhit/1.1`: who serves them lets it in, in `robots.txt` and in any guard before it.
  - TPO1S07f, for TPO6: the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, read with the tenant's handle, never from an input.
  - TPO1S07f, for TPO6: the webhook fields of an Instagram channel are those of its Page. `actsAs` of `posts/wires.ts` gives the wire and the account to read the answer with, `appIdOf` our app's id. There is one list for each Page and app, shared by the Facebook and the Instagram channel and by every company with that Page: write what was read together with your own fields, under a lock of the Page, and nothing after `unclear`.
@@ -2589,7 +2589,7 @@ index 0000000000..db9c395deb
 2.43.0
 
 
-From 8d091ccb6ebd60ac954198930adf17f4fbf2039c Mon Sep 17 00:00:00 2001
+From 560d7ed0d6ce2469d234b7590dae88816533c47d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:36:36 +0000
 Subject: [PATCH 2/6] TPO1S06: review
@@ -2655,10 +2655,10 @@ index 0000000000..97a07682ef
 +For Fable: TPO1S09 judges a dead token by `connected_at` and `refreshed_at` against `tokenSince`, with the same two clocks: a renewal that began before a save and ended after it looks older than the refused token, and living channels would be turned. `Asked.connectedAt` helps for the sign-in; the renewal needs its own answer there.
 +For Fable: TPO1S09 writes what it asked with `facts` through `answer.ts`: `factsOf` puts it over the stored ones, but a fact the network no longer names stays. When one has to go, TPO1S09 has to say so.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 4be5862107..39ae410b14 100644
+index 1cda4ae09d..8c95d39b6e 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17943,6 +17943,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18220,6 +18220,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06: `add` that gives a channel another connection without changing its status does not raise `version`: an answer for the old connection is held back by the connection's id, which is compared under the lock.
  - TPO1S06: `add` with any member beside connection, network and account is a `TypeError` before the network is asked, and a connection whose connector is none of the network's is `NOT_FOUND`: both are the caller's words, and at the door the second would raise the alarm for staff.
  - TPO1S06: `found` names a network that is off with the reason instead of leaving it out, so that the procedure can answer `feature_off`; it is not asked.
@@ -3285,22 +3285,22 @@ index db9c395deb..1cd2e16659 100644
 2.43.0
 
 
-From e6c0fd57ab2659b212e1450151e908218e449f30 Mon Sep 17 00:00:00 2001
+From 0aacf221cb5760710e1cda1449870e7f67fa5b7d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 09:47:08 +0000
+Date: Wed, 30 Dec 2026 12:25:16 +0000
 Subject: [PATCH 3/6] TPO1S06c: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S06c.md                 |  60 ++
+ autobuild/reports/TPO1S06c.md                 |  61 ++
  docs/DECISIONS.md                             |   7 +
  packages/server/src/posts/channels/connect.ts | 300 ++++++
  packages/server/src/posts/limits.ts           |   4 +-
  packages/server/src/posts/locales/en.json     |   7 +
  packages/server/src/posts/text.ts             |  13 +
  packages/server/test/posts/connect.test.ts    | 868 ++++++++++++++++++
- 7 files changed, 1258 insertions(+), 1 deletion(-)
+ 7 files changed, 1259 insertions(+), 1 deletion(-)
  create mode 100644 autobuild/reports/TPO1S06c.md
  create mode 100644 packages/server/src/posts/channels/connect.ts
  create mode 100644 packages/server/src/posts/locales/en.json
@@ -3309,13 +3309,14 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S06c.md b/autobuild/reports/TPO1S06c.md
 new file mode 100644
-index 0000000000..ca1a99c62f
+index 0000000000..b87e0987e0
 --- /dev/null
 +++ b/autobuild/reports/TPO1S06c.md
-@@ -0,0 +1,60 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,61 @@
++STATUS: DONE
 +
-+Waiting for the database
++The database runs this report calls owed were made in the review (TPO1S06c.review.md): all green, and this commit passes its own test file alone (37 of 37).
++
 +
 +Verify: shared, not run by the builder
 +
@@ -3374,10 +3375,10 @@ index 0000000000..ca1a99c62f
 +Plan changes needed: TPO1S13 passes `host` and `features` to `connect`, asks for the network's own feature itself, and needs a sentence for each reason above. `connection_disabled` has to say that an administrator switched this sign-in off under Connections.
 +Plan changes needed: a step that gives a network its own connector (TikTok, X, YouTube) adds its name to `packages/server/src/posts/locales/en.json`; a case of `connect.test.ts` asks for it.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 39ae410b14..4740ee67cb 100644
+index 8c95d39b6e..f64a3595ff 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17946,6 +17946,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18223,6 +18223,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06 (review): an answer counts only while the `connected_at` of the locked row is also the one read before the first question (`Asked.connectedAt`); any difference is `stale`. The comparison with `since` stays beside it, but proves nothing alone: `connected_at` and `tokenSince` are when their transactions began, so a renewal that began after a new sign-in and ended before it gives the old token the later time. Price: a sign-in that ends between that first read and the first question costs one question more.
  - TPO1S06 (review): an account listed under several others, blocked under some, is made with the first parent under which it is usable; the parent a channel has stays while it is listed. An id with a zero character or half of a sign counts as not listed: the database refuses the one and stores the other as another id.
  - TPO1S06 (review): a fact that the fresh list does not name (null, missing, or `options` without any choice) leaves the one the channel has; one it names replaces it, `options` as a whole. So it is for a removed channel that comes back too. The lists of today name none, so `test` and `add` would have wiped what a check had asked the network for apart from the list.
@@ -4629,44 +4630,43 @@ index 0000000000..702bede189
 2.43.0
 
 
-From 472a01ce05a39d3f1899acbd0cf2abf7c41fd51e Mon Sep 17 00:00:00 2001
+From 4be03dda395983609aab0cc78c6f96be0514d344 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 09:53:39 +0000
+Date: Wed, 30 Dec 2026 12:25:16 +0000
 Subject: [PATCH 4/6] TPO1S06c: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S06c.review.md       |  57 +++++++++++
- packages/server/test/posts/connect.test.ts | 111 +++++++++++++++++++++
- 2 files changed, 168 insertions(+)
+ autobuild/reports/TPO1S06c.review.md       |  55 +++++++
+ packages/server/test/posts/connect.test.ts | 161 ++++++++++++++++++++-
+ 2 files changed, 215 insertions(+), 1 deletion(-)
  create mode 100644 autobuild/reports/TPO1S06c.review.md
 
 diff --git a/autobuild/reports/TPO1S06c.review.md b/autobuild/reports/TPO1S06c.review.md
 new file mode 100644
-index 0000000000..5e28b05eba
+index 0000000000..61d35204cd
 --- /dev/null
 +++ b/autobuild/reports/TPO1S06c.review.md
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,55 @@
 +# TPO1S06c review: Connecting, the sign-in of a channel, and the unfinished ones
 +
-+Waiting for the database
++Both halves are done: every case has run against PostgreSQL, and this step's gate is green.
 +
-+Verify: not run, `connect.test.ts` without its group "with the database", `vitest-projects.test.ts`, `tsc`, `biome check` and two single checks, all without a database
-+
-+First half. No SQL of this step has met PostgreSQL yet, and none of my new cases has run.
++Verify: not run, the four test paths of this step's gate, `connect.test.ts` alone, `vitest-projects.test.ts`, `verify.mjs --only typecheck`, `--only lint` and `--only check`
 +
 +## Found and changed
 +
-+No fault found in the code by reading; `connect.ts` is as the builder left it. Tests alone were added, in `packages/server/test/posts/connect.test.ts` (32 cases now wait for the database, 27 of the builder's and 5 of mine):
++No fault found in the code, by reading or by running; `connect.ts` is as the builder left it. Tests alone were added, six cases in `packages/server/test/posts/connect.test.ts` (43 now, 33 of them with the database):
 +
 +1. Nothing of the same person that is not free here is taken: an untouched `meta_ads` of his, one a removed channel names, one of his in another company.
 +2. His own connection beyond the five oldest is not taken and its version not raised (the builder's DECISIONS line had no case).
 +3. Three people pressing twice at once with three free states, six rounds: every address handed out ends on a connection that is there and that this person made. This is the direct test of the question For Fable. It does not check the number of connections (see the open point on six).
 +4. An administrator switches the connection off while it is taken over: the press makes another.
 +5. Somebody removes the connection a press has just made, between its state and its change: it makes another.
++6. Nobody can raise the version of a connection between the look of `takeBack` at it and its deletion. Added after a planted fault (no row lock) passed all 42 cases there were then; the new case fails without the lock.
 +
-+## Looked at by reading, nothing to change
++## Looked at, nothing to change
 +
 +- **What `takeBack` can delete.** Only the connection this press created: the id comes from its own `createConnection`. A person can be sent there by its maker (who then does not take it back), by a taker (the version is raised and committed before his start) or by a channel (it names the connection, so it is not free). `takeBack` locks the row `for update`; transactions are read committed, so each statement after a wait sees what the other wrote. If the taker is first, the version differs and it stays. If `takeBack` is first, the taker's `updateConnection` finds nothing and he looks again.
 +- **Lock order.** Connection, the company's lock `posts.unfinished`, no lock on channels, then the OAuth row of a connection already locked. Nobody else takes `posts.unfinished`, and `storeTokens`, `updateConnection`, `removeConnection` and `answer.ts` all take the connection first. No circle found. `putChannel` holds the connection `for key share`, which `for update` waits for, so no channel comes in between.
@@ -4687,29 +4687,63 @@ index 0000000000..5e28b05eba
 +
 +## Commands run
 +
-+All with a throw-away configuration outside the repository, one worker, every database address at a dead port, files named one by one.
++First half, without a database: `connect.test.ts` without its group "with the database", `vitest-projects.test.ts`, `tsc`, `biome check`, the checks `no-crm-code` and `imports`; all passed.
 +
-+- `connect.test.ts` without "with the database": 10 passed, 32 left out.
-+- `tools/test/vitest-projects.test.ts`: 90 passed. Its first run failed before any case, because the ignored folder `.tmp` was missing in this worktree (the global set-up makes it, and this run had none); I made the folder for the run and took it away again.
-+- `tsc --noEmit` in `packages/server`: exit 0. The test file with a private tsconfig: no error in it.
-+- `biome check` on `src/posts` and the test file: exit 0. Checks `no-crm-code` and `imports`: exit 0.
++Second half, with the test database:
 +
-+## Owed (the second half)
++- `connect.test.ts`: its database cases passed at their first run, 42 of 42. With case 6: 43 of 43, then three times more together with `vitest-projects.test.ts`, 133 of 133 each time.
++- The four test paths of the gate: 54 files, 3,448 tests passed. `verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0. This was before case 6 was added; after it `connect.test.ts`, `vitest-projects.test.ts`, `--only lint` and `--only check` ran again, exit 0, and the four paths and `--only typecheck` did not.
++- The pacing of LinkedIn plays no part here: no case of this file sends to a network.
++- The commit "TPO1S06c: build" alone, in a throw-away worktree: its `connect.test.ts` passed, 37 of 37. It needs no patch. The rest of the gate did not run on it alone; it differs from the tree above in this report and in added cases only.
 +
-+- The 32 cases "with the database", then the four paths of this step's gate.
-+- Faults planted one at a time, to see that a case catches each: no raised version, no second look after it, no count after the creation, no company's lock, no comparison of the version, the token or the channel in `takeBack`, no filter by connector.
-+- `verify.mjs --only typecheck`, `--only lint`, `--only check`.
++## Planted faults
 +
-+Open points: everything under "Owed". No "Done when" item is proven as a whole until then.
-+Open points: six connections instead of five can stay when two people each press twice within the same moment and both connections over the limit are taken over by the second presses. By reading, not run. The next press by a third person is refused as usual; no repair, because the other way takes a connection from under a sign-in.
++Fifteen in `connect.ts`, one at a time, against `connect.test.ts`; the file was put back each time. Fourteen were caught at once: no raised version; no second look after it; no count after the creation; no company's lock; `takeBack` without the comparison of the version, of the token, of the channel; no filter by connector; a removed channel that frees its connection; no taking back after a failed start; a taker who takes back; a start on advertising's connection; `unfinished` with every connector, and with those that never got a token. The fifteenth, `takeBack` without the row lock, was caught by no case until case 6.
++
++Open points: six connections instead of five can stay when two people each press twice within the same moment and both connections over the limit are taken over by the second presses. By reading; no case shows it. The next press by a third person is refused as usual; no repair, because the other way takes a connection from under a sign-in.
 +Open points: `connections.oauth.start` (the page of connections) raises no version. Somebody who starts there on a connection in the moment between its creation and its removal by a press that failed comes back to `connection_missing`. That code is frozen for this step.
 +Open points: the builder's own one stands: two live addresses of one person can lead to one connection, and the later sign-in counts, also when a channel took it in between.
-+For Fable: the builder's question is answered by reading: among the starts of posting there is no such order; the one left is the start on the page of connections, above.
++For Fable: the builder's question is answered by reading, by the case of three people pressing twice at once and by case 6: among the starts of posting there is no such order; the one left is the start on the page of connections, above.
 diff --git a/packages/server/test/posts/connect.test.ts b/packages/server/test/posts/connect.test.ts
-index 702bede189..8b7f92b47a 100644
+index 702bede189..49d14a1d2b 100644
 --- a/packages/server/test/posts/connect.test.ts
 +++ b/packages/server/test/posts/connect.test.ts
-@@ -209,6 +209,17 @@ describe('with the database', () => {
+@@ -43,6 +43,8 @@ import {
+ /** Where a press can be stopped, by the action of a change and by the request of the press. */
+ const at = vi.hoisted(() => ({
+   change: null as ((action: string, request: string) => Promise<unknown> | undefined) | null,
++  /** Inside a change: right before each statement of its `apply`. */
++  statement: null as ((sql: string) => Promise<unknown> | undefined) | null,
+   /** Right before a state is stored, and right after it. */
+   state: null as ((when: 'before' | 'after', connectionId: string) => Promise<unknown>) | null,
+ }));
+@@ -50,7 +52,16 @@ vi.mock('@erp/db', async (importOriginal) => {
+   const real = await importOriginal<typeof import('@erp/db')>();
+   const commitChange: typeof real.commitChange = async (db, change) => {
+     await at.change?.(change.action, change.actor.requestId ?? '');
+-    return real.commitChange(db, change);
++    const { statement } = at;
++    if (statement === null) return real.commitChange(db, change);
++    const apply: typeof change.apply = (tx) => {
++      const query: typeof tx.query = async (sql, params) => {
++        await statement(sql);
++        return tx.query(sql, params);
++      };
++      return change.apply({ ...tx, query });
++    };
++    return real.commitChange(db, { ...change, apply });
+   };
+   const platformApi: typeof real.platformApi = (...given) => {
+     const api = real.platformApi(...given);
+@@ -81,6 +92,7 @@ beforeEach(() => {
+ });
+ afterEach(() => {
+   at.change = null;
++  at.statement = null;
+   at.state = null;
+   setEgressForTests(null);
+   vi.restoreAllMocks();
+@@ -209,6 +221,17 @@ describe('with the database', () => {
          ),
        )
      ).map((row) => row.id);
@@ -4727,7 +4761,7 @@ index 702bede189..8b7f92b47a 100644
    const forgetStates = ({ tenantId }: Pick<AdsTenant, 'tenantId'>) =>
      withConn('migrator', 'platform', (c) =>
        c.query('delete from platform.oauth_states where tenant_id = $1::uuid', [tenantId]),
-@@ -394,6 +405,37 @@ describe('with the database', () => {
+@@ -394,6 +417,37 @@ describe('with the database', () => {
        expect(await connections(t, 'google_social')).toHaveLength(1);
      });
  
@@ -4765,7 +4799,7 @@ index 702bede189..8b7f92b47a 100644
      it('a network that is not ready makes nothing', async () => {
        const t = await postTenant();
        const before = await rowsOf(t);
-@@ -731,6 +773,75 @@ describe('with the database', () => {
+@@ -731,6 +785,75 @@ describe('with the database', () => {
        expect(await connections(t)).toHaveLength(1);
      });
  
@@ -4841,11 +4875,54 @@ index 702bede189..8b7f92b47a 100644
      it('its sign-in ended while the second took it over: the second makes one', async () => {
        const t = await postTenant();
        const me = person();
+@@ -775,6 +898,42 @@ describe('with the database', () => {
+     });
+     const TOKEN = { access: 'a', endsInMs: null };
+ 
++    it('and nobody can take it over between the look at it and its end', async () => {
++      const t = await postTenant();
++      await plantStates(t, 20);
++      let raised: Promise<unknown> | undefined;
++      at.statement = async (sql) => {
++        if (!sql.startsWith('delete from tenant.integration_connections')) return;
++        at.statement = null;
++        const [made] = await idsOf(t);
++        let hasEnded = false;
++        raised = inTenant(
++          t,
++          `update tenant.integration_connections set version = version + 1
++            where id = $1::uuid returning id /* ${made} */`,
++          [made],
++        ).finally(() => {
++          hasEnded = true;
++        });
++        // It has to wait for the lock; without one it ends at once.
++        await vi.waitFor(async () => {
++          const waits = await withConn('migrator', 'tenant', (c) =>
++            c.query(
++              `select 1 from pg_stat_activity
++                where wait_event_type = 'Lock' and query like '%/* ' || $1::text || ' */%'`,
++              [made],
++            ),
++          );
++          expect(hasEnded || waits.length > 0).toBe(true);
++        }, 4_000);
++      };
++      expect(await press(t.db, person(), { network: 'facebook' })).toEqual(LIMIT);
++      expect(raised).toBeDefined();
++      // Whoever wanted it finds it gone and looks again: his version was never raised.
++      expect(await raised).toEqual([]);
++      expect(await connections(t)).toEqual([]);
++    });
++
+     it('and when that fails too, the refusal is the answer and the limit holds what stays', async () => {
+       const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+       const t = await postTenant();
 -- 
 2.43.0
 
 
-From 17df8685349da67d7ee3d2799af70bb3423bf7db Mon Sep 17 00:00:00 2001
+From c331ebb046ea4c392962617f9c597418ef976a14 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:09:28 +0000
 Subject: [PATCH 5/6] TPO1S06b: build
@@ -4945,10 +5022,10 @@ index 0000000000..3d495a9724
 +Plan changes needed: TPO1S08: `stop` in `set.ts` is the half of `pause` that goes through `channelsDown`; it refuses `removed`, and writes nothing when the channel is paused already. TPO1S08b and TPO5 use the list `onAutomaticOff` of `set.ts`; it runs in the change, after the column is written.
 +Plan changes needed: TPO1S09d: `list` reads `sign_in_again` for an `active` channel whose sign-in is dead before the check has turned it; the note of 5806 goes into `listForAdmin`, where `networkState` is asked for every network.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 4740ee67cb..1cf5e8a3da 100644
+index f64a3595ff..b932dd79aa 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17953,6 +17953,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18230,6 +18230,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06c: over the limit too a press takes its own connection back only while nobody else is on it (version, token, channel), as after a failed start: else a second press of the same person would come back from the vendor to nothing.
  - TPO1S06c: a sign-in is named after its connector in the list of connections, from a catalog of posting's own (`packages/server/src/posts/locales/en.json`), since the server may not import `@erp/i18n`. Google's says "(posts)", as TPO1S13 decides for the connector.
  - TPO1S06c: `unfinished` answers `networks`, a list: a sign-in at Meta is for Facebook and Instagram, and nobody has said which one it was begun for.
@@ -6882,7 +6959,7 @@ index 0000000000..9ef123e027
 2.43.0
 
 
-From 6d44115bab8903f9c5d641d612ece2f63fc80847 Mon Sep 17 00:00:00 2001
+From 55963b3aa271b8fe02ec6ab883b8a73b46d8bb18 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:15:52 +0000
 Subject: [PATCH 6/6] TPO1S06b: review

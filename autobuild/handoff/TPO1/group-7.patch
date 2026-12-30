@@ -1,4 +1,4 @@
-From f147f0a0ec65344264d367ea6332a3d8d7092ca1 Mon Sep 17 00:00:00 2001
+From 7b845d049538cfe211637617548906b23dfcb338 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:55:03 +0000
 Subject: [PATCH 1/4] TPO1S08c: build
@@ -113,10 +113,10 @@ index 0000000000..59af81d328
 +Plan changes needed: TPO1S09b: the fault `no-notice` is `setPostSeamsForTests({ tellLost: async () => ({ told: false }) })`; for a refused renewal of our own connector `connections.oauth.failed` then goes out in its place.
 +Plan changes needed: TPO2: an entry of `channelAudience` takes `(db, { channelIds })` and answers `{ channelId, userId }[]`, asked before the change with no transaction open.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index c9f7a87349..66a73d2a88 100644
+index 193a67fed7..7112e7a5b1 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17978,6 +17978,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18255,6 +18255,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: (review) a slice is waited for only until 3 s of the tick are left, 1 s at the least, and never longer than the 5 s after which a database counts as silent: so with the 12 s of the admin app's cron route the rules still run when the last slice hangs. One given up on before the 5 s is no failure of its database; when it is due it comes again at the next tick, else in the next round of the walk.
  - TPO1S12b: (review) a company the walk passes by because another one of its database gave no answer has its turn at the next tick, not in the next round: the walk goes by id, so one company that hangs in every round would else keep all behind it in that database for ever. A new round begins after ten minutes all the same.
  - TPO1S12b: (review) a round of the walk that ended and began later than now (a process whose clock was ahead) counts as none; the lease stays as `experiments` has it.
@@ -134,7 +134,7 @@ index c9f7a87349..66a73d2a88 100644
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
-index 94764d57ec..cbaff6795b 100644
+index b321631af2..f998c1b1be 100644
 --- a/docs/HOWTO.md
 +++ b/docs/HOWTO.md
 @@ -1314,7 +1314,8 @@ and so on.
@@ -270,7 +270,7 @@ index 7fa9d65a1a..18d341b81a 100644
        return { turned };
      },
 diff --git a/packages/server/src/notifications/kinds.ts b/packages/server/src/notifications/kinds.ts
-index 0ba439150c..844cbccd79 100644
+index 22717a3d7e..811631bb92 100644
 --- a/packages/server/src/notifications/kinds.ts
 +++ b/packages/server/src/notifications/kinds.ts
 @@ -5,6 +5,7 @@
@@ -293,7 +293,7 @@ index 0ba439150c..844cbccd79 100644
    /** True when a caller may store author text (`text`) with the notification (part 8). */
    authorText?: boolean;
    /** The kind's own link, or null; the client builds a record link itself. */
-@@ -336,3 +342,36 @@ export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
+@@ -367,3 +373,36 @@ export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
    bodyKey: 'screens.share.not_sent.body',
    link: sharedLink,
  });
@@ -331,10 +331,10 @@ index 0ba439150c..844cbccd79 100644
 +  link: channelsLink,
 +});
 diff --git a/packages/server/src/notifications/locales/en.json b/packages/server/src/notifications/locales/en.json
-index 5678a973ad..e136d4065e 100644
+index 867b61ca60..1674927f4b 100644
 --- a/packages/server/src/notifications/locales/en.json
 +++ b/packages/server/src/notifications/locales/en.json
-@@ -73,6 +73,16 @@
+@@ -85,6 +85,16 @@
    "screens.share.not_sent.title.noRecord": "Not every mail of your share is confirmed",
    "screens.share.not_sent.body": "Some or all of the mails of something you shared did not go out, or we do not know whether they did. Look at each address before you share it again.",
    "screens.share.not_sent.label": "Shares whose mails did not all go out for certain",
@@ -2025,7 +2025,7 @@ index 0000000000..5a36328381
 2.43.0
 
 
-From bc2f02a90b332947a10385bd86aeb4fe6c6b02a6 Mon Sep 17 00:00:00 2001
+From db2c4df7f8f346d8ea3672360eca2b84f4852b42 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:06:43 +0000
 Subject: [PATCH 2/4] TPO1S08c: review
@@ -2114,10 +2114,10 @@ index 0000000000..7768937e94
 +Plan changes needed: TPO2: an author without `customize` gets the notice without names. When `mayReadPosts` answers, `namesInNotice` (`posts/channels/names.ts`) opens them to who may read a post, for the channels of his branch (`isYours`); `NotificationReader` then needs the reader's id beside `grants`.
 +Plan changes needed: TPO1S09d: the key of the first word about an end is `posts.channel.ends_soon:<connection>:<30|7>:first:<connected_at>`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 66a73d2a88..eb646c57d6 100644
+index 7112e7a5b1..b0abb6e24a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17988,6 +17988,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18265,6 +18265,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08c: the end of a sign-in is taken from the channels of the network whose answer was just written: those of the other network on the same sign-in may still hold the end of the sign-in before, and would warn of an end that is over.
  - TPO1S08c: a mark at which nobody was told (posting off, the notice switched off by all) counts as not passed and is told at a later look.
  - TPO1S08c: a kind of notice about no record can add what its subject names when it is read (`subjectDetail`): the channels' names, a network's text, stand in no notice.
@@ -2128,7 +2128,7 @@ index 66a73d2a88..eb646c57d6 100644
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
-index cbaff6795b..e0b16eba1c 100644
+index f998c1b1be..070c719d5b 100644
 --- a/docs/HOWTO.md
 +++ b/docs/HOWTO.md
 @@ -1315,7 +1315,8 @@ and so on.
@@ -2154,7 +2154,7 @@ index ebca4a10d3..ebe7690115 100644
    try {
      const link = await tenantLink(ctx.tenantId, `/inbox?n=${encodeURIComponent(row.id)}`);
 diff --git a/packages/server/src/notifications/kinds.ts b/packages/server/src/notifications/kinds.ts
-index 844cbccd79..7c16a15f1b 100644
+index 811631bb92..f688a96bc5 100644
 --- a/packages/server/src/notifications/kinds.ts
 +++ b/packages/server/src/notifications/kinds.ts
 @@ -3,6 +3,7 @@
@@ -2806,7 +2806,7 @@ index 751987abb3..a1086bb28a 100644
 2.43.0
 
 
-From b62f3cf098b0a1fe5013087cfc13b3931922cddc Mon Sep 17 00:00:00 2001
+From 67fbc7df1a2f7b35a13607aec2bd31c0f497ff78 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:25:59 +0000
 Subject: [PATCH 3/4] TPO1S08b: build
@@ -2931,10 +2931,10 @@ index 0000000000..907b228fd5
 +Plan changes needed: TPO10, TPO11: at a removal while a renewal is on its way the answer is `renewing`, never `ok`. A new posting connector needs a line in `VENDOR_OF` of `posts/channels/remove.ts`; a case fails without it.
 +Plan changes needed: TPO2, TPO6: `plannedPosts` and `comments` of `removePreview` are null until they count.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index eb646c57d6..a8d53a3a43 100644
+index b0abb6e24a..028daa817d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17991,6 +17991,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18268,6 +18268,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08c: a channel's name in a notice is for who holds `customize` when he looks, as in the list of the channels; every other person who was told reads how many channels there are. Why: a loss is told to who only manages members and to who pays too, and a right can be gone since. TPO2 opens it for who may read a post, within his branch.
  - TPO1S08c: the first word about an end (`first` in its key) names the sign-in too: where the channel that was told of has gone, its `warned_at` is gone with it, and the next sign-in's first word would have had the key of the last one's, so nobody would have heard it.
  - TPO1S08c: a channel that gets another connection loses `warned_at`: that word was about the end of another sign-in, and would hide the end of this one.
@@ -5452,7 +5452,7 @@ index 0000000000..af6b715d41
 2.43.0
 
 
-From 8e8ad4a89f95cd913cb3fa3e350ee0704b24ba53 Mon Sep 17 00:00:00 2001
+From 574ef7d686cf25575eeacdc7b19bca6229840aab Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:37:07 +0000
 Subject: [PATCH 4/4] TPO1S08b: review
@@ -5529,10 +5529,10 @@ index 0000000000..186228d1a8
 +Plan changes needed: TPO1S15: the page names the place before a sign-in without a channel is taken away, since a second press answers "not found" (first open point).
 +Plan changes needed: TPO1S13: after `sign_in_again` from `add` the sign-in can be gone, not only expired, so the page reads the list anew.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index a8d53a3a43..2d223cc7bd 100644
+index 028daa817d..3823c2e083 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18004,6 +18004,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18281,6 +18281,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08b: when a renewal is on its way at the removal, Google is still asked, and a yes is answered as `renewing` with the place, never as `ok`: a new token may exist that nobody stored.
  - TPO1S08b: `remove({ connectionId })` takes a sign-in away at once when no channel names it, on a person's word. Design 7.3 names no time after which that happens by itself; the seven days of Q58.108 are TPO1S09d's, by the same function (`removeSignIn`).
  - TPO1S08b: `usableConnections` offers only active, signed-in connections without a refused renewal, and asks with the function `add` asks with (`askRights`), so the offer and the answer cannot differ in what they judge.

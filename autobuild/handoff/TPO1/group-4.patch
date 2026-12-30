@@ -1,4 +1,4 @@
-From 3996a35edda391a2d46675fa6095a0a145bfd22b Mon Sep 17 00:00:00 2001
+From ae84057c33c7fdb60793dd372f4bad9bd2d17f94 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:16:51 +0000
 Subject: [PATCH 1/6] TPO1S07b: build
@@ -102,10 +102,10 @@ index 0000000000..38eaa7ebfc
 +Plan changes needed: TPO8, TPO10, TPO11 and the tracks of TikTok, X and YouTube: an address stands in `addresses` and nowhere else, or the answer is `lost`.
 +Plan changes needed: X: its form may name no account; whether its API has such a member (`additional_owners`, from general knowledge, not checked) is to be looked up before its wire is entered.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index da431e8ea3..95c000995a 100644
+index a63580f668..c9092fb4b8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17815,6 +17815,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18092,6 +18092,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
  - TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
  - TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
@@ -2914,7 +2914,7 @@ index 0000000000..e9f41d12bc
 2.43.0
 
 
-From 34bd5c8c7f7fe7f916e12dc91261e595899dbfce Mon Sep 17 00:00:00 2001
+From c7e79f92878f94d3fbe7a6a49618a36bfd6a9911 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:16:51 +0000
 Subject: [PATCH 2/6] TPO1S07b: review
@@ -2996,10 +2996,10 @@ index 0000000000..b4316e7e7d
 +For Fable: the bare id at the end of an address (`file-1`, an `upload_id`) is not found when a wire stores it alone; for a network whose secret is only that id, its track has to seal it.
 +For Fable: an address of the box in another request is looked for as it is written, not coded (`holdsOne`); such a request goes only to the network that gave the address.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 95c000995a..0dc5e2aa10 100644
+index c9092fb4b8..94c7265fdd 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17824,6 +17824,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18101,6 +18101,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
  - TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
  - TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
@@ -3131,7 +3131,7 @@ index e9f41d12bc..03c1e22ce7 100644
 2.43.0
 
 
-From eaee0f83ab7ce942b94bab3782df3ff30de933f1 Mon Sep 17 00:00:00 2001
+From 1fa86752b98841dd0024413e99c89e0564d3b394 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:44:30 +0000
 Subject: [PATCH 3/6] TPO1S07c: build
@@ -3308,10 +3308,10 @@ index 0000000000..29753970a2
 +Plan changes needed: TPO1S06c hands the address of `startOAuthFlow` through `pretendedAddress(connector, url)` in the answer of its own `connect`, and nowhere else.
 +Plan changes needed: TPO1S15 opens that address as it is; the pretended Google Business is `google-business.pretended.invalid` in `requestsOf`, while the network is still called `google_business`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 0dc5e2aa10..c43477baa3 100644
+index 94c7265fdd..65693782bd 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17827,6 +17827,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18104,6 +18104,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
  - TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
  - TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
@@ -6090,7 +6090,7 @@ index b5ddd7f447..c1abe0b19b 100644
 2.43.0
 
 
-From 8e847e87b59c7653c1d67a15cbf14e81438280a7 Mon Sep 17 00:00:00 2001
+From c4c6b99e22056ed9dd5e70e9aece7585c1294115 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:44:30 +0000
 Subject: [PATCH 4/6] TPO1S07c: review
@@ -6174,10 +6174,10 @@ index 0000000000..83e662f910
 +For Fable: `isPretending()` is the only guard on a host that sets no `VERCEL_ENV` (the worker's): there `APP_ENV` alone refuses.
 +For Fable: `adapters/egress.ts` now loads `posts/fake` and the stand-in in every server process, the staff one too. Look whether the size of the hosted functions matters.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index c43477baa3..2cd6321540 100644
+index 65693782bd..f01cd9efb5 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17835,6 +17835,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18112,6 +18112,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07c: a person who has lost the last account is still signed in: the list is empty and a question about the account is refused, instead of a dead sign-in.
  - TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
  - TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
@@ -6570,7 +6570,7 @@ index c776c99105..1052dc1ecc 100644
 2.43.0
 
 
-From 732cae609c45fb5fddc6ae8fed52270ac2d0eb33 Mon Sep 17 00:00:00 2001
+From 2e721ea598f61fffe28b154302810b60e1e6f78d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:58:19 +0000
 Subject: [PATCH 5/6] TPO1S07f: build
@@ -6707,10 +6707,10 @@ index 0000000000..6f2861d536
 +
 +After the build, by the track session: `'data.0.name'` is out of `accounts.needs` in packages/posts-wire-meta/test/recorded/requests.ts. The brief decided the behaviour (point 16); that this one entry was in `protect` was a mistake of the plan, which is corrected before the step is issued. The recorded answers are unchanged.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2cd6321540..d7a6cb20d8 100644
+index f01cd9efb5..5f115befb7 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17837,6 +17837,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18114,6 +18114,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
  - TPO1S07c (review): `POSTS_FAKE=1` is also refused where `VERCEL_ENV` names any deployment, a preview too (empty and `development` are allowed), as the local sandbox does it: the brief names `production` alone, but a hosted preview with `APP_ENV=development` is no developer's machine, and could not write the files either.
  - TPO1S07c (review): the address a pretended network fetches a file of ours from is kept without path and query: it is a signed address, and whoever reads it below `.tmp/` could open the file.
@@ -10050,10 +10050,10 @@ index 03c1e22ce7..7fc7319d5f 100644
        'registerFeaturesForRemoval',
        'sendForChannel',
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index a2adf15657..a01196eae0 100644
+index 9ff2baed5b..1f31910b39 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -1843,6 +1843,9 @@ importers:
+@@ -1846,6 +1846,9 @@ importers:
        '@erp/posts-wire-google':
          specifier: workspace:*
          version: link:../posts-wire-google
@@ -10067,7 +10067,7 @@ index a2adf15657..a01196eae0 100644
 2.43.0
 
 
-From 3c08cf6ae6e37f59c77f7d342a4f63c55f81f9da Mon Sep 17 00:00:00 2001
+From 01f402f644e6a743b84285a22829eba3193729d7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:58:19 +0000
 Subject: [PATCH 6/6] TPO1S07f: review
@@ -10134,7 +10134,7 @@ index 0000000000..781551c175
 +For Fable: decide whether the addresses of pictures and videos in a body are held against the plan (second open point).
 +For Fable: read `tokenAfter` in `connectors/send/token.ts` with `refreshConnection` for a Meta token that has an end (fourth open point).
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 54ffbf8398..53e98ab5e4 100644
+index 45dedef7db..7b338cebdb 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -47,9 +47,9 @@ details of §3–§8 and win over this file where they are more precise.

@@ -1,4 +1,4 @@
-From 089d24b6815441e15ee1cf230c43a4ef7f265b64 Mon Sep 17 00:00:00 2001
+From 1c320543a9e2940b1efd3b0f872e4fa269b98a87 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:32:49 +0000
 Subject: [PATCH 1/4] TPO1S08: build
@@ -117,10 +117,10 @@ index 0000000000..b016901983
 +Plan changes needed: TPO1S09: a lost account is `channelsDown(tx, { target: { channelId }, to: 'sign_in_again', reason: 'account_missing', actor, tell })`; for a dead sign-in only `target: { connectionId }` is typed. `reason` has to be a code (`[a-z][a-z0-9_]{0,59}`), else a `TypeError`.
 +Plan changes needed: TPO1S09b: `renewalHook` in `postSeams` takes `(tx, down)` and answers `{ told }`; `async () => ({ told: false })` is the fault `renewal-not-heard`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 1cf5e8a3da..14b3dd60ff 100644
+index b932dd79aa..54908af988 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17962,6 +17962,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18239,6 +18239,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S06b: `can.connect` is false when no network could be connected now (none is set up, or its feature or `connectors.oauth` is off), because `connect` would refuse each of them; `can.change` is the right, the stage and the kind of session alone.
  - TPO1S06b: `set` and `pause` take the caller of the request and ask for the right themselves, with the function that answers `can`, unlike `add` and `test`, whose caller asks. So the two cannot differ, and no later caller can forget it.
  - TPO1S06b: pausing what is paused, and going on with what goes on, writes nothing and answers as done. Going on with a channel in `sign_in_again` is refused with that word: only a new sign-in and `test` bring it back.
@@ -133,10 +133,10 @@ index 1cf5e8a3da..14b3dd60ff 100644
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/packages/server/src/app.ts b/packages/server/src/app.ts
-index 6a0d3e9597..5ace070c3d 100644
+index b4402a97e0..0b3b834ce4 100644
 --- a/packages/server/src/app.ts
 +++ b/packages/server/src/app.ts
-@@ -72,6 +72,7 @@ import {
+@@ -73,6 +73,7 @@ import {
    type WorkspaceOption,
    workspaceAlias,
  } from './middleware/workspace.ts';
@@ -144,7 +144,7 @@ index 6a0d3e9597..5ace070c3d 100644
  import { procedures } from './procedures/index.ts';
  import { mountAuditExport } from './routes/audit-export.ts';
  import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
-@@ -205,6 +206,8 @@ function appAuth(
+@@ -206,6 +207,8 @@ function appAuth(
  }
  
  export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
@@ -435,10 +435,10 @@ index a6368b7a25..2afb66a571 100644
      },
      audit: (gone) => ({
 diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
-index 1d8ca0144a..a9156b9d74 100644
+index 47071e5fa1..b421d1eb3d 100644
 --- a/packages/server/src/jobs/index.ts
 +++ b/packages/server/src/jobs/index.ts
-@@ -14,6 +14,7 @@ import { registerIntakeJobs } from '../intake/jobs.ts';
+@@ -15,6 +15,7 @@ import { registerIntakeJobs } from '../intake/jobs.ts';
  import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
  import { over } from '../limits/mode.ts';
  import { reportError } from '../middleware/report.ts';
@@ -446,7 +446,7 @@ index 1d8ca0144a..a9156b9d74 100644
  import { registerScheduleJobs } from '../schedule/jobs.ts';
  import { cutForSender } from '../share/cut.ts';
  import { defineScreensShareSend } from '../share/send.ts';
-@@ -78,7 +79,8 @@ export async function overAfterRun(tenantId: string): Promise<void> {
+@@ -79,7 +80,8 @@ export async function overAfterRun(tenantId: string): Promise<void> {
  
  /**
   * Registers the product's jobs in this process and sets the scrubber of failure messages, the
@@ -456,7 +456,7 @@ index 1d8ca0144a..a9156b9d74 100644
   * `outboxHandlers` registered before with the same function is skipped, and one added since is
   * registered. A job defined here later is defined only when
   * `jobByName(name)` does not know it yet, so this stays true.
-@@ -88,6 +90,7 @@ export function registerServerJobs(): void {
+@@ -89,6 +91,7 @@ export function registerServerJobs(): void {
    nameJobAccounts(SERVER_JOB_ACCOUNTS);
    // `inbox.send` is not changed for it (track TINB4 owns the file): its `dropped` is named here.
    nameJobDropped({ [INBOX_SEND_JOB]: endUnsent });
@@ -2025,7 +2025,7 @@ index 52c8509677..0003f67f6c 100644
 2.43.0
 
 
-From 8d456b58d7da3436680440e7ca46a005f0e580f1 Mon Sep 17 00:00:00 2001
+From 35a6dacb1ca7476a3ad34e3748aec58bab8ca6f6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 10:40:50 +0000
 Subject: [PATCH 2/4] TPO1S08: review
@@ -2277,7 +2277,7 @@ index 35573b6719..3c9ee87219 100644
 2.43.0
 
 
-From 779ff6e85ec1ec536e633c620d294ae61eb80cd6 Mon Sep 17 00:00:00 2001
+From 6e5d1b811fb2fee1dda1bb1ad1ff1ea0ab77a6a8 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:01:22 +0000
 Subject: [PATCH 3/4] TPO1S12b: build
@@ -2294,6 +2294,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../server-admin/src/posts/feature-off.ts     |  38 +
  .../server-admin/src/procedures/overrides.ts  |   9 +-
  packages/server-admin/src/procedures/plans.ts |   5 +-
+ .../test/automations/part.test.ts             |   1 +
  .../test/experiments/tick.test.ts             |   1 +
  .../test/export-delete/export-delete.test.ts  |  60 ++
  .../server-admin/test/playbooks/work.test.ts  |   1 +
@@ -2303,7 +2304,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../server-admin/test/posts/sweep-world.ts    | 244 +++++
  .../server-admin/test/revenue/daily.test.ts   |   1 +
  tools/posts/look-everywhere.ts                |  55 ++
- 18 files changed, 2219 insertions(+), 3 deletions(-)
+ 19 files changed, 2220 insertions(+), 3 deletions(-)
  create mode 100644 autobuild/reports/TPO1S12b.md
  create mode 100644 packages/server-admin/src/posts/expire.ts
  create mode 100644 packages/server-admin/src/posts/feature-off.ts
@@ -2362,10 +2363,10 @@ index 0000000000..b815c75ec9
 +For the live check: none
 +Plan changes needed: TPO2, TPO6 and TPO7: some cases of `packages/server-admin/test/posts/expire.test.ts` count on kinds that have no function yet (`figures` in "kinds without a function", and "with none registered nothing is done"). The step that registers a kind adapts them.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 14b3dd60ff..0f2e2fa6f9 100644
+index 54908af988..10ffbc9112 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17967,6 +17967,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18244,6 +18244,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08: a change is given up once for a channel that was added after `before`; the second time it goes through with what was prepared. Why: that the channels stop comes first, and a channel that is a moment old has no planned post whose author would miss the word.
  - TPO1S08: what was not expected to go down, and does so inside the change, starts it once more with everything prepared, so no hook ever runs without its `before`.
  - TPO1S08: a removed connection is taken out of the channels it leaves without raising their `version`: only a move of the status does that, and nobody's page became wrong.
@@ -2381,7 +2382,7 @@ index 14b3dd60ff..0f2e2fa6f9 100644
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
-index 24e0768991..d0ebf24063 100644
+index 6b57229af7..3c70714822 100644
 --- a/docs/RUNBOOK.md
 +++ b/docs/RUNBOOK.md
 @@ -56,6 +56,10 @@ into a new branch, look at it, and only then switch to it.
@@ -2396,7 +2397,7 @@ index 24e0768991..d0ebf24063 100644
  If any plan or tenant has had `ai.overage`: switch the client project's cron off before step 5 and
  follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before
 diff --git a/package.json b/package.json
-index b2fff2fa1e..f7ef05a5af 100644
+index 134318feb2..95ee823954 100644
 --- a/package.json
 +++ b/package.json
 @@ -40,6 +40,7 @@
@@ -3138,6 +3139,18 @@ index f11f8c1000..2ab9f0ff97 100644
  });
  
  export const plansSetLimit = impl.plans.setLimit.handler(async ({ input, context, errors }) => {
+diff --git a/packages/server-admin/test/automations/part.test.ts b/packages/server-admin/test/automations/part.test.ts
+index 9a64ea5640..09946bb677 100644
+--- a/packages/server-admin/test/automations/part.test.ts
++++ b/packages/server-admin/test/automations/part.test.ts
+@@ -33,6 +33,7 @@ describe('the part', () => {
+   it('stands before `health` in the product tick', () => {
+     expect(defaultFleetParts().map((p) => p.name)).toEqual([
+       'isolation',
++      'posts',
+       'rules',
+       'experiments',
+       'credits',
 diff --git a/packages/server-admin/test/experiments/tick.test.ts b/packages/server-admin/test/experiments/tick.test.ts
 index 45caca519d..1396abe327 100644
 --- a/packages/server-admin/test/experiments/tick.test.ts
@@ -4753,7 +4766,7 @@ index 0000000000..f7f57656a1
 2.43.0
 
 
-From 468962224ae290c9314b2f3d79e65997d6b36445 Mon Sep 17 00:00:00 2001
+From facfc1fd1fcada4bef36a77b151069e9e6db9eea Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:13:05 +0000
 Subject: [PATCH 4/4] TPO1S12b: review
@@ -4820,10 +4833,10 @@ index 0000000000..7319c00024
 +Open points: `lookEverywhere` beside the deletion of a company with entries of several kinds could in theory end in a deadlock, which PostgreSQL breaks; both can be run again.
 +For Fable: the state `owed` of the walk (`roundOf` and `sweepLost` in `packages/server-admin/src/posts/expire.ts`) is new in the review; is there a history in which a company that lost the feature is never visited?
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 0f2e2fa6f9..c9f7a87349 100644
+index 10ffbc9112..193a67fed7 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17975,6 +17975,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18252,6 +18252,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: databases that gave no answer in the last ten minutes come last in the order of the due entries (kept in the process only): two of them with many companies would else use the time of all others tick after tick.
  - TPO1S12b: `onFeatureOff` is awaited by the staff procedure, for 3 s at most and one slice more: the admin app is serverless, and work after the answer may not run. The rest is the sweep's.
  - TPO1S12b: `lookEverywhere` keeps an hour that is already past instead of setting it to now, as a put keeps the earlier time: an entry that is overdue still counts as overdue for the alarm.
