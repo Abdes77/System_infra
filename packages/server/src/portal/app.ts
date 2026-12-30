@@ -26,6 +26,7 @@
 // counted in usage.
 import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { RecordTypeMovingError } from '@erp/records';
 import type { Router } from '@orpc/server';
 import { type Context, Hono } from 'hono';
 import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts';
@@ -44,6 +45,7 @@ import type { AppEnv } from '../middleware/context.ts';
 import {
   errorResponse,
   internalError,
+  recordTypeMovingResponse,
   serviceUnavailable,
   tenantBusyResponse,
 } from '../middleware/errors.ts';
@@ -180,6 +182,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
       return withRate(c, errorResponse('NOT_FOUND', undefined, requestId));
     }
     logDatabaseMismatch(error);
+    // A route outside `/api/rpc` wrote a record of a type that is being moved: the same.
+    if (error instanceof RecordTypeMovingError) return recordTypeMovingResponse(error, requestId);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     // A connection failure of the database outside a handler (the host, the gate, a sign-in route,
     // the session read) is `SERVICE_UNAVAILABLE` (design part 31, 2.10), as in the member API.

@@ -19,7 +19,9 @@
 // tenant is moving (`hosting.ts`, design part 30, 2.4) answers `503 TENANT_MOVING` in the same way.
 // All of these checks, the gate included, are `authorizeProcedure`, which a signed-in route
 // outside `/api/rpc` calls too (`routes/audit-export.ts`). A connection failure of the database
-// answers `503 SERVICE_UNAVAILABLE` (design part 31, 2.10).
+// answers `503 SERVICE_UNAVAILABLE` (design part 31, 2.10). A handler's write of a record type that
+// is being moved (`RecordTypeMovingError`) answers `503 RECORD_TYPE_MOVING` with `Retry-After`,
+// never reported (`procedure-errors.ts`).
 import { contract, contractToJson, type ErrorCode, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';

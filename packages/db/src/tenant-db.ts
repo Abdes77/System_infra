@@ -4,7 +4,8 @@
 // sealed credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
 // through `tenant_runtime` and is cached for a short time. A transaction of an app role has a
 // deadline (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
-// Every transaction reads the tenant's storage state in its prologue; a write of an app role
+// Every transaction reads the tenant's storage state, and which record types are placed elsewhere
+// (type-placements.ts), in its prologue; a write of an app role
 // first takes the tenant's shared records lock (design part-02 2.15). Every transaction of an app
 // role is checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a
 // statement it sends anyway; a tenant that moved is looked up and tried once more. A transaction
@@ -30,6 +31,7 @@ import type {
   TenantReadTx,
   TenantStorage,
   TenantWriteTx,
+  TypePlacement,
 } from './contract.ts';
 import {
   DatabaseMismatchError,
@@ -69,8 +71,10 @@ import {
   reportingRoute,
   reportingStatementTimeoutMs,
 } from './reporting.ts';
+import { recordsLockKey } from './tenant-lock.ts';
 import { type TenantWorkPlace, takeTenantWorkPlace } from './tenant-work.ts';
 import { noteWrite, touchesEnded } from './touch.ts';
+import { typeMovesColumn, typePlacementsOf } from './type-placements.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
@@ -539,12 +543,11 @@ const STORAGE_COLUMNS = `(select s.value from tenant.storage_state s
        and s.key = 'records') as records_state,
    (select d.value from storage.defaults d where d.key = 'records') as records_default`;
 /**
- * The shared records lock of a tenant, held until the transaction ends. The online step takes
- * the same key exclusively for its flip (design part-02 2.15, section 3). `$n` is the tenant id;
- * the cast makes its text the canonical lower-case form `tenant_id::text` gives in SQL.
+ * The shared records lock of a tenant, held until the transaction ends; `$n` is the tenant id.
+ * tenant-lock.ts holds the key and takes it exclusively (design part-02 2.15, section 3).
  */
 const sharedRecordsLock = (n: number): string =>
-  `pg_advisory_xact_lock_shared(hashtextextended('erp.records:' || ($${n}::uuid)::text, 0))`;
+  `pg_advisory_xact_lock_shared(${recordsLockKey(n)})`;
 
 /**
  * The error of design part-30 2.4 for a failure of the statement that calls `hosting.enter`: its
@@ -575,13 +578,13 @@ function hostingRefusal(failure: unknown, tenantId: string, databaseId: string):
   }
 }
 
-/** The state from the prologue's row; an unknown or missing value throws. */
-function storageOf(row: Row | undefined): TenantStorage {
+/** The state of the records from the prologue's row; an unknown or missing value throws. */
+function recordStorageOf(row: Row | undefined): RecordStorage {
   const value = row?.records_state ?? row?.records_default;
   if (typeof value !== 'string' || !RECORD_STORAGES.includes(value)) {
     throw new Error(`unknown record storage state "${String(value)}"`);
   }
-  return Object.freeze({ records: value as RecordStorage });
+  return value as RecordStorage;
 }
 
 /**
@@ -637,6 +640,16 @@ export function currentTenantStorage(): TenantStorage {
     throw new Error('currentTenantStorage: no tenant transaction is running');
   }
   return scope.storage;
+}
+
+/**
+ * Where the records of type `typeId` live, for the running tenant transaction: its entry of
+ * `tx.storage.types`, undefined when the type is not being moved and has not moved. Throws where
+ * `currentTenantStorage` throws.
+ */
+export function currentTypePlacement(typeId: string): TypePlacement | undefined {
+  const { types } = currentTenantStorage();
+  return Object.hasOwn(types, typeId) ? types[typeId] : undefined;
 }
 
 interface TenantContext {
@@ -1107,7 +1120,7 @@ async function transactionOn<T>(
               databaseId,
             ]);
             waiting = false;
-            [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
+            [stateRow] = await query(`select ${STORAGE_COLUMNS}, ${typeMovesColumn(false)}`);
           } else {
             // Every other transaction reads the state in its second statement, after the tenant
             // is set, beside its limits; a read of an app role calls `hosting.enter` with the
@@ -1120,9 +1133,14 @@ async function transactionOn<T>(
             } else {
               await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
             }
-            [stateRow] = await query(`select ${[...settings, STORAGE_COLUMNS].join(', ')}`, params);
+            // A write in this branch is the migrator's.
+            const columns = [...settings, STORAGE_COLUMNS, typeMovesColumn(mode === 'read write')];
+            [stateRow] = await query(`select ${columns.join(', ')}`, params);
           }
-          const storage = storageOf(stateRow);
+          const storage: TenantStorage = Object.freeze({
+            records: recordStorageOf(stateRow),
+            types: await typePlacementsOf(stateRow?.type_moves, query, databaseKey, tenantId),
+          });
           scope.storage = storage;
           const where = route.copy;
           const handle: TenantWriteTx & Pick<TenantReadTx, 'source' | 'asOf'> = where

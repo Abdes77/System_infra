@@ -369,7 +369,19 @@ describe('error codes', () => {
       NETWORK_NOT_ALLOWED: 403,
       TENANT_MOVING: 503,
       SERVICE_UNAVAILABLE: 503,
+      RECORD_TYPE_MOVING: 503,
     });
+  });
+
+  it('RECORD_TYPE_MOVING carries the type and the wait and nothing else', () => {
+    expect(ERROR_CODES.at(-1)).toBe('RECORD_TYPE_MOVING');
+    expect(ERRORS.RECORD_TYPE_MOVING.message).toBe('Saving is paused for a few seconds');
+    const data = { typeId: '0190a0b0-0000-7000-8000-000000000002', retryAfterSeconds: 5 };
+    const schema = ERRORS.RECORD_TYPE_MOVING.data;
+    expect(schema.parse(data)).toEqual(data);
+    expect(Object.keys(schema.shape).sort()).toEqual(['retryAfterSeconds', 'typeId']);
+    expect(schema.safeParse({ typeId: data.typeId }).success).toBe(false);
+    expect(schema.safeParse({ retryAfterSeconds: 5 }).success).toBe(false);
   });
 
   it('carries the reason, the methods and the second factor on SIGNIN_REQUIRED', () => {

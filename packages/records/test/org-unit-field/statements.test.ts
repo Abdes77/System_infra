@@ -67,7 +67,8 @@ describe.each(['json', 'table'] as const)('statements of a write on %s storage',
   const user = type.fields.find((f) => f.key === 'user')?.id as string;
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The number was counted on the shared record table, with the write of its index entries.
+    tenant = await createTestTenant({ placement: 'shared' });
     store = createRecordStore({
       db: getTenantDb(tenant.tenantId),
       schema,

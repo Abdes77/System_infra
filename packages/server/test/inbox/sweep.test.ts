@@ -90,6 +90,7 @@ function sweepContext(t: InboxTenant): JobContext {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${runId}` },
     idempotencyKey: `${INBOX_SWEEP_JOB}:${t.tenantId}:${new Date().toISOString()}`,
@@ -108,6 +109,7 @@ function sendContext(t: InboxTenant, messageId: string): JobContext {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
     event: {

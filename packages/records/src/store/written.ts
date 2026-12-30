@@ -8,6 +8,7 @@
 // than the write's proves no change; a later row of the history does, for every write leaves one.
 import { type SqlRunner, TENANT_TABLES, type TenantDb } from '@erp/db';
 import { jsonRecordTable, UUID } from './get.ts';
+import { movedPlacements } from './placement.ts';
 
 /** The most writes one call of `writtenBy` answers for. */
 export const WRITTEN_BY_MAX = 1000;
@@ -48,19 +49,35 @@ export async function writtenBy(
   return new Map(found.map(({ id, ...write }) => [id, write]));
 }
 
-/** The tables of the typed record types, by name; a generated one (design part-33) is not among them. */
+/** The tables of the typed record types, by name; a generated one (design part-33) is known by its placement. */
 const TYPED_TABLES = Object.keys(TENANT_TABLES)
   .filter((name) => /^rt_[a-z0-9_]+$/.test(name))
   .sort();
 
+/** One table the records of a tenant stand in, and which of its rows are none. */
+export interface RecordTable {
+  /** As SQL text. */
+  table: string;
+  /**
+   * The types that moved to a table of their own (records.md §1.10): what they left in the shared
+   * table is as it was before the move, and no record any more.
+   */
+  without: readonly string[];
+}
+
 /**
  * The tables the records of the running tenant transaction stand in, whatever their type: that of
- * its layout for the `json` types, and that of each typed one. Throws outside a tenant transaction.
+ * its layout for the `json` types, that of each type that moved to one of its own, and that of each
+ * typed one. Throws outside a tenant transaction.
  */
-export const recordTables = (): string[] => [
-  jsonRecordTable(),
-  ...TYPED_TABLES.map((name) => `tenant."${name}"`),
-];
+export const recordTables = (): RecordTable[] => {
+  const moved = movedPlacements();
+  const own = [...moved.values()].map(({ table }) => table).sort();
+  return [
+    { table: jsonRecordTable(), without: [...moved.keys()].sort() },
+    ...[...own, ...TYPED_TABLES].map((name) => ({ table: `tenant."${name}"`, without: [] })),
+  ];
+};
 
 /**
  * For each of `writes`, in their order: the version the record has now when nobody wrote it after
@@ -73,11 +90,19 @@ export async function untouchedSince(
   writes: readonly { typeId: string; recordId: string; version: number }[],
 ): Promise<(number | null)[]> {
   if (writes.length === 0) return [];
+  const params: unknown[] = [
+    tx.tenantId,
+    writes.map((w) => w.typeId),
+    writes.map((w) => w.recordId),
+    writes.map((w) => w.version),
+  ];
   const present = recordTables()
-    .map(
-      (table) => `select r.version from ${table} r
-                   where r.tenant_id = $1::uuid and r.id = w.record_id and r.type_id = w.type_id`,
-    )
+    .map(({ table, without }) => {
+      const left =
+        without.length === 0 ? '' : ` and not (r.type_id = any($${params.push(without)}::uuid[]))`;
+      return `select r.version from ${table} r
+                   where r.tenant_id = $1::uuid and r.id = w.record_id and r.type_id = w.type_id${left}`;
+    })
     .join(' union all ');
   const rows = await tx.query<{ n: number; version: number }>(
     `select w.n::int as n, r.version
@@ -87,12 +112,7 @@ export async function untouchedSince(
       where not exists (select 1 from tenant.record_versions v
                          where v.tenant_id = $1::uuid and v.type_id = w.type_id
                            and v.record_id = w.record_id and v.version > w.version)`,
-    [
-      tx.tenantId,
-      writes.map((w) => w.typeId),
-      writes.map((w) => w.recordId),
-      writes.map((w) => w.version),
-    ],
+    params,
   );
   const found = new Map(rows.map((row) => [row.n, row.version]));
   return writes.map((_, i) => found.get(i + 1) ?? null);

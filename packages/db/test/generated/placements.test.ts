@@ -478,7 +478,7 @@ describe('tenant.record_type_columns (design 2.11)', () => {
         for (const state of COLUMN_STATES) {
           const got = await attempt(
             c,
-            `update tenant.record_type_columns set text_class = not text_class
+            `update tenant.record_type_columns set updated_at = now()
               where tenant_id = $1::uuid and type_id = $2::uuid and field_id = $3::uuid`,
             [tenant, parentType, columnOf[state]],
             () => placementRev(c, parentType),
@@ -488,6 +488,90 @@ describe('tenant.record_type_columns (design 2.11)', () => {
       });
     }
     expect(found).toEqual([]);
+  });
+
+  // Migration 3302 (TS10BS09): the column of the generated table was made from both.
+  const FIXED: [string, string][] = [
+    ['kind', `'numeric'`],
+    ['text_class', 'not text_class'],
+  ];
+  const setFixed = (assignment: string) =>
+    `update tenant.record_type_columns set ${assignment}
+      where tenant_id = $1::uuid and type_id = $2::uuid and field_id = $3::uuid`;
+
+  it('kind and text_class are free while requested and fixed afterwards', async () => {
+    const found: string[] = [];
+    for (const role of APP_ROLES) {
+      await inTx(role, async (c) => {
+        for (const state of COLUMN_STATES) {
+          for (const [column, value] of FIXED) {
+            const got = await attempt(
+              c,
+              setFixed(`${column} = ${value}`),
+              [tenant, parentType, columnOf[state]],
+              () => placementRev(c, parentType),
+            );
+            const want = state === 'requested' ? bumped() : MIGRATOR_ONLY;
+            if (got !== want) found.push(`${role} ${state} ${column}: ${got}, want ${want}`);
+          }
+        }
+        // Nor together with a change of state an app role may make.
+        const along = await attempt(c, setFixed(`state = 'filling', kind = 'jsonb'`), [
+          tenant,
+          parentType,
+          columnOf.added,
+        ]);
+        if (along !== MIGRATOR_ONLY) found.push(`${role} added>filling with kind: ${along}`);
+      });
+    }
+    expect(found).toEqual([]);
+    const err = await inTx('client', async (c) =>
+      c.query(setFixed(`kind = 'date'`), [tenant, parentType, columnOf.live]).then(
+        () => null,
+        (e: unknown) => e as { code?: string; message?: string; detail?: string },
+      ),
+    );
+    expect([err?.code, err?.message, err?.detail]).toEqual([
+      'P0001',
+      'RECORD_TYPE_MIGRATOR_ONLY',
+      'column: kind and text_class are fixed once the column exists',
+    ]);
+  });
+
+  it('the migrator may still set them', async () => {
+    const found: string[] = [];
+    await inTx('migrator', async (c) => {
+      for (const state of COLUMN_STATES) {
+        for (const [column, value] of FIXED) {
+          const got = await attempt(
+            c,
+            setFixed(`${column} = ${value}`),
+            [tenant, parentType, columnOf[state]],
+            () => placementRev(c, parentType),
+          );
+          if (got !== bumped()) found.push(`${state} ${column}: ${got}`);
+        }
+      }
+    });
+    expect(found).toEqual([]);
+  });
+
+  it('a full update of a live column row that changes neither passes', async () => {
+    for (const role of ROLES) {
+      const got = await inTx(role, (c) =>
+        attempt(
+          c,
+          `update tenant.record_type_columns
+              set tenant_id = $1::uuid, type_id = $2::uuid, field_id = $3::uuid, kind = 'text',
+                  text_class = false, state = 'live', index_state = 'requested',
+                  index_attempts = 0, updated_at = now()
+            where tenant_id = $1::uuid and type_id = $2::uuid and field_id = $3::uuid`,
+          [tenant, parentType, columnOf.live],
+          () => placementRev(c, parentType),
+        ),
+      );
+      expect([role, got]).toEqual([role, bumped()]);
+    }
   });
 
   it('a change of type_id or field_id is the migrator’s alone (it would carry a column to another field)', async () => {

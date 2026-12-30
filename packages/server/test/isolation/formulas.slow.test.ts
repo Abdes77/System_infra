@@ -64,7 +64,7 @@ const storeOf = (db: TenantDb): RecordStore =>
 /** Inserts `count` children of `parent` in one statement as the migrator, with their count. */
 async function insertChildren(t: TestTenant, parent: string, count: number): Promise<void> {
   const ids = Array.from({ length: count }, () => newId());
-  const { records } = await recordTablesOf(getTenantDb(t.tenantId));
+  const { records } = await recordTablesOf(getTenantDb(t.tenantId), C.id);
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);

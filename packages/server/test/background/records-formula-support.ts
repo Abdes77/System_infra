@@ -352,6 +352,7 @@ export function contextOf(
     attempt: over.attempt ?? 1,
     lastAttempt: over.lastAttempt ?? false,
     signal: over.signal ?? new AbortController().signal,
+    remainingMs: () => 20_000,
     db: k.db,
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
     event: { id: eventId, topic, payload, createdAt: new Date() },

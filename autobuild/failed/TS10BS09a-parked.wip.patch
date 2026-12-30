@@ -1,0 +1,1144 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 685593e88..5a1bd378a 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -6012,6 +6012,13 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
+ - TS10BS09: an update that changes the `id` of a record is noted with both ids, as one that changes the type is looked at for both types: the brief names only the type, but with the new id alone the copy would keep the old row in the generated table.
+ - TS10BS09: `RECORD_TYPE_MOVING` carries the state in its detail (`placement: switching`), as the refusals of 3301 do. The guard takes the shared records lock only for the migrator, as the brief says: a write by an app role outside `getTenantDb` would lack it, and no such path exists.
+ - TS10BS09: the case "an update that keeps both states" of `packages/db/test/generated/placements.test.ts` flipped `text_class` in every state as a harmless change; that is what 3302 now refuses to the app roles, so the case sets `updated_at` instead, and three new cases hold both sides of the new rule.
++- TS10BS09a: migration 3812 leaves `records` and `record_index` of a `split` tenant alone in a restore, and nothing is lost by it: a swap goes on only when the row of `storage_state` is the same live and in the snapshot (the function compares it) and the engine refuses when the layouts differ, the default of the database included. Between the two moments no app role could write these tables; the migrator only removes old copies there or changes that very row. The records are in `records_v2` and `record_index_v2`, which are replaced as before.
++- TS10BS09a: placements, column rows and the notes of a move are left alone, not refused (every restore stages the first two, one of an older server too) and not compared by the function (the guard of the check phase found both sides equal; TS10BS28 compares them by state).
++- TS10BS09a: `record_type_move_dirty` has no trigger that narrows `erp_admin`: it may insert and delete notes itself (the default privileges of the schema). It is left alone because a restore has nothing to put back there; the list in `rule.test.ts` names for it the trigger of 3302 that writes the notes. The two other tables and the old record tables are narrowed by the trigger the list names.
++- TS10BS09a: `swap.test.ts` pins the tenants A, R and T, and `other-tenants.test.ts` its tenant A, to the layout `legacy` before their first rows, because their records are written to `tenant.records`, which a restore leaves alone in `split`. No expectation of KR2, "ends in needs_command ...", "resumes between staging pages ..." or the two cases of `other-tenants.test.ts` changed.
++- TS10BS09a: the case "restore_swap puts back a placement in created ..." of `swap.test.ts` asserted the hole TS10A-F3; it is now "restore_swap leaves a placement and its column rows as they are", with the row versions (`xmin`) compared.
++- TS10BS09a: `functions.test.ts` and `tenant-restore.test.ts` pin their tenant A to `legacy` and ask the rule with that tenant in `app.tenant_id`. In `functions.test.ts` the state row is inserted as the migrator, not with `setRecordStorage`: that tenant lives in every database and has no platform row to find its database by.
++- TS10BS09a: `rule.test.ts` walks the manifest for a tenant in `legacy`, one in `split` and one without a state row, and expects "left alone" for the five tables of its list `NARROWED` whatever their kind (the old two only in `split`); "no table is named in the rule without need" also holds what the rule leaves alone to exactly that list.
+ 
+ ## Final build, track TS10A
+ 
+@@ -6130,3 +6137,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
+ - TS10AS11: the line of design section 8 is added to `docs/HUMAN_TODO.md` as item 10.4 with its wording unchanged, though the page 'Large record types' it names is built by TS10B; the brief asks for exactly that line.
+ - TS10AS11: the call deadlock of `call.test.ts`, the "999" case of `resolver.test.ts` and the capture case of `cli.test.ts` already have lines in `autobuild/FINDINGS.md`, so only TS10A-F1 to F4 and F6 were added; the `beforeAll` capture of `cli.test.ts` (failed only under artificial load) is an open item of the build report.
+ - TS10AS11: `node tools/checks/report.mjs --extras` failed already on the step's base ("no row for suite kpi:ai": `docs/acceptance/suites.json` records that suite and the build report had no row), so one added row in the TS10A section quotes its recorded result and says it was not run again.
++- CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: 13914ac165161bba1a3508b7b97e941811beace977fc81b2a55d2ed84c02d8a8 | clause: §2.5 (which tables the restore functions take, and which they never change) | reason: migrations 3811 and 3812 (TS10BS07, TS10BS09a) closed the tables `erp_admin` may not write itself: by a rule on its privileges, and where a trigger narrows the right instead (placements, column rows, notes of a move, the old record tables of a `split` tenant; finding TS10A-F3); the clause now says so | review: autobuild/reports/TS10BS09a.review.md
+diff --git a/docs/contracts/tenancy.md b/docs/contracts/tenancy.md
+index 6ffddde57..8d0c01996 100644
+--- a/docs/contracts/tenancy.md
++++ b/docs/contracts/tenancy.md
+@@ -57,7 +57,7 @@ Four login roles, created by `pnpm db:setup`. `erp_migrator` owns every schema,
+   Later tables are those of ARCHITECTURE §3. Every table has a row factory in `packages/db/test/tenant-rows.ts`.
+   From part 11 on, `audit_log_v2` and `outbox_v2` have the columns and keys of `audit_log` and `outbox`, are partitioned by range of `id` into parts in schema `tenant_time` (protected like their parent), and receive the writes of §5 when `lifecycle.settings` `logs` is `v2`. `audit_log` and `outbox` stay; readers read both.
+ - **2.4** By plain SQL, for `erp_client` and for the owner alike: with no tenant set no row is reached; this holds on a fresh connection (the setting is null) and on a pooled connection that served a tenant before (the setting is an empty string, which must give no rows and no error: that is the `nullif`). With a tenant set, only its rows are read, updated or deleted, even when another tenant's ids are known. Inserting a row of another tenant and moving a row to another tenant fail with SQLSTATE `42501`.
+-- **2.5** `tenant_fn.purge_tenant(tenant_id uuid) returns void` deletes every row of one tenant in that database; `EXECUTE` for `erp_admin` only. `tenant_fn.restore_stage_put`, `restore_stage_clear` and `restore_swap` (part 38) stage and replace the rows of one tenant from a snapshot; they refuse a table outside schema `tenant`, the tables `audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`, and a row of another tenant; `EXECUTE` for `erp_admin` only.
++- **2.5** `tenant_fn.purge_tenant(tenant_id uuid) returns void` deletes every row of one tenant in that database; `EXECUTE` for `erp_admin` only. `tenant_fn.restore_stage_put`, `restore_stage_clear` and `restore_swap` (part 38) stage and replace the rows of one tenant from a snapshot; they refuse a table outside schema `tenant`, the tables `audit_log`, `audit_*`, `outbox`, `outbox_*`, `jobs_done`, `staff_access` and `restore_stage`, and a row of another tenant; `EXECUTE` for `erp_admin` only. They take only a table on which `erp_admin` holds `INSERT` and `DELETE`, or one a restore must replace; `storage_state`, `record_type_placements`, `record_type_columns` and `record_type_move_dirty` they never change, nor `records` and `record_index` of a tenant in the layout `split` (by its own row or by the database's default), and a swap is refused when the staged `storage_state` differs from the live one.
+ 
+ ## 3. Platform functions (schema `platform_api`)
+ 
+diff --git a/packages/db/migrations/tenant/3812_restore_rule_placements.sql b/packages/db/migrations/tenant/3812_restore_rule_placements.sql
+new file mode 100644
+index 000000000..903b1b13f
+--- /dev/null
++++ b/packages/db/migrations/tenant/3812_restore_rule_placements.sql
+@@ -0,0 +1,92 @@
++-- The rule of the restore functions, two cases more (docs/contracts/tenancy.md §2.5;
++-- docs/design/part-38.md §2.5; track TS10B; finding TS10A-F3). The functions of 3810 and 3811 run
++-- as erp_migrator. The rule of 3811 asks what erp_admin may write by the privileges of the table;
++-- where a trigger narrows that right and lets the migrator pass, it did not see it. So through the
++-- functions erp_admin could write:
++--
++-- 1. `record_type_placements`, `record_type_columns` and `record_type_move_dirty` (3301): a `moved`
++--    placement with any table name, a `live` column row, and with an empty page the removal of a
++--    `moved` placement. They are left alone, not refused: every restore stages the first two, one
++--    of an older server too. They are not compared by the function: the guard of the check phase
++--    found the two sides equal.
++-- 2. `records` and `record_index` of a tenant in the layout `split`, which the guard of 0255 closes
++--    to every role but the migrator. No list reads them there, but `pnpm db:storage revert` does:
++--    with a state row it keeps the newer version of a record both tables have; without one, where
++--    the default of the database is `split`, it also keeps every old record the new table lacks. So
++--    a planted row came to life with a revert.
++--
++-- A restore loses nothing by 2. A swap goes on only when the row of `storage_state` is the same live
++-- and in the snapshot (the rule `compare`), and the engine refuses when the layouts differ, the
++-- default of the database included. So the tenant was `split` at the restore point and is now;
++-- between the two no app role could write these tables, while the migrator only removes old copies
++-- there or changes that very row. The records themselves are in `records_v2` and `record_index_v2`,
++-- which a restore replaces as before. A tenant in the layout `legacy` or `copying` gets its old
++-- tables back as before.
++--
++-- The two big functions stay as 3811 made them: they know `leave`, and they set `app.tenant_id`
++-- before they ask, which this rule needs (the row policy of `storage_state` shows the rows of that
++-- tenant only). `create or replace` keeps the owner and the grants (none but the owner's). Points
++-- 1, 2, 3 and 4 are those of 3811, unchanged; for a new table see the comment there.
++create or replace function tenant_fn.rule_of_restore(p_table pg_catalog.text) returns pg_catalog.text
++language plpgsql
++stable
++set search_path = pg_catalog, pg_temp
++as $fn$
++declare
++  v_relid pg_catalog.oid;
++  v_layout pg_catalog.text;
++begin
++  -- 1. What is never rewound.
++  if p_table is null
++     or p_table in ('audit_log', 'outbox', 'jobs_done', 'staff_access', 'restore_stage')
++     or pg_catalog.left(p_table, 6) = 'audit_'
++     or pg_catalog.left(p_table, 7) = 'outbox_' then
++    return 'refuse';
++  end if;
++  select c.oid into v_relid
++    from pg_catalog.pg_class c
++    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++   where n.nspname = 'tenant'
++     and c.relname::pg_catalog.text = p_table
++     and c.relkind in ('r', 'p')
++     and not c.relispartition;
++  if v_relid is null then
++    return 'refuse';
++  end if;
++  -- 2. The record layout: every restore stages it, and only the migrator may change it.
++  if p_table = 'storage_state' then
++    return 'compare';
++  end if;
++  -- 2a. Where the records of a type live, the column rows of its generated table, and the notes of a
++  -- move.
++  if p_table in ('record_type_placements', 'record_type_columns', 'record_type_move_dirty') then
++    return 'leave';
++  end if;
++  -- 2b. The old record tables of a tenant in the layout `split`: its own row, else the default of
++  -- this database, as the guard of 0255 reads it.
++  if p_table in ('records', 'record_index') then
++    v_layout := coalesce(
++      (select s.value from tenant.storage_state s
++        where s.tenant_id =
++              nullif(pg_catalog.current_setting('app.tenant_id', true), '')::pg_catalog.uuid
++          and s.key = 'records'),
++      (select d.value from storage.defaults d where d.key = 'records'));
++    if v_layout = 'split' then
++      return 'leave';
++    end if;
++  end if;
++  -- 3. What a restore must replace although erp_admin may not insert or delete there: histories,
++  -- indexes the database keeps itself, and rows that are archived, never deleted.
++  if p_table in ('config_versions', 'config_object_revs', 'record_versions', 'record_index',
++                 'record_index_fields', 'record_index_v2', 'activity', 'file_objects',
++                 'print_outputs', 'legal_entities') then
++    return 'replace';
++  end if;
++  -- 4. Every other table: only what erp_admin may write itself.
++  if pg_catalog.has_table_privilege('erp_admin', v_relid, 'INSERT')
++     and pg_catalog.has_table_privilege('erp_admin', v_relid, 'DELETE') then
++    return 'replace';
++  end if;
++  return 'refuse';
++end
++$fn$;
+diff --git a/packages/db/test/restore/functions.test.ts b/packages/db/test/restore/functions.test.ts
+index ce0936154..05405013c 100644
+--- a/packages/db/test/restore/functions.test.ts
++++ b/packages/db/test/restore/functions.test.ts
+@@ -80,11 +80,11 @@ const COLUMNS = `
+ const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+ 
+ /**
+- * What the rule of migration 3811 says of every table of schema tenant, read as its owner
+- * (`rule.test.ts` holds it against the manifest and the privileges).
++ * What the rule of migrations 3811 and 3812 says of every table of schema tenant for one tenant,
++ * read as its owner (`rule.test.ts` holds it against the manifest and the privileges).
+  */
+-const rulesOf = async (target: DbTarget): Promise<Record<string, string>> => {
+-  const rows = await withConn('migrator', target, (c) =>
++const rulesOf = async (target: DbTarget, tenant: string): Promise<Record<string, string>> => {
++  const rows = await inTenant('migrator', target, tenant, (c) =>
+     c.query<{ name: string; rule: string }>(
+       `select t.name, tenant_fn.rule_of_restore(t.name) as rule from (${TABLES}) t`,
+     ),
+@@ -92,8 +92,8 @@ const rulesOf = async (target: DbTarget): Promise<Record<string, string>> => {
+   return Object.fromEntries(rows.map((r) => [r.name, r.rule]));
+ };
+ /** `BAD_TABLES` and every table the rule refuses. */
+-const refusedNames = async (target: DbTarget): Promise<string[]> => {
+-  const rules = await rulesOf(target);
++const refusedNames = async (target: DbTarget, tenant: string): Promise<string[]> => {
++  const rules = await rulesOf(target, tenant);
+   const refused = Object.keys(rules).filter((t) => rules[t] === 'refuse');
+   return [...new Set([...BAD_TABLES, ...refused])];
+ };
+@@ -279,7 +279,7 @@ describe('tenant_fn.restore_stage_put and restore_stage_clear', () => {
+     for (const db of DBS) {
+       const run = newId();
+       const rows = JSON.stringify([rowOf(a)]);
+-      const badTables = await refusedNames(db.target);
++      const badTables = await refusedNames(db.target, a);
+       const codes = await withConn('admin', db.target, async (c) => {
+         const out: Record<string, string> = {};
+         for (const name of [...badTables, null]) {
+@@ -476,6 +476,11 @@ describe('tenant_fn.restore_swap', () => {
+ 
+   beforeAll(async () => {
+     for (const db of DBS) {
++      // A is in the old layout, so that its swap takes the old record tables too (migration 3812
++      // leaves those of a `split` tenant alone). It has no platform row: its state row is written
++      // here and not with `setRecordStorage`.
++      const pin = insertSql('storage_state', { tenant_id: a, key: 'records', value: 'legacy' });
++      await inTenant('migrator', db.target, a, (c) => c.query(pin.text, pin.params), true);
+       for (const t of [a, b]) await seed(db.target, t);
+     }
+   });
+@@ -483,7 +488,7 @@ describe('tenant_fn.restore_swap', () => {
+   it('refuses every name that is no table of schema tenant, or one never rewound (invalid_table)', async () => {
+     for (const db of DBS) {
+       const run = newId();
+-      const badTables = await refusedNames(db.target);
++      const badTables = await refusedNames(db.target, a);
+       const codes = await withConn('admin', db.target, async (c) => {
+         const out: string[] = [];
+         for (const name of badTables) {
+@@ -655,7 +660,7 @@ describe('tenant_fn.restore_swap', () => {
+       const run = newId();
+       const mineBefore = await fingerprint(db.target, a);
+       const theirsBefore = await fingerprint(db.target, b);
+-      const rules = await rulesOf(db.target);
++      const rules = await rulesOf(db.target, a);
+       const restorable = Object.keys(mineBefore).filter(
+         (t) => rules[t] === 'replace' && t !== 'record_counters',
+       );
+diff --git a/packages/db/test/restore/placements.test.ts b/packages/db/test/restore/placements.test.ts
+new file mode 100644
+index 000000000..190f22bf6
+--- /dev/null
++++ b/packages/db/test/restore/placements.test.ts
+@@ -0,0 +1,565 @@
++// What a trigger narrows and not a revoke (migration 3812; finding TS10A-F3): `erp_admin` holds all
++// rights on the placements of record types, their column rows and the notes of a move, and on the
++// old record tables; the triggers of 3301 and the guard of 0255 let `erp_migrator` pass, and the
++// restore functions run as it. In every tenant database of the run: through restore_stage_put and
++// restore_swap `erp_admin` reaches none of them (the old tables: of a workspace in the layout
++// `split`, by its own row or by the default of its database), and a restore works as before.
++//
++// Every page and every swap is made as erp_admin; rows are made and read as the migrator.
++import { afterAll, describe, expect, it } from 'vitest';
++import type { SqlRunner, TestTenant } from '../../src/contract.ts';
++import { newId } from '../../src/id.ts';
++import { revertTenantRecords } from '../../src/records-split.ts';
++import { RESTORE_SWAP_SQL as SWAP } from '../../src/restore.ts';
++import { recordStorageDefault, setRecordStorage } from '../../src/storage.ts';
++import { TENANT_TABLES } from '../../src/tenant-tables.ts';
++import {
++  createTestTenant,
++  purgeTenant,
++  tenantDatabases,
++  testRecordLayout,
++  withConn,
++} from '../../src/testing.ts';
++import { insertSql, inTenant, tbl } from '../contract/support.ts';
++import { tenantRows } from '../tenant-rows.ts';
++
++const DBS = tenantDatabases();
++const PUT = `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3::text, $4::int4,
++  $5::text[], $6::text::jsonb) as n`;
++const PLACEMENTS = 'record_type_placements';
++const COLUMNS = 'record_type_columns';
++const NOTES = 'record_type_move_dirty';
++const MOVE_TABLES = [PLACEMENTS, COLUMNS, NOTES];
++const OLD_TABLES = ['records', 'record_index'];
++const LEFT = { deleted: 0, inserted: 0 };
++const HOOK_MS = 120_000;
++
++type JsonRow = Record<string, unknown>;
++type Counts = Record<string, { deleted: number; inserted: number }>;
++/** One table of a swap: its staged rows, and the merged columns when it goes as a merge. */
++interface Page {
++  table: string;
++  rows: JsonRow[];
++  merge?: string[];
++}
++
++const created: string[] = [];
++afterAll(async () => {
++  for (const id of created) await purgeTenant(id);
++}, HOOK_MS);
++
++async function tenantIn(
++  database: string,
++  layout: 'legacy' | 'copying' | 'split' | null,
++): Promise<TestTenant> {
++  const t = await createTestTenant({ database });
++  created.push(t.tenantId);
++  await setRecordStorage(t.tenantId, layout);
++  return t;
++}
++
++/** Committed work of the migrator behind the tenant. */
++const asOwner = <T>(t: TestTenant, fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
++  inTenant('migrator', t.target, t.tenantId, fn, true);
++
++async function insertRow(c: SqlRunner, table: string, row: JsonRow): Promise<void> {
++  const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
++  await c.query(text, params);
++}
++
++/** One row of every factory of tenant-rows.ts; a row whose key is there already is left out. */
++async function seedAll(c: SqlRunner, tenantId: string, except: readonly string[] = []) {
++  for (const [table, factory] of Object.entries(tenantRows)) {
++    if (except.includes(table)) continue;
++    const made = factory(tenantId);
++    for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
++      await c.query('savepoint seed');
++      try {
++        await insertRow(c, p.table, p.row);
++        await c.query('release savepoint seed');
++      } catch (error) {
++        if ((error as { code?: string }).code !== '23505') throw error;
++        await c.query('rollback to savepoint seed');
++      }
++    }
++  }
++}
++
++/** The tenant's rows of a table as JSON, in a fixed order. */
++const rowsOf = async (c: SqlRunner, table: string): Promise<JsonRow[]> =>
++  (
++    await c.query<{ r: JsonRow }>(
++      `select to_jsonb(t) as r from ${tbl(table)} t order by to_jsonb(t)::text`,
++    )
++  ).map((x) => x.r);
++
++/** The very row versions of the tenant in the tables: place, writer and content. */
++async function versionsOf(c: SqlRunner, tables: readonly string[]): Promise<string[]> {
++  const out: string[] = [];
++  for (const table of tables) {
++    const rows = await c.query<{ r: string }>(
++      `select t.ctid::text || '|' || t.xmin::text || '|' || t::text as r from ${tbl(table)} t
++        order by 1`,
++    );
++    out.push(...rows.map((x) => `${table}: ${x.r}`));
++  }
++  return out;
++}
++
++/** The columns of a table that can be written, in their order. */
++async function columnsOf(c: SqlRunner, table: string): Promise<string[]> {
++  const [row] = await c.query<{ columns: string[] }>(
++    `select array_agg(a.attname::text order by a.attnum) as columns from pg_attribute a
++      where a.attrelid = $1::regclass and a.attnum > 0 and not a.attisdropped`,
++    [`tenant.${table}`],
++  );
++  return row?.columns ?? [];
++}
++
++/** Stages the pages and swaps them, in the open transaction of erp_admin. */
++async function restore(c: SqlRunner, tenantId: string, pages: readonly Page[]): Promise<Counts> {
++  const run = newId();
++  for (const { table, rows } of pages) {
++    const known = await columnsOf(c, table);
++    // The columns the rows name; a column no row names keeps its default.
++    const named = known.filter((x) => rows.length === 0 || rows.some((r) => x in r));
++    await c.query(PUT, [tenantId, run, table, 0, named, JSON.stringify(rows)]);
++  }
++  const merge = pages.filter((p) => p.merge);
++  const [row] = await c.query<{ result: Counts }>(SWAP, [
++    tenantId,
++    run,
++    pages.filter((p) => !p.merge).map((p) => p.table),
++    JSON.stringify(Object.fromEntries(merge.map((p) => [p.table, p.merge]))),
++  ]);
++  return row?.result ?? {};
++}
++
++/** What a try answered: the counts of the swap or the code it was refused with, and its rows. */
++interface Tried {
++  result: Counts | string;
++  changed: string[];
++}
++
++/** A try that is rolled back: what the swap answered, and the rows it changed. */
++async function tried(t: TestTenant, page: Page): Promise<Tried> {
++  return inTenant('admin', t.target, t.tenantId, async (c) => {
++    const before = await versionsOf(c, [page.table]);
++    await c.query('savepoint try');
++    let result: Counts | string;
++    try {
++      result = await restore(c, t.tenantId, [page]);
++    } catch (error) {
++      await c.query('rollback to savepoint try');
++      result = (error as Error).message;
++    }
++    const after = await versionsOf(c, [page.table]);
++    return {
++      result,
++      changed: [
++        ...before.filter((x) => !after.includes(x)).map((x) => `gone ${x}`),
++        ...after.filter((x) => !before.includes(x)).map((x) => `new ${x}`),
++      ],
++    };
++  });
++}
++
++const tableName = (): string => `rt_m_${newId().replaceAll('-', '')}${'0'.repeat(8)}`;
++
++describe('the restore functions and what a trigger narrows (migration 3812)', () => {
++  it('the restore functions cannot make, change or delete a placement or a column row', async () => {
++    for (const db of DBS) {
++      const t = await tenantIn(db.id, testRecordLayout());
++      const tenant_id = t.tenantId;
++      const moved = { tenant_id, type_id: newId(), state: 'moved', table_name: tableName() };
++      const flagged = { tenant_id, type_id: newId(), state: 'flagged' };
++      const live = { tenant_id, type_id: moved.type_id, field_id: newId(), kind: 'text' };
++      const asked = { tenant_id, type_id: flagged.type_id, field_id: newId(), kind: 'numeric' };
++      const note = { tenant_id, seq: 7, type_id: moved.type_id, id: newId() };
++      await asOwner(t, async (c) => {
++        await insertRow(c, PLACEMENTS, moved);
++        await insertRow(c, PLACEMENTS, flagged);
++        await insertRow(c, COLUMNS, { ...live, state: 'live', index_state: 'ready' });
++        await insertRow(c, COLUMNS, { ...asked, state: 'requested' });
++        await insertRow(c, NOTES, note);
++      });
++      const attempts: [string, string, JsonRow[], string[]][] = [
++        ['a forged moved row', PLACEMENTS, [{ ...moved, type_id: newId() }], []],
++        [
++          'a flagged row made moved',
++          PLACEMENTS,
++          [{ ...moved, type_id: flagged.type_id }],
++          ['state', 'table_name'],
++        ],
++        [
++          'another table',
++          PLACEMENTS,
++          [{ ...moved, table_name: `rt_m_${'f'.repeat(40)}` }],
++          ['table_name'],
++        ],
++        ['an empty page over a moved placement', PLACEMENTS, [], ['state']],
++        ['a live column', COLUMNS, [{ ...live, field_id: newId(), state: 'live' }], []],
++        [
++          'a requested column made live',
++          COLUMNS,
++          [{ ...asked, state: 'requested', index_state: 'ready' }],
++          ['index_state'],
++        ],
++        ['an empty page over a live column', COLUMNS, [], ['state']],
++        ['a forged note', NOTES, [{ ...note, seq: 8, id: newId() }], []],
++        ['an empty page over a note', NOTES, [], ['id']],
++      ];
++      const seen: Record<string, unknown> = {};
++      const asLeft: Record<string, unknown> = {};
++      for (const [label, table, rows, merge] of attempts) {
++        for (const [form, page] of [
++          ['replaced', { table, rows }],
++          ['merged', { table, rows, merge }],
++        ] as const) {
++          seen[`${label}, ${form}`] = await tried(t, page);
++          asLeft[`${label}, ${form}`] = { result: { [table]: LEFT }, changed: [] };
++        }
++      }
++      expect(seen, db.id).toEqual(asLeft);
++      // Control: the rows are there, and each table names a right erp_admin holds by itself.
++      await inTenant('admin', t.target, tenant_id, async (c) => {
++        expect(await versionsOf(c, MOVE_TABLES), db.id).toHaveLength(5);
++        const [may] = await c.query<{ all: boolean }>(
++          `select bool_and(has_table_privilege(format('tenant.%I', x), 'INSERT')
++                       and has_table_privilege(format('tenant.%I', x), 'DELETE')) as all
++             from unnest($1::text[]) x`,
++          [MOVE_TABLES],
++        );
++        expect(may?.all, db.id).toBe(true);
++      });
++    }
++  });
++
++  /** The rows of a workspace whose records are in the new tables, with copies in the old ones. */
++  async function seedOldAndNew(t: TestTenant) {
++    const tenant_id = t.tenantId;
++    const type_id = newId();
++    const field_id = newId();
++    const [both, oldOnly, forged] = [newId(), newId(), newId()];
++    const record = (id: string, version: number, n: string) => ({
++      tenant_id,
++      id,
++      type_id,
++      version,
++      data: { n },
++    });
++    const index = (record_id: string, v_num: number) => ({
++      tenant_id,
++      type_id,
++      record_id,
++      field_id,
++      v_num,
++    });
++    await asOwner(t, async (c) => {
++      await insertRow(c, 'records', record(both, 1, 'old copy'));
++      await insertRow(c, 'records', record(oldOnly, 1, 'old only'));
++      await insertRow(c, 'record_index', index(both, 1));
++      await insertRow(c, 'record_index', index(oldOnly, 1));
++      await insertRow(c, 'records_v2', record(both, 3, 'new'));
++      await insertRow(c, 'record_index_v2', index(both, 3));
++    });
++    return {
++      ids: { both, oldOnly, forged },
++      records: [
++        record(both, 99, 'forged'),
++        record(oldOnly, 99, 'forged'),
++        record(forged, 1, 'forged'),
++      ],
++      index: [index(both, 99), index(oldOnly, 99), index(forged, 99)],
++    };
++  }
++  type Seeded = Awaited<ReturnType<typeof seedOldAndNew>>;
++
++  /** The old tables as short lines: which record, its version and its value. */
++  const oldRows = (t: TestTenant, ids: Seeded['ids']): Promise<string[]> =>
++    inTenant('migrator', t.target, t.tenantId, async (c) => {
++      const nameOf = (id: unknown) =>
++        Object.entries(ids).find(([, x]) => x === id)?.[0] ?? String(id);
++      return [
++        ...(await rowsOf(c, 'records')).map(
++          (r) => `${nameOf(r.id)} v${r.version} ${(r.data as JsonRow).n}`,
++        ),
++        ...(await rowsOf(c, 'record_index')).map((r) => `${nameOf(r.record_id)} index ${r.v_num}`),
++      ].sort();
++    });
++
++  /** Every form of a write to the two old tables, each rolled back. */
++  async function triedOnOldTables(t: TestTenant, made: Seeded) {
++    const seen: Record<string, unknown> = {};
++    for (const [label, page] of Object.entries<Page>({
++      'records, forged': { table: 'records', rows: made.records },
++      'records, empty': { table: 'records', rows: [] },
++      'records, merged': { table: 'records', rows: made.records, merge: ['version'] },
++      'record_index, forged': { table: 'record_index', rows: made.index },
++      'record_index, empty': { table: 'record_index', rows: [] },
++      'record_index, merged': { table: 'record_index', rows: made.index, merge: ['v_num'] },
++    })) {
++      const { result, changed } = await tried(t, page);
++      seen[label] = {
++        ...(typeof result === 'string' ? { refused: result } : result[page.table]),
++        changed: changed.length,
++      };
++    }
++    return seen;
++  }
++  const untouched = Object.fromEntries(
++    OLD_TABLES.flatMap((table) =>
++      ['forged', 'empty', 'merged'].map((form) => [`${table}, ${form}`, { ...LEFT, changed: 0 }]),
++    ),
++  );
++  const replaceBoth = (made: Seeded): Page[] => [
++    { table: 'records', rows: made.records },
++    { table: 'record_index', rows: made.index },
++  ];
++  const SEEDED = ['both index 1', 'both v1 old copy', 'oldOnly index 1', 'oldOnly v1 old only'];
++
++  it('the old record tables of a split workspace cannot be written through the restore functions', async () => {
++    for (const db of DBS) {
++      const t = await tenantIn(db.id, 'split');
++      const made = await seedOldAndNew(t);
++      const attempts = await triedOnOldTables(t, made);
++      // The forged rows once more, committed; then the emergency way back to the old tables.
++      const result = await inTenant(
++        'admin',
++        t.target,
++        t.tenantId,
++        (c) => restore(c, t.tenantId, replaceBoth(made)),
++        true,
++      );
++      const afterSwap = await oldRows(t, made.ids);
++      const revert = await revertTenantRecords(t.tenantId);
++      expect(
++        {
++          attempts,
++          result,
++          afterSwap,
++          previous: revert.previous,
++          afterRevert: await oldRows(t, made.ids),
++        },
++        db.id,
++      ).toEqual({
++        attempts: untouched,
++        result: { records: LEFT, record_index: LEFT },
++        afterSwap: SEEDED,
++        previous: 'split',
++        // The new table's record; the one it lacks counts as removed there.
++        afterRevert: ['both index 3', 'both v3 new'],
++      });
++    }
++  });
++
++  it('the same for a workspace without a state row, whose old records survive the revert', async () => {
++    for (const db of DBS) {
++      const split = (await recordStorageDefault(db.id)) === 'split';
++      expect(split, `${db.id}: the default of the run`).toBe(testRecordLayout() === 'split');
++      const t = await tenantIn(db.id, null);
++      const made = await seedOldAndNew(t);
++      const attempts = await triedOnOldTables(t, made);
++      const result = await inTenant(
++        'admin',
++        t.target,
++        t.tenantId,
++        (c) => restore(c, t.tenantId, replaceBoth(made)),
++        true,
++      );
++      const afterSwap = await oldRows(t, made.ids);
++      const revert = await revertTenantRecords(t.tenantId);
++      const seen = {
++        attempts,
++        result,
++        afterSwap,
++        previous: revert.previous,
++        afterRevert: await oldRows(t, made.ids),
++      };
++      if (split) {
++        expect(seen, db.id).toEqual({
++          attempts: untouched,
++          result: { records: LEFT, record_index: LEFT },
++          afterSwap: SEEDED,
++          previous: 'split',
++          // Not adopted yet: the old record the new table lacks is kept, as it was.
++          afterRevert: ['both index 3', 'both v3 new', 'oldOnly index 1', 'oldOnly v1 old only'],
++        });
++        continue;
++      }
++      // The database's default is the old layout: the old tables hold the records, so a restore
++      // replaces them, and there is nothing to revert.
++      const staged = [
++        'both index 99',
++        'both v99 forged',
++        'forged index 99',
++        'forged v1 forged',
++        'oldOnly index 99',
++        'oldOnly v99 forged',
++      ];
++      const forms = {
++        forged: { deleted: 2, inserted: 3, changed: 5 },
++        empty: { deleted: 2, inserted: 0, changed: 2 },
++        merged: { deleted: 0, inserted: 3, changed: 5 },
++      };
++      expect(seen, db.id).toEqual({
++        attempts: Object.fromEntries(
++          OLD_TABLES.flatMap((table) =>
++            Object.entries(forms).map(([form, counts]) => [`${table}, ${form}`, counts]),
++          ),
++        ),
++        result: {
++          records: { deleted: 2, inserted: 3 },
++          record_index: { deleted: 2, inserted: 3 },
++        },
++        afterSwap: staged,
++        previous: 'legacy',
++        afterRevert: staged,
++      });
++    }
++  });
++
++  it('a workspace in the old layout gets its old record tables back', async () => {
++    // `copying` is the old layout too: the records are still in the old tables.
++    for (const db of DBS) {
++      for (const layout of ['legacy', 'copying'] as const) {
++        const t = await tenantIn(db.id, layout);
++        const made = await seedOldAndNew(t);
++        const snapshot = await inTenant('migrator', t.target, t.tenantId, async (c) => ({
++          records: await rowsOf(c, 'records'),
++          record_index: await rowsOf(c, 'record_index'),
++        }));
++        // Since: one record changed, one gone, one new.
++        await asOwner(t, async (c) => {
++          await c.query('delete from tenant.record_index');
++          await c.query('delete from tenant.records where id = $1::uuid', [made.ids.oldOnly]);
++          await c.query(`update tenant.records set version = 2, data = '{"n":"later"}'`);
++          await insertRow(c, 'records', made.records[2] as JsonRow);
++        });
++        expect(await oldRows(t, made.ids)).toEqual(['both v2 later', 'forged v1 forged']);
++        const result = await inTenant(
++          'admin',
++          t.target,
++          t.tenantId,
++          (c) =>
++            restore(c, t.tenantId, [
++              { table: 'records', rows: snapshot.records },
++              { table: 'record_index', rows: snapshot.record_index },
++            ]),
++          true,
++        );
++        expect(result, `${db.id} ${layout}`).toEqual({
++          records: { deleted: 2, inserted: 2 },
++          record_index: { deleted: 0, inserted: 2 },
++        });
++        const after = await inTenant('migrator', t.target, t.tenantId, async (c) => ({
++          records: await rowsOf(c, 'records'),
++          record_index: await rowsOf(c, 'record_index'),
++        }));
++        expect(after, `${db.id} ${layout}`).toEqual(snapshot);
++      }
++    }
++  });
++
++  it('a swap that names them restores every other table', async () => {
++    const left = [...MOVE_TABLES, ...OLD_TABLES];
++    // What the engine puts back (`restore`), without the two old tables of a split workspace.
++    const others = Object.keys(tenantRows)
++      .filter((name) => TENANT_TABLES[name]?.restore === 'restore' && !OLD_TABLES.includes(name))
++      .sort();
++    expect(others).toEqual(expect.arrayContaining(['records_v2', 'record_index_v2', 'files']));
++    for (const db of DBS) {
++      const t = await tenantIn(db.id, 'split');
++      await asOwner(t, (c) => seedAll(c, t.tenantId));
++      const contents = (tables: readonly string[]) =>
++        inTenant('migrator', t.target, t.tenantId, async (c) => {
++          const out: Record<string, JsonRow[]> = {};
++          for (const table of tables) out[table] = await rowsOf(c, table);
++          return out;
++        });
++      const snapshot = await contents([...others, ...left, 'storage_state']);
++      // Since: another row in every table that can hold two; the layout is as it was.
++      await asOwner(t, (c) => seedAll(c, t.tenantId, ['storage_state']));
++      const live = await contents(others);
++      const grown = others.filter((x) => (live[x]?.length ?? 0) > (snapshot[x]?.length ?? 0));
++      expect(grown, db.id).toEqual(
++        expect.arrayContaining(['records_v2', 'record_index_v2', 'files']),
++      );
++      const leftBefore = await inTenant('migrator', t.target, t.tenantId, (c) =>
++        versionsOf(c, left),
++      );
++
++      const result = await inTenant(
++        'admin',
++        t.target,
++        t.tenantId,
++        (c) =>
++          restore(
++            c,
++            t.tenantId,
++            Object.entries(snapshot).map(([table, rows]) => ({ table, rows })),
++          ),
++        true,
++      );
++      expect(result, db.id).toEqual({
++        ...Object.fromEntries(
++          others.map((x) => [x, { deleted: live[x]?.length, inserted: snapshot[x]?.length }]),
++        ),
++        ...Object.fromEntries([...left, 'storage_state'].map((x) => [x, LEFT])),
++      });
++      const restored = await contents(others);
++      for (const x of others) expect([x, restored[x]], db.id).toEqual([x, snapshot[x]]);
++      const leftAfter = await inTenant('migrator', t.target, t.tenantId, (c) =>
++        versionsOf(c, left),
++      );
++      expect(leftAfter, db.id).toEqual(leftBefore);
++      expect(leftBefore.length, db.id).toBeGreaterThanOrEqual(2 * left.length);
++    }
++  });
++
++  it('the purge still deletes them', async () => {
++    for (const db of DBS) {
++      for (const layout of ['split', null] as const) {
++        const t = await tenantIn(db.id, layout);
++        await seedOldAndNew(t);
++        const type_id = newId();
++        const tenant_id = t.tenantId;
++        await asOwner(t, async (c) => {
++          await insertRow(c, PLACEMENTS, {
++            tenant_id,
++            type_id,
++            state: 'moved',
++            table_name: tableName(),
++          });
++          await insertRow(c, COLUMNS, {
++            tenant_id,
++            type_id,
++            field_id: newId(),
++            kind: 'text',
++            state: 'live',
++          });
++          await insertRow(c, NOTES, { tenant_id, seq: 1, type_id, id: newId() });
++        });
++        const counts = () =>
++          inTenant('migrator', t.target, tenant_id, async (c) => {
++            const out: Record<string, number> = {};
++            for (const table of [...MOVE_TABLES, ...OLD_TABLES]) {
++              out[table] = (await rowsOf(c, table)).length;
++            }
++            return out;
++          });
++        expect(await counts(), `${db.id} ${layout}`).toEqual({
++          [PLACEMENTS]: 1,
++          [COLUMNS]: 1,
++          [NOTES]: 1,
++          records: 2,
++          record_index: 2,
++        });
++        await withConn('admin', t.target, (c) =>
++          c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant_id]),
++        );
++        expect(Object.values(await counts()), `${db.id} ${layout}`).toEqual([0, 0, 0, 0, 0]);
++      }
++    }
++  });
++});
+diff --git a/packages/db/test/restore/rule.test.ts b/packages/db/test/restore/rule.test.ts
+index c833a67f8..70119b892 100644
+--- a/packages/db/test/restore/rule.test.ts
++++ b/packages/db/test/restore/rule.test.ts
+@@ -1,8 +1,9 @@
+-// The rule of the restore functions (migration 3811, tenant_fn.rule_of_restore), in every tenant
+-// database of the run: `erp_admin` cannot use restore_stage_put and restore_swap to write a table
++// The rule of the restore functions (migrations 3811 and 3812, tenant_fn.rule_of_restore), in every
++// tenant database of the run: `erp_admin` cannot use restore_stage_put and restore_swap to write a table
+ // it may not write itself, unless a restore needs that table; the record layout of a tenant
+ // (`tenant.storage_state`) is compared and never written. What a table should get is worked out
+-// here from TENANT_TABLES and the real privileges of the catalog, never from the function.
++// here from TENANT_TABLES, the real privileges of the catalog and a short list of the tables whose
++// right a trigger narrows (no privilege shows those), never from the function.
+ //
+ // The calls are made as erp_admin. Only the cases that need a function of their own (made in a
+ // transaction that is rolled back, which no other session sees) run as the owner, erp_migrator:
+@@ -45,13 +46,33 @@ const NEEDED = [
+   'print_outputs',
+   'legal_entities',
+ ];
++/**
++ * The tables on which a trigger, and not a revoke, says what an app role may write, while the same
++ * trigger lets erp_migrator pass (so the functions could get round it): the restore functions leave
++ * them alone, the old record tables only of a tenant in the layout `split`. The notes of a move are
++ * written by the trigger named, on another table; nothing else writes them.
++ */
++const NARROWED: { table: string; trigger: string; on?: string; splitOnly?: true }[] = [
++  { table: 'record_type_placements', trigger: 'record_type_placements_transition' },
++  { table: 'record_type_columns', trigger: 'record_type_columns_transition' },
++  { table: 'record_type_move_dirty', trigger: 'records_type_moves_guard', on: 'records_v2' },
++  { table: 'records', trigger: 'records_legacy_guard_ins', splitOnly: true },
++  { table: 'record_index', trigger: 'records_legacy_guard_ins', splitOnly: true },
++];
++/** The tables left alone for a tenant whose records are in `layout`, sorted. */
++const leftAlone = (layout: string): string[] =>
++  NARROWED.filter((t) => !t.splitOnly || layout === 'split')
++    .map((t) => t.table)
++    .sort();
+ /** Said with every finding of the manifest case. */
+ const WHAT_TO_DO =
+-  'The rule of the restore functions is tenant_fn.rule_of_restore (3811_restore_rule.sql). For a' +
+-  ' new table: re-create that function (create or replace, whole) in a migration after 3811 so that' +
++  'The rule of the restore functions is tenant_fn.rule_of_restore (3811_restore_rule.sql, last' +
++  ' re-created in 3812_restore_rule_placements.sql). For a new table: re-create that function' +
++  ' (create or replace, whole, from its newest migration) in a later migration so that' +
+   ' it answers `replace` for a table of kind `restore` or `counter` that erp_admin may not both' +
+   ' insert into and delete from, and `compare` for one of kind `guard`; a table of kind `keep` or' +
+-  ' `transient` needs nothing.';
++  ' `transient` needs nothing. A table erp_admin may write, but where a trigger refuses it some rows' +
++  ' and lets erp_migrator pass, gets `leave` whatever its kind, and a line in NARROWED of this file.';
+ 
+ interface CatalogTable extends Record<string, unknown> {
+   name: string;
+@@ -251,26 +272,44 @@ describe('the record layout of a tenant (tenant.storage_state)', () => {
+ });
+ 
+ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => {
+-  const tenant = newTenantId();
++  /** One tenant in each layout, and one without a state row (`none`). */
++  const tenants = { legacy: newTenantId(), split: newTenantId(), none: newTenantId() };
++  const LAYOUTS = Object.entries(tenants) as [keyof typeof tenants, string][];
++  const tenant = tenants.legacy;
+   beforeAll(async () => {
+     for (const db of DBS) {
+-      await inTenant(
+-        'migrator',
+-        db.target,
+-        tenant,
+-        async (c) => {
+-          for (const [table, factory] of Object.entries(tenantRows)) {
+-            const made = factory(tenant);
+-            for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
+-              await insertRow(c, p.table, p.row);
++      for (const [layout, id] of LAYOUTS) {
++        await inTenant(
++          'migrator',
++          db.target,
++          id,
++          async (c) => {
++            if (layout !== 'none') {
++              await insertRow(c, 'storage_state', { tenant_id: id, key: 'records', value: layout });
+             }
+-          }
+-        },
+-        true,
+-      );
++            for (const [table, factory] of Object.entries(tenantRows)) {
++              const made = factory(id);
++              for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
++                await insertRow(c, p.table, p.row);
++              }
++            }
++          },
++          true,
++        );
++      }
+     }
+   });
+-  afterAll(() => purgeTenant(tenant));
++  afterAll(async () => {
++    for (const id of Object.values(tenants)) await purgeTenant(id);
++  });
++  /** The layout of one of the tenants: its own, else the default of the database. */
++  const layoutIn = async (target: DbTarget, layout: keyof typeof tenants): Promise<string> => {
++    if (layout !== 'none') return layout;
++    const [row] = await withConn('migrator', target, (c) =>
++      c.query<{ value: string }>(`select value from storage.defaults where key = 'records'`),
++    );
++    return String(row?.value);
++  };
+ 
+   it('a table erp_admin may not write is refused unless a restore needs it', async () => {
+     for (const db of DBS) {
+@@ -307,7 +346,11 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () =>
+ 
+   it('every table of the manifest has the treatment its kind asks for', async () => {
+     const findings: string[] = [];
+-    for (const db of DBS) {
++    for (const [db, [state, tenant]] of DBS.flatMap((db) =>
++      LAYOUTS.map((entry) => [db, entry] as const),
++    )) {
++      const where = `${db.id} (${state})`;
++      const left = leftAlone(await layoutIn(db.target, state));
+       const tables = await catalogOf(db.target);
+       const pages = await inTenant('migrator', db.target, tenant, async (c) => {
+         const out: Record<string, { rows: string; n: number }> = {};
+@@ -323,7 +366,7 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () =>
+         for (const { name, columns } of tables) {
+           const code = await attempt(c, PUT, [tenant, run, name, 0, columns, pages[name]?.rows]);
+           if (code === 'accepted') ok.push(name);
+-          else if (code !== 'invalid_table') findings.push(`${db.id} ${name}: put: ${code}`);
++          else if (code !== 'invalid_table') findings.push(`${where} ${name}: put: ${code}`);
+         }
+         const merge = Object.fromEntries(
+           ok.filter(isCounter).map((name) => [name, TENANT_TABLES[name]?.columns ?? []]),
+@@ -342,7 +385,7 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () =>
+       for (const { name, writes } of tables) {
+         const kind = TENANT_TABLES[name]?.restore;
+         const n = pages[name]?.n ?? 0;
+-        if (n === 0) findings.push(`${db.id} ${name}: no row in packages/db/test/tenant-rows.ts`);
++        if (n === 0) findings.push(`${where} ${name}: no row in packages/db/test/tenant-rows.ts`);
+         const { deleted, inserted } = counts[name] ?? { deleted: -1, inserted: -1 };
+         let treatment = `deleted ${deleted} and inserted ${inserted} of ${n}`;
+         if (!taken.has(name)) treatment = 'refused';
+@@ -350,13 +393,14 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () =>
+         else if (deleted === 0 && inserted === n) treatment = 'merged';
+         else if (deleted === 0 && inserted === 0) treatment = 'left alone';
+         let asked: string | null = null;
+-        if (kind === 'restore') asked = 'replaced';
++        if (left.includes(name)) asked = 'left alone';
++        else if (kind === 'restore') asked = 'replaced';
+         else if (kind === 'counter') asked = 'merged';
+         else if (kind === 'guard') asked = writes ? 'replaced' : 'left alone';
+         else if (!writes) asked = 'refused';
+         if (asked !== null && treatment !== asked) {
+           findings.push(
+-            `${db.id} ${name} (kind ${kind}, erp_admin ${writes ? 'may' : 'may not'} write it):` +
++            `${where} ${name} (kind ${kind}, erp_admin ${writes ? 'may' : 'may not'} write it):` +
+               ` ${treatment}, must be ${asked}`,
+           );
+         }
+@@ -368,9 +412,14 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () =>
+   it('no table is named in the rule without need', async () => {
+     // The rule asked for a role that may write no table of the schema: what it still replaces is
+     // named in it. Each such name is one a restore needs, because erp_admin lacks a right there.
+-    for (const db of DBS) {
++    // What it leaves alone is named in it too: exactly the list above, in each layout.
++    for (const [db, [state, tenant]] of DBS.flatMap((db) =>
++      LAYOUTS.map((entry) => [db, entry] as const),
++    )) {
++      const where = `${db.id} (${state})`;
++      const left = leftAlone(await layoutIn(db.target, state));
+       const tables = await catalogOf(db.target);
+-      const named = await inTenant('migrator', db.target, null, async (c) => {
++      const answers = await inTenant('migrator', db.target, tenant, async (c) => {
+         const [rule] = await c.query<{ def: string }>(
+           `select pg_get_functiondef('tenant_fn.rule_of_restore(text)'::regprocedure) as def`,
+         );
+@@ -389,20 +438,40 @@ describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () =>
+           [tables.map((t) => t.name)],
+         );
+         expect(rows.filter((r) => r.writes)).toEqual([]);
+-        return rows.filter((r) => r.rule === 'replace').map((r) => r.name);
++        return rows;
+       });
+-      expect(named, db.id).toEqual(expect.arrayContaining(NEEDED));
++      const named = answers.filter((r) => r.rule === 'replace').map((r) => r.name);
++      expect(named, where).toEqual(
++        expect.arrayContaining(NEEDED.filter((name) => !left.includes(name))),
++      );
+       const needless = named.filter((name) => {
+         const kind = TENANT_TABLES[name]?.restore;
+         const writes = tables.find((t) => t.name === name)?.writes;
+         return writes || (kind !== 'restore' && kind !== 'counter');
+       });
+-      expect(needless, `${db.id}: ${WHAT_TO_DO}`).toEqual([]);
++      expect(needless, `${where}: ${WHAT_TO_DO}`).toEqual([]);
++      const leaves = answers.filter((r) => r.rule === 'leave').map((r) => r.name);
++      expect(leaves.sort(), `${where}: ${WHAT_TO_DO}`).toEqual(left);
++    }
++    // Each name of the list has the trigger it stands there for, switched on.
++    for (const db of DBS) {
++      const found = await withConn('migrator', db.target, (c) =>
++        c.query<{ name: string }>(
++          `select c.relname::text || '.' || g.tgname::text as name
++             from pg_trigger g join pg_class c on c.oid = g.tgrelid
++             join pg_namespace n on n.oid = c.relnamespace
++            where n.nspname = 'tenant' and not g.tgisinternal and g.tgenabled = 'O'`,
++        ),
++      );
++      expect(
++        found.map((r) => r.name),
++        db.id,
++      ).toEqual(expect.arrayContaining(NARROWED.map((t) => `${t.on ?? t.table}.${t.trigger}`)));
+     }
+   });
+ 
+   it('a table that is left alone keeps its rows', async () => {
+-    // `leave` has no table yet, so the rule is replaced here, in a transaction rolled back.
++    // With tables of its own: the rule is replaced here, in a transaction rolled back.
+     for (const db of DBS) {
+       const t = newTenantId();
+       const seen = await inTenant('migrator', db.target, t, async (c) => {
+diff --git a/packages/server-admin/test/restore/other-tenants.test.ts b/packages/server-admin/test/restore/other-tenants.test.ts
+index 843d7839a..51048c8ab 100644
+--- a/packages/server-admin/test/restore/other-tenants.test.ts
++++ b/packages/server-admin/test/restore/other-tenants.test.ts
+@@ -25,6 +25,7 @@ import {
+   type TenantTableInfo,
+ } from '@erp/db';
+ import { newId } from '@erp/db/id';
++import { setRecordStorage } from '@erp/db/storage';
+ import { createTestTenant, withConn } from '@erp/db/testing';
+ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+ import { addOrganizationMember, findOrCreateUser, provisionOrganization } from '@erp/server/auth';
+@@ -397,6 +398,9 @@ beforeAll(async () => {
+   // A first: its seeding makes the plan B's tenant row names. Then the staff member, B and the
+   // shared user, which are independent of each other: made side by side.
+   a = await seedRestoreTenant('a');
++  // A's records are written to the old table, so A is in the old layout: a restore leaves the old
++  // tables of a `split` tenant alone (migration 3812).
++  await setRecordStorage(a.tenantId, 'legacy');
+   [staff, b, sharedId] = await Promise.all([
+     restoreStaffOwner(),
+     seedTenantB(),
+diff --git a/packages/server-admin/test/restore/swap.test.ts b/packages/server-admin/test/restore/swap.test.ts
+index 0ab58b33c..8d27ab692 100644
+--- a/packages/server-admin/test/restore/swap.test.ts
++++ b/packages/server-admin/test/restore/swap.test.ts
+@@ -382,6 +382,9 @@ beforeAll(async () => {
+     seedRestoreTenant('q'),
+     seedRestoreTenant('u'),
+   ]);
++  // The records of these three are written to the old table, so they are in the old layout: a
++  // restore leaves the old tables of a `split` tenant alone (migration 3812).
++  await Promise.all([a, r, t].map((tenant) => setRecordStorage(tenant.tenantId, 'legacy')));
+   takenAt = new Date(Date.now() - 180_000);
+   at = new Date(takenAt.getTime() + 30_000);
+ 
+@@ -1084,7 +1087,7 @@ describe('a record layout change between the check and the swap', () => {
+ });
+ 
+ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
+-  it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
++  it('restore_swap leaves a placement and its column rows as they are', async () => {
+     const tenantId = t.tenantId;
+     const typeId = newId();
+     const fieldId = newId();
+@@ -1139,6 +1142,23 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
+         [tenantId, other, newId()],
+       );
+     });
++    // The rows with the version of each (`xmin`): what a write would change.
++    const versions = () =>
++      onTenant(tenantId, async (qt) => {
++        const out: unknown[] = [];
++        for (const name of [PLACEMENTS, COLUMNS]) {
++          out.push(
++            await qt(
++              `select x.xmin::text as version, to_jsonb(x) as row from tenant.${name} x
++                where x.tenant_id = $1::uuid order by to_jsonb(x)::text`,
++              [tenantId],
++            ),
++          );
++        }
++        return out;
++      });
++    const live = await versions();
++    expect(live.map((rows) => (rows as unknown[]).length)).toEqual([2, 1]);
+     // Staged as the engine stages them, swapped in its order (the manifest's names, sorted).
+     const runId = newId();
+     for (const [name, rows] of [
+@@ -1160,15 +1180,11 @@ describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
+       return row?.result;
+     });
+     expect(result).toEqual({
+-      [COLUMNS]: { deleted: 1, inserted: 1 },
+-      [PLACEMENTS]: { deleted: 2, inserted: 1 },
++      [COLUMNS]: { deleted: 0, inserted: 0 },
++      [PLACEMENTS]: { deleted: 0, inserted: 0 },
+     });
+-    // Every value as it was, `rev` and `updated_at` included; the stage is gone.
+-    const after = await onTenant(tenantId, async (qt) => ({
+-      placements: await rowsOf(qt, PLACEMENTS),
+-      columns: await rowsOf(qt, COLUMNS),
+-    }));
+-    expect(after).toEqual(snapshot);
++    // Neither the snapshot's rows nor an empty table: the live rows, not written; the stage is gone.
++    expect(await versions()).toEqual(live);
+     expect(await stagePages(tenantId, runId)).toBe(0);
+     // Test cleanup: the rows go again (the migrator may delete a placement in any state).
+     await onTenant(tenantId, async (qt) => {
+diff --git a/packages/server/test/isolation/tenant-restore.test.ts b/packages/server/test/isolation/tenant-restore.test.ts
+index c9ca1da64..d46935adf 100644
+--- a/packages/server/test/isolation/tenant-restore.test.ts
++++ b/packages/server/test/isolation/tenant-restore.test.ts
+@@ -32,6 +32,7 @@ import {
+ } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { listFakeCaptures, listFakeRunCopies } from '@erp/db/snapshot-fake';
++import { setRecordStorage } from '@erp/db/storage';
+ import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { captureFakeSnapshot } from '../../../../tools/tenant-restore/capture.ts';
+@@ -101,7 +102,7 @@ interface Place {
+   a: string;
+   b: string;
+   tables: Table[];
+-  /** What `tenant_fn.rule_of_restore` (migration 3811) says of each table. */
++  /** What `tenant_fn.rule_of_restore` (migrations 3811, 3812) says of each table for A. */
+   rules: Record<string, string>;
+ }
+ 
+@@ -335,15 +336,18 @@ beforeAll(async () => {
+       key: String(r.key).split(','),
+       columns: (r.columns as string[]).map(String),
+     }));
+-    const ruled = await withConn('migrator', target, (c) =>
++    const a = (await createTestTenant({ database: id })).tenantId;
++    const b = (await createTestTenant({ database: id })).tenantId;
++    // A is in the old layout, so that its swap takes the old record tables too (migration 3812
++    // leaves those of a `split` tenant alone).
++    await setRecordStorage(a, 'legacy');
++    const ruled = await asTenant(target, a, (c) =>
+       c.query(
+         `select t.name, tenant_fn.rule_of_restore(t.name) as rule from unnest($1::text[]) t(name)`,
+         [tables.map((t) => t.name)],
+       ),
+     );
+     const rules = Object.fromEntries(ruled.map((r) => [String(r.name), String(r.rule)]));
+-    const a = (await createTestTenant({ database: id })).tenantId;
+-    const b = (await createTestTenant({ database: id })).tenantId;
+     const p: Place = { id, target, a, b, tables, rules };
+     // A's and B's rows of a table side by side (each in a transaction of its own).
+     for (const t of tables) await Promise.all([seedRow(p, t.name, a), seedRow(p, t.name, b)]);
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index a2ae4efa5..1aeecf82e 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -5,7 +5,7 @@
+     "docs/contracts/configuration.md": "527ee3d1a58071b4bf59ceb61e134e4d92c0e101fa2c4b4d1df930753ab09622",
+     "docs/contracts/permissions.md": "85b99abe1a177d61361e27960f790d0081e440155cd7c778cccb4869db1df365",
+     "docs/contracts/records.md": "abfb26be669c0cb63f93188dcba412d1355002a9b32cf8e55dd9273180b29082",
+-    "docs/contracts/tenancy.md": "ba5a90733e7cda377a3b22ffa2d72811269a30876cefc3edb55ddd7a86af2156",
++    "docs/contracts/tenancy.md": "13914ac165161bba1a3508b7b97e941811beace977fc81b2a55d2ed84c02d8a8",
+     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
+     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
+     "packages/blocks/test/contract/helpers.tsx": "bb35efc3e67d361a238b8dbaa20ab1db8b35fb66480175476e41490308af3a19",

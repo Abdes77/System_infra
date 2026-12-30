@@ -199,7 +199,8 @@ describe.each(STORAGES)('index entries on %s storage', (storage) => {
   const FLAGGED = [...SUPPORTED.filter((k) => k !== 'user'), ...UNSUPPORTED];
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The record index holds the entries of the shared record table; a moved type has its own indexes.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
     const found = sampleSchema().types.find((t) => t.storage === storage);
     if (!found) throw new Error(`no ${storage} sample type`);

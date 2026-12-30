@@ -42,6 +42,8 @@ export interface SeedTenantInput {
   plan: string;
   /** Email addresses; the first is the owner. An address used before is the same user. */
   users: string[];
+  /** `createTestTenant`'s option; also for a database of its own, which has no moved table. */
+  placement?: 'shared';
 }
 export interface SeededTenant {
   tenantId: string;
@@ -225,7 +227,11 @@ export async function seedTenant(input: SeedTenantInput): Promise<SeededTenant> 
   const [owner, ...others] = input.users;
   if (!owner) throw new Error('seedTenant: at least one user (the owner) is needed');
   await ensurePlan(input.plan);
-  const tenant = await createTestTenant({ subdomain: input.subdomain, planKey: input.plan });
+  const tenant = await createTestTenant({
+    subdomain: input.subdomain,
+    planKey: input.plan,
+    placement: input.placement,
+  });
   const users: Record<string, string> = {};
   for (const email of input.users) {
     users[email] = await findOrCreateUser(email);

@@ -18,7 +18,7 @@ import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/
 import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { testRecordTable } from '@erp/records/testing';
+import { testJsonColumn, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../../src/context.ts';
@@ -563,10 +563,10 @@ const writtenBy = (who: Person) =>
   sql(
     w.a.ids.tenantId,
     `select r.id::text as id, a.actor_user_id::text as by
-       from ${testRecordTable()} r
+       from ${testRecordTable(w.shared.sharedTypeId)} r
        join ${AUDIT_LOG_SOURCE} a
          on a.tenant_id = r.tenant_id and a.object_id = r.id::text and a.action = 'record.create'
-      where r.tenant_id = $1::uuid and r.data->>$2 like $3 and r.owner_id = $4::uuid`,
+      where r.tenant_id = $1::uuid and r.${testJsonColumn(w.shared.sharedTypeId)}->>$2 like $3 and r.owner_id = $4::uuid`,
     [w.shared.nameFieldId, `row-${run}%`, who.userId],
   );
 const importsOf = (id: string) =>

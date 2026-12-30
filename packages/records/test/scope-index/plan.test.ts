@@ -179,7 +179,8 @@ describe.each(STORAGES)('statements and rows of a scoped read on %s storage', (s
   }
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The statements on the record index, which only the types of the shared record table have.
+    tenant = await createTestTenant({ placement: 'shared' });
     await insert(20, inScope);
     for (const unit of outOfScope) await insert(2_000, unit);
     await setReady(tenant, type, [UNIT], true);

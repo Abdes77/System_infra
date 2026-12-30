@@ -22,6 +22,31 @@ export {
   patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
+export {
+  catchUpSlice,
+  checkSlice,
+  copySlice,
+  countSlice,
+  countsAreFresh,
+  fillSlice,
+  finishCheck,
+  keepReady,
+  type MoveContext,
+  MoveCopyError,
+  MoveNotSplitError,
+  type MoveOutcome,
+  type MoveSlice,
+  requestFields,
+  resetStaleWindow,
+  runWindow,
+  startCheck,
+  startCopy,
+  stripSlice,
+  type WindowOptions,
+  type WindowOutcome,
+  type WindowReason,
+  type WindowResult,
+} from './move/index.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,
@@ -159,6 +184,7 @@ export {
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
 export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
+export { isMoving } from './store/placement.ts';
 export { checkWrite, type DryWrite, holdReadable, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
@@ -201,4 +227,10 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
-export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';
+export {
+  type RecordTable,
+  recordTables,
+  untouchedSince,
+  WRITTEN_BY_MAX,
+  writtenBy,
+} from './store/written.ts';

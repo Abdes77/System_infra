@@ -22,10 +22,10 @@ import {
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../context.ts';
 import { neutral } from '../knowledge/model.ts';
 import type { RequestContext, TenantContext } from '../middleware/context.ts';
-import { serviceUnavailableError } from '../middleware/errors.ts';
+import { reportable, serviceUnavailableError } from '../middleware/errors.ts';
 import { type GateDeps, type GateRefusal, gateProcedure } from '../middleware/gate.ts';
 import { hostingRefusal, logDatabaseMismatch } from '../middleware/hosting.ts';
-import { busyRefusal, reportable } from '../middleware/procedure-errors.ts';
+import { retryRefusal } from '../middleware/procedure-errors.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 // Read inside the functions only: a procedure may call this file, which makes the import a circle.
 import { procedures } from '../procedures/index.ts';
@@ -170,7 +170,7 @@ function failure(thrown: unknown, requestId: string, report: ErrorReporter): Act
   const moving = hostingRefusal(thrown);
   if (moving) return refusal('TENANT_MOVING', moving);
   logDatabaseMismatch(thrown);
-  const error = busyRefusal(thrown) ?? thrown;
+  const error = retryRefusal(thrown) ?? thrown;
   if (error instanceof ORPCError && !reportable(error)) return refusal(error.code, issuesOf(error));
   reported(error, requestId, report);
   if (isDbUnavailable(error)) {

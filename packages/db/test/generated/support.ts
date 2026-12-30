@@ -9,7 +9,7 @@
 // TS10AS01). The global setup migrates `moved` beside `test`, so `ensureMoved` finds it ready.
 
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import type { DbTarget, SqlRunner } from '../../src/contract.ts';
 import { type Env, localDbEnv } from '../../src/env.ts';
 import { generatedTableName, type TypeTablePlan } from '../../src/generated/plan.ts';
@@ -61,9 +61,14 @@ export async function movedMissingMigrations(): Promise<string[]> {
 /**
  * Makes sure both databases of `moved` answer and hold every migration. It migrates only when
  * not, through the migrator, which takes its advisory lock: a second process waits and then finds
- * every file recorded, so two processes never race.
+ * every file recorded, so two processes never race. Then the tables of killed runs go.
  */
 export async function ensureMoved(): Promise<void> {
+  await migrateMoved();
+  await dropStaleGeneratedTables();
+}
+
+async function migrateMoved(): Promise<void> {
   if ((await movedMissingMigrations()).length === 0) return;
   // The files alone: a test runs the generated phase for its own tenants only.
   await migrate({ env: movedEnv(), log: () => {}, retryPauseMs: 50, generated: 'skip' });
@@ -171,6 +176,41 @@ export async function dropGeneratedTables(
   );
 }
 
+/** Longer than any test run takes: a generated table of an older tenant has no test any more. */
+const STALE_TABLE_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Drops the generated tables a killed run left behind: it never came to its `afterAll`, and the
+ * phase makes no table once a database holds `max_tables_per_database` of them (TS10BS12), so
+ * leftovers would end every later run. The age is that of the tenant in the table's comment (its id
+ * holds the time it was made); a table without one is left. Answers the names dropped.
+ */
+export async function dropStaleGeneratedTables(
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<string[]> {
+  const rows = await withConn(
+    'migrator',
+    target,
+    (conn) =>
+      conn.query<{ name: string; tenant: string }>(
+        `select c.relname::text as name,
+                substring(obj_description(c.oid, 'pg_class')
+                          from '"tenantId":"([0-9a-f-]{36})"') as tenant
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'tenant' and c.relkind = 'r' and c.relname ~ '^rt_m_[0-9a-f]{40}$'
+            and obj_description(c.oid, 'pg_class') ~ '"tenantId":"[0-9a-f-]{36}"'`,
+      ),
+    env,
+  );
+  const madeAt = (id: string) => Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
+  const stale = rows
+    .filter((row) => madeAt(row.tenant) < Date.now() - STALE_TABLE_MS)
+    .map((row) => row.name);
+  await dropGeneratedTables(stale, target, env);
+  return stale;
+}
+
 /**
  * Deletes what a generated-table test wrote for its tenants on one tenant database of `moved`:
  * their ledger rows, column rows and placements (as the migrator, each tenant set in turn, as row
@@ -209,6 +249,16 @@ export async function deleteMovedTenants(tenantIds: readonly string[]): Promise<
     (conn) => conn.query('delete from platform.tenants where id = any ($1::uuid[])', [tenantIds]),
     movedEnv(),
   );
+}
+
+/**
+ * A whole number of `length` random digits, for a `numeric` column: at 8,000 digits (4,000 bytes that
+ * do not compress) no btree entry holds it, so the build of its index ends invalid.
+ */
+export function randomDigits(length: number): string {
+  let digits = '1';
+  while (digits.length < length) digits += String(randomInt(1e9)).padStart(9, '0');
+  return digits.slice(0, length);
 }
 
 /** What every scratch tenant database of these tests is named with. */
@@ -267,7 +317,7 @@ export interface ScratchTenantDatabase {
   /** The database id in `platform.databases` of `moved` and in the URLs of `env`. */
   id: string;
   name: string;
-  /** `moved`'s variables plus the migrator's URL of this database under `id`. */
+  /** `moved`'s variables plus the migrator's and the client's URL of this database under `id`. */
   env: Env;
   /** The target of `withConn` for this database (with `env`). */
   target: DbTarget;
@@ -344,12 +394,13 @@ export async function scratchTenantDatabase(
   const name = `${prefix}${tag}`;
   const id = `t10a${tag}`;
   const base = movedEnv();
-  const url = new URL(base.MIGRATOR_TENANT_DATABASE_URL ?? '');
-  url.pathname = `/${name}`;
-  const env: Env = {
-    ...base,
-    [`MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`]: url.toString(),
-  };
+  const env: Env = { ...base };
+  // The migrator's URL, and the app role's for a test that asks as `erp_client`.
+  for (const role of ['MIGRATOR', 'CLIENT']) {
+    const url = new URL(base[`${role}_TENANT_DATABASE_URL`] ?? '');
+    url.pathname = `/${name}`;
+    env[`${role}_TENANT_DATABASE_URL_${id.toUpperCase()}`] = url.toString();
+  }
   await createScratchDatabase(name, base);
   await withConn(
     'migrator',

@@ -335,13 +335,17 @@ describe.each(STORAGES)('toExpr equals the evaluator and SQL on %s storage', (st
           }
         }
 
-        const { sql, params } = compileExpr(expr, (ref) => fieldSql(type, ref), scope, {
-          firstParam: 2,
+        // Compiled inside the transaction: only there is the place of a type known (records.md §1.10).
+        const found = await db.read((tx) => {
+          const { sql, params } = compileExpr(expr, (ref) => fieldSql(type, ref), scope, {
+            firstParam: 2,
+          });
+          return tx.query(
+            `select r.id from ${tableOf(type)} r where r.type_id = $1::uuid and ((${sql}) is true)`,
+            [type.id, ...params],
+          );
         });
-        const text = `select r.id from ${tableOf(type)} r where r.type_id = $1::uuid and ((${sql}) is true)`;
-        const selected = (await db.read((tx) => tx.query(text, [type.id, ...params]))).map(
-          (r) => r.id as string,
-        );
+        const selected = found.map((r) => r.id as string);
         const want = [...accepted].sort();
         const have = [...selected].sort();
         if (JSON.stringify(want) !== JSON.stringify(have)) {

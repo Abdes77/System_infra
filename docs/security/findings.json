@@ -1331,6 +1331,17 @@
     "closedBy": "packages/server/test/assistant/card.test.ts"
   },
   {
+    "id": "F-TS10B-1",
+    "title": "The guard of a record type's move trusted a snapshot older than the move",
+    "severity": "low",
+    "boundary": "Where a tenant's records are read and written (track TS10B)",
+    "where": "packages/db/migrations/tenant/3302_record_type_moves_guard.sql",
+    "fix": "The guard on the shared records table (migration 3302) reads the state of a record type's move, and takes the records lock first so that it sees a state committed while it waited. In a repeatable read or serializable transaction it read the snapshot of the first statement instead: a write made after the switch began was noted as if the type were still being copied, behind the last copy, and was lost when the type moved; nothing reported it. No path of the product writes records in such a transaction, and no row of another tenant was ever reached. Closed by TS10BS19: in those levels the guard refuses the write.",
+    "test": "packages/db/test/type-moves-guard.test.ts (F-TS10B-1: a snapshot older than the state is not trusted: no write in repeatable read or serializable)",
+    "step": "TS10BS19",
+    "closedBy": "packages/db/test/type-moves-guard.test.ts"
+  },
+  {
     "id": "F-TSHO18-1",
     "title": "Without a reserve the answer to a bid said that the reserve was reached",
     "severity": "low",

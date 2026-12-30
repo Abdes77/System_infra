@@ -81,6 +81,7 @@ import { runFleetTick } from '../../../server-admin/src/fleet/tick.ts';
 import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { fakeIsolationSeam } from '../../../server-admin/test/fleet/isolation-seam.ts';
 import { seedTenant } from '../../src/testing.ts';
+import { OWN_TABLES } from './own-tables.ts';
 import { PLAN } from './world.ts';
 
 /**
@@ -337,7 +338,7 @@ function recordingQueue(queue: Queue, calls: QueueCall[]): Queue {
 const CATALOG = `
   select c.relname::text as name
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES} and not c.relispartition
    order by c.relname`;
 
 const targetOf = (databaseId: string) =>

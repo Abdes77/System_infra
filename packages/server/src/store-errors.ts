@@ -9,7 +9,12 @@ import {
   ReferencedError,
 } from '@erp/records';
 
-/** Runs a store call and raises the contract error for what the store refused. */
+/**
+ * Runs a store call and raises the contract error for what the store refused. A
+ * `RecordTypeMovingError` passes unchanged: the interceptor of the request path
+ * (`middleware/procedure-errors.ts`) answers it for every procedure that writes records, whether or
+ * not it runs through here.
+ */
 export async function mapped<T>(
   errors: Record<string, unknown>,
   run: () => Promise<T>,

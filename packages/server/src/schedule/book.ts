@@ -25,6 +25,7 @@ import {
   NotFoundError,
   type RecordRow,
   type RecordStore,
+  RecordTypeMovingError,
   type ValuesPatch,
 } from '@erp/records';
 import { findSlot, type Interval, parseSlotId } from '@erp/scheduling';
@@ -198,8 +199,10 @@ async function cancelRecord(input: BookSlotInput, record: RecordRow): Promise<vo
  * Writes the booking record of a live hold with the hold's ids and times, then confirms the hold.
  * A store refusal releases the hold (its own change, audit `schedule.release` with the refusal's
  * code) and is thrown unchanged; so does a save without the status or the times, as a
- * `ForbiddenError`. Any other error leaves the hold `held`: the same command again finishes it,
- * else the sweep (TSCHS08) releases it.
+ * `ForbiddenError`. So does, for a `caller`, a type that is being moved (`RECORD_TYPE_MOVING`,
+ * nothing written): a caller's command is made anew at each try (`bookOffered`), and the hold of the
+ * first would refuse the next as `schedule_caller_booked`. Any other error leaves the hold `held`:
+ * the same command again finishes it, else the sweep (TSCHS08) releases it.
  */
 async function finish(input: BookSlotInput, hold: HoldRow): Promise<RecordRow> {
   const typeId = input.bindings.schedule_booking.typeId;
@@ -211,7 +214,7 @@ async function finish(input: BookSlotInput, hold: HoldRow): Promise<RecordRow> {
       commandId: input.commandId,
     });
   } catch (error) {
-    if (isRefusal(error)) {
+    if (isRefusal(error) || (input.caller && error instanceof RecordTypeMovingError)) {
       const code = String((error as { code?: unknown }).code ?? 'refused');
       await changeHold(input.db, input.actor, 'schedule.release', hold.bookingId, 'cancelled', {
         refused: code,

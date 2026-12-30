@@ -40,7 +40,7 @@ import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
 import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { recordTablesOf } from '@erp/records/testing';
+import { recordTablesOf, testJsonColumn } from '@erp/records/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { STAFF_ROLES } from '../../../api-contract-admin/src/index.ts';
 import { adminTestApp, staffApp } from '../../../server-admin/src/testing.ts';
@@ -194,11 +194,12 @@ const names = (tag: string, n: number) =>
 
 /** The live records of the shared type of `t` whose name starts with `tag `. */
 async function rowsNamed(t: Tenant, tag: string) {
-  const { records } = await recordTablesOf(t.db);
+  const { records } = await recordTablesOf(t.db, w.shared.sharedTypeId);
+  const json = testJsonColumn(w.shared.sharedTypeId);
   return (await asTableOwner(
     t.ids.tenantId,
-    `select id::text as id, data from ${records}
-      where type_id = $1::uuid and deleted_at is null and data->>$2 like $3`,
+    `select id::text as id, ${json} as data from ${records}
+      where type_id = $1::uuid and deleted_at is null and ${json}->>$2 like $3`,
     [w.shared.sharedTypeId, w.shared.nameFieldId, `${tag} %`],
   )) as { id: string; data: Record<string, unknown> }[];
 }

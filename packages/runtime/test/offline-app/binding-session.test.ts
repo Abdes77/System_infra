@@ -305,8 +305,10 @@ describe('an answer that is about the workspace, not about the change', () => {
     KINDS.flatMap((kind) => [
       [kind, 'TENANT_MOVING', 503] as const,
       [kind, 'SERVICE_UNAVAILABLE', 503] as const,
+      [kind, 'RECORD_TYPE_MOVING', 503] as const,
       // By the code alone, whatever became of the status.
       [kind, 'TENANT_MOVING', undefined] as const,
+      [kind, 'RECORD_TYPE_MOVING', undefined] as const,
     ]),
   )('a %s answered %s (%s) is tried again until it is taken', async (kind, code, status) => {
     await open();

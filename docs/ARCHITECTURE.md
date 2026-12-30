@@ -4526,6 +4526,7 @@ The last step of CI job `deploy`, "Deploy the North American client app", runs o
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` (`SAMPLE_FORCE_INDEXED=1`) |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
+| `pnpm test:moved [paths]` | the record, permission and isolation suites with the sample json type in a generated table |
 | `pnpm test:e2e` | Playwright suite of `e2e/` except `e2e/pwa` and `e2e/perf` (the `e2e/a11y` scans included) on the development servers |
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
@@ -5250,12 +5251,16 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    account at `defineJob`, or by name in `nameJobAccounts` (the server's
    `jobs/accounts.ts` lists every job defined before the rule); the check `job-account` and
    `packages/server/test/jobs/accounts.test.ts` hold both complete. The handler gets a
-   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
+   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `remainingMs()` (the
+    milliseconds until the runner cuts this run: 20 s at most, less in the minute route), `db`, the system
    `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
    `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
    `commit(change)`: `commitChange` with the insert into `jobs_done` in the same transaction,
    so a database effect happens once. `RUN_LIMIT_MS` (20 seconds) aborts `signal`; a commit
-   after the limit rolls back. `@settle` calls `settleEvents` in its tenant.
+   after the limit rolls back. `@settle` calls `settleEvents` in its tenant. A run that throws
+   `TenantBusyError`, or an error with the code `RECORD_TYPE_MOVING` and a whole
+   `retryAfterSeconds` from 1 to 60 (`RecordTypeMovingError` of `@erp/records`: the record type of
+   its write is being moved), is queued again after those seconds and uses no attempt.
 5. **Done.** After the handler, `markEventDone` records the job in `tenant.jobs_done` and sets
    `outbox.processed_at` once every job subscribed to the topic is recorded. The runner then
    completes the queue job. It resolves to a `RunOutcome`: `done`, `skipped`, `again` or
@@ -6781,6 +6786,13 @@ deadline (`TransactionTimeoutError`). The API answers either as `TENANT_BUSY` (`
 nothing of the write had run). Reads take no lock and read the state in their second
 statement. Migrator transactions take no shared lock and have no limits.
 
+`packages/db/src/tenant-lock.ts` (TS10BS01, exported from `@erp/db/storage`) holds that key and is
+the one place that takes it exclusively: `lockTenantRecords(tx, 'exclusive', { timeoutMs })` puts
+the transaction's `lock_timeout` back after the wait, `commitFenced(commit, change, options)` runs a
+change behind the lock (500 ms per attempt, up to 600 attempts), `commitRetrying` runs one again
+without the lock. Since then the pause between two attempts, also of the online step below, is
+random between 100 and 300 ms.
+
 ### 3. The triggers on the old tables
 
 Function `tenant_fn.records_legacy_guard()` with statement-level `after` triggers
@@ -6918,6 +6930,22 @@ permission contract and `packages/server/test/isolation` in the `legacy` layout 
 runs everything in `split`). Tests that need both layouts pin their own tenants with
 `setRecordStorage`, and never change the shared database's default or run the step over every
 tenant: the engine takes its tenants and an in-memory default as parameters.
+
+`pnpm test:moved` (`tools/test/moved.mjs`; `RECORDS_TEST_PLACEMENT=moved` on the target `moved`)
+runs `packages/records`, the frozen permission contract, the permission matrix and
+`packages/server/test/isolation` with the sample json type of every test tenant in one generated
+table, then both contract folders again with every field indexed; with paths, only those. The global
+setup makes the table (`tools/db/moved-sample.ts`) and the teardown drops it. `createTestTenant`
+copies its placement; `placement: 'shared'` leaves a tenant without it. `testRecordTable()`,
+`testFieldText(fieldId)` and `recordTablesOf(db)` give test SQL its table and column. The run leaves
+its proof in `.tmp/test-moved.json`; it is not part of `pnpm verify`.
+
+In that run the shared type of the K1 world (`packages/server/test/isolation/world.ts`) takes the id
+of the sample type (`testJsonTypeId()`), so the whole isolation suite works on a moved type; its
+fields have no column of their own and stand in `extra` (`testJsonColumn(typeId)`). Every type with
+another id stays in the shared table: name it, `testRecordTable(typeId)`, `recordTablesOf(db,
+typeId)`. Other files make and drop generated tables in the same database meanwhile, so a test there
+that lists the tables of schema `tenant` leaves theirs out (`isolation/own-tables.ts`).
 
 ### 9. The check `record-tables`
 
@@ -9692,7 +9720,10 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `globalThis` under a `Symbol.for` key. The job runner sets the cap from `tenant_runtime` (the
   plan's and override's limits, without a trial offer's), a refused run is queued again after
   `retryAfterSeconds` without using an attempt, and the `afterRun` hook writes
-  `over.db.concurrent` for jobs.
+  `over.db.concurrent` for jobs. `RecordTypeMovingError` of the record store takes the same way:
+  `503 RECORD_TYPE_MOVING` with `Retry-After: 5` from `/api/rpc`, the portal and `/api/v1` (the one
+  interceptor `middleware/procedure-errors.ts`, `onError` of both apps), never reported, a later run
+  in a job. Code that catches what a record write throws hands it on.
 - **The front door** (T06CS11a, for KL1). `packages/server/src/limits/front-door.ts`, one per app,
   for `/api/rpc/*` of a tenant host: a cap on the tenant's requests in flight in the process, with no
   key of its own. The cap is the tenant's `db.concurrent`, except for a tenant pressing past it (a

@@ -78,6 +78,7 @@ import {
 import { runRolloutTick } from '../../../server-admin/src/fleet/rollouts/index.ts';
 import { adminTestApp, signInStaff, staffApp } from '../../../server-admin/src/testing.ts';
 import { seedTenant } from '../../src/testing.ts';
+import { OWN_TABLES } from './own-tables.ts';
 import { PLAN } from './world.ts';
 
 // ---- the recording wrapper of `getTenantDb` (case 2) ----
@@ -261,7 +262,7 @@ async function ownTenant(label: string, templateId: string): Promise<Own> {
 const CATALOG = `
   select c.relname::text as name
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
-   where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
+   where n.nspname = 'tenant' and c.relkind in ('r', 'p')${OWN_TABLES} and not c.relispartition
    order by c.relname`;
 
 const targetOf = (databaseId: string) =>

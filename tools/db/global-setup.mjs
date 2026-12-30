@@ -1,5 +1,5 @@
-// Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split)
-// and of the targets `multi` and `moved`.
+// Vitest global setup: database check, then migrations of the test target (`split` under pnpm
+// test:split, `moved` under pnpm test:moved) and of the targets `multi` and `moved`.
 // Every node project of vitest.config.ts names this file; the work runs once per vitest process,
 // whichever project asks first, and every project is given the same counts.
 import { spawn, spawnSync } from 'node:child_process';
@@ -12,6 +12,7 @@ import {
   pruneTestTenants,
   SETUP_OLD_ROWS,
   testPlatformDatabase,
+  testTarget,
 } from './prune-test-tenants.mjs';
 import { rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
 import { databaseReport, diskWaits } from './throwaway.mjs';
@@ -83,8 +84,9 @@ export function pruneFakeInbox(
   removeOld(join(dir, '.keys'), cutoff);
 }
 
-/** The tenant databases of the test target: `erp_test`, or the two of `split`. */
+/** The tenant databases of the test target: `erp_test`, the two of `split`, or the one of `moved`. */
 function testTenantDatabases(target) {
+  if (target === 'moved') return ['erp_moved_tenant'];
   return target === 'split' ? ['erp_test_tenant', 'erp_test_tenant_b'] : ['erp_test'];
 }
 
@@ -121,6 +123,23 @@ export function logsTestFlag(env = process.env) {
 }
 
 /**
+ * Whether this run places the sample json type of its test tenants in a generated table
+ * (`RECORDS_TEST_PLACEMENT=moved`, `pnpm test:moved`). Refused on another target than `moved`: the
+ * frozen catalog tests read every table of schema `tenant` there. So is any other value.
+ */
+export function movedPlacementRun(env = process.env) {
+  const value = env.RECORDS_TEST_PLACEMENT ?? '';
+  if (value === '') return false;
+  if (value !== 'moved') {
+    throw new Error(`RECORDS_TEST_PLACEMENT must be "moved" or empty, not "${value}"`);
+  }
+  if (env.ERP_TEST_ENV !== 'moved') {
+    throw new Error('RECORDS_TEST_PLACEMENT=moved needs ERP_TEST_ENV=moved: run pnpm test:moved');
+  }
+  return true;
+}
+
+/**
  * Sets `lifecycle.settings` `logs` of one database to `value`, as the local superuser. A database
  * without the table (before migration 1120) is left alone.
  */
@@ -138,7 +157,7 @@ export function setLogsFlagOf(db, value) {
 }
 
 /**
- * Sets the flag `logs` of every tenant database of the run (`test`, `split`) to `LOGS_TEST_FLAG`
+ * Sets the flag `logs` of every tenant database of the run (`test`, `split`, `moved`) to `LOGS_TEST_FLAG`
  * (default `legacy`; decision "Final build, track T11A"): the shared test databases do not
  * depend on whether they held an audit row when `1120` ran.
  */
@@ -388,10 +407,11 @@ function reportDatabase(waitsBefore) {
 /** The setup's work, once per process: what it gives the projects. */
 async function prepare(atEnd) {
   const started = Date.now();
+  const moved = movedPlacementRun();
   pruneFakeInbox();
   pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
-  const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
+  const target = testTarget();
   await claimTestDatabases(target, atEnd);
   const waitsBefore = diskWaits();
   atEnd(() => reportDatabase(waitsBefore));
@@ -403,19 +423,24 @@ async function prepare(atEnd) {
   // so no test file migrates it (docs/DECISIONS.md, TS6AS05a).
   //
   // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
-  // Without the generated phase: each test runs it for its own tenants only.
+  // Without the generated phase: each test runs it for its own tenants only. Under `pnpm test:moved`
+  // it is the run's own target and is migrated once.
   //
   // `migrationsStartedAt`: the day they made the dated parts for. A run that passes midnight UTC
   // finds one more part due than they could make (packages/db/test/dated/parts-support.ts).
   const migrationsStartedAt = Date.now();
   await runTogether([
-    ['pnpm', ['db:migrate', '--target', target]],
+    ...(target === 'moved' ? [] : [['pnpm', ['db:migrate', '--target', target]]]),
     ['pnpm', ['db:migrate', '--target', 'multi']],
     ['pnpm', ['db:migrate', '--target', 'moved', '--no-generated']],
   ]);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
   prepareMultiTarget();
+  if (moved) {
+    const { useMovedSample } = await import('./moved-sample.ts');
+    atEnd(await useMovedSample());
+  }
   pruneTestPointers(target);
   pruneScratchQueues(target);
   try {

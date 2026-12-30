@@ -54,6 +54,8 @@ import type { DaySpan } from './document-state.ts';
 import { entitiesIn, type LegalEntity, lockEntitiesIn } from './entities.ts';
 import { rowColumns, tableOf, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
+import { refuseWhileMoving } from './placement.ts';
+import { columnSets, rowValues } from './row-values.ts';
 import { databaseRefusal } from './system-fields.ts';
 import { NUMBER_FILL_JOB } from './unique.ts';
 
@@ -62,7 +64,6 @@ export { NUMBER_FILL_JOB };
 export const NUMBER_PAGE_MAX = 500;
 /** The digits of a number when the field names none. */
 export const NUMBER_DIGITS_DEFAULT = 5;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 const NUMBER_REQUEST = NUMBER_FILL_JOB;
 
 /** A field whose value the store gives: `text` with the option `autoNumber`. */
@@ -344,15 +345,22 @@ export interface FillNumbersResult {
 }
 
 /**
- * The condition on row `r` that the pattern of `field` can number it, for a pattern that needs a
- * legal entity; null for every other field, whose records can all be numbered. The record has an
- * entity and, for a fiscal pattern, a day `nextPatternNumber` takes. A record without a date is
- * judged by its creation time in UTC, one day inside the limits: then the local day is within them
- * in every time zone.
+ * The pattern of `field` when it needs a legal entity; null for every other field, whose records can
+ * all be numbered.
  */
-function numberableSql(type: RecordTypeDef, field: FieldDef): string | null {
+function entityPatternOf(field: FieldDef): NumberPattern | null {
   const pattern = hasPattern(field) ? parsePattern(field.autoNumber?.pattern) : null;
-  if (pattern === null || !patternNeedsEntity(pattern)) return null;
+  return pattern !== null && patternNeedsEntity(pattern) ? pattern : null;
+}
+
+/**
+ * The condition on row `r` that `pattern`, the one `entityPatternOf` gives for `field`, can number
+ * it. The record has an entity and, for a fiscal pattern, a day `nextPatternNumber` takes. A record
+ * without a date is judged by its creation time in UTC, one day inside the limits: then the local
+ * day is within them in every time zone. Built in the transaction that runs it: the columns are
+ * those of the table the type is in there.
+ */
+function numberableSql(type: RecordTypeDef, field: FieldDef, pattern: NumberPattern): string {
   const { perFieldId, dateFieldId } = field.autoNumber ?? {};
   if (perFieldId === undefined) return 'false';
   const conditions = [
@@ -421,7 +429,7 @@ function numberChange(
     actor,
     action: 'record.update',
     object: { kind: 'record', id },
-    authorize: async () => {},
+    authorize: async () => refuseWhileMoving(type),
     validate: async () => {},
     apply: async (tx) => {
       const [before] = canBeFixed(type)
@@ -453,20 +461,13 @@ function numberChange(
         : {};
       const params: unknown[] = [at];
       const sets = ['updated_at = $1::timestamptz', 'updated_by = null', 'version = r.version + 1'];
-      const json: Record<string, unknown> = {};
-      const column = type.storage === 'table' ? field.column : undefined;
-      if (column !== undefined) {
-        if (!IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
-        params.push(value);
-        sets.push(`${column} = $${params.length}::text`);
-      } else {
-        json[field.id] = value;
-      }
+      // A numbered field is `text`, never long text, so the layout does not matter.
+      const { columns, json, jsonColumn } = rowValues(type, { [field.id]: value }, false);
+      sets.push(...columnSets(columns, params));
       sets.push(...computedSets(type, computed, params, json));
       if (Object.keys(json).length > 0) {
-        const data = type.storage === 'json' ? 'data' : 'extra';
         params.push(JSON.stringify(json));
-        sets.push(`${data} = jsonb_strip_nulls(r.${data} || $${params.length}::jsonb)`);
+        sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
       }
       const base = params.length;
       const [raw] = await tx
@@ -536,13 +537,14 @@ export async function fillNumbers(
   if (!target) return nothing;
   const { type, field } = target;
   const { db } = ctx;
-  const numberable = numberableSql(type, field);
+  const pattern = entityPatternOf(field);
   const found = await db.read(async (tx) => {
     const value = fieldSql(type, field.id).sql;
+    const numberable = pattern === null ? '' : ` and ${numberableSql(type, field, pattern)}`;
     const rows = await tx.query<{ id: string }>(
       `select r.id::text as id from ${tableOf(type)} r
        where r.type_id = $1::uuid and r.deleted_at is null
-         and (${value} is null or ${value} = '')${numberable === null ? '' : ` and ${numberable}`}${notFixed(type)}
+         and (${value} is null or ${value} = '')${numberable}${notFixed(type)}
        order by r.created_at, r.id
        limit $2::int`,
       [type.id, limit + 1],
@@ -561,9 +563,10 @@ export async function fillNumbers(
     }
   }
   const more = found.length > limit;
-  if (more || numberable === null) return { handled, more };
+  if (more || pattern === null) return { handled, more };
   const unnumbered = await db.read(async (tx) => {
     const value = fieldSql(type, field.id).sql;
+    const numberable = numberableSql(type, field, pattern);
     const [row] = await tx.query<{ n: number }>(
       `select count(*)::int as n from ${tableOf(type)} r
        where r.type_id = $1::uuid and r.deleted_at is null

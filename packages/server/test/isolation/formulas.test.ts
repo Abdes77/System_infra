@@ -33,7 +33,7 @@ import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { plansOf } from '@erp/records/formula/server';
-import { recordTablesOf } from '@erp/records/testing';
+import { recordTablesOf, testJsonColumn } from '@erp/records/testing';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FORMULA_RECALC_JOB, recalcFormulas } from '../../src/jobs/formula-recalc.ts';
 import { FORMULA_RECOMPUTE_JOB, recomputeFormulas } from '../../src/jobs/formula-recompute.ts';
@@ -817,14 +817,15 @@ describe('computed values sent, rules read as the system, the formula jobs, limi
   });
 
   it('T07D attack 6: formula.reconcile, formula.recalc and formula.recompute for A never read or write B, and a slice writes only the fields it computes', async () => {
-    const { records } = await recordTablesOf(w.a.db);
+    const { records } = await recordTablesOf(w.a.db, typeId());
     type Raw = { id: string; version: number; updated_at: string; data: Record<string, unknown> };
     const rawRows = async (): Promise<Map<string, Raw>> => {
       const rows = await withConn('migrator', 'tenant', async (c) => {
         await c.query('begin');
         await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
         const found = await c.query<Raw & Record<string, unknown>>(
-          `select id::text as id, version, updated_at::text as updated_at, data
+          `select id::text as id, version, updated_at::text as updated_at,
+                  ${testJsonColumn(typeId())} as data
              from ${records} where type_id = $1::uuid and deleted_at is null order by id`,
           [typeId()],
         );
@@ -858,6 +859,7 @@ describe('computed values sent, rules read as the system, the formula jobs, limi
         attempt: 1,
         lastAttempt: false,
         signal: new AbortController().signal,
+        remainingMs: () => 20_000,
         db: w.a.db,
         actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
         event: { id: eventId, topic, payload, createdAt: new Date() } as JobContext['event'],
@@ -1003,7 +1005,7 @@ describe('computed values sent, rules read as the system, the formula jobs, limi
     const script = '</script><script>alert(1)</script>';
     const counts = async () =>
       withConn('migrator', 'tenant', async (c) => {
-        const { records } = await recordTablesOf(w.a.db);
+        const { records } = await recordTablesOf(w.a.db, typeId());
         await c.query('begin');
         await c.query(`select set_config('app.tenant_id', $1, true)`, [w.a.ids.tenantId]);
         const [row] = await c.query<{ n: number }>(

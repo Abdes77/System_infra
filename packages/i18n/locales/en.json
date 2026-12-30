@@ -761,6 +761,7 @@
           "not_found": "The record was not found.",
           "conflict": "The record was changed meanwhile.",
           "schema_changed": "The fields or your rights changed while the file was read, and the file no longer fits. This row and the rows after it were not imported; the rows before it were. Check the columns, then import the remaining rows.",
+          "record_type_moving": "Not saved yet: these records are being reorganised. Import these rows again in a few minutes.",
           "match_missing": "The value to find the record by is missing.",
           "ambiguous_match": "More than one record has this value.",
           "invalid_row": "This row could not be read.",
@@ -7413,6 +7414,7 @@
         "read": "The workspace is being moved. Try again in a few minutes.",
         "write": "The workspace is being moved, so it is not known whether this was done. Check again in a few minutes."
       },
+      "RECORD_TYPE_MOVING": "Saving is paused for a few seconds. Try again in a moment.",
       "QUOTA_EXCEEDED": "The limit of your plan is reached. Ask an administrator.",
       "TENANT_READ_ONLY": "The workspace can only be read at the moment. Ask an administrator.",
       "QUERY_LIMIT": {
@@ -7632,6 +7634,7 @@
         "read": "The workspace is being moved. Try again in a few minutes.",
         "write": "The workspace is being moved, so it is not known whether this was done. Check again in a few minutes."
       },
+      "RECORD_TYPE_MOVING": "Saving is paused for a few seconds. Try again in a moment.",
       "QUOTA_EXCEEDED": "The limit of your plan is reached. Ask an administrator.",
       "TENANT_READ_ONLY": "The workspace can only be read at the moment. Ask an administrator.",
       "QUERY_LIMIT": {
@@ -8436,6 +8439,7 @@
       "TENANT_LOCKED": "This workspace is closed until the payment is made.",
       "TENANT_READ_ONLY": "This workspace is read-only. Nothing was changed.",
       "TENANT_MOVING": "This workspace is being moved. Try again in a few minutes.",
+      "RECORD_TYPE_MOVING": "Saving is paused for a few seconds. Try again in a moment.",
       "SERVICE_UNAVAILABLE": "The service is briefly unavailable. Try again in a minute.",
       "RATE_LIMITED": "Too many requests. Try again in a few seconds.",
       "TENANT_BUSY": "This workspace is busy. Try again in a few seconds.",

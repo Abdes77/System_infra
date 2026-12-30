@@ -76,7 +76,9 @@ import { maintainIndexMany } from './index-entries.ts';
 import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
+import { placedType, refuseWhileMoving } from './placement.ts';
 import { switchOffRollupsOf } from './rollup/switch-off.ts';
+import { columnOfField, columnSets, elementSets, rowValues } from './row-values.ts';
 import { syncSearchIndexMany } from './search.ts';
 import { totals } from './totals.ts';
 
@@ -606,15 +608,6 @@ export function changedComputed(
   return out;
 }
 
-const SET_IDENT = /^[a-z][a-z0-9_]{0,62}$/;
-const SET_CASTS: Readonly<Record<string, string>> = {
-  text: 'text',
-  numeric: 'numeric',
-  date: 'date',
-  timestamptz: 'timestamptz',
-  boolean: 'boolean',
-};
-
 /**
  * `SET` items of the system writes (`applyDeleteRules`, `fillNumbers`) for the computed values
  * `values` of a row of `type`: a column-backed value gets its column (money its amount and its
@@ -627,30 +620,9 @@ export function computedSets(
   params: unknown[],
   json: Record<string, unknown>,
 ): string[] {
-  const sets: string[] = [];
-  for (const [fieldId, value] of Object.entries(values)) {
-    const field = type.fields.find((f) => f.id === fieldId);
-    if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
-    const column = type.storage === 'table' ? field.column : undefined;
-    if (column === undefined) {
-      json[fieldId] = value;
-      continue;
-    }
-    if (!SET_IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
-    if (field.type === 'money') {
-      const money = value as Money | null;
-      params.push(money ? money.amount : null);
-      sets.push(`${column} = $${params.length}::bigint`);
-      params.push(money ? money.currency : null);
-      sets.push(`${column}_currency = $${params.length}::text`);
-      continue;
-    }
-    const cast = SET_CASTS[FIELD_TYPES[field.type].kind];
-    if (cast === undefined) throw new Error(`field ${field.key} has no computed type`);
-    params.push(value);
-    sets.push(`${column} = $${params.length}::${cast}`);
-  }
-  return sets;
+  const row = rowValues(type, values, false, true);
+  Object.assign(json, row.json);
+  return columnSets(row.columns, params);
 }
 
 // ---------- Recalculation (design 2.22, 2.23, 3.3, 4.7 "Jobs"; records.md §6.15) ----------
@@ -700,6 +672,7 @@ export async function writeComputed(
   type: RecordTypeDef,
   changes: readonly ComputedChange[],
 ): Promise<string[]> {
+  refuseWhileMoving(type);
   if (!Array.isArray(changes)) throw new TypeError('writeComputed: changes must be an array');
   const computed = new Set(type.fields.filter(isComputed).map((f) => f.id));
   for (const change of changes) {
@@ -729,7 +702,9 @@ export async function writeComputed(
         [type.id, wantedIds],
       );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
-  const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
+  // A moved type has no row in the two shared tables to keep in step.
+  const copying =
+    placedType(type).storage === 'json' && currentTenantStorage().records === 'copying';
   // The changes in rounds that name each record once: a record named by several changes gets
   // them one after another, each over the values the one before it left. Each round is one
   // statement per shape of its patches (normally one), not one per record (step T07DS14a).
@@ -808,18 +783,18 @@ async function updateComputed(
   type: RecordTypeDef,
   patches: readonly { id: string; patch: Record<string, FieldValue | null> }[],
 ): Promise<Map<string, Values>> {
-  const data = type.storage === 'json' ? 'data' : 'extra';
+  const data = rowValues(type, {}, false).jsonColumn;
   const fields = new Map(type.fields.map((f) => [f.id, f]));
-  const columnOf = (fieldId: string): FieldDef | undefined => {
+  const columnField = (fieldId: string): FieldDef | undefined => {
     const field = fields.get(fieldId);
     if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
-    return type.storage === 'table' && field.column !== undefined ? field : undefined;
+    return columnOfField(type, field) === null ? undefined : field;
   };
   // Patches by the column-backed fields they set, in a fixed order.
   const shapes = new Map<string, { columns: FieldDef[]; rows: typeof patches }>();
   for (const p of patches) {
     const columns = Object.keys(p.patch)
-      .map(columnOf)
+      .map(columnField)
       .filter((f): f is FieldDef => f !== undefined)
       .sort((x, y) => (x.id < y.id ? -1 : 1));
     const key = columns.map((f) => f.id).join(',');
@@ -829,41 +804,14 @@ async function updateComputed(
   }
   const out = new Map<string, Values>();
   for (const { columns, rows } of shapes.values()) {
-    // Per column-backed field its `SET` items over the element `e.x` of the JSON array, which is
-    // `{ id, json, v: [...] }`: `v` holds the column values in the order of `sets`.
-    const sets: string[] = [];
-    const casts: string[] = [];
-    for (const field of columns) {
-      const column = field.column as string;
-      if (!SET_IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
-      if (field.type === 'money') {
-        casts.push('bigint', 'text');
-        sets.push(`${column} = (e.x -> 'v' ->> ${casts.length - 2})::bigint`);
-        sets.push(`${column}_currency = (e.x -> 'v' ->> ${casts.length - 1})::text`);
-        continue;
-      }
-      const cast = SET_CASTS[FIELD_TYPES[field.type].kind];
-      if (cast === undefined) throw new Error(`field ${field.key} has no computed type`);
-      casts.push(cast);
-      sets.push(`${column} = (e.x -> 'v' ->> ${casts.length - 1})::${cast}`);
-    }
-    const columnIds = new Set(columns.map((f) => f.id));
+    // The `SET` items read the element `e.x` of the JSON array, which is `{ id, json, v: [...] }`:
+    // `v` holds the column values in the order of `sets`.
+    const { sets, valuesOf } = elementSets(type, columns);
     let anyJson = false;
     const elements = rows.map((p) => {
-      const v: unknown[] = [];
-      const json: Record<string, unknown> = {};
-      for (const field of columns) {
-        const value = Object.hasOwn(p.patch, field.id) ? p.patch[field.id] : null;
-        if (field.type === 'money') {
-          const money = value as Money | null;
-          v.push(money ? money.amount : null, money ? money.currency : null);
-        } else v.push(value);
-      }
-      for (const [fieldId, value] of Object.entries(p.patch)) {
-        if (!columnIds.has(fieldId)) json[fieldId] = value;
-      }
+      const { json } = rowValues(type, p.patch, false, true);
       if (Object.keys(json).length > 0) anyJson = true;
-      return { id: p.id, json, v };
+      return { id: p.id, json, v: valuesOf(p.patch) };
     });
     if (anyJson) {
       // A row whose patch has no such value keeps its `data` (or `extra`) as it is.
@@ -1185,7 +1133,7 @@ export async function recalcComputed(
     actor: systemActor(ctx, RECALC_REQUEST),
     action: 'formula.recalculated',
     object: { kind: 'type', id: typeId },
-    authorize: async () => {},
+    authorize: async () => refuseWhileMoving(type),
     validate: async () => {},
     apply: async (tx) => {
       const rows = await fillingRows(tx, typeId, hashes, true);
@@ -1284,7 +1232,7 @@ async function recalcJobSlice(
     actor,
     action: 'formula.recalculated',
     object: { kind: 'type', id: typeId },
-    authorize: async () => {},
+    authorize: async () => refuseWhileMoving(type),
     validate: async () => {},
     apply: async (tx) => {
       const filling = await fillingRows(tx, typeId, jobs, true);

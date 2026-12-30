@@ -148,6 +148,7 @@ function contextOf(job: string, topic: string, payload: Json): JobContext {
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:${eventId}` },
     event: { id: eventId, topic, payload, createdAt: new Date() },

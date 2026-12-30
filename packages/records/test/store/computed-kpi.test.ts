@@ -42,7 +42,7 @@ import {
   type SchemaView,
 } from '../../src/index.ts';
 import { systemPolicy } from '../../src/system.ts';
-import { sampleSchema, testRecordTable } from '../../src/testing.ts';
+import { sampleSchema, testJsonColumn, testRecordTable } from '../../src/testing.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -250,8 +250,8 @@ const storeOf = (db: TenantDb, schema: SchemaView): RecordStore =>
   });
 
 const tenants: string[] = [];
-async function tenant(): Promise<TestTenant> {
-  const t = await createTestTenant();
+async function tenant(placement?: 'shared'): Promise<TestTenant> {
+  const t = await createTestTenant({ placement });
   tenants.push(t.tenantId);
   return t;
 }
@@ -285,7 +285,8 @@ const FORMULA_TABLES = [
 describe('no cost without formulas', () => {
   let t: TestTenant;
   beforeAll(async () => {
-    t = await tenant();
+    // `BEFORE` was counted on the shared record table, with the writes of its index entries.
+    t = await tenant('shared');
   }, 60_000);
 
   it.each(['json', 'table'] as const)(
@@ -426,7 +427,8 @@ describe(`KD3 (${FULL ? 'full' : 'short form'})`, () => {
       await c.query('begin');
       await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
       await c.query(
-        `insert into ${testRecordTable()} (tenant_id, id, type_id, data)
+        `insert into ${testRecordTable(pair.typeId)}
+           (tenant_id, id, type_id, ${testJsonColumn(pair.typeId)})
          select $1::uuid, gen_random_uuid(), $2::uuid,
                 jsonb_build_object($3::text, g.n) || (
                   select jsonb_object_agg(f.id, g.n * (f.i + 1))

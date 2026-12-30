@@ -24,7 +24,6 @@ import { withCommand } from './commands.ts';
 import {
   changedComputed,
   checkRules,
-  computedSets,
   computeStored,
   hasRules,
   hasStored,
@@ -32,6 +31,7 @@ import {
 } from './computed.ts';
 import { type StoreContext, toRow, typeOf, UUID } from './get.ts';
 import { callerVersion } from './history.ts';
+import { columnSets, rowValues } from './row-values.ts';
 import { dropSystem, refuseSystemRows } from './system-fields.ts';
 import { totalsKeyPrefix } from './totals.ts';
 import { asJson, expectedVersionIssues, idsOf, locked, readAgain, storedOf } from './write.ts';
@@ -127,20 +127,19 @@ export async function setRecordOwner(
         }
         if (ruled) await checkRules(ctx, tx, type, next());
       }
+      const { columns, json, jsonColumn } = rowValues(type, computed, false, true);
       const params: unknown[] = [ctx.actor.userId, input.ownerId];
-      const json: Record<string, unknown> = {};
       const sets = [
         'owner_id = $2::uuid',
         'updated_at = now()',
         'updated_by = $1::uuid',
         'version = r.version + 1',
-        ...computedSets(type, computed, params, json),
+        ...columnSets(columns, params),
       ];
       if (Object.keys(json).length > 0) {
         // As `update` writes a patch: a key whose value is null is removed.
-        const column = type.storage === 'json' ? 'data' : 'extra';
         params.push(JSON.stringify(json));
-        sets.push(`${column} = jsonb_strip_nulls(r.${column} || $${params.length}::jsonb)`);
+        sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
       }
       const raw = await step.write(tx, cur, sets, params);
       const row = step.row(raw);

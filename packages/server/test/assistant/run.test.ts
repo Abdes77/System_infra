@@ -12,6 +12,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { RecordTypeMovingError } from '@erp/records';
 import { ORPCError } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decide } from '../../src/assistant/decide.ts';
@@ -680,6 +681,16 @@ describe('points 7 and 8: the handler and its errors', () => {
     expect(
       await read(new Error('wrapped', { cause: new TenantMovedError('t', 'main', 'other') })),
     ).toEqual(moving);
+    expect(doubles.report).not.toHaveBeenCalled();
+  });
+
+  it('a record type that is being moved is RECORD_TYPE_MOVING and not reported, as over HTTP', async () => {
+    const typeId = newId();
+    expect(await read(new RecordTypeMovingError(typeId))).toEqual({
+      ok: false,
+      code: 'RECORD_TYPE_MOVING',
+      issues: { typeId, retryAfterSeconds: 5 },
+    });
     expect(doubles.report).not.toHaveBeenCalled();
   });
 

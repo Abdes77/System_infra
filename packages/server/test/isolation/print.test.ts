@@ -619,7 +619,7 @@ describe('T10A: roles, pages and records (a CRM workspace)', () => {
     // record of this tenant.
     const bFile = w.b.ids.attachmentFileId;
     const stored = [ids.clean, ids.infected, ids.svg, ids.svgAsPng, bFile, ids.elsewhere];
-    const { records } = await recordTablesOf(ws.db);
+    const { records } = await recordTablesOf(ws.db, DEAL);
     const forged = await inTenant(
       ws.tenantId,
       `update ${records} set data = jsonb_set(data, array[$2::text], $3::jsonb)

@@ -38,6 +38,9 @@ const UNLIMITED: FillBudget = {
   expired: () => false,
 };
 
+// This file flags the one field it needs and counts the index entries, so it sees the sample types
+// without flags, also with `SAMPLE_FORCE_INDEXED=1` (`pnpm test:contract:indexed`).
+vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
 const sample = sampleSchema();
 const typeOf = (storage: 'json' | 'table'): RecordTypeDef => {
   const type = sample.types.find((t) => t.storage === storage);
@@ -127,7 +130,8 @@ vi.stubEnv('RECORD_INDEX', '');
 
 beforeAll(async () => {
   for (const layout of LAYOUTS) {
-    const tenant = await createTestTenant();
+    // The two layouts of the shared record table are the subject.
+    const tenant = await createTestTenant({ placement: 'shared' });
     await setRecordStorage(tenant.tenantId, layout);
     const db = getTenantDb(tenant.tenantId);
     pinned[layout] = {

@@ -8,7 +8,7 @@
 import { commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, testRecordPlacement, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AccessPolicy,
@@ -241,13 +241,16 @@ it('a list sorted by createdAt takes the order from the index, also after a curs
     const first = await store.list(query);
     await store.list({ ...query, cursor: first.nextCursor as string });
     expect(seen.plans).toHaveLength(2);
+    // In a run of `pnpm test:moved` the type has its own table, with an index of its own.
+    const created =
+      testRecordPlacement() === 'moved' ? /^rt_m_[0-9a-f]{40}_created$/ : /created_(at|idx)/;
     for (const plan of seen.plans) {
       const nodes = nodesOf(plan);
       // One sort is there: the page's own rows by their place (`plan_pos`).
       const sorts = nodes.filter((n) => /Sort/.test(n['Node Type']));
       expect(sorts.every((n) => /plan_pos/.test(String(n['Sort Key'])))).toBe(true);
       const indexes = nodes.map((n) => n['Index Name'] ?? '');
-      expect(indexes.some((name) => /created_(at|idx)/.test(name))).toBe(true);
+      expect(indexes.some((name) => created.test(name))).toBe(true);
     }
   } finally {
     await purgeTenant(tenant.tenantId);

@@ -159,6 +159,7 @@ describe('the words of a refusal', () => {
   it('has a text of ours for a known code, whatever the path', async () => {
     expect(await textOf('FORBIDDEN')).toBe(words.errors.FORBIDDEN);
     expect(await textOf('FORBIDDEN', 'settings.imapPort')).toBe(words.errors.FORBIDDEN);
+    expect(await textOf('RECORD_TYPE_MOVING')).toBe(words.errors.RECORD_TYPE_MOVING);
   });
 
   it('gives the general text with the code for an unknown one', async () => {

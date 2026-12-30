@@ -82,6 +82,9 @@ describe.each(['json', 'table'] as const)('insertRawRecords on %s storage', (sto
   });
 
   it('writes the index entries `insertRawRecord` writes when the sample is indexed', async () => {
+    // The record index is the subject: a type in a generated table has no entries there.
+    const one = await createTestTenant({ placement: 'shared' });
+    const many = await createTestTenant({ placement: 'shared' });
     vi.stubEnv('SAMPLE_FORCE_INDEXED', '1');
     try {
       const items = Array.from({ length: 12 }, (_, i) => ({
@@ -113,6 +116,7 @@ describe.each(['json', 'table'] as const)('insertRawRecords on %s storage', (sto
       expect(rows).toEqual(await written(getTenantDb(one.tenantId)));
     } finally {
       vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
+      for (const t of [one, many]) await purgeTenant(t.tenantId);
     }
   });
 });

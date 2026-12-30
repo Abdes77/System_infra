@@ -38,9 +38,10 @@ const UNLIMITED: FillBudget = {
   expired: () => false,
 };
 const base = sampleSchema().types.find((t) => t.storage === 'json') as RecordTypeDef;
+// Only `number` is flagged, also with `SAMPLE_FORCE_INDEXED=1`: the state rows are counted.
 const TYPE: RecordTypeDef = {
   ...base,
-  fields: base.fields.map((f) => (f.key === 'number' ? { ...f, indexed: true } : f)),
+  fields: base.fields.map((f) => ({ ...f, indexed: f.key === 'number' })),
 };
 const VIEW: SchemaView = { types: [TYPE] };
 const fid = (key: string): string => {
@@ -72,7 +73,8 @@ interface Kept {
 
 describe('the record store while its tenant moves to the split tables', () => {
   it('loses no create, update or remove, and reads and lists through the index afterwards', async () => {
-    const t = await createTestTenant();
+    // The split of the shared record table is the subject.
+    const t = await createTestTenant({ placement: 'shared' });
     created.push(t.tenantId);
     await setRecordStorage(t.tenantId, 'legacy');
     const db = getTenantDb(t.tenantId);

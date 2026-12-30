@@ -17,6 +17,7 @@ import {
   writtenBy,
 } from '../src/index.ts';
 import { systemPolicy } from '../src/system.ts';
+import { recordTablesOf } from '../src/testing.ts';
 import { byId, ruleSchema, STORAGES, typeIn } from './links/delete-rules-fixture.ts';
 
 const ACTOR: Actor = { userId: newId(), staffId: null, requestId: 'test.written-by' };
@@ -34,8 +35,10 @@ beforeAll(async () => {
     spaces[layout] = { tenantId, db, store };
   }
 });
+const shared: string[] = [];
 afterAll(async () => {
   for (const { tenantId } of Object.values(spaces)) await purgeTenant(tenantId);
+  for (const tenantId of shared) await purgeTenant(tenantId);
 });
 
 const asMigrator = <T extends Record<string, unknown>>(
@@ -204,10 +207,11 @@ describe.each(CASES)('untouchedSince: $layout layout, $storage storage', ({ layo
     );
   /** As a restore: a new version, and no row in the history. */
   const raise = async (id: string, version: number) => {
-    const table = storage === 'table' ? 'rt_sample' : layout === 'split' ? 'records_v2' : 'records';
+    const { db } = spaces[layout];
+    const table = storage === 'table' ? 'tenant.rt_sample' : (await recordTablesOf(db)).records;
     const raised = await asMigrator(
       spaces[layout].tenantId,
-      `update tenant.${table} set version = $3 where tenant_id = $1::uuid and id = $2::uuid returning 1`,
+      `update ${table} set version = $3 where tenant_id = $1::uuid and id = $2::uuid returning 1`,
       [id, version],
     );
     expect(raised).toHaveLength(1);
@@ -271,7 +275,8 @@ describe.each(CASES)('untouchedSince: $layout layout, $storage storage', ({ layo
 it('recordTables: the record table of the layout and every typed table there is', async () => {
   const typed = await asMigrator<{ name: string }>(
     spaces.split.tenantId,
-    // A type's own generated table (design part-33) is none a record is read from yet.
+    // The generated table of a type (design part-33) is answered for the tenant whose type moved:
+    // test/move/lists.test.ts.
     `select c.relname::text as name
        from pg_catalog.pg_class c
       where c.relnamespace = 'tenant'::regnamespace and c.relkind in ('r', 'p')
@@ -281,12 +286,20 @@ it('recordTables: the record table of the layout and every typed table there is'
               where a.attrelid = c.oid and a.attname in ('id', 'type_id', 'version', 'deleted_at')) = 4
       order by 1`,
   );
-  const names = typed.map(({ name }) => `tenant."${name}"`);
+  const names = typed.map(({ name }) => ({ table: `tenant."${name}"`, without: [] }));
   expect(names).not.toEqual([]);
   for (const [layout, table] of [
     ['legacy', 'tenant.records'],
     ['split', 'tenant.records_v2'],
   ] as const) {
-    expect(await spaces[layout].db.read(async () => recordTables())).toEqual([table, ...names]);
+    // Of a workspace whose types are all in the shared table; one with a moved type is asked in
+    // test/move/lists.test.ts.
+    const { tenantId } = await createTestTenant({ placement: 'shared' });
+    shared.push(tenantId);
+    await setRecordStorage(tenantId, layout);
+    expect(await getTenantDb(tenantId).read(async () => recordTables())).toEqual([
+      { table, without: [] },
+      ...names,
+    ]);
   }
 });

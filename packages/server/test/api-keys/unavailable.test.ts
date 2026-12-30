@@ -57,14 +57,17 @@ vi.mock('postgres', async (importOriginal) => {
     const refused = { errno: -111, code: 'ECONNREFUSED', syscall: 'connect' };
     return Promise.reject(Object.assign(new Error('connect ECONNREFUSED 10.0.0.1'), refused));
   };
-  /** Inside a transaction the first statement that names a table (but its storage state) says what it was for. */
+  /** Inside a transaction the first statement that names a table (but the statement of its storage state and placements) says what it was for. */
   const inside = (tx: object, at: number): object =>
     new Proxy(tx, {
       get(target, name) {
         const value = Reflect.get(target, name, target);
         if (name !== 'unsafe') return typeof value === 'function' ? value.bind(target) : value;
         return (text: string, ...rest: unknown[]) => {
-          const table = /(?:from|into|update)\s+(tenant\.(?!storage_state)[a-z_]+)/.exec(text)?.[1];
+          const table =
+            /(?:from|into|update)\s+(tenant\.(?!storage_state|record_type_placements)[a-z_]+)/.exec(
+              text,
+            )?.[1];
           if (wire.on && table && wire.calls[at] === 'begin') wire.calls[at] = `begin ${table}`;
           return Reflect.apply(value, target, [text, ...rest]);
         };

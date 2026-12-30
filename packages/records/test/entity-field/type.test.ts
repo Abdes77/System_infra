@@ -258,7 +258,7 @@ describe.each(STORAGES)('a legalEntity field in the store on %s storage', (stora
   let b = '';
   let c = '';
   /** Two records of A, one of B, one of C and one without a company. */
-  const rows: RecordRow[] = [];
+  let rows: RecordRow[] = [];
 
   const idsOf = (list: RecordRow[]) => list.map((r) => r.id).sort();
   const rowIds = (...at: number[]) => idsOf(at.map((i) => rows[i] as RecordRow));
@@ -278,8 +278,10 @@ describe.each(STORAGES)('a legalEntity field in the store on %s storage', (stora
     return (error as ValidationError).issues;
   };
 
-  beforeAll(async () => {
-    tenant = await createTestTenant();
+  /** A tenant with the entities and the records of the cases, as `tenant`, `store` and `rows`. */
+  const prepare = async (placement?: 'shared') => {
+    tenant = await createTestTenant({ placement });
+    rows = [];
     store = createRecordStore({
       db: getTenantDb(tenant.tenantId),
       schema,
@@ -293,7 +295,20 @@ describe.each(STORAGES)('a legalEntity field in the store on %s storage', (stora
     for (const company of [a, a, b, c, null]) {
       rows.push(await store.create(type.id, { values: company ? { [F]: company } : {} }));
     }
-  }, 60_000);
+  };
+  /** Runs `run` in a tenant whose types are all in the shared record table: their index is the subject. */
+  const inSharedTable = async (run: () => Promise<void>) => {
+    const own = { tenant, store, a, b, c, rows };
+    try {
+      await prepare('shared');
+      await run();
+    } finally {
+      if (tenant !== own.tenant) await purgeTenant(tenant.tenantId);
+      ({ tenant, store, a, b, c, rows } = own);
+    }
+  };
+
+  beforeAll(() => prepare(), 60_000);
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);
   });
@@ -328,23 +343,24 @@ describe.each(STORAGES)('a legalEntity field in the store on %s storage', (stora
     expect((await store.get(type.id, row.id))?.version).toBe(row.version);
   });
 
-  it('keeps one index entry per record with a value, in v_id only', async () => {
-    const { index } = await recordTablesOf(getTenantDb(tenant.tenantId));
-    const entries = await asOwner<{ record_id: string; v_id: string; others: number }>(
-      tenant,
-      `select i.record_id::text as record_id, i.v_id::text as v_id,
+  it('keeps one index entry per record with a value, in v_id only', () =>
+    inSharedTable(async () => {
+      const { index } = await recordTablesOf(getTenantDb(tenant.tenantId));
+      const entries = await asOwner<{ record_id: string; v_id: string; others: number }>(
+        tenant,
+        `select i.record_id::text as record_id, i.v_id::text as v_id,
               num_nonnulls(i.v_num, i.v_date, i.v_time, i.v_text)::int as others
          from ${index} i where i.type_id = $1::uuid and i.field_id = $2::uuid
           and i.record_id = any($3::uuid[]) order by i.record_id::text`,
-      [type.id, F, rows.map((r) => r.id)],
-    );
-    const want = rows
-      .filter((r) => r.values[F] !== undefined)
-      .map((r) => ({ record_id: r.id, v_id: r.values[F], others: 0 }))
-      .sort((x, y) => (x.record_id < y.record_id ? -1 : 1));
-    expect(entries).toEqual(want);
-    expect(want).toHaveLength(4);
-  });
+        [type.id, F, rows.map((r) => r.id)],
+      );
+      const want = rows
+        .filter((r) => r.values[F] !== undefined)
+        .map((r) => ({ record_id: r.id, v_id: r.values[F], others: 0 }))
+        .sort((x, y) => (x.record_id < y.record_id ? -1 : 1));
+      expect(entries).toEqual(want);
+      expect(want).toHaveLength(4);
+    }));
 
   it('filters with eq, ne and in', async () => {
     expect(await listed(compare('eq', a))).toEqual(rowIds(0, 1));
@@ -354,21 +370,22 @@ describe.each(STORAGES)('a legalEntity field in the store on %s storage', (stora
     expect(await listed({ v: 1, root: { op: 'empty', arg: { field: F } } })).toEqual(rowIds(4));
   });
 
-  it('gives the same rows through the index once the field is ready', async () => {
-    // The fill marks the field ready (pass 2), with a clock past its 60-second rule.
-    const budget = { remainingMs: () => 60_000, expired: () => false };
-    const now = () => new Date(Date.now() + 5 * 60_000);
-    let done = false;
-    for (let i = 0; i < 10 && !done; i++) {
-      done = (await fillRecordIndex(getTenantDb(tenant.tenantId), schema, budget, { now })).done;
-    }
-    expect(done).toBe(true);
-    resetIndexPlanCounts();
-    expect(await listed(compare('eq', a))).toEqual(rowIds(0, 1));
-    expect(await listed(oneOf(b, c))).toEqual(rowIds(2, 3));
-    expect(indexPlanCounts().lookup).toBe(2);
-    expect(indexPlanCounts().scan).toBe(0);
-  });
+  it('gives the same rows through the index once the field is ready', () =>
+    inSharedTable(async () => {
+      // The fill marks the field ready (pass 2), with a clock past its 60-second rule.
+      const budget = { remainingMs: () => 60_000, expired: () => false };
+      const now = () => new Date(Date.now() + 5 * 60_000);
+      let done = false;
+      for (let i = 0; i < 10 && !done; i++) {
+        done = (await fillRecordIndex(getTenantDb(tenant.tenantId), schema, budget, { now })).done;
+      }
+      expect(done).toBe(true);
+      resetIndexPlanCounts();
+      expect(await listed(compare('eq', a))).toEqual(rowIds(0, 1));
+      expect(await listed(oneOf(b, c))).toEqual(rowIds(2, 3));
+      expect(indexPlanCounts().lookup).toBe(2);
+      expect(indexPlanCounts().scan).toBe(0);
+    }));
 
   it('groups by it', async () => {
     const { groups } = await store.totals({

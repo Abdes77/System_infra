@@ -1,5 +1,6 @@
 // Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
 // file is its TypeScript form. Implementing steps may add members, never rename or remove one.
+import type { ColumnKind } from './generated/plan.ts';
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
@@ -25,9 +26,33 @@ export interface SqlRunner {
  * table while the online step copies it (changed ids are noted), `split` the new table.
  */
 export type RecordStorage = 'legacy' | 'copying' | 'split';
+/**
+ * Where the records of one type live while it moves to a table of its own, and after (design part-33
+ * 2.9). `table` and `columns` (by field id) only for `moved` and `reverting`.
+ */
+export interface TypePlacement {
+  readonly state: 'copying' | 'ready' | 'switching' | 'moved' | 'reverting';
+  /** Grows with every change of the placement or of one of its columns. */
+  readonly rev: string;
+  readonly table?: string;
+  readonly columns?: Readonly<
+    Record<
+      string,
+      {
+        readonly column: string;
+        /** What the column was made as: a field that took another type since keeps its column. */
+        readonly kind: ColumnKind;
+        readonly state: 'added' | 'filling' | 'live';
+        readonly indexReady: boolean;
+      }
+    >
+  >;
+}
 /** The storage state a tenant transaction read in its prologue (§4.1). */
 export interface TenantStorage {
   readonly records: RecordStorage;
+  /** The types being moved or moved, by type id; empty for a tenant without one. */
+  readonly types: Readonly<Record<string, TypePlacement>>;
 }
 
 export interface TenantReadTx extends SqlRunner {
@@ -2333,6 +2358,11 @@ export interface TestTenantOptions {
   subdomain?: string;
   planKey?: string;
   status?: TenantStatus;
+  /**
+   * `shared`: the sample json type stays in the shared record table also in a run with
+   * `RECORDS_TEST_PLACEMENT=moved`. For a test whose subject is that table itself.
+   */
+  placement?: 'shared';
 }
 export interface TestTenant {
   tenantId: string;

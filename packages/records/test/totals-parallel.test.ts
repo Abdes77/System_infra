@@ -150,7 +150,8 @@ describe('the workers per gather of a total end with its transaction, on its con
   beforeAll(async () => {
     // An indexed field cannot hold a stored date that is no date (as in `totals-k3-repair`).
     vi.stubEnv('SAMPLE_FORCE_INDEXED', '');
-    probeTenant = await createTestTenant();
+    // Only `data` of the shared record table can hold such a date; a date column refuses it.
+    probeTenant = await createTestTenant({ placement: 'shared' });
     probeDb = getTenantDb(probeTenant.tenantId);
     await insertRawRecord(probeDb, type.id, { [choice]: 'todo', [date]: '2024-01-05' } as never);
     await insertRawRecord(probeDb, type.id, { [choice]: 'todo', [date]: 'soon' } as never);

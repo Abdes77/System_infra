@@ -4,7 +4,6 @@
 
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ExprError,
@@ -17,6 +16,7 @@ import {
 import { evaluate, parseExpr } from '../../src/expr/index.ts';
 import { compileExpr } from '../../src/sql/compile.ts';
 import { fieldSql } from '../../src/sql/field-sql.ts';
+import { tableOf } from '../../src/store/get.ts';
 import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
 
 const uuid = (n: number) => `0190a5e0-0000-7000-8000-${n.toString(16).padStart(12, '0')}`;
@@ -212,21 +212,19 @@ describe.each(SCHEMA.types.map((t) => [t.storage, t] as const))('on %s storage',
       SCOPE,
     );
   const sql = async (root: object, name: string) => {
-    const { sql: text, params } = compileExpr(
-      exprOf(type, root),
-      (ref) => fieldSql(type, ref),
-      SCOPE,
-      {
-        firstParam: 2,
-      },
-    );
-    const table = type.storage === 'table' ? `tenant.${type.table}` : testRecordTable();
-    const rows = await db.read((tx) =>
-      tx.query(`select (${text}) is true as hit from ${table} r where r.id = $1::uuid`, [
-        ids[name],
-        ...params,
-      ]),
-    );
+    // Compiled inside the transaction: only there is the place of a type known (records.md §1.10).
+    const rows = await db.read((tx) => {
+      const { sql: text, params } = compileExpr(
+        exprOf(type, root),
+        (ref) => fieldSql(type, ref),
+        SCOPE,
+        { firstParam: 2 },
+      );
+      return tx.query(
+        `select (${text}) is true as hit from ${tableOf(type)} r where r.id = $1::uuid`,
+        [ids[name], ...params],
+      );
+    });
     return (rows as { hit: boolean }[]).map((r) => r.hit);
   };
 

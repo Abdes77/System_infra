@@ -1,0 +1,130 @@
+                                                                 version                                                                  
+------------------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit
+
+== 1. Leakproof by pg_proc (what an index condition under row security needs)
+                             function                              | leakproof | volatile 
+-------------------------------------------------------------------+-----------+----------
+ texteq(text,text)                                                 | t         | i
+ float8eq(double precision,double precision)                       | t         | i
+ float8ge(double precision,double precision)                       | t         | i
+ int8eq(bigint,bigint)                                             | t         | i
+ int8ge(bigint,bigint)                                             | t         | i
+ text_ge(text,text)                                                | t         | i
+ date_ge(date,date)                                                | t         | i
+ timestamptz_ge(timestamp with time zone,timestamp with time zone) | t         | i
+ md5(text)                                                         | t         | i
+ uuid_eq(uuid,uuid)                                                | t         | i
+ numeric_eq(numeric,numeric)                                       | f         | i
+ numeric_ge(numeric,numeric)                                       | f         | i
+ float8(numeric)                                                   | f         | i
+ numeric_cmp(numeric,numeric)                                      | f         | i
+ textlike(text,text)                                               | f         | i
+ lower(text)                                                       | f         | i
+ int8(numeric)                                                     | f         | i
+ "left"(text,integer)                                              | f         | i
+
+ leakproof functions that take a numeric 
+-----------------------------------------
+                                       0
+
+
+== 2. As erp_client under forced row security, 300,000 records of the type, cache warm
+                            what                            |            scan             |             cond              |              filter               | rows_out | pages |   ms   
+------------------------------------------------------------+-----------------------------+-------------------------------+-----------------------------------+----------+-------+--------
+ shared: text eq (today)                                    | Index Only Scan ri_text     | v_text =                      |                                   |        1 |     5 |   0.03
+ rt: text eq, left(f, 200)                                  | Seq Scan                    |                               | "left"(f_left, 200) = f_left =    |        1 | 23099 |  56.32
+ rt: text eq, md5(f)                                        | Index Scan i_md5            | md5(f_md5) =                  | f_md5 =                           |        1 |     4 |   0.01
+ rt: text in (3), md5(f), as the store writes it            | Index Scan i_md5            | md5(f_md5) =                  |                                   |        1 |    10 |   0.03
+ rt: text eq, plain column                                  | Index Only Scan i_plain     | f_plain =                     |                                   |        1 |     5 |   0.02
+ rt: text eq as `list` writes a filter                      | Index Only Scan i_plain     |                               | f_plain =                         |        1 |  5089 |  27.37
+ shared: choice eq, 60,000 match, first 20,001 (today)      | Index Only Scan ri_text     | v_text =                      |                                   |    20001 |   235 |   6.73
+ rt: choice eq, 60,000 match, first 20,001, md5(f)          | Index Scan i_status         | md5(f_status) =               |                                   |    20001 | 20278 |  36.19
+ rt: the same, whole value "C", up to 500 characters        | Index Only Scan i_status_c  | f_status =                    |                                   |    20001 |   191 |   5.81
+ rt: text in (3), whole value "C", up to 500 characters     | Index Only Scan i_url_c     | f_md5 =                       |                                   |        1 |    13 |   0.03
+ rt: text prefix, md5(f)                                    | Seq Scan                    |                               | f_md5 ~~                          |       67 | 23099 |  77.03
+ rt: text contains                                          | Seq Scan                    |                               | f_md5 ~~                          |       10 | 23099 |  90.60
+ shared: number eq (today)                                  | Index Only Scan ri_num      |                               | v_num =                           |        1 |  3766 |  51.65
+ rt: number eq, numeric column                              | Index Only Scan i_num       | f_num IS NOT NULL             | f_num =                           |        1 |  3096 |  48.37
+ rt: number eq, index on f::float8                          | Seq Scan                    |                               | (f_cast)::double precision =      |        1 | 23099 | 136.71
+ rt: number eq, stored float8 column                        | Index Scan i_gen8           | f_gen8 =                      | f_gen =                           |        1 |     4 |   0.02
+ shared: number range, 300 match (today)                    | Index Only Scan ri_num      |                               | v_num >=                          |      302 |  3766 |  50.91
+ rt: number range, 300 match, numeric column                | Index Only Scan i_num       | f_num IS NOT NULL             | f_num >=                          |      302 |  3096 |  41.03
+ rt: number range, 300 match, stored float8 column          | Index Scan i_gen8           | f_gen8 >=                     | f_gen >=                          |      302 |   308 |   0.45
+ shared: number sort desc, first 2,000 (today)              | Index Only Scan ri_num      |                               |                                   |     2000 |    29 |   0.62
+ rt: number sort desc, first 2,000, numeric column          | Index Only Scan i_num       | f_num IS NOT NULL             |                                   |     2000 |    24 |   0.60
+ shared: number sort desc, cursor in the middle (today)     | Index Only Scan ri_num      |                               | v_num <=                          |     2000 |  1908 |  21.59
+ rt: number sort desc, cursor in the middle, numeric column | Index Only Scan i_num       | f_num IS NOT NULL             | f_num <=                          |     2000 |  1569 |  20.86
+ rt: number sort desc, cursor in the middle, stored float8  | Index Only Scan i_gen8      | f_gen8 <=                     |                                   |     2000 |    23 |   0.59
+ rt: money eq (bigint)                                      | Index Only Scan i_money     | f_money = f_money_currency =  |                                   |        1 |     4 |   0.01
+ rt: money range (bigint)                                   | Index Only Scan i_money     | f_money >= f_money_currency = |                                   |      191 |     6 |   0.07
+ shared: date range (today)                                 | Index Only Scan ri_date     | v_date >=                     |                                   |      450 |     9 |   0.14
+ rt: date range                                             | Index Only Scan i_date      | f_date >= f_date IS NOT NULL  |                                   |      450 |     8 |   0.13
+ rt: date-time range                                        | Index Only Scan i_time      | f_time < f_time IS NOT NULL   |                                   |      299 |     6 |   0.09
+ rt: reference eq (uuid)                                    | Index Only Scan i_ref       | f_ref =                       |                                   |       60 |     4 |   0.03
+ today: text sort asc, first page                           | Seq Scan                    |                               |                                   |       51 | 17706 | 134.37
+ today: text sort asc, after record 150,000                 | Seq Scan                    |                               |                                   |       51 | 17706 | 151.26
+ rt: text sort, no index for it asc, first page             | Seq Scan                    |                               |                                   |       51 | 23099 | 143.48
+ rt: text sort, no index for it asc, after record 150,000   | Seq Scan                    |                               |                                   |       51 | 23099 | 134.51
+ rt: text sort, index und-x-icu asc, first page             | Index Only Scan i_name_sort |                               |                                   |       51 |     4 |   0.03
+ rt: text sort, index und-x-icu asc, after record 150,000   | Index Only Scan i_name_sort |                               | (f_name)::text = (f_name)::text > |       51 |  2059 |  24.95
+ today: money sort asc, first page                          | Seq Scan                    |                               |                                   |       51 | 17706 | 175.25
+ today: money sort asc, after record 150,000                | Seq Scan                    |                               |                                   |       51 | 17706 | 241.31
+ rt: money sort asc, first page                             | Index Only Scan i_money     |                               |                                   |       51 |     4 |   0.05
+ rt: money sort asc, after record 150,000                   | Index Only Scan i_money     |                               | f_money = f_money >               |       51 |  1567 |  18.98
+ today: text sort desc, first page                          | Seq Scan                    |                               |                                   |       51 | 17706 | 134.66
+ today: text sort desc, after record 150,000                | Seq Scan                    |                               |                                   |       51 | 17706 | 164.02
+ rt: text sort, no index for it desc, first page            | Seq Scan                    |                               |                                   |       51 | 23099 | 147.33
+ rt: text sort, no index for it desc, after record 150,000  | Seq Scan                    |                               |                                   |       51 | 23099 | 143.05
+ rt: text sort, index und-x-icu desc, first page            | Index Only Scan i_name_sort |                               |                                   |       51 |  4113 | 263.51
+ rt: text sort, index und-x-icu desc, after record 150,000  | Index Only Scan i_name_sort |                               | (f_name)::text < (f_name)::text = |       51 |  4113 | 164.22
+ today: money sort desc, first page                         | Seq Scan                    |                               |                                   |       51 | 17706 | 181.89
+ today: money sort desc, after record 150,000               | Seq Scan                    |                               |                                   |       51 | 17706 | 230.52
+ rt: money sort desc, first page                            | Index Only Scan i_money     |                               |                                   |       51 |  3128 | 204.38
+ rt: money sort desc, after record 150,000                  | Index Only Scan i_money     |                               | f_money < f_money =               |       51 |  3128 | 128.42
+
+== 3. The same without row security (superuser): the index forms themselves are right
+                            what                            |         scan          |            cond             |  filter  | rows_out | pages |  ms  
+------------------------------------------------------------+-----------------------+-----------------------------+----------+----------+-------+------
+ rt: text eq, left(f, 200)                                  | Index Scan i_left     | left"(f_left, 200) =        | f_left = |        1 |     5 | 0.01
+ rt: number eq, numeric column                              | Index Only Scan i_num | f_num = f_num IS NOT NULL   |          |        1 |     4 | 0.02
+ rt: number eq, index on f::float8                          | Index Scan i_cast     | f_cast)::double precision = |          |        1 |     4 | 0.01
+ rt: number range, 300 match, numeric column                | Index Only Scan i_num | f_num >= f_num IS NOT NULL  |          |      302 |     7 | 0.09
+ rt: number sort desc, first 2,000, numeric column          | Index Only Scan i_num | f_num IS NOT NULL           |          |     2000 |    24 | 0.46
+ rt: number sort desc, cursor in the middle, numeric column | Index Only Scan i_num | f_num <= f_num IS NOT NULL  |          |     2000 |    23 | 0.50
+
+== 4. A stored float8 beside a numeric: exactness
+                                 fact                                 |      answer       
+----------------------------------------------------------------------+-------------------
+ 2^53 + 1 equals 2^53 as float8                                       | true
+ so a strict numeric > needs >= on the float8 and the numeric recheck | true
+ NaN is the largest in both                                           | true
+ order kept over 100,001 neighbours in 15 to 18 digits, negatives too | true
+ float8 back to numeric loses digits                                  | 0.123456789012346
+
+WARNING:  saving 1e309 with such a column fails: "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" is out of range for type double precision
+== 5. Adding such a column to a table that exists: every row is rewritten under an exclusive lock
+Time: 0.010 ms
+Time: 0.250 ms
+Time: 6886.611 ms (00:06.887)
+Time: 160.655 ms
+== 6. Index sizes for the same 300,000 values
+    index    | size  
+-------------+-------
+ i_gen8      | 22 MB
+ i_left      | 41 MB
+ i_md5       | 33 MB
+ i_name_sort | 33 MB
+ i_num       | 25 MB
+ i_plain     | 41 MB
+ i_status    | 33 MB
+ i_status_c  | 22 MB
+ i_url_c     | 41 MB
+
+== 7. Saves: 10,000 random characters (what a computed text may have), 500 of four bytes, with each index
+WARNING:  10000 characters, 10000 bytes, index (f collate "und-x-icu", id): FAILS: index row requires 10064 bytes, maximum size is 8191
+WARNING:  500 characters, 2000 bytes, index (f collate "und-x-icu", id): saved
+WARNING:  10000 characters, 10000 bytes, index (f collate "C", id) where 500 >= length(f): saved
+WARNING:  500 characters, 2000 bytes, index (f collate "C", id) where 500 >= length(f): saved
+WARNING:  10000 characters, 10000 bytes, index (md5(f), id): saved
+WARNING:  500 characters, 2000 bytes, index (md5(f), id): saved

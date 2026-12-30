@@ -430,6 +430,7 @@ function jobContext(
     attempt: 1,
     lastAttempt: false,
     signal: new AbortController().signal,
+    remainingMs: () => 20_000,
     db,
     actor: { userId: null, staffId: null, requestId: `job:k1-knowledge-${eventId}` },
     event: { id: eventId, topic, payload, createdAt: new Date() },

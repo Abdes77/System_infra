@@ -5,7 +5,8 @@
 // The seam (docs/design/part-02.md 2.15): `tableOf`, `indexTableOf` and `jsonRecordTable` are the
 // only way to name a record table. They read the storage state of the running tenant transaction
 // (`currentTenantStorage`) and throw outside one, so every statement that names a record table is
-// built inside the transaction that runs it, and no such text is kept for another transaction.
+// built inside the transaction that runs it, and no such text is kept for another transaction. A
+// type whose records moved to a table of their own is a typed type to them (`placedType`).
 import {
   type Actor,
   currentTenantStorage,
@@ -18,9 +19,7 @@ import {
 import {
   type AccessPolicy,
   type AccessRule,
-  FIELD_TYPES,
   type FieldResolver,
-  type FieldSql,
   GET_MANY_IDS_MAX,
   NotFoundError,
   type RecordRow,
@@ -28,9 +27,10 @@ import {
   type SchemaView,
   type Values,
 } from '../contract.ts';
-import { fieldSql, hasLongText } from '../sql/field-sql.ts';
+import { columnSql, fieldSql, hasLongText, storedJson, utcText } from '../sql/field-sql.ts';
 import { overlayFilling } from './computed.ts';
 import { compileRule } from './condition.ts';
+import { madeAs, placedType } from './placement.ts';
 
 /** What every query of one store works with. */
 export interface StoreContext {
@@ -63,9 +63,9 @@ function splitLayout(): boolean {
 }
 
 /**
- * The table of the records of every `json` type for the running tenant transaction (§1.1):
- * `tenant.records_v2` in the `split` layout, `tenant.records` in `legacy` and `copying`. For code
- * that has no type at hand. Throws outside a tenant transaction.
+ * The table of the records of every `json` type that did not move, for the running tenant
+ * transaction (§1.1): `tenant.records_v2` in the `split` layout, `tenant.records` in `legacy` and
+ * `copying`. For code that has no type at hand. Throws outside a tenant transaction.
  */
 export function jsonRecordTable(): string {
   return splitLayout() ? 'tenant.records_v2' : 'tenant.records';
@@ -80,12 +80,14 @@ export function indexTableOf(): string {
 }
 
 /**
- * The table of a type, for SQL text (§1.1, §1.5): for a `json` type the table of the running
- * tenant transaction's layout, for a typed type its own table. Throws outside a tenant
- * transaction, for a typed type too, so a call site outside its transaction shows itself.
+ * The table of a type, for SQL text (§1.1, §1.5, §1.10): for a `json` type the table of the
+ * running tenant transaction's layout, or its own table once it moved; for a typed type its own
+ * table. Throws outside a tenant transaction, for a typed type too, so a call site outside its
+ * transaction shows itself.
  */
-export function tableOf(type: RecordTypeDef): string {
+export function tableOf(configured: RecordTypeDef): string {
   const json = jsonRecordTable();
+  const type = placedType(configured);
   if (type.storage === 'json') return json;
   if (!type.table || !IDENT.test(type.table)) {
     throw new Error(`record type ${type.key} names no valid table`);
@@ -94,28 +96,9 @@ export function tableOf(type: RecordTypeDef): string {
 }
 
 /**
- * SQL of a `timestamptz` as UTC text ending in `Z`: `MS` is the stored date-time form of §2.1,
- * milliseconds, which every row shows; `US` is the whole value, microseconds, for what is compared
- * with the column again (the cursor of `list`, `cursor.ts`).
+ * The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5); `type` as
+ * `placedType` gives it.
  */
-export const utcText = (sql: string, precision: 'MS' | 'US' = 'MS') =>
-  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.${precision}"Z"')`;
-
-/** SQL of one field value in its stored JSON form (§2.1); `NULL` without a value. */
-function storedJson(f: FieldSql): string {
-  switch (FIELD_TYPES[f.type].kind) {
-    case 'money':
-      return `jsonb_build_object('amount', ${f.sql}, 'currency', ${f.currencySql})`;
-    case 'timestamptz':
-      return `to_jsonb(${utcText(f.sql)})`;
-    case 'jsonb':
-      return f.sql;
-    default:
-      return `to_jsonb(${f.sql})`;
-  }
-}
-
-/** The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5). */
 function valuesSql(type: RecordTypeDef): string {
   if (type.storage === 'json') {
     // In the split layout a long-text value is in `data_long` (a key there wins over one still in
@@ -125,8 +108,10 @@ function valuesSql(type: RecordTypeDef): string {
   const parts = ['r.extra'];
   for (const field of type.fields) {
     if (!field.column) continue;
-    // fieldSql refuses a field id that is not a UUID, so the id is safe as a literal.
-    const f = fieldSql(type, field.id);
+    // columnSql refuses a field id that is not a UUID, so the id is safe as a literal. The column
+    // alone, also of a field that is `filling` or of another kind than its column: without a value
+    // there the key in `extra` stands.
+    const f = columnSql(madeAs(field) ?? field, field.column);
     parts.push(
       `case when ${f.sql} is null then '{}'::jsonb else jsonb_build_object('${field.id}', ${storedJson(f)}) end`,
     );
@@ -138,7 +123,8 @@ function valuesSql(type: RecordTypeDef): string {
  * The select list of a `RecordRow` over the row alias `r`. A read passes the type as the caller
  * sees it (`ReadAccess.visible`), a write the whole type.
  */
-export function rowColumns(type: RecordTypeDef): string {
+export function rowColumns(configured: RecordTypeDef): string {
+  const type = placedType(configured);
   return [
     'r.id::text as id',
     'r.owner_id::text as owner_id',

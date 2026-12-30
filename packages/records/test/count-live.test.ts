@@ -98,7 +98,12 @@ describe(`countLiveByType (${testRecordLayout()} layout)`, () => {
   it('sends one statement on the table of the layout, and reads one part in the split layout', async () => {
     const sent: { text: string; params: readonly unknown[] }[] = [];
     let plan: unknown;
-    await a.read(async (tx) => {
+    // The shared record table is the subject: no type of this tenant has a table of its own.
+    const { tenantId } = await createTestTenant({ placement: 'shared' });
+    tenants.push(tenantId);
+    const own = getTenantDb(tenantId);
+    await put(own, SAMPLE.id, 1);
+    await own.read(async (tx) => {
       const recording: TenantReadTx = {
         tenantId: tx.tenantId,
         storage: tx.storage,
@@ -132,7 +137,7 @@ describe(`countLiveByType (${testRecordLayout()} layout)`, () => {
     await expect(
       countLiveByType({
         tenantId: a.tenantId,
-        storage: { records: 'split' },
+        storage: { records: 'split', types: {} },
         query: async () => [],
       }),
     ).rejects.toThrow(/no tenant transaction/);

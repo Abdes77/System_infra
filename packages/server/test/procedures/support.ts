@@ -114,6 +114,7 @@ export function crmVersion(): Promise<number> {
 export async function crmWorkspace(
   plan = 'standard',
   extra: ConfigObject[] = [],
+  placement?: 'shared',
 ): Promise<Workspace> {
   const pin: Pin = { templateId: crm.id, version: await crmVersion() };
   const emails = Object.fromEntries(
@@ -123,6 +124,7 @@ export async function crmWorkspace(
     subdomain: unique('crm'),
     plan,
     users: [emails.admin, emails.sales, emails.viewer, emails.limited, emails.mover],
+    placement,
   });
   const db = getTenantDb(tenant.tenantId);
   await commitVersion(db, seedActor, {

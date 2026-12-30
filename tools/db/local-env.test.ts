@@ -41,6 +41,7 @@ describe('the local environments and localDbEnv', () => {
   it.each([
     ['.env.test', 'test'],
     ['.env.test.split', 'split'],
+    ['.env.test.moved', 'moved'],
     ['.env.e2e', 'e2e'],
   ] as const)('%s names the URLs of target %s', (file, target) => {
     const env = parseEnv(readFileSync(join(root, file), 'utf8'));

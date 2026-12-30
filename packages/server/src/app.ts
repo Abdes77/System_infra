@@ -11,6 +11,7 @@
 import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
+import { RecordTypeMovingError } from '@erp/records';
 import type { Router } from '@orpc/server';
 import { type Context, Hono } from 'hono';
 import {
@@ -42,6 +43,7 @@ import {
   errorResponse,
   fail,
   internalError,
+  recordTypeMovingResponse,
   serviceUnavailable,
   tenantBusyResponse,
   tooLarge,
@@ -258,6 +260,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     // a provider's id): an unknown host.
     if (wrongRegionRefusal(error)) return errorResponse('NOT_FOUND', undefined, requestId);
     logDatabaseMismatch(error);
+    // A route outside `/api/rpc` wrote a record of a type that is being moved: the same.
+    if (error instanceof RecordTypeMovingError) return recordTypeMovingResponse(error, requestId);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);
   });

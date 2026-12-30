@@ -48,6 +48,12 @@ export {
   GeneratedApplyError,
 } from './generated/apply.ts';
 export {
+  type KnownPlacement,
+  mirrorAsMigrator,
+  type ReportedPlacements,
+  reportPlacements,
+} from './generated/mirror.ts';
+export {
   COLUMN_KINDS,
   type ColumnKind,
   fieldColumn,
@@ -69,6 +75,7 @@ export {
   renderCreate,
   renderIndex,
   renderParity,
+  WHOLE_TEXT_LENGTH,
 } from './generated/render.ts';
 export {
   GeneratedReplayError,
@@ -76,6 +83,7 @@ export {
   type ReplayGeneratedResult,
   replayGeneratedMigrations,
 } from './generated/replay.ts';
+export { needsVacuum } from './generated/vacuum.ts';
 export {
   type IsolationDefect,
   type IsolationDefectCode,
@@ -215,10 +223,20 @@ export {
 export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
+  currentTypePlacement,
   getTenantDb,
   purgeTenantData,
   setTransactionLimitMs,
 } from './tenant-db.ts';
+// The fence of a type's move (TS10BS20, part 33 2.8): the caller hands in how a change is committed.
+// Taking the lock without a change to commit stays internal.
+export {
+  type Commit,
+  type CommitFencedOptions,
+  commitFenced,
+  type Fenced,
+  FenceNotGrantedError,
+} from './tenant-lock.ts';
 export {
   type RestoreKind,
   TENANT_TABLES,

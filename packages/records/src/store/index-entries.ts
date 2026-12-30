@@ -9,10 +9,14 @@
 // entries from the stored row with `indexValueSql`, so they hold the value exactly as filters and
 // sorting read it, for both storage settings. The fill of existing records, the agreement test
 // and the perf seed use the same expression.
+//
+// A type whose records moved to a table of their own (docs/design/part-33.md 2.9) has the indexes of
+// that table: nothing here writes an entry or a state row for it.
 import type { TenantWriteTx } from '@erp/db';
 import type { FieldDef, FieldTypeKey, RecordTypeDef } from '../contract.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { indexTableOf, tableOf } from './get.ts';
+import { movedPlacement } from './placement.ts';
 
 /** The value columns of the index table. */
 export type IndexColumn = 'v_num' | 'v_date' | 'v_time' | 'v_text' | 'v_id';
@@ -99,8 +103,8 @@ export function indexValueSql(type: RecordTypeDef, field: FieldDef): string {
  * entry exactly for each kept field with a value; a soft-deleted record has none. The entry of a
  * field that is no longer in the type is left alone while the record lives: its value cannot be
  * written while the field is gone and stays in the row, so the entry is still right when a
- * rollback brings the field back. A type without a supported field costs no query; otherwise at
- * most two statements, whatever the field count.
+ * rollback brings the field back. A type without a supported field costs no query, nor does one
+ * whose records are in its own table; otherwise at most two statements, whatever the field count.
  */
 export async function maintainIndex(
   tx: TenantWriteTx,
@@ -139,6 +143,7 @@ async function keepEntries(
   ids: string | string[],
   many: boolean,
 ): Promise<void> {
+  if (movedPlacement(type.id)) return;
   const fields = type.fields.filter((f) => indexColumnOf(f) !== null);
   if (fields.length === 0) return;
   const flagged = fields.filter((f) => f.indexed === true).map((f) => f.id);

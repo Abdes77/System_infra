@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AccessPolicy, AccessRule } from '../../src/index.ts';
 import { compileCondition, compileRule } from '../../src/store/condition.ts';
 import { tableOf } from '../../src/store/get.ts';
+import { testJsonColumn } from '../../src/testing.ts';
 import { eq, f, other, rule, STORAGES, typeIn, USER, viaSchema } from './support.ts';
 
 describe.each(STORAGES)('the SQL of a compiled rule, %s storage', (storage) => {
@@ -50,15 +51,16 @@ describe.each(STORAGES)('the SQL of a compiled rule, %s storage', (storage) => {
   /** The table of the account type in the test tenant's layout. */
   const accountTable = () => inTx(() => tableOf(account));
   /** The same for a bare condition of `type`, its parameters starting at `$first`. */
-  const bare = (type: typeof contact, when: AccessRule['when'], first: number) => {
-    const params: unknown[] = Array.from({ length: first - 1 }, () => 'earlier');
-    const sql = compileCondition(ctx, type, when)?.(params);
-    return { sql, params: params.slice(first - 1) };
-  };
+  const bare = (type: typeof contact, when: AccessRule['when'], first: number) =>
+    inTx(() => {
+      const params: unknown[] = Array.from({ length: first - 1 }, () => 'earlier');
+      const sql = compileCondition(ctx, type, when)?.(params);
+      return { sql, params: params.slice(first - 1) };
+    });
   const mine = eq(f(contact, 'text'), 'mine');
 
   it('a rule without via is its when alone, as before; without when it has no condition', async () => {
-    const plain = bare(contact, mine, 2);
+    const plain = await bare(contact, mine, 2);
     expect(await compiled({ allow: true, when: mine })).toEqual({
       sql: plain.sql,
       params: ['first', ...plain.params],
@@ -71,9 +73,11 @@ describe.each(STORAGES)('the SQL of a compiled rule, %s storage', (storage) => {
   it('a reference branch is a subquery bound to the tenant, the target type and live rows', async () => {
     const field = f(contact, 'account');
     const column =
-      storage === 'json' ? `(r.data->>'${field}')::uuid` : `(r.extra->>'${field}')::uuid`;
-    const own = bare(contact, mine, 2);
-    const target = bare(account, open, 5);
+      storage === 'json'
+        ? `(r.${testJsonColumn(contact.id)}->>'${field}')::uuid`
+        : `(r.extra->>'${field}')::uuid`;
+    const own = await bare(contact, mine, 2);
+    const target = await bare(account, open, 5);
     const table = await accountTable();
     expect(await compiled({ allow: true, when: mine, via: [{ field }] })).toEqual({
       sql:
@@ -86,8 +90,8 @@ describe.each(STORAGES)('the SQL of a compiled rule, %s storage', (storage) => {
 
   it('a multiReference branch goes through the link rows of the tenant and the same subquery', async () => {
     const field = f(contact, 'accounts');
-    const own = bare(contact, mine, 2);
-    const target = bare(account, open, 7);
+    const own = await bare(contact, mine, 2);
+    const target = await bare(account, open, 7);
     const table = await accountTable();
     expect(await compiled({ allow: true, when: mine, via: [{ field }] })).toEqual({
       sql:

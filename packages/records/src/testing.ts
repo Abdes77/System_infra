@@ -1,18 +1,20 @@
 // @erp/records/testing: helpers for tests and tools (docs/contracts/records.md §7).
-import { commitChange, type TenantDb } from '@erp/db';
+import { commitChange, fieldColumn, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import {
-  FIELD_TYPES,
-  type FieldDef,
-  type FieldTypeKey,
-  type RawRecordOptions,
-  type RecordRow,
-  type RecordTypeDef,
-  type SchemaView,
-  type Values,
+import { movedSampleTable, testRecordPlacement } from '@erp/db/testing';
+import type {
+  FieldDef,
+  FieldTypeKey,
+  RawRecordOptions,
+  RecordRow,
+  RecordTypeDef,
+  SchemaView,
+  Values,
 } from './contract.ts';
-import { indexTableOf, jsonRecordTable, tableOf } from './store/get.ts';
+import { indexTableOf, tableOf } from './store/get.ts';
 import { indexColumnOf, maintainIndex } from './store/index-entries.ts';
+import { movedPlacement } from './store/placement.ts';
+import { newRowValues } from './store/row-values.ts';
 
 const FIELDS: [key: string, type: FieldTypeKey, column?: string][] = [
   ['text', 'text', 'c_text'],
@@ -70,18 +72,53 @@ export function sampleSchema(): SchemaView {
   return { types: [sampleType('json', indexed), sampleType('table', indexed)] };
 }
 
-const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
-const json = (value: unknown) => JSON.stringify(value);
 const stamp = (value: string) => new Date(value).toISOString();
 
 const legacyRun = (): boolean => process.env.RECORDS_TEST_LAYOUT === 'legacy';
 
+/** True when the json type `typeId` of a test tenant is in a generated table in this run. */
+const movedInRun = (typeId: string): boolean =>
+  typeId === JSON_TYPE_ID && testRecordPlacement() === 'moved';
+
 /**
- * The table of the `json` types in the layout of this test run: `tenant.records_v2` unless
- * `RECORDS_TEST_LAYOUT=legacy`. For test SQL outside a tenant transaction; with a handle use
- * `recordTablesOf(db)`, which follows the tenant's own state.
+ * The table of the json type `typeId` (default: the sample one) in this test run:
+ * `tenant.records_v2` unless `RECORDS_TEST_LAYOUT=legacy`, and for the sample type the generated
+ * table of the run with `RECORDS_TEST_PLACEMENT=moved`. For test SQL outside a tenant transaction;
+ * with a handle use `recordTablesOf(db)`, which follows the tenant's own state, also that of a
+ * tenant made with `placement: 'shared'`.
  */
-export const testRecordTable = (): string => (legacyRun() ? 'tenant.records' : 'tenant.records_v2');
+export const testRecordTable = (typeId: string = JSON_TYPE_ID): string => {
+  if (movedInRun(typeId)) return `tenant.${movedSampleTable(typeId)}`;
+  return legacyRun() ? 'tenant.records' : 'tenant.records_v2';
+};
+
+/**
+ * The column of `testRecordTable(typeId)` with the values that have no column of their own: `extra`
+ * in a generated table, else `data`. In the generated table of a run only the fourteen fields of
+ * the sample type have a column, so there it holds every value of another field.
+ */
+export const testJsonColumn = (typeId: string = JSON_TYPE_ID): 'data' | 'extra' =>
+  movedInRun(typeId) ? 'extra' : 'data';
+
+const SAMPLE_FIELD_IDS: ReadonlySet<string> = new Set(FIELDS.map((_, i) => sampleId(0x101 + i)));
+
+/**
+ * SQL of the value of a field as text in a row of `testRecordTable(typeId)`: its column in a
+ * generated table when it has one, else its key in `testJsonColumn(typeId)`. For the types that are
+ * one column; not for money.
+ */
+export const testFieldText = (fieldId: string, typeId: string = JSON_TYPE_ID): string =>
+  movedInRun(typeId) && SAMPLE_FIELD_IDS.has(fieldId)
+    ? `${fieldColumn(fieldId)}::text`
+    : `${testJsonColumn(typeId)} ->> '${fieldId}'`;
+
+/**
+ * The id for a json type a test makes itself and whose records should live where this run places
+ * them: that of the sample type in a run with `RECORDS_TEST_PLACEMENT=moved`, whose placement every
+ * test tenant has, else a new one. The type may have any fields; at most one such type a tenant.
+ */
+export const testJsonTypeId = (): string =>
+  testRecordPlacement() === 'moved' ? JSON_TYPE_ID : newId();
 
 /** The index table in the layout of this test run (see `testRecordTable`). */
 export const testIndexTable = (): string =>
@@ -89,13 +126,21 @@ export const testIndexTable = (): string =>
 
 /**
  * The record tables of the tenant of `db` as its storage state names them now: the table of the
- * `json` types and the index table (`tenant.records` and `tenant.record_index` in `legacy` and
- * `copying`, `tenant.records_v2` and `tenant.record_index_v2` in `split`). Read in a read
+ * json type `typeId` (default: the sample one) and the index table (`tenant.records` and
+ * `tenant.record_index` in `legacy` and `copying`, `tenant.records_v2` and
+ * `tenant.record_index_v2` in `split`; a type that moved has its generated table). Read in a read
  * transaction of `db`, so it follows the tenant's state, not the environment of the run. For
  * tests that name a record table in SQL text outside the store; a typed type keeps its own table.
  */
-export async function recordTablesOf(db: TenantDb): Promise<{ records: string; index: string }> {
-  return db.read(async () => ({ records: jsonRecordTable(), index: indexTableOf() }));
+export async function recordTablesOf(
+  db: TenantDb,
+  typeId: string = JSON_TYPE_ID,
+): Promise<{ records: string; index: string }> {
+  const type = { ...sampleType('json', false), id: typeId };
+  return db.read(async () => ({
+    records: tableOf(type).replaceAll('"', ''),
+    index: indexTableOf(),
+  }));
 }
 
 /** The type `typeId` of `schema`, which a raw row is written with. */
@@ -105,17 +150,18 @@ function rawTypeOf(typeId: string, schema: SchemaView): RecordTypeDef {
   return type;
 }
 
-/**
- * One raw row as it is given: what the helpers answer, and its columns with their placeholders;
- * its parameters are added to `params`.
- */
-function rawRow(
-  db: TenantDb,
-  type: RecordTypeDef,
-  values: Values,
-  opts: RawRecordOptions,
-  params: unknown[],
-): { row: RecordRow; columns: string[]; marks: string[] } {
+/** One raw row as it is given: what the helpers answer, and when it was deleted. */
+interface RawRow {
+  row: RecordRow;
+  deletedAt: string | null;
+}
+
+function rawRow(type: RecordTypeDef, values: Values, opts: RawRecordOptions): RawRow {
+  for (const fieldId of Object.keys(values)) {
+    if (!type.fields.some((f) => f.id === fieldId)) {
+      throw new Error(`insertRawRecord: type ${type.key} has no field ${fieldId}`);
+    }
+  }
   const createdAt = stamp(opts.createdAt ?? new Date().toISOString());
   const row: RecordRow = {
     id: opts.id ?? newId(),
@@ -128,53 +174,7 @@ function rawRow(
     version: opts.version ?? 1,
     values,
   };
-  const deletedAt = opts.deletedAt == null ? null : stamp(opts.deletedAt);
-
-  const fieldById = new Map(type.fields.map((f) => [f.id, f]));
-  const columns: string[] = [];
-  const marks: string[] = [];
-  const add = (column: string, cast: string, value: unknown) => {
-    params.push(value);
-    columns.push(column);
-    marks.push(`$${params.length}${cast}`);
-  };
-  add('tenant_id', '::uuid', db.tenantId);
-  add('id', '::uuid', row.id);
-  add('type_id', '::uuid', type.id);
-  add('owner_id', '::uuid', row.ownerId);
-  add('created_at', '::timestamptz', row.createdAt);
-  add('created_by', '::uuid', row.createdBy);
-  add('updated_at', '::timestamptz', row.updatedAt);
-  add('updated_by', '::uuid', row.updatedBy);
-  add('version', '::int', row.version);
-  add('deleted_at', '::timestamptz', deletedAt);
-
-  const inJson: Values = {};
-  for (const [fieldId, value] of Object.entries(values)) {
-    const field = fieldById.get(fieldId);
-    if (!field) throw new Error(`insertRawRecord: type ${type.key} has no field ${fieldId}`);
-    if (type.storage === 'json' || !field.column) {
-      inJson[fieldId] = value;
-      continue;
-    }
-    if (!NAME_RE.test(field.column)) throw new Error(`insertRawRecord: bad column ${field.column}`);
-    if (field.type === 'money') {
-      const money = value as { amount: number; currency: string };
-      add(field.column, '::bigint', money.amount);
-      add(`${field.column}_currency`, '', money.currency);
-    } else if (FIELD_TYPES[field.type].kind === 'jsonb') {
-      add(field.column, '::jsonb', json(value));
-    } else {
-      add(field.column, '', value);
-    }
-  }
-  if (type.storage === 'json') {
-    add('data', '::jsonb', json(inJson));
-  } else {
-    if (!type.table || !NAME_RE.test(type.table)) throw new Error('insertRawRecord: bad table');
-    add('extra', '::jsonb', json(inJson));
-  }
-  return { row, columns, marks };
+  return { row, deletedAt: opts.deletedAt == null ? null : stamp(opts.deletedAt) };
 }
 
 /** The index entries of raw rows just written, and the state rows of the type's fields (§7.2). */
@@ -197,12 +197,63 @@ async function writeRawEntries(
 }
 
 /**
+ * Writes raw rows and, with `forceIndexed`, their index entries. For inside a transaction: the
+ * places of the values and the table (records.md §7.2) are those of the tenant's state in it. One
+ * statement per set of columns, which follows from the fields of a row where fields have columns.
+ */
+async function writeRawRows(
+  tx: Parameters<typeof maintainIndex>[0],
+  db: TenantDb,
+  type: RecordTypeDef,
+  rows: readonly RawRow[],
+  forceIndexed: boolean,
+): Promise<void> {
+  const statements = new Map<string, { params: unknown[]; rows: string[] }>();
+  for (const { row, deletedAt } of rows) {
+    const cells: [column: string, cast: string, value: unknown][] = [
+      ['tenant_id', 'uuid', db.tenantId],
+      ['id', 'uuid', row.id],
+      ['type_id', 'uuid', type.id],
+      ['owner_id', 'uuid', row.ownerId],
+      ['created_at', 'timestamptz', row.createdAt],
+      ['created_by', 'uuid', row.createdBy],
+      ['updated_at', 'timestamptz', row.updatedAt],
+      ['updated_by', 'uuid', row.updatedBy],
+      ['version', 'int', row.version],
+      ['deleted_at', 'timestamptz', deletedAt],
+    ];
+    // A long text goes to `data` with the rest, never to `data_long` (`split` false).
+    const placed = newRowValues(type, row.values, false);
+    for (const c of placed.columns) cells.push([c.column, c.cast, c.value]);
+    cells.push([placed.jsonColumn, 'jsonb', JSON.stringify(placed.json)]);
+    const columns = cells.map(([column]) => column).join(', ');
+    const statement = statements.get(columns) ?? { params: [], rows: [] };
+    statements.set(columns, statement);
+    const marks = cells.map(([, cast, value]) => `$${statement.params.push(value)}::${cast}`);
+    statement.rows.push(`(${marks.join(', ')})`);
+  }
+  for (const [columns, statement] of statements) {
+    const into = `insert into ${tableOf(type)} (${columns})`;
+    await tx.query(`${into} values ${statement.rows.join(', ')}`, statement.params);
+  }
+  // A moved type has the indexes of its own table instead.
+  if (forceIndexed && !movedPlacement(type.id)) {
+    await writeRawEntries(
+      tx,
+      db,
+      type,
+      rows.map(({ row }) => row.id),
+    );
+  }
+}
+
+/**
  * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
- * storage state. With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
- * flagged `indexed`), the same `commitChange` also writes the row's index entries of the
- * supported fields, as the store's write path does (none for a deleted row), and their state rows
- * with `ready` true, so the frozen read suites run through the index (records.md, Deviations
- * §7.2).
+ * storage state, or to the type's own table once it moved (§1.10). With `SAMPLE_FORCE_INDEXED=1`
+ * and no `opts.schema` (so a sample type, every field flagged `indexed`), the same `commitChange`
+ * also writes the row's index entries of the supported fields, as the store's write path does (none
+ * for a deleted row), and their state rows with `ready` true, so the frozen read suites run through
+ * the index (records.md, Deviations §7.2). A moved type has the indexes of its own table instead.
  */
 export async function insertRawRecord(
   db: TenantDb,
@@ -212,21 +263,16 @@ export async function insertRawRecord(
 ): Promise<RecordRow> {
   const forceIndexed = process.env.SAMPLE_FORCE_INDEXED === '1' && opts.schema === undefined;
   const type = rawTypeOf(typeId, opts.schema ?? sampleSchema());
-  const params: unknown[] = [];
-  const { row, columns, marks } = rawRow(db, type, values, opts, params);
-
+  const raw = rawRow(type, values, opts);
   return commitChange(db, {
     actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
     action: 'record.raw_insert',
-    object: { kind: 'record', id: row.id },
+    object: { kind: 'record', id: raw.row.id },
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      // The table of the tenant's layout (records.md §7.2), named inside this transaction.
-      const text = `insert into ${tableOf(type)} (${columns.join(', ')}) values (${marks.join(', ')})`;
-      await tx.query(text, params);
-      if (forceIndexed) await writeRawEntries(tx, db, type, [row.id]);
-      return row;
+      await writeRawRows(tx, db, type, [raw], forceIndexed);
+      return raw.row;
     },
     audit: (r) => ({ typeId: r.typeId }),
     events: (r) => [{ topic: 'record.raw_inserted', payload: { typeId: r.typeId, id: r.id } }],
@@ -253,44 +299,20 @@ export async function insertRawRecords(
   const type = rawTypeOf(typeId, schema ?? sampleSchema());
   const out: RecordRow[] = [];
   for (let start = 0; start < items.length; start += RAW_BATCH) {
-    // The columns of a row follow from its fields (a `json` type has the same ones for every row).
-    const statements = new Map<string, { columns: string[]; params: unknown[]; rows: string[] }>();
-    const batch: RecordRow[] = [];
-    for (const { values, opts = {} } of items.slice(start, start + RAW_BATCH)) {
-      const fields = type.storage === 'json' ? '' : Object.keys(values).join();
-      const statement = statements.get(fields) ?? { columns: [], params: [], rows: [] };
-      statements.set(fields, statement);
-      const { row, columns, marks } = rawRow(db, type, values, opts, statement.params);
-      statement.columns = columns;
-      statement.rows.push(`(${marks.join(', ')})`);
-      batch.push(row);
-    }
+    const batch = items
+      .slice(start, start + RAW_BATCH)
+      .map(({ values, opts = {} }) => rawRow(type, values, opts));
     await commitChange(db, {
       actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
       action: 'record.raw_insert',
       object: { kind: 'record_type', id: typeId },
       authorize: async () => {},
       validate: async () => {},
-      apply: async (tx) => {
-        // The table of the tenant's layout (records.md §7.2), named inside this transaction.
-        const table = tableOf(type);
-        for (const { columns, params, rows } of statements.values()) {
-          const into = `insert into ${table} (${columns.join(', ')})`;
-          await tx.query(`${into} values ${rows.join(', ')}`, params);
-        }
-        if (forceIndexed) {
-          await writeRawEntries(
-            tx,
-            db,
-            type,
-            batch.map((row) => row.id),
-          );
-        }
-      },
+      apply: (tx) => writeRawRows(tx, db, type, batch, forceIndexed),
       audit: () => ({ typeId, count: batch.length }),
       events: () => [{ topic: 'record.raw_inserted', payload: { typeId, count: batch.length } }],
     });
-    out.push(...batch);
+    out.push(...batch.map(({ row }) => row));
   }
   return out;
 }

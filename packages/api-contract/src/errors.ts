@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   'NETWORK_NOT_ALLOWED',
   'TENANT_MOVING',
   'SERVICE_UNAVAILABLE',
+  'RECORD_TYPE_MOVING',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -106,6 +107,16 @@ export const quotaExceededDataSchema = z.object({
   used: z.number(),
   limit: z.number(),
 });
+/**
+ * `RECORD_TYPE_MOVING`: a write of a record type that is being moved to its own table or back;
+ * the refused record was not written, and the write may be sent again after the wait. A call that
+ * writes several one by one keeps those before it; `records.importCsv` then answers 200 and names
+ * the first rows it did not write (at most 100 errors) instead of this error. Reads go on.
+ */
+export const recordTypeMovingDataSchema = z.object({
+  typeId: z.string(),
+  retryAfterSeconds: z.number(),
+});
 
 /**
  * `SERVICE_UNAVAILABLE`: the database refused or lost the connection (a planned switch, the first
@@ -149,6 +160,11 @@ export const ERRORS = {
     message: 'Service briefly unavailable',
     data: serviceUnavailableDataSchema,
   },
+  RECORD_TYPE_MOVING: {
+    status: 503,
+    message: 'Saving is paused for a few seconds',
+    data: recordTypeMovingDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -170,3 +186,4 @@ export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
 export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;
 export type TenantMovingData = z.infer<typeof tenantMovingDataSchema>;
 export type ServiceUnavailableData = z.infer<typeof serviceUnavailableDataSchema>;
+export type RecordTypeMovingData = z.infer<typeof recordTypeMovingDataSchema>;

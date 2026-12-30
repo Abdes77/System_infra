@@ -31,6 +31,7 @@ import {
   type Values,
 } from '../../src/index.ts';
 import { computeStored, dropComputed } from '../../src/store/computed.ts';
+import { placedType } from '../../src/store/placement.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { recordTablesOf, sampleSchema } from '../../src/testing.ts';
 
@@ -271,15 +272,29 @@ describe.each(STORAGES)('values stored at save on %s storage', (storage) => {
       expect(raw?.extra).toMatchObject(byKey(type, { a: 8, b: 9, c: 90 }));
       expect(Object.keys(raw?.extra ?? {})).not.toContain(fieldOf(type, 'text'));
     } else {
-      const { records } = await recordTablesOf(db);
-      const [raw] = await asOwner<{ data: Record<string, unknown> }>(
+      // A type that moved has its own typed table: `text` and `money` stand in columns there too.
+      const placed = await db.read(async () => placedType(type));
+      const { records } = await recordTablesOf(db, type.id);
+      const [found] = await asOwner<{ raw: Record<string, unknown> }>(
         tenant,
-        `select data from ${records} where id = $1::uuid`,
+        `select to_jsonb(r) as raw from ${records} r where id = $1::uuid`,
         [created.id],
       );
-      expect(raw?.data).toMatchObject(
-        byKey(type, { text: 'N4', money: eur(1050), a: 8, b: 9, c: 90 }),
-      );
+      const raw = found?.raw ?? {};
+      const json = byKey(type, { a: 8, b: 9, c: 90 });
+      if (placed.storage === 'json') {
+        const columned = byKey(type, { text: 'N4', money: eur(1050) });
+        expect(raw.data).toMatchObject({ ...columned, ...json });
+      } else {
+        const column = (key: string) => placed.fields.find((x) => x.key === key)?.column ?? key;
+        expect(raw).toMatchObject({
+          [column('text')]: 'N4',
+          [column('money')]: 1050,
+          [`${column('money')}_currency`]: 'EUR',
+        });
+        expect(raw.extra).toMatchObject(json);
+        expect(Object.keys(raw.extra as object)).not.toContain(fieldOf(type, 'text'));
+      }
     }
     expect(await storedOf(db, schema, type, created.id)).toEqual(created.values);
   });
@@ -509,7 +524,8 @@ describe.each(STORAGES)('values stored at save on %s storage', (storage) => {
     const zero = await store.create(type.id, { values: byKey(type, { qty: 0 }) });
     expect(Object.keys(zero.values)).not.toContain(fieldOf(type, 'ratio'));
     // Gone from the stored row itself, not only from what a read computes.
-    const column = type.storage === 'table' ? 'extra' : 'data';
+    const { storage: placed } = await db.read(async () => placedType(type));
+    const column = placed === 'table' ? 'extra' : 'data';
     const table =
       type.storage === 'table' ? 'tenant.rt_sample' : (await recordTablesOf(db)).records;
     const raw = await asOwner<{ vals: Record<string, unknown> }>(

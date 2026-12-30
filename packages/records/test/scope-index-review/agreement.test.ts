@@ -123,7 +123,11 @@ describe.each(STORAGES)('review of scoped reads on %s storage', (storage) => {
   const rows: RecordRow[] = [];
 
   beforeAll(async () => {
-    [tenant, other] = await Promise.all([createTestTenant(), createTestTenant()]);
+    // The lookups and walks of the record index, which only the types of the shared record table have.
+    [tenant, other] = await Promise.all([
+      createTestTenant({ placement: 'shared' }),
+      createTestTenant({ placement: 'shared' }),
+    ]);
     writer = storeOf(tenant, schema, systemPolicy());
     for (let i = 0; i < 4; i++) units.push(await unitIn(tenant));
     otherUnit = await unitIn(other);

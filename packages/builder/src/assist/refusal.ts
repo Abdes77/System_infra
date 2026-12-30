@@ -25,6 +25,8 @@ const BY_CODE: ReadonlyMap<unknown, RefusalKey> = new Map([
   ['TENANT_BUSY', 'busy'],
   ['SERVICE_UNAVAILABLE', 'busy'],
   ['TENANT_MOVING', 'busy'],
+  // Only a write of records answers it, and `aiBuilder.propose` writes none; it passes by itself.
+  ['RECORD_TYPE_MOVING', 'busy'],
   ['TENANT_READ_ONLY', 'readOnly'],
   ['TENANT_LOCKED', 'readOnly'],
   ['CONFLICT', 'changed'],

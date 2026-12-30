@@ -1267,7 +1267,8 @@ const BEFORE = { create: 4, update: 5, remove: 8 } as const;
 
 describe.each(['json', 'table'] as const)('every other type, %s storage', (storage) => {
   it('other types: a write sends the statements it sent before', async () => {
-    const tenant = await createTestTenant();
+    // The numbers were counted on the shared record table, with the writes of its index entries.
+    const tenant = await createTestTenant({ placement: 'shared' });
     tenants.push(tenant);
     const schema: SchemaView = {
       types: sampleSchema().types.map((t) => ({

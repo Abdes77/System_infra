@@ -726,6 +726,12 @@
     "fix": "The card a person confirms before the assistant shares a screen listed the addresses as the model wrote them, so one address in two spellings stood there as two people although the store keeps it once. The card showed more than happens, never less. Closed by TAS5S14r: the card shows each address once, by the same rule as the store, and its case compares the two."
   },
   {
+    "id": "F-TS10B-1",
+    "step": "TS10BS19",
+    "severity": "low",
+    "fix": "The guard on the shared records table (migration 3302) reads the state of a record type's move, and takes the records lock first so that it sees a state committed while it waited. In a repeatable read or serializable transaction it read the snapshot of the first statement instead: a write made after the switch began was noted as if the type were still being copied, behind the last copy, and was lost when the type moved; nothing reported it. No path of the product writes records in such a transaction, and no row of another tenant was ever reached. Closed by TS10BS19: in those levels the guard refuses the write."
+  },
+  {
     "id": "F-TSHO18-1",
     "step": "TSHO18S06",
     "severity": "low",

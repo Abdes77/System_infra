@@ -771,6 +771,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
+| `pnpm test:moved [paths]` | the record, permission and isolation suites with the sample json type in a generated table |
 | `pnpm test:e2e` | Playwright suite of `e2e/` except pwa and perf, accessibility scans included |
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
@@ -1349,6 +1350,12 @@ Tests that write or read record rows outside a transaction use `testRecordTable(
 `pnpm test:legacy` as well as `pnpm verify`. A test that needs both layouts at once pins its own
 tenants with `setRecordStorage` and never changes the shared database's default.
 
+A type can also have a table of its own, and `pnpm test:moved` runs these suites so. Give the helpers
+the type id when it is not the sample type, take the value of a field from `testFieldText` or
+`testJsonColumn`, never from `data`, and compile SQL text inside `db.read`. A test whose subject is the
+shared table or the record index (only its types have entries there) makes its tenant with
+`createTestTenant({ placement: 'shared' })` and says why in a comment.
+
 A side table keyed by record id (links, unique keys, history) needs nothing else: record ids are
 the same in both layouts, so it is keyed by `(tenant_id, record_id)` and the record itself is read
 through the record store, never by naming a record table. A new record index must be added to both `tenant.records` and `tenant.records_v2` (the test
@@ -1478,6 +1485,10 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `guard`: legally fixed documents (posted documents, journal entries, issued numbers of the
      finance parts). Like `restore`, but a run is refused `changed_since:<table>` when the live
      rows differ from the snapshot's.
+     Since migration 3815 the rows of such a table that `erp_admin` may not both insert and delete
+     are compared and never written: name it at `compare` in `tenant_fn.rule_of_restore` (the whole
+     function again, from its newest migration, in a later one). Without that every restore fails;
+     `packages/db/test/restore/rule.test.ts` tells.
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.

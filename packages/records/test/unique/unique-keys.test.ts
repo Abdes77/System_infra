@@ -7,7 +7,7 @@
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { testRecordTable } from '@erp/records/testing';
+import { testFieldText, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { reconcileFieldSettings } from '../../src/index.ts';
 import {
@@ -81,7 +81,7 @@ describe.each(STORAGES)('unique keys on %s storage', (storage) => {
       tenant,
       `select r.id from ${type.storage === 'json' ? testRecordTable() : 'tenant."rt_sample"'} r
        where r.type_id = $1::uuid and r.deleted_at is null and ${
-         type.storage === 'json' ? `r.data ->> '${f('text')}'` : 'r.c_text'
+         type.storage === 'json' ? testFieldText(f('text'), type.id) : 'r.c_text'
        } = $2`,
       [type.id, value],
     );

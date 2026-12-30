@@ -15,6 +15,7 @@
 // - The swap must hold the tenant's records lock exclusively (`LOCK_WRITERS`) from before
 //   `liveVersions` to its end: a write under way would commit a version nobody counted.
 import { AUDIT_LOG_SOURCE, type JsonObject, type Row } from '@erp/db';
+import { recordsLockKey } from '@erp/db/storage';
 
 type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
 
@@ -23,7 +24,7 @@ type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
  * part-02 2.15), taken exclusively until the transaction ends: waits for the tenant's writes
  * under way, and later ones wait for the swap. `$1` is the tenant id.
  */
-export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.records:' || ($1::uuid)::text, 0))`;
+export const LOCK_WRITERS = `select pg_advisory_xact_lock(${recordsLockKey(1)})`;
 
 /**
  * The tables of `versionedTables` whose rows the product deletes for good, and the audit action of

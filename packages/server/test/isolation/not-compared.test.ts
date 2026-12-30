@@ -5,7 +5,7 @@
 // migration that gives the role such a way turns this red: the table then needs its entry in
 // `readFingerprint`.
 import type { SqlRunner } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { tenantDatabases, withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import { NOT_COMPARED } from './whole.ts';
 
@@ -43,7 +43,7 @@ interface Fn {
   dynamic: boolean;
 }
 /** Every function of the product's schemas, with its text without comments. */
-const functions = (c: SqlRunner) =>
+const functionsIn = (c: SqlRunner) =>
   c.query<Fn & Record<string, unknown>>(
     `select f.name, f.text, f.body, f.client, f.trigger, f.body ~* '\\mexecute\\M' as dynamic
        from (select p.proname::text as name, pg_get_functiondef(p.oid) as text,
@@ -57,6 +57,20 @@ const functions = (c: SqlRunner) =>
                 and not exists (select 1 from pg_depend e
                                  where e.objid = p.oid and e.deptype = 'e')) f`,
   );
+/**
+ * Those of the platform and of every tenant database, each once: on some targets one database holds
+ * both kinds, on others (`moved`, `split`) each its own.
+ */
+async function functions(): Promise<Fn[]> {
+  const found = new Map<string, Fn>();
+  for (const target of ['platform' as const, ...tenantDatabases().map((d) => d.target)]) {
+    for (const f of await withConn('migrator', target, functionsIn)) {
+      const known = found.get(f.text);
+      found.set(f.text, { ...f, client: f.client || known?.client === true });
+    }
+  }
+  return [...found.values()];
+}
 const mentions = (body: string, name: string) => new RegExp(`\\b${name}\\b`, 'i').test(body);
 
 /** The functions the role reaches: those it may execute, trigger functions, and all they name. */
@@ -96,7 +110,7 @@ describe('the tables a fingerprint leaves out', () => {
   );
 
   it('no function erp_client reaches names one of them', async () => {
-    const all = await onPlatform(functions);
+    const all = await functions();
     const mine = reached(all);
     // Controls: the reading sees the functions, and a table such a function writes.
     expect(all.filter((f) => f.client).length).toBeGreaterThan(50);
@@ -121,9 +135,7 @@ describe('the tables a fingerprint leaves out', () => {
   });
 
   it('the guards of posted documents put together three statements, and none names one of them', async () => {
-    const guards = (await onPlatform(functions)).filter((f) =>
-      /^document_(line_)?guard$/.test(f.name),
-    );
+    const guards = (await functions()).filter((f) => /^document_(line_)?guard$/.test(f.name));
     const texts = (pattern: RegExp) =>
       guards
         .flatMap((f) =>

@@ -16,12 +16,16 @@
 //      trusted. The gates are reads only (`claim.ts`); a failed gate ends the run with nothing
 //      written and no model call.
 //   2. Debounce (`claim.ts`): `again` while more customer messages may follow.
-//   3. Claim: the lease, in one `commitChange`; a lease held answers `again` at its end.
+//   3. A moving type: when the type of the inbox messages or of the conversations is being moved,
+//      `again` after `REPLY_MOVING_WAIT_SECONDS` with no lease, no model call and nothing written.
+//      Else the claim: the lease, in one `commitChange`; a lease held answers `again` at its end.
 //   4. Context (`generate.ts`), no transaction open; read receipt and typing (`presence.ts`).
 //   5-6. The decision (`generate.ts`): without a model call after hours or with nothing to
 //      answer; else one model turn within `REPLY_MODEL_BUDGET_MS`, then the guard.
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
-//      else and throws (the queue retries); the last attempt records `failed` and hands over.
+//      else and throws (the queue retries); the last attempt records `failed` and hands over. A
+//      message whose record type started to move during the turn is no failure: `again` after
+//      `REPLY_MOVING_WAIT_SECONDS`, on any attempt; so is a tool's record in steps 5-6.
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
 // (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the AI limit (day or month) tells the
@@ -53,6 +57,7 @@ import {
   jobByName,
   onEvent,
 } from '@erp/jobs';
+import { isMoving, RecordTypeMovingError } from '@erp/records';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
 import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
@@ -94,6 +99,15 @@ export { INBOX_REPLY_JOB, REPLY_LEASE_SECONDS, replyHooks };
 
 /** The most time one model call of a turn may take; inside the run's 20 s and the 60 s lease. */
 export const REPLY_MODEL_BUDGET_MS = 15_000;
+
+/**
+ * The wait of a turn whose message or conversation type is being moved, or whose record (the
+ * message's, or one a tool of the turn writes) was refused for that. Longer than the error's own 5
+ * seconds: a refusal comes after a model call, so every such run costs one call of the tenant's
+ * daily AI limit, and a type that moves back can take minutes. Past that limit a turn ends without
+ * an answer (`limit`), so runs 5 seconds apart would leave customers unanswered.
+ */
+export const REPLY_MOVING_WAIT_SECONDS = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -149,16 +163,32 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // 2. The debounce.
   const wait = debounceSeconds(gate, settings, replyHooks.now());
   if (wait !== null) return { again: { afterSeconds: wait } };
-  // 3. The claim.
+  // 3. A reply that could not be stored asks no model: each call counts against the daily limit.
+  // The types only a tool writes are not asked about: most turns write none of them.
+  let records: InboxRecords | null = null;
+  let loadError: unknown;
+  try {
+    records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+  } catch (error) {
+    // Thrown after the claim, where a failed turn is recorded.
+    loadError = error;
+  }
+  if (records) {
+    const { inbox_message, inbox_conversation } = records.bindings;
+    const moving = await ctx.db.read(
+      async () => isMoving(inbox_message.typeId) || isMoving(inbox_conversation.typeId),
+    );
+    if (moving) return { again: { afterSeconds: REPLY_MOVING_WAIT_SECONDS } };
+  }
+  // The claim.
   const claimed = await claimTurn(ctx, conversationId);
   if (claimed.kind === 'held') return { again: { afterSeconds: claimed.afterSeconds } };
   if (claimed.kind === 'gone') return;
   const claim = claimed.claim;
 
-  let records: InboxRecords | null = null;
   let decision: TurnDecision;
   try {
-    records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+    if (!records) throw loadError;
     if (gate.botReplies >= settings.conversation.maxBotReplies) {
       // The longest conversation the AI may hold: handed over once, without a model call.
       decision = plainDecision('handoff', { handOver: true });
@@ -192,8 +222,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       }
     }
   } catch (error) {
-    await giveUp(ctx, records, claim, runtime.features);
-    throw error;
+    await giveUp(ctx, records, claim, runtime.features, error);
+    return againAfterMove(error);
   }
 
   // 7. The commit; who hears of a handover is read first, with no transaction open.
@@ -224,9 +254,19 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       return;
     }
     await undoQueued(ctx, conversationId, turnId);
-    await giveUp(ctx, records, claim, runtime.features);
-    throw error;
+    await giveUp(ctx, records, claim, runtime.features, error);
+    return againAfterMove(error);
   }
+}
+
+/**
+ * What a turn given up on `error` answers: later again (`REPLY_MOVING_WAIT_SECONDS`) when a record
+ * was refused because its type is being moved, be it the reply's own or one a tool of the turn
+ * writes (a booking); every other error is thrown on.
+ */
+function againAfterMove(error: unknown): JobResult {
+  if (!(error instanceof RecordTypeMovingError)) throw error;
+  return { again: { afterSeconds: Math.max(error.retryAfterSeconds, REPLY_MOVING_WAIT_SECONDS) } };
 }
 
 /** The event of members told that the AI leaves a conversation to them. */
@@ -270,17 +310,22 @@ async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   return runtime !== null && runtime.status === 'active' ? runtime : null;
 }
 
-/** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */
+/**
+ * A failed run: the lease back, and on the last attempt the turn `failed` and handed over. A
+ * message whose record type is being moved (`RecordTypeMovingError`) is no failure on any
+ * attempt: only the lease goes back, and the turn runs again later without using one.
+ */
 async function giveUp(
   ctx: JobContext,
   records: InboxRecords | null,
   claim: ReplyClaim,
   features: readonly string[],
+  error: unknown,
 ): Promise<void> {
   const { conversationId } = claim;
   try {
     await releaseLease(ctx, claim);
-    if (ctx.lastAttempt) {
+    if (ctx.lastAttempt && !(error instanceof RecordTypeMovingError)) {
       const meeting = records && (await meetingOf(ctx, records, conversationId, features));
       const notice =
         records && (await noticeOf(ctx, records, conversationId, meeting?.bookingId ?? null));

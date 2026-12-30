@@ -35,6 +35,7 @@ import {
   setRecordStorageDefault,
 } from './storage.ts';
 import { tenantDbFor } from './tenant-db.ts';
+import { commitFenced, commitRetrying, type Fenced, lockTenantRecords } from './tenant-lock.ts';
 import { commitChange } from './write-path.ts';
 
 /** Old rows per copy batch and per check batch. */
@@ -48,17 +49,11 @@ const CATCH_UP_ROUND = 1000;
  * many rounds the flip takes what is left (its lock is held longer, once).
  */
 const MAX_CATCH_UP_ROUNDS = 1000;
-/** How long the begin and the flip wait for the exclusive lock before they let writers go on. */
-const LOCK_TIMEOUT = '500ms';
-const PAUSE_MS = 100;
-const MAX_ATTEMPTS = 600;
 /**
- * SQLSTATEs after which a change of the engine is run again after a pause: a lock wait past
- * `lock_timeout` (the begin and the flip), and a deadlock PostgreSQL broke by ending the engine's
- * transaction (its `for share` meets a writer that changes several records in another order).
- * Each change is whole or not at all, so running it again is safe.
+ * How long a statement behind the exclusive lock waits for a row or a table: writers of the tenant
+ * wait meanwhile, so the change ends and is run again (`commitFenced`) instead of waiting on.
  */
-const RETRIED = new Set(['55P03', '40P01']);
+const WAIT_BEHIND_LOCK = `set local lock_timeout = '500ms'`;
 const NIL = '00000000-0000-0000-0000-000000000000';
 
 /** The stages that write, each its own audit action. */
@@ -288,9 +283,6 @@ const STATE_ROW = `select s.value from tenant.storage_state s
 const SET_STATE = `insert into tenant.storage_state (tenant_id, key, value, updated_at)
   values ($1::uuid, 'records', $2, now())
   on conflict (tenant_id, key) do update set value = excluded.value, updated_at = now()`;
-const SET_LOCK_TIMEOUT = `set local lock_timeout = '${LOCK_TIMEOUT}'`;
-/** The key of the shared lock of tenant-db.ts, taken exclusively until the transaction ends. */
-const EXCLUSIVE_LOCK = `select pg_advisory_xact_lock(hashtextextended('erp.records:' || ($1::uuid)::text, 0))`;
 const CLEAR_NOTES = `delete from tenant.records_copy_dirty d where d.tenant_id = $1::uuid`;
 /** Counts noted rows up to one more than the catch-up threshold. */
 const COUNT_NOTES = `select count(*)::int as n from (
@@ -363,11 +355,10 @@ interface IndexKey {
   type_id: string;
   record_id: string;
 }
-/** What a change applied: its rows, when it took the exclusive lock, the last id of a batch. */
+/** What a change applied: its rows, the last id of a batch. */
 interface Applied {
   rows: number;
   written: number;
-  acquired: number | null;
   last?: string | null;
 }
 
@@ -398,7 +389,7 @@ async function copyIds(
   ids: readonly string[],
   mode: 'all' | 'written',
 ): Promise<Applied> {
-  if (ids.length === 0) return { rows: 0, written: 0, acquired: null };
+  if (ids.length === 0) return { rows: 0, written: 0 };
   const param = JSON.stringify(ids);
   const rows = await tx.query<CopiedRow>(COPY_IDS, [tx.tenantId, param]);
   const gone =
@@ -408,14 +399,7 @@ async function copyIds(
   const fill = rows.filter((r) => (mode === 'all' ? r.current : r.written)).map(keyOf);
   await replaceIndex(tx, [...fill, ...gone.map(keyOf)], fill);
   const written = rows.filter((r) => r.written).length + gone.length;
-  return { rows: rows.length + gone.length, written, acquired: null };
-}
-
-/** Takes the tenant's exclusive records lock; resolves to the time it was granted. */
-async function lockExclusively(tx: TenantWriteTx): Promise<number> {
-  await tx.query(SET_LOCK_TIMEOUT);
-  await tx.query(EXCLUSIVE_LOCK, [tx.tenantId]);
-  return performance.now();
+  return { rows: rows.length + gone.length, written };
 }
 
 function stageChange(
@@ -435,20 +419,22 @@ function stageChange(
   };
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/**
+ * Commits a stage beside the tenant's writers. Run again after a deadlock too: its `for share`
+ * can meet a writer that changes several records in another order.
+ */
+const commitBeside = (db: TenantDb, change: Change<Applied>): Promise<Applied> =>
+  commitRetrying((c) => commitChange(db, c), change);
 
-/** Commits a change of the engine, again after a short pause while it ends as `RETRIED` says. */
-async function commitRetrying(db: TenantDb, change: Change<Applied>): Promise<Applied> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await commitChange(db, change);
-    } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code;
-      if (typeof code !== 'string' || !RETRIED.has(code) || attempt >= MAX_ATTEMPTS) throw error;
-      await sleep(PAUSE_MS);
-    }
-  }
-}
+/** Commits a stage behind the exclusive tenant lock: the begin, the flip and the adoption. */
+const commitBehindLock = (db: TenantDb, change: Change<Applied>): Promise<Fenced<Applied>> =>
+  commitFenced((c) => commitChange(db, c), {
+    ...change,
+    authorize: async (tx) => {
+      await tx.query(WAIT_BEHIND_LOCK);
+      await change.authorize(tx);
+    },
+  });
 
 // ---------- saved state ----------
 
@@ -672,10 +658,9 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
     p = c.named && c.named.stage !== 'check' ? { ...c.named } : fresh();
   } else {
     p = fresh();
-    const applied = await commitRetrying(
+    const fenced = await commitBehindLock(
       db,
       stageChange(c.tenantId, 'begin', async (tx) => {
-        const acquired = await lockExclusively(tx);
         const [current] = await tx.query<{ value: string }>(STATE_ROW, [tx.tenantId]);
         if (current?.value === 'split' || current?.value === 'copying') {
           throw new Error(
@@ -685,11 +670,11 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
         await tx.query(CLEAR_NOTES, [tx.tenantId]);
         await tx.query(SET_STATE, [tx.tenantId, 'copying']);
         await c.at('begin');
-        return { rows: 0, written: 0, acquired };
+        return { rows: 0, written: 0 };
       }),
     );
     changes.begin += 1;
-    p.lockMs = Math.max(p.lockMs, heldSince(applied));
+    p.lockMs = Math.max(p.lockMs, heldSince(fenced));
     await c.at('begun');
   }
   const base = p.ms;
@@ -704,7 +689,7 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
     )[0]?.more;
     while (more) {
       const after = p.after;
-      const batch = await commitRetrying(
+      const batch = await commitBeside(
         db,
         stageChange(c.tenantId, 'copy', async (tx) => {
           const rows = await tx.query<CopiedRow>(COPY_AFTER, [tx.tenantId, after]);
@@ -714,7 +699,6 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
           return {
             rows: rows.length,
             written: rows.filter((r) => r.written).length,
-            acquired: null,
             last: rows[rows.length - 1]?.id ?? null,
           };
         }),
@@ -739,7 +723,7 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
     for (let rounds = 0; rounds < MAX_CATCH_UP_ROUNDS; rounds += 1) {
       const [count] = await db.read((tx) => tx.query<{ n: number }>(COUNT_NOTES, [tx.tenantId]));
       if ((count?.n ?? 0) <= CATCH_UP_ABOVE) break;
-      await commitRetrying(
+      await commitBeside(
         db,
         stageChange(c.tenantId, 'catch_up', async (tx) => {
           const ids = (await tx.query<{ id: string }>(TAKE_NOTES, [tx.tenantId])).map((r) => r.id);
@@ -754,21 +738,20 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
 
     // Flip: under the exclusive lock no writer of the tenant runs, so the remaining noted ids are
     // all there is; then the state `split`, which every later transaction reads after the lock.
-    const applied = await commitRetrying(
+    const fenced = await commitBehindLock(
       db,
       stageChange(c.tenantId, 'flip', async (tx) => {
-        const acquired = await lockExclusively(tx);
         const ids = (await tx.query<{ id: string }>(TAKE_ALL_NOTES, [tx.tenantId])).map(
           (r) => r.id,
         );
         const copied = await copyIds(tx, ids, 'all');
         await tx.query(SET_STATE, [tx.tenantId, 'split']);
         await c.at('flip');
-        return { ...copied, acquired };
+        return copied;
       }),
     );
     changes.flip += 1;
-    p.lockMs = Math.max(p.lockMs, heldSince(applied));
+    p.lockMs = Math.max(p.lockMs, heldSince(fenced));
     await c.at('flipped');
     p.stage = 'check';
     p.after = null;
@@ -786,11 +769,11 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
     await c.at('check');
     if (batch.failing.length > 0) {
       const failing = batch.failing;
-      const applied = await commitRetrying(
+      const applied = await commitBeside(
         db,
         stageChange(c.tenantId, 'repair', async (tx) => {
           const copied = await copyIds(tx, failing, 'written');
-          return { rows: copied.written, written: copied.written, acquired: null };
+          return { rows: copied.written, written: copied.written };
         }),
       );
       changes.repair += 1;
@@ -816,9 +799,7 @@ async function moveTenant(c: MoveContext): Promise<TenantSplit | null> {
 }
 
 /** How long the exclusive lock of a committed change was held: from granted until now. */
-function heldSince(applied: Applied): number {
-  return applied.acquired === null ? 0 : performance.now() - applied.acquired;
-}
+const heldSince = (fenced: Fenced<Applied>): number => performance.now() - fenced.grantedAt;
 
 /**
  * A tenant without a state row once its database's default is `split` (made between the last
@@ -832,10 +813,9 @@ async function adopt(
   startedAt: number,
   changes: Record<SplitStage, number>,
 ): Promise<TenantSplit> {
-  const applied = await commitRetrying(
+  const fenced = await commitBehindLock(
     db,
     stageChange(c.tenantId, 'flip', async (tx) => {
-      const acquired = await lockExclusively(tx);
       const [current] = await tx.query<{ value: string }>(STATE_ROW, [tx.tenantId]);
       if (current) {
         throw new Error(
@@ -847,7 +827,7 @@ async function adopt(
       await replaceIndex(tx, keys, keys);
       await tx.query(SET_STATE, [tx.tenantId, 'split']);
       await c.at('adopt');
-      return { rows: rows.length, written: rows.length, acquired };
+      return { rows: rows.length, written: rows.length };
     }),
   );
   changes.flip += 1;
@@ -855,9 +835,9 @@ async function adopt(
     tenantId: c.tenantId,
     databaseId: c.databaseId,
     kind: 'adopted',
-    rows: applied.rows,
+    rows: fenced.result.rows,
     ms: performance.now() - startedAt,
-    lockMs: heldSince(applied),
+    lockMs: heldSince(fenced),
     repaired: 0,
     changes,
   };
@@ -957,8 +937,8 @@ export interface TenantRevert {
   lockMs: number;
 }
 
-/** How long the revert waits for the exclusive tenant lock. */
-const REVERT_LOCK_TIMEOUT = '10s';
+/** How long the revert waits for the exclusive tenant lock, and for each lock behind it. */
+const REVERT_LOCK_TIMEOUT_MS = 10_000;
 
 // Every statement names the tenant ($1) in its `where`.
 const REVERT_RECORDS = `with written as (
@@ -1026,8 +1006,8 @@ export async function revertTenantRecords(tenantId: string, env?: Env): Promise<
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      await tx.query(`set local lock_timeout = '${REVERT_LOCK_TIMEOUT}'`);
-      await tx.query(EXCLUSIVE_LOCK, [tx.tenantId]);
+      await tx.query(`set local lock_timeout = '${REVERT_LOCK_TIMEOUT_MS}ms'`);
+      await lockTenantRecords(tx, 'exclusive', { timeoutMs: REVERT_LOCK_TIMEOUT_MS });
       const acquired = performance.now();
       // The state as the lock leaves it: another revert may have run while this one waited.
       const [row] = await tx.query<{ value: string }>(STATE_ROW, [tx.tenantId]);

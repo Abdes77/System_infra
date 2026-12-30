@@ -1426,10 +1426,17 @@ describe('T09A case 11: a leaked key used from outside the network of the worksp
     });
     expect(ran).toEqual([]);
     expect(seen.tenants).toEqual([c.tenantId]);
-    // Of the workspace only the key and the list were read (`storage_state` opens every
-    // transaction): no role, no configuration, no record.
-    const tables = new Set(seen.sent.flatMap((s) => s.text.match(/tenant\.[a-z_]+/g) ?? []));
-    tables.delete('tenant.storage_state');
+    // Of the workspace only the key and the list were read (one statement on `storage_state` and
+    // `record_type_placements` opens every transaction): no role, no configuration, no record.
+    const opening = ['tenant.storage_state', 'tenant.record_type_placements'];
+    const tables = new Set(
+      seen.sent.flatMap((s) => {
+        const named: string[] = s.text.match(/tenant\.[a-z_]+/g) ?? [];
+        return named.includes('tenant.storage_state')
+          ? named.filter((name) => !opening.includes(name))
+          : named;
+      }),
+    );
     expect([...tables].sort()).toEqual(['tenant.api_keys', 'tenant.network_policy']);
     for (const address of [net.inside, net.outside]) {
       expect(told(await from(address, changedLast(key)))).toEqual(told(before));

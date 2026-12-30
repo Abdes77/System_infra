@@ -18,13 +18,7 @@ import {
 } from '../src/index.ts';
 import { indexColumnOf, indexValueSql, maintainIndex } from '../src/store/index-entries.ts';
 import { systemPolicy } from '../src/system.ts';
-import {
-  insertRawRecords,
-  recordTablesOf,
-  sampleSchema,
-  testIndexTable,
-  testRecordTable,
-} from '../src/testing.ts';
+import { insertRawRecords, recordTablesOf, sampleSchema, testIndexTable } from '../src/testing.ts';
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -184,7 +178,8 @@ describe('the fill on json storage', () => {
   const valueless = new Set<string>();
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The record index holds the entries of the shared record table; a moved type has its own indexes.
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
     // 2,500 records: every 7th without a number, every 11th soft-deleted.
     ids = await insertMany(db, base, 2_500, (i) => ({
@@ -199,7 +194,7 @@ describe('the fill on json storage', () => {
       tenant.tenantId,
       `select id::text, deleted_at is not null as deleted,
               data->>'${idOf(base, 'number')}' as n
-         from ${testRecordTable()} where type_id = $1::uuid`,
+         from ${(await recordTablesOf(db)).records} where type_id = $1::uuid`,
       [base.id],
     );
     // Every seeded record is in the table read: an empty read would make every record live.
@@ -264,7 +259,7 @@ describe('the fill on json storage', () => {
     }
     await rawWrite(
       db,
-      `delete from ${testRecordTable()} where tenant_id = $1::uuid and id = $2::uuid`,
+      `delete from ${(await recordTablesOf(db)).records} where tenant_id = $1::uuid and id = $2::uuid`,
       [tenant.tenantId, gone],
     );
     live = live.filter((id) => id !== gone);
@@ -410,7 +405,7 @@ describe.each(STORAGES)('the fill on %s storage, with writes at the same time', 
   const view = viewOf(type);
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
   });
   afterAll(async () => {
@@ -495,7 +490,7 @@ describe.each(STORAGES)('the fill of text fields on %s storage', (storage) => {
   const prefix = 'p'.repeat(200);
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    tenant = await createTestTenant({ placement: 'shared' });
     db = getTenantDb(tenant.tenantId);
   });
   afterAll(async () => {

@@ -21,6 +21,7 @@ import type {
 } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { generatedTableName } from './generated/plan.ts';
 import { newId } from './id.ts';
 import { JSON_TYPES } from './json-types.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
@@ -333,7 +334,18 @@ export function tenantDatabases(): TenantDatabase[] {
 export async function purgeTenant(tenantId: string): Promise<void> {
   for (const db of tenantDatabases()) {
     await withKeptConn('admin', db.target, async (conn) => {
-      await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await conn.query('select tenant_fn.purge_tenant($1::uuid)', [tenantId]);
+          return;
+        } catch (error) {
+          // The function lists the tables of schema `tenant` and then deletes from each. In a moved
+          // run another test file may drop a generated table of its own in between: nothing was
+          // deleted then, and the next call lists the tables that are there.
+          const gone = (error as { code?: string }).code === '42P01';
+          if (!gone || testRecordPlacement() !== 'moved' || attempt === 5) throw error;
+        }
+      }
     });
   }
 }
@@ -402,6 +414,61 @@ export function testRecordLayout(): 'legacy' | 'split' {
 }
 
 /**
+ * Where the sample json type of the test tenants lives in this run: `moved` (a generated table) when
+ * `RECORDS_TEST_PLACEMENT=moved` (`pnpm test:moved`), else `shared` (docs/contracts/tenancy.md §9).
+ */
+export function testRecordPlacement(): 'moved' | 'shared' {
+  return process.env.RECORDS_TEST_PLACEMENT === 'moved' ? 'moved' : 'shared';
+}
+
+/**
+ * The owner of the one generated table that all test tenants of a moved run share. No tenant has
+ * this id: under it stand the placement and the column rows that `createTestTenant` copies. The
+ * table and these rows are made and removed by `tools/db/moved-sample.ts`. The time in the id is
+ * the latest there is, so no test takes the table for one that a killed run left behind
+ * (`dropStaleGeneratedTables` of packages/db/test/generated/support.ts goes by that time).
+ */
+export const MOVED_SAMPLE_TENANT = 'ffffffff-ffff-7000-8000-000000000001';
+
+/** The name of that table in schema `tenant`, for the sample json type `typeId`. */
+export const movedSampleTable = (typeId: string): string =>
+  generatedTableName(MOVED_SAMPLE_TENANT, typeId);
+
+/**
+ * Gives a tenant the placement and the column rows of `MOVED_SAMPLE_TENANT`, inside the migrator's
+ * open transaction; `app.tenant_id` is the tenant's again afterwards. Row security shows one tenant
+ * at a time, so the rows are read first and written after. The column rows go first: each one
+ * written after its placement would count the placement's `rev` on.
+ */
+async function copyMovedSample(conn: SqlRunner, tenantId: string): Promise<void> {
+  const tables = ['record_type_columns', 'record_type_placements'];
+  const actAs = (id: string) => conn.query(`select set_config('app.tenant_id', $1, true)`, [id]);
+  await actAs(MOVED_SAMPLE_TENANT);
+  const found: string[] = [];
+  for (const table of tables) {
+    const [row] = await conn.query<{ rows: string | null }>(
+      `select jsonb_agg(to_jsonb(t) || jsonb_build_object('tenant_id', $2::uuid))::text as rows
+         from tenant.${table} t where t.tenant_id = $1::uuid`,
+      [MOVED_SAMPLE_TENANT, tenantId],
+    );
+    if (!row?.rows) {
+      throw new Error(
+        'createTestTenant: this database has no table for the moved sample type; run pnpm test:moved',
+      );
+    }
+    found.push(row.rows);
+  }
+  await actAs(tenantId);
+  for (const [i, table] of tables.entries()) {
+    await conn.query(
+      `insert into tenant.${table}
+       select * from jsonb_populate_recordset(null::tenant.${table}, $1::text::jsonb)`,
+      [found[i]],
+    );
+  }
+}
+
+/**
  * The flag `logs` of the test databases in this run: `v2` when `LOGS_TEST_FLAG=v2` (`pnpm
  * test:logs-v2`), else `legacy`. The global setup gives the test databases the same flag.
  */
@@ -423,13 +490,15 @@ export { setLogFlagClock };
 /**
  * Writes the tenant's records state row (`testRecordLayout()`) as the migrator, by one statement
  * and not through `setRecordStorage`: that is a `commitChange`, whose audit row, outbox row and
- * job pointer would make every new test tenant start with a change that tests count. A database id
+ * job pointer would make every new test tenant start with a change that tests count. With
+ * `placement` `moved` the sample json type gets its placement in the same transaction. A database id
  * that has no tenant database in this run (a test that only needs the platform rows) gets no row.
  */
 async function writeLayoutState(
   tenantId: string,
   target: DbTarget,
   databaseId: string,
+  placement: 'moved' | 'shared',
 ): Promise<void> {
   if (!tenantDatabases().some((d) => d.id === databaseId)) return;
   await withKeptConn('migrator', target, async (conn) => {
@@ -442,6 +511,7 @@ async function writeLayoutState(
          on conflict (tenant_id, key) do update set value = excluded.value, updated_at = now()`,
         [tenantId, testRecordLayout()],
       );
+      if (placement === 'moved') await copyMovedSample(conn, tenantId);
       await conn.query('commit');
     } catch (error) {
       await conn.query('rollback');
@@ -452,7 +522,9 @@ async function writeLayoutState(
 
 /**
  * A tenant with its platform rows (`tenants`, `tenant_domains`) and its records state row (the
- * layout of the run, `testRecordLayout()`); no signup, no organization.
+ * layout of the run, `testRecordLayout()`); no signup, no organization. In a moved run
+ * (`testRecordPlacement()`) its sample json type lives in the generated table of the run, unless
+ * `placement` is `shared`.
  */
 export async function createTestTenant(opts: TestTenantOptions = {}): Promise<TestTenant> {
   const tenantId = newId();
@@ -498,7 +570,7 @@ export async function createTestTenant(opts: TestTenantOptions = {}): Promise<Te
     }
   });
   const target: DbTarget = databaseId === 'main' ? 'tenant' : `tenant:${databaseId}`;
-  await writeLayoutState(tenantId, target, databaseId);
+  await writeLayoutState(tenantId, target, databaseId, opts.placement ?? testRecordPlacement());
   return { tenantId, subdomain, host, databaseId, target };
 }
 

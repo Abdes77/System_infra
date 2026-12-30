@@ -22,7 +22,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { formulaHash, plansOf } from '@erp/records/formula/server';
-import { recordTablesOf } from '@erp/records/testing';
+import { recordTablesOf, testJsonColumn } from '@erp/records/testing';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import type { JobInputs } from './types.ts';
@@ -122,10 +122,11 @@ async function giveCopy(a: TenantIds): Promise<void> {
   if (!copy || plansOf(schema).types.get(a.sharedTypeId)?.computed.get(copy.id)?.mode !== 'job') {
     throw new Error('x_k1_copy: the published field of A is no job field');
   }
-  const { records } = await recordTablesOf(db);
+  const { records } = await recordTablesOf(db, a.sharedTypeId);
+  const json = testJsonColumn(a.sharedTypeId);
   await asMigrator(
     a.tenantId,
-    `update ${records} set data = data || jsonb_build_object($2::text, $3::text)
+    `update ${records} set ${json} = ${json} || jsonb_build_object($2::text, $3::text)
       where id = $1::uuid`,
     [a.spareRecordId, refId, a.recordId],
   );

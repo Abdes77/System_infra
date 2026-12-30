@@ -18,6 +18,7 @@ import { normalizeValue } from '../model/values.ts';
 import { visibleValues } from './access.ts';
 import type { DocumentStatus } from './document-state.ts';
 import { readAccessOrNull, type StoreContext, tableOf } from './get.ts';
+import { placedType } from './placement.ts';
 
 const isPlain = (values: unknown): values is Record<string, unknown> =>
   values !== null && typeof values === 'object' && !Array.isArray(values);
@@ -211,8 +212,10 @@ function checkIssue(type: RecordTypeDef, constraint: string) {
 
 /** The issue of the unique refusal by `constraint`; null for every index not named here. */
 function uniqueIssue(type: RecordTypeDef, constraint: string) {
+  // The table the running transaction wrote: that of a type that moved is its own.
+  const placed = placedType(type);
   const key =
-    type.storage === 'json' ? JSON_KEYS.test(constraint) : `${type.table}_pkey` === constraint;
+    placed.storage === 'json' ? JSON_KEYS.test(constraint) : `${placed.table}_pkey` === constraint;
   if (key) return { path: 'id', code: 'id_taken' };
   const table = typedTableOf(type);
   if (!table?.document || constraint !== `${table.table}_number_key`) return null;

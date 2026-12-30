@@ -1,0 +1,600 @@
+diff --git a/packages/records/src/store/computed.ts b/packages/records/src/store/computed.ts
+index de3259c2a..b97a0c644 100644
+--- a/packages/records/src/store/computed.ts
++++ b/packages/records/src/store/computed.ts
+@@ -74,6 +74,7 @@ import { maintainIndexMany } from './index-entries.ts';
+ import type { SystemWriteContext } from './links.ts';
+ import { list } from './list.ts';
+ import { sameValue } from './merge.ts';
++import { columnOfField, columnSets, elementSets, rowValues } from './row-values.ts';
+ import { syncSearchIndexMany } from './search.ts';
+ import { totals } from './totals.ts';
+ 
+@@ -570,15 +571,6 @@ export function changedComputed(
+   return out;
+ }
+ 
+-const SET_IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+-const SET_CASTS: Readonly<Record<string, string>> = {
+-  text: 'text',
+-  numeric: 'numeric',
+-  date: 'date',
+-  timestamptz: 'timestamptz',
+-  boolean: 'boolean',
+-};
+-
+ /**
+  * `SET` items of the system writes (`applyDeleteRules`, `fillNumbers`) for the computed values
+  * `values` of a row of `type`: a column-backed value gets its column (money its amount and its
+@@ -591,30 +583,9 @@ export function computedSets(
+   params: unknown[],
+   json: Record<string, unknown>,
+ ): string[] {
+-  const sets: string[] = [];
+-  for (const [fieldId, value] of Object.entries(values)) {
+-    const field = type.fields.find((f) => f.id === fieldId);
+-    if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
+-    const column = type.storage === 'table' ? field.column : undefined;
+-    if (column === undefined) {
+-      json[fieldId] = value;
+-      continue;
+-    }
+-    if (!SET_IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
+-    if (field.type === 'money') {
+-      const money = value as Money | null;
+-      params.push(money ? money.amount : null);
+-      sets.push(`${column} = $${params.length}::bigint`);
+-      params.push(money ? money.currency : null);
+-      sets.push(`${column}_currency = $${params.length}::text`);
+-      continue;
+-    }
+-    const cast = SET_CASTS[FIELD_TYPES[field.type].kind];
+-    if (cast === undefined) throw new Error(`field ${field.key} has no computed type`);
+-    params.push(value);
+-    sets.push(`${column} = $${params.length}::${cast}`);
+-  }
+-  return sets;
++  const row = rowValues(type, values, false, true);
++  Object.assign(json, row.json);
++  return columnSets(row.columns, params);
+ }
+ 
+ // ---------- Recalculation (design 2.22, 2.23, 3.3, 4.7 "Jobs"; records.md §6.15) ----------
+@@ -763,18 +734,18 @@ async function updateComputed(
+   type: RecordTypeDef,
+   patches: readonly { id: string; patch: Record<string, FieldValue | null> }[],
+ ): Promise<Map<string, Values>> {
+-  const data = type.storage === 'json' ? 'data' : 'extra';
++  const data = rowValues(type, {}, false).jsonColumn;
+   const fields = new Map(type.fields.map((f) => [f.id, f]));
+-  const columnOf = (fieldId: string): FieldDef | undefined => {
++  const columnField = (fieldId: string): FieldDef | undefined => {
+     const field = fields.get(fieldId);
+     if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
+-    return type.storage === 'table' && field.column !== undefined ? field : undefined;
++    return columnOfField(type, field) === null ? undefined : field;
+   };
+   // Patches by the column-backed fields they set, in a fixed order.
+   const shapes = new Map<string, { columns: FieldDef[]; rows: typeof patches }>();
+   for (const p of patches) {
+     const columns = Object.keys(p.patch)
+-      .map(columnOf)
++      .map(columnField)
+       .filter((f): f is FieldDef => f !== undefined)
+       .sort((x, y) => (x.id < y.id ? -1 : 1));
+     const key = columns.map((f) => f.id).join(',');
+@@ -784,41 +755,14 @@ async function updateComputed(
+   }
+   const out = new Map<string, Values>();
+   for (const { columns, rows } of shapes.values()) {
+-    // Per column-backed field its `SET` items over the element `e.x` of the JSON array, which is
+-    // `{ id, json, v: [...] }`: `v` holds the column values in the order of `sets`.
+-    const sets: string[] = [];
+-    const casts: string[] = [];
+-    for (const field of columns) {
+-      const column = field.column as string;
+-      if (!SET_IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
+-      if (field.type === 'money') {
+-        casts.push('bigint', 'text');
+-        sets.push(`${column} = (e.x -> 'v' ->> ${casts.length - 2})::bigint`);
+-        sets.push(`${column}_currency = (e.x -> 'v' ->> ${casts.length - 1})::text`);
+-        continue;
+-      }
+-      const cast = SET_CASTS[FIELD_TYPES[field.type].kind];
+-      if (cast === undefined) throw new Error(`field ${field.key} has no computed type`);
+-      casts.push(cast);
+-      sets.push(`${column} = (e.x -> 'v' ->> ${casts.length - 1})::${cast}`);
+-    }
+-    const columnIds = new Set(columns.map((f) => f.id));
++    // The `SET` items read the element `e.x` of the JSON array, which is `{ id, json, v: [...] }`:
++    // `v` holds the column values in the order of `sets`.
++    const { sets, valuesOf } = elementSets(type, columns);
+     let anyJson = false;
+     const elements = rows.map((p) => {
+-      const v: unknown[] = [];
+-      const json: Record<string, unknown> = {};
+-      for (const field of columns) {
+-        const value = Object.hasOwn(p.patch, field.id) ? p.patch[field.id] : null;
+-        if (field.type === 'money') {
+-          const money = value as Money | null;
+-          v.push(money ? money.amount : null, money ? money.currency : null);
+-        } else v.push(value);
+-      }
+-      for (const [fieldId, value] of Object.entries(p.patch)) {
+-        if (!columnIds.has(fieldId)) json[fieldId] = value;
+-      }
++      const { json } = rowValues(type, p.patch, false, true);
+       if (Object.keys(json).length > 0) anyJson = true;
+-      return { id: p.id, json, v };
++      return { id: p.id, json, v: valuesOf(p.patch) };
+     });
+     if (anyJson) {
+       // A row whose patch has no such value keeps its `data` (or `extra`) as it is.
+diff --git a/packages/records/src/store/links.ts b/packages/records/src/store/links.ts
+index a7c2ca782..d1c27435c 100644
+--- a/packages/records/src/store/links.ts
++++ b/packages/records/src/store/links.ts
+@@ -26,6 +26,7 @@ import { afterRemove, afterSave } from './after-write.ts';
+ import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
+ import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
+ import type { VersionRow } from './history.ts';
++import { columnSets, rowValues } from './row-values.ts';
+ 
+ /** The field types whose values point at records. */
+ const LINK_TYPES: ReadonlySet<string> = new Set(['reference', 'multiReference']);
+@@ -164,7 +165,6 @@ export const DELETE_RULES_LIMIT_MAX = 1000;
+ const DELETE_RULES_REQUEST = 'records.links.apply';
+ /** How often a pointing record that changed between the plan and its write is planned again. */
+ const REPLANS = 3;
+-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+ 
+ type RawRow = Parameters<typeof toRow>[1];
+ 
+@@ -304,27 +304,14 @@ function linkSets(
+   params: unknown[],
+   computed: Record<string, FieldValue | null> = {},
+ ): string[] {
+-  const sets: string[] = [];
+-  const json: Record<string, FieldValue | null> = {};
+-  for (const [fieldId, value] of Object.entries(patch)) {
+-    const field = type.fields.find((f) => f.id === fieldId);
+-    if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
+-    const column = type.storage === 'table' ? field.column : undefined;
+-    if (column === undefined) {
+-      json[fieldId] = value;
+-      continue;
+-    }
+-    if (!IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
+-    const cast = field.type === 'reference' ? 'uuid' : 'jsonb';
+-    params.push(value === null || cast === 'uuid' ? value : JSON.stringify(value));
+-    sets.push(`${column} = $${params.length}::${cast}`);
+-  }
++  // Link fields are never long text, so the layout does not matter.
++  const { columns, json, jsonColumn } = rowValues(type, patch, false);
++  const sets = columnSets(columns, params);
+   sets.push(...computedSets(type, computed, params, json));
+   if (Object.keys(json).length > 0) {
+     // As `update` writes a patch: a key whose value is null is removed.
+-    const column = type.storage === 'json' ? 'data' : 'extra';
+     params.push(JSON.stringify(json));
+-    sets.push(`${column} = jsonb_strip_nulls(r.${column} || $${params.length}::jsonb)`);
++    sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
+   }
+   return sets;
+ }
+diff --git a/packages/records/src/store/numbering.ts b/packages/records/src/store/numbering.ts
+index 41836a078..efb23ebb9 100644
+--- a/packages/records/src/store/numbering.ts
++++ b/packages/records/src/store/numbering.ts
+@@ -28,6 +28,7 @@ import {
+ } from './computed.ts';
+ import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
+ import type { SystemWriteContext } from './links.ts';
++import { columnSets, rowValues } from './row-values.ts';
+ import { NUMBER_FILL_JOB } from './unique.ts';
+ 
+ export { NUMBER_FILL_JOB };
+@@ -35,7 +36,6 @@ export { NUMBER_FILL_JOB };
+ export const NUMBER_PAGE_MAX = 500;
+ /** The digits of a number when the field names none. */
+ export const NUMBER_DIGITS_DEFAULT = 5;
+-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+ const NUMBER_REQUEST = NUMBER_FILL_JOB;
+ type RawRow = Parameters<typeof toRow>[1];
+ 
+@@ -259,20 +259,13 @@ function numberChange(
+         : {};
+       const params: unknown[] = [at];
+       const sets = ['updated_at = $1::timestamptz', 'updated_by = null', 'version = r.version + 1'];
+-      const json: Record<string, unknown> = {};
+-      const column = type.storage === 'table' ? field.column : undefined;
+-      if (column !== undefined) {
+-        if (!IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
+-        params.push(value);
+-        sets.push(`${column} = $${params.length}::text`);
+-      } else {
+-        json[field.id] = value;
+-      }
++      // A numbered field is `text`, never long text, so the layout does not matter.
++      const { columns, json, jsonColumn } = rowValues(type, { [field.id]: value }, false);
++      sets.push(...columnSets(columns, params));
+       sets.push(...computedSets(type, computed, params, json));
+       if (Object.keys(json).length > 0) {
+-        const data = type.storage === 'json' ? 'data' : 'extra';
+         params.push(JSON.stringify(json));
+-        sets.push(`${data} = jsonb_strip_nulls(r.${data} || $${params.length}::jsonb)`);
++        sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
+       }
+       const base = params.length;
+       const [raw] = await tx.query<{ version: number; vals: Values | null }>(
+diff --git a/packages/records/src/store/row-values.ts b/packages/records/src/store/row-values.ts
+new file mode 100644
+index 000000000..b9c1f99c4
+--- /dev/null
++++ b/packages/records/src/store/row-values.ts
+@@ -0,0 +1,133 @@
++// The one mapping from values to their places on a record row, for every write of the record
++// store (records.md §1.4, §1.5): a typed column, `extra`, `data` or `data_long`. Values only ever
++// become parameters; the only words of a schema that enter SQL text are column names that match
++// the identifier pattern.
++import { FIELD_TYPES, type FieldDef, type RecordTypeDef, type ValuesPatch } from '../contract.ts';
++import { isLongText } from '../sql/field-sql.ts';
++
++const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
++const CASTS: Readonly<Record<string, string>> = {
++  text: 'text',
++  numeric: 'numeric',
++  date: 'date',
++  timestamptz: 'timestamptz',
++  boolean: 'boolean',
++  jsonb: 'jsonb',
++  uuid: 'uuid',
++};
++/** The casts a computed value may have besides money (design part-07 2.20). */
++const COMPUTED_CASTS: ReadonlySet<string> = new Set([
++  'text',
++  'numeric',
++  'date',
++  'timestamptz',
++  'boolean',
++]);
++
++/** One typed column of a write, with the SQL cast of its parameter. */
++export interface ColumnPart {
++  column: string;
++  cast: string;
++  value: unknown;
++}
++
++/** A values patch by the places it goes to. */
++export interface RowValues {
++  columns: ColumnPart[];
++  /** What lives in `jsonColumn`; a `null` clears a key. */
++  json: Record<string, unknown>;
++  jsonColumn: 'data' | 'extra';
++  /** Split layout: the long-text values, which go to `data_long`. */
++  long: Record<string, unknown>;
++  /** Split layout: the long-text fields that are cleared. */
++  cleared: string[];
++}
++
++/** The column that holds the value of `field`, or null when it has none. */
++export function columnOfField(type: RecordTypeDef, field: FieldDef): string | null {
++  if (type.storage !== 'table' || field.column === undefined) return null;
++  if (!IDENT.test(field.column)) throw new Error(`field ${field.key} names no valid column`);
++  return field.column;
++}
++
++function fieldById(fields: ReadonlyMap<string, FieldDef>, type: RecordTypeDef, id: string) {
++  const field = fields.get(id);
++  if (!field) throw new Error(`type ${type.key} has no field ${id}`);
++  return field;
++}
++
++/**
++ * A values patch as writes on the row: `columns` for typed columns, `json` for what lives in
++ * `data` or `extra`. In the split layout (`split`) the long-text values of a `json` type go to
++ * `long` instead, and a `null` of one is listed in `cleared` (design part-02 2.20).
++ *
++ * `computed` is true for the writes of computed values, which differ in one rule: a computed
++ * value that has a column is money or of `COMPUTED_CASTS`; a `jsonb` or `uuid` column is refused.
++ */
++export function rowValues(
++  type: RecordTypeDef,
++  patch: ValuesPatch,
++  split: boolean,
++  computed = false,
++): RowValues {
++  const columns: ColumnPart[] = [];
++  const json: Record<string, unknown> = {};
++  const long: Record<string, unknown> = {};
++  const cleared: string[] = [];
++  const fields = new Map(type.fields.map((f) => [f.id, f]));
++  for (const [id, value] of Object.entries(patch)) {
++    const field = fieldById(fields, type, id);
++    const column = columnOfField(type, field);
++    if (split && isLongText(type, field)) {
++      if (value === null) cleared.push(id);
++      else long[id] = value;
++    } else if (column === null) {
++      json[id] = value;
++    } else if (field.type === 'money') {
++      const money = value as { amount: number; currency: string } | null;
++      columns.push({ column, cast: 'bigint', value: money ? money.amount : null });
++      columns.push({
++        column: `${column}_currency`,
++        cast: 'text',
++        value: money ? money.currency : null,
++      });
++    } else {
++      const kind = FIELD_TYPES[field.type].kind;
++      const cast = !computed || COMPUTED_CASTS.has(kind) ? CASTS[kind] : undefined;
++      if (cast === undefined) throw new Error(`field ${field.key} has no computed type`);
++      columns.push({
++        column,
++        cast,
++        value: cast === 'jsonb' && value !== null ? JSON.stringify(value) : value,
++      });
++    }
++  }
++  return { columns, json, jsonColumn: type.storage === 'json' ? 'data' : 'extra', long, cleared };
++}
++
++/** `SET` items `<column> = $n::<cast>`; the values are pushed onto `params` in the same order. */
++export function columnSets(columns: ColumnPart[], params: unknown[]): string[] {
++  return columns.map((c) => {
++    params.push(c.value);
++    return `${c.column} = $${params.length}::${c.cast}`;
++  });
++}
++
++/**
++ * The `SET` items of the computed values of the column-backed `fields` over the JSON element `e.x`
++ * of a statement that updates many rows: the element's `v` holds what `valuesOf` answers for a
++ * row's patch, in the order of `sets`. A field the patch does not name is `null`.
++ */
++export function elementSets(
++  type: RecordTypeDef,
++  fields: FieldDef[],
++): { sets: string[]; valuesOf(patch: ValuesPatch): unknown[] } {
++  const columnsOf = (patch: ValuesPatch): ColumnPart[] => {
++    const own = fields.map((f) => [f.id, Object.hasOwn(patch, f.id) ? patch[f.id] : null]);
++    return rowValues(type, Object.fromEntries(own) as ValuesPatch, false, true).columns;
++  };
++  return {
++    sets: columnsOf({}).map((c, i) => `${c.column} = (e.x -> 'v' ->> ${i})::${c.cast}`),
++    valuesOf: (patch) => columnsOf(patch).map((c) => c.value),
++  };
++}
+diff --git a/packages/records/src/store/write.ts b/packages/records/src/store/write.ts
+index 524a2803c..2eadd618b 100644
+--- a/packages/records/src/store/write.ts
++++ b/packages/records/src/store/write.ts
+@@ -16,8 +16,6 @@ import { newId } from '@erp/db/id';
+ import {
+   ConflictError,
+   type CreateInput,
+-  FIELD_TYPES,
+-  type FieldDef,
+   NotFoundError,
+   type RecordRow,
+   type RecordTypeDef,
+@@ -28,7 +26,6 @@ import {
+   type ValuesPatch,
+ } from '../contract.ts';
+ import { validateValues } from '../model/values.ts';
+-import { isLongText } from '../sql/field-sql.ts';
+ import {
+   dropLocked,
+   holdsOn,
+@@ -64,19 +61,9 @@ import { blockedBy } from './links.ts';
+ import { mergePlan, needsHistory, sameValue } from './merge.ts';
+ import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
+ import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
++import { columnSets, rowValues } from './row-values.ts';
+ 
+ const VERSION_MAX = 2_147_483_647;
+-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+-const CASTS = {
+-  text: 'text',
+-  numeric: 'numeric',
+-  date: 'date',
+-  timestamptz: 'timestamptz',
+-  boolean: 'boolean',
+-  jsonb: 'jsonb',
+-  uuid: 'uuid',
+-} as const;
+-
+ type Changes = WriteChanges;
+ interface Written {
+   row: RecordRow;
+@@ -84,55 +71,6 @@ interface Written {
+ }
+ type RawRow = Parameters<typeof toRow>[1];
+ 
+-/** The stored column text and cast of a field kind. */
+-function columnOf(field: FieldDef): string | null {
+-  if (field.column === undefined) return null;
+-  if (!IDENT.test(field.column)) throw new Error(`field ${field.key} names no valid column`);
+-  return field.column;
+-}
+-
+-/**
+- * A values patch as writes on the row: `cols` (column, SQL cast, parameter) for typed columns,
+- * `json` for what lives in `data` or `extra` (a `null` clears a key). In the split layout
+- * (`split`) the long-text values of a `json` type go to `long` instead, and a `null` of one is
+- * listed in `cleared` (design part-02 2.20).
+- */
+-function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
+-  const cols: { column: string; cast: string; value: unknown }[] = [];
+-  const json: Record<string, unknown> = {};
+-  const long: Record<string, unknown> = {};
+-  const cleared: string[] = [];
+-  const fields = new Map(type.fields.map((f) => [f.id, f]));
+-  for (const [id, value] of Object.entries(values)) {
+-    const field = fields.get(id);
+-    if (!field) throw new Error(`type ${type.key} has no field ${id}`);
+-    const column = type.storage === 'table' ? columnOf(field) : null;
+-    if (split && isLongText(type, field)) {
+-      if (value === null) cleared.push(id);
+-      else long[id] = value;
+-    } else if (column === null) {
+-      json[id] = value;
+-    } else if (field.type === 'money') {
+-      const money = value as { amount: number; currency: string } | null;
+-      cols.push({ column, cast: 'bigint', value: money ? money.amount : null });
+-      cols.push({
+-        column: `${column}_currency`,
+-        cast: 'text',
+-        value: money ? money.currency : null,
+-      });
+-    } else {
+-      const kind = FIELD_TYPES[field.type].kind;
+-      const cast = CASTS[kind as keyof typeof CASTS];
+-      cols.push({
+-        column,
+-        cast,
+-        value: kind === 'jsonb' && value !== null ? JSON.stringify(value) : value,
+-      });
+-    }
+-  }
+-  return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
+-}
+-
+ const asJson = (changes: Changes): Json => changes as unknown as Json;
+ 
+ /** The stored values `stored` with `patch` over them: a `null` removes the value. */
+@@ -306,7 +244,7 @@ export async function create(
+         // A rule that does not hold refuses the create; nothing is written (design 2.24, 4.7).
+         if (ruled) await checkRules(ctx, tx, type, newRow(values));
+       }
+-      const { cols, json, long, jsonColumn } = splitValues(
++      const { columns, json, long, jsonColumn } = rowValues(
+         type,
+         values,
+         tx.storage.records === 'split',
+@@ -336,7 +274,7 @@ export async function create(
+         '$5::jsonb',
+       ];
+       const params: unknown[] = [tx.tenantId, id, type.id, ctx.actor.userId, JSON.stringify(json)];
+-      for (const c of cols) {
++      for (const c of columns) {
+         params.push(c.value);
+         names.push(c.column);
+         marks.push(`$${params.length}::${c.cast}`);
+@@ -525,17 +463,14 @@ export async function update(
+         // did not send included; one that does not refuses the update, the row unchanged.
+         if (ruled) await checkRules(ctx, tx, type, merged(patch));
+       }
+-      const { cols, json, long, cleared, jsonColumn } = splitValues(
++      const { columns, json, long, cleared, jsonColumn } = rowValues(
+         type,
+         patch,
+         tx.storage.records === 'split',
+       );
+       const params: unknown[] = [ctx.actor.userId];
+       const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
+-      for (const c of cols) {
+-        params.push(c.value);
+-        sets.push(`${c.column} = $${params.length}::${c.cast}`);
+-      }
++      sets.push(...columnSets(columns, params));
+       // A long-text value that is set or cleared leaves `data` too, where a value saved before the
+       // split may still sit: the read takes `data_long` first, then `data` (2.20).
+       const moved = [...Object.keys(long), ...cleared];
+diff --git a/packages/records/test/store/row-values.test.ts b/packages/records/test/store/row-values.test.ts
+new file mode 100644
+index 000000000..7aeedb308
+--- /dev/null
++++ b/packages/records/test/store/row-values.test.ts
+@@ -0,0 +1,90 @@
++// The one mapping from values to their places (step TS10BS06). Pure: no database. That the write
++// paths send the same statements as before it is shown by `write-statements.test.ts`.
++import { describe, expect, it } from 'vitest';
++import type { FieldDef, RecordTypeDef, ValuesPatch } from '../../src/contract.ts';
++import { columnOfField, columnSets, elementSets, rowValues } from '../../src/store/row-values.ts';
++import { sampleSchema } from '../../src/testing.ts';
++
++const typeIn = (storage: 'json' | 'table'): RecordTypeDef =>
++  sampleSchema().types.find((t) => t.storage === storage) as RecordTypeDef;
++const fieldOf = (type: RecordTypeDef, key: string): FieldDef =>
++  type.fields.find((f) => f.key === key) as FieldDef;
++
++const table = typeIn('table');
++const json = typeIn('json');
++const money = fieldOf(table, 'money');
++
++const withColumn = (column: string): RecordTypeDef => ({
++  ...table,
++  fields: table.fields.map((f) => (f.id === money.id ? { ...f, column } : f)),
++});
++
++describe('row values', () => {
++  it('a field outside the type is refused', () => {
++    const patch = { '0190a5e1-0000-7000-8000-00000000ffff': 'x' } as ValuesPatch;
++    for (const type of [table, json]) {
++      expect(() => rowValues(type, patch, true)).toThrow(/has no field/);
++      expect(() => rowValues(type, patch, false, true)).toThrow(/has no field/);
++    }
++  });
++
++  it('a column name outside the pattern is refused', () => {
++    for (const column of ['a; drop table x', 'Amount', '1a', '', `a${'b'.repeat(63)}`]) {
++      const type = withColumn(column);
++      const field = fieldOf(type, 'money');
++      expect(() => columnOfField(type, field)).toThrow(/no valid column/);
++      expect(() => rowValues(type, { [field.id]: null }, false)).toThrow(/no valid column/);
++      expect(() => elementSets(type, [field])).toThrow(/no valid column/);
++    }
++    // A `json` type has no columns, whatever a field names.
++    expect(columnOfField(json, { ...money, column: 'Amount' })).toBeNull();
++  });
++
++  it('money takes two columns and one cast each', () => {
++    const column = money.column as string;
++    const patch = { [money.id]: { amount: 5, currency: 'EUR' } };
++    const { columns } = rowValues(table, patch, false);
++    expect(columns).toEqual([
++      { column, cast: 'bigint', value: 5 },
++      { column: `${column}_currency`, cast: 'text', value: 'EUR' },
++    ]);
++    const params: unknown[] = ['first'];
++    expect(columnSets(columns, params)).toEqual([
++      `${column} = $2::bigint`,
++      `${column}_currency = $3::text`,
++    ]);
++    expect(params).toEqual(['first', 5, 'EUR']);
++    expect(rowValues(table, { [money.id]: null }, false).columns.map((c) => c.value)).toEqual([
++      null,
++      null,
++    ]);
++    const element = elementSets(table, [money]);
++    expect(element.sets).toEqual([
++      `${column} = (e.x -> 'v' ->> 0)::bigint`,
++      `${column}_currency = (e.x -> 'v' ->> 1)::text`,
++    ]);
++    expect(element.valuesOf(patch)).toEqual([5, 'EUR']);
++    expect(element.valuesOf({})).toEqual([null, null]);
++  });
++
++  it('a cleared long text leaves both columns', () => {
++    const long = fieldOf(json, 'long_text');
++    const cleared = rowValues(json, { [long.id]: null }, true);
++    expect(cleared).toMatchObject({ cleared: [long.id], json: {}, long: {}, jsonColumn: 'data' });
++    const set = rowValues(json, { [long.id]: 'A' }, true);
++    expect(set).toMatchObject({ cleared: [], json: {}, long: { [long.id]: 'A' } });
++    // The legacy layout has no `data_long`: the value stays with the others.
++    expect(rowValues(json, { [long.id]: null }, false).json).toEqual({ [long.id]: null });
++  });
++
++  it('only a computed write refuses a jsonb or uuid column', () => {
++    for (const key of ['multi_choice', 'reference']) {
++      const field = fieldOf(table, key);
++      expect(columnOfField(table, field)).not.toBeNull();
++      expect(rowValues(table, { [field.id]: null }, false).columns).toHaveLength(1);
++      expect(() => rowValues(table, { [field.id]: null }, false, true)).toThrow(
++        /has no computed type/,
++      );
++    }
++  });
++});

@@ -45,8 +45,8 @@ describe.each(STORAGES)('an orgUnit field in the index on %s storage', (storage)
   const user = newId();
   let tenant: TestTenant;
   let store: RecordStore;
-  const units: string[] = [];
-  const rows: RecordRow[] = [];
+  let units: string[] = [];
+  let rows: RecordRow[] = [];
 
   /** The rows of `q`, every page, with the index or with `RECORD_INDEX=off`. */
   const all = async (q: ListQuery, off = false): Promise<RecordRow[]> => {
@@ -68,8 +68,11 @@ describe.each(STORAGES)('an orgUnit field in the index on %s storage', (storage)
   };
   const ids = (list: RecordRow[]) => list.map((r) => r.id).sort();
 
-  beforeAll(async () => {
-    tenant = await createTestTenant();
+  /** A tenant with the units and the records of the cases, as `tenant`, `store`, `units`, `rows`. */
+  const prepare = async (placement?: 'shared') => {
+    tenant = await createTestTenant({ placement });
+    units = [];
+    rows = [];
     store = createRecordStore({
       db: getTenantDb(tenant.tenantId),
       schema,
@@ -83,79 +86,94 @@ describe.each(STORAGES)('an orgUnit field in the index on %s storage', (storage)
       const unit = i % 4 === 3 ? undefined : units[i % 3];
       rows.push(await store.create(type.id, { values: unit ? { [UNIT]: unit } : {} }));
     }
-  }, 60_000);
+  };
+  /** Runs `run` in a tenant whose types are all in the shared record table: their index is the subject. */
+  const inSharedTable = async (run: () => Promise<void>) => {
+    const own = { tenant, store, units, rows };
+    try {
+      await prepare('shared');
+      await run();
+    } finally {
+      if (tenant !== own.tenant) await purgeTenant(tenant.tenantId);
+      ({ tenant, store, units, rows } = own);
+    }
+  };
+
+  beforeAll(() => prepare(), 60_000);
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);
   });
 
-  it('keeps one entry per record with a value, in v_id only', async () => {
-    // The index table of the tenant's own storage layout (design part-02 2.15).
-    const { index } = await recordTablesOf(getTenantDb(tenant.tenantId));
-    const entries = await asOwner<{
-      record_id: string;
-      v_id: string | null;
-      others: number;
-    }>(
-      tenant,
-      `select record_id::text as record_id, v_id::text as v_id,
+  it('keeps one entry per record with a value, in v_id only', () =>
+    inSharedTable(async () => {
+      // The index table of the tenant's own storage layout (design part-02 2.15).
+      const { index } = await recordTablesOf(getTenantDb(tenant.tenantId));
+      const entries = await asOwner<{
+        record_id: string;
+        v_id: string | null;
+        others: number;
+      }>(
+        tenant,
+        `select record_id::text as record_id, v_id::text as v_id,
               num_nonnulls(v_num, v_date, v_time, v_text)::int as others
          from ${index} where type_id = $1::uuid and field_id = $2::uuid`,
-      [type.id, UNIT],
-    );
-    const want = rows
-      .filter((r) => r.values[UNIT] !== undefined)
-      .map((r) => ({ record_id: r.id, v_id: r.values[UNIT] as string, others: 0 }));
-    const byId = (a: { record_id: string }, b: { record_id: string }) =>
-      a.record_id.localeCompare(b.record_id);
-    expect([...entries].sort(byId)).toEqual([...want].sort(byId));
-    // A changed value moves the entry; a cleared one removes it.
-    const first = rows[0] as RecordRow;
-    const moved = await store.update(type.id, first.id, {
-      expectedVersion: first.version,
-      values: { [UNIT]: units[2] as string },
-    });
-    rows[0] = moved;
-    const [entry] = await asOwner<{ v_id: string }>(
-      tenant,
-      `select v_id::text as v_id from ${index}
+        [type.id, UNIT],
+      );
+      const want = rows
+        .filter((r) => r.values[UNIT] !== undefined)
+        .map((r) => ({ record_id: r.id, v_id: r.values[UNIT] as string, others: 0 }));
+      const byId = (a: { record_id: string }, b: { record_id: string }) =>
+        a.record_id.localeCompare(b.record_id);
+      expect([...entries].sort(byId)).toEqual([...want].sort(byId));
+      // A changed value moves the entry; a cleared one removes it.
+      const first = rows[0] as RecordRow;
+      const moved = await store.update(type.id, first.id, {
+        expectedVersion: first.version,
+        values: { [UNIT]: units[2] as string },
+      });
+      rows[0] = moved;
+      const [entry] = await asOwner<{ v_id: string }>(
+        tenant,
+        `select v_id::text as v_id from ${index}
         where type_id = $1::uuid and field_id = $2::uuid and record_id = $3::uuid`,
-      [type.id, UNIT, first.id],
-    );
-    expect(entry?.v_id).toBe(units[2]);
-  });
+        [type.id, UNIT, first.id],
+      );
+      expect(entry?.v_id).toBe(units[2]);
+    }));
 
-  it('serves eq and in through a lookup once ready, with the rows of a scan', async () => {
-    // The fill marks the field ready (pass 2), with a clock past its 60-second rule.
-    const budget = { remainingMs: () => 60_000, expired: () => false };
-    const later = () => new Date(Date.now() + 5 * 60_000);
-    let done = false;
-    for (let i = 0; i < 10 && !done; i++) {
-      done = (await fillRecordIndex(getTenantDb(tenant.tenantId), schema, budget, { now: later }))
-        .done;
-    }
-    expect(done).toBe(true);
-    const filters: Expr[] = [
-      { v: 1, root: { op: 'eq', left: { field: UNIT }, right: { value: units[0] as string } } },
-      {
-        v: 1,
-        root: {
-          op: 'in',
-          left: { field: UNIT },
-          right: [{ value: units[0] as string }, { value: units[2] as string }],
+  it('serves eq and in through a lookup once ready, with the rows of a scan', () =>
+    inSharedTable(async () => {
+      // The fill marks the field ready (pass 2), with a clock past its 60-second rule.
+      const budget = { remainingMs: () => 60_000, expired: () => false };
+      const later = () => new Date(Date.now() + 5 * 60_000);
+      let done = false;
+      for (let i = 0; i < 10 && !done; i++) {
+        done = (await fillRecordIndex(getTenantDb(tenant.tenantId), schema, budget, { now: later }))
+          .done;
+      }
+      expect(done).toBe(true);
+      const filters: Expr[] = [
+        { v: 1, root: { op: 'eq', left: { field: UNIT }, right: { value: units[0] as string } } },
+        {
+          v: 1,
+          root: {
+            op: 'in',
+            left: { field: UNIT },
+            right: [{ value: units[0] as string }, { value: units[2] as string }],
+          },
         },
-      },
-    ];
-    for (const filter of filters) {
-      const q: ListQuery = { typeId: type.id, filter, limit: 5 };
-      const scanned = await all(q, true);
-      resetIndexPlanCounts();
-      const looked = await all(q);
-      expect(indexPlanCounts().lookup, JSON.stringify(filter)).toBeGreaterThan(0);
-      expect(indexPlanCounts().scan, JSON.stringify(filter)).toBe(0);
-      expect(looked).toEqual(scanned);
-      expect(looked.length).toBeGreaterThan(0);
-    }
-  });
+      ];
+      for (const filter of filters) {
+        const q: ListQuery = { typeId: type.id, filter, limit: 5 };
+        const scanned = await all(q, true);
+        resetIndexPlanCounts();
+        const looked = await all(q);
+        expect(indexPlanCounts().lookup, JSON.stringify(filter)).toBeGreaterThan(0);
+        expect(indexPlanCounts().scan, JSON.stringify(filter)).toBe(0);
+        expect(looked).toEqual(scanned);
+        expect(looked.length).toBeGreaterThan(0);
+      }
+    }));
 
   it('selects the same rows with in, in evaluate and in SQL', async () => {
     const filter: Expr = {

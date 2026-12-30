@@ -23,7 +23,8 @@
 //
 // An answer about the whole workspace is none about the change. From a network the workspace does not
 // allow (`NETWORK_NOT_ALLOWED`) the sending stops until `me.get` answers again; while its database is
-// moved or out of reach (`TENANT_MOVING`, `SERVICE_UNAVAILABLE`) the change waits its back-off. Neither
+// moved or out of reach (`TENANT_MOVING`, `SERVICE_UNAVAILABLE`), or the records of its type are moved
+// (`RECORD_TYPE_MOVING`), the change waits its back-off. Neither
 // fails or drops a queued change, or shows it as a conflict.
 //
 // Fresh (2.8). Each tab keeps the profile's working sets fresh (`createWorksetFreshness`): on the
@@ -1260,8 +1261,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   };
 }
 
-/** The workspace's database is being moved, or is out of reach for a moment. */
-const LATER_CODES: ReadonlySet<unknown> = new Set(['TENANT_MOVING', 'SERVICE_UNAVAILABLE']);
+/** The workspace's database or the records of the type are being moved, or it is out of reach for a moment. */
+const LATER_CODES: ReadonlySet<unknown> = new Set([
+  'TENANT_MOVING',
+  'SERVICE_UNAVAILABLE',
+  'RECORD_TYPE_MOVING',
+]);
 
 /**
  * The error of a send as the engine reads it: an answer that asks for the same request again later is

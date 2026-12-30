@@ -130,8 +130,9 @@ describe.each(STORAGES)('what setRecordOwner writes on %s storage', (storage) =>
   let tenant: TestTenant;
   let db: TenantDb;
 
-  beforeAll(async () => {
-    tenant = await createTestTenant();
+  /** A tenant with the fields of `formulas` ready, as `tenant` and `db`. */
+  const prepare = async (placement?: 'shared') => {
+    tenant = await createTestTenant({ placement });
     db = getTenantDb(tenant.tenantId);
     // The stored values and the index are used as they are, not computed again on each read.
     const plans = plansOf(formulas);
@@ -151,7 +152,20 @@ describe.each(STORAGES)('what setRecordOwner writes on %s storage', (storage) =>
     const now = () => new Date(Date.now() + 61_000);
     const budget = { remainingMs: () => 5_000, expired: () => false };
     expect((await fillRecordIndex(db, formulas, budget, { now })).done).toBe(true);
-  });
+  };
+  /** Runs `run` in a tenant whose types are all in the shared record table: their index is the subject. */
+  const inSharedTable = async (run: () => Promise<void>) => {
+    const own = { tenant, db };
+    try {
+      await prepare('shared');
+      await run();
+    } finally {
+      if (tenant !== own.tenant) await purgeTenant(tenant.tenantId);
+      ({ tenant, db } = own);
+    }
+  };
+
+  beforeAll(() => prepare());
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);
   });
@@ -519,33 +533,60 @@ describe.each(STORAGES)('what setRecordOwner writes on %s storage', (storage) =>
     expect(audit[1]?.detail).toEqual({ typeId: type.id, version: 2, changes, owner: [ME, ANN] });
   });
 
-  it('is found in lists and search under the new value of a save field, not under the old', async () => {
+  it('is found in lists and search under the new value of a save field, not under the old', () =>
+    inSharedTable(async () => {
+      const record = await mine({ price: eur(100) }, formulas);
+      const store = storeOf(formulas);
+      const listed = async (stage: string) => {
+        resetIndexPlanCounts();
+        const { rows } = await store.list({ typeId: type.id, filter: eq(id('stage'), stage) });
+        // The record index answered, not a scan of the rows.
+        expect(indexPlanCounts()).toMatchObject({ lookup: 1, scan: 0 });
+        return rows.some((r) => r.id === record.id);
+      };
+      /** The candidates of the search index, as `records.search` takes them. */
+      const searched = async (word: string) => {
+        const found = await asOwner<{ id: string }>(
+          tenant,
+          `select record_id::text as id from tenant.search_index
+          where type_id = $1::uuid and tsv @@ to_tsquery('simple', $2)`,
+          [type.id, tsQueryText([word])],
+        );
+        return found.some((r) => r.id === record.id);
+      };
+      const found = async () => ({
+        kept: [await listed('keptstage'), await searched('keptstage')],
+        handed: [await listed('handedstage'), await searched('handedstage')],
+      });
+      expect(await found()).toEqual({ kept: [true, true], handed: [false, false] });
+      await give(depsOf(formulas), record);
+      expect(await found()).toEqual({ kept: [false, false], handed: [true, true] });
+    }));
+
+  it('leaves lists and search with the new value only, wherever the type lives', async () => {
     const record = await mine({ price: eur(100) }, formulas);
-    const store = storeOf(formulas);
-    const listed = async (stage: string) => {
-      resetIndexPlanCounts();
-      const { rows } = await store.list({ typeId: type.id, filter: eq(id('stage'), stage) });
-      // The record index answered, not a scan of the rows.
-      expect(indexPlanCounts()).toMatchObject({ lookup: 1, scan: 0 });
-      return rows.some((r) => r.id === record.id);
-    };
-    /** The candidates of the search index, as `records.search` takes them. */
-    const searched = async (word: string) => {
-      const found = await asOwner<{ id: string }>(
+    const found = async (stage: string) => {
+      const { rows } = await storeOf(formulas).list({
+        typeId: type.id,
+        filter: eq(id('stage'), stage),
+      });
+      const hits = await asOwner<{ id: string }>(
         tenant,
         `select record_id::text as id from tenant.search_index
           where type_id = $1::uuid and tsv @@ to_tsquery('simple', $2)`,
-        [type.id, tsQueryText([word])],
+        [type.id, tsQueryText([stage])],
       );
-      return found.some((r) => r.id === record.id);
+      return [rows, hits].map((list) => list.some((r) => r.id === record.id));
     };
-    const found = async () => ({
-      kept: [await listed('keptstage'), await searched('keptstage')],
-      handed: [await listed('handedstage'), await searched('handedstage')],
-    });
-    expect(await found()).toEqual({ kept: [true, true], handed: [false, false] });
+    expect([await found('keptstage'), await found('handedstage')]).toEqual([
+      [true, true],
+      [false, false],
+    ]);
     await give(depsOf(formulas), record);
-    expect(await found()).toEqual({ kept: [false, false], handed: [true, true] });
+    expect([await found('keptstage'), await found('handedstage')]).toEqual([
+      [false, false],
+      [true, true],
+    ]);
   });
 
   it('lets a job value of a linked record that reads the owner follow once the job has run', async () => {

@@ -242,8 +242,8 @@ interface Kept {
   events: { topic: string; payload: unknown }[];
 }
 /** Everything a write of the record `id` could leave: the stored row, history, audit, outbox. */
-async function keptOf(t: Tenant, id: string): Promise<Kept> {
-  const { records } = await recordTablesOf(t.db);
+async function keptOf(t: Tenant, id: string, typeId = DEAL): Promise<Kept> {
+  const { records } = await recordTablesOf(t.db, typeId);
   const [found] = await asTableOwner(
     t.ids.tenantId,
     `select (select to_jsonb(r) from ${records} r where r.id = $1::uuid) as row,
@@ -430,7 +430,7 @@ describe('handing a record to another owner', () => {
     });
     expect(inside.status).not.toBe(200);
     expect(issuesOf(inside)).toEqual(unknown);
-    expect((await keptOf(w.a, id)).row).toBeNull();
+    expect((await keptOf(w.a, id, typeId)).row).toBeNull();
     const beside = await callAs(app, as, 'records.create', {
       typeId,
       id,
@@ -440,7 +440,7 @@ describe('handing a record to another owner', () => {
     expect(beside.status, JSON.stringify(beside.data)).toBe(200);
     expect(beside.data).toMatchObject({ ownerId: w.a.ids.ownerId, createdBy: w.a.ids.ownerId });
 
-    const before = await keptOf(w.a, id);
+    const before = await keptOf(w.a, id, typeId);
     const patched = await callAs(app, as, 'records.update', {
       typeId,
       id,
@@ -449,7 +449,7 @@ describe('handing a record to another owner', () => {
     });
     expect(patched.status).not.toBe(200);
     expect(issuesOf(patched)).toEqual(unknown);
-    expect(await keptOf(w.a, id)).toEqual(before);
+    expect(await keptOf(w.a, id, typeId)).toEqual(before);
     // Control: beside the values it is dropped, and the update itself is made.
     const updated = await callAs(app, as, 'records.update', {
       typeId,
@@ -460,7 +460,10 @@ describe('handing a record to another owner', () => {
     });
     expect(updated.status, JSON.stringify(updated.data)).toBe(200);
     expect(updated.data).toMatchObject({ version: 2, values: { [name]: 'y' } });
-    expect((await keptOf(w.a, id)).row).toMatchObject({ owner_id: w.a.ids.ownerId, version: 2 });
+    expect((await keptOf(w.a, id, typeId)).row).toMatchObject({
+      owner_id: w.a.ids.ownerId,
+      version: 2,
+    });
   });
 
   it("case 71: a person who may change every record neither takes a colleague's nor hands on one that is not theirs in both ways", async () => {

@@ -77,7 +77,8 @@ describe.each(STORAGES)('a hidden unit field as the candidate source on %s stora
   let unit: string;
 
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The lookups of the record index, which only the types of the shared record table have.
+    tenant = await createTestTenant({ placement: 'shared' });
     unit = await unitIn(tenant);
     const other = await unitIn(tenant);
     const writer = storeOf(tenant, schema, systemPolicy());
@@ -160,6 +161,62 @@ describe.each(STORAGES)('a hidden unit field as the candidate source on %s stora
     } finally {
       await setReady(tenant, type, [NUMBER], true);
     }
+  });
+});
+
+// The same promises where the run keeps the records of the type, so in a run of `pnpm test:moved`
+// for a type in a table of its own: whichever path answers, the hidden field shows nowhere.
+describe.each(STORAGES)('a hidden unit field wherever the type lives, on %s storage', (storage) => {
+  const schema = scopeSchema();
+  const type = typeIn(schema, storage);
+  const UNIT = fieldId(type, 'unit');
+  const TEXT = fieldId(type, 'text');
+  let tenant: TestTenant;
+  let reader: RecordStore;
+  let unit: string;
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    unit = await unitIn(tenant);
+    const other = await unitIn(tenant);
+    const writer = storeOf(tenant, schema, systemPolicy());
+    for (let i = 0; i < 12; i++) {
+      await writer.create(type.id, {
+        values: { [TEXT]: `t${i % 4}`, [UNIT]: i % 3 === 0 ? other : unit },
+      });
+    }
+    await asMigrator(
+      tenant,
+      `insert into tenant.record_counts (tenant_id, type_id, live_count, counted_at)
+       values ($1::uuid, $2::uuid, 12, now())
+       on conflict (tenant_id, type_id) do update set live_count = 12, counted_at = now()`,
+      [tenant.tenantId, type.id],
+    );
+    const read: AccessRule = { allow: true, when: expr(inIds(UNIT, [unit])) };
+    reader = storeOf(tenant, schema, readPolicy(type, read, [UNIT]));
+  }, 60_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('a page, its notice and a refusal never name it', async () => {
+    const page = await reader.list({ typeId: type.id, limit: 50 });
+    expect(page.rows).toHaveLength(8);
+    expect(JSON.stringify(page)).not.toContain(UNIT);
+    const byText: ListQuery = {
+      typeId: type.id,
+      filter: { v: 1, root: { op: 'eq', left: { field: TEXT }, right: { value: 't1' } } },
+    };
+    setGuardLimits({ slowFrom: 1, refuseFrom: 1_000_000 });
+    const slow = await reader.list(byText);
+    expect(slow.notice).toEqual({ code: 'INDEX_SUGGESTED', fields: [TEXT] });
+    expect(JSON.stringify(slow)).not.toContain(UNIT);
+    setGuardLimits({ slowFrom: 1, refuseFrom: 1 });
+    const refused = await reader.list(byText).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(QueryLimitError);
+    expect((refused as QueryLimitError).code).toBe('FILTER_NOT_INDEXED');
+    expect((refused as QueryLimitError).field).toBe(TEXT);
+    expect(shown(refused)).not.toContain(UNIT);
   });
 
   it('a filter or a sort naming it is refused as a field the type does not have', async () => {

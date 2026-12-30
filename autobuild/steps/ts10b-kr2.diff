@@ -1,0 +1,34 @@
+diff --git a/packages/server-admin/test/restore/swap.test.ts b/packages/server-admin/test/restore/swap.test.ts
+index 8674903e..f7381557 100644
+--- a/packages/server-admin/test/restore/swap.test.ts
++++ b/packages/server-admin/test/restore/swap.test.ts
+@@ -95,6 +95,8 @@ const RESTORE_TABLES = byKind('restore');
+ const KEEP_TABLES = byKind('keep');
+ /** Swapped as the restore tables once the check phase found them unchanged (design 2.4). */
+ const GUARD_TABLES = byKind('guard');
++/** Guard tables the swap compares and never writes (`tenant_fn.rule_of_restore`, 3811). */
++const NEVER_WRITTEN = ['storage_state'];
+ /** Loaded from the snapshot, then merged to the greater value (design 2.4). */
+ const COUNTER_TABLES = byKind('counter');
+ /** The configuration's tables get their rows from the configuration store, not the factories. */
+@@ -586,11 +588,19 @@ describe('A real run of A', () => {
+         [...RESTORE_TABLES, ...GUARD_TABLES, ...COUNTER_TABLES].sort(),
+       );
+       for (const table of [...RESTORE_TABLES, ...GUARD_TABLES]) {
++        const compared = NEVER_WRITTEN.includes(table);
+         expect([table, swapped[table]]).toEqual([
+           table,
+-          { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
++          compared
++            ? { deleted: 0, inserted: 0 }
++            : { deleted: counted[table]?.live, inserted: counted[table]?.snapshot },
+         ]);
+       }
++      // The rows of a compared table are the very ones there before: same `xmin`, same content.
++      const comparedRows = (state: typeof after) =>
++        [...state].filter(([key]) => NEVER_WRITTEN.includes(key.split('|')[0] as string));
++      expect(comparedRows(keepBefore).length).toBeGreaterThan(0);
++      expect(comparedRows(after)).toEqual(comparedRows(keepBefore));
+       expect(await stagePages(a.tenantId)).toBe(0);
+     },
+     RUN_CASE_MS,

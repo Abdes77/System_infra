@@ -158,10 +158,10 @@ Constraints: `primary key (tenant_id, id)`; `check (version >= 1)`; `check (json
 
 | Kind of the field | Index (between `tenant_id, type_id` and `id`) |
 | --- | --- |
-| `numeric`, `date`, `timestamptz`, `uuid` | the column |
+| `numeric`, `date`, `timestamptz`, `uuid` | the column (note of 24 December 2026: under row security a `numeric` index gives the order, never the condition of a filter, as in the shared index; docs/DECISIONS.md, `TS10B plan`) |
 | `money` | `f_x_currency collate "C", f_x` |
-| `choice` | the column |
-| text class | the column (serves `eq`, `in`), and a second one on `(f_x collate "und-x-icu")` (serves the sort of records.md §6.3) |
+| `choice` | the column (note of 24 December 2026: built as the two indexes of a text) |
+| text class | the column (serves `eq`, `in`), and a second one on `(f_x collate "und-x-icu")` (serves the sort of records.md §6.3) (note of 24 December 2026: since TS10BS13a the first is on `md5(f_x)`, the second on `f_x collate "C"` for values of at most 500 characters: no value makes a save fail, and both are conditions under row security; a sort by a text has no index) |
 | `boolean`, `jsonb` | none (unselective, or needs an extension the migrator may not create) |
 
 Index names: `<table>_<a-z suffix>` for the three base indexes, `<table>_i<n>` for field indexes

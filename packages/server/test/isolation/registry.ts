@@ -8,6 +8,9 @@ import {
   type ProcedureMeta,
   portalContract,
 } from '@erp/api-contract';
+import { newId } from '@erp/db/id';
+import { testJsonTypeId } from '@erp/records/testing';
+import { tenantRows as baseRows, type TenantRowFactory } from '../../../db/test/tenant-rows.ts';
 import type {
   DefinerInputs,
   PlatformEntry,
@@ -15,8 +18,23 @@ import type {
   ProcedureEntry,
   ProcedureInputs,
 } from '../isolation-inputs/types.ts';
+import { RUN_TABLE } from './own-tables.ts';
 
-export { tenantRows } from '../../../db/test/tenant-rows.ts';
+/**
+ * In a run of `pnpm test:moved` the catalog has one table more, the generated one of the sample json
+ * type, which all test tenants of the run share.
+ */
+const movedRows: Record<string, TenantRowFactory> =
+  RUN_TABLE === null
+    ? {}
+    : {
+        [RUN_TABLE]: (tenantId) => ({
+          row: { tenant_id: tenantId, id: newId(), type_id: testJsonTypeId() },
+        }),
+      };
+
+/** The row factory of every tenant table, by table name. */
+export const tenantRows: Record<string, TenantRowFactory> = { ...baseRows, ...movedRows };
 
 interface InputsModule {
   procedures?: ProcedureInputs;

@@ -15,13 +15,14 @@ import {
   type TenantDb,
   type TenantWriteTx,
 } from '@erp/db';
-import type {
-  FieldDef,
-  FieldValue,
-  HistoryCause,
-  RecordTypeDef,
-  SchemaView,
-  Values,
+import {
+  type FieldDef,
+  type FieldValue,
+  type HistoryCause,
+  type RecordTypeDef,
+  RecordTypeMovingError,
+  type SchemaView,
+  type Values,
 } from '../contract.ts';
 import { isSystemField, typedTableOf } from '../model/typed-tables.ts';
 import { afterRemove, afterSave } from './after-write.ts';
@@ -29,6 +30,8 @@ import { changedComputed, computedSets, computeStored, hasStored, systemRow } fr
 import { canBeFixed, lockDrafts, notFixed } from './document-locks.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
+import { isMoving, refuseWhileMoving } from './placement.ts';
+import { columnSets, rowValues } from './row-values.ts';
 import { databaseRefusal, systemWriteSetting } from './system-fields.ts';
 
 /** The field types whose values point at records. */
@@ -167,6 +170,39 @@ export async function blockedBy(
   return false;
 }
 
+/**
+ * Refuses (`RecordTypeMovingError`) the delete of record `id` of `type` while a delete rule of it,
+ * `clear` or `cascade`, would have to write a live record of a type that is being moved. The rules
+ * run after the delete committed, so the delete waits instead of leaving them half done. The error
+ * names `type`, never the pointing type: like `ReferencedError` it tells a caller who may not read
+ * the pointing record nothing of it.
+ */
+export async function refuseRulesOnMoving(
+  tx: TenantWriteTx,
+  schema: SchemaView,
+  type: RecordTypeDef,
+  id: string,
+): Promise<void> {
+  for (const from of schema.types) {
+    if (!isMoving(from.id)) continue;
+    const fields = fieldsTargeting(from, type.id)
+      .filter((f) => f.onDelete !== 'block')
+      .map((f) => f.id);
+    if (fields.length === 0) continue;
+    const rows = await tx.query(
+      `select 1 from tenant.record_links l
+       join ${tableOf(from)} r on r.tenant_id = l.tenant_id and r.id = l.from_record_id
+       where l.tenant_id = $1::uuid and l.to_record_id = $2::uuid
+         and l.field_id in (select jsonb_array_elements_text($3::jsonb)::uuid)
+         and l.from_type_id = $4::uuid
+         and r.type_id = $4::uuid and r.deleted_at is null
+       limit 1`,
+      [tx.tenantId, id, fieldList(fields), from.id],
+    );
+    if (rows.length > 0) throw new RecordTypeMovingError(type.id);
+  }
+}
+
 // ---------- delete rules (design D9; section 4.2, "System writes") ----------
 
 /** What the system writes of the delete rules work with: no policy (design section 4.2). */
@@ -208,7 +244,6 @@ export const DELETE_RULES_LIMIT_MAX = 1000;
 const DELETE_RULES_REQUEST = 'records.links.apply';
 /** How often a pointing record that changed between the plan and its write is planned again. */
 const REPLANS = 3;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
 type RawRow = Parameters<typeof toRow>[1];
 
@@ -360,27 +395,14 @@ function linkSets(
   params: unknown[],
   computed: Record<string, FieldValue | null> = {},
 ): string[] {
-  const sets: string[] = [];
-  const json: Record<string, FieldValue | null> = {};
-  for (const [fieldId, value] of Object.entries(patch)) {
-    const field = type.fields.find((f) => f.id === fieldId);
-    if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
-    const column = type.storage === 'table' ? field.column : undefined;
-    if (column === undefined) {
-      json[fieldId] = value;
-      continue;
-    }
-    if (!IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
-    const cast = field.type === 'reference' ? 'uuid' : 'jsonb';
-    params.push(value === null || cast === 'uuid' ? value : JSON.stringify(value));
-    sets.push(`${column} = $${params.length}::${cast}`);
-  }
+  // Link fields are never long text, so the layout does not matter.
+  const { columns, json, jsonColumn } = rowValues(type, patch, false);
+  const sets = columnSets(columns, params);
   sets.push(...computedSets(type, computed, params, json));
   if (Object.keys(json).length > 0) {
     // As `update` writes a patch: a key whose value is null is removed.
-    const column = type.storage === 'json' ? 'data' : 'extra';
     params.push(JSON.stringify(json));
-    sets.push(`${column} = jsonb_strip_nulls(r.${column} || $${params.length}::jsonb)`);
+    sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
   }
   return sets;
 }
@@ -442,7 +464,7 @@ function clearChange(
     actor: sys.actor,
     action: 'record.update',
     object: { kind: 'record', id },
-    authorize: noCheck,
+    authorize: async () => refuseWhileMoving(p.from),
     validate: noCheck,
     apply: async (tx) => {
       const before = await lockedRow(tx, sys, p, id, target, plan);
@@ -517,7 +539,7 @@ function deleteChange(
     actor: sys.actor,
     action: 'record.delete',
     object: { kind: 'record', id },
-    authorize: noCheck,
+    authorize: async () => refuseWhileMoving(p.from),
     validate: noCheck,
     apply: async (tx) => {
       const before = await lockedRow(tx, sys, p, id, target, plan);

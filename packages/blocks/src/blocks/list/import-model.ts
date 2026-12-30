@@ -150,12 +150,14 @@ const NO_ANSWER: ReadonlySet<string> = new Set([
 ]);
 /**
  * The codes of a server that failed on the way. `TENANT_BUSY` is one: each row takes its own place
- * on the database, so a row can be refused after others were written.
+ * on the database, so a row can be refused after others were written. `RECORD_TYPE_MOVING` another:
+ * the move of the type can begin between two rows.
  */
 const BROKE_OFF: ReadonlySet<string> = new Set([
   'INTERNAL_SERVER_ERROR',
   'SERVICE_UNAVAILABLE',
   'TENANT_BUSY',
+  'RECORD_TYPE_MOVING',
 ]);
 
 /**

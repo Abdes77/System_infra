@@ -88,11 +88,12 @@ describe.each(STORAGES)('a row of the %s sample type', (storage) => {
   const asClient = <T>(fn: (conn: SqlRunner) => Promise<T>) =>
     inTenant('client', tenant.target, tenant.tenantId, fn);
   const stored = async (id: string) => {
-    const text = `select to_jsonb(r) as row from ${tableOf(type)} r where r.id = $1::uuid`;
+    const text = `select to_jsonb(r) as row from ${tableOf(type, 'shared')} r where r.id = $1::uuid`;
     return (await asClient((conn) => conn.query(text, [id])))[0]?.row as Record<string, unknown>;
   };
   beforeAll(async () => {
-    tenant = await createTestTenant();
+    // The subject is the shared table of §1.1 and `rt_sample`, not a type that moved (§1.10).
+    tenant = await createTestTenant({ placement: 'shared' });
     type = sampleType(storage);
   });
   afterAll(async () => {
@@ -138,7 +139,7 @@ describe.each(STORAGES)('a row of the %s sample type', (storage) => {
 
   it('refuses a version below 1 and custom values that are no object (§1.1, §1.2)', async () => {
     const insert = (column: string, value: string) => {
-      const text = `insert into ${tableOf(type)} (tenant_id, id, type_id, ${column})
+      const text = `insert into ${tableOf(type, 'shared')} (tenant_id, id, type_id, ${column})
         values ($1, $2, $2, ${value})`;
       return asClient((conn) => countOrCode(conn, text, [tenant.tenantId, newId()]));
     };

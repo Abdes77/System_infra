@@ -182,12 +182,20 @@ export function missing() {
 /**
  * PostgreSQL advisory locks of the test upkeep, two-key form `(namespace, key)` (a space of its
  * own, apart from the one-key locks of the migrations): the delete of closed test tenants, the
- * prune of tenants, job pointers and scratch queues, the build of the scratch template, and
- * `inUse`, which every test run holds shared to its end (rebuild-grown.mjs). An advisory lock is
+ * prune of tenants, job pointers and scratch queues, the build of the scratch template,
+ * `inUse`, which every test run holds shared to its end (rebuild-grown.mjs), and `movedSample`, which
+ * every moved run holds shared while it uses the table of the sample type (moved-sample.ts). An advisory lock is
  * per database, so two vitest processes on one database never run the same upkeep at the same
  * time.
  */
-export const TEST_LOCKS = { namespace: 0x7e57, delete: 1, prune: 2, template: 3, inUse: 4 };
+export const TEST_LOCKS = {
+  namespace: 0x7e57,
+  delete: 1,
+  prune: 2,
+  template: 3,
+  inUse: 4,
+  movedSample: 5,
+};
 
 /** `sql` preceded by a transaction lock of `kind` (psql runs one `-c` string as one transaction). */
 export function lockedSql(kind, sql) {

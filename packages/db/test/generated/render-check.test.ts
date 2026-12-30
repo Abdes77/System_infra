@@ -72,7 +72,7 @@ function samples(): RenderedMigration[] {
       if (kind === 'boolean' || kind === 'jsonb') return [];
       return [renderIndex({ tenantId: TENANT, plan: PLAN, fieldId, n: 3 + k })];
     }),
-    renderIndex({ tenantId: TENANT, plan: PLAN, fieldId: field(1), n: 20, variant: 'sort' }),
+    renderIndex({ tenantId: TENANT, plan: PLAN, fieldId: field(1), n: 20, variant: 'whole' }),
     renderParity({
       tenantId: TENANT,
       typeId: TYPE,

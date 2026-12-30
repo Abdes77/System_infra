@@ -20,6 +20,7 @@ import {
   type Sql,
   tenantStatement,
 } from './tenant-db.ts';
+import { recordsLockKey } from './tenant-lock.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -248,10 +249,7 @@ export async function tenantRowsLeft(
   try {
     await sql.begin(async (tx) => {
       await tx.unsafe(`select set_config('lock_timeout', $1, true)`, [`${ROWS_LEFT_WAIT_MS}ms`]);
-      await tx.unsafe(
-        `select pg_advisory_xact_lock(hashtextextended('erp.records:' || ($1::uuid)::text, 0))`,
-        [tenantId],
-      );
+      await tx.unsafe(`select pg_advisory_xact_lock(${recordsLockKey(1)})`, [tenantId]);
       const rows = await tx.unsafe(
         `select t.name, tenant_fn.purge_tenant_batch($1::uuid, t.name, 1) as n
            from unnest($2::text[]) as t(name)`,

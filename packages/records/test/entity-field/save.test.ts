@@ -153,8 +153,8 @@ describe.each(STORAGES)('legalEntity values in a save on %s storage', (storage) 
   });
 
   /** A tenant with the default entity `main`, the live `second` and the archived `old`. */
-  const world = async (options: Options = {}) => {
-    const tenant = await createTestTenant();
+  const world = async (options: Options = {}, placement?: 'shared') => {
+    const tenant = await createTestTenant({ placement });
     tenants.push(tenant);
     const main = await entityIn(tenant, 'MAIN', { isDefault: true });
     const second = await entityIn(tenant, 'SECOND');
@@ -285,7 +285,8 @@ describe.each(STORAGES)('legalEntity values in a save on %s storage', (storage) 
     });
 
     it('is in the audit row, the history and the index entry of the create', async () => {
-      const w = await world({ company: REQUIRED });
+      // Only a type of the shared record table has entries in the record index.
+      const w = await world({ company: REQUIRED }, 'shared');
       const row = await w.create({ [w.TEXT]: 'audited' });
       const [audit] = await asOwner<{ detail: { changes: Record<string, unknown> } }>(
         w.tenant,
@@ -547,7 +548,8 @@ describe.each(STORAGES)('legalEntity values in a save on %s storage', (storage) 
     const BEFORE = { create: 4, update: 5 } as const;
 
     it('a type without the field sends as many as before, and none about entities', async () => {
-      const w = await world();
+      // `BEFORE` was counted on the shared record table, with the writes of its index entries.
+      const w = await world({}, 'shared');
       const plain: SchemaView = {
         types: sampleSchema().types.map((t) => ({
           ...t,

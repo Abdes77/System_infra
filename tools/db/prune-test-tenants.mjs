@@ -15,9 +15,22 @@ import { LOCAL_HOSTS, literal, lockedSql, psql, TEST_LOCKS, whyNotLocal } from '
 
 export const STALE_AFTER_MINUTES = 5;
 
-/** The platform database of the test target: `erp_test`, or `erp_test_platform` under `split`. */
+/** The target of a test run (`ERP_TEST_ENV`): `split`, `moved` (`pnpm test:moved`), else `test`. */
+export function testTarget() {
+  const name = process.env.ERP_TEST_ENV;
+  return name === 'split' || name === 'moved' ? name : 'test';
+}
+
+/** The platform database of each target of a test run. */
+const PLATFORM_OF = {
+  test: 'erp_test',
+  split: 'erp_test_platform',
+  moved: 'erp_moved_platform',
+};
+
+/** The platform database of the target of this test run. */
 export function testPlatformDatabase() {
-  return process.env.ERP_TEST_ENV === 'split' ? 'erp_test_platform' : 'erp_test';
+  return PLATFORM_OF[testTarget()];
 }
 
 /**
@@ -61,8 +74,8 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
 
 // ---------- the guard ----------
 
-const PLATFORM_DATABASES = ['erp_test', 'erp_test_platform'];
-const TENANT_DATABASES = ['erp_test', 'erp_test_tenant', 'erp_test_tenant_b'];
+const PLATFORM_DATABASES = Object.values(PLATFORM_OF);
+const TENANT_DATABASES = ['erp_test', 'erp_test_tenant', 'erp_test_tenant_b', 'erp_moved_tenant'];
 // Parameters of a connection URL that name another host or database than the URL itself.
 const REDIRECTING_PARAMS = ['host', 'hostaddr', 'service', 'servicefile', 'dbname', 'database'];
 
@@ -73,9 +86,8 @@ const isSet = (value) => value !== undefined && value !== '';
  * Throws, so that nothing is deleted, unless `env` points only at local test databases:
  * - every variable whose name contains `DATABASE_URL` parses (`new URL`) with the host
  *   `localhost`, `127.0.0.1` or `::1`, no parameter that names another host or database, and a
- *   database of the list: `erp_test` or `erp_test_platform` for a platform URL (a name with
- *   `PLATFORM`), `erp_test`, `erp_test_tenant` or `erp_test_tenant_b` for a tenant URL, either
- *   list for any other name;
+ *   database of the list: `PLATFORM_DATABASES` for a platform URL (a name with `PLATFORM`),
+ *   `TENANT_DATABASES` for a tenant URL, either list for any other name;
  * - `PGHOST` and `PGHOSTADDR`, when set, are a local host or a socket path (start with `/`), each
  *   entry of a comma-separated list, and
  *   `PGSERVICE` and `PGSERVICEFILE` are not set (`psql` follows them);
@@ -135,7 +147,7 @@ export function assertLocalTestDatabases(env) {
  */
 function prepareLocalEnv() {
   assertLocalTestDatabases(process.env);
-  const filled = localDbEnv(process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test');
+  const filled = localDbEnv(testTarget());
   for (const [name, value] of Object.entries(filled)) {
     if (!isSet(process.env[name])) process.env[name] = value;
   }

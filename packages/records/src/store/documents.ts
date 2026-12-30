@@ -67,8 +67,10 @@ import { rowColumns, tableOf, toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
 import { sameValue } from './merge.ts';
 import { isNumbered, NoEntity, numberedAtPosting, numberOf } from './numbering.ts';
+import { refuseWhileMoving } from './placement.ts';
+import { columnSets, rowValues } from './row-values.ts';
 import { databaseRefusal, dropSystem, systemWriteSetting, tableDefaults } from './system-fields.ts';
-import { insertRows, type NewRow, splitValues } from './write.ts';
+import { insertRows, type NewRow } from './write.ts';
 
 /** What a system write works with: the caller's own transaction, and who it acts for. */
 export interface SystemCtx {
@@ -219,7 +221,7 @@ async function updateRow(
   at: string | null,
   more: readonly string[] = [],
 ): Promise<RawRow> {
-  const { cols, json, jsonColumn } = splitValues(type, patch, c.tx.storage.records === 'split');
+  const { columns, json, jsonColumn } = rowValues(type, patch, c.tx.storage.records === 'split');
   const params: unknown[] = [c.actor.userId, at];
   const sets = [
     ...more,
@@ -227,10 +229,7 @@ async function updateRow(
     'updated_by = $1::uuid',
     'version = r.version + 1',
   ];
-  for (const col of cols) {
-    params.push(col.value);
-    sets.push(`${col.column} = $${params.length}::${col.cast}`);
-  }
+  sets.push(...columnSets(columns, params));
   if (Object.keys(json).length > 0) {
     params.push(JSON.stringify(json));
     sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
@@ -545,12 +544,12 @@ async function updateRows(
     return [await updateRow(c, type, first.before, first.patch, at)];
   const casts = new Map<string, string>();
   const sent = writes.map(({ before, patch }) => {
-    const { cols, json } = splitValues(type, patch, c.tx.storage.records === 'split');
-    for (const col of cols) casts.set(col.column, col.cast);
-    const named = Object.fromEntries(cols.map((col) => [col.column, col.value]));
+    const { columns, json } = rowValues(type, patch, c.tx.storage.records === 'split');
+    for (const col of columns) casts.set(col.column, col.cast);
+    const named = Object.fromEntries(columns.map((col) => [col.column, col.value]));
     return { id: before.id, version: Number(before.version), cols: named, json };
   });
-  // `splitValues` checked the names of the columns.
+  // `rowValues` checked the names of the columns.
   const sets = [...casts].map(
     ([column, cast]) =>
       `${column} = case when e.cols ? '${column}' then (e.cols ->> '${column}')::${cast}
@@ -739,6 +738,7 @@ export async function writeSystemColumns(
 ): Promise<RecordRow> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
+    refuseWhileMoving(type);
     const row = { id, values, expectedVersion: opts.expectedVersion };
     const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
     if (!written) throw new NotFoundError('record not found');
@@ -774,6 +774,7 @@ export async function writeSystemRows(
 ): Promise<RecordRow[]> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
+    refuseWhileMoving(type);
     if (rows.length === 0) return [];
     const most = table.document ? 1 : CHILDREN_MAX;
     if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
@@ -805,6 +806,7 @@ export async function insertSystemRows(
 ): Promise<string[]> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
+    refuseWhileMoving(type);
     const given = rows.map((row) => storedForm(type, row.values));
     const status = table.document ? fieldOfColumn(type, 'status')?.id : undefined;
     if (status !== undefined && given.some((v) => (v[status] ?? 'draft') !== 'draft')) {
@@ -856,6 +858,7 @@ export async function replaceSystemRows(
 ): Promise<{ changed: boolean }> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
+    refuseWhileMoving(type);
     const parent = parentFieldOf(type, table, parentFieldId);
     if (table.rows !== 'system') throw invalid(`the rows of ${type.key} are not the system's`);
     const empty = Object.fromEntries(

@@ -16,6 +16,7 @@ export function tickContext(
     tenantId,
     attempt: 1,
     lastAttempt: false,
+    remainingMs: () => 20_000,
     signal: new AbortController().signal,
     db: {
       tenantId,

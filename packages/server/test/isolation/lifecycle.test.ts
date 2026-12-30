@@ -91,6 +91,7 @@ import {
   runExport,
 } from '../../../server-admin/test/lifecycle/export-support.ts';
 import { createS3Client, objectStore, signLinkToken } from '../../src/adapters/index.ts';
+import { ownTables } from './own-tables.ts';
 
 // The database handles the lifecycle code opens, wrapped (not replaced): while `watch.on`, each
 // tenant handle and every row the tenant and platform handles answer are noted (case 8).
@@ -161,7 +162,7 @@ const planted = new Map<string, string[]>();
 
 beforeAll(async () => {
   for (const { id, target } of DBS) {
-    tables.set(id, await tenantTables(target));
+    tables.set(id, ownTables(await tenantTables(target)));
     const [mine] = await Promise.all([
       plantEveryTable(target, a),
       plantEveryTable(target, b),
@@ -204,7 +205,7 @@ describe('K1, the batch deletion of part 11 (T11F)', () => {
       ).toEqual([]);
       const before = await rowCounts(target, a, names);
       const calls = await withConn('admin', target, async (conn) => {
-        const order = (await conn.query<{ name: string }>(ORDER)).map((r) => r.name);
+        const order = ownTables(await conn.query<{ name: string }>(ORDER)).map((r) => r.name);
         const deleted: Record<string, number> = {};
         for (const table of order) {
           deleted[table] = 0;
@@ -517,7 +518,7 @@ beforeAll(async () => {
   await platform(
     `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
   );
-  mainTables = await tenantTables('tenant');
+  mainTables = ownTables(await tenantTables('tenant'));
   const subject = async (label: string, state: 'active' | 'closed'): Promise<Subject> => {
     const t = await newTenant(label, state);
     return {

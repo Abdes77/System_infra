@@ -153,7 +153,7 @@ async function insertContact(
   if (acct) data[CONTACT_ACCT] = acct;
   if (accts.length > 0) data[CONTACT_ACCTS] = accts;
   // The record table of the tenant's own storage layout (design part-02 2.15).
-  const { records } = await recordTablesOf(t.db);
+  const { records } = await recordTablesOf(t.db, CONTACT);
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
@@ -181,7 +181,7 @@ async function insertContact(
 }
 
 async function contactVersion(t: Tenant, id: string): Promise<number> {
-  const { records } = await recordTablesOf(t.db);
+  const { records } = await recordTablesOf(t.db, CONTACT);
   const rows = await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);

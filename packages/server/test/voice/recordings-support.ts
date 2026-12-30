@@ -144,6 +144,7 @@ export function sweep(
     tenantId,
     attempt: 1,
     lastAttempt: false,
+    remainingMs: () => 20_000,
     signal: signal ?? new AbortController().signal,
     db,
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },

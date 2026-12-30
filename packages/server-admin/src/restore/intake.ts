@@ -134,16 +134,17 @@ async function stopIntake(tx: TenantWriteTx, sends: OwnSends): Promise<void> {
     [tx.tenantId],
   );
   // A deletion leaves a row in the history too; a link whose record is not there finds none to follow.
-  for (const table of recordTables()) {
+  for (const { table, without } of recordTables()) {
     await tx.query(
       `update tenant.intake_links l set record_version = r.version
          from ${table} r
         where l.tenant_id = $1::uuid and r.tenant_id = $1::uuid
           and r.id = l.record_id and r.type_id = l.type_id
+          and not (l.type_id = any($2::uuid[]))
           and not exists (select 1 from tenant.record_versions v
                            where v.tenant_id = $1::uuid and v.type_id = l.type_id
                              and v.record_id = l.record_id and v.version > l.record_version)`,
-      [tx.tenantId],
+      [tx.tenantId, without],
     );
   }
   await keepSends(tx, sends);

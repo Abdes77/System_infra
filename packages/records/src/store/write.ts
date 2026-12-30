@@ -16,8 +16,6 @@ import { newId } from '@erp/db/id';
 import {
   ConflictError,
   type CreateInput,
-  FIELD_TYPES,
-  type FieldDef,
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
@@ -29,7 +27,6 @@ import {
 } from '../contract.ts';
 import { typedTableOf, withDefaults } from '../model/typed-tables.ts';
 import { validateValues } from '../model/values.ts';
-import { isLongText } from '../sql/field-sql.ts';
 import {
   dropLocked,
   holdsOn,
@@ -69,10 +66,12 @@ import {
   UUID,
 } from './get.ts';
 import { callerVersion, changedSince } from './history.ts';
-import { blockedBy } from './links.ts';
+import { blockedBy, refuseRulesOnMoving } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
+import { placedType, refuseWhileMoving } from './placement.ts';
+import { columnSets, newRowValues, rowValues } from './row-values.ts';
 import {
   checkParents,
   databaseRefusal,
@@ -88,17 +87,6 @@ import {
 } from './system-fields.ts';
 
 const VERSION_MAX = 2_147_483_647;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
-const CASTS = {
-  text: 'text',
-  numeric: 'numeric',
-  date: 'date',
-  timestamptz: 'timestamptz',
-  boolean: 'boolean',
-  jsonb: 'jsonb',
-  uuid: 'uuid',
-} as const;
-
 type Changes = WriteChanges;
 interface Written {
   row: RecordRow;
@@ -118,55 +106,6 @@ async function written<R>(
     const refusal = databaseRefusal(type, e);
     throw refusal === null ? e : forCaller(ctx, type, refusal);
   }
-}
-
-/** The stored column text and cast of a field kind. */
-function columnOf(field: FieldDef): string | null {
-  if (field.column === undefined) return null;
-  if (!IDENT.test(field.column)) throw new Error(`field ${field.key} names no valid column`);
-  return field.column;
-}
-
-/**
- * A values patch as writes on the row: `cols` (column, SQL cast, parameter) for typed columns,
- * `json` for what lives in `data` or `extra` (a `null` clears a key). In the split layout
- * (`split`) the long-text values of a `json` type go to `long` instead, and a `null` of one is
- * listed in `cleared` (design part-02 2.20).
- */
-export function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
-  const cols: { column: string; cast: string; value: unknown }[] = [];
-  const json: Record<string, unknown> = {};
-  const long: Record<string, unknown> = {};
-  const cleared: string[] = [];
-  const fields = new Map(type.fields.map((f) => [f.id, f]));
-  for (const [id, value] of Object.entries(values)) {
-    const field = fields.get(id);
-    if (!field) throw new Error(`type ${type.key} has no field ${id}`);
-    const column = type.storage === 'table' ? columnOf(field) : null;
-    if (split && isLongText(type, field)) {
-      if (value === null) cleared.push(id);
-      else long[id] = value;
-    } else if (column === null) {
-      json[id] = value;
-    } else if (field.type === 'money') {
-      const money = value as { amount: number; currency: string } | null;
-      cols.push({ column, cast: 'bigint', value: money ? money.amount : null });
-      cols.push({
-        column: `${column}_currency`,
-        cast: 'text',
-        value: money ? money.currency : null,
-      });
-    } else {
-      const kind = FIELD_TYPES[field.type].kind;
-      const cast = CASTS[kind as keyof typeof CASTS];
-      cols.push({
-        column,
-        cast,
-        value: kind === 'jsonb' && value !== null ? JSON.stringify(value) : value,
-      });
-    }
-  }
-  return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
 }
 
 /** A row to insert: its id and its values by field id, in stored form. */
@@ -191,6 +130,7 @@ export async function insertRows(
   const [first] = rows;
   if (!first) return [];
   const split = tx.storage.records === 'split';
+  const placed = placedType(type);
   const params: unknown[] = [tx.tenantId, first.id, type.id, userId];
   const mark = (value: unknown, cast: string): string => {
     params.push(value);
@@ -198,7 +138,7 @@ export async function insertRows(
   };
   const time = at === null ? 'now()' : mark(at, 'timestamptz');
   const marks = rows.map(({ id, values }): Map<string, string> => {
-    const { cols, json, long, jsonColumn } = splitValues(type, values, split);
+    const { columns, json, long, jsonColumn } = newRowValues(type, values, split);
     const row = new Map([
       ['tenant_id', '$1::uuid'],
       ['id', id === first.id ? '$2::uuid' : mark(id, 'uuid')],
@@ -211,8 +151,9 @@ export async function insertRows(
       ['version', '1'],
       [jsonColumn, mark(JSON.stringify(json), 'jsonb')],
     ]);
-    for (const c of cols) row.set(c.column, mark(c.value, c.cast));
-    if (split && type.storage === 'json') row.set('data_long', mark(JSON.stringify(long), 'jsonb'));
+    for (const c of columns) row.set(c.column, mark(c.value, c.cast));
+    if (split && placed.storage === 'json')
+      row.set('data_long', mark(JSON.stringify(long), 'jsonb'));
     return row;
   });
   const names = [...new Set(marks.flatMap((row) => [...row.keys()]))];
@@ -354,6 +295,7 @@ export async function create(
     action: 'record.create',
     object: { kind: 'record', id },
     authorize: async (tx) => {
+      refuseWhileMoving(type);
       const allowed = writeAccess(ctx, type, 'create');
       // A numbered field is never required of the caller (records.md §6.8): the store gives its
       // value, so a caller who may not write or see it can still create the record.
@@ -515,6 +457,8 @@ export function locked(
     state,
     row,
     async authorize(tx: TenantWriteTx): Promise<void> {
+      // Before the permission: the answer is the same for a caller who may not read the type.
+      refuseWhileMoving(type);
       // A record the caller may not read does not exist for them, on an unreadable type too.
       const read = readAccessOrNull(ctx, type);
       const lock = () =>
@@ -653,17 +597,14 @@ export async function update(
         // did not send included; one that does not refuses the update, the row unchanged.
         if (ruled) await checkRules(ctx, tx, type, merged(patch));
       }
-      const { cols, json, long, cleared, jsonColumn } = splitValues(
+      const { columns, json, long, cleared, jsonColumn } = rowValues(
         type,
         patch,
         tx.storage.records === 'split',
       );
       const params: unknown[] = [ctx.actor.userId];
       const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
-      for (const c of cols) {
-        params.push(c.value);
-        sets.push(`${c.column} = $${params.length}::${c.cast}`);
-      }
+      sets.push(...columnSets(columns, params));
       // A long-text value that is set or cleared leaves `data` too, where a value saved before the
       // split may still sit: the read takes `data_long` first, then `data` (2.20).
       const moved = [...Object.keys(long), ...cleared];
@@ -773,6 +714,8 @@ export async function remove(
       // refusal rolls the write back. Then the record's own links, its search row and index
       // entries are released and the history row written.
       if (await blockedBy(tx, ctx.schema, type, id)) throw new ReferencedError();
+      // A delete rule that would have to write a type that is being moved refuses the whole delete.
+      await refuseRulesOnMoving(tx, ctx.schema, type, id);
       const row = step.row(raw);
       await afterRemove(tx, type, id, {
         ...callerVersion(ctx, type, id, row.version, 'delete', {}),

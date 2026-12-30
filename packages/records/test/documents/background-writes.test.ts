@@ -28,7 +28,7 @@ import {
 } from '../../src/index.ts';
 import { rowColumns } from '../../src/store/get.ts';
 import { systemPolicy } from '../../src/system.ts';
-import { testRecordTable } from '../../src/testing.ts';
+import { recordTablesOf } from '../../src/testing.ts';
 import {
   drainRules,
   byId as linkValues,
@@ -597,7 +597,8 @@ const BEFORE = {
 
 describe.each(STORAGES)('every other type, %s storage', (storage) => {
   it('background others: the rules and the recalculation send the statements they sent before', async () => {
-    const tenant = await createTestTenant();
+    // The numbers were counted on the shared record table, with the writes of its index entries.
+    const tenant = await createTestTenant({ placement: 'shared' });
     tenants.push(tenant);
     const db = getTenantDb(tenant.tenantId);
     const plain = ruleSchema();
@@ -629,7 +630,8 @@ describe.each(STORAGES)('every other type, %s storage', (storage) => {
     const seen: TenantDb = { ...db, read: (fn) => db.read((tx) => fn(watched(tx))) };
     const commit = <T>(change: Change<T>): Promise<T> =>
       commitChange(db, { ...change, apply: (tx) => change.apply(watched(tx)) });
-    const table = (of: Storage) => (of === 'json' ? testRecordTable() : 'tenant."rt_sample"');
+    const { records } = await recordTablesOf(db);
+    const table = (of: Storage) => (of === 'json' ? records : 'tenant."rt_sample"');
     const sent = async (run: () => Promise<unknown>) => {
       texts.length = 0;
       await run();

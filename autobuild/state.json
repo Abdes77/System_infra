@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-23T00:09:29Z",
+  "runner": "016VpDmjwb5yH8whsiYYDi6r",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TS10BS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T01:17:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:06:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:41:08Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS10BS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:29:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:10:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS10BS06": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TS10BS07": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TS10BS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:31:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TS10BS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:01:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:22:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:33:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:05:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:50:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS14": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TS10BS15": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:legacy"
+      ],
+      "done_at": "2026-12-25T10:59:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:17:14Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS10BS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T22:35:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T02:49:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T07:44:43Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
+    },
+    "TS10BS20": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T10:13:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS21": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T12:30:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS22": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:14:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS23": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:49:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS24": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS25": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS26": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS27": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS28": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS29": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS30": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS31": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS32": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS33": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS34": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS35": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS36": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS10BS06a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T08:36:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS10BS07a": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-23T12:20:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS09a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T17:06:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS16a": {
+      "status": "todo",
+      "attempts": 1,
+      "rescue_child": true
+    },
+    "TS10BS28a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TS10BS33a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TS10BS12a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:53:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS13a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:49:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS14a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:16:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS10BS16b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-29T21:51:07Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS10BS28b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
+    },
+    "TS10BS32a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
+    }
+  },
+  "known": [
+    "TS10BS01",
+    "TS10BS02",
+    "TS10BS03",
+    "TS10BS04",
+    "TS10BS05",
+    "TS10BS06a",
+    "TS10BS07a",
+    "TS10BS08",
+    "TS10BS09",
+    "TS10BS09a",
+    "TS10BS10",
+    "TS10BS11",
+    "TS10BS12",
+    "TS10BS12a",
+    "TS10BS13",
+    "TS10BS13a",
+    "TS10BS14a",
+    "TS10BS15",
+    "TS10BS16",
+    "TS10BS16b",
+    "TS10BS17",
+    "TS10BS18",
+    "TS10BS19",
+    "TS10BS20",
+    "TS10BS21",
+    "TS10BS22",
+    "TS10BS23",
+    "TS10BS24",
+    "TS10BS25",
+    "TS10BS28",
+    "TS10BS28b",
+    "TS10BS26",
+    "TS10BS27",
+    "TS10BS28a",
+    "TS10BS29",
+    "TS10BS30",
+    "TS10BS31",
+    "TS10BS32",
+    "TS10BS32a",
+    "TS10BS33",
+    "TS10BS33a",
+    "TS10BS34",
+    "TS10BS35",
+    "TS10BS36"
+  ],
+  "watchdog": "trig_01EPMYqr8wErAmThHeipVgPJ",
+  "runner_started_at": "2026-12-23T00:09:32Z",
+  "taken_over_at": "2026-12-29T16:07:44Z",
+  "reason": "stop after TS10BS23: merge main, briefs of 24, 26 and 36, GitHub's run"
+}

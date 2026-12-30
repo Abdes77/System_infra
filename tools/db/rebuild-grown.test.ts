@@ -75,6 +75,18 @@ describe('rebuildGrown', () => {
     expect(s.ensured()).toBe(0);
   });
 
+  it('rebuilds both databases of the moved target, and drops what a stopped run left of them', () => {
+    const s = server({ names: ['erp_moved_tenant', 'erp_moved_tenant_grown_7'] });
+    expect(rebuildGrown('moved', LOCK, s.options)).toBe('rebuilt');
+    expect(s.sent).toEqual([
+      'drop database if exists erp_moved_tenant_grown_7',
+      `alter database erp_moved_platform rename to ${grown('erp_moved_platform')};\n` +
+        `alter database erp_moved_tenant rename to ${grown('erp_moved_tenant')}`,
+      `drop database ${grown('erp_moved_platform')}`,
+      `drop database ${grown('erp_moved_tenant')}`,
+    ]);
+  });
+
   it('moves a grown database away, drops it and has it made again', () => {
     const s = server();
     expect(rebuildGrown('test', LOCK, s.options)).toBe('rebuilt');

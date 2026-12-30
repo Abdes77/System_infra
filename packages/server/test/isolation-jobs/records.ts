@@ -136,11 +136,18 @@ export const jobs: JobInputs = {
                 live_count::text as live_count
            from tenant.record_counts order by type_id`,
       );
-      const { records } = await recordTablesOf(getTenantDb(a.tenantId));
+      // Every table that holds records of A's json types: in a moved run the shared type has its own.
+      const db = getTenantDb(a.tenantId);
+      const tables = new Set<string>();
+      for (const id of [a.typeId, a.sharedTypeId])
+        tables.add((await recordTablesOf(db, id)).records);
+      const live = [...tables].map(
+        (table) => `select type_id from ${table} where tenant_id = $1::uuid and deleted_at is null`,
+      );
       const own = await asMigrator(
         a.tenantId,
         `select type_id::text as type_id, count(*)::text as live_count
-           from ${records} where tenant_id = $1::uuid and deleted_at is null
+           from (${live.join(' union all ')}) r
           group by type_id order by type_id`,
         [a.tenantId],
       );
@@ -188,7 +195,8 @@ export const jobs: JobInputs = {
                 field_id::text as field_id, ready
            from tenant.record_index_fields order by type_id, field_id`,
       );
-      const { records, index } = await recordTablesOf(getTenantDb(a.tenantId));
+      // The table whose records have entries: a type in a table of its own has the indexes there.
+      const { records, index } = await recordTablesOf(getTenantDb(a.tenantId), a.typeId);
       const entries = await asMigrator(
         a.tenantId,
         `select i.tenant_id::text as tenant_id, i.type_id::text as type_id,

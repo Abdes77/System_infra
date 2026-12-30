@@ -49,7 +49,10 @@ describe.each(STORAGES)('compileExpr on %s storage', (storage) => {
     const run = async () => {
       const resolve = c.record === null ? null : (name: string) => fieldSql(type, name);
       const expr = parseExpr(withIds(type, c.expr));
-      const { sql, params } = compileExpr(expr, resolve, scopeOf(c), { firstParam: 2 });
+      // Inside a tenant transaction, as the store does: where a type lives is known only there (§1.10).
+      const { sql, params } = await db.read(async () =>
+        compileExpr(expr, resolve, scopeOf(c), { firstParam: 2 }),
+      );
       const id = records[c.record ?? 'empty']?.id;
       const text = `select (${sql}) is true as hit from ${tableOf(type)} r where r.id = $1::uuid`;
       return (await one(text, [id, ...params])).map((row) => row.hit);
@@ -75,7 +78,7 @@ describe.each(STORAGES)('compileExpr on %s storage', (storage) => {
     const custom = type.fields.map((f) => [f.id, f.type] as const);
     const system = Object.entries(SYSTEM_FIELDS).map(([name, s]) => [name, s.type] as const);
     for (const [name, fieldType] of [...custom, ...system]) {
-      const got = fieldSql(type, name);
+      const got = await db.read(async () => fieldSql(type, name));
       const kind = FIELD_TYPES[fieldType].kind;
       const parts = kind === 'money' ? [got.sql, got.currencySql] : [got.sql];
       const select = parts.map(

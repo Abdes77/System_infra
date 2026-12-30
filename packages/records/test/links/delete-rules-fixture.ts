@@ -18,7 +18,14 @@ import { sampleSchema } from '../../src/testing.ts';
 export const STORAGES = ['json', 'table'] as const;
 export type Storage = (typeof STORAGES)[number];
 
-const base = sampleSchema();
+// Without `indexed` flags, also with `SAMPLE_FORCE_INDEXED=1` (`pnpm test:contract:indexed`): the
+// tests flag the fields they need and count the index entries.
+const base: SchemaView = {
+  types: sampleSchema().types.map((t) => ({
+    ...t,
+    fields: t.fields.map(({ indexed: _indexed, ...f }) => f),
+  })),
+};
 export const typeIn = (schema: SchemaView, storage: Storage): RecordTypeDef => {
   const found = schema.types.find((t) => t.storage === storage);
   if (!found) throw new Error(`no ${storage} sample type`);
