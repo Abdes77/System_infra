@@ -6,8 +6,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api';
 import { useMay } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import type { ToldMessage } from './parts';
-import { CATALOGUE_KEY, refusalsOf, releasesQuery } from './queries';
+import { CATALOGUE_KEY, refusalsOf, refusedKeys, releasesQuery } from './queries';
 import { inUseOf, ReleasesView, type ReleasesViewProps } from './releases-view';
 
 export function Releases() {
@@ -22,9 +23,12 @@ export function Releases() {
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
 
+  const sameStaff = useSameStaff(open);
   const activate = useMutation({
-    mutationFn: (input: { release: string; content: string; reason: string }) =>
-      api.finder.catalogue.activate(input),
+    mutationFn: async (input: { release: string; content: string; reason: string }) => {
+      await sameStaff();
+      return api.finder.catalogue.activate(input);
+    },
     onSuccess: ({ release, previous }) => {
       setOpen(false);
       setTold({
@@ -51,7 +55,7 @@ export function Releases() {
       setTold({
         tone: 'warning',
         text: code
-          ? t([`catalogue.use.refused.${code}`, 'catalogue.refused'], { code, release })
+          ? t(refusedKeys('use', code), { code, release })
           : t('catalogue.use.noAnswer', { release }),
       });
     },

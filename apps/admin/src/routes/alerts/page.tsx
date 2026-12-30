@@ -13,6 +13,7 @@ import { customerOf } from '../../views/care/billing-alert';
 import { overviewQuery } from '../../views/care/nav';
 import { type AlertsSearch, validateAlertsSearch } from '../../views/care/routes';
 import { conflictReason, issueText, StaffPage, useMay } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { Toast, type ToastMessage } from '../operations/toast';
 import { type AlertPlace, AlertsView, useCheckText } from './alerts-view';
 import {
@@ -116,9 +117,14 @@ function Alerts() {
   const recount = () =>
     void client.invalidateQueries({ queryKey: overviewQuery().queryKey, exact: true });
 
+  const [asking, setAsking] = useState(false);
+  const sameStaff = useSameStaff(asking);
   const acknowledging = useRef(false);
   const acknowledge = useMutation({
-    mutationFn: (id: string) => api.alerts.acknowledge({ id }),
+    mutationFn: async (id: string) => {
+      await sameStaff();
+      return api.alerts.acknowledge({ id });
+    },
     onSuccess: () => say('ok', t('alerts.acknowledged')),
     onError: (error) => say('error', t(issueText('alerts', error).problem ?? [])),
     // Until the list is read again the row still offers its button: a click there sends nothing.
@@ -131,9 +137,11 @@ function Alerts() {
   });
 
   const found = useCheckText();
-  const [asking, setAsking] = useState(false);
   const run = useMutation({
-    mutationFn: () => api.isolation.run(),
+    mutationFn: async () => {
+      await sameStaff();
+      return api.isolation.run();
+    },
     onSuccess: (check) => {
       setAsking(false);
       say(

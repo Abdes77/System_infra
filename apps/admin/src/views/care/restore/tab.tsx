@@ -10,6 +10,7 @@ import { useCallback, useRef, useState } from 'react';
 import { api, errorCode } from '../../../api';
 import { useStaffName } from '../../../routes/alerts/queries';
 import { issueText, PageState, useMay } from '../../page-parts';
+import { useSameStaff } from '../../same-staff';
 import { overridesQuery } from '../../tenants/overrides-query';
 import { useKeepFocus } from '../keep-focus';
 import { validateTenantSearch } from '../tenant-tabs';
@@ -173,9 +174,14 @@ function Allowed({
   const mayRestore = useMay('tenants.restore');
   const [openRun, setOpenRun] = useState<string>();
 
+  // The form always stands there: it is somebody's from the first thing typed into it.
+  const [begun, setBegun] = useState(false);
+  const sameStaff = useSameStaff(begun);
   const preview = useMutation({
-    mutationFn: (input: { at: string; reason: string }) =>
-      api.tenantRestore.preview({ tenantId, ...input }),
+    mutationFn: async (input: { at: string; reason: string }) => {
+      await sameStaff();
+      return api.tenantRestore.preview({ tenantId, ...input });
+    },
     onSuccess: ({ runId }) => {
       onSaid(t('restore.form.asked'));
       void client.invalidateQueries({ queryKey: newestRunKey(tenantId) });
@@ -208,6 +214,7 @@ function Allowed({
       mayRestore={mayRestore}
       refusal={refusalOf(preview.error, openRun && runHref(tenantId, openRun))}
       onEdit={() => {
+        setBegun(true);
         if (preview.isError) preview.reset();
       }}
       onPreview={(input) => {

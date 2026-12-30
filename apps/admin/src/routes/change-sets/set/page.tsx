@@ -10,7 +10,8 @@ import { useEffect, useState } from 'react';
 import { api, errorCode } from '../../../api';
 import { ConfirmCare } from '../../../views/care/confirm';
 import { UpgradeTabs } from '../../../views/care/upgrade-tabs';
-import { StaffPage, useMay } from '../../../views/page-parts';
+import { conflictReason, issueText, StaffPage, useMay } from '../../../views/page-parts';
+import { useSameStaff } from '../../../views/same-staff';
 import { useStaffName } from '../../alerts/queries';
 import { templatesQuery } from '../../templates/queries';
 import { TEMPLATES_MAX } from '../ops';
@@ -88,8 +89,12 @@ function Detail({
   const shown = preview.data?.results ?? null;
   const applicable = shown?.filter((r) => !r.issues.some(cannotApply)) ?? [];
 
+  const sameStaff = useSameStaff(asking.open);
   const apply = useMutation({
-    mutationFn: (templateIds: string[]) => api.changeSets.apply({ changeSetId, templateIds }),
+    mutationFn: async (templateIds: string[]) => {
+      await sameStaff();
+      return api.changeSets.apply({ changeSetId, templateIds });
+    },
     onSuccess: (answer) => {
       setResults(answer.results);
       // The preview was of the versions before.
@@ -149,7 +154,9 @@ function Detail({
       ? undefined
       : code === 'FORBIDDEN' || code === 'NOT_FOUND' || code === 'VALIDATION'
         ? t(`changeSets.one.refused.${code}`)
-        : t('changeSets.one.applyUnknown');
+        : ['other_staff', 'who_unread'].includes(conflictReason(apply.error) ?? '')
+          ? t(issueText('changeSets', apply.error).problem ?? [])
+          : t('changeSets.one.applyUnknown');
 
   const set = detail.data;
   return (

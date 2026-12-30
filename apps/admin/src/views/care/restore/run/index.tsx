@@ -9,6 +9,7 @@ import { type RefObject, useEffect, useRef, useState } from 'react';
 import { api, errorCode, issuesOf, tenantQuery } from '../../../../api';
 import { useStaffName } from '../../../../routes/alerts/queries';
 import { conflictReason, issueText, PageState, useMay } from '../../../page-parts';
+import { useSameStaff } from '../../../same-staff';
 import { useKeepFocus } from '../../keep-focus';
 import { browserZone } from '../moment';
 import { RestoreReport } from '../report-view';
@@ -76,8 +77,12 @@ export function RestoreRun(props: RestoreRunProps) {
     void client.invalidateQueries({ queryKey: pastRunsKey(tenantId) });
   };
 
+  const sameStaff = useSameStaff(asking !== null);
   const cancel = useMutation({
-    mutationFn: () => api.tenantRestore.cancel({ runId }),
+    mutationFn: async () => {
+      await sameStaff();
+      return api.tenantRestore.cancel({ runId });
+    },
     onSuccess: async ({ state }) => {
       // A read that is under way began before: its answer would be the older one.
       await client.cancelQueries({ queryKey: key });
@@ -124,7 +129,10 @@ export function RestoreRun(props: RestoreRunProps) {
     };
   }, []);
   const start = useMutation({
-    mutationFn: (input: StartInput) => api.tenantRestore.start({ previewRunId: runId, ...input }),
+    mutationFn: async (input: StartInput) => {
+      await sameStaff();
+      return api.tenantRestore.start({ previewRunId: runId, ...input });
+    },
     onSuccess: ({ runId: started }) => {
       readRuns();
       // Whoever went to another page or tab in the meantime stays there.

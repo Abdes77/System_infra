@@ -443,6 +443,29 @@ describe('making a change set', () => {
     }
   });
 
+  it('sends nothing more once it was made, while the form is still drawn', async () => {
+    const { staff, router } = await openForm();
+    // Neither way off the page is taken: the drawer is still there, as while it fades.
+    vi.spyOn(router, 'navigate').mockImplementation(async () => {});
+    vi.spyOn(router.history, 'push').mockImplementation(() => {});
+    await type(input('changeSets.form.name'), 'Mine');
+    await paste(REMOVE);
+    await save();
+    await until(() => expect(button(dialog(), 'Save').getAttribute('aria-busy')).toBe('false'));
+    await save();
+    expect(staff.count('changeSets.create')).toBe(1);
+  });
+
+  it('is not made in the name of somebody else who signed in since', async () => {
+    const { staff } = await openForm();
+    await type(input('changeSets.form.name'), 'Mine');
+    await paste(REMOVE);
+    staff.somebodyElse();
+    await save();
+    await settle(20);
+    expect(staff.count('changeSets.create')).toBe(0);
+  });
+
   it('gives the focus to the title when the address opened the form', async () => {
     const { router } = await openForm();
     await click(button(dialog(), tx('pageParts.closeForm')));
@@ -486,6 +509,7 @@ describe('the list of change sets', () => {
     more().focus();
     await click(more());
     await until(() => expect(text()).toContain(tx('changeSets.moreFailed')));
+    expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
     expect(text()).toContain('Rename the app');
     fail = false;
     await click(more());
@@ -672,6 +696,26 @@ describe('applying', () => {
     );
   });
 
+  it('is not applied as somebody else, nor while it cannot be read who is signed in', async () => {
+    const { staff } = await openSet();
+    await previewOf('CRM');
+    await askApply(1);
+    const me = staff.answers['staff.me'];
+    staff.answers['staff.me'] = new TypeError('Failed to fetch');
+    await confirmApply();
+    await until(() =>
+      expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+        tx('pageParts.issue.who_unread'),
+      ),
+    );
+    staff.answers['staff.me'] = me;
+    staff.somebodyElse();
+    await confirmApply();
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(staff.count('changeSets.apply')).toBe(0);
+  });
+
   it('calls once for two clicks on the answer, also while the dialog fades', async () => {
     const spy = fading();
     try {
@@ -839,6 +883,8 @@ describe('reading one change set', () => {
     await askApply(1);
     await confirmApply();
     await until(() => expect(text()).toContain(tx('changeSets.one.stale')));
+    // Said once: the shared part does not say it beside it.
+    expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
     expect(resultText(T1)).toContain(tx('changeSets.one.newVersion', { version: 4 }));
   });
 

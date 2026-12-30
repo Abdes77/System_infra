@@ -7,9 +7,10 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { useState } from 'react';
 import { api } from '../../api';
 import { useMay } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { useStaffName } from '../alerts/queries';
 import type { ToldMessage } from './parts';
-import { CATALOGUE_KEY, refusalsOf, removalsQuery, rowsOf } from './queries';
+import { CATALOGUE_KEY, refusalsOf, refusedKeys, removalsQuery, rowsOf } from './queries';
 import {
   checkRemoval,
   doneKeys,
@@ -61,8 +62,12 @@ export function Removals({
     }
   }
 
+  const sameStaff = useSameStaff(adding);
   const add = useMutation({
-    mutationFn: (input: RemovalInput) => api.finder.removals.add(input),
+    mutationFn: async (input: RemovalInput) => {
+      await sameStaff();
+      return api.finder.removals.add(input);
+    },
     onSuccess: ({ inUse }, input) => {
       setAsking(false);
       onClose();
@@ -87,11 +92,7 @@ export function Removals({
       }
       setErrors(refused);
       const code = refusals.find(({ field }) => !FIELDS.some((one) => one === field))?.code;
-      setProblem(
-        code
-          ? t([`catalogue.add.refused.${code}`, 'catalogue.refused'], { code })
-          : t('pageParts.issue.check'),
-      );
+      setProblem(code ? t(refusedKeys('add', code), { code }) : t('pageParts.issue.check'));
     },
     onSettled: () => void client.invalidateQueries({ queryKey: CATALOGUE_KEY }),
   });

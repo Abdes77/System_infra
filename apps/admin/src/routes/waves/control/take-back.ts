@@ -30,9 +30,10 @@ export interface TakeBackEnd extends TakeBackProgress {
   /**
    * `finished`: every customer was asked for. `busy` and `running`: the server refused the call.
    * `unread`: the customers could not be read, no call was sent. `failed`: a call did not answer,
-   * so its customers may have been taken back. `stopped`: `signal`.
+   * so its customers may have been taken back. `stopped`: `signal`. `staff`: `sameStaff` refused,
+   * so the rest was not asked for.
    */
-  end: 'finished' | 'busy' | 'running' | 'unread' | 'failed' | 'stopped';
+  end: 'finished' | 'busy' | 'running' | 'unread' | 'failed' | 'stopped' | 'staff';
 }
 
 const reasonOf = (error: unknown): unknown =>
@@ -40,6 +41,7 @@ const reasonOf = (error: unknown): unknown =>
 
 export async function takeBack({
   list,
+  sameStaff,
   rollback,
   wait,
   onProgress,
@@ -47,6 +49,8 @@ export async function takeBack({
 }: {
   /** One page of the matching upgraded customers. */
   list: (cursor?: string) => Promise<{ items: readonly Customer[]; nextCursor: string | null }>;
+  /** Throws unless whoever confirmed is signed in still; asked before each call. */
+  sameStaff: () => Promise<void>;
   rollback: (tenantIds: string[]) => Promise<RolloutRollbackResult>;
   /** Resolves after `ms`, or as soon as `signal` is aborted. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -86,6 +90,12 @@ export async function takeBack({
     const part = ids.slice(from, from + TAKE_BACK_MAX);
     let answer: RolloutRollbackResult | null = null;
     for (let repeats = 0; answer === null; repeats += 1) {
+      if (signal.aborted) return ended('stopped');
+      try {
+        await sameStaff();
+      } catch {
+        return ended('staff');
+      }
       if (signal.aborted) return ended('stopped');
       try {
         answer = await rollback(part);

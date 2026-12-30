@@ -4391,7 +4391,8 @@
           "running": "Stopped: the waves are running again. Pause them first.",
           "unread": "The customers could not be read. Nothing was taken back. Try again.",
           "failed": "Stopped: a request had no proper answer. Its customers may have been taken back; the counts on this page are read again.",
-          "stopped": "Stopped, as you asked."
+          "stopped": "Stopped, as you asked.",
+          "staff": "Stopped: somebody else may be signed in by now. Nobody was asked for after that. Load the page again before you go on."
         }
       },
       "refused": {

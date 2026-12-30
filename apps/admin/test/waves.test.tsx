@@ -234,6 +234,18 @@ describe('the list of upgrades in waves', () => {
     expect(buttonsIn(document.body, tx('waves.more'))).toHaveLength(0);
   });
 
+  it('says a further page that failed at its button alone', async () => {
+    await visit('/upgrades/waves', {
+      'rollouts.list': ({ cursor }: { cursor?: string }) =>
+        cursor ? refusal('INTERNAL') : { items: [rolloutOf('r1')], nextCursor: 'next' },
+    });
+    await until(() => expect(rows()).toHaveLength(1));
+    await click(button(document.body, tx('waves.more')));
+    await until(() => expect(text()).toContain(tx('waves.moreFailed')));
+    expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
+    expect(rows()).toHaveLength(1);
+  });
+
   it('says that it loads, and that it failed with a way to try again', async () => {
     const held = gate();
     let fail = true;
@@ -555,6 +567,14 @@ describe('a new upgrade in waves', () => {
     await until(() => expect(button(dialog(), 'Save').getAttribute('aria-busy')).toBe('false'));
     await save();
     expect(staff.count('rollouts.create')).toBe(1);
+  });
+
+  it('is not made in the name of somebody else who signed in since', async () => {
+    const { staff } = await filledForm();
+    staff.somebodyElse();
+    await save();
+    await settle(20);
+    expect(staff.count('rollouts.create')).toBe(0);
   });
 
   it('sends nothing after Cancel, while the form fades out', async () => {

@@ -12,6 +12,7 @@ import { api, errorCode, issuesOf, plansQuery } from '../../api';
 import { validateWavesSearch, WAVE_STATES, type WavesSearch } from '../../views/care/routes';
 import { UpgradeTabs } from '../../views/care/upgrade-tabs';
 import { conflictReason, issueText, StaffPage, useMay } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { useStaffName } from '../alerts/queries';
 import { templatesQuery, templateVersionsQuery } from '../templates/queries';
 import {
@@ -110,8 +111,12 @@ function Waves() {
     enabled: open && mayTenants && values.who === 'plans',
   });
 
+  const sameStaff = useSameStaff(open);
   const create = useMutation({
-    mutationFn: (input: ReturnType<typeof waveInput>) => api.rollouts.create(input),
+    mutationFn: async (input: ReturnType<typeof waveInput>) => {
+      await sameStaff();
+      return api.rollouts.create(input);
+    },
     onSuccess: async (rollout) => {
       void client.invalidateQueries({ queryKey: ROLLOUTS_KEY });
       // Whoever went to another page in the meantime stays there.

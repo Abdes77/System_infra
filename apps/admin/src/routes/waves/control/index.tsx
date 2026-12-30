@@ -7,6 +7,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../../api';
 import { conflictReason, issueText } from '../../../views/page-parts';
+import { useSameStaff } from '../../../views/same-staff';
 import { ROLLOUTS_KEY, waveQuery, waveTargetsKey, waveTargetsQuery } from '../queries';
 import { ControlView } from './control-view';
 import { type Action, type Question, touchedFilter, type Whom } from './questions';
@@ -80,6 +81,7 @@ export function WaveControl({
     open: false,
     opening: 0,
   });
+  const sameStaff = useSameStaff(asked.open);
   const [said, setSaid] = useState('');
   const [conflict, setConflict] = useState('');
   const close = () => setAsked((now) => ({ ...now, open: false }));
@@ -94,8 +96,10 @@ export function WaveControl({
   });
 
   const act = useMutation({
-    mutationFn: ({ action, reason }: { action: Action; reason: string }) =>
-      call(action, rolloutId, reason),
+    mutationFn: async ({ action, reason }: { action: Action; reason: string }) => {
+      await sameStaff();
+      return call(action, rolloutId, reason);
+    },
     onSuccess: (answer, { action }) => {
       // The answer is the newest state: the page shows it as the question closes.
       client.setQueryData(waveQuery(rolloutId).queryKey, (now) =>
@@ -156,6 +160,7 @@ export function WaveControl({
         });
         return chosen ? { ...page, items: page.items.filter((x) => chosen.has(x.tenantId)) } : page;
       },
+      sameStaff,
       rollback: (tenantIds) => api.rollouts.rollback({ rolloutId, tenantIds }),
       wait,
       signal: control.signal,

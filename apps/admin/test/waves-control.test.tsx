@@ -497,6 +497,18 @@ describe('start, pause, resume and cancel', () => {
     },
   );
 
+  it.each(ACTIONS)('$action is not sent as somebody else', async ({ action, from }) => {
+    const { staff } = await visit({ 'rollouts.get': from, [`rollouts.${action}`]: from });
+    await openAsk(action);
+    if (action === 'pause') await type(field(dialog(), tx('wavesRun.ask.pause.reason')), 'Why');
+    staff.somebodyElse();
+    await click(confirmButton(action));
+    // The page is drawn anew for them, without the question of the one before.
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(staff.count(`rollouts.${action}`)).toBe(0);
+  });
+
   it('keeps the question with what went wrong, and can be asked again', async () => {
     const { staff } = await visit({ 'rollouts.start': refusal('INTERNAL') });
     await openAsk('start');
@@ -940,6 +952,55 @@ describe('taking back', () => {
     expect(upgraded.applied()).toHaveLength(0);
   });
 
+  it('says further customers that could not be loaded at the button alone', async () => {
+    const upgraded = server(60);
+    const { staff } = await visit(upgraded.answers);
+    await click(choice('chosen'));
+    await until(() => expect(text()).toContain(tx('wavesRun.takeBack.more')));
+    staff.answers['rollouts.targets'] = refusal('INTERNAL');
+    await click(button(document.body, tx('wavesRun.takeBack.more')));
+    await until(() => expect(text()).toContain(tx('wave.targets.moreFailed')));
+    expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
+    expect(one('[data-slot="take-back"]')).toContain('Customer 50');
+  });
+
+  it('takes nobody back as somebody else who signs in during it', async () => {
+    const upgraded = server(250);
+    const { staff } = await visit(upgraded.answers);
+    const slow = gate();
+    staff.answers['rollouts.rollback'] = after(slow, upgraded.rollback);
+    await askBack('all');
+    await confirmBack();
+    await until(() => expect(staff.count('rollouts.rollback')).toBe(1));
+    staff.somebodyElse();
+    await slow.open();
+    await settle(40);
+    expect(staff.count('rollouts.rollback')).toBe(1);
+    expect(upgraded.applied()).toHaveLength(150);
+  });
+
+  it('stops when it cannot be read who is signed in, and says what is left', async () => {
+    const upgraded = server(150);
+    const { staff } = await visit(upgraded.answers);
+    const me = staff.answers['staff.me'];
+    staff.answers['rollouts.rollback'] = (input: unknown) => {
+      staff.answers['staff.me'] = new TypeError('Failed to fetch');
+      return upgraded.rollback(input);
+    };
+    await askBack('all');
+    await confirmBack();
+    await until(() =>
+      expect(one('[data-slot="taking-end"]')).toBe(tx('wavesRun.taking.end.staff')),
+    );
+    expect(one('[data-slot="taking-left"]')).toBe(tx('wavesRun.taking.left', { count: 50 }));
+    expect(staff.count('rollouts.rollback')).toBe(1);
+    // The rest is taken back by the same person, asked anew.
+    staff.answers['staff.me'] = me;
+    await askBack('all');
+    await confirmBack();
+    await until(() => expect(one('[data-slot="taking-sums"]')).toBe(sums(50, 0)));
+  });
+
   it('can be stopped after the call under way, and offers no other action meanwhile', async () => {
     const upgraded = server(150);
     const { staff } = await visit({
@@ -976,7 +1037,7 @@ describe('takeBack', () => {
       };
     });
   const good = async (ids: string[]) => ({ rolledBack: ids.length, refused: [], left: 99 });
-  const plain = { wait: async () => {}, onProgress: () => {} };
+  const plain = { sameStaff: async () => {}, wait: async () => {}, onProgress: () => {} };
 
   it('names 250 customers in three calls, one after another, none twice', async () => {
     let open = 0;
@@ -1048,6 +1109,33 @@ describe('takeBack', () => {
     });
     expect(end).toMatchObject({ end: 'stopped', done: 0, waiting: false });
     expect(refuses).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before each call who is signed in, and sends none after a stop during that', async () => {
+    const list = pages(many(250));
+    const { signal } = new AbortController();
+    const rollback = vi.fn(good);
+    const sameStaff = vi
+      .fn(async () => {})
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce(refusal('CONFLICT', { reason: 'other_staff' }));
+    expect(await takeBack({ ...plain, list, rollback, sameStaff, signal })).toMatchObject({
+      end: 'staff',
+      done: 100,
+    });
+    expect(rollback).toHaveBeenCalledTimes(1);
+
+    const control = new AbortController();
+    const none = vi.fn(good);
+    const end = await takeBack({
+      ...plain,
+      list,
+      rollback: none,
+      sameStaff: async () => control.abort(),
+      signal: control.signal,
+    });
+    expect(end).toMatchObject({ end: 'stopped', done: 0 });
+    expect(none).not.toHaveBeenCalled();
   });
 });
 

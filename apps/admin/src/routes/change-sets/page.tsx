@@ -10,6 +10,7 @@ import { api, errorCode, issuesOf } from '../../api';
 import { validateChangeSetsSearch } from '../../views/care/routes';
 import { UpgradeTabs } from '../../views/care/upgrade-tabs';
 import { issueText, StaffPage, useMay } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { useStaffName } from '../alerts/queries';
 import { useAlive } from '../waves/form';
 import { ChangeSetsView } from './change-sets-view';
@@ -77,8 +78,12 @@ function ChangeSets() {
   const sending = useRef(false);
   const alive = useAlive();
 
+  const sameStaff = useSameStaff(open);
   const create = useMutation({
-    mutationFn: (sent: FormValues) => api.changeSets.create(formInput(sent)),
+    mutationFn: async (sent: FormValues) => {
+      await sameStaff();
+      return api.changeSets.create(formInput(sent));
+    },
     onSuccess: async (made) => {
       void client.invalidateQueries({ queryKey: CHANGE_SETS_KEY });
       // Whoever went to another page in the meantime stays there.

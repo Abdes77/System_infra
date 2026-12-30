@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../../api';
 import { issueText } from '../../page-parts';
+import { useSameStaff } from '../../same-staff';
 import { ConfirmCare } from '../confirm';
 import { Link } from './link';
 
@@ -70,6 +71,7 @@ export function RestoreSwitch({
     if (off) void client.invalidateQueries({ queryKey: ['tenants', 'overrides', tenantId] });
   }, [off, tenantId, client]);
 
+  const sameStaff = useSameStaff(asking !== null);
   const change = useMutation({
     mutationFn: async (to: 'allow' | 'stop') => {
       if (to === 'stop') {
@@ -84,6 +86,7 @@ export function RestoreSwitch({
         // Not sent: the answer is in the cache, and the line below says why.
         if (openRunOf(now)) return false;
       }
+      await sameStaff();
       await api.overrides.setFeature({
         tenantId,
         key: FEATURE,

@@ -714,6 +714,7 @@ describe('the progress', () => {
     staff.answers['tenantRestore.get'] = new Error('down');
     await later(3_000);
     await until(() => expect(one(`${PROGRESS} [data-slot="stale"]`)).toBe(tx('phases.stale')));
+    expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
     expect(stateOf('staging')).toBe('current');
     expect(offered('restoreRun.cancel.open')).toBe(1);
     expect(document.querySelector('[data-slot="run-off"]')).toBeNull();
@@ -1092,6 +1093,7 @@ describe('the past runs', () => {
     staff.answers['tenantRestore.list'] = new Error('down');
     await act(async () => client.invalidateQueries({ queryKey: ['restore', 'past'] }));
     await until(() => expect(one('[data-slot="past-old"]')).toContain(tx('restoreRun.past.old')));
+    expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
     await page?.unmount();
     page = null;
     await open({ ...staff.answers }, ADDRESS);
@@ -1249,6 +1251,35 @@ describe('the undo point', () => {
 });
 
 // ---------- the real client ----------
+
+describe('somebody else signed in since, in another tab', () => {
+  it('no restore is started as theirs', async () => {
+    const { staff } = await open({
+      ...answersOf(preview()),
+      'tenantRestore.start': { runId: 'run-2' },
+    });
+    await askStart();
+    await typeSubdomain('globex');
+    staff.somebodyElse();
+    await click(startButton());
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(staff.count('tenantRestore.start')).toBe(0);
+  });
+
+  it('no run is cancelled as theirs', async () => {
+    const { staff } = await open({
+      ...answersOf(run({ state: 'staging' })),
+      'tenantRestore.cancel': { state: 'cancelled' },
+    });
+    await click(button(document.body, tx('restoreRun.cancel.open')));
+    staff.somebodyElse();
+    await click(button(dialog(), tx('restoreRun.cancel.confirm')));
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(staff.count('tenantRestore.cancel')).toBe(0);
+  });
+});
 
 describe('on the real client', () => {
   async function overFetch(answers: Answers) {

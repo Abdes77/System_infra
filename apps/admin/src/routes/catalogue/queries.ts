@@ -59,3 +59,13 @@ export function refusalsOf(error: unknown): Refusal[] | null {
   }
   return null;
 }
+
+/**
+ * The keys of the sentence for a refused change of a kind. The refusals of `useSameStaff`, which
+ * sent nothing, have theirs with the shared parts.
+ */
+export const refusedKeys = (kind: 'add' | 'use' | 'undo', code: string): string[] => [
+  `catalogue.${kind}.refused.${code}`,
+  ...(code === 'other_staff' || code === 'who_unread' ? [`pageParts.issue.${code}`] : []),
+  'catalogue.refused',
+];

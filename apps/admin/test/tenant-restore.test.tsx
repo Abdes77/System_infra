@@ -273,6 +273,39 @@ describe('the switch', () => {
   });
 });
 
+describe('somebody else signed in since, in another tab', () => {
+  it.each([
+    ['allow', false],
+    ['stop', true],
+  ] as const)('%s is not sent as theirs', async (to, enabled) => {
+    const { staff } = await open(ADDRESS, OWNER, {
+      ...answersOf(enabled),
+      'overrides.setFeature': {},
+    });
+    await until(() => button(document.body, tx(`restore.switch.${to}`)));
+    await click(button(document.body, tx(`restore.switch.${to}`)));
+    staff.somebodyElse();
+    await confirm(tx(`restore.switch.${to}`));
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(staff.count('overrides.setFeature')).toBe(0);
+  });
+
+  it('the preview is not asked for as theirs, with the reason that the first one typed', async () => {
+    const { staff } = await open(ADDRESS, OWNER, {
+      ...answersOf(true),
+      'tenantRestore.preview': { runId: 'run-1' },
+    });
+    await fill('2026-12-20', '10:00', 'Wrong import');
+    await send();
+    staff.somebodyElse();
+    await confirm(tx('restore.form.show'));
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(staff.count('tenantRestore.preview')).toBe(0);
+  });
+});
+
 describe('the guard of "Stop allowing"', () => {
   it.each(['requested', 'counting', 'swapping', 'needs_command'])(
     'does not offer it while the newest run is %s',

@@ -5,8 +5,9 @@ import { useTranslation } from '@erp/i18n';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api';
+import { useSameStaff } from '../../views/same-staff';
 import type { ToldMessage, UndoQuestion } from './parts';
-import { CATALOGUE_KEY, refusalsOf } from './queries';
+import { CATALOGUE_KEY, refusalsOf, refusedKeys } from './queries';
 
 /** `done` are the words after it; `tell` shows them, or takes the last ones away with null. */
 export function useUndo<T>(done: string, tell: (told: ToldMessage | null) => void) {
@@ -15,8 +16,12 @@ export function useUndo<T>(done: string, tell: (told: ToldMessage | null) => voi
   const [asked, setAsked] = useState<{ about: T; change: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
+  const sameStaff = useSameStaff(open);
   const undo = useMutation({
-    mutationFn: (input: { id: string; reason: string }) => api.finder.changes.undo(input),
+    mutationFn: async (input: { id: string; reason: string }) => {
+      await sameStaff();
+      return api.finder.changes.undo(input);
+    },
     onSuccess: () => {
       setOpen(false);
       tell({ tone: 'done', text: done });
@@ -34,9 +39,7 @@ export function useUndo<T>(done: string, tell: (told: ToldMessage | null) => voi
       const code = refusals?.[0]?.code;
       tell({
         tone: 'warning',
-        text: code
-          ? t([`catalogue.undo.refused.${code}`, 'catalogue.refused'], { code })
-          : t('catalogue.undo.noAnswer'),
+        text: code ? t(refusedKeys('undo', code), { code }) : t('catalogue.undo.noAnswer'),
       });
     },
     onSettled: () => void client.invalidateQueries({ queryKey: CATALOGUE_KEY }),

@@ -288,6 +288,8 @@ describe('the parts of the page', () => {
       await settle();
       expect(host.querySelectorAll('main li[tabindex="-1"]').length).toBeGreaterThan(0);
       expect(one('[data-slot="stale"]').getAttribute('role')).toBe('alert');
+      // Said once: the shared part does not say it beside it.
+      expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
       staff.answers[call] = good;
       await click(button(one('[data-slot="stale"]'), tx('pageParts.retry')));
       expect(document.querySelector('[data-slot="stale"]')).toBeNull();
@@ -1361,6 +1363,51 @@ describe('the value of a change in words', () => {
 });
 
 // ---------- the real client ----------
+
+describe('somebody else signed in since, in another tab', () => {
+  const asks = {
+    use: async (seen: Awaited<ReturnType<typeof visit>>) => {
+      await click(useButton(READY.release));
+      await type(reasonField(), REASON);
+      return { seen, yes: () => button(dialog(), tx('catalogue.use.confirm')) };
+    },
+    undo: async (seen: Awaited<ReturnType<typeof visit>>) => {
+      await click(undoButtons('c1')[0] as HTMLElement);
+      await type(reasonField(), REASON);
+      return { seen, yes: () => button(dialog(), tx('catalogue.undo.confirm')) };
+    },
+    add: async (seen: Awaited<ReturnType<typeof visit>>) => {
+      await click(button(seen.host, tx(TITLE)));
+      await fill({ placeId: PLACE, reason: REASON });
+      await click(save());
+      return { seen, yes: confirmAdd };
+    },
+  };
+  const cases = [
+    ['use', '/catalogue', 'finder.catalogue.activate'],
+    ['undo', '/catalogue?part=changes', 'finder.changes.undo'],
+    ['add', '/catalogue?part=removals', 'finder.removals.add'],
+  ] as const;
+
+  it.each(cases)('%s is not sent as theirs', async (kind, address, name) => {
+    const { seen, yes } = await asks[kind](await visit(address));
+    seen.staff.somebodyElse();
+    await click(yes());
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(seen.staff.count(name)).toBe(0);
+  });
+
+  it.each(cases)('%s says that it could not be checked who is', async (kind, address, name) => {
+    const { seen, yes } = await asks[kind](await visit(address));
+    seen.staff.answers['staff.me'] = new TypeError('Failed to fetch');
+    await click(yes());
+    await until(() =>
+      expect(document.body.textContent).toContain(tx('pageParts.issue.who_unread')),
+    );
+    expect(seen.staff.count(name)).toBe(0);
+  });
+});
 
 describe('on the real client', () => {
   async function overFetch(address: string, answers: Answers) {

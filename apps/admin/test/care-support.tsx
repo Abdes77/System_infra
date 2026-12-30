@@ -10,9 +10,15 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { act } from 'react';
 import { vi } from 'vitest';
-import { mount, settle } from './staff-page';
+import { mount, settle, click as staffClick } from './staff-page';
 
 export * from './staff-page';
+
+/** A click, and the turns for two calls one after the other: a change first asks who is signed in. */
+export async function click(el: HTMLElement): Promise<void> {
+  await staffClick(el);
+  await settle();
+}
 
 /** A value, an `Error` that the call fails with (`refusal`), or a function of the call's input. */
 export type Answers = Record<string, unknown>;
@@ -82,6 +88,10 @@ export function staffApi(answers: Answers = {}, permissions: string[] = ['tenant
     /** The inputs of the calls of `name`, in their order. */
     inputs: (name: string): unknown[] => fake.inputs.get(name) ?? [],
     count: (name: string): number => fake.inputs.get(name)?.length ?? 0,
+    /** Somebody else signs in, in another tab; the page hears it from its next `staff.me`. */
+    somebodyElse: () => {
+      fake.answers['staff.me'] = { ...me, staffId: 'staff-9', name: 'Eve Else' };
+    },
   };
 }
 

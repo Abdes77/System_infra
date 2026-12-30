@@ -320,6 +320,8 @@ describe('the list of alerts', () => {
     expect(drawn()).toEqual(['a1', 'a2']);
     const stale = host.querySelector('[data-slot="stale"]') as HTMLElement;
     expect(stale.getAttribute('role')).toBe('alert');
+    // Said once: the shared part does not say it beside it.
+    expect(host.querySelector('[data-slot="refresh-failed"]')).toBeNull();
     staff.answers['alerts.list'] = listOf(all);
     await click(button(stale, tx('pageParts.retry')));
     expect(host.querySelector('[data-slot="stale"]')).toBeNull();
@@ -653,6 +655,25 @@ describe('acknowledging', () => {
     });
     await settle();
     expect(staff.count('alerts.acknowledge')).toBe(1);
+  });
+
+  it('is not acknowledged, and no check is run, as somebody else who signed in since', async () => {
+    const { staff } = await open('/alerts?id=a1', [alertOf('a1')], {
+      'alerts.acknowledge': alertOf('a1', taken('staff-9')),
+      'isolation.run': checkOf('k1'),
+    });
+    const me = staff.answers['staff.me'];
+    staff.somebodyElse();
+    await click(button(row('a1'), tx('alerts.acknowledge')));
+    await settle(20);
+    expect(staff.count('alerts.acknowledge')).toBe(0);
+    // The page is Eve's now, and the first one signs in again.
+    await click(button(document, tx('alerts.check.run')));
+    staff.answers['staff.me'] = me;
+    await click(button(dialog(), tx('alerts.check.askConfirm')));
+    await until(() => expect(dialogs()).toBe(0));
+    await settle(20);
+    expect(staff.count('isolation.run')).toBe(0);
   });
 
   it('sends no second call while the list is read again after the first', async () => {
