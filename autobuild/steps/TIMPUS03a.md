@@ -14,9 +14,9 @@ is read later.
 
 ## Owns
 
-- packages/server/src/intake/document-collect.ts (new: the reader `documents`), `collect.ts`, `store.ts` (`nextSource`), `document-store.ts`, `jobs.ts`; packages/server/src/jobs/intake-collect.ts
+- packages/server/src/intake/document-collect.ts (new: the reader `documents`), `collect.ts`, `store.ts` (`nextSource`), `document-store.ts`, `document-reader.ts` (the rounding), `jobs.ts`; packages/server/src/jobs/intake-collect.ts
 - packages/jobs/src/{registry,run}.ts and a test of theirs: one added field and nothing else; its row in docs/ARCHITECTURE.md
-- packages/server/test/intake/{document-collect.test.ts (new),collect.test.ts}
+- packages/server/test/intake/{document-collect.test.ts (new),collect.test.ts,document-reader.test.ts}
 
 ## Do not change
 
@@ -37,6 +37,9 @@ one source it is `later` with `reader_no_time`: a server without a worker must n
 (`document-store`), then the rows, page by page, each commit with `position`; the last one sets `position` null and moves `resume` on. A slice that finds a `position` asks the reader the same again, compares the heads of the tables with the stored part (`corrupt` when they differ) and
 writes on from there. All of it stands in `intake_documents`, not in the run's `cursor`, so a new run goes on too. `resume` is given back only while `sha256` of the bytes is the one stored. At most one document is in memory in a process, together with the tables reader's flag.
 
+**From the reviews of TIMPUS01a and TIMPUS01b.** `beginDocument` does not look at the state of the source: call it only for an `uploaded` one, inside the commit that holds the project. The port rounds the fractions of every box to six decimals (a `1e-300`
+takes 302 characters in `jsonb`). A `resume` the table refuses (`23514`, numbers like that within 16,384 bytes) ends the source `corrupt`, never the run. An answer with a page that is stored already, or a `resume` without a new page, is `corrupt`: a reader could else be asked without end.
+
 **Tables.** Key and name `<file name>: <table name>`, `bySignature: false`, `read_id` null, `places` for every cell (`{ place, from: 'text' }`). `beginObject` is a commit of its own and gives the free number itself: pass as `taken` the keys that other sources of the project hold and those that `objects` holds for this document's other tables.
 A table begun just before a cut is then found again by its key and its `source_id`, still empty, and goes on; `objects` notes it with its first rows. At the end of a source its tables without a row are deleted. `continues` adds to the table of that number. A table that became `stale` meanwhile: the document's rows of both tables go and it is read from the start.
 No cell, column or name comes from a marked line: a test with hidden text in a PDF, a Word file and a web page.
@@ -49,7 +52,7 @@ confirmation; only its `lines` are emptied then, `pages`, `tables` and `notices`
 ## Done when
 
 - `timpu-gate.mjs tests packages/server/test/intake/document-collect.test.ts` passes: with the real stand-in a PDF of over 25 pages, Word, web page; with the scripted one: no reader; away five times and then back; a document behind a good CSV, with a reader that takes 14 s on the test clock; a run of the job with `timeLimitMs: 12_000`;
-  cut between any two commits, also right after `beginObject`; one HTML table of 20,000 rows and 25 columns, killed between two pages; `resume` of another file; every error code; a reader that names 10 million lines, page 0, a table that continues none, `detail` with text, 10,000 tables; two files of one name; both limits
+  cut between any two commits, also right after `beginObject`; one HTML table of 20,000 rows and 25 columns, killed between two pages; `resume` of another file; every error code; a reader that names 10 million lines, page 0, a table that continues none, `detail` with text, 10,000 tables; two files of one name; both limits; a box and a `resume` with `1e-300`; the same page again and again
 - `timpu-gate.mjs tests packages/server/test/intake/collect.test.ts packages/server/test/intake/collect-job.test.ts packages/server/test/intake/no-values.test.ts packages/server/test/isolation/intake.test.ts packages/server/test/isolation/jobs.test.ts packages/jobs` passes
 - `node autobuild/steps/timpu-gate.mjs outside`, `fences` and `phases` exit 0
 - The report holds `Later:` (what the person sees), `Measured:` (seconds and MB of the largest slice), and under `Not verified:` that a hosted server without a worker (12 s) reads no document

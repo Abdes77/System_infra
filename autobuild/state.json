@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:06:22Z",
   "runner": "01Mqro95Fyd13YuDFmZJbw8j",
   "lean": true,
@@ -98,6 +98,5 @@
     "TIMPUS13"
   ],
   "watchdog": "trig_01LD3KVSffP3wB3HF1KJKMoY",
-  "runner_started_at": "2026-12-29T22:06:25Z",
-  "reason": "merge of main and brief corrections between S01b and S02"
+  "runner_started_at": "2026-12-29T22:06:25Z"
 }
