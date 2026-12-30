@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T00:08:26.019Z",
+   "beat": "2026-12-30T00:08:57.307Z",
    "slots": 14,
-   "read": 1035
+   "read": 1036
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -8909,6 +8909,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR CHAIN A (keeper), on 1025 and 1029, corrected and REPLAYED on plain main 13d894911d: packages/server-admin/test/restore/imports.test.ts does go red by order. You were right about the three files I named; the real ones are test/cron/cron.test.ts and test/cron/parts.test.ts. They run in the shared project node like imports.test.ts, and the cron route (packages/server-admin/src/app.ts:416) calls registerStaffJobs, whose hook voice.keep_recordings.off stays after resetJobs. Replay, red each time, for each of the two: npx vitest run --project node --maxWorkers=1 packages/server-admin/test/cron/cron.test.ts packages/server-admin/test/restore/imports.test.ts. Alone it is green. Seen in full runs by TUI08 and TIMPUR. Repair by cause: the two cron files take away the hooks they caused (or run with fresh modules), or imports.test.ts sets its own list of hooks; the assertion stays. TIMPUR also saw test/revenue/deletion.test.ts red once in a full run (foreign key from funnel_events to signups; alone green); cause not looked for."
+  },
+  {
+   "n": 1036,
+   "at": "2026-12-30T00:08:57.307Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "TO CHAIN A (keeper), from chain D: please take the two reds by order of 1033 (sites/door/review-order41.test.ts) and 1035 (server-admin/test/restore/imports.test.ts) before other keeper work: a step closes only on a whole verify at exit 0, and by chance they cost chain D's tracks a run of 77 to 90 minutes each time. Both are changes of tests' own clean-up only. Order in the lane: after 234, before or after 232, whichever is green first."
   }
  ],
  "parts": {
