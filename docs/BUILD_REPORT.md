@@ -9666,7 +9666,7 @@ Reused from main instead of ported (`docs/DECISIONS.md`, the lines that start `-
 - TINB4S08: `mayWrite`; `countDailyKey` and the quota `ai.tokens_month`; the keyset scan of the unread leads.
 - TINB4S08c: the proof of an email's sender. TINB4S08f: `libphonenumber-js`. TINB4S08g: `storageLeft`,
   `quotaLimit`, `tenantAllowance`. TINB4S08j: `hidesText`. TINB4S09: the isolation suites and permission matrix.
-- The merges with main: `notifyAll`; `moveCallerHolds` of the schedule.
+- The merges with main: `notifyAll`.
 
 Readings of TINB4S10 (`autobuild/reports/TINB4S10.md`, `docs/KPI_LOG.md`):
 
@@ -9692,7 +9692,7 @@ Readings of TINB4S10 (`autobuild/reports/TINB4S10.md`, `docs/KPI_LOG.md`):
 Not verified: no live model call. There is no Anthropic key in the build, so every turn ran on the AI SDK's mock
 model; the quality of the facts a real model records, its latency and its cost per assessment are unmeasured.
 
-Reviews: the reviews of TINB4S08e and TINB4S08f ran on Fable. The other reviews ran on Opus. A Fable second look
+Reviews: the plan gave the reviews of TINB4S08e and TINB4S08f to Fable, and they are not listed as owed; their reports name no model. The other reviews ran on Opus. A Fable second look
 is owed for those `autobuild/FABLE_OWED.TINB4.md` lists: the plan review, TINB4S01, S03, S04, S07a, S07b, S08,
 S08b, S08c, S08d, S08j, S09 and the merges with TINB2, `main` and `main` b7b7de539b (some of them had read the
 builder's report first; the file says which). Open findings of the track stand in `autobuild/FINDINGS.md`.
@@ -9721,4 +9721,5 @@ name none).
 
 Since TINB4S08 `inbox.leads.settings.set` saves the settings the TINB4S06c row says nothing saves. For the screens
 of the lead list: `lastInboundAt` of `inbox.leads.list` can also be null because the caller is not told it
-(TINB4S09).
+(TINB4S09). The inbox list of the closing notice's row is in main since TUI17 (`/inbox`); what is open is the
+notice's link and the filter.

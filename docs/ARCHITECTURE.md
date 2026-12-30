@@ -16346,7 +16346,7 @@ type the inbox is bound to and stores the ids in `tenant.inbox_settings.lead_bin
 type answers `inbox_leads_binding_stale`, and nothing is assessed until the map is bound again.
 
 **Settings.** `tenant.inbox_settings.leads` holds one JSON object checked by one zod schema (`leads/settings.ts`:
-required facts, services, service area by postal codes or radius, budget floor, weights, qualifying score), at
+required facts, services, service area by postal codes, or by a radius, which no rule can measure, so the place stays unverified, budget floor, weights, qualifying score), at
 most 16,384 bytes. Its version is the inbox settings row's, shared with the other settings of that row.
 
 **Matching** (`leads/match.ts`). Keys of an identity are channel keys or, when an assessment finds an address or a
@@ -16385,18 +16385,18 @@ the merged lead stays with the status "merged" and a reference to the kept one.
 "qualified" and the reasons, with no model, database or clock. The texts of reasons hold no value. The facts are
 read by one model turn (`extractLeadFacts` of `leads/fields.ts` through `inboxModelTurn`, task `inbox.leads`, the
 forced tool `record_lead_facts`) over the person's last 200 messages. The model gets the messages, who wrote each,
-when and on which platform; no field of the lead record, no id and no name the inbox holds. A fact stays only with
+when and on which platform, and the names of the services from the settings; no field of the lead record, no id and no name the inbox holds. A fact stays only with
 a quote that is in a message the customer wrote, and an address, a number or an amount only as that message has
 it. The reply turn's tool `update_lead_fields` only notes that facts were given; the assessment reads them itself.
 
-**The job `inbox.leads.assess`** (feature `inbox.ai.leads`). It runs on an inbound `inbox.message.stored` and on
+**The job `inbox.leads.assess`** (registered under `inbox.core`; its handler asks for `inbox.ai.leads` first). It runs on an inbound `inbox.message.stored` and on
 `job.inbox.leads.assess`, which a reply turn, a finished merge, a write that met too many conflicts, `assessNow`
 and the sweeper write. Requests are folded: at most one run a lead per 60 seconds, and one run answers all requests
 made before it began. A record write of an earlier run is finished first. A lead that is won, lost or merged is not
 assessed and no turn is spent. A value a member set or cleared is theirs from then on: the record history is read
 against `inbox_lead_assessments.written_values` (what the inbox wrote itself). One assessment is one record write
 through its stored command id, and it always carries the lead's status, so that a lead made won, lost or merged
-meanwhile is a conflict. A run that asked the model, or that the AI limit stopped, leaves an `inbox_ai_turns` row
+meanwhile is a conflict. A run that asked the model, that found no words to ask about, or that the AI limit stopped, leaves an `inbox_ai_turns` row
 (`assessed`, `limit` or `failed`); no text is stored.
 
 **Tables.** `3630` (lead binding and settings, `inbox_lead_assessments`, `inbox_merge_suggestions`, the outcome
@@ -16445,7 +16445,7 @@ no grant, and the caller's own record store decides (a lead it does not return i
 lead record type and `inbox_ai_turns` of TINB and TINB3, the binding by keys, the TINB3 settings pattern and prompt
 helpers, the US states and ZIP code of the country pack and `@erp/scheduling`, `resolveLead`, the record store and
 its history, the job worker and sweeper, `inboxModelTurn` on the AI SDK, the quote check of `@erp/knowledge`,
-`mayWrite`, `countDailyKey`, `scanReturned`, the proof of an email's sender, the schedule's `moveCallerHolds`, the
+`mayWrite`, `countDailyKey`, `scanReturned`, the proof of an email's sender, the
 storage limit and `notifyAll`.
 
 **Not verified.** No live model call was made (no Anthropic key in the build); every turn runs on the AI SDK's mock

@@ -817,24 +817,35 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
   const slot = takeSlot();
   await expect(reply(c, booking(slot, cut))).rejects.toThrow('cut off');
   await longAgo(slot);
-  // 26 wait for 25 places, which are drawn anew each time.
+  // 26 wait for 25 places, which are drawn anew each time. A sweep that something else held up is
+  // measured again, twice at most.
   const took: number[] = [];
-  while (((await hold(slot)).includes('confirmed') && took.length < 20) || took.length < 3) {
+  while (
+    ((await hold(slot)).includes('confirmed') && took.length < 20) ||
+    (took.length < 3 && Math.min(...took) >= 2_000)
+  ) {
     const started = performance.now();
     await sweep();
     took.push(performance.now() - started);
   }
   // The quickest one says how long a sweep takes; what the others took more, something else took.
   const each = Math.min(...took);
-  const { reads, pages } = await sweepWork();
   process.stdout.write(
-    `a sweep with 200 conversations of the day: ${Math.round(each)} ms, ${reads} reads, ${pages} pages\n`,
+    `a sweep with 200 conversations of the day: ${Math.round(each)} ms, the quickest of ${took.length}\n`,
   );
   expect(await hold(slot)).toEqual(['cancelled']);
   // Those the customers were told of are left alone.
   const told = (await holdsNow()).filter((h) => h.starts_at.getTime() > now + 499 * HOUR);
   expect(told.filter((h) => h.state === 'confirmed')).toHaveLength(175);
   expect(each).toBeLessThan(2_000);
+});
+
+it('a sweep with those 200 conversations reads for its 25 places, not for each of them', async () => {
+  expect((await holdsNow()).filter((h) => h.state === 'confirmed').length).toBeGreaterThanOrEqual(
+    175,
+  );
+  const { reads, pages } = await sweepWork();
+  process.stdout.write(`the work of that sweep: ${reads} reads, ${pages} pages\n`);
   // Counted, so that a busy machine neither turns this red nor hides a sweep that does more: about 60
   // reads, of the 25 places and not of the 200 conversations, and 9,000 pages.
   // More than one for each place: a sweep whose reads were not counted proves nothing.
