@@ -1,4 +1,6 @@
-STATUS: DONE
+STATUS: BLOCKED
+
+Blocked by the plan's own check, not by a reading: the split command of this step, as the orchestrator corrected it for TS6B-F28, names packages/server/test/isolation/formulas.slow.test.ts, which vitest leaves out without ERP_SLOW_TESTS=1, so the check says "no test file ran". With the variable set for the whole run, packages/server-admin/test/fleet/stack.slow.test.ts fails in split mode (3 cases; it passes with one database). This was the last attempt, so the step is replaced by TS6BS15a with the corrected command. Every reading below stands.
 
 Verify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f66898e921, 30 December 2026)
 

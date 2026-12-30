@@ -4,15 +4,7 @@
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": {
-    "id": "TS6BS15",
-    "phase": "build",
-    "attempt": 3,
-    "base": "73903920a1a8501d9f52f80d28f3d088fa5b86e0",
-    "issued": false,
-    "issued_at": "2026-12-30T15:23:10Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -130,13 +122,16 @@
       "review": "applied"
     },
     "TS6BS15": {
-      "status": "todo",
-      "attempts": 3,
-      "rescued": true
+      "status": "blocked",
+      "attempts": 4,
+      "rescued": true,
+      "reason": "its builder reported BLOCKED again after a rescue. Blocked by the plan's own check, not by a reading: the split command of this step, as the orchestrator corrected it for TS6B-F28, names packages/server/test/isolation/formulas.slow.test.ts, which vitest leaves out without ERP_SLOW_TESTS=1, so the check says \"no test file ran\". With the variable set for the whole run, packages/server-admin/test/fleet/stack.slow.test.ts fails in split mode (3 cases; it passes with one database). This was the last attempt, so the step is replaced by TS6BS15a with the corrected command. Every reading below stands.",
+      "blocked_at": "2026-12-30T17:07:13Z"
     },
     "TS6BS16": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TS6BS15, which was not built"
     },
     "TS6BS09a": {
       "status": "done",
@@ -259,10 +254,10 @@
   "last_failure": {
     "id": "TS6BS15",
     "phase": "build",
-    "attempt": 2,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow packages/server/test/isolation packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts\" exited with code 1 (twice in a row). Last output:\nts6b split: packages/server/test/isolation/not-compared.test.ts failed: the tables a fingerprint leaves out no function erp_client reaches names one of them; the tables a fingerprint leaves out the guards of posted documents put together three statements, and none names one of them\nts6b split: vitest exited 1",
-    "log": "autobuild/logs/TS6BS15.build.2.log",
-    "at": "2026-12-30T15:59:15Z"
+    "attempt": 4,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6BS15.md) says:\nBlocked by the plan's own check, not by a reading: the split command of this step, as the orchestrator corrected it for TS6B-F28, names packages/server/test/isolation/formulas.slow.test.ts, which vitest leaves out without ERP_SLOW_TESTS=1, so the check says \"no test file ran\". With the variable set for the whole run, packages/server-admin/test/fleet/stack.slow.test.ts fails in split mode (3 cases; it passes with one database). This was the last attempt, so the step is replaced by TS6BS15a with the corrected command. Every reading below stands.\n\nVerify: exit 0 by GitHub's run 52764723614 (head ba836a421aeac8aa89432b27b8eed3f66898e921, 30 December 2026)\n\nThat run's one red test job at first was tests (3), by packages/inbox-widget-client/test/attacks.test.ts \"attack-storage\" (5,005 of 5,000 ms, main's test; test name and time as the coordinator gave them); it was green on its one re-run.\n\nDONE rests on the coordinator's decision of 30 December 2026, 15:09 UTC, about `test:e2e` (below). `test:e2e` did not pass here. The step's check in the gate is now `node autobuild/steps/ts6b-checks.mjs floor`, which is ok; `node tools/accept/run.mjs --floor` is unchanged and still exits 1 for `test:",
+    "log": null,
+    "at": "2026-12-30T17:07:13Z"
   },
-  "reason": "brief of TS6BS16 is brought up to date"
+  "reason": "TS6BS15 and TS6BS16 are replaced by TS6BS15a and TS6BS16a"
 }
