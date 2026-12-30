@@ -1635,5 +1635,14 @@ the worker pool before repairs 7 showed the emptied-table statistics (corrected 
 - **Question for the owner** on the board (1017, from T18L): files attached to kept invoices and
   entries when a workspace is deleted. T18LS16 went to TUI15 (part 60).
 
+### 30 December, 02:20 to 04:15 UTC: TPO10 in the lane, TADY closing
+
+- **TPO10 is ready and in the lane** as pull request 299 (head ecadb7d78b, every GitHub job green,
+  deploy: nothing); chain A may carry it in a bundle.
+- **TSHO18 started in its place:** session_01Mqro98s5a1N9DgoDNLMbEV, `claude/final-build-tsho18` from
+  main 287ac68c80. An industry-module track, because nothing of a higher group had a free step.
+- **TADY** has 29 of 29 steps; its required money review is done and repaired. It lands after
+  TUI08's cut of the client's first load: 232 brings that to 349.98 of 350 kB and TADY adds 0.03.
+
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
