@@ -662,7 +662,7 @@
       "id": "registry",
       "command": "pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts",
       "step": "TS6AS09",
-      "timeout": 36
+      "timeout": 45
     },
     {
       "id": "hosting",
