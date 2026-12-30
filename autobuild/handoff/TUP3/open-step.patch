@@ -151,10 +151,10 @@ index b9dc239467..3496a7ed1b 100644
  ]
 diff --git a/packages/db/test/personal-pages-table.test.ts b/packages/db/test/personal-pages-table.test.ts
 new file mode 100644
-index 0000000000..a4795ad93a
+index 0000000000..916344c2fc
 --- /dev/null
 +++ b/packages/db/test/personal-pages-table.test.ts
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,242 @@
 +// The pages users made for themselves (TUP3S02, migration 4730): `tenant.personal_pages` as
 +// erp_client inside a tenant context, in every tenant database. What reads and writes it in the
 +// product is tested in `packages/server/test/personal/pages-part.test.ts`.
@@ -303,8 +303,10 @@ index 0000000000..a4795ad93a
 +
 +      const own = ownRows(TABLE, personalUser(a, newId()));
 +      const plan = await inTenant('client', target, a, async (c) => {
-+        // The test's table is nearly empty: without this the planner reads it whole.
++        // The test's table is nearly empty, where any plan costs the same. Without a whole read and a
++        // whole sort only an index that gives the order of the menu is left.
 +        await c.query('set local enable_seqscan = off');
++        await c.query('set local enable_sort = off');
 +        return c.query(
 +          `explain select id, title, position from tenant.personal_pages
 +            where ${own.text} order by position, id`,
@@ -611,7 +613,7 @@ index 8c881b33bf..b0e69fe7e2 100644
    'rt_sample',
 diff --git a/packages/server/src/personal/pages.ts b/packages/server/src/personal/pages.ts
 new file mode 100644
-index 0000000000..27509b2b8a
+index 0000000000..e0443134e2
 --- /dev/null
 +++ b/packages/server/src/personal/pages.ts
 @@ -0,0 +1,116 @@
@@ -721,7 +723,7 @@ index 0000000000..27509b2b8a
 +      if (left.length === 0) await markPersonal(tx, who, 'pages', false);
 +      return page.version;
 +    },
-+    audit: () => ({}),
++    audit: (version) => ({ version }),
 +    events: () => [
 +      {
 +        topic: 'personal.changed',
@@ -732,17 +734,16 @@ index 0000000000..27509b2b8a
 +  });
 +}
 diff --git a/packages/server/src/personal/parts/pages.ts b/packages/server/src/personal/parts/pages.ts
-index 097929e33c..2b24dbe71d 100644
+index 097929e33c..155baecd44 100644
 --- a/packages/server/src/personal/parts/pages.ts
 +++ b/packages/server/src/personal/parts/pages.ts
-@@ -1,9 +1,15 @@
+@@ -1,9 +1,14 @@
 -// The part `pages` of the personal layer: a user's own pages. It holds nothing yet, so
 -// there is nothing to load, sweep or forget; track TUP3 replaces this file and no other.
 +// The part `pages` of the personal layer: a user's own pages (autobuild/SPEC.md Q47.305). The start
 +// of the app gets their ids, titles and order; what is on a page is read when it is opened. No
 +// `sweep`: a page holds no record data, and what its reader may no longer see is taken out at each
 +// opening.
-+
 +import { forgetPages, type OwnPage, ownPages } from '../pages.ts';
  import type { PersonalPartEntry } from '../parts.ts';
  
@@ -820,7 +821,7 @@ index b1cc69284f..864e8f5ac6 100644
        ids.intakeRunId,
 diff --git a/packages/server/test/personal/pages-part.test.ts b/packages/server/test/personal/pages-part.test.ts
 new file mode 100644
-index 0000000000..3b77d924b2
+index 0000000000..4c9c9ac316
 --- /dev/null
 +++ b/packages/server/test/personal/pages-part.test.ts
 @@ -0,0 +1,503 @@
@@ -927,7 +928,7 @@ index 0000000000..3b77d924b2
 +    [t.tenantId],
 +  );
 +  const out: Record<string, string[]> = {};
-+  for (const { user_id, id } of rows) (out[user_id] ??= []).push(id);
++  for (const { user_id, id } of rows) out[user_id] = [...(out[user_id] ?? []), id];
 +  return out;
 +}
 +/** The mark `has_pages` of the user; null without a row. */
