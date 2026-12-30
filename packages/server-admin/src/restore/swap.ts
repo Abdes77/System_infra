@@ -63,7 +63,9 @@
 //   4. the tenant's records lock, exclusively (`LOCK_WRITERS`), 500 ms at a time;
 //   5. the rows of the tables marked `lockBeforeSwap`;
 //   6. the rows of the `guard` tables an app role may change, by id (`lockedGuardPrints`);
-//   7. the replaced rows, then the lock of the stored totals with the events set aside.
+//   7. the replaced rows, then the lock of the stored totals with the events set aside;
+//   8. the rows of `portal_links` that end (links.ts): every app role that writes the table holds
+//      the tenant's records lock shared, so none can hold one of them now.
 // A write of the migrator takes no records lock, so it can meet the swap in a deadlock (KR3-20).
 import { setTimeout as pause } from 'node:timers/promises';
 import {

@@ -4,12 +4,13 @@
 // because its creator was demoted or is no member any more, would open again. One capture (tag
 // `admin-restore-links`); four tenants: A is previewed and restored, B holds the same links and is
 // never touched, C's restore is cut off and resumed, D has no link that could end.
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { unsafeDbEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { connect } from '../../../db/src/migrate.ts';
 import { readPortalLink } from '../../../server/src/portal/link.ts';
 import { newPortalToken, portalTokenHash } from '../../../server/src/portal/session.ts';
 import {
@@ -20,6 +21,7 @@ import {
   reportTotals,
   requestRun,
 } from '../../src/restore/engine.ts';
+import { openLinks, revokeOpenLinks } from '../../src/restore/links.ts';
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import {
   backdateTenant,
@@ -222,6 +224,69 @@ afterAll(async () => {
   await kit.cleanUp();
   expect(await kit.leftovers()).toEqual([]);
 }, HOOK_MS);
+
+describe('the statements that count and end links', () => {
+  it('name the tenant themselves: a role no policy binds touches no other tenant', async () => {
+    // The first tenant database listed is `main`, where these tenants live.
+    const [, url] = Object.entries(unsafeDbEnv('superuser')).find(([name]) =>
+      name.startsWith('CLIENT_TENANT_'),
+    ) as [string, string];
+    const sql = connect(url);
+    class Undo extends Error {}
+    const query = (tx: { unsafe: typeof sql.unsafe }) =>
+      (async (text, params) => [
+        ...(await tx.unsafe(text, (params ?? []) as string[])),
+      ]) as TenantWriteTx['query'];
+    try {
+      await sql
+        .begin(async (tx) => {
+          const q = query(tx);
+          const openOf = async (w: World) => {
+            const [row] = await q(
+              `select count(*)::int as n from tenant.portal_links
+                where tenant_id = $1::uuid and revoked_at is null`,
+              [w.tenantId],
+            );
+            return row?.n;
+          };
+          // Unbound: it sees both tenants without a word of `app.tenant_id`.
+          expect([await openOf(a), await openOf(b)]).toEqual([4, 4]);
+          expect(await openLinks(q, a.tenantId)).toBe(3);
+          expect(await revokeOpenLinks({ query: q, tenantId: a.tenantId })).toBe(3);
+          expect([await openOf(a), await openOf(b)]).toEqual([1, 4]);
+          throw new Undo();
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof Undo)) throw error;
+        });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  });
+
+  it('a link made after the transaction began does not end before it was made', async () => {
+    await onTenant(b.tenantId, async (q) => {
+      const id = newId();
+      await q('savepoint mine');
+      await q(
+        `insert into tenant.portal_links
+           (tenant_id, id, token_hash, record_type_id, record_id, role_id, page_id, param_name,
+            expires_at, created_by, created_at)
+         values ($1::uuid, $2::uuid, $3, $2::uuid, $2::uuid, $2::uuid, $2::uuid, 'id',
+                 now() + interval '1 day', $2::uuid, now() + interval '1 second')`,
+        [b.tenantId, id, portalTokenHash(newPortalToken())],
+      );
+      await revokeOpenLinks({ query: q as TenantWriteTx['query'], tenantId: b.tenantId });
+      const [row] = await q(
+        `select revoked_at = created_at as same, revoked_at > now() as later
+           from tenant.portal_links where tenant_id = $1::uuid and id = $2::uuid`,
+        [b.tenantId, id],
+      );
+      expect(row).toEqual({ same: true, later: true });
+      await q('rollback to savepoint mine');
+    });
+  });
+});
 
 describe('public links and a tenant restore', () => {
   it(

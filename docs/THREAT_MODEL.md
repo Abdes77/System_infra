@@ -2080,7 +2080,9 @@ Residual risks of public links, accepted:
   membership first and the roles after, in two databases: between the two, and until the next try when
   it is cut short, the person's links still open. What bounds it: the link's end
   (`portal.linkMaxDays`, 90 days unless set); a holder of `manageMembers` sees and revokes every link;
-  the next removal, or any way back into the workspace, revokes them. A restore of the tenant by staff
+  the next removal, or any way back into the workspace, revokes them. The same holds for somebody a
+  restore takes out after its swap, who made a link in between with roles such a removal had left in
+  the snapshot. A restore of the tenant by staff
   gives roles back with the snapshot, and so ends every link of the tenant in the same transaction
   (T20D-F5, closed 30 December 2026; `server-admin/test/restore/portal-links.test.ts`).
 - **A restore of a whole database brings links back.** It puts `portal_links` itself back, so a link

@@ -25,9 +25,25 @@ export async function openLinks(q: Query, tenantId: string): Promise<number> {
 }
 
 /**
- * Ends them and answers how many. The swap holds the tenant's records lock, so a link under way was
- * either committed before and ends here, or is judged by the restored roles after the swap. One
- * audit row tells of it, with the number alone, as for a creator who is removed (`revokeLinksOf` of
+ * Ends them and answers how many. Every statement names the tenant itself, whatever policy binds the
+ * role. A link another transaction committed while this one waited for its lock is younger than
+ * `now()`, the time this transaction began: no link ends before it was made.
+ */
+export async function revokeOpenLinks(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+): Promise<number> {
+  const ended = await tx.query(
+    `update tenant.portal_links set revoked_at = greatest(now(), created_at)
+      where ${OPEN_LINKS} returning 1 as one`,
+    [tx.tenantId],
+  );
+  return ended.length;
+}
+
+/**
+ * The step of the swap. The swap holds the tenant's records lock, so a link under way was either
+ * committed before and ends here, or is judged by the restored roles after the swap. One audit row
+ * tells of it, with the number alone, as for a creator who is removed (`revokeLinksOf` of
  * `@erp/server`); the ended rows carry the time of the swap.
  */
 export async function endLinks(
@@ -35,17 +51,14 @@ export async function endLinks(
   actor: Actor,
   object: { kind: string; id: string },
 ): Promise<number> {
-  const ended = await tx.query(
-    `update tenant.portal_links set revoked_at = now() where ${OPEN_LINKS} returning 1 as one`,
-    [tx.tenantId],
-  );
-  if (ended.length > 0) {
+  const links = await revokeOpenLinks(tx);
+  if (links > 0) {
     await writeAuditEntry(tx, {
       actor,
       action: 'portal.link.revoke',
       object,
-      detail: { runId: object.id, links: ended.length },
+      detail: { runId: object.id, links },
     });
   }
-  return ended.length;
+  return links;
 }

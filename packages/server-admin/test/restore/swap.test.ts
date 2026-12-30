@@ -577,6 +577,12 @@ describe('A real run of A', () => {
   let previewA = '';
   let run: RestoreRun;
   let keepBefore: Awaited<ReturnType<typeof tenantState>>;
+  /** The public links without the one column a restore writes. */
+  const linkRows = () =>
+    liveRows(a.tenantId, { portal_links: { leaveOut: ['revoked_at'] } }).then(
+      (r) => r.portal_links,
+    );
+  let linksBefore: Awaited<ReturnType<typeof linkRows>>;
   const seen: Record<string, number> = {};
 
   it(
@@ -620,6 +626,7 @@ describe('A real run of A', () => {
     'KR2: replaces A’s restore tables by the snapshot’s in one swap, the kept rows stay',
     async () => {
       keepBefore = await tenantState(a.tenantId);
+      linksBefore = await linkRows();
       const versionsBefore = await versionsOf(a.tenantId);
       const off = registerRestoreReplay({
         name: 'test.swap.looks',
@@ -664,7 +671,7 @@ describe('A real run of A', () => {
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
         // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
         if (table === 'totals_rollups') continue;
-        // The built-in step `portal.links.revoke` ends each open link: checked below.
+        // The built-in step `portal.links.revoke` writes `revoked_at` of this one: all else below.
         if (table === 'portal_links') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
@@ -691,11 +698,9 @@ describe('A real run of A', () => {
         expect(kept.filter(([, row]) => row.text.includes(String(hash)))).toHaveLength(1);
       }
 
-      // Every public link of the tenant is still there and is over.
-      const linksIn = (state: typeof after) =>
-        [...state.keys()].filter((key) => key.startsWith('portal_links|')).sort();
-      expect(linksIn(after)).toEqual(linksIn(keepBefore));
-      expect(config.links).toEqual({ revoked: linksIn(keepBefore).length });
+      // Every public link is still there as it was, but for the time it ended; every one is over.
+      expect(await linkRows()).toEqual(linksBefore);
+      expect(config.links).toEqual({ revoked: Object.keys(linksBefore ?? {}).length });
       const [open] = await onTenant(a.tenantId, (qa) =>
         qa(
           `select count(*)::int as n from tenant.portal_links

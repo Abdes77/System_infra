@@ -2150,8 +2150,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      other parts of the configuration whose access differs. `giveBack`: the memberships and roles
      that `restoreRemovedAccess` gives back. What is in none of these lists does not come back.
    - `links`: `revoked`, how many public links of the portal the restore ends: all that are open or
-     suspended now. The command prints the number as `linksRevoked`. Tell the company before you
-     start: these addresses never open again, also not after an undo.
+     suspended now. The command prints the number as `linksRevoked`, and no `linksRevoked` when there is
+     none. With one or more, tell the company before you start: these addresses never open again, also not after an undo.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
