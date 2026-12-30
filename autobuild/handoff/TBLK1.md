@@ -23,3 +23,4 @@ State of 30 December 2026. Draft pull request 296, not in the lane. `autobuild/s
 - S07: the first full verify was red (5 tests; `autobuild/reports/TBLK1S07.verify-1.md`), repaired by the reviewer. Main c504fa1d67 with TUI08 is merged (249c20d5b4). Shell 341.44 kB, main 340.75.
 - Known slow on main too: `apps/admin/test/billing-policies.test.tsx`, "works without a pointer, second half", 4.0 to 5.0 s of its 5 (TBLK1-F3).
 - The full verify of S07 is asked of GitHub on draft pull request 296: `bash autobuild/steps/tblk1.sh await TBLK1S07`, then pause, gate, `autobuild/steps/TBLK1S08.md` line 31 to 350 kB, `replan`, `resume`, S08.
+- 30 December, 14:10 UTC: the local second run was red on four files of other tracks (TBLK1-F4); main 2f26226093 (bundle 15) is merged (147e97f102) and the full verify of S07 is asked of GitHub again. The rest as in the line above. S09 may share the run of S08 (orders 159 and 1123) when the code is the same.
