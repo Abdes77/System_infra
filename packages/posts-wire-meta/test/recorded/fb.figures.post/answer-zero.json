@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.facebook.com/documentation/pages-api/platforminsights/page.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows the shape with other metrics.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "name": "post_media_view",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 0
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "3001_9001/insights/post_media_view/lifetime"
+        },
+        {
+          "name": "post_total_media_view_unique",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 0
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "3001_9001/insights/post_total_media_view_unique/lifetime"
+        },
+        {
+          "name": "post_clicks",
+          "period": "lifetime",
+          "values": [
+            {
+              "value": 0
+            }
+          ],
+          "title": "Title",
+          "description": "Text",
+          "id": "3001_9001/insights/post_clicks/lifetime"
+        }
+      ],
+      "paging": {}
+    }
+  },
+  "value": [
+    {
+      "externalId": "3001_9001",
+      "figure": "shown",
+      "value": 0
+    },
+    {
+      "externalId": "3001_9001",
+      "figure": "reached",
+      "value": 0
+    },
+    {
+      "externalId": "3001_9001",
+      "figure": "clicks",
+      "value": 0
+    }
+  ]
+}
