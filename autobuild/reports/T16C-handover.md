@@ -1,16 +1,15 @@
 # T16C: hand-over note
 
-State of 30 December 2026, 17:25 UTC. Rest until Tuesday 5 January 2027, 21:00 UTC, from 19:00 UTC on 30 December at the latest.
+State of 30 December 2026, 18:15 UTC. Rest until Tuesday 5 January 2027, 21:00 UTC, from 19:00 UTC on 30 December at the latest.
 
 ## Where the track is
 
-- 10 of 27 steps done and gated. Open: **T16CS06b** (issued, attempt 1, phase build; nothing of it in the main tree yet).
+- **13 of 27 steps done and gated.** T16CS06b, T16CS15 and T16CS01b were closed at 18:13. The run is **paused between two steps**: no step is open, so `main` can be merged.
 - The branch holds `main` 0a1f28e748 (merge 10). Newest facts are in this note; `autobuild/steps/WAITS.md` is behind and is corrected between two steps.
 - Built and independently reviewed, no green full verify yet, as patches in `autobuild/wip/`, to be applied in this order on the branch:
-  1. `T16CS06b-15-01b-reviewed.patch` (three steps, one shared full verify)
-  2. `T16CS07a-`, `T16CS07b-`, `T16CS08-`, `T16CS09-`, `T16CS10-`, `T16CS12-draft.patch` (the name says draft, each holds its review report and corrections)
-  3. `T16CS13-draft.patch` (built, K2 100 percent; its review runs: `T16CS13-review-wip.patch` when it is there)
-  4. `T16CS11-draft.patch`, when it is there: unfinished, read its report first
+  1. `T16CS07a-`, `T16CS07b-`, `T16CS08-`, `T16CS09-`, `T16CS10-`, `T16CS12-draft.patch` (the name says draft, each holds its review report and corrections)
+  2. `T16CS13-draft.patch` (built, K2 100 percent; its review runs: `T16CS13-review-wip.patch` when it is there)
+  3. `T16CS11-draft.patch`, when it is there: unfinished, read its report first
 - `kinds-of-retained-archives-test.patch`: one more case for `packages/server-admin/test/lifecycle/stock-ledger.test.ts` (passes, not reviewed); goes in with the next merge of `main`.
 
 ## Full verify of T16CS06b, 15 and 01b (content cb646f1eda, on main 0a1f28e748)
@@ -19,9 +18,9 @@ State of 30 December 2026, 17:25 UTC. Rest until Tuesday 5 January 2027, 21:00 U
 | --- | --- | --- |
 | 13:54 | exit 1 | `tools/db/global-setup.test.ts`: two old local test databases, rebuilt since |
 | 15:03 | exit 1 | `packages/market/test/hostile.test.ts` and `packages/posts/test/text.test.ts` (both of main, both measure time) |
-| 16:45 | running | see the table's next version |
+| 16:45 | **exit 0**, 3,807 s | nothing: 172,837 passed, 92 skipped |
 
-The repair of `hostile.test.ts` is in main (58afd2692b); that of `text.test.ts` comes with pull request 326. A red run never counts as green.
+Both timing tests are repaired in main since pull request 326.
 K1 for T16CS12, quiet machine, 16:39: 0 leaks, 4,991 cases, 0 failed, 171 of 171 tables, 368 of 368 procedures, 84 of 84 jobs.
 
 ## Rules learned, not in WAITS.md yet
@@ -33,7 +32,10 @@ K1 for T16CS12, quiet machine, 16:39: 0 leaks, 4,991 cases, 0 failed, 171 of 171
 - `4179_retained_stock_ledger.sql` must hold every kind of main's list of that moment (`ledgeraccounts`, `payments`) plus `stockledger`, under the highest number in main (order 1190).
 - No test leans on the order of `ConflictError` and `document_posted` (order 1175).
 
-## Next command
+## Next, on Tuesday
 
-If the last run above ended with exit 0: apply T16CS06b's part of the first patch, write `Verify: exit 0` with the commit into its report, `node autobuild/ab.mjs gate --wait 540`; then T16CS15 and T16CS01b the same way.
-If it was red: repair by cause. The open step holds nothing, so the newest `main` has to wait until it is closed, or until chain A's repaired `ab.mjs` is named; then run the full verify again.
+1. `git fetch origin main && git merge origin/main` in the pause (no step is open), as a real merge commit; keep our own `autobuild/{plan.json,state.json,SPEC.md,PLAN_REVIEW.md}`; the list for taking main is in the assignment rules of `autobuild/CHAIN_C.md` and in WAITS.md. Independent review where it touches the track's code.
+2. Correct WAITS.md with the rules above, add the lines of T16CS07a, 07b, 08, 09 and 12 to `autobuild/FABLE_OWED.md` (their reviews ran on the second model at high effort), apply `kinds-of-retained-archives-test.patch`, commit.
+3. Restack the patches on the merge; one full verify of T16CS07a's content, alone on the machine.
+4. `node autobuild/ab.mjs resume`, `next`, put the content and the report in place, `gate --wait 540`; delete each patch when its step is built. Then 07b, 08, 09, 10 the same way, and 11, 12 and 13 with one shared run.
+5. After T16CS13, with T15I not in main: push, hand-over, `pause`, tell chain C.

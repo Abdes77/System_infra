@@ -26,6 +26,28 @@ index ed7cb2b2cd..9c526ffc77 100644
 +- T16CS11: `expectConsistent` holds every entry's `quantity_after` and `value_after` against the sum of the entries of its balance up to it, not the last one alone; with the sum of all entries equal to the balance this says of the last one what the brief asks. Its other two sums are read in one pass instead of once for each line, because T16C-KS2 asks them after every step.
 +- T16CS11: the sequence of T16C-KS2 and the race of T16C-KS3 run in the hook of their file and the cases judge what came out, so no case comes near its 5 s in the whole suite. T16C-KS2 stops at its first fault and names the step.
 +- T16CS11: the full form writes the row of docs/KPI_LOG.md before it is judged, so a missed target has its row too.
+diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
+index 5312198ef8..7f72ff0960 100644
+--- a/packages/server/src/inventory/post.ts
++++ b/packages/server/src/inventory/post.ts
+@@ -1376,7 +1376,16 @@ async function lockedBalances(
+   );
+   const keys = pairs.map(({ warehouse, product }) => balanceKey(f, warehouse, product));
+   const init = emptyBalance(f, header.entity, header.base);
+-  const balances = await lockSystemRowsByKey(c, types.balance.id, keys, init);
++  const seen = await readSystemRows(c, types.balance.id, {
++    [f.balance.warehouse_id]: header.warehouses,
++    [f.balance.product_id]: [...products],
++  });
++  const found = pairs.map(({ warehouse, product }) =>
++    seen.find((r) => r.values[f.balance.warehouse_id] === warehouse && r.values[f.balance.product_id] === product),
++  );
++  const balances = found.every((r) => r !== undefined)
++    ? found.map((row) => ({ row: row as RecordRow, created: false }))
++    : await lockSystemRowsByKey(c, types.balance.id, keys, init);
+   return new Map(
+     pairs.map(({ warehouse, product }, i) => [
+       stockKey(warehouse, product),
 diff --git a/packages/server/test/inventory/concurrency.test.ts b/packages/server/test/inventory/concurrency.test.ts
 new file mode 100644
 index 0000000000..41087629c7
@@ -276,10 +298,10 @@ index 0000000000..41087629c7
 +});
 diff --git a/packages/server/test/inventory/consistency.test.ts b/packages/server/test/inventory/consistency.test.ts
 new file mode 100644
-index 0000000000..6c204f0e8a
+index 0000000000..2b71525d80
 --- /dev/null
 +++ b/packages/server/test/inventory/consistency.test.ts
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,288 @@
 +// The stock is what its entries say (T16C-KS2, docs/design/part-16.md section 9): a long sequence of
 +// moves of every kind, reversals and refused ones, from a fixed seed, on two warehouses (one may go
 +// below zero) and five products (two with a standard cost). After every step `expectConsistent`
@@ -503,11 +525,13 @@ index 0000000000..6c204f0e8a
 +/** The entries of the move are those of the plan, in its order; a refused one has none. */
 +async function expectBooked(id: string, plan: PlanResult, copied = false): Promise<void> {
 +  const entries = (await storedEntries(w, id)).map(({ move: _move, ...entry }) => entry);
++  // The plan of a refused move still says what its sound lines would do.
++  const planned = plan.issues.length === 0 ? plan.entries : [];
 +  // The lines of a reversal are copies: that an entry has one is all that can be compared.
 +  const named = (line: string | null) => (copied && line !== null ? 'a line' : line);
 +  const comparable = <T extends { line: string | null }>(list: readonly T[]) =>
 +    list.map((entry) => ({ ...entry, line: named(entry.line) }));
-+  expect(comparable(entries), 'the entries').toEqual(comparable(plan.entries));
++  expect(comparable(entries), 'the entries').toEqual(comparable(planned));
 +}
 +
 +// ---------- the cases ----------
