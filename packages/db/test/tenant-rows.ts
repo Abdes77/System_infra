@@ -970,6 +970,55 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Advertising money (TADY, migration 4105). Neither app role may update or delete an
+  // `ads_funds` row: those cases answer 42501.
+  ads_funds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      source_key: `paid:${newId()}`,
+      kind: 'received',
+      media_minor: 10000,
+      fee_minor: 1500,
+      tax_minor: 0,
+      currency: 'USD',
+    },
+  }),
+  ads_charges: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      purpose: 'first',
+      period: '2030-01',
+      through_month: '2030-01',
+      budget_minor: 10000,
+      media_minor: 10000,
+      fee_minor: 1500,
+      fee_bp: 1500,
+      currency: 'USD',
+    },
+  }),
+  // Collection ended long ago and the refund has arrived, so that a tenant with a row of every table
+  // can be deleted: money that is not settled holds a deletion (Q41.522).
+  ads_funding: (tenantId) => ({
+    row: { tenant_id: tenantId, stopped_at: '2020-01-01T00:00:00Z' },
+  }),
+  ads_refunds: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      charge_id: newId(),
+      media_minor: 4000,
+      fee_minor: 600,
+      tax_minor: 0,
+      currency: 'USD',
+      cause: 'stopped',
+      via: 'credit_note',
+      refund_minor: 4600,
+      credit_minor: 0,
+      state: 'done',
+    },
+  }),
   // Tenant payments (TWS9, migrations 4531 to 4533). A refund is stored by the owner only here:
   // the app's role is refused one of a payment without money, and a new payment has none.
   payments: (tenantId) => ({ row: paymentRow(tenantId) }),
@@ -1339,4 +1388,6 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       trial_id: '00000000-0000-0000-0000-000000000000',
     },
   }),
+  // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
+  personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
 };
