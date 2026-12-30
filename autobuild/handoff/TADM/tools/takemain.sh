@@ -32,7 +32,7 @@ if (rep&&rep!=='-') {
   const add=['packages/server-admin/test/export-delete/delete-both-money.test.ts','packages/permissions/test/matrix/part-41.test.ts',...['deposit-need','details-procedures','invoice-rules'].map(x=>`packages/server/test/advertising/managed/${x}.test.ts`)];
   const like=Object.entries(o.files).find(([f])=>f==='packages/server/test/advertising/managed/deposit-amount.test.ts')?.[1]; console.log('shape',like&&Object.keys(like));
   for (const r of JSON.parse(readFileSync(rep,'utf8')).testResults) { const c=both.find(([x])=>r.name.endsWith('/'+x)); if(c){const e=entry(r); console.log('from the run',c[0],e.tests,'ours',c[1].tests,'main',c[2].tests,'lost:',[...Object.keys(c[1].names),...Object.keys(c[2].names)].filter(n=>!e.names[n]).map(n=>n.slice(0,140))); o.files[c[0]]=e; c.done=true; continue;}
-    const f=add.find(x=>r.name.endsWith('/'+x)); if(!f) continue; if(!existsSync(f)||o.files[f]) throw new Error(f);
+    const f=add.find(x=>r.name.endsWith('/'+x)); if(!f) continue; if(o.files[f]) continue; if(!existsSync(f)) throw new Error(f);
     o.files[f]=entry(r); console.log('added',f,r.assertionResults.length); } }
 if(both.some(c=>!c.done)) throw new Error('both changed, no run: '+both.filter(c=>!c.done).map(c=>c[0]));
 o.files=Object.fromEntries(Object.entries(o.files).sort(([x],[y])=>x<y?-1:1));
