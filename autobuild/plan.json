@@ -3067,7 +3067,8 @@
         "packages/server/test/[!l]*",
         "packages/server/test/limits",
         "packages/server/test/live",
-        "packages/server/test/logs"
+        "packages/server/test/logs",
+        "packages/server/test/ledger/[!u]*"
       ],
       "skip_verify": true,
       "review": {
@@ -3562,7 +3563,7 @@
       "checks": [
         "grep -q '^- T18LS26:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS26:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/api-contract/test/contract.test.ts packages/einvoice/test/docs-samples.test.ts tools/accept/test tools/checks/test/findings tools/checks/test/frozen tools/kpi/test",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/api-contract/test/contract.test.ts packages/einvoice/test/docs-samples.test.ts tools/accept/test tools/checks/test/findings tools/checks/test/frozen tools/kpi/test tools/finder/test/key-limits.test.ts tools/finder/test/workflow.test.ts packages/ads-wire-tiktok/test/harden/notes.test.ts packages/server/test/billing/meter-runbook.test.ts packages/server/test/assistant/rules.test.ts packages/server-admin/test/tenant-access/logged.test.ts",
           "timeout_s": 1800
         },
         "node autobuild/steps/t18l-checks.mjs docs",

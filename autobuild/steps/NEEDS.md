@@ -17,7 +17,12 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 4. **A review dropped by `ab.mjs`** (three failed attempts) closes the step as built, without a further gate and so without this proof. Then `pause` at once and make the whole run by hand before the next step.
 5. Red by a known red of `main` (gate notes) is red. Pull request 292 repairs two of them: merge the `main` that has it before the next whole run, between two steps.
 
-**In another worktree**: `verify`, `wait` and `verified` keep the record and the log in `.tmp` of their tree, or in the absolute path of `T18L_RUNS`. The run counts only when the code tree (all but `autobuild/` and `docs/`) is the same to the byte.
+6. **What counts as code** for `verified` (LEFT_OUT in the script): everything but the plan, briefs, reports and state of `autobuild/` and `docs/DECISIONS.md`, `docs/KPI_LOG.md`, `docs/acceptance/`. The other documents, `autobuild/*.mjs`, `autobuild/archive`,
+   `handoff` and `specs` count, because tests read them. Where a brief says "outside `autobuild/` and `docs/`", this is meant: write no other document between the run and the gate.
+7. **GitHub's run instead**: write `Verify: GitHub, every job green on <commit>` into the review report. A pull request's run tests the merge of the commit into `main`, so it counts only when the commit held the `main` of that moment
+   (`verified` reads both from the log): merge `main` right before the push. One repeat of a failed job counts, a second does not (`autobuild/COORDINATION.md`).
+
+**In another worktree**: `verify`, `wait` and `verified` keep the record and the log in `.tmp` of their tree, or in the absolute path of `T18L_RUNS`. The run counts only when the code tree (point 6) is the same to the byte.
 Name the `.tmp` of the main tree there, then the gate finds the run without a variable. With a PostgreSQL of its own that ends with its command, the command has to wait for the run:
 `T18L_RUNS=<main tree>/.tmp <wrapper> 'node autobuild/steps/t18l-checks.mjs verify <id> review && node autobuild/steps/t18l-checks.mjs wait <id> review for=14400'`.
 
