@@ -489,20 +489,22 @@ async function main({ storage, target }) {
   // acme has the visual page editor (R57), CSV import and export, PDF of a record, the AI chat (R60), the
   // custom domain (R61) and search across record types by override, on top of plan `standard`, which
   // now holds them too (the override stays: the staff tests read it); connections (connectors.core,
-  // http, slack) by override only: no plan has them.
+  // http, slack) by override only: no plan has them. So are the website
+  // chat and the knowledge base (TUI18S01), for the browser tests, beside the inbox that `acmeInbox`
+  // gave; not `knowledge.crawl`: no test may read a real site.
   {
     const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
     try {
       await sql.unsafe(
         `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true}'::jsonb)
+         values ($1::uuid, '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "inbox.widget": true, "knowledge.core": true}'::jsonb)
          on conflict (tenant_id) do update
            set features = platform.tenant_overrides.features
-             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true}'::jsonb`,
+             || '{"editor.visual": true, "records.csv": true, "records.pdf": true, "ai.chat": true, "domains.custom": true, "records.search": true, "connectors.core": true, "connectors.http": true, "connectors.slack": true, "inbox.widget": true, "knowledge.core": true}'::jsonb`,
         [acme.tenantId],
       );
       console.log(
-        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http and connectors.slack',
+        'seed: acme has editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, connectors.core, connectors.http, connectors.slack, inbox.widget and knowledge.core',
       );
     } finally {
       await sql.end({ timeout: 5 });
