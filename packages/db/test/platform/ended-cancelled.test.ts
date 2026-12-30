@@ -26,6 +26,7 @@ import {
   setPass,
   stored,
   sub,
+  told,
   type World,
   world,
 } from './ended-support.ts';
@@ -1113,6 +1114,28 @@ describe('never shut out by the first message (D15, TUI26S02e)', () => {
               expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: days(13) });
           }
         }
+      }
+    });
+  });
+
+  it('a mail that failed, or that of an earlier debt handed over late, named no day for this one', async () => {
+    await rolledBack(async (c) => {
+      for (const day of [null, 12, 14]) {
+        const s = fresh();
+        const w = await put(c, [old(), s]);
+        await save(c, [[w, turned(s, 'unpaid')]]);
+        // Claimed, and never told: the mail is still on its way, or failed.
+        await c.query('select * from platform_api.billing_notices_claim(100000)');
+        await pass(c, [[w, days(2)]]);
+        if (day !== null) {
+          await save(c, [[w, s]]);
+          await save(c, [[w, turned(s, 'unpaid')]]);
+          // Now it is handed over: 12 is the day of the debt that was paid, 14 the day of this one.
+          await told(c, [[w, days(day)]]);
+        }
+        await pass(c, [[w, days(5)]]);
+        await save(c, [[w, over(s)]]);
+        expect((await about(c, w)).openUntil, String(day)).toBe(days(day === 14 ? 9 : 14));
       }
     });
   });
