@@ -1,13 +1,130 @@
 STATUS: DONE
 
-Merge of `main` at `e7da8fba172510dc76c4a89ffe67cc4f6e331bce` (merge base `fccd63fb63`; 10,728 commits of main, 74 of this track). Built in lane 4 on a detached HEAD. Nothing was pushed, no branch was made.
+`main` is merged into this track at `5656e4d24aca2e9c3df57677521455c9310e188b` (`origin/main` at the end of the work), in three merge commits in lane 4, on a detached HEAD. Nothing was pushed, no branch was made.
 
-- Merge commit: `dc420089ab`. Repairs: `058731a323`. Count baseline and K1: the commit after it. This report: the last commit.
-- `origin/main` moved during the work, because another lane fetched it. It now stands at `b7b7de539b`, 188 commits further. Those 188 commits are **not** in this merge. See "Still to do".
-- `git diff --name-status --diff-filter=D e7da8fba17` shows nothing: no file of main is lost.
-- No frozen contract file changed, and no file below `tools/` but `tools/test/count-baseline.json`.
+| Commit | What |
+| --- | --- |
+| `dc420089ab` | first merge: `e7da8fba17` (merge base `fccd63fb63`) |
+| `058731a323`, `ad2a10864e`, `c41ff012d3` | its repairs, count baseline and K1, first report |
+| `5c14e9269f` | second merge: `b7b7de539b`. It was not checked alone: its lockfile lacks one line of ours, which the next merge has |
+| `835a19de86` | third merge: `5656e4d24a` |
+| `8417f92784` | point 4a: an automatic deletion asks every tenant about money before Stripe is asked |
+| `d08db48530` | the guard of staff accesses names the changed line |
+| `63e814b37a` | count baseline and K1 |
+| the last commit | this report |
 
-## Conflicts (44 files) and how each was resolved
+- `git diff --name-status --diff-filter=D 5656e4d24a` shows nothing: no file of main is lost.
+- Below `tools/` only `tools/checks/neutral-words-allow.json` (one entry) and `tools/test/count-baseline.json` differ from main. No frozen contract file differs from main.
+
+## The run files (the trap of TUI08's archive)
+
+Git did take TUI08's archived `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md` for a rename. It wrote ours into `autobuild/archive/TUI08/` and removed them from `autobuild/`. Mended before the merge commit. Checked at the end, each with `git diff`:
+
+- `origin/main` against HEAD, `autobuild/archive/TUI08` and the whole of `autobuild/archive`: nothing.
+- Our four files against `4a74ed7da6`: nothing.
+- `autobuild/steps` and `autobuild/reports` against main: only our own files were added. Against `4a74ed7da6` our own are unchanged; this report is new.
+- `autobuild/FABLE_OWED.md` against main: nothing. This track has no line of its own there.
+
+## Second and third merge: conflicts
+
+Second, eleven files (the ten named, and `count-baseline.json`):
+
+- FINDINGS, ARCHITECTURE, DECISIONS: both, main's first.
+- Staff contract and its test, `platform-api.ts`, `audit.ts`, `procedures/index.ts`, the isolation input `platform-api.ts`: both.
+- `tenant-tables.test.ts`: both; the count is that of both sides.
+- `count-baseline.json`: main's, then made anew.
+
+Third, four files: FINDINGS, ARCHITECTURE, DECISIONS (both) and `tenant-tables.test.ts` (80 tables of kind `keep`: main's 76 and our 4). `pnpm-lock.yaml` and `kpi.json` are main's; `pnpm install` added the three lines of `@erp/ads` to the lockfile again.
+
+Looked at for silent breaks: every file that both sides changed, by a script that looks for lines of either side that are gone and for names declared twice, and by reading. `PlatformApi` is whole. Main's new lists (automations, experiments, isolation inputs, export columns, restore outside, job accounts) want no row for us: the track defines no job, no schedule and asks no model. Migrations 4400 to 4402 and 2001 do not touch what 4120 to 4126 make.
+
+**`neutral-words`:** it refused only `managed/trades.json` (car 5, garage 4, dealer 2, motorcycle 1). It has an exception. The check's own text allows places that "stood there already and are right", and `docs/HOWTO.md` names the content of a list; the finder's catalogue of trades has the same. The file is older than the check. Other words would change what a customer can choose and which trades wait for staff. No text was changed.
+
+## Point 4a: a tenant whose closed accounts lost their place
+
+**Can money be lost? No.** Every tenant is asked in the transaction that ends its writes, before anything is removed. Money found there undoes the closing.
+
+**Can the deletion hang untold? No.** An automatic one waits a day at a time and `deletion_due` stays open for it, its day moving on. One of staff ends `failed` `ads_money`, and `lifecycle_failed` says so with that code.
+
+**What was wrong and is changed:** the subscriptions were cancelled at Stripe before that money was found, although such a tenant may still be opened again. An automatic deletion now asks every tenant's database in `check`, before Stripe. That database has just answered the question about posted documents, so nothing new is opened.
+
+**What stays:** a deletion of staff for a tenant without a place still finds the money at the line, after its subscriptions were cancelled. Main lets the tenant's database be away when staff start a deletion, and its tests hold that. The RUNBOOK says that such a workspace needs a new subscription when it is opened again.
+
+**Weak point:** `deletion_due` is an alert of the kind `info` and does not name the reason. The RUNBOOK says that a day that keeps moving means waiting for money.
+
+Tests in `ads-lifecycle.test.ts`:
+
+- automatic, no place, money: waits in `check`, no file written, alert open, ends once the money is gone;
+- staff, no place, money: `failed` twice, alert each time, no row removed, ends once the money is gone;
+- money that arrives late: seven looks at the line (more than an operation has attempts), no failure, the kept files not written again.
+
+## Point 4b: `utcText` and `afterSql`
+
+They are private to the record store and serve cursors over records; our only cursor is over a platform table whose two columns are never empty, and our only table with a save counter (`ads_advertisers`) is of kind `keep`, so no restore rewinds it.
+
+## What the independent reviewer must look at
+
+- **Deleting:** `packages/server-admin/src/lifecycle/delete.ts`: `adsMoney`, `adsMoneyOf` (changed since the first report), `stoppedByMoney`, `endWritesUnless`, the case `objects`.
+- **Staff accesses:** `packages/server-admin/test/tenant-access/logged.test.ts`: the exempt entry for `adsMoneyOf` names the new line. Its reason is unchanged.
+- **Money:** `deletion_due` and `deletion_stuck` in `lifecycle/alert-rules.ts`, with the weak point above.
+- **Restoring:** `ads_advertisers` is not in `VERSIONED`, `EMPTY_FORMS` or `HARMLESS_KEYS`, against point 3 of the task and the contract. It is of kind `keep`, and those lists are for restored tables.
+- **Tenant isolation:** `transport/{accounts,managed,own,reach}.ts`, where main's rules for LinkedIn and ours were merged by git without a conflict; `packages/db/src/platform-api.ts`; the isolation input `platform-api.ts`; `restore/outside.ts`.
+- **Permissions:** `tenant-access.ts` (`advertising_read`, `advertising_write`), `audit.ts` (read-only and redacted lists) and the export columns.
+- **The exception** in `tools/checks/neutral-words-allow.json`.
+
+## Commands and exit codes on the last state
+
+All through `lane.sh run 4`, except the installation. No vitest project was named.
+
+| Command | Exit |
+| --- | --- |
+| `pnpm install --frozen-lockfile` with main's lockfile (three lines missing) | 1 |
+| `pnpm install --no-frozen-lockfile` | 0 |
+| `autobuild/steps/rebuild.sh` | 0 |
+| `phases.sh`, first run, before the installation: new packages not linked | 1 |
+| `ads-lifecycle`, `line`, `refunds`, `delete`, before the installation: could not load | 1 |
+| `phases.sh`: typecheck 0, lint 0, check 0 | 0 |
+| `ads-lifecycle`, `line`, `refunds`, `delete`: 170 tests | 0 |
+| `packages/db/test`, `packages/api-contract/test`, `packages/api-contract-admin/test`, `packages/permissions/test`: 295 files, 27,386 tests | 0 |
+| server-admin `export-delete`, `lifecycle`, `restore`, `tenant-access`, `cron`, `advertising`, `fleet`, `gate`, `trials`, `overrides`, `automations`, `coverage.test.ts`, `payments-cancel.test.ts`: 2 of 1,576 failed (below) | 1 |
+| server-admin `tenant-access` and `trials/lock-order.test.ts`, after the repair: 117 tests | 0 |
+| `packages/server/test/{advertising,isolation,billing-stage}`: 157 files, 9,837 tests | 0 |
+| `tools/test`, `tools/checks/test`, `tools/kpi/test/k1.test.ts`: 36 files, 973 tests | 0 |
+| `packages/ads-wire-tiktok/test`, `packages/server/test/{knowledge,jobs,automations}`: 81 files, 3,997 tests | 0 |
+| `node tools/contract/record.mjs`: nothing to record | 0 |
+| `node tools/checks/frozen.mjs --reviewed`: 54 files | 0 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | 0 |
+| K1 `--gate`: 0 leaks, 4,936 cases, 163 of 163 tables, 360 of 360 procedures, 80 of 80 jobs | 0 |
+| K2 `--gate`: 26,275 of 26,275 cases | 0 |
+| `phases.sh` once more, on the final code with the new `kpi.json` and `count-baseline.json`: 0, 0, 0 | 0 |
+
+The two failures:
+
+1. `logged.test.ts`, the source guard: ours. The changed line of `delete.ts` had to be named; repaired.
+2. `trials/lock-order.test.ts`, "an index another file builds concurrently ...": over its 5 s, once. `packages/db/test` ran beside it on the same database, and the case waits for every open transaction. The file passed in the next run. It is main's and unchanged; that the other run was the cause is likely, not proven.
+
+## Not verified
+
+- No full `pnpm verify`, as asked. Not run: the browser suites, `test:a11y`, the slow tests, and the tests of other packages and apps.
+- The other server-admin folders were not run again after `logged.test.ts` was repaired; only that test changed.
+- Stripe being left alone for an automatic deletion is proven by the phase it stops in, which is before the cancelling, not by a count of calls in a test of ours.
+- `count.mjs --compare` was not passed: it wants the reports of the whole suite, and refused the two reports that hold the same file.
+
+## Deviations
+
+- The second merge was committed before its typecheck, because another step had the machine and a newer main was named meanwhile. All checks ran on the third.
+- `pnpm install` cannot reach the registry inside the lane. It ran through `lane.sh main`, under the same lock. Small text scripts in Python ran outside `lane.sh`.
+- The count baseline is main's with the files of the runs above written anew. That also brings in test files that main had not written in yet, and new names of cases that main itself had changed.
+- `autobuild/plan.json` and the other three are this track's, unchanged.
+
+## Still to do when the last small steps join
+
+1. A step that adds a job names `account` in `defineJob` and says whether it is per deployment; a schedule also needs a line in `packages/server/src/automations/exceptions.json` (check `automations-registered`), and so does a file that asks a model.
+2. A step that adds a tenant table or column gives it a line in `export-columns.ts`; one that staff write for staff goes into `COLUMNS_LEFT_OUT`. The count of kind `keep` in `tenant-tables.test.ts` changes with it.
+3. TADMS23b lets a deletion go on past settled money: it changes `adsMoney` and the texts in ARCHITECTURE and RUNBOOK.
+4. After the last join: the count baseline, K1, and the full `pnpm verify`.
+
+## First merge (e7da8fba17): the 44 conflicts
 
 - `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`: ours whole; main's were the run files of another track.
 - `autobuild/FINDINGS.md`: both. `autobuild/kpi.json`: main's, then K1 measured anew.
@@ -24,7 +141,7 @@ Merge of `main` at `e7da8fba172510dc76c4a89ffe67cc4f6e331bce` (merge base `fccd6
 - `lifecycle/export.ts`, `export-support.ts`: main's. Our list of columns left out is gone; its entry stands in main's `COLUMNS_LEFT_OUT`.
 - `pnpm-lock.yaml`: main's, then `pnpm install` (three lines added).
 
-## Silent breaks found and mended
+## First merge: silent breaks found and mended
 
 1. **The interface `PlatformApi`** was closed too early by the automatic merge, so our functions stood in `DoorCount`. Typecheck found it.
 2. **Deletion and money.** Main has its own waiting, for refunds. Ours now uses it: `progress.waitingFor` `ads_money` in place of `waitsFor`, and the question in the transaction that ends the tenant's writes. Money found there undoes the closing and takes the mark back.
@@ -38,19 +155,11 @@ Merge of `main` at `e7da8fba172510dc76c4a89ffe67cc4f6e331bce` (merge base `fccd6
 10. **Test files that change process-wide things:** ten of ours start and end with fresh modules.
 11. **`ads-lifecycle.test.ts`:** adapted to main's rules for an automatic deletion (key on, somebody to tell, times), its phase `documents` and both clocks. New cases: money that arrives after the mark (automatic and staff), and a tenant without a place.
 
+(Item 3 changed since: an automatic deletion asks every tenant again, see "Point 4a".)
+
 Looked at and in order: migrations 4120 to 4126 only create functions and one view, so they replace nothing of main (`provision_tenant` is not touched). The track defines no job yet. The rule rows for the assistant are for the client API; ours are staff procedures.
 
-## What the independent reviewer must look at
-
-- **Deleting:** `packages/server-admin/src/lifecycle/delete.ts`: `adsMoney`, `adsMoneyOf`, `stoppedByMoney`, `endWritesUnless`, the case `objects`. A tenant whose closed accounts lost their place is asked only at the line, after its Stripe subscriptions were cancelled.
-- **Money:** `deletion_due` and `deletion_stuck` in `lifecycle/alert-rules.ts`: is somebody told of every deletion that waits?
-- **Restoring:** `ads_advertisers` is not in `VERSIONED`, `EMPTY_FORMS` or `HARMLESS_KEYS`, against point 3 of the task and the contract. It is of kind `keep`, a restore changes no row of it, and those lists are for restored tables. All tests of the restore pass.
-- **Tenant isolation:** `transport/{accounts,managed,own,reach}.ts`, where main's rules for LinkedIn and ours were merged by git without a conflict; `packages/db/src/platform-api.ts`; `restore/outside.ts`.
-- **Permissions:** `tenant-access.ts` (`advertising_read`, `advertising_write`) and the export columns.
-
-## Commands and exit codes
-
-All through `lane.sh run 4`, except as said under "Deviations". No vitest project was named.
+## Commands of the first merge
 
 | Command | Exit |
 | --- | --- |
@@ -74,27 +183,4 @@ All through `lane.sh run 4`, except as said under "Deviations". No vitest projec
 | K1 `--gate`: 0 leaks, 4,819 cases, 161 of 161 tables, 355 of 355 procedures, 79 of 79 jobs | 0 |
 | K2 `--gate`: 24,545 of 24,545 cases | 0 |
 
-The three commands marked "see below" ran in one script, which kept their output and not their exit codes. The verdicts are their own last lines.
-
-## Not verified
-
-- No full `pnpm verify`, as asked. Not run: the browser suites, `test:a11y`, the slow tests, and the tests of other packages and apps.
-- `fleet`, `gate`, `advertising`, `trials` and `overrides` of server-admin ran before the last change of `delete.ts` and were not run again after it; that change touches the deletion only. The one failed test of that run passed later.
-- After the last run of lint and check only `kpi.json`, `count-baseline.json` and this report changed.
-
-## Deviations
-
-- `pnpm install` (13 s) and a few small text scripts ran outside `lane.sh`, while another step's full verify had the machine. No database was touched. That run may have been slowed a little.
-- `utcText` and `afterSql` are not used in our code: the record store does not export them. The one cursor of ours is over a platform table whose two columns are never empty.
-- `neutral-words` does not exist in main at `e7da8fba17`; it came in the 188 later commits.
-- The count baseline is main's with the files of the runs above written anew. That also adds test files main had not written in yet. Its form is byte for byte the one main uses.
-
-## Still to do when the last small steps join
-
-1. **Merge the newer main.** A trial merge with `b7b7de539b` (nothing written) has conflicts in ten files: FINDINGS, ARCHITECTURE, DECISIONS, the staff contract and its test, `platform-api.ts`, `tenant-tables.test.ts`, `audit.ts`, `procedures/index.ts` and the isolation input `platform-api.ts`. Look at the end of `PlatformApi` again (item 1).
-2. **`neutral-words`** comes with it. By a text search of mine, not by the check, only `packages/server/src/advertising/managed/trades.json` of our files has refused words (garage, car, dealer, motorcycle).
-3. The check `automations-registered` and the migrations 4400 to 4402 come with it too; the count of tables of kind `keep` may change again.
-4. A step that adds a job names `account` in `defineJob` and says whether it is per deployment (`perDeployment`), as main's job for the manager credentials does; the checks `job-account` and `region-sweeps` look at it.
-5. A step that adds a tenant table or column gives it a line in `export-columns.ts`; one that staff write for staff goes into `COLUMNS_LEFT_OUT`.
-6. TADMS23b lets a deletion go on past settled money: it changes `adsMoney` and the texts in ARCHITECTURE and RUNBOOK.
-7. After the last join: the count baseline, K1, and the full `pnpm verify`.
+The three commands marked "see below" kept no exit codes then; they were run again, see the table above.
