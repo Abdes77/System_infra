@@ -1,6 +1,6 @@
 {
- "taken": "2026-12-30T13:13:53.449Z",
- "commit": "28cb76f035",
+ "taken": "2026-12-30T15:23:36.164Z",
+ "commit": "5a52953d37",
  "sources": [
   "main's baseline (ce3475a2dd) and the reports of the test files of TWS1 and the folders they lie in"
  ],
@@ -234155,6 +234155,604 @@
     ]
    }
   },
+  "packages/market/test/hostile.test.ts": {
+   "tests": 148,
+   "skipped": 0,
+   "names": {
+    "any value at all > is answered by the parser of a listing, 1,000 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 8000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 9000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 10000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 11000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 12000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 13000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 14000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 15000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 16000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 17000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 18000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a listing, 1,000 from 19000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 8000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 9000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 10000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 11000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 12000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 13000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 14000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 15000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 16000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 17000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 18000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a wanted, 1,000 from 19000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 8000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 9000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 10000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 11000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 12000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 13000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 14000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 15000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 16000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 17000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 18000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a profile, 1,000 from 19000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 0": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 1000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 2000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 3000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 4000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 5000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 6000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 7000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 8000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 9000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 10000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 11000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 12000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 13000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 14000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 15000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 16000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 17000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 18000": [
+     1,
+     0
+    ],
+    "any value at all > is answered by the parser of a terms, 1,000 from 19000": [
+     1,
+     0
+    ],
+    "any value at all > was answered 80,000 times, in every shape": [
+     1,
+     0
+    ],
+    "ten times the size > of a list costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge list costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge sparse list costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list of objects costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a text costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge text costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members of no name costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of more members costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a deep chain costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge list costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge sparse list costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list of objects costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a text costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge text costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members of no name costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of more members costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a deep chain costs a wanted at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge list costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge sparse list costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list of objects costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a text costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge text costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members of no name costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of more members costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a deep chain costs a profile at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge list costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge sparse list costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list of objects costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a text costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a huge text costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of members of no name costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of more members costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a deep chain costs a terms at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"a\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"é\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"中\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"é\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"̣́\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"ạ̣̣̣̣̣̣̣̣́́́́́́́́́ in … costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"̈́\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"​\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"a​\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"\\u0000\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"\\t\\n\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"​\\n\\u0000\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \" \" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"\\ud800\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"\\udc00\\ud800\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"😀\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"𝅥\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"b𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥𝅥 in … costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"ﷺ\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"각\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"‮\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"0\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a condition of \"\\\"\\\\\" in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of a list of facts in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of more members in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of languages in it costs a listing at most 20 times": [
+     1,
+     0
+    ],
+    "ten times the size > of equipment in it costs a listing at most 20 times": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/money/test/convert.node.test.ts": {
    "tests": 203,
    "skipped": 0,
@@ -400640,6 +401238,88 @@
      0
     ],
     "permissions > tenants.read without plans.write lists and reads plans but cannot change them (403)": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/plans/row-version.test.ts": {
+   "tests": 19,
+   "skipped": 0,
+   "names": {
+    "the version of a plan > is the same in the answer of save, get and list, and a save that changes nothing keeps it": [
+     1,
+     0
+    ],
+    "the version of a plan > every editable field changes it, each to a version of its own": [
+     1,
+     0
+    ],
+    "the version of a plan > a feature switch, a limit and a tenant on the plan leave it as it is": [
+     1,
+     0
+    ],
+    "the version of a plan > ignores fields outside the form": [
+     1,
+     0
+    ],
+    "plans.save with expectedVersion > saves with the version the plan was read with and refuses the one before it as stale": [
+     1,
+     0
+    ],
+    "plans.save with expectedVersion > two saves at once with the same version: exactly one succeeds": [
+     1,
+     0
+    ],
+    "plans.save with expectedVersion > 'new' with a key that exists changes nothing, also when the plan is to be retired": [
+     1,
+     0
+    ],
+    "plans.save with expectedVersion > two 'new' plans with one key at once: one is made, the other is plan_exists": [
+     1,
+     0
+    ],
+    "plans.save with expectedVersion > 'new' waits for a plan of the same key that is not committed yet, and leaves it alone": [
+     1,
+     0
+    ],
+    "plans.save with expectedVersion > a version of a plan that does not exist is unknown_plan and makes none": [
+     1,
+     0
+    ],
+    "plans.save with expectedVersion > without it a save makes and overwrites, as before": [
+     1,
+     0
+    ],
+    "the version of an offer > is the same in the answer of save and list, and an edit that changes nothing keeps it": [
+     1,
+     0
+    ],
+    "the version of an offer > every editable field changes it, each to a version of its own": [
+     1,
+     0
+    ],
+    "the version of an offer > a use by a signup leaves it as it is, so an open form still saves": [
+     1,
+     0
+    ],
+    "the version of an offer > ignores the order of the features and of the limits": [
+     1,
+     0
+    ],
+    "trials.offers.save with expectedVersion > saves with the version the offer was read with and refuses the one before it as stale": [
+     1,
+     0
+    ],
+    "trials.offers.save with expectedVersion > two saves at once with the same version: exactly one succeeds": [
+     1,
+     0
+    ],
+    "trials.offers.save with expectedVersion > a new offer has no version: one that is sent without an id is refused and makes no offer": [
+     1,
+     0
+    ],
+    "trials.offers.save with expectedVersion > without it an edit overwrites, as before": [
      1,
      0
     ]
@@ -614473,6 +615153,60 @@
     ]
    }
   },
+  "packages/ui/test/sonner.test.tsx": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "nothing is loaded with the page, and the place for messages is there once it is idle": [
+     1,
+     0
+    ],
+    "a message before the browser is idle loads the library and is shown, each once": [
+     1,
+     0
+    ],
+    "a message from before the page is drawn is shown with it": [
+     1,
+     0
+    ],
+    "a page left before it is idle loads nothing": [
+     1,
+     0
+    ],
+    "an idle load that fails draws nothing, and is tried again when the network is back": [
+     1,
+     0
+    ],
+    "an error whose library cannot be loaded is drawn plainly": [
+     1,
+     0
+    ],
+    "an error on a late network is drawn plainly, and the library takes it over": [
+     1,
+     0
+    ],
+    "a plain message goes away by itself": [
+     1,
+     0
+    ],
+    "a message told again and again is drawn as soon as one told once": [
+     1,
+     0
+    ],
+    "a message does not go away while the tab is hidden": [
+     1,
+     0
+    ],
+    "a message taken away while the library loads is not drawn, before or after": [
+     1,
+     0
+    ],
+    "is heard beside an open dialog, also when that was opened before the library came": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/ui/test/theme-design.test.tsx": {
    "tests": 7,
    "skipped": 0,
@@ -635991,6 +636725,220 @@
     ]
    }
   },
+  "tools/posts/test/live-meta.test.ts": {
+   "tests": 52,
+   "skipped": 0,
+   "names": {
+    "posts live check for Meta > goes a whole good run, answers every question once and leaves nothing": [
+     1,
+     0
+    ],
+    "posts live check for Meta > is unclear when a publishing answers before the state of its container": [
+     1,
+     0
+    ],
+    "posts live check for Meta > never calls /me and never writes the webhook fields": [
+     1,
+     0
+    ],
+    "posts live check for Meta > sends nothing without --yes, lists what is missing and ends with 0": [
+     1,
+     0
+    ],
+    "posts live check for Meta > ends with 2 before anything is sent for a missing variable or an unknown argument": [
+     1,
+     0
+    ],
+    "posts live check for Meta > leaves Instagram out without its id, and Facebook with --only instagram": [
+     1,
+     0
+    ],
+    "posts live check for Meta > deletes everything after a failure in the middle": [
+     1,
+     0
+    ],
+    "posts live check for Meta > deletes what was made when it is interrupted": [
+     1,
+     0
+    ],
+    "posts live check for Meta > waits for a publishing that is out when it is interrupted, and deletes it": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says a second publishing without an answer and without a post, and ends with 1": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says what a refused delete leaves, with its id, and ends with 1": [
+     1,
+     0
+    ],
+    "posts live check for Meta > finds by a look what a lost answer left, and deletes it": [
+     1,
+     0
+    ],
+    "posts live check for Meta > finds a second Reel and a second Instagram post that no answer named, and leaves others": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says a list that cannot be read and ends with 1": [
+     1,
+     0
+    ],
+    "posts live check for Meta > goes on when a builder refuses the id of the first comment": [
+     1,
+     0
+    ],
+    "posts live check for Meta > answers a video that stays in processing with no": [
+     1,
+     0
+    ],
+    "posts live check for Meta > waits for a second Reel that comes minutes after its finish was taken": [
+     1,
+     0
+    ],
+    "posts live check for Meta > takes another post_id of a second finish for a second Reel": [
+     1,
+     0
+    ],
+    "posts live check for Meta > takes no list for a proof that does not show the first Reel": [
+     1,
+     0
+    ],
+    "posts live check for Meta > reads a list on behind an empty page": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says a second publishing that succeeds without an id": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says an entry without a usable id and a new one without a text": [
+     1,
+     0
+    ],
+    "posts live check for Meta > names each id as it is made, and what another run left, whatever its age": [
+     1,
+     0
+    ],
+    "posts live check for Meta > remembers a lost second publishing when it is interrupted in the wait behind it": [
+     1,
+     0
+    ],
+    "posts live check for Meta > never touches a copy of our text that another app or Page wrote": [
+     1,
+     0
+    ],
+    "posts live check for Meta > leaves two entries alone when only one of them can be ours": [
+     1,
+     0
+    ],
+    "posts live check for Meta > leaves a second entry alone when Meta refused the second publishing": [
+     1,
+     0
+    ],
+    "posts live check for Meta > neither changes nor deletes what an answer named and is not ours": [
+     1,
+     0
+    ],
+    "posts live check for Meta > counts an id that is known already as lost, and never as the other id of a Reel": [
+     1,
+     0
+    ],
+    "posts live check for Meta > leaves a post alone whose text cannot be read, and says it": [
+     1,
+     0
+    ],
+    "posts live check for Meta > answers and hides no comment that does not hold our text": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says that an upload without a clear answer may have left something": [
+     1,
+     0
+    ],
+    "posts live check for Meta > proves whose a thing is by reads that the guard of the wires knows": [
+     1,
+     0
+    ],
+    "posts live check for Meta > looks again after the deletions and deletes what came late": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says what is still listed although its delete was answered with success": [
+     1,
+     0
+    ],
+    "posts live check for Meta > takes the deletions into account for the token of the Page": [
+     1,
+     0
+    ],
+    "posts live check for Meta > draws no answer from a delete whose first answer was lost, and sees that it is gone": [
+     1,
+     0
+    ],
+    "posts live check for Meta > draws nothing from a limit in answer to a second delete, and tells its number": [
+     1,
+     0
+    ],
+    "posts live check for Meta > is unclear about what stands in an answer that was refused": [
+     1,
+     0
+    ],
+    "posts live check for Meta > needs an entry for each metric before it says yes": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says an answer that the wire cannot read": [
+     1,
+     0
+    ],
+    "posts live check for Meta > acts on no post of ours that an answer to another request named": [
+     1,
+     0
+    ],
+    "posts live check for Meta > takes a post only by the whole text it was given": [
+     1,
+     0
+    ],
+    "posts live check for Meta > leaves a picture alone that is older than the run": [
+     1,
+     0
+    ],
+    "posts live check for Meta > leaves a second Instagram post alone when Meta refused the second publishing": [
+     1,
+     0
+    ],
+    "posts live check for Meta > neither finishes nor deletes a video that is public before its finish": [
+     1,
+     0
+    ],
+    "posts live check for Meta > says a list that it could not read to its end": [
+     1,
+     0
+    ],
+    "posts live check for Meta > prints no token, secret, proof or signed address after failures": [
+     1,
+     0
+    ],
+    "the tool's own send > fills address and headers of a Graph request and never a body": [
+     1,
+     0
+    ],
+    "the tool's own send > sends an upload to its host with the token and no proof": [
+     1,
+     0
+    ],
+    "the tool's own send > refuses a foreign host and does not follow a redirect": [
+     1,
+     0
+    ],
+    "the tool's own send > keeps the words of a failed fetch to itself": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/print/samples.test.ts": {
    "tests": 9,
    "skipped": 0,
@@ -641844,7 +642792,7 @@
    }
   },
   "tools/test/vitest-projects.test.ts": {
-   "tests": 91,
+   "tests": 93,
    "skipped": 0,
    "names": {
     "vitest projects > runs packages/ads tests in one project": [
@@ -641983,6 +642931,10 @@
      1,
      0
     ],
+    "vitest projects > runs packages/linkedin-restli tests in one project": [
+     1,
+     0
+    ],
     "vitest projects > runs packages/market tests in one project": [
      1,
      0
@@ -642000,6 +642952,10 @@
      0
     ],
     "vitest projects > runs packages/posts-wire-google tests in one project": [
+     1,
+     0
+    ],
+    "vitest projects > runs packages/posts-wire-linkedin tests in one project": [
      1,
      0
     ],
@@ -642366,6 +643322,6 @@
    }
   }
  },
- "tests": 159699,
+ "tests": 159932,
  "skipped": 89
 }
