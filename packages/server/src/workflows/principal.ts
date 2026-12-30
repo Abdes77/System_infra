@@ -65,16 +65,9 @@ async function userPrincipal(
   if (!member) throw new RunFailure('principal_gone');
   const runtime = await platformApi().tenant_runtime(db.tenantId);
   const actor: Actor = { userId: member.userId, staffId, requestId };
-  const { store, policy } = await accessFor(
-    {
-      tenantId: db.tenantId,
-      user: { id: member.userId },
-      features: runtime?.features ?? [],
-      db,
-      actor,
-    },
-    caches,
-  );
+  const person = { tenantId: db.tenantId, user: { id: member.userId } };
+  const features = runtime?.features ?? [];
+  const { store, policy } = await accessFor({ ...person, features, db, actor }, caches);
   return { kind: 'user', userId: member.userId, roleId: null, store, policy, actor };
 }
 
