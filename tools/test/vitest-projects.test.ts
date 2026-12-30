@@ -10,7 +10,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, matchesGlob } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import config, {
   ALONE_FILES,
   browserIsolationReasons,
@@ -101,6 +101,13 @@ describe('vitest projects', () => {
 
   it("leaves one CPU to PostgreSQL on a session's machine: three workers on four CPUs", () => {
     expect([1, 2, 3, 4, 8].map((cpus) => workersFor(cpus, false))).toEqual([1, 1, 2, 3, 7]);
+    // `CI` alone is not GitHub: the gates of autobuild/ab.mjs set it.
+    vi.stubEnv('CI', 'true');
+    vi.stubEnv('GITHUB_ACTIONS', '');
+    expect(workersFor(4)).toBe(3);
+    vi.stubEnv('GITHUB_ACTIONS', 'true');
+    expect(workersFor(4)).toBe(2);
+    vi.unstubAllEnvs();
   });
 
   it('runs tools tests in node and app tests in browser', () => {
