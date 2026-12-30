@@ -9420,6 +9420,29 @@ them. No migration, no online step, no new feature key, no new variable.
 The three features stay off and are in no plan. At the release: `MIN_CLIENT_BUILD`
 (`docs/HUMAN_TODO.md` 5.TUI05-1). Not solved: the hosted function's time limit of 30 seconds can cut a
 long question to the AI; a view or a block over an unpublished record type has no preview.
+
+## Final build, track TIP10
+
+**What was built:** the code reader of `@erp/ui`, imported as `@erp/ui/code-reader` (`docs/ARCHITECTURE.md`, "The code
+reader"; `docs/HOWTO.md`, "Read a code with the camera"): a field that a hand scanner uses too, the camera and a picture
+from the files, for seven formats; the browser's own reader first, else `@zxing/library` in a worker; the client app may
+use its camera (`camera=(self)`); a pretended camera for browser tests (`e2e/camera.ts`) and a browser test under all the
+headers of the hosted client (`e2e/code-reader.spec.ts`). People using the app notice nothing: no screen uses it yet.
+
+| Figure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIP10: pictures read | at least 95 % | 98.3 % (59 of 60; `data_matrix-08`, blurred, is not read) | target met |
+| KIP10: read wrongly | at most 0 | 0 (also none in the 40 pictures without a code) | target met |
+| KIP10: bytes added to the start | exactly 0 | 0 (stylesheet 0) | target met |
+
+The texts add 507 bytes gzip to `en.json`; that is its own number and not part of the bytes above. Without a target: one
+camera frame reads 50 of the 60 pictures. The browser test takes about 10.6 s.
+
+**Not verified:** a real phone, camera light or hand scanner; Safari and Firefox; the header as a hosted answer
+(`docs/HUMAN_TODO.md`, 12.TIP-4). What is not read or can be wrong is listed in `docs/ARCHITECTURE.md`.
+
+**Deploy:** one header value of `apps/client` changes (`camera=(self)`); no variable, no start-up check, no migration.
+
 ## Final build, track TVSP2
 
 The track set out to bring a whole `pnpm verify` back to 850 s. **It did not.** On 29 and 30 December 2026 one whole local run took 5,691 s and one 5,912 s, over the unchanged 1,000 s limit, and neither was green. The suite had grown from 34,822 tests to about 145,000 meanwhile. What the track did reach: fewer test files need a process of their own, GitHub's shards carry equal work, causes of tests that failed now and then are repaired, and the time of a whole run is measured. The last steps were adapted to that (`docs/DECISIONS.md`, TVSP2S08): GitHub's run takes the place of the whole local run.

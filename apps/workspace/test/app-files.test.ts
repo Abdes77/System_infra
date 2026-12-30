@@ -63,7 +63,7 @@ describe('the files', () => {
     expect(read('index.html')).not.toMatch(/manifest/);
   });
 
-  it('vercel.json sends the client’s headers without microphone, media, service worker and website chat', () => {
+  it('vercel.json sends the client’s headers without camera, microphone, media, service worker and website chat', () => {
     interface Rule {
       source: string;
       headers: { key: string; value: string }[];
@@ -79,6 +79,7 @@ describe('the files', () => {
           key,
           value: value
             .replace(" media-src 'self' blob:;", '')
+            .replace('camera=(self)', 'camera=()')
             .replace('microphone=(self)', 'microphone=()'),
         })),
       }));
