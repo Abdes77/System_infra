@@ -3846,7 +3846,7 @@
             "workspace_closed": "Cancel the subscription in Stripe at once, not at the end of the period.",
             "other_customer": "See in Stripe who paid, then cancel the subscription there at once, not at the end of the period.",
             "customer_of_another_workspace": "See in Stripe who paid and which workspace they meant, then cancel the subscription there at once, not at the end of the period.",
-            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. Cancel at once, not at the end of the period."
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
           }
         },
         "billing_unprovisioned": {
@@ -3858,7 +3858,7 @@
           "next": {
             "address_taken": "See in Stripe who paid, and look first whether they already have a workspace at that address, for example because they signed up twice. Cancel the subscription of this payment there at once, not at the end of the period. Whoever has that workspace paid twice: tell them so, not to sign up again. Anybody else can sign up again with another address.",
             "failed": "Wait a day and refund nothing before that. If the workspace is still not made then, have the cause found in the server's log. If it cannot be made, cancel the subscription in Stripe at once, not at the end of the period, refund every paid invoice there by hand and write to the payer.",
-            "other": "See in Stripe who paid, and look whether their workspace exists. If it does not: decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. Cancel at once, not at the end of the period."
+            "other": "See in Stripe who paid, and look whether their workspace exists. If it does not: decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
           }
         },
         "billing_unmatched": {
@@ -3876,7 +3876,7 @@
             "unknown_signup": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
             "other_subscription": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
             "other_purchase": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
-            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. Cancel at once, not at the end of the period."
+            "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
           }
         },
         "unknownCause": "Reason: {{cause}}.",

@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "76d7d63a9acf72406c8c35071eb60b55e243543c",
-    "issued": false,
-    "issued_at": "2026-12-30T07:25:53Z",
+    "issued": true,
+    "issued_at": "2026-12-30T09:22:15Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "f882c81375aa85c410adeff47382d51bd9112811"
   },
   "steps": {
     "TUI19S01": {

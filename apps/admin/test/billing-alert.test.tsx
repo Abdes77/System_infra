@@ -335,6 +335,9 @@ describe('an alert about a payment', () => {
       const last = rule === 'billing_unprovisioned' ? ack() : close();
       expect(slot('billing-next')).toBe(`${b(`${rule}.next.other`)} ${last}`);
       expect(slot('billing-next')).toMatch(/decide there whether/i);
+      // Whether to cancel is for whoever looks to decide: said as a condition, never as an order.
+      expect(slot('billing-next')).toContain(`If you cancel it, do so ${AT_ONCE}.`);
+      expect(slot('billing-next')).not.toMatch(/(^|[.:] )Cancel\b/);
     }
     // An alert without the fields at all is no empty row either.
     await draw({ ...duplicate(), params: {} });
