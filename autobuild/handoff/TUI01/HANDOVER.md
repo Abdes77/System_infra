@@ -6,7 +6,8 @@ Branch `claude/final-build-tui01-f-a` (a copy of chain F's), session session_016
 - 29 December, 22:00 UTC: S11 to S14 are done; verify group 1 is proven (`TUI01S12-full.json`, 142,738 passed). New step S14c after S14b: the sign-in suite takes 344 s of 420 s, its files are to run side by side before S15 to S21 add to it.
 - How to change the plan: `ab.mjs pause` BEFORE the gate that closes a step (it then issues nothing), gate, change, `replan`, push, `resume`. A change made after the next step was issued fails that step's gate (it cost S14b one attempt).
 - 30 December: S14b and S14c done (the sign-in suite now takes about 220 s, two files side by side). Verify groups 2 and 3 are proven on GitHub (order 1031): after S15's gate open the DRAFT pull request, wait once for its jobs, `tui01-checks.mjs github TUI01S15`, commit the record; meanwhile S17 is built. A gate's push while the draft is open starts a run: cancel it unless it is the one that counts.
-- Next: the loop, from S15. `autobuild/state.json` says how far it is. The full verify of group 1 follows S12's review.
+- 30 December, 09:00 UTC: S15 done. Main is merged twice, each merge reviewed (`MERGE_B1*.md`, `MERGE_B2*.md`). Verify groups 2 and 3 are ONE now: S13 to S20 share one whole run after S20 (orders 159, 1123; design file section 7); before it, merge main (its conflicts: api.ts, router.tsx). S17 is built; its state on the merged code is `S17.wip.patch` until its gate has passed, then delete the patch.
+- Next: the loop, from S17. `autobuild/state.json` says how far it is. The full verify of group 1 follows S12's review.
 
 ---
 

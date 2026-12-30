@@ -147,14 +147,16 @@ A tab on `/login`, `/login/password` or in a second factor does nothing when som
   | Group | Steps | Full run after the review of |
   | --- | --- | --- |
   | 1 | S10, S11, S11b, S12 | S12 |
-  | 2 | S13, S14, S14b, S14c, S15 | S15 |
-  | 3 | S17, S18, S19, S20 | S20 |
-  | 4 | S21 | S21 (S22 uses this run while the code is the same) |
+  | 2, 3 | S13, S14, S14b, S14c, S15, S17, S18, S19, S20 | S20 |
+    | 4 | S21 | S21 (S22 uses this run while the code is the same) |
   | 5 | S22, S23 | S23 |
 
   A step in the middle has the line `Verify: by <last step>` in its report, the last one of a group `Verify: after review`.
 
-  *Groups 2 and 3 are proven on GitHub* (order 1031 of the board, 29 December 2026; the last section of `autobuild/handoff/START_29DEC.md` on `claude/final-build` has its limits): S15 and S20 close without `full-ok`, their gate pushes the code, the track's draft pull request runs every job on it, and when all are green
+  *Groups 2 and 3 are one since 30 December 2026* (orders 159 and 1123 of the board: reviewed steps may share one whole run on the commit that holds them all). Two whole runs of S13 to S15 (147,214 and 154,457 passed) were red only by time, in five test files of other tracks, each green alone
+  (`autobuild/handoff/TUI01/group2-first-run.md`). Before the run of S20: merge main, with its review. S21's gate asks for the green run as before.
+
+  *This group may be proven on GitHub* (order 1031 of the board, 29 December 2026; the last section of `autobuild/handoff/START_29DEC.md` on `claude/final-build` has its limits): S15 and S20 close without `full-ok`, their gate pushes the code, the track's draft pull request runs every job on it, and when all are green
   the track session records it with `node autobuild/steps/tui01-checks.mjs github <step>`. A red job is repaired (the step's own commit after it), pushed and run again. `group-ok` asks for the record as before, so no step of a later group passes its gate without it. Group 4 stays local, because S22 compares its test record.
 
   *For the track session, a local full run.* When the review of the last step of a group has written its report, and before `ab.mjs gate`: `node autobuild/steps/tui01-checks.mjs full <step>`, alone on the machine, in the background. It writes `.tmp/<step>-full.json` (exit code, seconds, counts, a hash of all code
