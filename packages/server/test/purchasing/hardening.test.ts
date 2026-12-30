@@ -128,6 +128,27 @@ describe('the largest numbers', () => {
     const kept = await storedReceipt(tenantId, receipt);
     expect([kept.header.status, kept.lines.length]).toEqual(['reversed', 1_000]);
   }, 60_000);
+
+  it('are refused for a draft far beyond 1,000 lines without reading all of them', async () => {
+    const lines = Array.from({ length: 2_500 }, () => 1);
+    const { id } = only(await plantOrders(w, 1, lines));
+    let pages = 0;
+    let read = 0;
+    const list: typeof w.admin.store.list = async (query) => {
+      const page = await w.admin.store.list(query);
+      pages += 1;
+      read += page.rows.length;
+      return page;
+    };
+    const counted = { ...w.admin, store: { ...w.admin.store, list } };
+    expect(await calculateOrder(counted, id)).toEqual({
+      lines: [],
+      netTotal: null,
+      issues: issue('lines', 'too_many_lines'),
+    });
+    // Six pages of 200 are the first to pass 1,000; all of them would be thirteen.
+    expect([pages, read]).toEqual([6, 1_200]);
+  });
 });
 
 // ---------- careless callers ----------
