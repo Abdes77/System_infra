@@ -265,6 +265,58 @@ describe('delivery through the job queue', () => {
     ]);
   });
 
+  it('counts rounds of work, not the jobs of one tenant, against the limit of passes', async () => {
+    const topic = `deliverytest.${unique()}.many`;
+    const job = defineJob({
+      name: `deliverytest.${unique()}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {},
+    });
+    onEvent(topic, job);
+    const ids: string[] = [];
+    for (let i = 0; i < 30; i++) ids.push(await write(a, topic, { marker: i }));
+
+    // Two passes do the work, the last one finds nothing.
+    const ran = await runJobsUntilIdle({ tenantIds: [a.tenantId], maxPasses: 5 });
+    expect(new Set(ofJob(ran, job.name).map((r) => r.ref))).toEqual(new Set(ids));
+    expect(ofJob(ran, job.name)).toHaveLength(30);
+  });
+
+  it.each([
+    ['with an event it writes', false],
+    ['inside its queue', true],
+  ])(
+    'gives up on a job that queues itself for ever, %s',
+    async (_, inQueue) => {
+      let runs = 0;
+      let stop = false;
+      const job = defineJob({
+        name: `deliverytest.${unique()}`,
+        queue: 'interactive',
+        feature: 'core',
+        async handler() {
+          runs++;
+          if (stop) return undefined;
+          if (inQueue) return { again: { afterSeconds: 0, loop: true } };
+          await write(a, topic, {});
+          return undefined;
+        },
+      });
+      const topic = `deliverytest.${unique()}.forever`;
+      onEvent(topic, job);
+      await write(a, topic, {});
+      await expect(runJobsUntilIdle({ tenantIds: [a.tenantId], maxPasses: 6 })).rejects.toThrow(
+        'still busy after 6 passes',
+      );
+      expect(runs).toBeGreaterThan(1);
+      // Told to stop, it leaves nothing for the next case.
+      stop = true;
+      await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    },
+    30_000,
+  );
+
   it('gives each of two tenants that commit the same topic a job with its own tenant and event', async () => {
     const topic = `deliverytest.${unique()}.shared`;
     const seen: { tenantId: string; event: string | undefined; marker: unknown }[] = [];
@@ -339,20 +391,21 @@ describe('delivery through the job queue', () => {
       },
     });
     onEvent(topic, job);
-    // More jobs than one fetch takes for a tenant (two on `interactive`), so the tenant's first
-    // `@settle` job waits behind them.
-    for (let i = 0; i < 6; i++) await write(a, topic);
+    // More jobs than one pass takes for a tenant (on `interactive` 20 fetches of two), so the tenant's
+    // first `@settle` job waits behind them. With 40 or fewer this case would prove nothing.
+    const jobs = 60;
+    for (let i = 0; i < jobs; i++) await write(a, topic);
 
     const ran = await runJobsUntilIdle({ tenantIds: [a.tenantId] });
-    expect(runs).toBe(6);
-    expect(ofJob(ran, job.name).map((r) => r.outcome)).toEqual(Array(6).fill('done'));
+    expect(runs).toBe(jobs);
+    expect(ofJob(ran, job.name).map((r) => r.outcome)).toEqual(Array(jobs).fill('done'));
     const [events] = await inTenant<{ n: number; open: number }>(
       a,
       `select count(*)::int as n, count(*) filter (where processed_at is null)::int as open
          from tenant.outbox where topic = $1`,
       [effect],
     );
-    expect(events).toEqual({ n: 6, open: 0 });
+    expect(events).toEqual({ n: jobs, open: 0 });
     const pointers = await withConn('dispatch', 'tenant', (c) =>
       c.query('select 1 from jobs.due where tenant_id = $1::uuid and topic = $2', [
         a.tenantId,
@@ -360,7 +413,7 @@ describe('delivery through the job queue', () => {
       ]),
     );
     expect(pointers).toEqual([]);
-  });
+  }, 30_000);
 
   it('records a job that throws on every attempt as one failure, with attempts 10 on its event', async () => {
     let runs = 0;

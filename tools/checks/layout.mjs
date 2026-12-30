@@ -64,6 +64,7 @@ const expected = {
     'ads-wire-microsoft',
     'ads-wire-google',
     'posts-wire-google',
+    'market',
   ],
 };
 

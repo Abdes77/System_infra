@@ -129,16 +129,14 @@
     {
       "kind": "route",
       "name": "admin /money",
-      "reason": "The fee per plan and the comparison with the invoices of the platforms, planned before blocks came first; lists with operations replace it.",
-      "track": "TBLK11",
-      "expected": "TADY"
+      "reason": "The advertising fee of each plan, the search for a customer and the comparison with the invoices of the platforms: lists with operations replace it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
       "name": "admin /money/$tenantId",
-      "reason": "The advertising money of one customer, planned before blocks came first; a summary and lists replace it.",
-      "track": "TBLK11",
-      "expected": "TADY"
+      "reason": "The advertising money of one customer, its charges and what is paid back: a summary and lists with operations replace it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -156,9 +154,8 @@
     {
       "kind": "route",
       "name": "admin /personal-switch",
-      "reason": "The stop of personal layouts for all customers, planned before blocks came first; an operation on a summary replaces it.",
-      "track": "TBLK11",
-      "expected": "TUP5"
+      "reason": "The stop of personal layouts for all customers, part by part: an operation on a summary replaces it.",
+      "track": "TBLK11"
     },
     {
       "kind": "route",
@@ -509,9 +506,8 @@
     {
       "kind": "route",
       "name": "client /settings/personal",
-      "reason": "What members may arrange for themselves, planned before blocks came first; values for the block `settings`.",
-      "track": "TBLK12",
-      "expected": "TUP5"
+      "reason": "What members may change for themselves: switches for the block `settings`, the menu entries nobody may hide and the members it is off for as lists.",
+      "track": "TBLK12"
     },
     {
       "kind": "route",

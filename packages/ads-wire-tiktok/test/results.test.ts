@@ -390,7 +390,8 @@ describe('no plain personal data', () => {
       return JSON.stringify(run());
     } catch (error) {
       const { message, stack, cause } = error as Error;
-      return `${message}\n${stack}\n${JSON.stringify(cause)}`;
+      // Without the folder of the checkout: a long number in its name is a piece of some phone number.
+      return `${message}\n${stack?.replaceAll(process.cwd(), '')}\n${JSON.stringify(cause)}`;
     }
   }
 
