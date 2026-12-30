@@ -3273,3 +3273,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TUI18S24 | Browser time | 34.3 s (6 tests of e2e/channels, e2e/website-chat, e2e/a11y/channels; Playwright's JSON report) | target met (at most 40 s) |
 | 2026-12-29 | TUI18S24 | K6 | navigation p95 55.8 ms; shell 344.85 kB gzip | target met; visited p95 53 ms, hovered p95 55.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | TUI18S24 | K6 | navigation p95 57.3 ms; shell 344.85 kB gzip | target met; visited p95 57.3 ms, hovered p95 52 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | TUI18 | K6 | navigation p95 73.7 ms; shell 345.44 kB gzip | target met; visited p95 73.7 ms, hovered p95 68.5 ms; browser test e2e/perf/navigation.spec.ts |
