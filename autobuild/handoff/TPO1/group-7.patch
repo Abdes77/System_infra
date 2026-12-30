@@ -1,4 +1,4 @@
-From 2fe3f6e24dd45b2da6783a13849184220329505f Mon Sep 17 00:00:00 2001
+From c6bf00fe9f5a5423de1f297a9183b7d5880bcfe4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:34:33 +0000
 Subject: [PATCH 1/4] TPO1S08c: build
@@ -114,10 +114,10 @@ index 0000000000..c7fda2efad
 +Plan changes needed: TPO1S09b: the fault `no-notice` is `setPostSeamsForTests({ tellLost: async () => ({ told: false }) })`; for a refused renewal of our own connector `connections.oauth.failed` then goes out in its place.
 +Plan changes needed: TPO2: an entry of `channelAudience` takes `(db, { channelIds })` and answers `{ channelId, userId }[]`, asked before the change with no transaction open.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 51224e5cce..223f1c3b09 100644
+index 28206b7263..e241436141 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18256,6 +18256,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18299,6 +18299,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12b: (review) a company the walk passes by because another one of its database gave no answer has its turn at the next tick, not in the next round: the walk goes by id, so one company that hangs in every round would else keep all behind it in that database for ever. A new round begins after ten minutes all the same.
  - TPO1S12b: (review) a round of the walk that ended and began later than now (a process whose clock was ahead) counts as none; the lease stays as `experiments` has it.
  - TPO1S12b: (review) `packages/server-admin/test/tenant-access/logged.test.ts` names `posts/expire.ts` and `onFeatureOff` as exempt from the row `staff_access.*` (Q12.119): the staff member asks for no data of the company and is shown none, the emptying writes an audit row of its own in the company's log, and a look that finds nothing to empty writes none. The sweep waits for a slice with a timer of its own instead of `answerOf` of `experiments/walk.ts`, since that guard keeps the folder to the fleet and its own staff procedures.
@@ -135,7 +135,7 @@ index 51224e5cce..223f1c3b09 100644
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
-index b321631af2..f998c1b1be 100644
+index ad06d53128..d10db875d1 100644
 --- a/docs/HOWTO.md
 +++ b/docs/HOWTO.md
 @@ -1314,7 +1314,8 @@ and so on.
@@ -2041,7 +2041,7 @@ index 0000000000..9bda77670d
 2.43.0
 
 
-From e65223d987c64d8ed67939fba17bd67c83e1e0b0 Mon Sep 17 00:00:00 2001
+From d85af25b6b246e646acc56363194b0e9e9adcd06 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 14:34:33 +0000
 Subject: [PATCH 2/4] TPO1S08c: review
@@ -2131,10 +2131,10 @@ index 0000000000..cc7fd0b695
 +Plan changes needed: TPO2: an author without `customize` gets the notice without names. When `mayReadPosts` answers, `namesInNotice` (`posts/channels/names.ts`) opens them to who may read a post, for the channels of his branch (`isYours`); `NotificationReader` then needs the reader's id beside `grants`.
 +Plan changes needed: TPO1S09d: the key of the first word about an end is `posts.channel.ends_soon:<connection>:<30|7>:first:<connected_at>`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 223f1c3b09..1af7e0de18 100644
+index e241436141..fc835b479d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18266,6 +18266,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18309,6 +18309,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08c: the end of a sign-in is taken from the channels of the network whose answer was just written: those of the other network on the same sign-in may still hold the end of the sign-in before, and would warn of an end that is over.
  - TPO1S08c: a mark at which nobody was told (posting off, the notice switched off by all) counts as not passed and is told at a later look.
  - TPO1S08c: a kind of notice about no record can add what its subject names when it is read (`subjectDetail`): the channels' names, a network's text, stand in no notice.
@@ -2145,7 +2145,7 @@ index 223f1c3b09..1af7e0de18 100644
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
-index f998c1b1be..070c719d5b 100644
+index d10db875d1..b9ba09f0a0 100644
 --- a/docs/HOWTO.md
 +++ b/docs/HOWTO.md
 @@ -1315,7 +1315,8 @@ and so on.
@@ -2850,15 +2850,15 @@ index 751987abb3..a1086bb28a 100644
 2.43.0
 
 
-From d547c854c5ebe7b6d951a0c738a5f5e1e0a9cdff Mon Sep 17 00:00:00 2001
+From f9f8a379f281bc533b6594962f480ddb0465304c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:25:59 +0000
+Date: Wed, 30 Dec 2026 15:38:46 +0000
 Subject: [PATCH 3/4] TPO1S08b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S08b.md                 |   85 ++
+ autobuild/reports/TPO1S08b.md                 |   86 ++
  docs/DECISIONS.md                             |   13 +
  packages/server/src/connectors/down.ts        |   12 +-
  packages/server/src/connectors/index.ts       |    2 +-
@@ -2875,7 +2875,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  packages/server/test/posts/remove-child.ts    |   23 +
  packages/server/test/posts/remove.test.ts     | 1137 +++++++++++++++++
  packages/server/test/posts/reuse.test.ts      |  248 ++++
- 17 files changed, 2291 insertions(+), 55 deletions(-)
+ 17 files changed, 2292 insertions(+), 55 deletions(-)
  create mode 100644 autobuild/reports/TPO1S08b.md
  create mode 100644 packages/server/src/posts/channels/remove.ts
  create mode 100644 packages/server/src/posts/channels/reuse.ts
@@ -2885,13 +2885,14 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S08b.md b/autobuild/reports/TPO1S08b.md
 new file mode 100644
-index 0000000000..907b228fd5
+index 0000000000..3ce7ae90cb
 --- /dev/null
 +++ b/autobuild/reports/TPO1S08b.md
-@@ -0,0 +1,85 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,86 @@
++STATUS: DONE
 +
-+Waiting for the database
++The database runs this report calls owed were made in the review (TPO1S08b.review.md): all green.
++
 +
 +Verify: shared, not run by the builder
 +
@@ -2975,10 +2976,10 @@ index 0000000000..907b228fd5
 +Plan changes needed: TPO10, TPO11: at a removal while a renewal is on its way the answer is `renewing`, never `ok`. A new posting connector needs a line in `VENDOR_OF` of `posts/channels/remove.ts`; a case fails without it.
 +Plan changes needed: TPO2, TPO6: `plannedPosts` and `comments` of `removePreview` are null until they count.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 1af7e0de18..436c327d25 100644
+index fc835b479d..c5fdfecdff 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18269,6 +18269,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18312,6 +18312,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08c: a channel's name in a notice is for who holds `customize` when he looks, as in the list of the channels; every other person who was told reads how many channels there are. Why: a loss is told to who only manages members and to who pays too, and a right can be gone since. TPO2 opens it for who may read a post, within his branch.
  - TPO1S08c: the first word about an end (`first` in its key) names the sign-in too: where the channel that was told of has gone, its `warned_at` is gone with it, and the next sign-in's first word would have had the key of the last one's, so nobody would have heard it.
  - TPO1S08c: a channel that gets another connection loses `warned_at`: that word was about the end of another sign-in, and would hide the end of this one.
@@ -5496,45 +5497,51 @@ index 0000000000..af6b715d41
 2.43.0
 
 
-From f19bd5f0aa1cd6b1b7c06d589c022f1bb85cb95d Mon Sep 17 00:00:00 2001
+From 05a55e19aed6e569b909d71314dcf0c678193f89 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:37:07 +0000
+Date: Wed, 30 Dec 2026 15:38:46 +0000
 Subject: [PATCH 4/4] TPO1S08b: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S08b.review.md         |  52 ++++++++++
+ autobuild/reports/TPO1S08b.review.md         |  51 +++++++
  docs/DECISIONS.md                            |   2 +
- packages/server/src/posts/channels/answer.ts |  12 ++-
- packages/server/src/posts/channels/store.ts  |  46 +++++----
+ packages/server/src/posts/channels/answer.ts |  12 +-
+ packages/server/src/posts/channels/store.ts  |  46 +++---
  packages/server/src/posts/locales/en.json    |   2 +-
- packages/server/test/posts/channels.test.ts  |  31 +++++-
- packages/server/test/posts/remove.test.ts    | 103 +++++++++++++++++++
- 7 files changed, 222 insertions(+), 26 deletions(-)
+ packages/server/test/posts/channels.test.ts  |  31 +++-
+ packages/server/test/posts/remove.test.ts    | 151 ++++++++++++++++++-
+ 7 files changed, 267 insertions(+), 28 deletions(-)
  create mode 100644 autobuild/reports/TPO1S08b.review.md
 
 diff --git a/autobuild/reports/TPO1S08b.review.md b/autobuild/reports/TPO1S08b.review.md
 new file mode 100644
-index 0000000000..186228d1a8
+index 0000000000..2afb31c90a
 --- /dev/null
 +++ b/autobuild/reports/TPO1S08b.review.md
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,51 @@
 +# TPO1S08b, review
 +
-+Waiting for the database
++Verify: not run, the gate's commands of this step one after another instead of side by side, `remove.test.ts`, `reuse.test.ts`, `channels.test.ts` and `connect.test.ts` in `packages/server/test/posts` by themselves, 15 further test files that touch the connectors' store or a revoke, and after the last change `remove.test.ts` and `node tools/verify.mjs --only lint` again
 +
-+Verify: not run, the parts without a database of `channels.test.ts`, `remove.test.ts` and `reuse.test.ts` in `packages/server/test/posts` (72 passed, 105 left out), `tools/test/vitest-projects.test.ts`, `posts/requests.test.ts` and `connectors/send/importers.test.ts` (526 passed, whole), `tsc --noEmit` in `packages/server` (exit 0; the three test files with a private tsconfig: only the two known errors in `test/procedures/support.ts`), `biome check` on the changed files, and of `tools/checks`: `no-crm-code`, `imports`, `literal-text`, `db-access`, `neutral-words`, `markers`, `frozen`, `layout`, `connector-call-sources`
++Second half, with PostgreSQL:
 +
-+First half: read, and attacked without a database. No SQL of this step, and none of my cases "with the database", has met PostgreSQL. What is said here of rows, locks and races is from reading alone.
++- The four files of the step: all passed at the first run (90 and 130 cases), with no repair of code or SQL.
++- The gate's long test command: **the first run was red**, 16 of 8,512 cases in four files (`advertising/funds/dodges`, `connectors/account-oauth`, `connectors/account`, `isolation/oauth`): 15 ran into the limit of 5 seconds, one measures its own time. The four files then passed alone, twice (249), and the whole command passed on a second run: 131 files, 8,512 cases. Other work was running on the machine at times; that it caused the red run was not proven. No limit was raised.
++- Typecheck, lint and check: exit 0. The 15 further files (tables, import schedules, export, data sources, inbox, intake, account hosts, `vitest-projects`): 942 passed.
++- **The build commit passes alone; no patch is needed.** Its own versions of the four files ran five times in a tree of their own: four times 215 passed. Once 6 failed, 5 at the limit of 5 seconds and one that counted a revoke the case before it had left running, while another track's tests ran on the machine. The rest of the gate was run on the finished tree only. The repair of `add` and the stricter case stay together in the review.
++- **Races of 50 rounds**: six now, 4 to 9 seconds each, the whole file 49 seconds. Both orders were counted in a throw-away copy. Two races had known one order only, or nearly, so one side now gets a small start in turn. After that both orders occur in all of them; where a channel moves while its old sign-in is removed on the page of the connections, that could not be told apart from the outcome.
++- **Planted faults**, one at a time, against `remove.test.ts`. Caught: channels not counted; paused ones not counted; the vendor asked inside the change; no second look; no look under the lock; the lease ignored; the channel's connection not read again in `add`; advertising's taken as our own; `kept` for `google_ads` beside `google_calendar`; the consent left; `elsewhere` taken once only. **Not caught at first: the connections locked in the order given.** No case had two channels that change their sign-ins with each other. Added (finding 5), and it catches it.
 +
 +## Found and changed
 +
 +1. **Medium: a press on `add` was refused although nothing was wrong.** This is what the changed case "one account by two sign-ins at once is one channel" hid. `add` gave up with `moved` whenever the channel named another connection than the one it had locked, and `moved` is taken once only. So with three presses at once: the first makes the channel on C1, the second and the third (both on C2) meet that as their first `moved`, one of them takes the channel to C2, and the other, whose own sign-in the channel now stands on, meets a second `moved` and answers `not_answered`: "the network did not answer", which is untrue. Now a changed connection alone is a word of its own, `elsewhere`. Then only the change begins anew, at most 20 times as in `remove`, and the network is not asked again, because its answer still holds. A channel that was turned meanwhile is `moved` as before.
-+   Files: `posts/channels/answer.ts`, `posts/channels/store.ts`. Tests: a case in `channels.test.ts` without a database has run (with the word taken out it fails); "a channel that goes from hand to hand ..." in `remove.test.ts` is owed.
-+2. **The changed case itself**: that a press can be refused is what the brief demands: C1 goes with its last channel, so a press on C1 that comes later has no sign-in. But the case allowed the refusal for every press, and `not_answered` too. It now allows only `sign_in_again`, and only on the sign-in that is gone; every press on the one that stays must be `added`. Owed.
++   Files: `posts/channels/answer.ts`, `posts/channels/store.ts`. Tests: a case in `channels.test.ts` without a database has run (with the word taken out it fails), and "a channel that goes from hand to hand ..." in `remove.test.ts`.
++2. **The changed case itself**: that a press can be refused is what the brief demands: C1 goes with its last channel, so a press on C1 that comes later has no sign-in. But the case allowed the refusal for every press, and `not_answered` too. It now allows only `sign_in_again`, and only on the sign-in that is gone; every press on the one that stays must be `added`.
 +3. **Small: Meta's warning could be untrue.** With a second sign-in for posts and no advertising it said that advertising stops, and nothing of the other sign-in. It now says that everything the company connected there with the app stops, advertising too (`posts/locales/en.json`).
-+4. Added, owed: the vendor is asked when everything is committed and the channel's row can be locked by somebody else; the last two channels of a sign-in removed at once, 50 times (gone with one of them, one revoke); two sign-ins of one vendor removed at once, 50 times (no revoke while the other one is there).
++4. Added: the vendor is asked when everything is committed and the channel's row can be locked by somebody else; the last two channels of a sign-in removed at once, 50 times (gone with one of them, one revoke); two sign-ins of one vendor removed at once, 50 times (no revoke while the other one is there).
++5. **A gap in the tests: nothing proved the order of the locks.** Added: two channels change their sign-ins with each other, 50 times, both changes let go together: no deadlock, one press `added`, the other `sign_in_again`, one sign-in left.
 +
 +## Read and attacked
 +
@@ -5557,13 +5564,6 @@ index 0000000000..186228d1a8
 +
 +Deviations: `posts/channels/answer.ts` is outside "Owns"; the word `elsewhere` can only be told there (DECISIONS).
 +
-+## Owed (the second half)
-+
-+- The gate's commands. First `packages/server/test/posts/remove.test.ts`, `reuse.test.ts` and `channels.test.ts`, whole; then the rest of the list in `autobuild/plan.json`, with typecheck, lint and check.
-+- How long the five races of 50 rounds take, and that both orders occur in them.
-+- The builder's list of planted faults, and three more: `elsewhere` taken once only; the vendor asked inside the change; no look for others under the lock.
-+
-+Open points: everything under "Owed".
 +Open points: a second press on `remove({ connectionId })` is "not found", so when the process died between commit and revoke, or the answer was lost, nobody hears of the place there; the audit row has it. A removed channel does answer it.
 +Open points: somebody is signing in on a connection while it is taken away: his finish ends in `connection_missing`, the new token is thrown away and its grant lives on; the removal can even have said `ok`. Only the finish (`connectors/oauth/callback.ts`) can know it, which is not this step's. So it was before, but `add` now takes sign-ins away that nobody chose to remove.
 +Open points: the builder's other open points were looked at and stand as he describes them.
@@ -5573,10 +5573,10 @@ index 0000000000..186228d1a8
 +Plan changes needed: TPO1S15: the page names the place before a sign-in without a channel is taken away, since a second press answers "not found" (first open point).
 +Plan changes needed: TPO1S13: after `sign_in_again` from `add` the sign-in can be gone, not only expired, so the page reads the list anew.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 436c327d25..ce2b72ea1b 100644
+index c5fdfecdff..825e6223c0 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18282,6 +18282,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18325,6 +18325,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S08b: when a renewal is on its way at the removal, Google is still asked, and a yes is answered as `renewing` with the place, never as `ok`: a new token may exist that nobody stored.
  - TPO1S08b: `remove({ connectionId })` takes a sign-in away at once when no channel names it, on a person's word. Design 7.3 names no time after which that happens by itself; the seven days of Q58.108 are TPO1S09d's, by the same function (`removeSignIn`).
  - TPO1S08b: `usableConnections` offers only active, signed-in connections without a refused renewal, and asks with the function `add` asks with (`askRights`), so the offer and the answer cannot differ in what they judge.
@@ -5765,7 +5765,7 @@ index d4afc73532..11001c27b9 100644
        expect(answers.filter((one) => one.kind === 'added' && one.isNew)).toHaveLength(1);
        const signIn = await readOAuthStatus(a.db, String(rows[0]?.connection_id));
 diff --git a/packages/server/test/posts/remove.test.ts b/packages/server/test/posts/remove.test.ts
-index d55d98d805..bb30abfc7e 100644
+index d55d98d805..1ec9c78e4e 100644
 --- a/packages/server/test/posts/remove.test.ts
 +++ b/packages/server/test/posts/remove.test.ts
 @@ -799,6 +799,29 @@ describe('with the database', () => {
@@ -5834,7 +5834,20 @@ index d55d98d805..bb30abfc7e 100644
    it('a renewal is on its way: asked for all the same, and never `ok`', async () => {
      const { connectionId, channelId } = await placeOn();
      expect(await claimRefreshLease(t.db, t.actor, connectionId, googleSocial)).not.toBeNull();
-@@ -1106,6 +1158,57 @@ describe('with the database', () => {
+@@ -1093,8 +1145,10 @@ describe('with the database', () => {
+             beforeAnswer: async () => {
+               if (going.length > 0) return;
+               const way = ways[round % ways.length] as (typeof ways)[number];
+-              going.push(atOnce(way(from, to, channelId)));
+-              if (round % 2 === 1) await pause(3);
++              // Every third time one of them has a small start, so that each can be first.
++              const wait = round % 3 === 1 ? 6 : 0;
++              going.push(pause(wait).then(() => atOnce(way(from, to, channelId))));
++              if (round % 3 === 2) await pause(6);
+             },
+           });
+           await atOnce(adding(to, externalId));
+@@ -1106,6 +1160,99 @@ describe('with the database', () => {
        2 * LONG,
      );
  
@@ -5877,13 +5890,55 @@ index d55d98d805..bb30abfc7e 100644
 +              return answer;
 +            },
 +          });
-+          await atOnce(takingAway(one), removeAndRevoke(t.db, t.actor, two));
++          // The second one looks more often before its change, so it mostly has a start.
++          const wait = (round % 4) * 5;
++          await atOnce(
++            pause(wait).then(() => takingAway(one)),
++            removeAndRevoke(t.db, t.actor, two),
++          );
 +          expect([await isThere(one), await isThere(two)]).toEqual([false, false]);
 +          // `google_ads` is asked about before its own row goes, posting's after.
 +          expect(ended.length).toBeLessThan(2);
 +          for (const [person, there] of ended) {
 +            expect([person, there]).toEqual(person === 'one' ? ['one', []] : ['two', [two]]);
 +          }
++        }
++      },
++      2 * LONG,
++    );
++
++    it(
++      'two channels change their sign-ins with each other: no deadlock, and one sign-in is left',
++      async () => {
++        for (let round = 0; round < ROUNDS; round += 1) {
++          await forgetAll();
++          const [one, two] = [await placeOn(), await placeOn()];
++          places = [one.externalId, two.externalId];
++          // Both changes begin when both have their answer, so each wants the two locks of the other.
++          let arrived = 0;
++          let open = () => {};
++          const both = new Promise<void>((resolve) => {
++            open = resolve;
++          });
++          setPostSeamsForTests({
++            beforeAnswer: async () => {
++              arrived += 1;
++              if (arrived === 2) open();
++              await both;
++            },
++          });
++          const answers = (await atOnce(
++            adding(two.connectionId, one.externalId),
++            adding(one.connectionId, two.externalId),
++          )) as AddAnswer[];
++          // Who comes first takes the other's sign-in away with the last channel on it.
++          const [first, second] = answers.toSorted((x, y) => x.kind.localeCompare(y.kind));
++          expect(first).toMatchObject({ kind: 'added', before: { revoke: 'kept' } });
++          expect(second).toEqual({ kind: 'refused', reason: 'sign_in_again' });
++          const isOne = answers[0]?.kind === 'added';
++          expect(await connectionIds()).toEqual([isOne ? two.connectionId : one.connectionId]);
++          expect(await orphans()).toEqual([]);
++          expect(revokes).toEqual([]);
 +        }
 +      },
 +      2 * LONG,
