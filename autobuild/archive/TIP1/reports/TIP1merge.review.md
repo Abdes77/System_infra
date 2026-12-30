@@ -30,3 +30,4 @@ second agent, because no code of the track was touched. SHOULD 1 and SHOULD 2 ab
 - Verify: exit 0 on 64d0d6d25 (main 79c123d8e inside) in 5763 s: 3323 files passed, 41 skipped; 147,790 tests passed, 0 failed, 89 skipped. `count.mjs --compare` with the baseline: nothing lost.
 - Three runs before it were red: 5 cases (c4ff498a9), 1 case (67939086f), and one stopped after a red case (05e8f8445). Causes: docs/DECISIONS.md, "TIP1 closing".
 - E2E: exit 0 on c4ff498a9 (main 4117a9995 inside), 235 passed.
+- E2E again, on 64d0d6d25 (main 79c123d8e inside): exit 0, 235 passed (34.6m).
