@@ -197,6 +197,7 @@ beforeAll(async () => {
 }, 30_000);
 
 afterEach(async () => {
+  vi.useRealTimers();
   setJobsQueueOpener(null);
   setJobsIdleTimer(null);
   fakes.clear();
@@ -314,13 +315,24 @@ describe('the alert rules and a sleeping database', () => {
     fake(OTHER, { held: new Promise(() => {}) });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      const asked = workerDown([OTHER, SHARED]);
+      let bothOpened = () => {};
+      const opened = new Promise<void>((done) => {
+        bothOpened = done;
+      });
+      const asked = WORKER_DOWN_RULE.evaluate({
+        now: new Date(),
+        databaseIds: [OTHER, SHARED],
+        queueOf: (databaseId) => {
+          const queue = queueOf(databaseId);
+          if (opens.length === 2) bothOpened();
+          return queue;
+        },
+      });
       const settled = vi.fn();
       void asked.then(settled);
-      const turns = async (until: () => boolean) => {
-        for (let i = 0; i < 2_000 && !until(); i++) await new Promise((r) => setImmediate(r));
-      };
-      await turns(() => opens.length === 2);
+      // Both are opened while the first gives no answer, however long the reads before it take.
+      await opened;
+      await new Promise((done) => setImmediate(done));
       expect(opens).toEqual([OTHER, SHARED]);
       expect(DATABASE_WAIT_MS).toBe(5_000);
       await vi.advanceTimersByTimeAsync(DATABASE_WAIT_MS - 1);

@@ -21,6 +21,7 @@
 //   to people; and the lists of the sign-in plan (access.ts, TRST1S07):
 //   `membersRemoved`, `membersNotRestored` (`membersGone`: those no option gives back),
 //   `membersRestored`, `rolesLowered`, `rolesRaised`, `rolesKeptLive`, `invitationsRemoved` (ids) and `sessionsEnded`, nothing written;
+// - `links`: how many public links of the portal the swap ends (`revoked`; links.ts);
 // - `objects`: `stat` of every restored, not deleted `file_objects` row of the snapshot (`missing`,
 //   up to 1,000 `missingIds`), and the live rows not in the snapshot (`newerKept`, up to 1,000
 //   `newerIds`); `checked: false` when no object store is configured. Nothing is written to or
@@ -48,6 +49,7 @@ import { accessLists, accessPlan, keepAccessPoint, wouldGiveBack } from './acces
 import { checkFilesReviewed, countDeleted, countTaken } from './deleted.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
+import { openLinks } from './links.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import { layoutRefusals, recordLayoutOf } from './replay.ts';
 import {
@@ -271,6 +273,7 @@ function emptyCount(): JsonObject {
       review: [],
       giveBack: [],
     },
+    links: { revoked: 0 },
     objects: { checked: false, missing: 0, missingIds: [], newerKept: 0, newerIds: [] },
     schema: { migrationsSince: [], onlineStepsSince: [] },
   };
@@ -519,6 +522,9 @@ async function accessStep(ctx: PhaseContext): Promise<StepResult> {
     ...((await accessReview(live(ctx), point)) as unknown as JsonObject),
     giveBack: await wouldGiveBack(ctx),
     ...accessLists(await accessPlan(ctx)),
+  });
+  setPart(ctx, 'links', {
+    revoked: await onDb(live(ctx), (q) => openLinks(q, ctx.run.tenantId)),
   });
   return { used: 0, cursor: { step: 'objects', after: null } };
 }

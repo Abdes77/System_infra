@@ -649,7 +649,8 @@ No job, no outbox handler, no schedule. Events (no handler; they let the change 
 the writes): `portal.settings.changed`, `portal.user.invited`, `portal.user.updated`,
 `portal.user.disabled`, `portal.user.enabled`, `portal.user.removed`, `portal.user.signin_reset`, `portal.signin.code_issued`,
 `portal.signin.verified`, `portal.session.ended`, `portal.link.created`, `portal.link.revoked`,
-`portal.domain.removed`. Expired codes and sessions are deleted on the next sign-in of the same
+`portal.links.revoked` (all open links of a workspace at once, by `pnpm portal:end-links` after a
+restore; `{ links }`, their number), `portal.domain.removed`. Expired codes and sessions are deleted on the next sign-in of the same
 portal user (2.5); expired links stay listed as `expired`.
 
 What ends a link for good besides its expiry: `portalLinks.revoke`, and the removal of its creator
