@@ -4,7 +4,7 @@
 // this test process, so each call reaches the store. A's valid calls write only A's row; the
 // suite's fingerprint of every tenant table proves B's rows (`tenant.module_settings`, audit,
 // outbox) unchanged, and every answer is checked for B's data. The calls run in path order
-// (`get`, `reset`, `set`) and in either order answer 200: a reset of a value that does not exist
+// (`get`, `list`, `reset`, `set`) and in either order answer 200: a reset of a value that does not exist
 // writes nothing, and the first set names "no row yet".
 import { defineModule, defineSetting, f } from '@erp/settings-registry';
 import { moduleSettingsRegistry, registerModuleSettings } from '../../src/settings-module/index.ts';
@@ -36,6 +36,7 @@ if (moduleSettingsRegistry().module(ISOLATION_PROBE) === undefined) {
 
 export const procedures: ProcedureInputs = {
   'settings.module.get': { input: () => ({ module: ISOLATION_PROBE }), swap: {} },
+  'settings.module.list': { input: () => undefined, swap: {} },
   // A's first value of `greeting` (no row yet), or the same row again after a reset: version 1
   // exists only if a set came first, and then this reset clears it.
   'settings.module.reset': {
