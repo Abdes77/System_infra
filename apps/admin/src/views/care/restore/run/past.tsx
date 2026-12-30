@@ -44,7 +44,8 @@ export function PastRuns({
       list={{
         data: list.data?.pages.flatMap((page) => page.rows),
         error: list.error,
-        isError: list.isError,
+        // Switched off since: that refusal says nothing about the role, and the list stays.
+        isError: list.isError && !(off && list.data !== undefined),
         refetch: list.refetch,
       }}
       stale={list.isRefetchError}

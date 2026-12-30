@@ -3,8 +3,8 @@
 // are drawn here, so that no page builds its own question and loses them.
 import { useTranslation } from '@erp/i18n';
 import { Textarea } from '@erp/ui';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ConfirmDialog, Field } from '../page-parts';
+import { type ReactNode, useState } from 'react';
+import { ConfirmDialog, Field, type Send } from '../page-parts';
 
 /** As many customers as a question names; the others are counted. */
 const NAMED = 10;
@@ -12,8 +12,8 @@ const NAMED = 10;
 /**
  * `names` are the customers (the first ten are drawn), `more` how many there are beyond the names
  * handed in. With `reason`, `onConfirm` gets what was typed without the spaces around it, else ''.
- * `onConfirm` is called once per question; it can be asked again when `busy` ends or a `problem`
- * comes.
+ * `onConfirm` is called once per question, as `ConfirmDialog` says: again when `busy` ends, a
+ * `problem` comes or something in the question is changed.
  */
 export function ConfirmCare({
   open,
@@ -54,7 +54,7 @@ export function ConfirmCare({
   destructive?: boolean | undefined;
   busy: boolean;
   problem?: string | undefined;
-  onConfirm: (reason: string) => void;
+  onConfirm: (reason: string) => Send;
 }) {
   const { t } = useTranslation('admin');
   const [typed, setTyped] = useState('');
@@ -64,17 +64,6 @@ export function ConfirmCare({
     // Emptied at the opening, not at the closing: the closing dialog is still on screen.
     if (open) setTyped('');
   }
-  // `busy` of a query is drawn a turn after the call: this holds the second click before that.
-  const asked = useRef(false);
-  useEffect(() => {
-    if (open) asked.current = false;
-  }, [open]);
-  useEffect(() => {
-    if (!busy) asked.current = false;
-  }, [busy]);
-  useEffect(() => {
-    if (problem) asked.current = false;
-  }, [problem]);
 
   const why = typed.trim();
   const tooShort = reason !== undefined && why.length < reason.min;
@@ -93,12 +82,7 @@ export function ConfirmCare({
       destructive={destructive}
       confirmDisabled={confirmDisabled || tooShort || tooLong || refused !== undefined}
       onClose={onClose}
-      onConfirm={() => {
-        // A question that was answered stays drawn while it fades out: `open` holds a click there.
-        if (!open || asked.current) return;
-        asked.current = true;
-        onConfirm(reason === undefined ? '' : why);
-      }}
+      onConfirm={() => onConfirm(reason === undefined ? '' : why)}
     >
       {names.length > 0 || others > 0 ? (
         <div data-slot="care-names" className="flex min-w-0 flex-col gap-1 text-sm">

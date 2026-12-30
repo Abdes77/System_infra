@@ -2,6 +2,7 @@
 // address against the faked staff API: the state with its reasons, the figures, the charts with
 // their tables, the failed jobs, the states of QU19.13 and what each permission allows.
 import type { JobFailureEntry, TenantHealthSnapshot } from '@erp/api-contract-admin';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type Answers,
@@ -192,6 +193,19 @@ describe('the open tab in the address', () => {
     expect(address()).toBe('/tenants/t1');
     expect(window.history.length).toBe(before);
     expect(staff.count('tenants.get')).toBe(1);
+  });
+
+  it('draws the clicked tab at once, before the address follows; a new address wins', async () => {
+    const { staff, router } = await open('/tenants/t1');
+    const navigate = vi.spyOn(router, 'navigate').mockImplementation(async () => {});
+    await click(tab(HEALTH()));
+    expect(address()).toBe('/tenants/t1');
+    expect(selected()).toBe(HEALTH());
+    await vi.waitFor(() => expect(staff.count('fleet.health')).toBe(1));
+    navigate.mockRestore();
+    await act(async () => router.history.push('/tenants/t1?tab=members'));
+    await settle();
+    expect(selected()).toBe(tx('tenant.tabs.members'));
   });
 
   it('drops what the address said for the tab before', async () => {

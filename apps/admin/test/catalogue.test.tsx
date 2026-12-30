@@ -1099,6 +1099,20 @@ describe('taking a business out', () => {
     expect(staff.count('finder.removals.list')).toBe(2);
   });
 
+  it('asks again after the question was left with Escape, with nothing typed in between', async () => {
+    const { staff } = await openForm();
+    await fill({ placeId: PLACE, reason: REASON });
+    for (let asked = 0; asked < 2; asked += 1) {
+      await click(save());
+      expect(dialogs()).toBe(2);
+      await press('Escape');
+      expect(dialogs()).toBe(1);
+    }
+    await click(save());
+    await click(confirmAdd());
+    expect(staff.count('finder.removals.add')).toBe(1);
+  });
+
   it('follows inUse alone in what it says afterwards, word for word', async () => {
     const hidden = 'The business is hidden now, no customer gets it any more.';
     const notHidden =

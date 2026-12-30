@@ -101,15 +101,19 @@ export function ChangeSetView(props: ChangeSetViewProps) {
       ) : (
         <PageState
           query={detail}
+          ownNotice
           loading={t('changeSets.one.loading')}
           failed={t('changeSets.one.failed')}
         >
           {(set) => (
             <div className="flex min-w-0 flex-col gap-6">
               {detail.isError ? (
-                <p role="alert" data-slot="stale" className="m-0 text-sm text-destructive">
-                  {t('changeSets.one.stale')}
-                </p>
+                <div role="alert" data-slot="stale" className="flex flex-wrap items-center gap-3">
+                  <p className="m-0 text-sm text-destructive">{t('changeSets.one.stale')}</p>
+                  <Button type="button" variant="outline" onClick={() => void detail.refetch()}>
+                    {t('pageParts.retry')}
+                  </Button>
+                </div>
               ) : null}
               <Body {...props} set={set} />
             </div>

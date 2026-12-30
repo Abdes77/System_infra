@@ -135,9 +135,9 @@ function Report({
         list: {
           data: list.data ? targets : undefined,
           error: list.error,
-          isError: list.isError,
-          refetch: list.refetch,
           // A page that could not be added is said at its button.
+          isError: list.isError && !list.isFetchNextPageError,
+          refetch: list.refetch,
           staleSince: list.isRefetchError ? list.dataUpdatedAt : null,
         },
         more: list.hasNextPage

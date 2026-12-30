@@ -105,6 +105,8 @@ export class FakeServer {
    * lost for a moment); the colleague's writes carry no command id and are not touched.
    */
   refuseNext = false;
+  /** §6.8: what a create gets for a field its values do not name; `null` is a name. */
+  defaults: Values = {};
 
   constructor(private readonly now: () => number) {}
 
@@ -132,14 +134,17 @@ export class FakeServer {
     return false;
   }
 
-  create(userId: string, input: { commandId?: string; id: string; values: Values }): RecordRow {
+  create(
+    userId: string,
+    input: { commandId?: string; id: string; values: ValuesPatch },
+  ): RecordRow {
     const { commandId, id } = input;
     const repeat = commandId ? this.repeat(commandId, userId, 'create', `type:${TYPE_ID}`) : null;
     if (repeat) return this.answerNow(repeat.recordId);
     this.forbidden(commandId);
     if (this.rows.has(id)) throw validation('id', 'id_taken');
     const at = new Date(this.now()).toISOString();
-    const values = withoutNulls(input.values);
+    const values = withoutNulls({ ...this.defaults, ...input.values });
     const row: RecordRow = {
       id,
       typeId: TYPE_ID,

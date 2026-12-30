@@ -5,7 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import { Button, cn } from '@erp/ui';
 import { useRef } from 'react';
 import { useFormat } from '../../../../routes/operations/format';
-import { PageState } from '../../../page-parts';
+import { EmptyBox, PageState } from '../../../page-parts';
 import { LoadMore, useKeepFocus } from '../../keep-focus';
 import { Link } from '../link';
 import { bothZones } from '../moment';
@@ -45,57 +45,59 @@ export function PastView({ list, stale, zone, opened, hrefOf, onOpen, more }: Pa
       <h2 id="past-runs-title" className="m-0 text-base font-bold">
         {t('restoreRun.past.title')}
       </h2>
-      {stale ? (
-        <div role="alert" data-slot="past-old" className="flex flex-wrap items-center gap-3">
-          <p className="m-0 text-sm">{t('restoreRun.past.old')}</p>
-          <Button type="button" variant="outline" onClick={() => void list.refetch()}>
-            {t('pageParts.retry')}
-          </Button>
-        </div>
-      ) : null}
       <PageState
         query={list}
+        ownNotice
         loading={t('restoreRun.past.loading')}
         failed={t('restoreRun.past.failed')}
-        empty={(runs) =>
-          runs.length === 0
-            ? { title: t('restoreRun.past.none'), text: t('restoreRun.past.noneText') }
-            : null
-        }
       >
         {(runs) => (
-          <ul ref={rows} className="m-0 flex list-none flex-col gap-2 p-0">
-            {runs.map((run) => {
-              const moment = bothZones(run.at, zone);
-              const kind = run.dryRun ? 'preview' : 'real';
-              return (
-                <li
-                  key={run.id}
-                  data-past={run.id}
-                  aria-current={run.id === opened ? 'true' : undefined}
-                  className={cn(
-                    'flex min-w-0 flex-col gap-0.5 rounded-xl border bg-card p-3 text-sm wrap-anywhere',
-                    run.id === opened && 'border-primary',
-                  )}
-                >
-                  <span className="font-semibold">
-                    <Link href={hrefOf(run.id)} onNavigate={(href) => onOpen(run.id, href)}>
-                      {t(`restoreRun.past.${kind}`, { local: moment.local })}
-                    </Link>
-                  </span>
-                  <span className="text-muted-foreground">
-                    {moment.utc === undefined
-                      ? zone
-                      : t('restoreRun.past.zones', { zone, utc: moment.utc })}
-                  </span>
-                  <span data-slot="past-state">{t(`restore.run.state.${run.state}`)}</span>
-                  <span className="text-muted-foreground">
-                    {t('restoreRun.past.asked', { time: when(run.createdAt) })}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {stale ? (
+              <div role="alert" data-slot="past-old" className="flex flex-wrap items-center gap-3">
+                <p className="m-0 text-sm">{t('restoreRun.past.old')}</p>
+                <Button type="button" variant="outline" onClick={() => void list.refetch()}>
+                  {t('pageParts.retry')}
+                </Button>
+              </div>
+            ) : null}
+            {runs.length === 0 ? (
+              <EmptyBox title={t('restoreRun.past.none')} text={t('restoreRun.past.noneText')} />
+            ) : (
+              <ul ref={rows} className="m-0 flex list-none flex-col gap-2 p-0">
+                {runs.map((run) => {
+                  const moment = bothZones(run.at, zone);
+                  const kind = run.dryRun ? 'preview' : 'real';
+                  return (
+                    <li
+                      key={run.id}
+                      data-past={run.id}
+                      aria-current={run.id === opened ? 'true' : undefined}
+                      className={cn(
+                        'flex min-w-0 flex-col gap-0.5 rounded-xl border bg-card p-3 text-sm wrap-anywhere',
+                        run.id === opened && 'border-primary',
+                      )}
+                    >
+                      <span className="font-semibold">
+                        <Link href={hrefOf(run.id)} onNavigate={(href) => onOpen(run.id, href)}>
+                          {t(`restoreRun.past.${kind}`, { local: moment.local })}
+                        </Link>
+                      </span>
+                      <span className="text-muted-foreground">
+                        {moment.utc === undefined
+                          ? zone
+                          : t('restoreRun.past.zones', { zone, utc: moment.utc })}
+                      </span>
+                      <span data-slot="past-state">{t(`restore.run.state.${run.state}`)}</span>
+                      <span className="text-muted-foreground">
+                        {t('restoreRun.past.asked', { time: when(run.createdAt) })}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
         )}
       </PageState>
       <LoadMore

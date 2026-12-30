@@ -190,6 +190,8 @@ export function RestoreRun(props: RestoreRunProps) {
   const asker = useStaffName([run?.requestedBy ?? null]);
   // Switched off before the run was ever read: the tab says all there is to say.
   if (!allowed && run === undefined) return null;
+  // Switched off since: the answer to that is a refusal, and the run that was read stays as it was.
+  const shown = readOff && run !== undefined ? { ...query, isError: false } : query;
   const refusedRead = REFUSED.has(errorCode(query.error) ?? '');
   const readAgain =
     !allowed || !(cancelOff || refusedRead || run?.state === 'needs_command')
@@ -209,7 +211,12 @@ export function RestoreRun(props: RestoreRunProps) {
       tabIndex={-1}
       className="flex min-w-0 flex-col gap-3 outline-none"
     >
-      <PageState query={query} loading={t('restore.run.loading')} failed={t('restore.run.failed')}>
+      <PageState
+        query={shown}
+        ownNotice
+        loading={t('restore.run.loading')}
+        failed={t('restore.run.failed')}
+      >
         {(data) =>
           data.tenantId !== tenantId ? (
             <p role="alert" className="m-0 text-sm">

@@ -45,6 +45,7 @@ export function ReleasesView({ list, told, onAsk, question }: ReleasesViewProps)
       <Told told={told} />
       <PageState
         query={list}
+        ownNotice
         loading={t('catalogue.releases.loading')}
         failed={t('catalogue.releases.failed')}
         empty={(releases) =>

@@ -153,7 +153,8 @@ function ChangeSets() {
             }))
           : undefined,
         error: list.error,
-        isError: list.isError,
+        // A page that could not be added is said at its button.
+        isError: list.isError && !list.isFetchNextPageError,
         refetch: list.refetch,
       }}
       more={

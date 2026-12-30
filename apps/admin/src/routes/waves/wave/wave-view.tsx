@@ -8,7 +8,14 @@ import type { ReactNode } from 'react';
 import { useKeepFocus } from '../../../views/care/keep-focus';
 import { EmptyBox, PageState } from '../../../views/page-parts';
 import { useFormat } from '../../operations/format';
-import { Cell, type Read, Stale, TargetsView, type TargetsViewProps } from './targets-view';
+import {
+  Cell,
+  type Read,
+  Stale,
+  TargetsView,
+  type TargetsViewProps,
+  withoutOld,
+} from './targets-view';
 import { waveName, whomTexts } from './words';
 
 export interface WaveReport {
@@ -60,7 +67,7 @@ export function WaveView(props: WaveViewProps) {
         </p>
       )}
       <Stale read={report} />
-      <PageState query={report} loading={t('wave.loading')} failed={t('wave.failed')}>
+      <PageState query={withoutOld(report)} loading={t('wave.loading')} failed={t('wave.failed')}>
         {(data) => <Report {...props} data={data} />}
       </PageState>
     </div>

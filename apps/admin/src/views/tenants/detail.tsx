@@ -6,10 +6,10 @@
 import { useTranslation } from '@erp/i18n';
 import { Button, cn, Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Suspense } from 'react';
-import { meQuery, tenantQuery } from '../../api';
-import { careTenantTabs, validateTenantSearch } from '../care/tenant-tabs';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { Suspense, useState } from 'react';
+import { errorCode, meQuery, tenantQuery } from '../../api';
+import { careTenantTabs } from '../care/tenant-tabs';
 import { TOUCH } from '../touch';
 import { AuditTab } from './audit';
 import { BillingTab } from './billing';
@@ -26,19 +26,26 @@ const TABS = ['overview', 'members', 'configuration', 'plan', 'billing', 'audit'
 const PHONE_LINKS =
   'max-md:[&_dd_li_a]:inline-flex max-md:[&_dd_li_a]:min-h-11 max-md:[&_dd_li_a]:items-center';
 
-export function TenantPage({ tenantId }: { tenantId: string }) {
+/** `tab` is the `?tab=` of the address, as `validateTenantSearch` hands it on. */
+export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: string | undefined }) {
   const { t } = useTranslation('admin');
   const me = useQuery(meQuery());
   const tenant = useQuery({ ...tenantQuery(tenantId), refetchOnMount: false, retryOnMount: false });
   const navigate = useNavigate();
-  // The router hands on what the route's `validateSearch` dropped, so it is dropped here once more.
-  const search = validateTenantSearch(useSearch({ strict: false }));
+  // The clicked tab is drawn at once; the address follows, and a new address wins.
+  const [shown, setShown] = useState({ address: tab, tab });
+  if (shown.address !== tab) setShown({ address: tab, tab });
   const data = tenant.data;
-  if (tenant.isError) {
+  const code = tenant.isError ? errorCode(tenant.error) : undefined;
+  // Every change on a tab reads the tenant again: a read that merely failed takes nothing away.
+  if (tenant.isError && (!data || code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
     return (
       <section role="alert" className="flex flex-col gap-2">
         <h1 className="text-xl font-semibold">{t('tenant.notFound')}</h1>
-        <Link to="/tenants" className="underline max-md:flex max-md:min-h-11 max-md:items-center">
+        <Link
+          to="/tenants"
+          className="inline-flex items-center self-start underline max-md:min-h-11"
+        >
           {t('tenant.back')}
         </Link>
       </section>
@@ -46,28 +53,31 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
   }
   if (!data) return null;
   const permissions = me.data?.permissions ?? [];
-  const shown = TABS.filter(
+  const allowed = TABS.filter(
     (key) =>
       (key !== 'audit' || permissions.includes('audit.read')) &&
       (key !== 'usage' || permissions.includes('usage.read')),
   );
   const care = careTenantTabs.filter((entry) => permissions.includes(entry.permission));
-  const keys: string[] = [...shown, ...care.map((entry) => entry.key)];
-  const tab = search.tab && keys.includes(search.tab) ? search.tab : 'overview';
+  const keys: string[] = [...allowed, ...care.map((entry) => entry.key)];
+  // An address that names no tab, an unknown one or one the role may not see opens the overview.
+  const open = shown.tab && keys.includes(shown.tab) ? shown.tab : 'overview';
   // Another tab: what the address said for the one before goes. No new history entry.
-  const open = (key: string) =>
+  const choose = (next: string) => {
+    setShown({ address: tab, tab: next });
     void navigate({
       to: '/tenants/$tenantId',
       params: { tenantId },
-      search: key === 'overview' ? {} : { tab: key },
+      search: next === 'overview' ? {} : { tab: next },
       replace: true,
       resetScroll: false,
     });
+  };
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-4', TOUCH, PHONE_LINKS)}>
       <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="link" className="px-0">
+        <Button asChild variant="link" className="px-0 max-md:min-h-11">
           <Link to="/tenants">{t('tenant.back')}</Link>
         </Button>
       </div>
@@ -78,10 +88,15 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
         </h1>
         <StatusBadge status={data.status} />
       </div>
-      <Tabs value={tab} onValueChange={open}>
-        {/* At phone width the list wraps and grows with its 44 px controls. */}
-        <TabsList className="max-md:h-auto! max-md:w-full max-md:flex-wrap">
-          {shown.map((key) => (
+      {tenant.isError ? (
+        <p role="alert" data-slot="tenant-refresh-failed" className="m-0 text-sm text-destructive">
+          {t('pageParts.refreshFailed')}
+        </p>
+      ) : null}
+      <Tabs value={open} onValueChange={choose}>
+        {/* The tabs do not fit a phone in one line: they wrap, each high enough to touch (`TOUCH`). */}
+        <TabsList className="max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto">
+          {allowed.map((key) => (
             <TabsTrigger key={key} value={key}>
               {t(`tenant.tabs.${key}`)}
             </TabsTrigger>
@@ -96,6 +111,7 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
           <OverviewTab
             tenant={data}
             canClose={permissions.includes('tenants.write')}
+            canSetTrialEnd={permissions.includes('billing.override')}
             canSeeRefunds={permissions.includes('payments.refunds')}
           />
         </TabsContent>

@@ -68,8 +68,6 @@ test('staff use a block of their own in their own workspace', async ({ page }) =
       await page.goto(`http://${WORK}/login`);
       await expect(page.getByText(own.customer, { exact: true })).toBeVisible();
       await expect(page.getByText(SENTENCE, { exact: true })).toBeVisible();
-      // The height of its controls is not measured: `scanned` measures them inside `main`, which
-      // the client app's sign-in page does not have.
       await scanned(page, 'workspace-sign-in');
       await picture(page, 'workspace-sign-in', page.getByLabel('Email'));
     });

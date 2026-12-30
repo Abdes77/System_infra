@@ -6,7 +6,7 @@ import { Button, Checkbox } from '@erp/ui';
 import { useEffect, useRef, useState } from 'react';
 import { LoadMore } from '../../../views/care/keep-focus';
 import { ChoiceRow, PageState } from '../../../views/page-parts';
-import { type Read, Stale } from '../wave/targets-view';
+import { type Read, Stale, withoutOld } from '../wave/targets-view';
 import { waveName } from '../wave/words';
 import type { Whom } from './questions';
 import { BUSY_REPEATS, BUSY_WAIT_MS, type TakeBackEnd, type TakeBackProgress } from './take-back';
@@ -111,7 +111,7 @@ export function TakeBackView({ rollout, applied, onChoosing, onAsk }: TakeBackVi
           </legend>
           <Stale read={list} />
           <PageState
-            query={list}
+            query={withoutOld(list)}
             loading={t('wave.targets.loading')}
             failed={t('wave.targets.failed')}
           >

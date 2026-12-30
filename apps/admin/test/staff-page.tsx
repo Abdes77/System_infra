@@ -5,9 +5,11 @@
 // (`preventDefault`, as the focus trap of a dialog does at its edges) is left to the page.
 import { readFileSync } from 'node:fs';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { Mock } from 'vitest';
+import { followStaff } from '../src/staff-session';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,14 +22,46 @@ export function tx(key: string, values: Record<string, unknown> = {}): string {
   return i18n.t(`admin:${key}`, values);
 }
 
+const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** The steps (`settle`, `type`, `click`, `press`) that are under way. */
+let working = 0;
+let stopping = false;
+
+/**
+ * A step of a case. The body of a case that ran into its time limit goes on after it; two bodies at
+ * once would break `act` for every case that follows. `unmount` stops such a body at its next step.
+ */
+const step =
+  <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
+  async (...args: A): Promise<void> => {
+    if (stopping) throw new Error('this case is over: it ran into its time limit');
+    working += 1;
+    try {
+      await run(...args);
+    } finally {
+      working -= 1;
+    }
+  };
+
+/** Waits until the body of a case that is over has stopped; at once when no step is under way. */
+async function stopLateBody(): Promise<void> {
+  if (working === 0) return;
+  stopping = true;
+  while (working > 0) await turn();
+  // The body itself ends right after its last step.
+  await turn();
+  stopping = false;
+}
+
 /** Some turns of the event loop inside `act`, so React, the queries and the focus settle. */
-export async function settle(turns = 6): Promise<void> {
+export const settle = step(async (turns: number = 6) => {
   for (let i = 0; i < turns; i++) {
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await turn();
     });
   }
-}
+});
 
 /** Draws `page`; `unmount` takes it away again. */
 export async function mount(page: ReactNode) {
@@ -47,6 +81,7 @@ export async function mount(page: ReactNode) {
     host,
     client,
     unmount: async () => {
+      await stopLateBody();
       await act(async () => root.unmount());
       await settle(1);
       host.remove();
@@ -101,34 +136,37 @@ export function refusalAt(control: Element): string | undefined {
 }
 
 /** Replaces the text of a control, as typing does. */
-export async function type(control: Control, value: string): Promise<void> {
+export const type = step(async (control: Control, value: string) => {
   const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(control), 'value')?.set;
   await act(async () => {
     setter?.call(control, value);
     control.dispatchEvent(new Event('input', { bubbles: true }));
   });
-}
+});
 
-export async function click(el: HTMLElement): Promise<void> {
+export const click = step(async (el: HTMLElement) => {
   await act(async () => {
     el.focus();
     el.click();
   });
   await settle();
-}
+});
 
 /** What Tab reaches, in order; of a group of radio buttons only the chosen one. */
 function tabbable(): HTMLElement[] {
   const all = document.querySelectorAll<HTMLElement>(
     'a[href], button, input, select, textarea, [tabindex]',
   );
+  // Asked of the few fieldsets once, not of every control: this runs at each Tab.
+  const locked = [...document.querySelectorAll('fieldset')].filter((el) => el.matches(':disabled'));
   return [...all].filter((el) => {
-    if (el.tabIndex < 0 || el.matches(':disabled, fieldset:disabled *')) return false;
+    if (el.tabIndex < 0 || ('disabled' in el && el.disabled === true)) return false;
+    if (locked.some((group) => group !== el && group.contains(el))) return false;
     return !(el instanceof HTMLInputElement && el.type === 'radio' && !el.checked);
   });
 }
 
-export async function press(key: string, init: KeyboardEventInit = {}): Promise<void> {
+export const press = step(async (key: string, init: KeyboardEventInit = {}) => {
   const at = (document.activeElement ?? document.body) as HTMLElement;
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
   await act(async () => {
@@ -146,7 +184,7 @@ export async function press(key: string, init: KeyboardEventInit = {}): Promise<
     });
   }
   await settle();
-}
+});
 
 /** Presses Tab until `el` has the focus; fails when it is not reachable. */
 export async function tabTo(el: HTMLElement): Promise<void> {
@@ -160,3 +198,118 @@ export async function tabTo(el: HTMLElement): Promise<void> {
 /** An answer of the staff API that refuses, as the oRPC client throws it. */
 export const refusal = (code: string, data?: unknown): Error =>
   Object.assign(new Error(code), { code, data });
+
+/**
+ * `send` starts a save whose answer `call` holds back; another staff member signs in and the page reads
+ * what is theirs; then the answer comes. Everything that was in the cache under `key` from then on, as
+ * JSON.
+ */
+export async function answeredTooLate(o: {
+  client: QueryClient;
+  call: Mock;
+  answer: unknown;
+  send: () => Promise<void>;
+  key: QueryKey;
+}): Promise<string[]> {
+  const { client, call, answer, send, key } = o;
+  let late: (value: unknown) => void = () => {};
+  const before = call.mock.calls.length;
+  call.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        late = resolve;
+      }),
+  );
+  followStaff(client);
+  await send();
+  if (call.mock.calls.length !== before + 1) throw new Error('it was not sent');
+  await act(async () => {
+    const me = client.getQueryData<object>(['me']);
+    client.setQueryData(['me'], { ...me, staffId: 's1' });
+    client.setQueryData(['me'], { ...me, staffId: 's2' });
+  });
+  await settle();
+  await client.fetchQuery({ queryKey: key, staleTime: Number.POSITIVE_INFINITY });
+  const held: string[] = [];
+  const note = () => void held.push(JSON.stringify(client.getQueryData(key)));
+  note();
+  const stop = client.getQueryCache().subscribe(note);
+  await act(async () => late(answer));
+  await settle();
+  stop();
+  return held;
+}
+
+/** The text a screen reader takes from an element's content. */
+function spoken(node: Node): string {
+  if (!(node instanceof Element))
+    return node.nodeType === Node.TEXT_NODE ? node.textContent || '' : '';
+  if (node.getAttribute('aria-hidden') === 'true') return '';
+  const own = node.getAttribute('aria-label') ?? node.getAttribute('alt');
+  return own ?? [...node.childNodes].map(spoken).join(' ');
+}
+
+const pointsAt = (el: Element, attribute: string): string[] =>
+  (el.getAttribute(attribute) ?? '').split(/\s+/).filter(Boolean);
+
+/** The name of a control, dialog or picture; '' when it has none. A placeholder is no name. */
+function accessibleName(el: Element): string {
+  const by = pointsAt(el, 'aria-labelledby').map((id) => document.getElementById(id));
+  const labels = [
+    el.closest('label'),
+    ...[...document.querySelectorAll('label')].filter((l) => el.id !== '' && l.htmlFor === el.id),
+  ];
+  // The content names a button or a link, never a field or a dialog.
+  const byContent = el.matches('button, a, [role]:not([role*="dialog"], [role="img"])');
+  return [
+    by.map((target) => (target ? spoken(target) : '')).join(' '),
+    el.getAttribute('aria-label') ?? '',
+    el.matches('button, input, select, textarea')
+      ? labels.map((l) => (l ? spoken(l) : '')).join(' ')
+      : '',
+    byContent ? spoken(el) : '',
+    el.getAttribute('title') ?? '',
+  ].reduce((name, next) => name || next.replace(/\s+/g, ' ').trim(), '');
+}
+
+const CONTROLS =
+  'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="combobox"], [role="menuitem"]';
+
+/**
+ * What is wrong for a screen reader or the keyboard in `root` and can be seen without a browser, as
+ * texts; empty when all is well. It is no axe scan: contrast and sizes it cannot see. For a state
+ * that no browser test scans.
+ */
+export function accessProblems(root: Element): string[] {
+  const found: string[] = [];
+  const ids = new Map<string, number>();
+  for (const { id } of document.querySelectorAll('[id]')) ids.set(id, (ids.get(id) ?? 0) + 1);
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    const hidden = el.closest('[aria-hidden="true"]');
+    // Hidden inside `root`; a `root` that an open dialog hides as a whole is still looked at.
+    if (hidden && root.contains(hidden) && hidden !== root) continue;
+    const say = (problem: string) =>
+      found.push(`${problem}: ${(el.cloneNode(false) as Element).outerHTML.slice(0, 160)}`);
+    if (el.matches(CONTROLS) && accessibleName(el) === '') say('a control without a name');
+    if (el.matches('dialog, [role="dialog"], [role="alertdialog"]') && accessibleName(el) === '') {
+      say('a dialog without a name');
+    }
+    if (el.id !== '' && (ids.get(el.id) ?? 0) > 1) say('an id that stands twice');
+    for (const attribute of ['aria-labelledby', 'aria-describedby']) {
+      for (const id of pointsAt(el, attribute)) {
+        if (!ids.has(id)) say(`${attribute} points at nothing (${id})`);
+      }
+    }
+    if (el.getAttribute('aria-invalid') === 'true' && !refusalAt(el)?.trim()) {
+      say('a refused control without its refusal');
+    }
+    if (el.matches('table') && !el.querySelector('thead th, th[scope="col"]')) {
+      say('a table without column headers');
+    }
+    if (el.matches('img:not([alt])') || (el.matches('[role="img"]') && accessibleName(el) === '')) {
+      say('a picture without alt');
+    }
+    if (Number(el.getAttribute('tabindex')) > 0) say('a positive tabindex');
+  }
+  return found;
+}

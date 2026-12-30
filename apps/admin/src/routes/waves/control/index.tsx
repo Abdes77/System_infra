@@ -209,7 +209,8 @@ export function WaveControl({
         list: {
           data: applied.data ? customers : undefined,
           error: applied.error,
-          isError: applied.isError,
+          // A page that could not be added is said at its button.
+          isError: applied.isError && !applied.isFetchNextPageError,
           refetch: applied.refetch,
           staleSince: applied.isRefetchError ? applied.dataUpdatedAt : null,
         },

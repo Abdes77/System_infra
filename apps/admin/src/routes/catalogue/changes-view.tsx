@@ -56,6 +56,7 @@ export function ChangesView(props: ChangesViewProps) {
       </label>
       <PageState
         query={list}
+        ownNotice
         loading={t('catalogue.changes.loading')}
         failed={t('catalogue.changes.failed')}
         empty={(items) =>

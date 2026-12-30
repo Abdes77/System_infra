@@ -97,8 +97,6 @@ export function Removals({
   });
 
   const submit = () => {
-    // While it fades out the drawer still takes a click on Save.
-    if (!adding || asking || add.isPending) return;
     const checked = checkRemoval(values);
     if ('errors' in checked) {
       setErrors(checked.errors);

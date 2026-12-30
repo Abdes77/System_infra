@@ -4,6 +4,7 @@ import type { RolloutTargetEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button } from '@erp/ui';
 import { type ReactNode, useRef } from 'react';
+import { errorCode } from '../../../api';
 import { LoadMore, useKeepFocus } from '../../../views/care/keep-focus';
 import type { WaveSearch } from '../../../views/care/routes';
 import { PageState } from '../../../views/page-parts';
@@ -89,7 +90,7 @@ export function TargetsView(props: TargetsViewProps) {
       </div>
       <Stale read={list} />
       <PageState
-        query={list}
+        query={withoutOld(list)}
         loading={t('wave.targets.loading')}
         failed={t('wave.targets.failed')}
         empty={(items) =>
@@ -207,11 +208,19 @@ export interface Read<T> {
   staleSince: number | null;
 }
 
-/** `PageState` keeps old data on screen without a word: this says it. */
+/** An older answer stands there. A refusal is none: `PageState` takes the answer away and says why. */
+const isOld = (read: Read<unknown>) =>
+  read.staleSince !== null && errorCode(read.error) !== 'FORBIDDEN';
+
+/** For the `PageState` below a `Stale`: what that one says is not said once more. */
+export const withoutOld = <T,>(read: Read<T>): Read<T> =>
+  isOld(read) ? { ...read, isError: false } : read;
+
+/** Says of when the answer is that is still drawn, because the newest read failed. */
 export function Stale({ read }: { read: Read<unknown> }) {
   const { t } = useTranslation('admin');
   const { when } = useFormat();
-  if (read.staleSince === null) return null;
+  if (read.staleSince === null || !isOld(read)) return null;
   return (
     <div role="alert" data-slot="stale" className="flex flex-wrap items-center gap-3">
       <p className="m-0 text-sm">

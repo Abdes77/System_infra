@@ -40,6 +40,7 @@ export function RemovalsView({ list, more, told, manage, question }: RemovalsVie
       <Told told={told} />
       <PageState
         query={list}
+        ownNotice
         loading={t('catalogue.removals.loading')}
         failed={t('catalogue.removals.failed')}
         empty={(items) =>

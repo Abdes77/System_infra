@@ -429,17 +429,34 @@ describe('the report of one upgrade in waves', () => {
     const { staff, client } = await visit();
     await shown('t-1');
     expect(document.querySelector(STALE)).toBeNull();
-    for (const code of ['INTERNAL', 'FORBIDDEN']) {
-      staff.answers['rollouts.get'] = refusal(code);
-      staff.answers['rollouts.targets'] = refusal(code);
-      await act(async () => client.invalidateQueries({ queryKey: ['rollouts'] }));
-      await until(() => expect(document.querySelectorAll(STALE)).toHaveLength(2));
-      expect(row('t-1')).not.toBe('');
-    }
+    staff.answers['rollouts.get'] = refusal('INTERNAL');
+    staff.answers['rollouts.targets'] = refusal('INTERNAL');
+    await act(async () => client.invalidateQueries({ queryKey: ['rollouts'] }));
+    await until(() => expect(document.querySelectorAll(STALE)).toHaveLength(2));
+    expect(row('t-1')).not.toBe('');
+    // The page says it with the time of the answer; the shared part does not say it once more.
+    expect(document.querySelector('[data-slot="refresh-failed"]')).toBeNull();
     staff.answers['rollouts.get'] = detailOf();
     staff.answers['rollouts.targets'] = listOf([targetOf(1)]);
     for (const retry of buttonsIn(document.body, 'Try again')) await click(retry);
     await until(() => expect(document.querySelector(STALE)).toBeNull());
+  });
+
+  // The rule of `PageState` since the join with TUI08: an old answer does not outlive the right to it.
+  it('takes the old answer away when a later read is refused, and says so', async () => {
+    const { staff, client } = await visit();
+    await shown('t-1');
+    staff.answers['rollouts.targets'] = refusal('FORBIDDEN');
+    await act(async () => client.invalidateQueries({ queryKey: ['rollouts'] }));
+    await until(() => expect(text()).toContain(tx('pageParts.notAllowed')));
+    expect(text()).not.toContain('t-1');
+    expect(document.querySelector(STALE)).toBeNull();
+    expect(text()).toContain(tx('waves.column.customers'));
+    staff.answers['rollouts.get'] = refusal('FORBIDDEN');
+    await act(async () => client.invalidateQueries({ queryKey: ['rollouts'] }));
+    await until(() => expect(text()).not.toContain(tx('waves.column.customers')));
+    expect(text()).toContain(tx('pageParts.notAllowed'));
+    expect(document.querySelector(STALE)).toBeNull();
   });
 
   it('says that the customers or the upgrade could not be loaded, and loads them again', async () => {

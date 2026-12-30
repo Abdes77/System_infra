@@ -150,6 +150,7 @@ export function AlertsView(props: AlertsViewProps) {
           <Linked state={linked} onLookAgain={props.onLookAgain} />
           <PageState
             query={list}
+            ownNotice
             loading={t('alerts.loading')}
             failed={t('alerts.failed')}
             empty={(items) =>
@@ -598,6 +599,7 @@ function Checks({
       </div>
       <PageState
         query={checks}
+        ownNotice
         loading={t('alerts.check.loading')}
         failed={t('alerts.check.listFailed')}
       >

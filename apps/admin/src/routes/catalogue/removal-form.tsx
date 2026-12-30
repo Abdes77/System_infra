@@ -105,7 +105,8 @@ export function RemovalForm(props: RemovalFormProps) {
       onSubmit={props.onSubmit}
       onClose={props.onClose}
       dirty={props.dirty}
-      busy={props.question.busy}
+      // Also while it asks: another Save is taken once the question has gone, however it went.
+      busy={props.question.open || props.question.busy}
       problem={props.problem}
     >
       <div data-slot="removal-fields" className="flex min-w-0 flex-col gap-4">
