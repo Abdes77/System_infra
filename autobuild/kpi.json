@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4732 cases, 0 failed; tenant tables covered 157 of 157; tenant procedures covered 355 of 355; tenant jobs covered 79 of 79"
+    "detail": "4849 cases, 0 failed; tenant tables covered 159 of 159; tenant procedures covered 360 of 360; tenant jobs covered 80 of 80"
   },
   "K2": {
     "value": 100,
@@ -663,10 +663,70 @@
     "pass": true,
     "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
   },
+  "TPO10-K1": {
+    "value": 100,
+    "target": "100 %",
+    "pass": true,
+    "detail": "38 of 38 requests and notices of packages/posts-wire-meta against recorded answers; Meta was not called"
+  },
   "KP4": {
     "value": 0,
     "target": "0 requests answered after expiry or revocation, 0 writes",
     "pass": true,
     "detail": "3 KP4 cases of packages/server/test/portal/links.test.ts"
+  },
+  "TIP1-KIP1": {
+    "value": 0,
+    "target": "broken packs accepted of 200 at most 0; good packs refused at most 0; refused with another answer than expected at most 0",
+    "pass": true,
+    "detail": "broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs"
+  },
+  "TIP1-KIP2": {
+    "value": 0,
+    "target": "places with an industry word that no exception names at most 0",
+    "pass": true,
+    "detail": "places with an industry word that no exception names 0; 3341 files, 19 exceptions"
+  },
+  "KSI5-pick": {
+    "value": 6.76,
+    "target": "p95 <= 10 ms over 5000 picks, 5000 tenants, 10 automations",
+    "pass": true,
+    "detail": "ms until the run begins: p50 3.38, p95 6.76, p99 9.11 of 5000 picks, 8 at once (122 got the text of the code by a switch); cold contents: p50 10.61, p95 15.65, p99 18.3 of 1000; putTotals of a day of 100 units: p50 15.21, p95 23.63, p99 65.03 of 500"
+  },
+  "KSI11": {
+    "value": 0,
+    "target": "0 of 1000 runs begun after a change differ from it",
+    "pass": true,
+    "detail": "0 of 1007 runs differ; put_back 159, freeze all 106, freeze automation 106, freeze tenant 106, freeze tenant_key 106, base all 106, base automation 106, base tenant 106, base tenant_key 106; begun after the commit by 0.38 ms (median; least 0.19, most 12.36), last run under the old state at most 77.68 ms before; 0 rounds not counted"
+  },
+  "KSI3-units": {
+    "value": 500,
+    "target": "units and totals equal the committed acts in 500 of 500",
+    "pass": true,
+    "detail": "500 of 500 units right, with their totals; 500 runs killed in 63 processes (picked 125, committed 125, totals 125, done 125), 0 kills not counted; 927 acts, 52 units of old days, 72 totals, 10 of them wrong before the job; 8 runs begun again because they got the text of the code"
+  },
+  "KSI9": {
+    "value": "the recorded requests equal",
+    "target": "200 of 200 recorded inputs",
+    "pass": true,
+    "detail": "node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server/test/automations/knowledge-extract-requests.test.ts"
+  },
+  "TSI1-unreadable": {
+    "value": "every case of unreadable.test.ts",
+    "target": "100 of 100 runs finish; with a memory none runs the returned base",
+    "pass": true,
+    "detail": "node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server/test/automations/unreadable.test.ts"
+  },
+  "TSI1-builds": {
+    "value": "every case of register.test.ts",
+    "target": "the version in use is that of the last build 5 minutes later; no swinging",
+    "pass": true,
+    "detail": "node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts"
+  },
+  "TSI1-browser": {
+    "value": 23.3,
+    "target": "<= 60 s",
+    "pass": true,
+    "detail": "e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts"
   }
 }

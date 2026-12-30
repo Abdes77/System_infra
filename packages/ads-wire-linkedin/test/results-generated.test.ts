@@ -124,12 +124,36 @@ const written = (value: string) => [
   escaped(value),
 ];
 
-/** The first plain value in `place`, or null. */
-function findPlain(place: string, result: WireResult): string | null {
-  const lower = place.toLowerCase();
-  for (const value of [...plainForms(result.email), ...plainForms(result.phone)]) {
-    if (written(value).some((form) => lower.includes(form.toLowerCase()))) return value;
-    if (base64Of(value).some((form) => place.includes(form))) return value;
+interface Forms {
+  value: string;
+  /** In small letters: they are looked for in a place in small letters. */
+  written: string[];
+  base64: string[];
+}
+/** The forms of a result, made once: each is looked for in several places. */
+const formsOf = new Map<WireResult, Forms[]>();
+function plainIn(result: WireResult): Forms[] {
+  let forms = formsOf.get(result);
+  if (!forms) {
+    forms = [...plainForms(result.email), ...plainForms(result.phone)].map((value) => ({
+      value,
+      written: [...new Set(written(value).map((form) => form.toLowerCase()))],
+      base64: [...new Set(base64Of(value))],
+    }));
+    formsOf.set(result, forms);
+  }
+  return forms;
+}
+
+/** The first plain value in `place`, or null. `lower` is the place in small letters. */
+function findPlain(
+  place: string,
+  result: WireResult,
+  lower: string = place.toLowerCase(),
+): string | null {
+  for (const { value, written, base64 } of plainIn(result)) {
+    if (written.some((form) => lower.includes(form))) return value;
+    if (base64.some((form) => place.includes(form))) return value;
   }
   return null;
 }
@@ -167,11 +191,14 @@ it('no request holds a plain address or number', () => {
   let hashed = 0;
   for (const batch of batches) {
     const together = placeOf(sendResults.build(BASE_CONTEXT, batch));
+    const lower = together.toLowerCase();
     for (const result of batch.results) {
       const alone = placeOf(sendResults.build(BASE_CONTEXT, { ...batch, results: [result] }));
       if (alone.includes(result.key)) sent += 1;
       if (/SHA256_(EMAIL|PHONE)/.test(alone)) hashed += 1;
-      if (findPlain(alone, result) !== null || findPlain(together, result) !== null) found += 1;
+      if (findPlain(alone, result) !== null || findPlain(together, result, lower) !== null) {
+        found += 1;
+      }
     }
   }
   console.log(`Plain personal data in a request: ${found} of ${COUNT}`);
@@ -181,15 +208,20 @@ it('no request holds a plain address or number', () => {
   expect(hashed).toBeGreaterThan(COUNT / 3);
 });
 
-it('no answer read holds one, whatever LinkedIn repeats', () => {
+// Nearly all the time is the reading of 14,400 answers, so half of the statuses have a case each.
+it.each<[title: string, statuses: number[]]>([
+  ['no answer read holds one, whatever LinkedIn repeats', [200, 201, 400]],
+  ['no answer read holds one, whatever LinkedIn repeats: 408, 422 and 500', [408, 422, 500]],
+])('%s', (_, statuses) => {
   let named = 0;
+  let refused = 0;
   for (const result of results) {
     const input = { conversionId: '104012', results: [result] };
     const body = String(sendResults.build(BASE_CONTEXT, input).body);
     // Without blanks, as LinkedIn wants them: a text with blanks is no address any more.
     const said = `${result.email?.replace(/\s/g, '').replace('＠', '@')} ${result.phone}`;
     const item = `{field=${said}, batchIndex=0, type=BAD, message=Not valid: ${said} in ${body}}`;
-    for (const status of [200, 201, 400, 408, 422, 500]) {
+    for (const status of statuses) {
       const message = `Validation failed because [${item}]`;
       const answer = { code: said, message, errorDetails: said };
       const read = sendResults.parse(BASE_CONTEXT, input, {
@@ -198,12 +230,14 @@ it('no answer read holds one, whatever LinkedIn repeats', () => {
         body: new TextEncoder().encode(JSON.stringify(answer)),
       });
       if (status === 400 && read.ok) named += 1;
+      if (status !== 400 && status > 201 && !read.ok) refused += 1;
       const place = inspect(read, { depth: null });
       const plain = readable(result).some((form) => place.includes(form));
       expect(plain ? place : '').toBe('');
     }
   }
-  expect(named).toBeGreaterThan(COUNT / 2);
+  if (statuses.includes(400)) expect(named).toBeGreaterThan(COUNT / 2);
+  else expect(refused).toBe(3 * COUNT);
 });
 
 /** What the masking promises to know: a whole address, and seven digits or more in a row. */

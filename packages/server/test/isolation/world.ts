@@ -1257,6 +1257,21 @@ async function buildTenant(
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} reason`, newId()],
     );
+    // What a version of an automation did for the tenant on a day, and its switch (track TSI1): a
+    // key no code registers, and a switch that switches nothing.
+    await c.query(
+      `insert into platform.automation_totals
+         (key, number, trial_id, stage, tenant_id, day, seq, units, counted, runs, failures,
+          touches, mosts, quiet, figures)
+       values ('isolation.world', 1, '00000000-0000-0000-0000-000000000000', 0, $1::uuid,
+               (timezone('UTC', now()))::date, 1, 1, 1, 1, 0, 0, 0, '{}', '{}')`,
+      [seeded.tenantId],
+    );
+    await c.query(
+      `insert into platform.automation_switches (scope, key, tenant_id)
+       values ('tenant', 'isolation.world', $1::uuid)`,
+      [seeded.tenantId],
+    );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
     await c.query(
@@ -1353,6 +1368,15 @@ async function buildTenant(
        (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
      values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
+  );
+
+  // What a version of an automation did for the tenant (track TSI1): the row its totals above count,
+  // so that a change or a removal of another tenant's units is seen, not only a new one.
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.automation_units (tenant_id, key, unit, number, runs)
+     values ($1::uuid, 'isolation.world', $2, 1, 1)`,
+    [seeded.tenantId, sentinel],
   );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
@@ -2870,6 +2894,14 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.experiment_switches': [
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
+    ],
+    'platform.automation_totals': [
+      'x::text',
+      'platform.automation_totals x where x.tenant_id = $1::uuid',
+    ],
+    'platform.automation_switches': [
+      'x::text',
+      'platform.automation_switches x where x.tenant_id = $1::uuid',
     ],
     'platform.intake_profile_offers': [
       'x::text',

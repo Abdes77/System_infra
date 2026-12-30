@@ -1081,6 +1081,71 @@ describe("a link's configuration", () => {
     }
   });
 
+  it('what reads a variable goes when its first value names a field a link is not shown', async () => {
+    // Such a variable is in no resolution within the link's policy (`pageHead`), so nothing else
+    // tells that a block reads it: empty, it would show what its author kept out.
+    const seller = field(newId(), QUOTE, 'x_seller', { type: 'user' });
+    const empty = (name: string) => ({ v: 1, root: { op: 'empty', arg: { var: `vars.${name}` } } });
+    const [chosen, free] = [
+      say('While nothing is chosen', { visibleWhen: empty('chosen') }),
+      say('While free', { visibleWhen: empty('free') }),
+    ];
+    const {
+      page: shown,
+      person,
+      text,
+    } = await told({
+      root: under(chosen, free),
+      more: {
+        vars: [
+          { name: 'chosen', type: 'text', initial: seller.id },
+          { name: 'free', type: 'text' },
+        ],
+      },
+      objects: [seller],
+    });
+    // The premise: the role is shown the field, so a portal user has the variable with its value.
+    expect(person.pages[0]?.vars).toStrictEqual([
+      { name: 'chosen', type: 'text', initial: seller.id },
+      { name: 'free', type: 'text' },
+    ]);
+    expect(person.pages[0]?.root.children).toStrictEqual([chosen, free]);
+    expect(shown.vars).toStrictEqual([{ name: 'free', type: 'text' }]);
+    expect(shown.root.children).toStrictEqual([free]);
+    expect(text).not.toContain('chosen');
+  });
+
+  it('tabs with one id twice go when the resolution of a link took the one with a feature out', async () => {
+    // The label names a field no link is shown, so that tab is in no resolution within the link's
+    // policy; the other one, of the same id, would show the blocks under it without the feature.
+    const seller = field(newId(), QUOTE, 'x_seller', { type: 'user' });
+    const tabs = node(
+      'tabs',
+      {
+        tabs: [
+          { id: 'two', label: en(`By ${seller.id}`), feature: 'x.off' },
+          { id: 'two', label: en('Open') },
+        ],
+        variable: 'tab',
+      },
+      { slots: { two: [say('Of a feature that is off')] } },
+    );
+    const stays = say('Stays');
+    const {
+      page: shown,
+      person,
+      text,
+    } = await told({
+      root: under(tabs, stays),
+      more: { vars: [{ name: 'tab', type: 'text' }] },
+      objects: [seller],
+    });
+    // The premise: a portal user of the role is given the block as stored, which no browser draws.
+    expect(person.pages[0]?.root.children).toStrictEqual([tabs, stays]);
+    expect(shown.root.children).toStrictEqual([stays]);
+    expect(text).not.toContain('Of a feature that is off');
+  });
+
   it('a link is given no rule, view or data source', async () => {
     const [RULED, RULED_NO] = [newId(), newId()];
     const ruled = recordType(RULED, 'x_ruled', RULED_NO);
