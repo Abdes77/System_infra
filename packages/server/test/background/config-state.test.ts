@@ -378,7 +378,7 @@ describe('a workspace that staff closed and open again', () => {
     await publishField(db);
     const open = await closed(db);
     // The queue takes the pointer and passes the closed workspace over.
-    expect(await runReports(db)).not.toContain('done');
+    expect(await runReports(db)).toEqual(['skipped']);
     expect(await rowOf(db)).toMatchObject({ version: 1 });
     await open();
     expect(await runReports(db)).toEqual(['done']);

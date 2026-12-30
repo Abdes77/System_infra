@@ -27,6 +27,7 @@ Verify: open, GitHub decides on this commit
 
 | Place | How it is reported |
 |---|---|
+| the way back of the conversion, `toDocuments` (`packages/config/src/server/convert.ts:476`; added after the review) | sends `config.published` itself, then the job |
 | builder, `tenantConfig.publish` and `.rollback` of staff, `toPatches` (online 0401), the swap of a restore (a new, higher version) | event `config.published`, then the job |
 | `applyUpgrade`, `rollbackUpgrade` (procedures, rollouts, `tools/seed`) | themselves |
 | `provision` | itself |
@@ -79,3 +80,7 @@ No test was red in these runs, so none was run again. `packages/server/test/prov
 - The independent review of these joins, and that of T12HS06, are open.
 
 Deviations: `packages/server/test/regions/provision.test.ts` was not in conflict and got one assertion (point 2). Rule 14: no search, nothing generic was written.
+
+## After the review (30 December 2026)
+
+Main had not deleted `autobuild/{plan.json,state.json,SPEC.md,PLAN_REVIEW.md}` but moved them to `autobuild/archive/TUI08/`. Git followed that as a rename and wrote this track's four files over TUI08's archived ones, without a conflict. They are main's again; `git diff --no-renames --stat 5656e4d24a -- autobuild/archive` prints nothing. The first new case of `config-state.test.ts` asks for `['skipped']` now.
