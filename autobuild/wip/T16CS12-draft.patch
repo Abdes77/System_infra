@@ -110,11 +110,100 @@ index 0000000000..b3cafe21de
 +
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
+diff --git a/autobuild/reports/T16CS12.review.md b/autobuild/reports/T16CS12.review.md
+new file mode 100644
+index 0000000000..f38bce31e3
+--- /dev/null
++++ b/autobuild/reports/T16CS12.review.md
+@@ -0,0 +1,83 @@
++# T16CS12 · review
++
++Verdict: no leak found; two gaps in the cases and one case that failed when run alone, all repaired. No product code changed. The step's own open item (`pnpm kpi:k1 --gate` exits 0) stays open: the orchestrator measures it.
++
++## Found and changed
++
++1. **Medium: functions inside a change had no case with an id of B.** The step's report says `postMoveInChange`, `postGivenInChange` and `reverseInChange` are covered by cases 8 and 3. Case 8 gives `postMoveInChange` A's own ids only,
++   and `post` with B's id is refused by `readMove` before the change opens; `postGivenInChange` only ever gets the id of the new move. So nothing failed when the policy of `rt_stock_move_line` was open, although `lockedLines` has no other layer. New case in `part-16.test.ts`:
++   "part 16 case 4: the functions that post, take back, read and write moves inside a change in A find nothing under B's ids, and do not wait for B". It sends B's draft and posted move, and their lines, to those three,
++   and to `lockDocument`, `readChildren`, `writeSystemColumns`, `writeSystemRows`, `takePostingNumber` and `insertSystemRows`, while a change of B holds both moves. Each answer equals that for a random id; A and B are compared whole. Control: the same on A's own moves (but `postGivenInChange`, which `reverseInChange` calls).
++2. **Low: `hasStock` of `warehouses.ts` had no case.** It decides `warehouse_in_use`. New case: "part 16 case 5: B's stock under the id of a warehouse of A does not hold that warehouse to its legal entity". Control: with a balance of A's own the save is refused.
++3. **Medium: `tenant job inventory.reorder.sync` failed when run alone** ("the runs made 1 changes, not the one for A's rule"; four times of four with `-t`; the whole file passed). Not a leak: the one change was that of the waiting `record.created` of A's own balance,
++   run after A's rule was planted. In the whole file an earlier case had used that event up. `packages/server/test/isolation-jobs/inventory.ts` (T16CS09, outside "Owns") now runs A's waiting events before it plants the rule. The assertion is unchanged. Alone 1 passed, whole file 87 passed; with the condition of `readSystemRows` out and the rules open it still fails.
++
++`docs/DECISIONS.md` has two lines for this.
++
++## The two points named by the builder
++
++- **`reverses` with an id of B: no leak.** `createMoveInChange` stores the id as its caller gives it, B's as a random one, and reads nothing under it. The only database rule on it, `rt_stock_move_reverses_key`, starts with `tenant_id`. The function has no check of its own and relies on its caller having locked the move; its comment says so,
++  and `reverse.ts` is the one caller that passes it. The new case covers it while B holds its own reversal of the same move; with the key made without the tenant it fails (55P03).
++- **`lockedLines` and the reads of the record store: acceptable, one layer.** All six stock tables have row security on and forced, with one policy for reading and writing; no role of the app is a superuser or bypasses it; without a tenant set no row is reached (generated cases). `lockRows` (so `lockDocument`), `updateRow` and the store's own reads are built the same way.
++  A condition in `lockedLines` alone would not change that, and a change to the shared store is not this step's. `readChildren` and `replaceSystemRows` also lock the document first; `lockParents` has the condition, but `readChildren` goes on when it finds none. The case now fails when that layer goes.
++
++## The functions that take ids
++
++`previewMove`, `postStockMove`, `reverseStockMove`, `fillCount`: case 3. `createStockMove`, `insertDraftLines`, `lockForPosting`: case 4. `warehouseSettings`: case 4. `saveWarehouse`: cases 2 and 5. `minimumsFor`, `syncReorder`, `syncReorderOf`: cases 5 and 7.
++`lockSystemRowByKey`, `lockSystemRowsByKey`, `readSystemRows`: case 5. The rest: item 1.
++Without a case on stock: `replaceSystemRows`; no stock type can use it (it takes rows of a document that only the system makes and may change; entries are written once).
++
++The present cases do try B: ids come from B's live rows, a control in the same case is answered, and B's fingerprint covers every tenant table by the catalog. None passed for an earlier refusal, an empty world or a missing feature key.
++
++## Faults planted
++
++One at a time in `part-16.test.ts`, each put back in code and database; at the end no policy of mine, the guard on, no grant, no product file changed.
++
++| Fault | Failed |
++|---|---|
++| policy of `rt_stock_move` open | 3 (four), 4 (`insertDraftLines`; new) |
++| policy of `rt_stock_move_line` open | 4 (new) only |
++| condition of `readSystemRows` out, lines open | 4 (new), 5 |
++| the same, entries and balances open | 5 (two), 6, 7 |
++| the same, rules open | 5 (two), 7 |
++| the same condition alone | none, by design: row security holds |
++| condition of `lockSystemRowsByKey` out, balances open | 5 (two) |
++| condition of `hasStock` out, balances open | 5 (three, the new one among them) |
++| condition of the warehouse settings out, settings and units open | 4 (three) |
++| `rt_stock_move_reverses_key` without the tenant | 4 (new) |
++| `update`, `delete` on entries granted | 6 |
++| guard of the lines off | 4 (new), 6 |
++| the job in the tenant its payload names | 7 |
++| counters open, a posting that advances the scope of other tenants | 8 |
++
++Not planted: `rt_stock_move_source_key` without the tenant. The index could not be made, because rows of earlier runs already hold one source in two tenants. With the first fault the new case ends at its 5 s, on waits for B's locks, not at an assertion.
++
++## The repair of `crm-stock-reach.test.ts` (T16CS15)
++
++It weakens nothing. The feed names a commit only once no older transaction runs anywhere in the database, so before the repair `changes.since` could come back empty beside other files: `toContain(mine)` then failed for a reason that is not the product's. The case now takes a transaction id after both updates and waits until
++the feed's horizon is past it, then makes the same three assertions. `not.toContain(theirs)` even says more: the other warehouse's commit is certain to be readable by then. The wait throws after 10 s, so it hides no feed that stands still. The time of this one case goes from the default 5 s to 15 s;
++that is needed to hold a wait of 10 s, it is what `feed/since.test.ts` does for the same wait, and no limit of the product or of another case moved. It passed here beside `part-16.test.ts`.
++
++## Open
++
++- `pnpm kpi:k1 --gate`: not run by order.
++- Typecheck needs memory: see below.
++
++## What I ran
++
++All in the namespace with its own PostgreSQL, one worker, load 5 to 10.
++
++- `part-16.test.ts`: 18 passed as received; 20 passed at the end, also with the cases in a drawn order (seed 7) and with the new ones alone.
++- `tables`, `jobs`, `procedures*` of `isolation/` with `-t 'rt_stock_|inventory_warehouses|inventory\.'`: 48 passed, 1 failed (item 3); after the repair `jobs.test.ts` whole 87 passed, and the case alone passed.
++- `crm-stock-reach.test.ts` with `part-16.test.ts`: 23 passed.
++- `node tools/verify.mjs --only lint`, `--only check`: exit 0. `node tools/checks/frozen.mjs`: 54 files match.
++- `node tools/verify.mjs --only typecheck`: exit 137 twice, `@erp/client` killed, no type error (about 8 GB free beside other work). `turbo run typecheck --concurrency=1`: exit 0, 61 of 61; after it the verify command: exit 0, from the cache.
++
++Not run: full `pnpm verify`, K1, the whole isolation folder.
++
++## What I read
++
++The brief; design part 16, section 5; the step's report and diff; `packages/server/src/inventory/{post,reverse,reorder,count,preview,warehouses}.ts` (`post.ts`, `preview.ts` in part); `packages/records/src/store/{documents,document-locks}.ts`, `numbering.ts` in part; migration 1601 in part;
++`packages/server/test/isolation/{part-16,part-15-documents,jobs}.test.ts`, `world.ts` in part, `isolation-inputs/inventory.ts`, `isolation-jobs/inventory.ts`; `packages/server/test/inventory/support.ts` in part; the diff of `crm-stock-reach.test.ts`.
++
++No frozen contract file changed. No file was copied from elsewhere.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index c9aae8997f..3e44c05f92 100644
+index c9aae8997f..75a2bb8734 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18986,3 +18986,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18986,3 +18986,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS10: a product that was made a service while it had stock gets its line, because the brief says every product with stock; the posting then refuses the line with `not_stock_item`. A deleted product gets none. A warehouse that is archived or not set up is not judged here but by the posting.
  - T16CS10: the lines stand in the order in which their balances were first made; the brief names no order.
  - T16CS10: the assistant row is `always`, because `write` is a closed list, with `not_shown` explained as in the rows of posting.
@@ -124,18 +213,44 @@ index c9aae8997f..3e44c05f92 100644
 +- T16CS12: "waits for nobody in B" is proven with B's change open around A's, and a `lock_timeout` of 2 s in A only: a wait fails as 55P03 and not as a test that ran out of time.
 +- T16CS12: case 7 calls the handler `syncReorderOf` as the runner does; the generated case `tenant job inventory.reorder.sync` of `isolation/jobs.test.ts` runs the same job through the dispatcher and the runner. So `part-16.test.ts` keeps no registry of jobs to empty.
 +- T16CS12: the planted faults of the tenant boundary take out both layers, the row security of the table (a policy for `erp_client` that allows all) and the condition in the statement. With only the condition gone the cases stay green, because row security still holds; that is the design, not a gap.
++- T16CS12 (review): two cases were added: the functions that work inside a change (`postMoveInChange`, `reverseInChange`, `postGivenInChange`, `createMoveInChange` with `reverses`, and the reads and writes of `documents.ts` on moves and lines) with ids of B, and B's stock under the id of a warehouse of A that changes its legal entity. `lockedLines` and the reads of the record store keep row security as their one layer, as the whole store does; the first now has a case that fails when the policy of the lines is open.
++- T16CS12 (review): the job entry `isolation-jobs/inventory.ts` (T16CS09) runs A's waiting events before it plants A's rule: run alone, its case counted the change that A's own `record.created` of the balance makes and failed. What it asserts is unchanged.
+diff --git a/packages/server/test/isolation-jobs/inventory.ts b/packages/server/test/isolation-jobs/inventory.ts
+index 868e2f9c19..3c41444394 100644
+--- a/packages/server/test/isolation-jobs/inventory.ts
++++ b/packages/server/test/isolation-jobs/inventory.ts
+@@ -8,6 +8,7 @@
+ // rule, B's and C's rules, and B's balance. `produced` asserts the real effect, that A's balance has
+ // the minimum of A's rule, and that this is the one change the runs made.
+ import { newId } from '@erp/db/id';
++import { runJobsUntilIdle } from '@erp/jobs/testing';
+ import { inTenant } from '../../../db/test/contract/support.ts';
+ import { installedTypes } from '../../src/inventory/context.ts';
+ import { REORDER_SYNC_JOB } from '../../src/inventory/reorder.ts';
+@@ -98,6 +99,10 @@ export const jobs: JobInputs = {
+       };
+     },
+     prepare: async ({ a }) => {
++      // The world's own events of A first, with every rule of B and C there: that of A's balance would
++      // else be run after A's rule is planted, and the one change would be its, when no case of
++      // another job ran before this one.
++      await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+       planted.a = await plantRule(a.tenantId, await balanceOf(a.tenantId), MINIMUM);
+     },
+     events: ({ b, c }) => [
 diff --git a/packages/server/test/isolation/part-16.test.ts b/packages/server/test/isolation/part-16.test.ts
-index 1836d99e12..5f5340f5e3 100644
+index 1836d99e12..e9afd0cab7 100644
 --- a/packages/server/test/isolation/part-16.test.ts
 +++ b/packages/server/test/isolation/part-16.test.ts
-@@ -5,15 +5,79 @@
+@@ -5,15 +5,95 @@
  // holds, and B's rows stay as they were; `inventory.warehouses.list` in A names no unit of B. The
  // inputs of the generated suite are in packages/server/test/isolation-inputs/inventory.ts; later
  // steps of part 16 add their cases here, on the same world.
 +//
 +// Cases 3 to 8 (T16CS12) are about the moves. Case 3: the four procedures of moves with B's ids, and
 +// a command id B has used. Case 4: ids of B on a draft of A, and in the server functions that take
-+// ids (`createStockMove`, `insertDraftLines`, `lockForPosting`). Case 5: rows of B under A's own
++// ids (`createStockMove`, `insertDraftLines`, `lockForPosting`, and those a change calls inside:
++// posting, taking back, and the system's reads and writes of documents). Case 5: rows of B under A's own
 +// warehouse and product id, and the system reads and locks by key. Case 6: the guards and grants of
 +// the tables, as the client role. Case 7: the job of the reorder levels; the generated case of
 +// jobs.test.ts runs it through the runner. Case 8: the number series.
@@ -144,16 +259,27 @@ index 1836d99e12..5f5340f5e3 100644
 +// only the tenant tells their rows apart. Cases 3 to 8 add rows to the world, never a tenant, and
 +// each makes what it needs, so they pass in any order.
  import './faults.ts';
-+import { commitChange, type JsonObject, type TenantWriteTx, ValidationError } from '@erp/db';
++import {
++  commitChange,
++  type JsonObject,
++  type TenantWriteTx,
++  ValidationError,
++  WAREHOUSE_UNSET,
++} from '@erp/db';
  import { newId } from '@erp/db/id';
  import { withConn } from '@erp/db/testing';
 +import type { JobContext } from '@erp/jobs';
-+import type { RecordTypeDef } from '@erp/records';
++import type { RecordRow, RecordTypeDef } from '@erp/records';
 +import { getEntity } from '@erp/records/entities';
 +import {
++  insertSystemRows,
++  lockDocument,
 +  lockSystemRowByKey,
 +  lockSystemRowsByKey,
++  readChildren,
 +  readSystemRows,
++  takePostingNumber,
++  writeSystemColumns,
 +  writeSystemRows,
 +} from '@erp/records/system';
  import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -168,16 +294,19 @@ index 1836d99e12..5f5340f5e3 100644
 +} from '../../src/inventory/context.ts';
 +import { fillCount } from '../../src/inventory/count.ts';
 +import {
++  createMoveInChange,
 +  createStockMove,
 +  insertDraftLines,
 +  lockForPosting,
 +  type NewMove,
++  postGivenInChange,
 +  postMoveInChange,
 +  postStockMove,
 +  type StockChangeCtx,
 +} from '../../src/inventory/post.ts';
 +import { type MovePreview, previewMove } from '../../src/inventory/preview.ts';
 +import { REORDER_SYNC_JOB, syncReorder, syncReorderOf } from '../../src/inventory/reorder.ts';
++import { reverseInChange } from '../../src/inventory/reverse.ts';
  import { listWarehouses, type Warehouse } from '../../src/inventory/warehouses.ts';
  import { testApp } from '../../src/testing.ts';
 +import { defaultSchemaOf } from '../../src/usage-sweep.ts';
@@ -186,6 +315,7 @@ index 1836d99e12..5f5340f5e3 100644
 +  addDraft,
 +  addProduct,
 +  addStock,
++  addWarehouse,
 +  type InventoryWorkspace,
 +  postDraft,
 +  systemCtx,
@@ -209,7 +339,7 @@ index 1836d99e12..5f5340f5e3 100644
  
  vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
    (await import('./faults.ts')).sessionModule(await importOriginal()),
-@@ -123,3 +187,661 @@ describe('part 16: the warehouse procedures with ids of another tenant', () => {
+@@ -123,3 +203,810 @@ describe('part 16: the warehouse procedures with ids of another tenant', () => {
      expect(warehouses[0]?.name).toEqual({ en: `${w.a.sentinel} warehouse` });
    });
  });
@@ -527,6 +657,155 @@ index 1836d99e12..5f5340f5e3 100644
 +        });
 +      }),
 +    );
++  });
++
++  it("part 16 case 4: the functions that post, take back, read and write moves inside a change in A find nothing under B's ids, and do not wait for B", async () => {
++    await addPostedReceipt(w.b.ids);
++    await addDraftReceipt(w.b.ids);
++    await refresh(w.b);
++    const { moveDraftId, movePostedId } = w.b.ids;
++    const product = await addProduct(a);
++    const [mine, taken] = [
++      await addDraft(a, {}, [line(product)]),
++      await addDraft(a, {}, [line(product)]),
++    ];
++    const lineIds = {
++      [moveDraftId]: (await lineOf(b, moveDraftId)).id,
++      [movePostedId]: (await lineOf(b, movePostedId)).id,
++    };
++    const { move, line: lineType } = a.types;
++    const paid = { [a.f.move.total_value]: { amount: 1, currency: a.main.baseCurrency } };
++    const did = { [a.f.line.quantity_delta]: 1 };
++    const given = {
++      ...{ entity: a.main.id, rate: null, lines: [], products: [product] },
++      plan: () => {
++        throw new Error('a plan was asked for');
++      },
++    };
++    /** What each function answers for the move `id` and its line; each in a change of its own. */
++    const answersTo = async (id: string, lineId: string) => {
++      const attempts: ((c: StockChangeCtx) => Promise<unknown>)[] = [
++        (c) => postMoveInChange(c, { id }),
++        (c) => reverseInChange(c, id, '2026-01-16'),
++        (c) => postGivenInChange(c, id, given),
++        (c) => lockDocument(c, move.id, id),
++        (c) => readChildren(c, lineType.id, a.f.line.move_id, id),
++        (c) => writeSystemColumns(c, move.id, id, paid),
++        (c) => writeSystemRows(c, lineType.id, [{ id: lineId, values: did }]),
++        (c) => takePostingNumber(c, move.id, { id } as RecordRow),
++        (c) => insertSystemRows(c, lineType.id, [{ values: { [a.f.line.move_id]: id } }]),
++      ];
++      const out: unknown[] = [];
++      for (const attempt of attempts) {
++        out.push(
++          await takenBack(a, async (c) => {
++            await noWaiting(c.tx);
++            return refusalOf(attempt(c));
++          }),
++        );
++      }
++      return out;
++    };
++    const inventory = { error: 'InventoryNotFound', message: new InventoryNotFound().message };
++    const notFound = { error: 'NotFoundError', message: 'record not found' };
++
++    await unchanged(w.b, () =>
++      unchanged(w.a, () =>
++        takenBack(b, async (inB) => {
++          // The control: B can post the one and take back the other, and holds both from here on.
++          await postMoveInChange(inB, { id: moveDraftId });
++          expect((await reverseInChange(inB, movePostedId, '2026-01-16')).before.id).toBe(
++            movePostedId,
++          );
++
++          const nobody = await answersTo(newId(), newId());
++          expect(nobody).toEqual([
++            ...[inventory, inventory],
++            { error: 'Error', message: 'inventory: the new move is not there' },
++            ...[{ value: null }, { value: [] }, notFound, notFound, notFound],
++            expect.objectContaining({ issues: [{ path: 'id', code: 'document_parent' }] }),
++          ]);
++          for (const [id, lineId] of Object.entries(lineIds)) {
++            expect(await answersTo(id, lineId), id).toEqual(nobody);
++          }
++
++          // `reverses` is stored as its caller gives it. B's own reversal of that move is no second
++          // one in A (`rt_stock_move_reverses_key`), and nothing of the move comes with its id.
++          for (const reverses of [movePostedId, newId()]) {
++            const made = await takenBack(a, async (c) => {
++              await noWaiting(c.tx);
++              const input: NewMove = {
++                ...{ kind: 'receipt', warehouseId: a.north, moveDate: '2026-01-16' },
++                lines: [{ productId: product, quantity: '1' }],
++              };
++              const { id } = await createMoveInChange(c, input, { reverses });
++              const found = await lockDocument(c, move.id, id);
++              return found?.values;
++            });
++            expect(made).toEqual({
++              ...{ [a.f.move.kind]: 'receipt', [a.f.move.status]: 'draft' },
++              ...{ [a.f.move.warehouse_id]: a.north, [a.f.move.move_date]: '2026-01-16' },
++              [a.f.move.reverses_id]: reverses,
++            });
++          }
++
++          // The control: on moves of its own A does all of it, beside what B holds.
++          const own = await takenBack(a, async (c) => {
++            await noWaiting(c.tx);
++            const children = await readChildren(c, lineType.id, a.f.line.move_id, mine.id);
++            await insertSystemRows(c, lineType.id, [
++              { values: { [a.f.line.move_id]: mine.id, [a.f.line.product_id]: product } },
++            ]);
++            await writeSystemRows(c, lineType.id, [{ id: String(mine.lines[0]), values: did }]);
++            const booked = { ...paid, [a.f.move.legal_entity_id]: a.main.id };
++            const written = await writeSystemColumns(c, move.id, mine.id, booked);
++            const { fieldId } = await takePostingNumber(c, move.id, written);
++            await postMoveInChange(c, { id: taken.id });
++            const { before } = await reverseInChange(c, taken.id, '2026-01-16');
++            return [children.map((row) => row.id), written.version, fieldId, before.id];
++          });
++          expect(own).toEqual([mine.lines, 2, a.f.move.number, taken.id]);
++        }),
++      ),
++    );
++  });
++
++  it("part 16 case 5: B's stock under the id of a warehouse of A does not hold that warehouse to its legal entity", async () => {
++    const unit = await addWarehouse(a, a.main.id);
++    const at = [w.a.ids.tenantId, unit];
++    const inA = (text: string, params: unknown[] = at) =>
++      inTenant('admin', 'tenant', w.a.ids.tenantId, (c) => c.query(text, params as never), true);
++    try {
++      const product = await addProduct(a);
++      const none = { onHand: '1', value: 100, rate: 100 };
++      await addBalance(b, { warehouse: unit, product, entity: b.main }, none);
++      // As a restore leaves it, so that the next save changes the entity.
++      const unset = `update tenant.inventory_warehouses set legal_entity_id = $3::uuid
++                      where tenant_id = $1::uuid and org_unit_id = $2::uuid`;
++      const save = async () => {
++        await inA(unset, [...at, WAREHOUSE_UNSET]);
++        const row = (await listWarehouses(w.a.db)).find((x) => x.orgUnitId === unit);
++        const input = { orgUnitId: unit, legalEntityId: a.main.id, allowNegative: false };
++        const expectedVersion = row?.version as number;
++        return callIn(w.a, 'inventory.warehouses.set', { ...input, expectedVersion });
++      };
++      await unchanged(w.b, async () => {
++        const answer = await save();
++        expect(answer.status, JSON.stringify(answer.data)).toBe(200);
++        expect(answer.data).toMatchObject({ orgUnitId: unit, legalEntityId: a.main.id });
++        // The control: with a balance of A's own there it is refused.
++        await addBalance(a, { warehouse: unit, product, entity: a.main }, none);
++        expect(await save()).toMatchObject({
++          status: 422,
++          data: { data: { issues: [{ path: 'legalEntityId', code: 'warehouse_in_use' }] } },
++        });
++      });
++    } finally {
++      // Case 2 counts the warehouses of A: the unit is of another kind from here on.
++      await inA(
++        `update tenant.org_units set kind = 'store' where tenant_id = $1::uuid and id = $2::uuid`,
++      );
++    }
 +  });
 +
 +  /** In B, under A's warehouse and the product id `product`: a balance, an entry and a rule. */
