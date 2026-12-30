@@ -10,25 +10,45 @@ import * as market from '../src/index.ts';
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const VALUES = [
+  'FEE_NONE',
+  'MARKET_NEWS_KINDS',
+  'MARKET_REFUSALS',
+  'MARKET_TERMS',
+  'MARKET_WHY',
+  'MATCH_CASES',
   'bytesOf',
   'cleanText',
+  'feeOf',
+  'findOf',
+  'findOfWanted',
   'hiddenNames',
   'listingTextIssues',
+  'matches',
   'normName',
   'parseDealTerms',
   'parseListing',
   'parseProfile',
   'parseWanted',
   'shownProfile',
+  'termsBytes',
   'textIssues',
+  'whyMatch',
 ];
 
 const TYPES = [
   'DealTerms',
+  'FeeSchedule',
   'Issue',
   'IssueCode',
   'ListingDoc',
+  'MarketFind',
+  'MarketNewsKind',
   'MarketProfile',
+  'MarketRefusal',
+  'MarketTerms',
+  'MarketWhy',
+  'MatchCase',
+  'MatchReason',
   'Parsed',
   'PriceTax',
   'ShownProfile',
@@ -37,6 +57,7 @@ const TYPES = [
   'TextIssueKind',
   'Usage',
   'WantedDoc',
+  'WantedFind',
 ];
 
 const withoutComments = (source: string) =>
