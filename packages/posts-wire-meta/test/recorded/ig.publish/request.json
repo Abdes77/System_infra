@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media_publish.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "POST",
+    "path": "/17841400000000001/media_publish",
+    "query": {},
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "creation_id": "17889455560000002"
+    }
+  }
+}
