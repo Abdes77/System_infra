@@ -472,6 +472,12 @@ export async function deleteTenant(
     // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
     await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
+    // Automations (TSI1S03): the counts of its days and its switches, no foreign key. An
+    // `automation_totals_put` under way holds the tenant's row, for which `lockTenant` above waited,
+    // so what it wrote is seen here; a later one finds no tenant.
+    for (const table of ['automation_totals', 'automation_switches']) {
+      await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
+    }
     // When the people of its signups signed up (TAB2, migration 4314): after the entries above,
     // which say who is remembered as somebody who paid, and last, for it takes a lock. The row holds
     // no id, name or address, but it is written in this transaction like the certificate and the

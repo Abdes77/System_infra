@@ -90,7 +90,6 @@ export function BlockPanel({
                       type="button"
                       size="sm"
                       variant="outline"
-                      aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
                       onClick={() => onAction(event, newAction('openPage'))}
                     >
                       {t('pages.addAction')}: {t('pages.event', { name: event })}

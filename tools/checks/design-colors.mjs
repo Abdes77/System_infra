@@ -17,6 +17,8 @@ const fixedFolders = [
   'packages/blocks-staff/src',
   'packages/runtime/src',
   'packages/builder/src',
+  // The chat on other people's websites: its colours come from the pack when it is built.
+  'packages/inbox-widget-chat/src',
 ];
 // The one file where colours are defined: the token blocks (`:root`, `.dark`) of the design.
 const tokenFiles = new Set(['packages/ui/src/styles.css']);
