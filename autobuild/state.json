@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "016VpDmn2FvkGBbGRfhoNY2v",
   "lean": true,
@@ -250,5 +250,6 @@
   ],
   "watchdog": "trig_01HG4jWWwPiMqYxxPVew4LHx",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-30T14:25:14Z"
+  "taken_over_at": "2026-12-30T14:25:14Z",
+  "reason": "order 1206: chain A stops until 5 January; the track is released"
 }

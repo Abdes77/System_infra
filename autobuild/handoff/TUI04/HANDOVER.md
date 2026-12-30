@@ -1,73 +1,54 @@
-# Hand-over of track TUI04, renewed 29 December 2026 (chain A, order 995)
+# Hand-over of track TUI04, 30 December 2026, 17:45 UTC (chain A stops by order 1206; the track is released)
 
-**Chain A has the track.** Track session: `session_016VpDmn2FvkGBbGRfhoNY2v`, check-in `trig_01HG4jWWwPiMqYxxPVew4LHx` (minute 16); it reports to its parent, chain A's session.
-Branch: `claude/final-build-tui04-d-e-f-a`, a copy of chain F's `claude/final-build-tui04-d-e-f`, which stays untouched, as do the older ones. Push only to the first.
+Branch: `claude/final-build-tui04-d-e-f-a` (chain A). Continue on a copy of it. Older copies stay untouched. Draft pull request **308** belongs to this branch; it is not a request to land, a successor opens its own and says that it replaces 308.
+The session that had it, `session_016VpDmn2FvkGBbGRfhoNY2v`, has ended its work; its check-in is deleted. No agent, server or run of it is alive.
 
-**Where it stands, 30 December 2026, 16:40 UTC:** 23 of 28 steps closed and reviewed (S15 the last); S16 is being built in a second worktree and is not in the branch yet. `node autobuild/ab.mjs status` says it exactly. Main `44b7b2e62c` is merged. Then S16b, S17, S18, S19 and the closing of `autobuild/CHAIN.md` step 6.
+## Where it stands
 
-**How a step goes now** (order 1031, `autobuild/SPEC.md` section 6 "Who runs the full verify"):
-1. The builder ends with `Verify: to run`. First run the step's quick checks, only then the whole run.
-2. Commit the code, push it to the draft pull request **308**; when main conflicts merge it first, a conflicting pull request gets no run. All jobs green: `Verify: GitHub <sha>` in the report, `tui04-checks.mjs github <sha>` proves it, then the gate. No machine in 20 minutes: the local run of section 6.
-3. While GitHub runs, the review or the next step is worked on in a second worktree of the same commit (only one agent uses the database, the ports and the browser); its changes come over as a patch after the gate.
-- Commits that need no run carry `[skip ci]`; the gate's own pushes start runs: cancel them.
-- Merge main while no step is issued (`current` is null). After a merge inside a step arm the guard again: `ab.mjs takeover --lean`, `watchdog <id>`, `next`, and take the report back; then look by hand that the step's own commits touch none of its `protect` pathspecs.
-- A failed gate deletes the report of the step: commit it before, take it back with `git checkout HEAD -- <report>`.
-- Main holds run files of other tracks at `autobuild/SPEC.md`, `plan.json`, `state.json`, `steps/`, `reports/`: at a merge keep ours of the first three; the gate then counts one attempt for nothing.
+- **23 of 28 steps closed and reviewed**: S01 to S15 (S09c inside S09b). The run is **paused**, `current` is null: no step is issued.
+- **S16 (the journey and the scans): built, NOT in the tree, its review was stopped in the middle.** Two patches, in this order on this head:
+  1. `autobuild/wip/TUI04S16.patch`: the build with its report. The builder's own checks were green: journeys 41.6 and 43.9 s of 60, both files three times, `apps/client/test` 3,286, typecheck, lint, check.
+  2. `autobuild/wip/TUI04S16.review-unfinished.patch`: **WIP, not reviewed, not run on its final state.** What the reviewer had changed when it was stopped (three e2e files): a wrongly signed call is refused, the kept decision is asserted, clean-up also after a browser failure, the secret can reach no output of a failed `expect`. It wrote no report.
+- **To do:** S16 (finish the review), S16b pictures, S17 rights table, S18 acceptance, S19 documents, then the closing (`autobuild/CHAIN.md`, "A track session", step 6).
 
-What follows was written on 25 December.
+## What is green, and on which commit
 
-## Where the track is
+- **S15 with main `44b7b2e62c`: GitHub run 52782817736 on `4182889d8c`, all 15 jobs, browser suite included.** After it only files under `autobuild/` changed: this is the state of the product code of this head.
+- S11 to S14: one local run on `a0990d7a50`, exit 0, 163,084 passed. S10: GitHub 52721284432 on `c7613a54bd`. S09b: GitHub 52694211824 on `71c3d4bc70`.
+- **K1** last read before S07 on main `5067f0a71`: 0 leaks in 4,526 cases. It is due at S18, as are K2, K6 and `test:a11y`; `test:e2e` was only run as part of GitHub's runs.
+- Not run on any final code: S16.
 
-- **Closed and reviewed (13 of 29):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b, S01e, S01f, S05, S06. No step is half built; no agent is running; nothing is unreviewed.
-- **Main `67c333883b` (with bundle 2) is merged** in `4e033bbe17`. Its rights code was reviewed on the stronger model by an agent that did not see the work: no fault, four tests added (`autobuild/reports/TUI04merge3.review.md`). The same report closes the owed reading of S01f.
-- **The remaining briefs were corrected** on that main (`autobuild/reports/TUI04replan2.md`): S09b is split into S09b and S09c, "blocks first" (order 935) stands in every screen's brief, S11 and S12 register their own shell entries. **The run does not know S09c yet.**
-- **The run is paused** ("merge of main after S06"). **Next:**
-  1. The full verify of the merge is green (see "Verified"); nothing is owed before S07.
-  2. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs replan`, then `next`: it prints the build of **S07** (step forms: e-mail, notify, approval).
-- Next merge of main: before S15 only when TUI05 or TUI08 landed (`autobuild/SPEC.md` section 6), and before S18.
-- No pull request exists.
+## Next commands
 
-## Verified, and on what
+1. A copy of the branch; the branch name in `autobuild/plan.json`; `git fetch --unshallow origin`, `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`.
+2. `node autobuild/ab.mjs takeover --lean`, a new check-in, `ab.mjs watchdog <id>`.
+3. **Merge main now, before `resume`** (no step is issued). Main was `4695771d6c` at the stop. See the traps.
+4. `ab.mjs resume`, `ab.mjs next` (issues S16), then `git apply` both patches, remove them from `autobuild/wip`, commit the code, and start the review of S16 anew on `git show` of that commit (Opus, high; its brief is `autobuild/steps/TUI04S16.md`). The report of the build is in the first patch.
+5. One full run on the reviewed code, then the two gates.
 
-- **On the merge of main `67c333883b`:** typecheck, lint and check exit 0; K1 `--gate` exit 0, 0 leaks (4,259 cases, 0 failed; tables 140 of 140, procedures 329 of 329, jobs 74 of 74). **Full verify on `934ba364be`: exit 0 in 4,828 s, 138,833 passed, 84 skipped** (only this hand-over changed after it).
-- S06 with its review's repairs, before the merge: full verify exit 0 (the reviewer's run).
-- **S01f on main `0f415bde3`: full verify exit 0 in 3,349 s, 114,847 passed;** K2 100 % (23,864 cases). K1 `--gate` on S01f (this also covers the merge of main): exit 0, 0 leaks (3979 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 316 of 316; tenant jobs covered 69 of 69).
-- K1 `--gate` on S01e's code before the merge: exit 0, 0 leaks in 3,831 cases, all tables, procedures and jobs covered.
-- **S03b with its review, on main `fccd63fb6` (merge `ea7626fc4`): full verify exit 0 in 3,216 s.** The builder's, before the review's repairs: exit 0 in 3,560 s, 110,942 tests. The review also read the merge by hand and looked at the trigger form in Chromium.
-- `pnpm kpi:k1 --gate` on `ea7626fc4` (holds all rights code to S01d): exit 0 in 363 s, 0 leaks in 3,831 cases.
-- S01d with three looks: full verify exit 0 in 3,016 s (before the merge); K2 100 %. S01b, S01c, S04: each a full verify exit 0.
-- Not run on this branch: the browser suites (`test:e2e`), K6.
+## How a step went here
 
-## Owed
-
-- The rights reviews that ran on Opus at high instead of the stronger model: `autobuild/FABLE_OWED.md`, rows TUI04 (S01f is done).
-- The browser suites at S10, S16 and S18.
-- **For TUI05:** `workflows.check` does not say which fields are hidden from the person, so the list of names in a formula offers them all; the check refuses a hidden one when it is used. S03b's point "a name hidden there is not offered" is not met until that answer carries it. And `packages/ui/src/formula-editor/FormulaEditor.tsx` does not scroll the chosen suggestion into sight; `FormulaInput` does it from outside, other callers were not looked at.
-- Decided by the chain session: the notice of S01e has no known place for a workspace's admin; when S01e finds none, S09b shows it with the workflow's problems.
-- **Older gaps S01e's builder names, for the chain session:** an admin who cannot see a hidden field and only renames a workflow sees no problem in the editor and is refused at publish (S09b should show it); `upgrades.plan` does not return the workflow issues `upgrades.apply` refuses with.
-- **Left open by the merge review:** TUI04merge3-F1 in `autobuild/FINDINGS.md` (low, the keeper's); hidden publish texts in the section Workflows are S09b's.
-- **Left open by S01f, number and area only:** TUI04S01f-F1 (permissions of API keys and webhooks) in `autobuild/FINDINGS.md`: the notice is the guard; judging at use needs a design of its own. Whose: the chain session decides.
-- **Foreign commits carried:** none but main's merges. **HUMAN_TODO:** TUI04-1.
-- **Deploy line so far:** `Deploy: no new variable, no migration, no new secret; all workflows.* keys stay off.`
-
-## Carry on
-
-0. `pg_ctlcluster 16 main start`. In a new container: `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`, `git fetch --unshallow origin`.
-1. In another session: `node autobuild/ab.mjs takeover --lean`. When it is paused: `resume`; then `next`. If the board says another chain holds the track, start nothing.
-2. The loop of `autobuild/ORCHESTRATOR.md`, with `autobuild/SPEC.md` section 6 "For the track session only", which goes before it.
+- Build, then the independent review, in a second worktree; then one full run on the final code; then the build gate and the review gate one after the other (the build gate deletes `<step>.review.md`: keep it aside until then). Quick checks first, the full run last.
+- The full run is GitHub's on the draft pull request when the lane has nobody waiting (order 1031): `Verify: GitHub <whole sha>` in the reports, proved by `node autobuild/steps/tui04-checks.mjs github <sha>`. Else `tui04-checks.mjs run <step> verify` here, 70 to 90 minutes, nothing beside it, and `Verify: exit 0`.
+- Any push starts a run when a pull request is open. Commits that need none carry `[skip ci]`; the gate's own pushes start one: cancel it.
+- Models: second attempts of a Sonnet step on Opus. **The review of S17 is a required Fable review** (`autobuild/SPEC.md` section 6) while the account's Fable week is under 70 %; else Opus at high with a line in `autobuild/FABLE_OWED.md`.
 
 ## Traps
 
-- **Before K1:** `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuumdb -z erp_test` as postgres (local only); note the tenants before and after.
-- **After a pause of the account** PostgreSQL can be down: start it.
-- **A protected path changed by anybody fails the step,** the track session included. To change a brief, the spec or to merge main:
-  `ab.mjs pause <reason>` **before** the gate that closes a step, then the gate, the change, a commit, `resume` (or `replan`), `next`.
-- **Next merge of main:** see above, or when the chain session asks.
-  After it: the lines removed from main's side read for each conflicted file; `fingerprint` in `packages/server/test/isolation/world.ts` and `autobuild/ab.mjs` are main's, whole; typecheck, lint, check, `pnpm kpi:k1 --gate`, one full verify.
-  With pull request 184 K1 refuses a platform or auth table with a tenant column that has no fingerprint entry (this track adds no table). `git diff origin/main HEAD --stat -- docs/research` must show nothing.
-- **TUI01's shell** (`registerShellEntries`) is in main and in this branch.
-- **Known chance case more:** packages/intake/test/plan-size.test.ts "50 tables of 500 columns ... cut in under 2 s", red by its milliseconds alone.
-- **An agent stopped by the usage limit** keeps its context: look at the working tree for planted faults, then send it a message to go on. The five-hour window is the one that stops it.
-- **The full verify** took 4,828 s on 25 December with main `67c333883b`; nothing runs beside it.
-- **Browser proof** (orders 112 and 132): for the pull request GitHub's `e2e` on the head that holds main, plus the track's own specs run locally.
-- **S02b keeps a copy** of about 25 lines of the draft checks of `workflows.check` in `packages/builder/src/workflow-editor/browser-check.ts`; `packages/server/test/workflows/browser-check.test.ts` compares both.
+- **Merge main only between two steps** (`current` null), until the repaired `ab.mjs` is in main (orders 1199, 1203): the old one takes `plan.json`, `SPEC.md` and `state.json` away. After every merge: `git diff --stat origin/main HEAD -- autobuild/archive` shows nothing that is not ours, and our own `SPEC.md`, `plan.json`, `state.json`, `PLAN_REVIEW.md` are still there.
+- `docs/contracts/configuration.md`: `frozen.mjs` refuses a merge line whose parent main also names. Then the older line becomes a change record; see the last two in `docs/DECISIONS.md`.
+- The top groups of `packages/i18n/locales/en.json` stand in the order of `packages/i18n/src/init.ts`; `workflowEditor` before `sharing`.
+- `packages/server/test/shell/entries.test.ts` and `apps/client/test/shell-of.ts` list every settings entry; main adds one now and then.
+- `protect` lists hold git pathspecs with wildcards; compare with git (`git diff --name-only <commit>^ <commit> -- <pathspec>`), not by prefix.
+- A failed gate deletes the step's report: commit it before.
+- The browser files have 60 s in all; the scans wait 14 to 17 s for the worker on a fresh stack.
+
+## Open, for whoever goes on
+
+- **S17 decides** whether a refused publish may name a field hidden from the person (its brief has the question and the default: no).
+- **S16b may repair wording**: "e-mail" and "email", "outside system" and "connected system" are mixed.
+- For the chain session: `limit-names.ts` of TUI08 says "The platform's own limit" for an unset workflow limit without the figure (`TUI04S15.md` has the exact change); `docs/HOWTO.md` still says "once that screen is built" of the incoming addresses (S19); the signature recipe does not say that 429 also means the month's runs are used up; the close cross of every dialog is 16 px (`packages/ui`).
+- In `autobuild/FINDINGS.md`: TUI04S08-F1 (a workflow cannot fill `json` inputs of a connector, medium), TUI04S09a-F1 (the kind of an action cannot be switched in the page editors, medium), TUI04S01f-F1; and tests of main that were red by chance: `shell-other-user`, `billing-change`, `lock-order`, `ads-wire-google/media`.
+- Rights reviews owed on Fable: the TUI04 rows of `autobuild/FABLE_OWED.md`.
+- `docs/HUMAN_TODO.md`: TUI04-1.
+- `Deploy: no new variable, no migration, no new secret; all workflows.* keys stay off.`

@@ -1,0 +1,110 @@
+diff --git a/e2e/a11y/workflows.spec.ts b/e2e/a11y/workflows.spec.ts
+index e44df798af..1d8e020fc5 100644
+--- a/e2e/a11y/workflows.spec.ts
++++ b/e2e/a11y/workflows.spec.ts
+@@ -21,9 +21,11 @@ import {
+   FLOWS,
+   type Flows,
+   flows,
++  forgetSecret,
+   newMember,
+   openBuilder,
+   openSection,
++  readSecret,
+   runOf,
+   STAGE,
+   slot,
+@@ -295,7 +297,11 @@ async function fromTheRuns(page: Page, incoming: string, started: Promise<Starte
+   await page.goto(`http://${FLOWS}${address}`, { waitUntil: 'commit' });
+   await page.getByRole('button', { name: 'New address' }).press('Enter');
+   const secret = page.getByRole('dialog', { name: 'Copy the secret now' });
+-  await secret.waitFor();
++  // Looked at without an `expect` first: one that fails would write down what the field holds.
++  if (!/^whsec_\.{43}$/.test((await readSecret(page)).secret)) {
++    await forgetSecret(page);
++    throw new Error('the dialog holds a secret where the scan expects dots');
++  }
+   await expect(secret.getByLabel('Secret', { exact: true })).toHaveValue(/^whsec_\.{43}$/);
+   await scanBoth(page, 'settings of the workflows, the dialog of a secret');
+   await secret.getByRole('button', { name: 'I have copied it' }).press('Enter');
+diff --git a/e2e/workflows.spec.ts b/e2e/workflows.spec.ts
+index 4b15cd0b92..162d0652c8 100644
+--- a/e2e/workflows.spec.ts
++++ b/e2e/workflows.spec.ts
+@@ -42,10 +42,14 @@ test.beforeEach(() => {
+   ws.catch(() => {});
+ });
+ test.afterEach(async ({ page }) => {
+-  await forgetSecret(page);
+-  await beside?.close();
+-  beside = undefined;
+-  await (await ws).restore();
++  try {
++    await forgetSecret(page);
++    await beside?.close();
++  } finally {
++    // Also when the browser itself has failed: the next test finds the workspace as this one did.
++    beside = undefined;
++    await (await ws).restore();
++  }
+ });
+ 
+ /** The colleague sees the number, opens what waits and approves; what is not theirs is not there. */
+@@ -69,7 +73,9 @@ async function colleagueApproves(
+   await entry(open === 0 ? 'Approvals' : said(open)).waitFor();
+   await page.getByRole('tab', { name: 'Decided' }).click();
+   await page.getByRole('link', { name: title }).click();
++  // The decision that is kept, beside the comment: the note above is only what the page said.
+   await page.getByText(comment, { exact: true }).waitFor();
++  await expect(page.locator('[data-person]')).toHaveText([/ \(you\)Approved · .*Fine with me\.$/]);
+ 
+   const notThere = page.getByRole('heading', { level: 1, name: 'Page not found' });
+   await page.goto(`http://${FLOWS}/approvals/${await others}`, { waitUntil: 'commit' });
+@@ -338,15 +344,20 @@ test('a workflow is built, runs, is approved and read; a button and a signed cal
+   ).toBe(false);
+   await slot(page, 'url').getByText(address, { exact: true }).waitFor();
+   const body = JSON.stringify({ title: 'From the site' });
+-  const answer = await api(FLOWS, new URL(address).pathname, {
+-    method: 'POST',
+-    headers: {
+-      'content-type': 'application/json',
+-      [SIGNATURE_HEADER]: signWebhookBody(secret, body, new Date()),
+-    },
+-    body,
+-  });
++  const signedWith = (key: string) =>
++    api(FLOWS, new URL(address).pathname, {
++      method: 'POST',
++      headers: {
++        'content-type': 'application/json',
++        [SIGNATURE_HEADER]: signWebhookBody(key, body, new Date()),
++      },
++      body,
++    });
++  // The same call signed with something else is refused, and starts nothing.
++  expect((await signedWith(`${secret}x`)).status).toBe(404);
++  const answer = await signedWith(secret);
+   expect(answer.status).toBe(202);
+   const { runId } = await answer.json();
+   expect(await runOf(at, incoming.id, 'done')).toMatchObject({ id: runId, triggerKind: 'webhook' });
++  expect((await ok('workflows.runs', { workflowId: incoming.id })).items).toHaveLength(1);
+ });
+diff --git a/e2e/workflows.ts b/e2e/workflows.ts
+index 13991bf677..d9a6e8abfa 100644
+--- a/e2e/workflows.ts
++++ b/e2e/workflows.ts
+@@ -234,9 +234,12 @@ export async function readSecret(page: Page): Promise<{ address: string; secret:
+   }
+ }
+ 
+-/** Leaves the page when a test ended with that dialog open, before anything writes down the page. */
++/**
++ * Leaves the page when a test ended with that dialog open, before anything writes down the page; also
++ * with the drawer of the addresses alone, where the dialog may still be on its way.
++ */
+ export async function forgetSecret(page: Page): Promise<void> {
+-  if ((await secretDialog(page).count()) > 0) await page.goto('about:blank');
++  if ((await slot(page, 'addresses').count()) > 0) await page.goto('about:blank');
+ }
+ 
+ /** Whether the page holds this text: in its markup, a field, its address or what the browser keeps. */
