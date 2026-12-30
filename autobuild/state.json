@@ -4,17 +4,7 @@
   "started_at": "2026-12-24T23:50:05Z",
   "runner": "01Mqro95h5DyKhWk1rccZrkk",
   "lean": true,
-  "current": {
-    "id": "TIP10S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6283f3036a02b22b21401c84ca3982a062ec0faa",
-    "issued": true,
-    "issued_at": "2026-12-30T10:50:02Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "cb8228812ed4666c8ccbd5af68b2b5fada5631ef"
-  },
+  "current": null,
   "steps": {
     "TIP10S01": {
       "status": "done",
@@ -77,8 +67,12 @@
       "review": "applied"
     },
     "TIP10S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T11:33:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIP10S09": {
       "status": "done",
