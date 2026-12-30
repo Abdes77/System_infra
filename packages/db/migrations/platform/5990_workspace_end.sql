@@ -9,8 +9,8 @@
 -- 3. The hold (`end_hold_*` of `tenant_billing`) keeps a workspace open beyond its last paid day: one that
 --    ended before this release until it was told, one whose debt is paid after the end for 14 days, one
 --    whose end we did not know for 14 days, and one that Stripe gave up charging while we knew of no debt
---    (D15), for 14 days from the moment we first heard of it. The 14 stands in `platform.billing_end_days`
---    and nowhere else.
+--    (D15), for 14 days from the moment we first heard of it, or from its end when no mail had named a day
+--    by then. The 14 stands in `platform.billing_end_days` and nowhere else.
 -- 4. `platform.subscription_end` alone knows which day is the last one that was paid.
 --
 -- The rule behind each choice: a workspace shut wrongly is worse than a day of free access. What is not
@@ -48,10 +48,17 @@ create table platform.billing_end_checks (
   -- leave both out of the event of the end, and each save writes over ours.
   end_asked boolean not null default false,
   -- When we first heard that Stripe gave up charging it, while no debt clock ran (D15): by `unpaid`, `paused`
-  -- or its end, whichever came first. Null again once it was paid: the next time is a new debt.
+  -- or its end, whichever came first; the start of its 14 days. Its end sets it anew, once (`day_stands`).
+  -- Null again once it was paid: the next time is a new debt.
   debt_heard_at timestamptz,
   -- A debt clock ran for it since it was last paid: its customer heard of the debt in other ways.
   debt_known boolean not null default false,
+  -- The 14 days of this debt start anew no more: a mail named the day the workspace is open until, or they
+  -- did so already, since none had when the end came.
+  day_stands boolean not null default false,
+  -- When a payment was heard of while it was `unpaid` or `paused`: the period that ran then is paid, also when
+  -- its end is told after the payment.
+  paid_at timestamptz,
   -- Of the questions to Stripe about an end that is late (5991).
   first_asked_at timestamptz,
   asked_at timestamptz,
@@ -406,12 +413,12 @@ grant execute on function platform_api.billing_state(pg_catalog.uuid) to erp_cli
 --   keep_days       90, or 30 for a trial without a card that never subscribed; more when somebody chose more;
 --   keep_until      `keep_days` from `gone_at`, or while it is open from the day it would be gone;
 --   delete_at       `keep_days` from `gone_at`;
---   cancelled       it is over because an end was asked for; the subscription that was over last decides. While
---                   a debt decides, an end had been asked for on it. With a day in `ended_at` that, or Stripe
---                   had not given it up: `unpaid`, `paused`, ended from one of these, or by an end nobody
---                   asked for that was the first we heard of a debt (D15). One left behind `unpaid` or
---                   `paused` counts as over with its period; of two that were over in one moment each has to
---                   say yes. It has no say in access, and no other column follows from it. Never null.
+--   cancelled       it is over because an end was asked for; the subscription that was over last decides, and
+--                   it says yes when an end had been asked for on it, a debt paid since or not (D13, D15). Of
+--                   one that ended before this migration, without a note, only its two columns say so; when
+--                   they do not, a day in `ended_at` does. One left behind `unpaid` or `paused` counts as over
+--                   with its period; of two that were over in one moment each has to say yes. It has no say in
+--                   access, and no other column follows from it. Never null.
 -- `TENANT_NOT_FOUND`.
 create function platform_api.workspace_end(p_tenant_id pg_catalog.uuid)
 returns table (
@@ -502,12 +509,11 @@ begin
     case when v_running or (v_over and not v_owes) then nullif(v_open, 'infinity') + v_keep end);
   cancelled := false;
   if v_over and (v_owes or ended_at is not null) then
-    -- A row that ended before the note existed has only its two columns.
+    -- Each end since this migration has a note (`auth_subscription_save`).
     cancelled := coalesce((
       select coalesce(c.end_asked, false) or coalesce(s.cancel_at_period_end, false)
              or s.cancel_at is not null
-             or (not v_owes and s.status = 'canceled' and not coalesce(c.period_unpaid, false)
-                 and c.debt_heard_at is null) as left_us
+             or (not v_owes and s.status = 'canceled' and c.stripe_subscription_id is null) as left_us
         from auth.subscription s
         left join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
        where s.reference_id = p_tenant_id
@@ -643,8 +649,10 @@ revoke all on function platform.billing_end_hold_write(
 
 -- A debt we had heard of was paid, that of one subscription or, with null, all of the workspace's: the next
 -- one is a new debt with 14 days of its own (D15). The workspace runs, so the hold such a debt gave goes too,
--- by whichever subscription it was given, and no later end can use it. Any other hold stays. The caller holds
--- the rows of `tenants` and `tenant_billing`.
+-- by whichever subscription it was given, and no later end can use it. Any other hold stays. Where nothing
+-- runs, what was paid is the period of one that is `unpaid` or `paused`: that is noted, since its end may be
+-- told after the payment. Beside one that runs the invoice was that one's. The caller holds the rows of
+-- `tenants` and `tenant_billing`.
 create function platform.billing_debt_paid(
   p_tenant_id pg_catalog.uuid,
   p_stripe_subscription_id pg_catalog.text
@@ -661,21 +669,51 @@ begin
      and b.end_hold_until = c.debt_heard_at
                             + platform.billing_end_days() * '24 hours'::pg_catalog.interval;
   update platform.billing_end_checks c
-     set debt_heard_at = null, debt_known = false
+     set debt_heard_at = null, debt_known = false, day_stands = false,
+         paid_at = case when p_stripe_subscription_id is not null or s.status not in ('unpaid', 'paused')
+                          then null
+                        when (select e.running from platform.subscription_end(p_tenant_id) e) then c.paid_at
+                        else now() end
     from auth.subscription s
    where s.reference_id = p_tenant_id
      and s.stripe_subscription_id = c.stripe_subscription_id
      and (p_stripe_subscription_id is null or c.stripe_subscription_id = p_stripe_subscription_id)
-     and (c.debt_heard_at is not null or c.debt_known);
+     and (c.debt_heard_at is not null or c.debt_known or c.paid_at is not null);
 end;
 $fn$;
 
 revoke all on function platform.billing_debt_paid(pg_catalog.uuid, pg_catalog.text) from public;
 
+-- Whether the workspace is over by another end than the debt that was heard of at `p_heard`: a subscription
+-- ended since, on which it went on, and that end was asked for or, with `p_known`, its debt was known. With
+-- `p_known` (does an end start days?) one of the same moment counts too; without (does a payment open?) not.
+create function platform.billing_over_by_another(
+  p_tenant_id pg_catalog.uuid,
+  p_heard pg_catalog.timestamptz,
+  p_known pg_catalog.bool
+) returns pg_catalog.bool
+language sql
+stable
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+  select exists (
+    select 1 from auth.subscription x
+      left join platform.billing_end_checks n on n.stripe_subscription_id = x.stripe_subscription_id
+     where x.reference_id = p_tenant_id and x.status = 'canceled'
+       and (coalesce(n.end_asked, false) or coalesce(x.cancel_at_period_end, false)
+            or x.cancel_at is not null or (p_known and coalesce(n.debt_known, false)))
+       and (coalesce(x.ended_at, x.cancel_at, x.period_end) > p_heard
+            or (p_known and coalesce(x.ended_at, x.cancel_at, x.period_end) = p_heard)))
+$fn$;
+
+revoke all on function platform.billing_over_by_another(
+  pg_catalog.uuid, pg_catalog.timestamptz, pg_catalog.bool) from public;
+
 -- Somebody paid a debt of a workspace whose subscriptions are over: open for 14 days from now (D6). The periods
 -- that were not paid before are paid after all, and what was heard of their debts is over. One that is only
 -- left behind (`unpaid`, `paused`) may run again: its debt counts as heard of now, so that this hold goes when
--- it does. The caller holds the rows of `tenants` and `tenant_billing`.
+-- it does; and its period is noted as paid, as in `billing_debt_paid`, unless the workspace went on beside it.
+-- The caller holds the rows of `tenants` and `tenant_billing`.
 create function platform.billing_end_paid(p_tenant_id pg_catalog.uuid) returns pg_catalog.timestamptz
 language plpgsql
 set search_path = pg_catalog, platform, pg_temp
@@ -685,8 +723,11 @@ declare
 begin
   select e.hold_day into v_was from platform.subscription_end(p_tenant_id) e;
   update platform.billing_end_checks c
-     set period_unpaid = false, debt_known = false,
-         debt_heard_at = case when s.status in ('unpaid', 'paused') then now() end
+     set period_unpaid = false, debt_known = false, day_stands = false,
+         debt_heard_at = case when s.status in ('unpaid', 'paused') then now() end,
+         paid_at = case when s.status in ('unpaid', 'paused')
+                          and not platform.billing_over_by_another(p_tenant_id, c.debt_heard_at, false)
+                        then now() end
     from auth.subscription s
    where s.reference_id = p_tenant_id
      and s.stripe_subscription_id = c.stripe_subscription_id
@@ -696,6 +737,36 @@ end;
 $fn$;
 
 revoke all on function platform.billing_end_paid(pg_catalog.uuid) from public;
+
+-- A mail named the day the workspace is open until: the 14 days of the debts it is over by stand (D15). Only
+-- `billing_end_told` (5991) inserts a notice of an end that is sent already, once every mail is handed over, and
+-- a trigger before an insert runs also where the notice is there. One that was claimed and then marked as
+-- sent without a mail, because it no longer held or there was nobody to mail, never comes here: it named
+-- nothing. Nor does the mail of an end that is planned count, which is about no debt. No definer, as
+-- `billing_clock_turned`. The caller holds the row of `tenants`.
+create function platform.billing_day_named() returns pg_catalog.trigger
+language plpgsql
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+begin
+  if (select e.all_over from platform.subscription_end(new.tenant_id) e) then
+    update platform.billing_end_checks c
+       set day_stands = true
+      from auth.subscription s
+     where s.reference_id = new.tenant_id
+       and s.stripe_subscription_id = c.stripe_subscription_id
+       and c.debt_heard_at is not null and not c.day_stands;
+  end if;
+  return new;
+end;
+$fn$;
+
+revoke all on function platform.billing_day_named() from public;
+
+create trigger billing_notices_day_named
+  before insert on platform.billing_notices
+  for each row when (new.kind = 'ending' and new.sent_at is not null)
+  execute function platform.billing_day_named();
 
 -- The body of 5981, plus: a clock that is told to stop while none runs. Only an invoice that was paid does
 -- that (`changeClock` of packages/server/src/billing/events.ts), so whatever debt we had heard of without a
@@ -730,7 +801,7 @@ begin
     select 1 from auth.subscription s
       join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
      where s.reference_id = p_tenant_id
-       and (c.debt_known or (c.debt_heard_at is not null and not c.end_asked))
+       and (c.debt_known or c.paid_at is not null or (c.debt_heard_at is not null and not c.end_asked))
   ) then
     if not (select e.all_over from platform.subscription_end(p_tenant_id) e) then
       perform platform.billing_debt_paid(p_tenant_id, null);
@@ -738,13 +809,7 @@ begin
       select 1 from auth.subscription s
         join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
        where s.reference_id = p_tenant_id and c.debt_heard_at is not null and not c.end_asked
-         and not exists (
-           select 1 from auth.subscription x
-             left join platform.billing_end_checks n on n.stripe_subscription_id = x.stripe_subscription_id
-            where x.reference_id = p_tenant_id and x.status = 'canceled'
-              and (coalesce(n.end_asked, false) or coalesce(x.cancel_at_period_end, false)
-                   or x.cancel_at is not null)
-              and coalesce(x.ended_at, x.cancel_at, x.period_end) > c.debt_heard_at)
+         and not platform.billing_over_by_another(p_tenant_id, c.debt_heard_at, false)
     ) then
       perform platform.billing_end_paid(p_tenant_id);
     end if;
@@ -765,9 +830,11 @@ grant execute on function platform_api.billing_clock_save(
 
 -- The hold (D6). With `p_end`: for an end our row did not hold. Without: before a clock stops because
 -- somebody paid; only while a debt decides and the subscriptions are over, which is when `workspace_end`
--- answers `pay_opens_days`. The periods of those subscriptions were then paid after all. In either case what
--- was heard of their debts is over. A second call finds no debt and changes nothing. Answers the day that stands after the call; null when nothing was written
--- (an unknown workspace too) or the hold has no day yet.
+-- answers `pay_opens_days`, or while a debt runs that began with the end or after it (a payment that failed
+-- once more, say) and Stripe had given the subscription up: what is paid is what it was given up for, as in
+-- `billing_clock_save`. The periods of those subscriptions were then paid after all. In either case what
+-- was heard of their debts is over. A second call finds no debt and changes nothing. Answers the day that
+-- stands after the call; null when nothing was written (an unknown workspace too) or the hold has no day yet.
 create function platform_api.billing_end_hold(
   p_tenant_id pg_catalog.uuid,
   p_end pg_catalog.timestamptz
@@ -778,8 +845,10 @@ set search_path = pg_catalog, platform, pg_temp
 as $fn$
 declare
   v_owes pg_catalog.bool;
+  v_open pg_catalog.bool;
 begin
-  perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
+  select t.status <> 'closed' into v_open
+    from platform.tenants t where t.id = p_tenant_id for no key update;
   if not found then
     return null;
   end if;
@@ -790,6 +859,15 @@ begin
     if (select e.pay_opens_days from platform_api.workspace_end(p_tenant_id) e) is null then
       if v_owes and not (select e.all_over from platform.subscription_end(p_tenant_id) e) then
         perform platform.billing_debt_paid(p_tenant_id, null);
+      elsif v_owes and v_open and exists (
+        select 1 from auth.subscription s
+          join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
+         where s.reference_id = p_tenant_id and s.status = 'canceled' and not c.end_asked
+           and not coalesce(s.cancel_at_period_end, false) and s.cancel_at is null
+           and (c.debt_heard_at is not null or c.period_unpaid)
+           and not platform.billing_over_by_another(p_tenant_id, coalesce(c.debt_heard_at, s.ended_at), false)
+      ) then
+        return nullif(platform.billing_end_paid(p_tenant_id), 'infinity');
       end if;
       return null;
     end if;
@@ -812,8 +890,14 @@ grant execute on function platform_api.billing_end_hold(pg_catalog.uuid, pg_cata
 --     that end. When we first heard so is noted, or that its debt was known; a repeat, or a second sign
 --     of the same debt, never moves it. Without a debt clock, and none known that is still unpaid, the
 --     workspace that is over by it gets the hold, 14 days from then: nobody told its customer. An end that
---     was asked for gets none, nor does one of a row left behind beside others that were over before it.
---     Whether staff ended it at once at Stripe is in no column: then too nobody asked, as far as we know;
+--     was asked for gets none, nor does one of a row left behind when the workspace is over by another end
+--     since. Whether staff ended it at once at Stripe is in no column: then too nobody asked, as far as we know;
+--   * nobody is shut by the first message he gets: when the end comes and no mail has named a day for that debt
+--     (`day_stands`), the 14 days start anew from the end, also beside one that was over before it. Once per
+--     debt, for all that are heard of then. The same where it is only given up, beside one that ended, and its
+--     14 days are past already, as it was charged again in between;
+--   * a payment that was heard of while it was `unpaid` or `paused` (`paid_at`) paid the period that ran then,
+--     so that one counts as it does when the payment is told after the end;
 --   * it runs again (`active`, `trialing`) and no clock does: that debt is over (`billing_debt_paid`);
 --   * as long as the pass over Stripe's list is not through (`billing.ends_pass`), a current row without a
 --     stored end that turns `canceled` gets the hold, 14 days from now: nobody could tell its customer before.
@@ -839,6 +923,11 @@ declare
   v_gave_up pg_catalog.bool := false;
   v_heard pg_catalog.timestamptz;
   v_known pg_catalog.bool;
+  v_before pg_catalog.timestamptz;
+  v_stands pg_catalog.bool;
+  v_paid pg_catalog.bool := false;
+  v_over pg_catalog.bool;
+  v_hold_day pg_catalog.timestamptz;
 begin
   select k into v_column from jsonb_object_keys(p_row) k
    where k <> all (array['id', 'plan', 'reference_id', 'stripe_subscription_id',
@@ -879,6 +968,14 @@ begin
     select b.past_due_since is not null into v_owes
       from platform.tenant_billing b where b.tenant_id = v_reference for update;
     v_owes := coalesce(v_owes, false);
+    select c.debt_heard_at,
+           coalesce(v_was in ('unpaid', 'paused'), false) and c.paid_at is not null
+             and coalesce((p_row ->> 'period_start')::pg_catalog.timestamptz <= c.paid_at, true)
+      into v_before, v_paid
+      from platform.billing_end_checks c
+     where c.stripe_subscription_id = p_row ->> 'stripe_subscription_id';
+    v_paid := coalesce(v_paid, false);
+    select e.all_over, e.hold_day into v_over, v_hold_day from platform.subscription_end(v_reference) e;
     -- Noted when it turns, and when an ended row holds or brings what its note does not say yet. A row of
     -- another workspace is not written below, so nothing is noted of it.
     if (v_was is distinct from 'canceled' or v_asked)
@@ -887,7 +984,8 @@ begin
                             where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id')) then
       insert into platform.billing_end_checks as c
         (stripe_subscription_id, period_unpaid, end_asked, debt_heard_at, debt_known)
-      values (p_row ->> 'stripe_subscription_id', coalesce(v_was in ('unpaid', 'paused'), false), v_asked,
+      values (p_row ->> 'stripe_subscription_id',
+              coalesce(v_was in ('unpaid', 'paused'), false) and not v_paid, v_asked,
               case when v_gave_up and not v_owes then now() end, v_gave_up and v_owes)
       on conflict (stripe_subscription_id) do update
         set period_unpaid = c.period_unpaid or excluded.period_unpaid, end_asked = excluded.end_asked,
@@ -896,9 +994,12 @@ begin
             debt_known = c.debt_known or excluded.debt_known
       returning c.debt_heard_at, c.debt_known into v_heard, v_known;
     end if;
-    -- Over already, without it: to end what was left behind is no new end.
-    v_gave_up := v_gave_up and not v_hold and not v_owes and not v_known
-                 and not (select e.all_over from platform.subscription_end(v_reference) e);
+    -- Over already, without it: to end what was left behind is no new end. But of the debt the workspace is
+    -- over by, it is the end that starts the days when no mail named one.
+    v_gave_up := v_gave_up and not v_owes and not v_known
+                 and (not v_over
+                      or (v_before is not null
+                          and not platform.billing_over_by_another(v_reference, v_before, true)));
   elsif p_row ->> 'status' in ('unpaid', 'paused') then
     perform 1 from platform.tenants t where t.id = v_reference for no key update;
     v_ours := found;
@@ -937,7 +1038,7 @@ begin
                  join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
                 where s.reference_id = v_reference
                   and ((c.stripe_subscription_id = p_row ->> 'stripe_subscription_id'
-                        and (c.debt_heard_at is not null or c.debt_known))
+                        and (c.debt_heard_at is not null or c.debt_known or c.paid_at is not null))
                        or (c.debt_heard_at is not null and p_row ->> 'status' = 'active'))) then
       perform 1 from platform.tenants t where t.id = v_reference for no key update;
       perform 1 from auth.subscription s
@@ -983,20 +1084,46 @@ begin
   if v_saved is null then
     return;
   end if;
+  if v_paid or v_over then
+    -- No new end: it was over before, or its period counts from now on. The day a hold is measured by may
+    -- have moved all the same: one that stood goes on standing.
+    update platform.tenant_billing b
+       set end_hold_for = e.hold_day
+      from platform.subscription_end(v_reference) e
+     where b.tenant_id = v_reference and b.end_hold_for >= v_hold_day and b.end_hold_for < e.hold_day;
+  end if;
   if v_hold then
     perform platform.billing_end_hold_write(v_reference,
               platform.subscription_last_day(r.status, r.ended_at, r.cancel_at, r.period_end,
                                              r.cancel_at_period_end, false),
               null, null)
        from jsonb_populate_record(null::auth.subscription, v_saved) r;
-  elsif v_gave_up and (select e.all_over from platform.subscription_end(v_reference) e) then
+  end if;
+  if v_gave_up and (select e.all_over from platform.subscription_end(v_reference) e) then
+    select c.day_stands, c.debt_known into v_stands, v_known
+      from platform.billing_end_checks c
+     where c.stripe_subscription_id = p_row ->> 'stripe_subscription_id';
     -- From the first we heard of it, or of the last one that was given up beside it: until then the workspace
-    -- could go on by that one. More than 14 days ago: he had them.
+    -- could go on by that one.
     select greatest(v_heard, max(c.debt_heard_at)) into v_heard
       from auth.subscription s
       join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
      where s.reference_id = v_reference and s.status in ('unpaid', 'paused');
-    if v_heard + platform.billing_end_days() * '24 hours'::pg_catalog.interval > now() then
+    -- (One we knew the debt of comes here only when it is given up beside one that ended.)
+    if not v_stands and not v_known
+       and (v_saved ->> 'status' = 'canceled'
+            or v_heard + platform.billing_end_days() * '24 hours'::pg_catalog.interval <= now()) then
+      update platform.billing_end_checks c
+         set debt_heard_at = now(), day_stands = true
+        from auth.subscription s
+       where s.reference_id = v_reference
+         and s.stripe_subscription_id = c.stripe_subscription_id
+         and c.debt_heard_at is not null and not c.day_stands;
+      v_heard := now();
+    end if;
+    -- More than 14 days ago: he had them.
+    if not v_hold
+       and v_heard + platform.billing_end_days() * '24 hours'::pg_catalog.interval > now() then
       -- Given up and not ended by Stripe yet: the end nobody told is now, since its period was not paid.
       perform platform.billing_end_hold_write(
         v_reference, case when v_saved ->> 'status' <> 'canceled' then now() end, null, v_heard);

@@ -5,6 +5,8 @@
 // workspace (`ended-support.ts`).
 // TUI26S02d: the same 14 days, once per debt and from the moment we first hear of it, where nothing older is
 // there and Stripe ends the subscription; and the mails its customer gets.
+// TUI26S02e: from the end when no mail had named a day for that debt, once; and who pays behind the end has the
+// whole period he paid for, in whatever order the payment and the end are told.
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -173,20 +175,23 @@ it('`unpaid` alone, without an old one: no hold, open as before', async () => {
   expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
 });
 
+/** The same news in an event of its own. */
+const again = <T extends { type: string; data: { object: unknown } }>(event: T) =>
+  buildEvent(event.type, event.data.object);
 const DAY_S = 86_400;
 const nowS = () => Math.floor(Date.now() / 1000);
 /** Open until `days` from now, but for the minutes a test takes. */
-const opensFor = async (tenantId: string, days: number) => {
+const opensFor = async (tenantId: string, days: number, label?: string) => {
   const { openUntil } = await endOf(tenantId);
   expect(openUntil).not.toBeNull();
   const off = (openUntil as Date).getTime() - (Date.now() + days * DAY_S * 1000);
-  expect(Math.abs(off)).toBeLessThan(5 * 60_000);
+  expect(Math.abs(off), label).toBeLessThan(5 * 60_000);
   expect(await stateOf(tenantId)).toMatchObject({ state: 'active', stage: 'ok' });
 };
 const SHUT = { state: 'shut', stage: 'shut' };
 
 describe('ended by Stripe, the failed payment lost and nothing older there (TUI26S02d)', () => {
-  it('`unpaid`, then the end: 14 days from the first of the two, each told twice; then shut', async () => {
+  it('`unpaid`, then the end: 14 days from the end, each told twice; then shut', async () => {
     const t = await givenUp({ old: false });
     const [first, second] = [t.updated(), t.updated()];
     await told(first);
@@ -199,8 +204,9 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     await told(t.ends());
     expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
     expect(await clockOf(t.tenantId)).toBeNull();
-    await opensFor(t.tenantId, 9);
+    await opensFor(t.tenantId, 14);
     // What was sent before the end comes after it: Stripe is asked, and nothing moves.
+    await t.passes(5);
     await told(t.updated());
     await opensFor(t.tenantId, 9);
     await t.passes(8.9);
@@ -243,14 +249,23 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     expect(await endOf(t.tenantId)).toMatchObject({ cancelled: false });
   });
 
-  it('ended after those 14 days: shut with the end, as it was open for longer than them', async () => {
+  it('ended after those 14 days: 14 days from the end, for no mail had named a day; once', async () => {
     const t = await givenUp({ old: false });
     await told(t.updated());
     await t.passes(20);
     expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+    const end = t.ends();
+    await told(end);
+    await opensFor(t.tenantId, 14);
+    await t.passes(6);
+    await told(end, false);
     await told(t.ends());
+    await told(t.updated());
+    await opensFor(t.tenantId, 8);
+    await t.passes(8.1);
     expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
-    expect(await holdOf(t.tenantId)).toBeNull();
+    await told(t.updated());
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
   });
 
   it.each([
@@ -272,7 +287,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     }
   });
 
-  it('paid within the 14 days: open as before; given up again, 14 days from the second time', async () => {
+  it('paid within the 14 days: open as before; given up again, a debt with 14 days of its own', async () => {
     const t = await givenUp({ old: false });
     await told(t.updated());
     await t.passes(6);
@@ -285,7 +300,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     await told(t.updated());
     await t.passes(1);
     await told(t.ends());
-    await opensFor(t.tenantId, 13);
+    await opensFor(t.tenantId, 14);
   });
 
   it('the invoice is paid after the end, within the 14 days: 14 days from the payment, once', async () => {
@@ -322,7 +337,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     expect(await holdOf(t.tenantId)).toBeNull();
   });
 
-  it('given up twice without a payment between: from the first day', async () => {
+  it('given up again and again without a payment between, no mail: from the end', async () => {
     const t = await givenUp({ old: false });
     for (const status of ['unpaid', 'past_due', 'paused', 'unpaid']) {
       t.atStripe({ status });
@@ -330,7 +345,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
       await t.passes(1);
     }
     await told(t.ends());
-    await opensFor(t.tenantId, 10);
+    await opensFor(t.tenantId, 14);
   });
 
   it('the failed payment comes after the end: the stages of the debt, from its first day', async () => {
@@ -361,6 +376,66 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     expect(await clockOf(t.tenantId)).toEqual(since);
     expect(await holdOf(t.tenantId)).toBeNull();
     expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
+  });
+});
+
+describe('paid after Stripe ended it, told in every order (TUI26S02e)', () => {
+  /** `days` of the period that nobody had paid are left, in the row and at Stripe. */
+  async function endedWith(days: number, clocked: boolean) {
+    const t = await givenUp({ old: false });
+    Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, {
+      current_period_start: nowS() - 60,
+      current_period_end: nowS() + days * DAY_S,
+    });
+    if (clocked) await told(t.failed);
+    await told(t.updated());
+    expect(await rowOf(t.id)).toMatchObject({ status: 'unpaid' });
+    const end = t.ends();
+    await rig.hold(() => rig.mock.payInvoice(t.invoice));
+    const paid = () => ({
+      ...buildEvent('invoice.paid', rig.mock.state.invoices.get(t.invoice)),
+      created: nowS() + 2,
+    });
+    return { ...t, end, paid };
+  }
+
+  it.each([
+    ['a month', 25],
+    ['a year', 300],
+  ])(
+    '%s: open to its last day, by the end first or the payment, each told twice',
+    async (_, days) => {
+      for (const clocked of [false, true]) {
+        for (const order of [
+          'end paid',
+          'paid end',
+          'paid paid end end paid',
+          'end end paid paid',
+        ]) {
+          const t = await endedWith(days, clocked);
+          for (const what of order.split(' ')) await told(what === 'end' ? again(t.end) : t.paid());
+          expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
+          expect(await clockOf(t.tenantId)).toBeNull();
+          await opensFor(t.tenantId, days, `${clocked}, ${order}`);
+          await t.passes(days - 0.1);
+          expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+          await t.passes(0.2);
+          expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+          // He paid; nobody asked for that end.
+          expect(await endOf(t.tenantId), order).toMatchObject({ cancelled: false });
+        }
+      }
+    },
+    60_000,
+  );
+
+  it('a period of a few days: 14 days, as before, in either order', async () => {
+    for (const order of ['end paid', 'paid end']) {
+      const t = await endedWith(5, false);
+      for (const what of order.split(' ')) await told(what === 'end' ? t.end : t.paid());
+      await opensFor(t.tenantId, 14);
+      expect(await endOf(t.tenantId), order).toMatchObject({ cancelled: false });
+    }
   });
 });
 
@@ -430,6 +505,14 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
     return mails.slice(before).filter((m) => m.to === t.email);
   }
   const untilOf = async (t: Customer) => dayOf((await endOf(t.tenantId)).openUntil as Date);
+  /** The day a notice's key says it is open until does not move with the days that pass here. */
+  const keyMoves = (t: Customer, days: number) =>
+    platformSql(
+      `update platform.billing_notices
+          set key = regexp_replace(key, '[0-9-]{10}$', to_char(right(key, 10)::date + $2::int, 'YYYY-MM-DD'))
+        where tenant_id = $1::uuid`,
+      [t.tenantId, days],
+    );
   /** The one mail that names the day it is open until, then the one that access ended. */
   async function toldBoth(t: Customer, days: number) {
     const [mail, ...more] = await sweeps(t);
@@ -451,7 +534,7 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
     expect(await sweeps(t)).toEqual([]);
     await t.passes(3);
     await told(t.ends());
-    await toldBoth(t, 11.1);
+    await toldBoth(t, 14.1);
   }, 60_000);
 
   it('only the end: the same two', async () => {
@@ -469,12 +552,7 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
     expect(mail?.text).not.toMatch(/cancel/i);
     await t.passes(2);
     await told(t.ends());
-    // (The day of the sent notice's key does not move with the days that pass here.)
-    await platformSql(
-      `update platform.billing_notices set key = regexp_replace(key, '[0-9-]{10}$', $2)
-        where tenant_id = $1::uuid`,
-      [t.tenantId, await untilOf(t)],
-    );
+    await keyMoves(t, -2);
     expect(await sweeps(t)).toEqual([]);
     await t.passes(12.1);
     expect((await sweeps(t)).map((m) => m.subject)).toEqual([
@@ -482,14 +560,61 @@ describe('the mails of who never heard of his debt (TUI26S02d)', () => {
     ]);
   }, 60_000);
 
-  it('ended later than the 14 days: only that access ended, with the days the data is kept', async () => {
+  it('ended later than the 14 days: the same two, and nothing more by the end told again', async () => {
     const t = await customer(false);
     await told(t.updated());
+    expect(await sweeps(t)).toEqual([]);
     await t.passes(20);
-    await told(t.ends());
-    const [ended, ...more] = await sweeps(t);
+    expect(await sweeps(t)).toEqual([]);
+    const end = t.ends();
+    await told(end);
+    await opensFor(t.tenantId, 14);
+    await toldBoth(t, 14.1);
+    await told(again(end));
+    expect(await sweeps(t)).toEqual([]);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  }, 60_000);
+
+  it('the event of the end is lost: 14 days from when the sweep hears of it; the event later adds none', async () => {
+    const t = await customer(false);
+    await told(t.updated());
+    // Charged once more, without a payment; then Stripe ends it.
+    t.atStripe({ status: 'past_due' });
+    await told(t.updated());
+    await t.passes(20);
+    const end = t.ends();
+    const [mail, ...more] = await sweeps(t);
     expect(more).toEqual([]);
-    expect(ended?.subject).toMatch(/^Access to .* has ended$/);
-    expect(ended?.text).toMatch(/kept until/);
+    expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
+    await opensFor(t.tenantId, 14);
+    expect(mail?.text).toContain(`stays open until ${await untilOf(t)} (UTC)`);
+    await t.passes(4);
+    await told(end);
+    await opensFor(t.tenantId, 10);
+    await t.passes(10.1);
+    expect((await sweeps(t)).map((m) => m.subject)).toEqual([
+      expect.stringMatching(/^Access to .* has ended$/),
+    ]);
+    await told(again(end));
+    expect(await sweeps(t)).toEqual([]);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  }, 60_000);
+
+  it('beside an old one, and its notice went out to nobody: from the end, and told then', async () => {
+    const t = await customer(true);
+    await told(t.updated());
+    // Claimed, and marked as sent without a mail, as the job does when what it says no longer holds.
+    for (const n of await narrowedPlatform([t.tenantId]).billing_notices_claim(200)) {
+      await platformSql('select platform_api.billing_notice_sent($1::uuid, $2)', [
+        t.tenantId,
+        n.key,
+      ]);
+    }
+    expect(await sweeps(t)).toEqual([]);
+    await t.passes(5);
+    await keyMoves(t, -5);
+    await told(t.ends());
+    await opensFor(t.tenantId, 14);
+    await toldBoth(t, 14.1);
   }, 60_000);
 });

@@ -397,7 +397,8 @@ export const billingEventClaims = platformSchema.table('billing_event_claims', {
 /**
  * What is noted about a subscription that ends (migration 5990), by its Stripe id, of no tenant by name:
  * whether nobody paid for its period, whether its end had been asked for, when we first heard that Stripe
- * gave it up and whether a debt clock ran for it, and when Stripe was asked about an end that is late.
+ * gave it up, whether a debt clock ran for it, whether the 14 days of that debt have their day for good, when
+ * a payment was heard of while it was given up, and when Stripe was asked about an end that is late.
  */
 export const billingEndChecks = platformSchema.table('billing_end_checks', {
   stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
@@ -405,6 +406,8 @@ export const billingEndChecks = platformSchema.table('billing_end_checks', {
   endAsked: boolean('end_asked').notNull().default(false),
   debtHeardAt: at('debt_heard_at'),
   debtKnown: boolean('debt_known').notNull().default(false),
+  dayStands: boolean('day_stands').notNull().default(false),
+  paidAt: at('paid_at'),
   firstAskedAt: at('first_asked_at'),
   askedAt: at('asked_at'),
   answeredAt: at('answered_at'),

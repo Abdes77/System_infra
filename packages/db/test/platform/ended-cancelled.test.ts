@@ -1,7 +1,8 @@
 // Migration 5990, decisions D13 and D15 of autobuild/SPEC.md (track TUI26): `cancelled` of `workspace_end`
 // says whether a workspace is over because an end was asked for, also while a debt decides and `ended_at` is
 // null; and a subscription Stripe gave up, whose debt we never heard of, shuts nobody at once: 14 days from
-// the moment we first hear of it, be it `unpaid`, `paused` or the end (TUI26S02d). The rows come
+// the moment we first hear of it, be it `unpaid`, `paused` or the end (TUI26S02d), or from the end when no mail
+// had named a day by then; and who paid behind the end has what he paid for (TUI26S02e). The rows come
 // as the servers save them (`auth_subscription_save`), unless a case says that they were there before. Times
 // are seconds from now (ended-support.ts).
 import { readFileSync } from 'node:fs';
@@ -12,14 +13,17 @@ import {
   clock,
   DAY,
   hold,
+  notices,
   onDatabase,
   ownDatabase,
+  paidUnclocked,
   pass,
   read,
   rolledBack,
   type Sub,
   save,
   seed,
+  setPass,
   stored,
   sub,
   type World,
@@ -106,7 +110,7 @@ describe('cancelled, a debt or not (D13)', () => {
     });
   });
 
-  it('ended by Stripe after failed payments, never asked: false while the debt is open, then as `ended_at` says', async () => {
+  it('ended by Stripe after failed payments, never asked: false while the debt is open, and once it is paid', async () => {
     await rolledBack(async (c) => {
       for (const status of ['past_due', 'unpaid']) {
         const s = sub(status, { periodEnd: days(-1) });
@@ -118,14 +122,13 @@ describe('cancelled, a debt or not (D13)', () => {
           cancelled: false,
         });
         expect(await noted(c, s)).toEqual({ asked: false, unpaid: status === 'unpaid' });
-        // Paid: the debt no longer decides, so it ended because its subscription was cancelled (D2).
+        // Paid: the debt no longer decides and `ended_at` is a day, but nobody asked for that end (D15).
         await hold(c, [[w, null]]);
         await clock(c, [[w, null]]);
-        expect(await about(c, w), status).toMatchObject({
-          stage: 'ok',
-          endedAt: 0,
-          cancelled: true,
-        });
+        const paid = { endedAt: 0, cancelled: false };
+        expect(await about(c, w), status).toMatchObject({ stage: 'ok', ...paid });
+        await pass(c, [[w, days(14)]]);
+        expect(await about(c, w), status).toMatchObject({ stage: 'shut', cancelled: false });
       }
     });
   });
@@ -312,10 +315,10 @@ describe('Stripe gave up, and we never heard of the debt (D15)', () => {
           await pass(c, [[w, days(2)]]);
           await save(c, [[w, { ...s, status, periodEnd: days(-3) }]]);
           expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: days(12) });
-          // Given up for good within these days: none of them is taken back.
+          // Given up for good within these days: none of them is taken back. No mail had named one: from now.
           await save(c, [[w, { ...s, status: 'canceled', ended: 0, periodEnd: days(-3) }]]);
-          expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: days(12) });
-          await pass(c, [[w, days(12)]]);
+          expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: days(14) });
+          await pass(c, [[w, days(14)]]);
           expect(await about(c, w), label).toMatchObject({ stage: 'shut', shut: 0, goneAt: 0 });
         }
       }
@@ -462,7 +465,7 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
   };
   const OPEN14 = { state: 'active', stage: 'ok', openUntil: days(14), goneAt: null };
 
-  it('given up, then ended: 14 days from the first of the two, each heard twice; then shut, never longer', async () => {
+  it('given up, then ended: 14 days from the end, each heard twice; then shut, never longer', async () => {
     await rolledBack(async (c) => {
       for (const was of RUNS) {
         for (const status of LEFT) {
@@ -476,12 +479,12 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
           await pass(c, [[w, days(5)]]);
           const end = over({ ...s, periodEnd: days(-6) });
           for (const _ of [1, 2]) await save(c, [[w, end]]);
-          const there = { stage: 'ok', openUntil: days(9), endedAt: 0, cancelled: false };
+          const there = { stage: 'ok', openUntil: days(14), endedAt: 0, cancelled: false };
           expect(await about(c, w), label).toMatchObject(there);
           await pass(c, [[w, days(3)]]);
           await save(c, [[w, { ...end, ended: days(-3), periodEnd: days(-9) }]]);
-          expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: days(6) });
-          await pass(c, [[w, days(6) - 1]]);
+          expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: days(11) });
+          await pass(c, [[w, days(11) - 1]]);
           expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: 1 });
           await pass(c, [[w, 1]]);
           const shut = { stage: 'shut', shut: 0, goneAt: 0, deleteAt: days(90), cancelled: false };
@@ -529,7 +532,7 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
     });
   });
 
-  it('ended later than those 14 days: the day it ended, never 14 more', async () => {
+  it('ended later than those 14 days, no day ever named: 14 days from the end', async () => {
     await rolledBack(async (c) => {
       for (const status of LEFT) {
         const s = sub('active', { periodEnd: days(-1) });
@@ -538,8 +541,7 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
         await pass(c, [[w, days(20)]]);
         expect(await about(c, w)).toMatchObject({ stage: 'ok' });
         await save(c, [[w, over({ ...s, periodEnd: days(-21) })]]);
-        expect(await about(c, w)).toMatchObject({ stage: 'shut', shut: 0, deleteAt: days(90) });
-        expect(await heldOf(c, w)).toBeNull();
+        expect(await about(c, w)).toMatchObject({ ...OPEN14, keepUntil: days(104) });
       }
     });
   });
@@ -685,7 +687,7 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
     });
   });
 
-  it('paid again and given up again: 14 days from the second time; without a payment between: the first day', async () => {
+  it('paid again and given up again, and given up twice without a payment between: 14 days from the end', async () => {
     await rolledBack(async (c) => {
       const s = sub('active', { periodEnd: days(-1) });
       const w = await put(c, [s]);
@@ -695,7 +697,7 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
       await save(c, [[w, turned(s, 'unpaid')]]);
       await pass(c, [[w, days(1)]]);
       await save(c, [[w, over(s)]]);
-      expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(13) });
+      expect(await about(c, w)).toMatchObject(OPEN14);
       for (const between of [['paused'], ['past_due'], ['past_due', 'paused', 'past_due']]) {
         for (const beside of [[], [old()]]) {
           const t = sub('active', { periodEnd: days(-1) });
@@ -706,9 +708,11 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
             await save(c, [[v, turned(t, status)]]);
           }
           await save(c, [[v, turned(t, 'unpaid')]]);
-          await save(c, [[v, over(t)]]);
-          const openUntil = days(14 - between.length);
+          // Until it ends the first day counts, where there is one to count for.
+          const openUntil = beside.length > 0 ? days(14 - between.length) : null;
           expect(await about(c, v), between.join()).toMatchObject({ stage: 'ok', openUntil });
+          await save(c, [[v, over(t)]]);
+          expect(await about(c, v), between.join()).toMatchObject(OPEN14);
         }
       }
     });
@@ -856,6 +860,8 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
       await pass(c, [[w, days(10)]]);
       await paid(w);
       expect(await about(c, w)).toMatchObject(OPEN14);
+      // The mail of that day lets it stand.
+      expect(await notices(c, w)).toHaveLength(1);
       for (const [left, status] of [
         [13, 'unpaid'],
         [12, 'paused'],
@@ -881,13 +887,13 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
         await pass(c, [[v, days(2)]]);
       }
       for (const _ of [1, 2]) await save(c, [[v, over(t)]]);
-      expect(await about(c, v)).toMatchObject({ stage: 'ok', openUntil: days(8) });
-      await pass(c, [[v, days(8)]]);
+      expect(await about(c, v)).toMatchObject(OPEN14);
+      await pass(c, [[v, days(14)]]);
       expect(await about(c, v)).toMatchObject({ stage: 'shut', shut: 0 });
     });
   });
 
-  it('two subscriptions: from the last one that was given up; an end that was asked for is prolonged by none', async () => {
+  it('two subscriptions: from the first end, once for both; an end that was asked for is prolonged by none', async () => {
     await rolledBack(async (c) => {
       const pair = () => [
         sub('active', { periodEnd: days(-1) }),
@@ -902,9 +908,10 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
         await save(c, [[w, last === 'canceled' ? over(b) : turned(b, last)]]);
         await pass(c, [[w, days(1)]]);
         await save(c, [[w, over(a)]]);
-        expect(await about(c, w), last).toMatchObject({ stage: 'ok', openUntil: days(13) });
+        const openUntil = days(last === 'canceled' ? 13 : 14);
+        expect(await about(c, w), last).toMatchObject({ stage: 'ok', openUntil });
         await save(c, [[w, over(b, last === 'canceled' ? days(-1) : 0)]]);
-        expect(await about(c, w), last).toMatchObject({ stage: 'ok', openUntil: days(13) });
+        expect(await about(c, w), last).toMatchObject({ stage: 'ok', openUntil });
       }
       // The one it ran on was cancelled, and is shut: ending what was left behind opens nothing.
       const [a, b] = pair() as [Sub, Sub];
@@ -952,8 +959,9 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
       const w = await put(c, []);
       await save(c, [[w, s]]);
       await pass(c, [[w, days(4)]]);
+      expect(await debtOf(c, s)).toEqual({ heard: true, known: false });
       await save(c, [[w, over(s)]]);
-      expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(10) });
+      expect(await about(c, w)).toMatchObject(OPEN14);
     });
   });
 
@@ -1014,6 +1022,447 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
   });
 });
 
+describe('never shut out by the first message (D15, TUI26S02e)', () => {
+  const old = (more: Partial<Sub> = {}) =>
+    sub('canceled', { ended: days(-300), periodEnd: days(-300), asked: true, ...more });
+  const LEFT = ['unpaid', 'paused'];
+  const fresh = () => sub('active', { periodEnd: days(-1) });
+  const over = (s: Sub, more: Partial<Sub> = {}): Sub => ({
+    ...s,
+    ...NO_MARKS,
+    status: 'canceled',
+    ended: 0,
+    ...more,
+  });
+  const turned = (s: Sub, status: string): Sub => ({ ...s, status });
+  const OPEN14 = { state: 'active', stage: 'ok', openUntil: days(14), goneAt: null };
+  const SHUT = { stage: 'shut', shut: 0, goneAt: 0 };
+  const opens = (n: number) => expect.stringMatching(new RegExp(`^ending:.*:open:${dayIn(n)}$`));
+  const dayIn = (n: number) => new Date(Date.now() + n * DAY * 1000).toISOString().slice(0, 10);
+
+  it('given up, no mail, ended long after or soon: 14 days from the end, one mail, then shut and one more', async () => {
+    await rolledBack(async (c) => {
+      for (const status of LEFT) {
+        for (const waited of [3, 13.9, 14, 40]) {
+          const label = `${status}, ${waited}`;
+          const s = fresh();
+          const w = await put(c, [s]);
+          await save(c, [[w, turned(s, status)]]);
+          expect(await notices(c, w), label).toEqual([]);
+          await pass(c, [[w, days(waited)]]);
+          for (const _ of [1, 2]) await save(c, [[w, over(s)]]);
+          expect(await about(c, w), label).toMatchObject({ ...OPEN14, cancelled: false });
+          expect(await notices(c, w), label).toEqual([opens(14)]);
+          expect(await notices(c, w), label).toEqual([]);
+          await pass(c, [[w, days(14)]]);
+          expect(await about(c, w), label).toMatchObject({ ...SHUT, cancelled: false });
+          const last = await notices(c, w);
+          expect(last, label).toEqual([expect.stringMatching(/^ended:/)]);
+        }
+      }
+    });
+  });
+
+  it('the same end again, before and after the 14 days, mailed or not, and the row given up anew: no second start', async () => {
+    await rolledBack(async (c) => {
+      for (const mailed of [true, false]) {
+        const s = fresh();
+        const w = await put(c, [s]);
+        await save(c, [[w, turned(s, 'unpaid')]]);
+        await pass(c, [[w, days(20)]]);
+        await save(c, [[w, over(s)]]);
+        if (mailed) await notices(c, w);
+        await pass(c, [[w, days(5)]]);
+        const again = over(s, { ended: days(-5) });
+        // The end once more; what was before it, written over it, as an old server did; the end after that.
+        for (const said of [again, turned(s, 'unpaid'), turned(s, 'past_due'), again]) {
+          await save(c, [[w, said]]);
+        }
+        expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(9) });
+        await pass(c, [[w, days(9)]]);
+        expect(await about(c, w)).toMatchObject(SHUT);
+        const late = over(s, { ended: days(-14) });
+        for (const said of [late, turned(s, 'unpaid'), late]) await save(c, [[w, said]]);
+        expect(await about(c, w)).toMatchObject({ stage: 'shut', shut: 0 });
+      }
+    });
+  });
+
+  it('beside an older one: a mail that named the day lets it stand; a notice that lapsed named nothing', async () => {
+    await rolledBack(async (c) => {
+      for (const status of LEFT) {
+        for (const waited of [5, 20]) {
+          for (const mailed of [true, false]) {
+            const label = `${status}, ${waited}, ${mailed}`;
+            const s = fresh();
+            const w = await put(c, [old(), s]);
+            await save(c, [[w, turned(s, status)]]);
+            expect(await about(c, w), label).toMatchObject(OPEN14);
+            expect(await notices(c, w, mailed), label).toEqual([opens(14)]);
+            await pass(c, [[w, days(waited)]]);
+            await save(c, [[w, over(s)]]);
+            const there = await about(c, w);
+            if (!mailed) expect(there, label).toMatchObject(OPEN14);
+            else if (waited === 5)
+              expect(there, label).toMatchObject({ stage: 'ok', openUntil: days(9) });
+            else expect(there, label).toMatchObject({ stage: 'shut', cancelled: false });
+            // Once: the end again gives nothing, mailed since or not.
+            await pass(c, [[w, days(1)]]);
+            await save(c, [[w, over(s, { ended: days(-1) })]]);
+            if (!mailed)
+              expect(await about(c, w), label).toMatchObject({ stage: 'ok', openUntil: days(13) });
+          }
+        }
+      }
+    });
+  });
+
+  it('told when it had no day yet: the mail named one, and it stands', async () => {
+    await rolledBack(async (c) => {
+      const s = fresh();
+      const stands = { for: days(-300), at: days(-1), until: Infinity };
+      const w = await put(c, [old(), s], { hold: stands });
+      await save(c, [[w, turned(s, 'unpaid')]]);
+      expect(await about(c, w)).toMatchObject({ held: true });
+      expect(await notices(c, w)).toEqual([expect.stringMatching(/:held$/)]);
+      const { openUntil } = await about(c, w);
+      expect(openUntil).toBeGreaterThanOrEqual(days(14));
+      await pass(c, [[w, days(3)]]);
+      await save(c, [[w, over(s)]]);
+      expect((await about(c, w)).openUntil).toBe((openUntil as number) - days(3));
+    });
+  });
+
+  it('a mail of an end that was planned and taken back named no day for the debt', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('active', { periodEnd: days(6) });
+      const w = await put(c, [s]);
+      await save(c, [[w, turned(s, 'unpaid')]]);
+      await save(c, [[w, { ...turned(s, 'past_due'), atPeriodEnd: true }]]);
+      expect(await notices(c, w)).toEqual([`ending:${dayIn(6)}`]);
+      await save(c, [[w, turned(s, 'unpaid')]]);
+      await pass(c, [[w, days(15)]]);
+      await save(c, [[w, over({ ...s, periodEnd: days(-9) })]]);
+      expect(await about(c, w)).toMatchObject(OPEN14);
+    });
+  });
+
+  it('given up again long after the first time, beside one that ended meanwhile: 14 days, once', async () => {
+    await rolledBack(async (c) => {
+      const [a, b] = [fresh(), sub('active', { periodEnd: days(10), atPeriodEnd: true })];
+      const w = await put(c, [a, b]);
+      await save(c, [[w, turned(a, 'unpaid')]]);
+      await save(c, [[w, turned(a, 'past_due')]]);
+      await pass(c, [[w, days(20)]]);
+      await save(c, [[w, over({ ...b, periodEnd: days(-10) }, { ended: days(-10), asked: true })]]);
+      expect(await notices(c, w)).toEqual([]);
+      for (const _ of [1, 2]) await save(c, [[w, turned(a, 'unpaid')]]);
+      expect(await about(c, w)).toMatchObject(OPEN14);
+      await pass(c, [[w, days(2)]]);
+      for (const status of ['past_due', 'unpaid', 'canceled']) {
+        await save(c, [[w, status === 'canceled' ? over(a) : turned(a, status)]]);
+      }
+      expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(12) });
+    });
+  });
+
+  it('two that were given up: one start for both, whichever ends first', async () => {
+    await rolledBack(async (c) => {
+      const [a, b] = [fresh(), fresh()];
+      const w = await put(c, [a, b]);
+      await save(c, [[w, turned(a, 'unpaid')]]);
+      await save(c, [[w, turned(b, 'unpaid')]]);
+      await pass(c, [[w, days(20)]]);
+      await save(c, [[w, over(a)]]);
+      expect(await about(c, w)).toMatchObject(OPEN14);
+      await pass(c, [[w, days(3)]]);
+      await save(c, [[w, over(b)]]);
+      expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(11) });
+      await pass(c, [[w, days(11)]]);
+      await save(c, [[w, over(b, { ended: days(-11) })]]);
+      expect(await about(c, w)).toMatchObject({ stage: 'shut' });
+    });
+  });
+
+  it('over by the end of another one that came later: ending what was left behind opens nothing', async () => {
+    await rolledBack(async (c) => {
+      for (const how of ['asked', 'a debt we knew of']) {
+        const a = fresh();
+        const w = await put(c, [a]);
+        await save(c, [[w, turned(a, 'unpaid')]]);
+        await pass(c, [[w, days(3)]]);
+        const b = sub('active', { periodEnd: days(30) });
+        await save(c, [[w, b]]);
+        await pass(c, [[w, days(30)]]);
+        const last = { ...b, periodEnd: 0 };
+        if (how === 'asked') await save(c, [[w, over(last, { atPeriodEnd: true })]]);
+        else {
+          await save(c, [[w, turned(last, 'past_due')]]);
+          await c.query(
+            'update platform.billing_end_checks set debt_known = true where stripe_subscription_id = $1',
+            [b.id],
+          );
+          await c.query(
+            `insert into platform.billing_end_checks (stripe_subscription_id, debt_known) values ($1, true)
+             on conflict do nothing`,
+            [b.id],
+          );
+          await save(c, [[w, over(last)]]);
+        }
+        expect(await about(c, w), how).toMatchObject(SHUT);
+        await pass(c, [[w, days(1)]]);
+        await save(c, [[w, over(a)]]);
+        expect(await about(c, w), how).toMatchObject({ stage: 'shut' });
+        expect((await stored(c, [w]))[0]?.hold, how).toBeNull();
+      }
+    });
+  });
+
+  it('paid between, then given up again: the new debt has an end and 14 days of its own, whatever a mail said before', async () => {
+    await rolledBack(async (c) => {
+      for (const beside of [[], [old()]]) {
+        const s = fresh();
+        const w = await put(c, [...beside, s]);
+        await save(c, [[w, turned(s, 'unpaid')]]);
+        await notices(c, w);
+        await pass(c, [[w, days(6)]]);
+        await save(c, [[w, turned(s, 'active')]]);
+        await pass(c, [[w, days(30)]]);
+        await save(c, [[w, turned(s, 'unpaid')]]);
+        await pass(c, [[w, days(4)]]);
+        await save(c, [[w, over(s)]]);
+        expect(await about(c, w), String(beside.length)).toMatchObject(OPEN14);
+      }
+    });
+  });
+
+  it('given up, then its end is asked for, however long after: no day', async () => {
+    await rolledBack(async (c) => {
+      for (const status of LEFT) {
+        for (const mark of [{ atPeriodEnd: true }, { cancelAt: 0 }]) {
+          for (const beside of [[], [old()]]) {
+            const s = fresh();
+            const w = await put(c, [...beside, s]);
+            await save(c, [[w, turned(s, status)]]);
+            await pass(c, [[w, days(20)]]);
+            await save(c, [[w, over(s, mark)]]);
+            expect(await about(c, w)).toMatchObject({ stage: 'shut', cancelled: true });
+          }
+        }
+      }
+    });
+  });
+
+  it('a debt that is known, or that is heard of between: its days, none by the end', async () => {
+    await rolledBack(async (c) => {
+      const s = fresh();
+      const w = await put(c, [s]);
+      await save(c, [[w, turned(s, 'unpaid')]]);
+      await pass(c, [[w, days(20)]]);
+      await clock(c, [[w, days(-10)]]);
+      await save(c, [[w, over(s)]]);
+      expect(await about(c, w)).toMatchObject({ ...OWES, restricted: days(4) });
+      expect((await stored(c, [w]))[0]?.hold).toBeNull();
+      await clock(c, [[w, null]]);
+      expect(await about(c, w)).toMatchObject(SHUT);
+    });
+  });
+
+  it('while the pass over Stripe’s list runs, the hold of the pass is the start: a second end gives none', async () => {
+    await rolledBack(async (c) => {
+      await setPass(c, 'after:sub_1');
+      const [a, b] = [fresh(), fresh()];
+      const w = await put(c, [a, b]);
+      await save(c, [[w, turned(a, 'unpaid')]]);
+      await pass(c, [[w, days(20)]]);
+      await save(c, [[w, over(b)]]);
+      expect(await about(c, w)).toMatchObject(OPEN14);
+      await pass(c, [[w, days(2)]]);
+      await save(c, [[w, over(a)]]);
+      expect(await about(c, w)).toMatchObject({ stage: 'ok', openUntil: days(12) });
+    });
+  });
+});
+
+describe('paid behind Stripe’s own end: the whole period, in whatever order it is told (D15, TUI26S02e)', () => {
+  const old = () => sub('canceled', { ended: days(-300), periodEnd: days(-300), asked: true });
+  const ended = (s: Sub, more: Partial<Sub> = {}): Sub => ({
+    ...s,
+    ...NO_MARKS,
+    status: 'canceled',
+    ended: 0,
+    ...more,
+  });
+  /** With a debt clock, or without one, what the server calls when it hears that an invoice was paid. */
+  const heard = async (c: SqlRunner, w: World, clocked: boolean) => {
+    if (clocked) {
+      await hold(c, [[w, null]]);
+      await clock(c, [[w, null]]);
+    } else await paidUnclocked(c, w);
+  };
+  const ORDERS = ['end, paid', 'paid, end', 'paid, paid, end, end, paid', 'end, paid, end, paid'];
+
+  it('a month and a year, alone and beside an older one, a clock or none: open to its last day', async () => {
+    await rolledBack(async (c) => {
+      for (const status of ['unpaid', 'paused']) {
+        for (const period of [25, 300]) {
+          for (const beside of [false, true]) {
+            for (const clocked of [false, true]) {
+              for (const order of ORDERS) {
+                const label = [status, period, beside, clocked, order].join(' | ');
+                const s = sub('active', { periodEnd: days(period) });
+                const w = await put(c, [...(beside ? [old()] : []), s]);
+                if (clocked) await clock(c, [[w, days(-3)]]);
+                await save(c, [[w, { ...s, status }]]);
+                let paid = false;
+                for (const what of order.split(', ')) {
+                  if (what === 'end') await save(c, [[w, ended(s)]]);
+                  else await heard(c, w, clocked && !paid);
+                  paid ||= what === 'paid';
+                }
+                const there = { stage: 'ok', openUntil: days(period), cancelled: false };
+                expect(await about(c, w), label).toMatchObject(there);
+                await pass(c, [[w, days(period)]]);
+                expect(await about(c, w), label).toMatchObject({
+                  stage: 'shut',
+                  shut: 0,
+                  cancelled: false,
+                });
+              }
+            }
+          }
+        }
+      }
+    });
+  });
+
+  it('a period that ends within the 14 days takes none of them, and none of a day that was mailed', async () => {
+    await rolledBack(async (c) => {
+      for (const order of ORDERS) {
+        const s = sub('active', { periodEnd: days(5) });
+        const w = await put(c, [s]);
+        await save(c, [[w, { ...s, status: 'unpaid' }]]);
+        for (const what of order.split(', ')) {
+          if (what === 'end') await save(c, [[w, ended(s)]]);
+          else await paidUnclocked(c, w);
+        }
+        expect(await about(c, w), order).toMatchObject({ stage: 'ok', openUntil: days(14) });
+      }
+      for (const asked of [false, true]) {
+        for (const mailed of [false, true]) {
+          const s = sub('active', { periodEnd: days(5) });
+          const w = await put(c, [old(), s]);
+          await save(c, [[w, { ...s, status: 'unpaid' }]]);
+          await paidUnclocked(c, w);
+          await notices(c, w, mailed);
+          await pass(c, [[w, days(1)]]);
+          await save(c, [[w, ended({ ...s, periodEnd: days(4) }, { atPeriodEnd: asked })]]);
+          const openUntil = days(asked || mailed ? 13 : 14);
+          expect(await about(c, w), `${asked}, ${mailed}`).toMatchObject({
+            stage: 'ok',
+            openUntil,
+          });
+        }
+      }
+    });
+  });
+
+  it('after the end he tried to pay once more, and then paid: the period too; a last invoice of who cancelled opens nothing', async () => {
+    await rolledBack(async (c) => {
+      for (const clocked of [false, true]) {
+        const s = sub('active', { periodEnd: days(300) });
+        const w = await put(c, [s]);
+        if (clocked) await clock(c, [[w, 0]]);
+        await save(c, [[w, { ...s, status: 'unpaid' }]]);
+        await save(c, [[w, ended(s)]]);
+        if (!clocked) {
+          await pass(c, [[w, days(2)]]);
+          await clock(c, [[w, days(-1)]]);
+        }
+        await heard(c, w, true);
+        const openUntil = days(clocked ? 300 : 298);
+        expect(await about(c, w), String(clocked)).toMatchObject({ stage: 'ok', openUntil });
+      }
+      const t = sub('active', { periodEnd: 0, atPeriodEnd: true });
+      const v = await put(c, [t]);
+      await save(c, [[v, ended(t)]]);
+      await clock(c, [[v, 0]]);
+      await heard(c, v, true);
+      expect(await about(c, v)).toMatchObject({ stage: 'shut', shut: 0, cancelled: true });
+    });
+  });
+
+  it('who paid and then asked for the end has what he paid for, no day more', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('active', { periodEnd: days(25) });
+      const w = await put(c, [s]);
+      await save(c, [[w, { ...s, status: 'unpaid' }]]);
+      await paidUnclocked(c, w);
+      await save(c, [[w, ended(s, { atPeriodEnd: true })]]);
+      expect(await about(c, w)).toMatchObject({ openUntil: days(25), cancelled: true });
+    });
+  });
+
+  it('a payment from before the period, of one it ran on beside, or of a time before it ran again: not paid', async () => {
+    await rolledBack(async (c) => {
+      // The period began after the payment: Stripe went on counting while it was `unpaid`.
+      const s = sub('active', { periodEnd: days(3) });
+      const w = await put(c, [s]);
+      await save(c, [[w, { ...s, status: 'unpaid' }]]);
+      await paidUnclocked(c, w);
+      await pass(c, [[w, days(5)]]);
+      const next = { ...s, status: 'unpaid', periodStart: days(-2), periodEnd: days(300) };
+      await save(c, [[w, next]]);
+      await save(c, [[w, ended(next)]]);
+      expect(await about(c, w)).toMatchObject({ openUntil: days(14) });
+      // Paid once more in that period: that one is paid too, though nothing told of it before the payment.
+      const m = sub('active', { periodEnd: days(3) });
+      const x = await put(c, [m]);
+      await save(c, [[x, { ...m, status: 'unpaid' }]]);
+      await paidUnclocked(c, x);
+      await pass(c, [[x, days(5)]]);
+      await paidUnclocked(c, x);
+      await save(c, [[x, ended({ ...m, periodStart: days(-2), periodEnd: days(300) })]]);
+      expect(await about(c, x)).toMatchObject({ openUntil: days(300) });
+      // The invoices are of the one it runs on; the yearly one left behind is not paid by them.
+      const [a, b] = [
+        sub('active', { periodEnd: days(300) }),
+        sub('active', { periodEnd: days(9) }),
+      ];
+      const v = await put(c, [a]);
+      await save(c, [[v, { ...a, status: 'unpaid' }]]);
+      await save(c, [[v, b]]);
+      await paidUnclocked(c, v);
+      await save(c, [[v, ended(b, { atPeriodEnd: true, periodEnd: 0 })]]);
+      await paidUnclocked(c, v);
+      await save(c, [[v, ended(a)]]);
+      expect(await about(c, v)).toMatchObject({ stage: 'shut', shut: 0 });
+      // But what was paid before another one was bought stays paid.
+      const [p, q] = [
+        sub('active', { periodEnd: days(300) }),
+        sub('active', { periodEnd: days(9) }),
+      ];
+      const y = await put(c, [p]);
+      await save(c, [[y, { ...p, status: 'unpaid' }]]);
+      await paidUnclocked(c, y);
+      await save(c, [[y, q]]);
+      await paidUnclocked(c, y);
+      await save(c, [[y, ended(q, { atPeriodEnd: true, periodEnd: 0 })]]);
+      await save(c, [[y, ended(p)]]);
+      expect(await about(c, y)).toMatchObject({ stage: 'ok', openUntil: days(300) });
+      // Paid, it ran again, and was given up in the same period: nobody paid since.
+      const t = sub('active', { periodEnd: days(300) });
+      const u = await put(c, [t]);
+      await save(c, [[u, { ...t, status: 'unpaid' }]]);
+      await paidUnclocked(c, u);
+      await save(c, [[u, t]]);
+      await save(c, [[u, { ...t, status: 'unpaid' }]]);
+      await save(c, [[u, ended(t)]]);
+      expect(await about(c, u)).toMatchObject({ openUntil: days(14) });
+    });
+  });
+});
+
 describe('`cancelled` where Stripe gave up (D13 as ruled on 30 December)', () => {
   const asked = (ended: number) => sub('canceled', { ended, periodEnd: ended, asked: true });
   const said = async (subs: Sub[], more: Partial<World> = {}) => {
@@ -1031,6 +1480,7 @@ describe('`cancelled` where Stripe gave up (D13 as ruled on 30 December)', () =>
           const w = await put(c, [asked(days(-300)), s]);
           await save(c, [[w, { ...s, status }]]);
           expect(await about(c, w)).toMatchObject({ stage: 'ok', cancelled: mark });
+          await notices(c, w);
           await pass(c, [[w, days(15)]]);
           const shut = { stage: 'shut', endedAt: days(-315), cancelled: mark };
           expect(await about(c, w)).toMatchObject(shut);

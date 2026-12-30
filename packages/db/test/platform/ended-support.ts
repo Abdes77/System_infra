@@ -41,6 +41,8 @@ export interface Sub {
   status: string;
   ended: Time;
   cancelAt: Time;
+  /** Named to the save only: no rule reads the stored one. */
+  periodStart: Time;
   periodEnd: Time;
   atPeriodEnd: boolean;
   canceledAt: Time;
@@ -52,6 +54,12 @@ export interface Sub {
   heard: Time;
   /** `platform.billing_end_checks.debt_known`. */
   known: boolean;
+  /** `platform.billing_end_checks.day_stands`. */
+  stands: boolean;
+  /** `platform.billing_end_checks.paid_at`. */
+  paid: Time;
+  /** It has a row in `platform.billing_end_checks`, though it may say nothing. */
+  noted: boolean;
 }
 export interface Hold {
   for: number;
@@ -79,6 +87,7 @@ export const sub = (status: string, more: Partial<Sub> = {}): Sub => ({
   status,
   ended: null,
   cancelAt: null,
+  periodStart: null,
   periodEnd: null,
   atPeriodEnd: false,
   canceledAt: null,
@@ -86,6 +95,9 @@ export const sub = (status: string, more: Partial<Sub> = {}): Sub => ({
   asked: false,
   heard: null,
   known: false,
+  stands: false,
+  paid: null,
+  noted: false,
   ...more,
 });
 export const world = (subs: Sub[] = [], more: Partial<World> = {}): World => ({
@@ -192,9 +204,11 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
   );
   await c.query(
     `insert into platform.billing_end_checks
-       (stripe_subscription_id, period_unpaid, end_asked, debt_heard_at, debt_known)
-     select x.id, x.unpaid::boolean, x.asked::boolean, ${secs('x.heard')}, x.known::boolean from ${y}
-      where 'true' in (x.unpaid, x.asked, x.known) or x.heard is not null`,
+       (stripe_subscription_id, period_unpaid, end_asked, debt_heard_at, debt_known, day_stands, paid_at)
+     select x.id, x.unpaid::boolean, x.asked::boolean, ${secs('x.heard')}, x.known::boolean,
+            x.stands::boolean, ${secs('x.paid')} from ${y}
+      where 'true' in (x.unpaid, x.asked, x.known, x.stands, x.noted)
+         or x.heard is not null or x.paid is not null`,
     [JSON.stringify(subs)],
   );
 }
@@ -202,6 +216,7 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
 const columnsOf = (s: Sub) => ({
   id: s.id,
   status: s.status,
+  period_start: text(s.periodStart),
   period_end: text(s.periodEnd),
   cancel_at: text(s.cancelAt),
   at_period_end: String(s.atPeriodEnd),
@@ -211,6 +226,9 @@ const columnsOf = (s: Sub) => ({
   asked: String(s.asked),
   heard: text(s.heard),
   known: String(s.known),
+  stands: String(s.stands),
+  paid: text(s.paid),
+  noted: String(s.noted),
 });
 
 /** Saves rows as the servers do, through `auth_subscription_save`. `old`: a server that names no `cancel_at`. */
@@ -222,7 +240,7 @@ export async function save(c: SqlRunner, list: [World, Sub][], old = false): Pro
     `select platform_api.auth_subscription_save(jsonb_build_object(
               'id', gen_random_uuid(), 'plan', '${PLAN}', 'reference_id', x.tenant,
               'stripe_subscription_id', x.id, 'stripe_customer_id', null, 'status', x.status, 'seats', 1,
-              'period_start', null, 'period_end', ${secs('x.period_end')}, 'trial_start', null,
+              'period_start', ${secs('x.period_start')}, 'period_end', ${secs('x.period_end')}, 'trial_start', null,
               'trial_end', null, 'cancel_at_period_end', x.at_period_end::boolean,
               'canceled_at', ${secs('x.canceled_at')}, 'ended_at', ${secs('x.ended')},
               'billing_interval', 'month')
@@ -389,9 +407,11 @@ export async function pass(c: SqlRunner, list: [World, number][]): Promise<void>
     given,
   );
   await c.query(
-    `update platform.billing_end_checks n set debt_heard_at = n.debt_heard_at - ${back}
+    `update platform.billing_end_checks n
+        set debt_heard_at = n.debt_heard_at - ${back}, paid_at = n.paid_at - ${back}
        from ${x} join auth.subscription s on s.reference_id = x.id::uuid
-      where n.stripe_subscription_id = s.stripe_subscription_id and n.debt_heard_at is not null`,
+      where n.stripe_subscription_id = s.stripe_subscription_id
+        and (n.debt_heard_at is not null or n.paid_at is not null)`,
     given,
   );
 }
@@ -413,6 +433,43 @@ export async function hold(c: SqlRunner, list: [World, Time][]): Promise<Time[]>
     [JSON.stringify(list.map(([w, end], n) => ({ n, id: w.id, end: text(end) })))],
   );
   return rows.map((r) => timeOf(r.until));
+}
+
+/** `invoice.paid` while no clock runs: the clock is told to stop all the same (`changeClock`). */
+export const paidUnclocked = (c: SqlRunner, ...list: World[]) =>
+  c.query(
+    `select platform_api.billing_clock_save(t.id, null, platform_api.billing_clock_at(t.id), now())
+       from unnest($1::uuid[]) as t(id)`,
+    [list.map((w) => w.id)],
+  );
+
+/** Every mail that names the day is handed over (`billing_end_told`). */
+export const told = (c: SqlRunner, list: [World, number][]) =>
+  c.query(
+    `select platform_api.billing_end_told(x.id::uuid, ${secs('x.until')}) from ${rowsOf(['id', 'until'])}`,
+    [JSON.stringify(list.map(([w, until]) => ({ id: w.id, until: text(until) })))],
+  );
+
+/**
+ * One sweep with its mails: the due notices of `w`, by their keys. `mailed`: each one that names an open-until
+ * day is told as its job tells it; else each lapses without a mail. Either way it is marked as sent.
+ */
+export async function notices(c: SqlRunner, w: World, mailed = true): Promise<string[]> {
+  await c.query('select * from platform_api.billing_advance(100000)');
+  const rows = await c.query('select * from platform_api.billing_notices_claim(100000)');
+  const keys = rows.filter((r) => r.tenant_id === w.id).map((r) => String(r.key));
+  for (const key of keys) {
+    if (mailed && key.startsWith('ending:')) {
+      await c.query(
+        `select platform_api.billing_end_told($1::uuid, coalesce(
+                  platform_api.billing_notice_day($1::uuid, $2),
+                  (select e.open_until from platform_api.workspace_end($1::uuid) e)))`,
+        [w.id, key],
+      );
+    }
+    await c.query('select platform_api.billing_notice_sent($1::uuid, $2)', [w.id, key]);
+  }
+  return keys;
 }
 
 /** Staff write both dates (`overrides.setStage`). */
