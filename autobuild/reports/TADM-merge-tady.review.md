@@ -165,3 +165,59 @@ Ran:
 
 Read:
 - `packages/server/src/advertising/managed/index.ts`, the diff of `packages/server/src/index.ts` in f86a91a5ee, the head of `tools/test/count.mjs`.
+
+## Fourth look: main 44b7b2e62c
+
+Looked at HEAD 7aef44f261 (parents 14dca6d45f ours, 44b7b2e62c main; base ce3475a2dd) by reading only: no test, phase or typecheck was run.
+
+**The merge.** Every file main changed alone (24) is in the result as on main, every file we changed alone as on our side, no file of
+either parent is missing and none stands in the result that neither has. `autobuild/FINDINGS.md` (1,029 lines = 938 + 90 + 1) and
+`docs/DECISIONS.md` (19,224 = 18,939 + 264 + 20 + the one line of the mend) hold every added line of both sides.
+
+**`tools/test/count-baseline.json`.** Joined as said, checked file by file: of its 3,739 entries 3,410 are the same on both sides, 70
+changed by main alone are main's, 191 are main's alone, 13 changed by us alone are ours, 48 are ours alone, the 7 that both changed
+differently and our 5 that had none are, name for name, those of `/var/tmp/tadm-lanes/1/.tmp/first-run.json`. The tests add up to the
+stated 171,736 and the skipped to 89; in every file the names add up; every entry has its file; the keys are in order.
+No test of either side that exists is lost. 48 names of the two baselines are not in the result (41 of ours, 7 of main's), and the
+run on the merged tree has none of them: titles with a list or a count (the groups of the staff contract, `80 keep` and `76 keep`,
+`65 restore, 71 keep`, "the nineteen keys", "the seven moved files", "the five discovery needs", the exports of the TikTok wire), one
+title we reworded (`importers.test.ts`), and 37 old names of eleven files (`apps/admin/test/page-data.test.tsx`,
+`apps/client/test/page-data-chunks.test.tsx`, `overview-refusals`, `shell`, and seven more) that main's retaken list replaced by the
+names those tests have now. The seven entries from the report hold every name of both sides for five files, and for the two others
+all but the titles with a list or a count; what they add (43 names in the four isolation files) is main's own (`ads_fee_of`, `personal_switch`, `ads_charges`,
+`advertisingFunds.*`, `personalSwitch.*`), nothing of the step that is under way in lane 1.
+Not of this merge, and not mended (an entry comes from a report, and lane 1 holds a step under way): against that same report the list
+still has 23 names the run lacks, which `count.mjs --compare` calls lost unless a moves file names them: the title of the feature keys
+in `packages/api-contract/test/contract.test.ts` (main's personal keys), "has the eight feature keys" in `ads-connectors.test.ts`
+(nine now), 12 titles of `isolation/cross-cutting.test.ts` that name a range of procedures, 2 of `fleet/ads-task-rules.test.ts` that we
+reworded, 5 of `packages/db/test/ads-daily-look.test.ts` and 1 of `ads-tasks.test.ts` that hold an id made anew in every run (they can
+never match), and 1 of `attacks/cases.test.ts` (lane 1's step). And the run has 126 names in 29 listed files, and 109 whole files of
+main (its prepaid advertising money and its personal layer, about 3,400 tests), that the list does not hold: they are not guarded.
+
+**The mend in `packages/server/test/billing/webhooks.test.ts`.** Right, and what each test proves is as strong as it was. Only an
+event about a subscription is judged by its time (`subscriptionChanged`, `billing_event_older`: strictly older than the last one
+applied). Both tests passed before only when their event and the stand-in's fell into the same second, and then took the path they
+describe: the event is run, Stripe is asked, and what Stripe holds now is saved, not the event's word. With its time 60 s ahead the
+event always takes that path, and is even newer than the one applied, which the rule treats the same ("a newer event is no
+exception"). The other case, an older event that is dropped, has its own tests (`events-order.test.ts`, "an older event"). Nothing
+later in either test depends on the time: the events that follow are of invoices, which the order does not judge, and a subscription
+event notes no time for the clock while none runs (`changeClock`, `settled`).
+The same race stood in a third test of that file, "a repeat of an old event that failed does not undo what a newer event did": it
+builds its event, then `setQuantity`, then posts the event and expects `processed: true`. Mended the same way (`earlier.created += 60`,
+with its reason). Looked at the other files under `packages/server/test/billing` that hold an event of a subscription
+(`checkout-once`, `clock`, `events-again`, `events-order`, `debt-settled`, `revenue-webhook`, `deleted-workspace`, `change-race`,
+`subscription-end`, `two-items`, `plan-follows`): each builds its event at the moment it sends it, after everything the stand-in
+sent, or sets its time itself, or holds the stand-in's own events back; none has the race.
+
+Left in the working tree, not committed: the four lines in `webhooks.test.ts` and this section. Not run.
+
+Ran:
+- the trees of both parents and the result compared; the added lines of both sides in the two documents; a script that sorts every
+  entry of the baseline by which side changed it and compares it with that side or with the report, adds the counts up, and lists the
+  names of either side the result lacks, each looked up in the report.
+
+Read:
+- `packages/server/test/billing/webhooks.test.ts` (the three tests, `seatEvent`, the uses of the stand-in), `packages/server/src/billing/events.ts`
+  (the order, `subscriptionChanged`, `changeClock`), `packages/db/migrations/platform/5983_billing_event_order.sql`
+  (`billing_event_older`), `tools/stripe-mock/server.mjs` (`buildEvent`, `setQuantity`), the places with an event of a subscription in
+  the eleven other test files, `tools/test/count.mjs` (what `--compare` calls lost).
