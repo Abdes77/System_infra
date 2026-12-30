@@ -15539,7 +15539,8 @@ charge is 1,000.00. Without the share it would be 793.56, and January 206.44 sho
 ### Refunds and disputes
 
 - A stop (`stopFunds`) ends collection: no renewal, every unpaid charge void, and what is left due back after 30 days,
-  or 7 with `refundNow`. A dispute, an abandoned `first` and an invoice without money end it the same way.
+  or 7 with `refundNow`. A dispute, an abandoned `first`, and a first charge or renewal that Stripe counts as paid
+  without money end it the same way, with 30 days.
 - Nothing goes back while spending may still be booked: for 7 days after the stop, then until each account is
   booked up to `lastDayOfStop` (the UTC day 14 hours after the stop), at the most 35 days. Lead finding is asked to
   settle (`settleShare`) before every refund, the deletion's too.

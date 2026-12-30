@@ -2823,9 +2823,7 @@ end date no longer counts once a subscription has a row.
 
 The webhook endpoint at Stripe (Developers, Webhooks, `https://app.<domain>/api/auth/stripe/webhook`)
 must have these eight events selected; the server does nothing with any other
-(`HANDLED_EVENTS` in `packages/server/src/billing/events.ts`), apart from those named under "Revenue from
-Stripe" and, for prepaid advertising money, the twelve of TADY-2 in `docs/HUMAN_TODO.md`. Without the last ones
-no money is lost: the daily job reads every open invoice and every refund itself, only later.
+(`HANDLED_EVENTS` in `packages/server/src/billing/events.ts`):
 
 | Event | What the server does on it |
 |---|---|
@@ -2835,6 +2833,12 @@ no money is lost: the daily job reads every open invoice and every refund itself
 | `invoice.paid` | clears the clock, when nothing of the workspace is owed (the section above) |
 | `invoice.voided` | the same: staff voided the invoice that was owed |
 | `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself, for any reason, clears nothing |
+
+Besides these eight, the endpoint takes those named under "Revenue from Stripe" and, for prepaid advertising
+money, the twelve of TADY-2 in `docs/HUMAN_TODO.md`. Without the events of advertising money its two jobs still
+read the invoices themselves, only later: an unfinished one every 15 minutes (once a day for a closed workspace
+or one without the key), a paid one once a day while it is younger than 150 days (longer after a refund of ours
+or a dispute). What happens to an older paid invoice is then not booked.
 
 An event that is not selected is never sent, and nothing here notices that it is missing. Without
 the last two, a customer whose debt staff forgave at Stripe stays overdue, and is shut in the end,

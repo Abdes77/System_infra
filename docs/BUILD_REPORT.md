@@ -9419,8 +9419,8 @@ Not verified:
   browser after the merge repairs.
 - Our fee on advertising is in no revenue figure.
 - TADS must book every managed account, 0 included, up to `lastDayOfStop`; until it does, nothing proves it.
-- After a deletion no ledger is left in the tenant's database, so a refund that comes back later (up to 30 days) is
-  booked nowhere. An event about such an invoice raises an alarm when Stripe's customer leads to no workspace.
+- After a deletion no ledger is left in the tenant's database (its rows are kept in the ops store, where nothing
+  books), so a refund that comes back later (up to 30 days) is booked nowhere. An event about such an invoice raises an alarm when Stripe's customer leads to no workspace.
 - A deletion trusts a reading of an invoice for 7 days. With more than about 75 invoices that were paid back, a card
   refund that comes back after its reading, its event lost, is missed: the customer is short of that one refund.
 - An invoice older than 150 days whose money has not moved: a refund made in our own Stripe dashboard, or a first
@@ -9432,3 +9432,11 @@ Not verified:
 - Lead finding's port has no implementation yet, so its share was tested with a stand-in port only.
 - Not built (board orders 609, 618, 648, 688): the price with tax before paying, a budget with an agreed total, the
   open charge after a reload, and asking TADS before each charge.
+
+Deploy: tenant migrations 4105, 4107, 4108 and 4109 and platform migrations 4106, 4172 and 4173, all additive, run
+before the release; no new variable, no online step, no start-up check. The worker gets the schedules
+`advertising.funds` (only tenants with the key) and `advertising.funds-closeout` (every tenant, once a day; one read
+for a tenant without advertising money). Before `advertising.funds` is switched on: the fee (TADY-1), the webhook
+events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
+
+Frozen clauses changed: none.
