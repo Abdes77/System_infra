@@ -3,8 +3,15 @@
   "status": "running",
   "started_at": "2026-12-23T02:41:33Z",
   "runner": "01Mqro97bVgFszEXjvfxTy61",
-  "lean": true,
-  "current": null,
+  "lean": false,
+  "current": {
+    "id": "T16CS06b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "072a2bfe9367d9b1da09409c8ab3b994e5069cc1",
+    "issued": false,
+    "issued_at": "2026-12-30T10:41:48Z"
+  },
   "steps": {
     "T16CS02a": {
       "status": "done",
@@ -75,7 +82,7 @@
     },
     "T16CS06b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T16CS07a": {
       "status": "todo",
@@ -201,5 +208,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T02:41:36Z",
-  "taken_over_at": "2026-12-30T06:25:07Z"
+  "taken_over_at": "2026-12-30T10:52:00Z"
 }
