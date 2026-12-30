@@ -265,6 +265,9 @@ const SURFACE: Record<string, Surface> = {
   // out of the catalogue (track TLFC, migration 3902; pg_temp last): public data of no tenant.
   finder_catalogue_in_use: at('CF-8'),
   finder_removed: at('CF-8'),
+  // CF-8 too: the stop of the personal layer for everyone (track TUP5, migration 4701): no
+  // argument, four booleans, the same for every caller; never the reason or the staff id.
+  personal_switch: at('CF-8'),
   // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
@@ -331,6 +334,9 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the advertising fee of a plan, track TADY (migration 4106; pg_temp last): platform
+  // data of no tenant, read by plan key; no tenant id, no write.
+  ads_fee_of: at('CF-8'),
   // CF-8 too: the payment accounts of track TWS9 (migration 4530; pg_temp last), read, bound and
   // set by the tenant id the server passes; found by the provider's account id alone.
   payment_account_get: at('CF-8'),
@@ -1417,6 +1423,14 @@ describe('the chain, as erp_client, from no id at all', () => {
     });
   });
 
+  it('CF-8 admitted: personal_switch answers one row of four booleans, and neither the reason nor the staff id', async () => {
+    await rolledBack(async (q) => {
+      const rows = await rowsOf(q, 'personal_switch', [], []);
+      const yesOrNo = expect.any(Boolean);
+      expect(rows).toEqual([{ layout: yesOrNo, fields: yesOrNo, pages: yesOrNo, share: yesOrNo }]);
+    });
+  });
+
   it('CF-10 admitted: with B’s owner id, its devices are read without a token, a passkey and a password hash are inserted and its sessions ended; a policy dry run on B changes nothing (rolled back)', async () => {
     await rolledBack(async (q) => {
       const devices = await rowsOf(q, 'signin_sessions_of_user', ['uuid'], [w.b.ids.ownerId]);
@@ -1549,6 +1563,7 @@ describe('the chain, as erp_client, from no id at all', () => {
         'select * from platform.signups',
         'select * from platform.design_settings',
         'select * from platform.assistant_switch',
+        'select * from platform.personal_switch',
         'select * from staff."user"',
         `update auth.session set expires_at = now() where tenant_id = '${w.b.ids.tenantId}'`,
         `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,

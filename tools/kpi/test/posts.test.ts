@@ -281,17 +281,17 @@ describe('a run', () => {
   });
 
   it('has posts at Google that the check refuses for the link or the button alone', () => {
+    const wanted = ['link_missing', 'link_not_allowed', 'not_supported'];
     const seen = new Set<string>();
-    for (let i = 0; i < 3_000; i += 1) {
+    // Until all three are found: the documents after that say nothing new, and take the time limit.
+    for (let i = 0; i < 3_000 && !wanted.every((code) => seen.has(code)); i += 1) {
       const kase = documentAt(7, i);
       if (!kase.how?.includes('answer')) continue;
       for (const { network, codes } of judgeCase(kase).pairs) {
         if (network === 'google_business' && codes.length === 1) seen.add(codes[0]);
       }
     }
-    expect([...seen]).toEqual(
-      expect.arrayContaining(['link_missing', 'link_not_allowed', 'not_supported']),
-    );
+    expect([...seen]).toEqual(expect.arrayContaining(wanted));
   });
 
   it('counts a post that the network refuses, with its code', () => {

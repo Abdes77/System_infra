@@ -354,6 +354,20 @@ describe('PageFrame', () => {
     expect(text()).toContain('In the table');
   });
 
+  it('lets the title take the focus only where the page names it', async () => {
+    await render(frame());
+    const plain = host.querySelector('h1');
+    expect([plain?.hasAttribute('tabindex'), plain?.hasAttribute('data-slot')]).toEqual([
+      false,
+      false,
+    ]);
+    await render(<PageFrame title="Company" titleSlot="company-title" />);
+    const title = host.querySelector<HTMLElement>('[data-slot="company-title"]');
+    expect(title?.textContent).toBe('Company');
+    title?.focus();
+    expect(document.activeElement).toBe(title);
+  });
+
   it('says that it loads', async () => {
     await render(frame({ kind: 'loading' }));
     expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading…');

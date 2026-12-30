@@ -5,19 +5,19 @@ State of 30 December 2026. `node autobuild/ab.mjs status` says which step is nex
 
 - **Chain A holds the track** (board; session `session_016VpDmjwb5yH8whsiYYDi6r`), on `claude/final-build-ts10b-e-a`, a copy of the branch of chain E
   (`claude/final-build-ts10b-e`: never push there). Check-in `trig_01EPMYqr8wErAmThHeipVgPJ`. Reports go to the chain session (`@parent`).
-- **`main` is merged up to `b7b7de539b`** (the sixth merge, `autobuild/reports/TS10B.merge6.md`; before it `TS10B.merge5.md`, with 287ac68c80 in `109b0ae1ce`). TS10A, TS10S and TS7B (regions) are in.
-- **23 of 44 steps are done**, the last TS10BS19 (the independent isolation review). **Next: TS10BS20.** Briefs changed by the merge: TS10BS26, 28a, 33a.
-- `main` carried run files of track TUI08 at `autobuild/{PLAN_REVIEW.md,SPEC.md,plan.json,state.json}` by mistake; ours stayed. Files of other tracks under `autobuild/steps`
-  and `reports` came with it and are not this track's. If the next merge conflicts there again: ours.
+- **`main` is merged up to `2f26226093`** (the seventh merge, `autobuild/reports/TS10B.merge7.md`; before it `TS10B.merge6.md` and `TS10B.merge5.md`). TS10A, TS10S and TS7B (regions) are in.
+- **26 of 44 steps are done**, the last TS10BS22 (the window). **Next: TS10BS23.** Briefs changed by the merge: TS10BS28, 28a, 33a.
+- **At a merge look at our run files first.** Main carried and then archived the run files of track TUI08, so git moved our `plan.json`, `state.json`, `SPEC.md` and
+  `PLAN_REVIEW.md` to `autobuild/archive/TUI08/` without a conflict. `git diff --cached --no-renames --name-status HEAD -- autobuild` shows it; ours belong in `autobuild/`.
 - **Board order 1031: each step needs one green full verify.** GitHub's green run on the track's own draft pull request counts; the gates here run the suites of the changed packages.
 - The steps 16b, 28b and 32a are marked as children of a rescue, already corrected once: one that fails every attempt is blocked without a rescue, so look at it before its last attempt.
 - `TS10BS16a-work.patch.gz` in this folder was a source for TS10BS16b, which is done.
 
 ## Open points
 
-- A full `pnpm verify` on the sixth merge: the session runs it. The last one, on `e78e63b52d` before the merge, was red on two of main's tests (`TS10B.merge6.md`): `media.test.ts`,
-  repaired in main since, and `trials/lock-order.test.ts`, open (`FINDINGS.md`, TSI1-merge2-F1) and able to fail again.
-  `restore/kept-again.test.ts` (main's) failed once after the merge and can too (TS10B-F5).
+- **A green full verify is owed** for steps TS10BS16b to 22. Four full runs so far, all exit 1 (`TS10B.merge7.md`, last section): the failures still open at the time were main's. Main has since
+  repaired `shared-list`, `media`, `trials/lock-order` and `restore/swap`; the next full run is GitHub's, on the seventh merge.
+  `restore/kept-again.test.ts` (main's) failed once after the sixth merge and can again (TS10B-F5, open: main did not touch it).
 - `test:legacy` is over its limit (669 s of 225 s on 29 December), on `main` too: TS10BS32a, and the keeper.
 - Findings to enter in `FINDINGS.md` at closing, if still true: `packages/records/test/rollup/isolation.test.ts` failed four cases once under `pnpm
   test:contract:indexed` (after the merge probably over: `PLAN_REVIEW.md`, round eleven); `test:split` had ten failures in files identical to `main`'s

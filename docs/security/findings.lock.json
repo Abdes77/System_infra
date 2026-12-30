@@ -730,5 +730,41 @@
     "step": "TS10BS19",
     "severity": "low",
     "fix": "The guard on the shared records table (migration 3302) reads the state of a record type's move, and takes the records lock first so that it sees a state committed while it waited. In a repeatable read or serializable transaction it read the snapshot of the first statement instead: a write made after the switch began was noted as if the type were still being copied, behind the last copy, and was lost when the type moved; nothing reported it. No path of the product writes records in such a transaction, and no row of another tenant was ever reached. Closed by TS10BS19: in those levels the guard refuses the write."
+  },
+  {
+    "id": "F-TSHO18-1",
+    "step": "TSHO18S06",
+    "severity": "low",
+    "fix": "`checkBid` answered `reached: true` for every bid in an auction without a reserve, so a caller that passes it on would tell the seller or a bidder of a reserve that was never set. The amount of a reserve was in no answer. Closed by TSHO18S06: `reached` is true only at or above a reserve that there is; without one the answer is the same as under one, and that there is none is said by the word `none` of `shownState` alone, as the spec has it."
+  },
+  {
+    "id": "F-TSHO18-2",
+    "step": "TSHO18S06",
+    "severity": "low",
+    "fix": "A list with a prototype of its own, or an object whose prototype copied one name of `Object.prototype`, passed the parsers and `checkAuctionPlan` as plain data, and what its prototype held was dropped without a word although nothing may be. The value was in no result, and JSON cannot make such an input. Closed by TSHO18S06: `plain.ts` takes only the prototypes of the language, of any realm, with nothing added; anything else is `wrong_type`."
+  },
+  {
+    "id": "F-TSHO18-3",
+    "step": "TSHO18S06",
+    "severity": "low",
+    "fix": "The finder took out the characters that Unicode calls ignorable. U+FFF9 to U+FFFB and U+13430 to U+1343F have no width either and are not among them, so one of them within a telephone number or before the sign of an e-mail address left it unmarked, and it was stored too. Closed by TSHO18S06: both are taken out in the searched form and in the stored text, by one definition."
+  },
+  {
+    "id": "F-TSHO18-4",
+    "step": "TSHO18S06",
+    "severity": "medium",
+    "fix": "The rule promises numbers with dots and brackets between the digits, and only the full stop and three kinds of brackets were known: `070·123·45·67` left the business unmarked. A number of nine digits that begins with no 0 was lost too when a date stood beside it, because the two together have more than 15 digits. Closed by TSHO18S06: dots at any height and brackets of every kind part a number, and what stands beside a date is looked at alone."
+  },
+  {
+    "id": "F-TSHO18-5",
+    "step": "TSHO18S06",
+    "severity": "medium",
+    "fix": "A name with a known ending counted only before a short list of signs, so `<example.com>`, `example.com#x` and an address before an Arabic comma or an emoji were missed, and so was an e-mail address written with `( at )` or `{at}`. Closed by TSHO18S06: any sign ends a name but a letter, a digit, a dash or a low line, and `at` and `dot` are read in brackets of every kind, with or without spaces in them."
+  },
+  {
+    "id": "F-TSHO18-6",
+    "step": "TSHO18S06",
+    "severity": "medium",
+    "fix": "Names and identifiers are compared without case, but by lower case alone: a name with a sharp s in capitals (`GROSSMANN`), or one with a dotless i, was another text, so a seller who hides the name could give it away in capitals. Closed by TSHO18S06: every letter goes through its capital, so both forms are one."
   }
 ]

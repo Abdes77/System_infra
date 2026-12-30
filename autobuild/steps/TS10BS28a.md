@@ -45,7 +45,7 @@ something runs this step's tests and the three `--only` commands; the gate then 
 ## Do not change
 
 - Migrations; `docs/contracts/**` and frozen test files; `packages/db/src/generated/**`
-- The alert rules there are (fifteen in `FLEET_RULES` since the sixth merge), `CLOSED_BY_PERSON` in
+- The alert rules there are (seventeen in `FLEET_RULES` since the seventh merge), `CLOSED_BY_PERSON` in
   `fleet/alerts.ts` (what staff may close by hand: neither of the two new alerts, they end by themselves), and the engine that runs them
 
 ## Interfaces

@@ -15,7 +15,7 @@ import {
   setTenantWorkWaitMs,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import {
   type MemoryRateStore,
@@ -92,10 +92,15 @@ function recordingStore(): { store: RateStore & MemoryRateStore; taken: () => st
 }
 
 describe('KP6, the limit of one portal user', () => {
+  const GROUP = 10;
+  let t: PortalFixture;
+  // Made before the case: beside other files the making took 0.4 to 0.75 s of its 5.
+  beforeAll(async () => {
+    t = await portalWith({ 'limits.enforce': 1, 'db.concurrent': GROUP });
+  });
+
   it('KP6: 600 requests in one minute of one portal user against rate.portal 120', async () => {
     const REQUESTS = 600;
-    const GROUP = 10;
-    const t = await portalWith({ 'limits.enforce': 1, 'db.concurrent': GROUP });
     const time = clock();
     const app = portalApp({
       rateStore: memoryRateStore({ now: time.now }),

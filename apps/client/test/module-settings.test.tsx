@@ -255,6 +255,22 @@ describe('the list of modules', () => {
     expect(item?.textContent).not.toContain('moduleSettings');
   });
 
+  it('a module with a page of its own is not listed, also when it is the only one', async () => {
+    const personal = { module: 'personal', settings: 6, editable: 6 };
+    stub.list.mockResolvedValue({
+      modules: [personal, { module: 'shell', settings: 4, editable: 3 }],
+    });
+    await open();
+    const listed = [...host().querySelectorAll('[data-module]')];
+    expect(listed.map((el) => el.getAttribute('data-module'))).toEqual(['shell']);
+    expect(host().textContent).not.toContain(en.shell.moduleSettings.modules.personal.title);
+    page?.unmount();
+    stub.client?.clear();
+    stub.list.mockResolvedValue({ modules: [personal] });
+    await open();
+    expect(host().textContent).toContain('No module has settings yet.');
+  });
+
   it('loading: says so while the list is on its way', async () => {
     stub.list.mockReturnValue(new Promise(() => {}));
     await open();
@@ -1193,6 +1209,24 @@ describe('the form of a module', () => {
     resetOf('greeting').focus();
     await click(resetOf('greeting'));
     expect(document.activeElement).toBe(card('greeting').querySelector('h3'));
+  });
+});
+
+describe('a module with a page of its own', () => {
+  it('its address leads to that page: nothing is drawn or asked, from the page and its loader', async () => {
+    const { router } = await open('personal');
+    await loadData(stub.me as never, stub.client as never, 'personal');
+    expect(router.state.location.pathname).toBe('/settings/personal');
+    expect(host().textContent).toBe('');
+    for (const call of [stub.list, stub.get, stub.set, stub.reset]) {
+      expect(call).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a name that every object has is a module like any other', async () => {
+    stub.get.mockRejectedValue(fail('NOT_FOUND'));
+    await open('constructor');
+    expect(stub.get).toHaveBeenCalledWith({ module: 'constructor' });
   });
 });
 
