@@ -597,7 +597,7 @@ function textOfBytes(bytes: Uint8Array, letters: string): string {
   const guess = StringUtils.guessEncoding(bytes, new Map());
   // For the package a single `°` or `½` is half of a Japanese word.
   const latin = guess === LATIN || (guess === StringUtils.SHIFT_JIS && standAlone(bytes));
-  if (!latin && guess === StringUtils.SHIFT_JIS && standApart(bytes)) {
+  if (!latin && guess === StringUtils.SHIFT_JIS && (standApart(bytes) || hasElision(bytes))) {
     throw new Error('code reader: Japanese or windows-1252');
   }
   return new TextDecoder(latin ? LATIN : guess, { fatal: true }).decode(bytes);
@@ -616,6 +616,18 @@ const standApart = (bytes: Uint8Array) =>
   bytes.every(
     (byte, i) => byte < 0x80 || ((bytes[i + 1] ?? 0) < 0x80 && (bytes[i + 2] ?? 0) < 0x80),
   );
+
+/**
+ * Whether it has the `l’é` of `l’école` in windows-1252, whose apostrophe and `é` are the bytes of
+ * a kanji too. In Japanese that is a Latin letter, one kanji of a few and no other behind it.
+ */
+const hasElision = (bytes: Uint8Array) =>
+  bytes.some((byte, i) => {
+    const isAscii = (at: number) => (bytes[at] ?? 0) < 0x80;
+    const isLetter = /[a-z]/i.test(String.fromCharCode(bytes[i - 1] ?? 0));
+    const isAccented = (bytes[i + 1] ?? 0) >= 0xc0;
+    return byte === 0x92 && isLetter && isAscii(i - 2) && isAccented && isAscii(i + 2);
+  });
 
 /**
  * A code other than a QR code is written in Latin letters, says its norm, but most printers send

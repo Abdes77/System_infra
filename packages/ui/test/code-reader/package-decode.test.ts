@@ -200,6 +200,16 @@ describe('the answer', () => {
     ['a windows-1252 sign alone', bytes([0x64, 0x6f, 0x6e, 0x92, 0x74]), null, ['qr']],
     ['two of them apart', `${bytes([0x93])}OK${bytes([0x94, 0x73, 0x20, 0xb0])}`, null, ['qr']],
     ['one kanji alone, which looks the same', bytes([0x92, 0x74]), null, ['qr']],
+    // `l’école` and `l’élève`: there the letter behind the sign is beyond ASCII too.
+    ['a sign before an accent', bytes([0x6c, 0x92, 0xe9, 0x63, 0x6f, 0x6c, 0x65]), null, ['qr']],
+    [
+      'a sign before an accent, and another accent',
+      bytes([0x6c, 0x92, 0xe9, 0x6c, 0xe8, 0x76, 0x65]),
+      null,
+      ['qr'],
+    ],
+    ['a kanji of that sign, not behind a letter', bytes([0x35, 0x92, 0xe9, 0x35]), '5帝5', ['qr']],
+    ['one with more behind it', bytes([0x41, 0x92, 0xe9, 0x8d, 0x91]), 'A帝国', ['qr']],
     ['two kanji of that kind', bytes([0x92, 0x74, 0x83, 0x65]), '稚テ', ['qr']],
     // These look like UTF-8 on the way, but are not.
     ['Chinese that says so', `^ECI000029${bytes([0xc4, 0xa3, 0xd6, 0xd0])}`, '模中', ['qr']],
