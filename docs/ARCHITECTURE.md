@@ -16531,6 +16531,9 @@ no procedure and no job exists yet: nothing but tests calls `clearOld`, `tidyRou
 | `accounts/` | the account rows and their locks (`rows.ts`), their life (`life.ts`), managed ones (`managed.ts`), the routes (`routes.ts`) |
 | `limits/` | ceiling, budget, split, exchange rates of a month, money received and not booked |
 | `changes/journal.ts` | the only code that moves a change from state to state |
+| `changes/write.ts` | the only code that adds a change: `writeChanges` checks form, key, account, object and plan, and writes each once; `runnerBasis` numbers the runner's second change of a day |
+| `changes/propose.ts` | `proposeChanges`: what plans, policies, tests and staff hand in, at most 200 at once |
+| `changes/stop.ts` | `stopIn`, the one stop; `pauseCampaign`, `removeLeaving`, `endSystemStop`. They only close |
 | `sync/` | pages of a list (`pages.ts`) and the figures read (`figures-store.ts`) |
 | `report/` | spending, leads and customers, one function for tenant and staff |
 | `funds-port.ts`, `share-port.ts` | what the money (TADY) and lead finding (part 39) register at the start; without them there is no managed money and no share |
@@ -16544,11 +16547,11 @@ no procedure and no job exists yet: nothing but tests calls `clearOld`, `tidyRou
 | Table (migration) | What a row is | Who writes it now |
 |---|---|---|
 | `ads_settings` (4110) | the tenant: state, mode, wanted budget, own ceiling, terms | `lockSettings` makes the row; `setCeiling` |
-| `ads_accounts` (4110) | an advertising account; it is never deleted | `registerManagedAccount`; `accounts/life.ts` (status, facts, access errors); `completeRead` (`figures_read_at`, `figures_through`); `clearOld` (`spent_archived_minor`) |
+| `ads_accounts` (4110) | an advertising account; it is never deleted | `registerManagedAccount`; `accounts/life.ts` (status, facts, access errors); `completeRead` (`figures_read_at`, `figures_through`); `clearOld` (`spent_archived_minor`); `stopIn` and `endSystemStop` (`stopped_at`, `stop_cause`) |
 | `ads_limits` (4111) | the limit of a month: `scope_id` is an account, or the tenant itself for the budget in force. No row: nothing may spend | `limits/split.ts`; the budget in force comes with `setBudget` (TADSS12b) |
 | `ads_months` (4111) | the exchange rates a month is counted with; a stored rate never changes | `monthRates` |
 | `ads_plans`, `ads_plan_versions` (4112) | a plan and each version of it | TADSS18a and 18b; `clearOld` deletes |
-| `ads_changes` (4112) | the journal: one change wanted at a platform | `changes/journal.ts` moves them, TADSS15b and 15c add them; `clearOld` deletes |
+| `ads_changes` (4112) | the journal: one change wanted at a platform | `writeChanges` adds them, `changes/journal.ts` moves them; `clearOld` deletes |
 | `ads_objects`, `ads_budget_days` (4113) | what exists at the platform; the highest budget of each day | `noteConversion` (kind `conversion`); the rest by the record and the sync (TADSS15c, 20a) |
 | `ads_assets` (4113) | what was found or uploaded there | `noteAsset` |
 | `ads_figures`, `ads_reads` (4114) | figures per day and object; how far a reading got | `sync/figures-store.ts`; `clearOld` deletes |
@@ -16573,7 +16576,7 @@ transaction of its `commitChange`, and then takes only what comes later in this 
 4. `finder_shares`: `BudgetSharePort.view` (`budgetTotal`)
 5. `ads_limits`: `lockedAccounts` in `limits/split.ts`, the whole tenant
 6. `ads_accounts`: `lockAccounts`, `lockAccount`; `beginRead` and `completeRead` lock the one account of the reading
-7. `ads_changes`: `cancelOpen`, `wakeWaiting`, `noteUnapplied`; a move (`moveChange`) locks its one row by its update
+7. `ads_changes`: `writeChanges`, `cancelOpen`, `wakeWaiting`, `noteUnapplied`; a move (`moveChange`) locks its one row by its update
 8. `ads_objects`: `noteConversion`
 9. `ads_assets`, `ads_plans` and their versions: nothing is asked for after them
 
@@ -16591,6 +16594,8 @@ transaction of its `commitChange`, and then takes only what comes later in this 
   written meanwhile: all tables by name in one transaction, almost always empty by then. Only a closed tenant is deleted,
   and it begins no job. One still under way can meet either in a deadlock: PostgreSQL ends one of the two, and a deletion
   that was ended goes on at the next tick after its lease, from its last checkpoint (at most five attempts in a row).
+- `writeChanges`, `stopIn`, `pauseCampaign`, `removeLeaving` and `endSystemStop` take 1 by themselves: who calls them holds
+  1 already or nothing of the list. Several accounts are stopped with one `stopIn`, never with one call for each.
 - `noteAsset` reads the account without a lock, because its caller may hold a change already.
 - `openLimit` writes the limit of an account that was just inserted, so 5 after 6: harmless under 1, which it needs.
 - A new account that should get a share: `openLimit` in the commit that writes it, then `budgetShareChanged` after that

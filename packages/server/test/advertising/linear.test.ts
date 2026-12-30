@@ -11,6 +11,8 @@ import { closeConnections } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { accountsIn, lockAccounts } from '../../src/advertising/accounts/rows.ts';
 import { cancelOpen, wakeWaiting } from '../../src/advertising/changes/journal.ts';
+import { proposeChanges } from '../../src/advertising/changes/propose.ts';
+import { pauseCampaign, removeLeaving, stopIn } from '../../src/advertising/changes/stop.ts';
 import { clearOld } from '../../src/advertising/core/keep.ts';
 import { sourcesOf } from '../../src/advertising/core/owned.ts';
 import { notBookedMinor } from '../../src/advertising/limits/funds.ts';
@@ -26,6 +28,16 @@ import {
   type FiguresRead,
   storePage,
 } from '../../src/advertising/sync/figures-store.ts';
+import {
+  changeOf,
+  createGroup,
+  DAY,
+  firstTenant,
+  planBasis,
+  setBudget,
+  setStatus,
+  testBasis,
+} from './changes/setup.ts';
 import { figure, MANAGED, putAccount } from './figures-setup.ts';
 import {
   inTx,
@@ -433,6 +445,53 @@ describe('no statement reads a table once per row', () => {
     for (const part of ['ads_limits', 'ads_figures', 'ads_changes', 'ads_objects', 'ads_assets']) {
       expect(watchedStatements(`tenant.${part}`), part).toBeGreaterThan(0);
     }
+  });
+
+  it('in writing changes and in a stop', async () => {
+    const { db, a1, x1, q1 } = await firstTenant();
+    await fill(
+      db,
+      'ads_objects',
+      'id, account_id, kind, external_id, ours, status, first_seen_at',
+      ROWS,
+      `lpad(n::text, 32, '0')::uuid, $2::uuid, case when n % 2 = 0 then 'campaign' else 'ad' end,
+       'c' || n, true, 'active', now()`,
+      [a1.id],
+    );
+    const objectId = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+    // As many rows as there are objects: changes of staff and pauses that had their effect.
+    await fill(
+      db,
+      'ads_changes',
+      `id, account_id, plan_id, change_key, action, basis, reason, raising, state, sent_at,
+       first_sent_at`,
+      ROWS,
+      `gen_random_uuid(), $2::uuid, $3::uuid, lpad(n::text, 64, '0'),
+       jsonb_build_object('kind', 'set_status', 'status', 'paused',
+         'objectId', lpad(n::text, 32, '0')::uuid),
+       case when n % 2 = 0 then jsonb_build_object('kind', 'safety', 'at', '${NOW}')
+            else '{"kind":"runner","day":"${DAY}"}' end, '{}', false, 'applied', now(), now()`,
+      [a1.id, q1],
+    );
+    const runner = { kind: 'runner', day: DAY } as const;
+    const list = Array.from({ length: 60 }, (_, n) => [
+      changeOf(a1, testBasis(1), setBudget(objectId(2 * n + 2))),
+      changeOf(a1, planBasis(q1), createGroup(a1, q1, `g${n}`)),
+      changeOf(a1, runner, setStatus(objectId(2 * n + 1), 'paused')),
+    ]).flat();
+    const found = await repeated(async () => {
+      expect(await proposeChanges(db, NOBODY, list)).toHaveLength(180);
+      const { pauses, cancelled } = await inTx(db, (tx) =>
+        stopIn(tx, { level: 'tenant', cause: 'stopped', by: 'staff', now: NOW }),
+      );
+      expect(cancelled).toHaveLength(180);
+      expect(pauses).toHaveLength(ROWS / 2 + 2);
+      const reason = { code: 'no_end_day', figures: {} };
+      await inTx(db, (tx) => pauseCampaign(tx, { objectId: x1, cause: 'funds', reason, now: NOW }));
+      await inTx(db, (tx) => removeLeaving(tx, { objectId: x1, removalId: newId(), now: NOW }));
+    });
+    expect(found).toEqual([]);
+    expect(watchedStatements('insert into tenant.ads_changes')).toBe(3);
   });
 
   it('in the report and the figures of one level', async () => {

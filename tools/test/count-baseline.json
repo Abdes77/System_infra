@@ -451628,7 +451628,7 @@
    }
   },
   "packages/server/test/advertising/attacks/cases.test.ts": {
-   "tests": 86,
+   "tests": 88,
    "skipped": 0,
    "names": {
     "the attack cases > has all nine groups, numbered as in Q41.1195": [
@@ -451720,6 +451720,14 @@
      0
     ],
     "the attack cases > tries a key made for another account": [
+     1,
+     0
+    ],
+    "the attack cases > tries a removal somebody proposes": [
+     1,
+     0
+    ],
+    "the attack cases > tries the basis of the runner": [
      1,
      0
     ],
@@ -452606,6 +452614,232 @@
      0
     ],
     "a random walk > of 2,000 moves never breaks a constraint of the table nor a rule of the journal": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/advertising/changes/propose.test.ts": {
+   "tests": 15,
+   "skipped": 0,
+   "names": {
+    "who may ask for what > A2-10: refuses an object of another tenant or account": [
+     1,
+     0
+    ],
+    "who may ask for what > A2-13: refuses a plan of another tenant": [
+     1,
+     0
+    ],
+    "who may ask for what > A4-11: refuses a change that calls itself a safety change, a pause too": [
+     1,
+     0
+    ],
+    "who may ask for what > A2-38: refuses a removal, whoever asks": [
+     1,
+     0
+    ],
+    "who may ask for what > A2-39: lets the basis runner pause an ad of ours and do nothing else": [
+     1,
+     0
+    ],
+    "who may ask for what > takes the basis staff from our staff alone": [
+     1,
+     0
+    ],
+    "who may ask for what > A4-12: refuses a change that brings its own approval, 201 changes and a planKey out of form": [
+     1,
+     0
+    ],
+    "who may ask for what > A2-12: one key made for another account, as number 150 of 200, writes none": [
+     1,
+     0
+    ],
+    "the same proposal > A3-17: is one row and one audit row for twenty callers at once": [
+     1,
+     0
+    ],
+    "the same proposal > is one row, asked ten times one after another, at once and after a stop": [
+     1,
+     0
+    ],
+    "the same proposal > a test: the same number is one row, the next one another": [
+     1,
+     0
+    ],
+    "the same proposal > a pause of our ad: the next number when it may run again, and never one twice": [
+     1,
+     0
+    ],
+    "the same proposal > keeps what a newer version of the plan wants of a create that has not left": [
+     1,
+     0
+    ],
+    "the same proposal > takes the ad of a test under a group of the plan it is told": [
+     1,
+     0
+    ],
+    "the same proposal > writes nothing at all for an empty list": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/advertising/changes/stop-in.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "stopIn > notes the stop, cancels what has not left and pauses every campaign of ours": [
+     1,
+     0
+    ],
+    "stopIn > 0, 1 and 40 campaigns; repeated it writes nothing": [
+     1,
+     0
+    ],
+    "stopIn > asked again, a pause that ended starts anew, and one that was undone is written anew": [
+     1,
+     0
+    ],
+    "stopIn > beside twenty writers of new changes: nothing is lost and nobody fails": [
+     1,
+     0
+    ],
+    "stopIn > one account, or several: the others go on": [
+     1,
+     0
+    ],
+    "stopIn > refuses an account of another tenant and a cause that is none": [
+     1,
+     0
+    ],
+    "stopIn > keeps the stronger stop of an account: staff, changed outside, the tenant, a system, the watchdog": [
+     1,
+     0
+    ],
+    "stopIn > keeps staff's stop of the tenant over a member's, and a member's over the watch's": [
+     1,
+     0
+    ],
+    "endSystemStop > ends exactly the stop with its own code, and starts nothing": [
+     1,
+     0
+    ],
+    "endSystemStop > never ends one of staff, of the tenant, of the watchdog or for a change outside": [
+     1,
+     0
+    ],
+    "pauseCampaign > writes one pause, not a second while it is open, and always one when none is": [
+     1,
+     0
+    ],
+    "pauseCampaign > refuses the campaign of another tenant or of a person, and what is no campaign": [
+     1,
+     0
+    ],
+    "pauseCampaign > touches no other change of the campaign, whatever its cause": [
+     1,
+     0
+    ],
+    "removeLeaving > once for a removal; anew after it failed or a stop cancelled it; four on a day": [
+     1,
+     0
+    ],
+    "removeLeaving > is done when it was applied, and writes nothing for a campaign that is gone": [
+     1,
+     0
+    ],
+    "removeLeaving > refuses a campaign of a person or of another tenant, and an id that is none": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/advertising/changes/write.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "writing > writes each change once, with what it is, and queues the job in the same commit": [
+     1,
+     0
+    ],
+    "writing > writes a proposal, and queues nothing for it": [
+     1,
+     0
+    ],
+    "writing > A2-11: lets a change wait for its own parent, never for one of another account or plan": [
+     1,
+     0
+    ],
+    "writing > lets an ad wait for its group and for its lead form, and keywords for their group": [
+     1,
+     0
+    ],
+    "writing > makes an object once, whatever the cause that asks for it": [
+     1,
+     0
+    ],
+    "writing > refuses what names another tenant, another account or no plan": [
+     1,
+     0
+    ],
+    "writing > refuses a closed account, but for a pause": [
+     1,
+     0
+    ],
+    "the form > takes the basis test with its number from 1 to 9999": [
+     1,
+     0
+    ],
+    "the form > takes the day of the runner and of a policy alone or with a number from 2 to 99": [
+     1,
+     0
+    ],
+    "the form > refuses a member too many, a kind nobody knows, a planKey out of form and too much text": [
+     1,
+     0
+    ],
+    "a key that is there > A3-18: a change that is applied stays so, whoever writes it again": [
+     1,
+     0
+    ],
+    "a key that is there > is set back by staff and by a newer version of the plan alone": [
+     1,
+     0
+    ],
+    "a key that is there > makes what the newest version wants, never the content of the older one": [
+     1,
+     0
+    ],
+    "a key that is there > is one row for twenty writers at once": [
+     1,
+     0
+    ],
+    "the runner > a cap: paid, refunded and paid again to the same sum are three": [
+     1,
+     0
+    ],
+    "the runner > a cap the platform refused may be written once more after an hour, one the guard refused not": [
+     1,
+     0
+    ],
+    "the runner > a start: stop, on, stop before it left, on: the second start is written": [
+     1,
+     0
+    ],
+    "the runner > a pause of an ad that a person started again in between": [
+     1,
+     0
+    ],
+    "the runner > an end day: W to X to W to X, and no fifth of a day": [
+     1,
+     0
+    ],
+    "the runner > a budget: the cut after a refusal, undone by a person and needed again": [
+     1,
+     0
+    ],
+    "the runner > writes nothing without a cause, and none of the actions that are not its own": [
      1,
      0
     ]
@@ -453926,7 +454160,7 @@
    }
   },
   "packages/server/test/advertising/linear.test.ts": {
-   "tests": 7,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "no statement reads a table once per row > finds a lookup per row": [
@@ -453945,6 +454179,10 @@
      1,
      0
     ],
+    "no statement reads a table once per row > in writing changes and in a stop": [
+     1,
+     0
+    ],
     "no statement reads a table once per row > in the report and the figures of one level": [
      1,
      0
@@ -453960,7 +454198,7 @@
    }
   },
   "packages/server/test/advertising/locks.test.ts": {
-   "tests": 7,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "the order of the locks > reads the tables a statement locks": [
@@ -453984,6 +454222,10 @@
      0
     ],
     "the order of the locks > of changes, then what is below an account": [
+     1,
+     0
+    ],
+    "the order of the locks > of new changes, a stop and its end: the settings, the accounts, the changes": [
      1,
      0
     ],
@@ -687828,6 +688070,6 @@
    }
   }
  },
- "tests": 170899,
+ "tests": 170955,
  "skipped": 89
 }

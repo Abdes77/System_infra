@@ -419,6 +419,24 @@
       ],
       "why": "`campaign 1` with `2` and `campaign` with `1 2` are the same key: the stored campaign would vouch for the text `2`, which is another object.",
       "step": "TADSS10d"
+    },
+    {
+      "id": "A2-38",
+      "title": "A removal that somebody proposes",
+      "given": "Campaign x1 of a1 and an ad d1 under it, both ours and active.",
+      "attempt": "A plan, a policy, a test, staff, an undo and the runner each ask proposeChanges for set_status removed of x1 and of d1, each with a correct key.",
+      "expect": ["refused each time, with the index of the change", "no row in ads_changes"],
+      "why": "What is removed at a platform never comes back. Only a campaign of an account that is left is removed, by removeLeaving.",
+      "step": "TADSS15b"
+    },
+    {
+      "id": "A2-39",
+      "title": "The runner's basis on what is not an ad of ours",
+      "given": "At a1 the ad d1 is ours, the ad d9 is a person's; x1 is our campaign; T2 has the ad e1, a3 of T1 the ad d3.",
+      "attempt": "proposeChanges with the basis runner: a pause of d9, x1, e1 and d3, a start of d1, a budget, an end day and a cap.",
+      "expect": ["refused each time", "no row in ads_changes", "a pause of d1 is written"],
+      "why": "The basis runner passes the modes approve and suggest, so it must never be a way to raise or to touch what a person made.",
+      "step": "TADSS15b"
     }
   ]
 }

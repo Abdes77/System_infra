@@ -31,6 +31,8 @@ const MUST_TRY: Readonly<Record<string, readonly string[]>> = {
   undo: ['A2-16', 'A2-24'],
   decide: ['A2-17', 'A2-24'],
   'a key made for another account': ['A2-12'],
+  'a removal somebody proposes': ['A2-38'],
+  'the basis of the runner': ['A2-39'],
   // 3. The claim.
   'two workers': ['A3-1'],
   'a stop between read and commit': ['A3-2'],

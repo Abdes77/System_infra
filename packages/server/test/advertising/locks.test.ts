@@ -10,6 +10,13 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { noteAccessError } from '../../src/advertising/accounts/life.ts';
 import { registerManagedAccount } from '../../src/advertising/accounts/managed.ts';
 import { cancelOpen } from '../../src/advertising/changes/journal.ts';
+import { proposeChanges } from '../../src/advertising/changes/propose.ts';
+import {
+  endSystemStop,
+  pauseCampaign,
+  removeLeaving,
+  stopIn,
+} from '../../src/advertising/changes/stop.ts';
 import { clearOld } from '../../src/advertising/core/keep.ts';
 import { assetKey, noteAsset, noteConversion } from '../../src/advertising/core/owned.ts';
 import { lockSettings } from '../../src/advertising/core/settings.ts';
@@ -22,6 +29,7 @@ import {
   type FiguresRead,
   storePage,
 } from '../../src/advertising/sync/figures-store.ts';
+import { changeOf, firstTenant, setBudget, testBasis } from './changes/setup.ts';
 import { figure, MANAGED, put, putAccount } from './figures-setup.ts';
 import { inTx, NOBODY, NOW, purgeAll, putBudget, setLimits, tenant } from './limits/setup.ts';
 import { externalId, purgeAll as purgeRoutes, tenant as routedTenant } from './support.ts';
@@ -236,6 +244,37 @@ describe('the order of the locks', () => {
     expect(locks).toEqual([
       'ads_settings ads_changes ads_assets',
       'ads_settings ads_accounts ads_objects',
+    ]);
+  });
+
+  it('of new changes, a stop and its end: the settings, the accounts, the changes', async () => {
+    const { db, a1, a2, x1, x3 } = await firstTenant();
+    const ask = () => proposeChanges(db, NOBODY, [changeOf(a1, testBasis(), setBudget(x1))]);
+    const locks = await locksOf(async () => {
+      await ask();
+      const accountId = [a2.id, a1.id];
+      const cause = 'system_access';
+      const system = { cause, by: 'system', now: NOW } as const;
+      await inTx(db, (tx) => stopIn(tx, { level: 'account', accountId, ...system }));
+      await inTx(db, (tx) => endSystemStop(tx, { accountId: a1.id, ...system }));
+      await ask();
+      await inTx(db, (tx) =>
+        stopIn(tx, { level: 'tenant', cause: 'stopped', by: 'staff', now: NOW }),
+      );
+      const reason = { code: 'no_end_day', figures: {} };
+      await inTx(db, (tx) => pauseCampaign(tx, { objectId: x3, cause: 'funds', reason, now: NOW }));
+      await inTx(db, (tx) => removeLeaving(tx, { objectId: x1, removalId: newId(), now: NOW }));
+      // The event that queues the job is a new row that nobody waits for.
+    }, 'outbox');
+    expect(locks).toEqual([
+      'ads_settings ads_changes outbox',
+      'ads_settings ads_accounts ads_changes outbox',
+      'ads_settings ads_accounts',
+      'ads_settings ads_changes outbox',
+      'ads_settings ads_changes outbox',
+      // The pause of the stop is open: nothing is written.
+      'ads_settings',
+      'ads_settings ads_changes outbox',
     ]);
   });
 });
