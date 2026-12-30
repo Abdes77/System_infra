@@ -20,13 +20,14 @@ One command writes, for the client and for the staff app, a file that says for e
 ## Interfaces
 
 - `buildCatalogue({ parts, procedures })` is pure and gives the entries sorted by name: `{ name, kind: 'rows' | 'one' | 'operation', procedure, labelKey, retired? }` with, for a view, `columns`, `title`, `params`, `defaultSort`; for an operation `args`, `row`,
-  `batchArg`, `commandId`, `confirm`, `quiet`, `refresh`, `doneKey`, `errors`, `result`, `helpKey`, `redirectHosts`; `params` and `args` as `{ <name>: { field: <description>, labelKey, helpKey? } }`, in the order declared; `toInput: true` for a part that declares its own (a function cannot stand in JSON: `run` of TBLK3 takes it from `MODULE_PARTS` or
+  `batchArg`, `commandId`, `confirm`, `quiet`, `refresh`, `doneKey`, `errors`, `result`, `helpKey`, `redirectHosts`; `params` and `args` as `{ <name>: { field: <description>, labelKey, helpKey? } }`, in the order declared; `toInput: true` for a part that declares its own (TBLK1S05 marks it `ownInput`; a function cannot stand in JSON: `run` of TBLK3 takes it from `MODULE_PARTS` or
   `STAFF_MODULE_PARTS`, loaded when it is needed); and **from the procedure's `meta`**: `feature`, `effect`, and `scope` and `grant` (tenant) or `permission` (staff). Members a part does not have are left out. `procedures` is
   `contractToJson(...).procedures`. TBLK1S07, TBLK2 and TBLK3 read these files.
 - **`@erp/module-registry/catalogue`** (`src/catalogue.ts`; types and one small function, imports nothing at run time): `CatalogueEntry` and `catalogueProcedures(entries): ReadonlySet<string>`, every procedure an entry that is not retired names. `call` (TBLK1S07) takes its allowed names from it. The kinds are open:
   TBLK4 adds `settings` with the two procedures of a bound module, `read` and `write`, and extends this one function. Say so in its comment.
 - `catalogueProblems({ parts, procedures, labels, main })` gives one sentence per fault: a procedure that does not exist; a view whose effect is not `read`; an operation whose effect is `read`; a label, help, confirm, done or error key, also of a param or arg, without English text; a name in main's file that is gone
-  (a name is permanent: the way out is `retired: true`); a retired part may lack its procedure. No `effect` in a tenant procedure's meta counts as `change`, as in the contract. Staff procedures have no `effect` in their meta today: a staff part whose procedure names none is a fault that says so
+  (a name is permanent: the way out is `retired: true`); a retired part may lack its procedure; an entry of `refresh` that is neither `records:<type key>` nor a view of the same list (client or staff), and a `confirm.preview`
+  that is no such view, is retired or is not of kind `one` (TBLK1S05 sees one module only and checks the pattern; here all parts are together). No `effect` in a tenant procedure's meta counts as `change`, as in the contract. Staff procedures have no `effect` in their meta today: a staff part whose procedure names none is a fault that says so
   (`AdminMeta` is not changed here; TBLK2 brings the first one).
 - The command writes both files (`JSON.stringify(list, null, 2)` and a newline). The check compares each with a fresh run and prints `catalogueProblems`; main's version comes from `mainVersionOf`, `unknown` passes with "not compared with main".
 - A fixture (a root without `packages/module-registry/src/index.ts`) gives its input as JSON under `current/` (parts, procedures, labels) and main's file as main-version.mjs says, and loads no contract: under 0.6 s each. On the repository the check stays under 5 s, the command under 10 s.
@@ -35,7 +36,7 @@ One command writes, for the client and for the staff app, a file that says for e
 
 - `pnpm modules:catalogue` writes both files as `[]`, and a second run changes nothing
 - fixtures with expect.txt: a stale file, a missing file, no such procedure, a view that changes, an operation that reads, a label without text, a name that main had
-- catalogue.test.ts: entries for made-up parts over made-up procedures of both contracts, the order, what is left out, each problem once, a retired part, no effect in the meta, a part with its own `toInput`, labels of params and args; `catalogueProcedures` with a retired entry
+- catalogue.test.ts: entries for made-up parts over made-up procedures of both contracts, the order, what is left out, each problem once (also an unknown name in `refresh`, and a `confirm.preview` that is unknown, retired or of kind `rows`; `records:<type key>` passes), a retired part, no effect in the meta, a part with its own `toInput`, labels of params and args; `catalogueProcedures` with a retired entry
 - `pnpm check:selftest` passes in under 50 s here (`tools/accept/suites.json` gives it 70 s; that number is not changed)
 - the client bundle is untouched: nothing of apps/ or packages/runtime imports the files yet
 - the gate's commands exit 0; the full verify follows (below)
