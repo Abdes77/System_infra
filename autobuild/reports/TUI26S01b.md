@@ -70,3 +70,4 @@ Skipped: none
 
 Added by the track session (for S05 and S06; the briefs could not be changed while a step was issued): `trial.tsx` and `daysLeftOf` of `billing-facts.tsx` count
 a trial's days with the browser's clock. Show the days and numbers the server's answer has; add no new count in the browser.
+For S02a and S02b too: a test file of `packages/server/test/billing` that runs the billing sweep holds `holdSweep()` of `advance-support.ts` while it does (one cursor, one claim for all files), as `ended-debt.test.ts` shows.
