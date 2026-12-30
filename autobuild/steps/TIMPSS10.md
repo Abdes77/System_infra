@@ -6,7 +6,7 @@ One hundred random stops in a load of 5,000 rows lose nothing and write nothing 
 
 ## Read
 
-- autobuild/steps/_common.md; autobuild/SPEC.md, "KPIs of this track"; the design section 9; reports/TIMPSS08.review.md ("S10"), reports/TIMPSS04.md, TIMPSS08.md, TIMPSS10b.md
+- autobuild/steps/_common.md; autobuild/SPEC.md, "KPIs of this track"; the design section 9; reports/TIMPSS08.review.md ("S10"), reports/TIMPSS04.md, TIMPSS08.md, TIMPSS10b.md, TIMPSS10b.review.md
 - packages/server/test/intake/collect.slow.test.ts, mark.slow.test.ts; tools/kpi/lib.mjs, suite.mjs, intake-map.mjs, k3.mjs (`logRow`); tools/kpi/intake.ts is TIMPK's and stays
 
 ## Owns
