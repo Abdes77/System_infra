@@ -13,3 +13,7 @@ State of 30 December 2026. Draft pull request 296, not in the lane. `autobuild/s
 
 - The first full verify of S06 was red on one test out of time (TBLK1-F1 of `autobuild/FINDINGS.md`); the reviewer repaired its cause in `vitest.config.ts`. The second full verify runs on the build machine.
 - Main conflicts again (six files, among them `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`, which another track left at these paths in main). GitHub starts no run on a conflicting pull request, so the steps verify locally; main is merged once more at the closing, after this track's run is archived.
+
+## 30 December 2026, 08:15 UTC
+
+- S06 is done (second full verify green). S07 is built and reviewed; its full verify runs on the build machine (`.tmp/tblk1/verify-TBLK1S07.log`), started after the review, on the reviewed code. Then: read the result, pause, gate, correct "not over 346.25" to 350 in `autobuild/steps/TBLK1S08.md` line 31, `replan`, `resume`, S08.

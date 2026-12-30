@@ -154,6 +154,15 @@ describe('the clients that have it', () => {
     expect(previewApi.call).not.toBe(api.call);
   });
 
+  it('stay what they are behind an `await`: no request to a procedure `call`', async () => {
+    for (const client of [api, previewApi]) {
+      const awaited = await Promise.resolve(client);
+      expect(awaited).toBe(client);
+      await expect(awaited.call('members.list', {})).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    }
+    expect(sent).toEqual([]);
+  });
+
   it('keep every other property: a procedure is called by its name as before', async () => {
     await api.me.get();
     await previewApi.records.list({ typeId: 't' });

@@ -35,7 +35,9 @@ export function moduleCall(
 
 /**
  * `client`, the oRPC client of `link`, with `call` as a property of its own. The client is a proxy
- * that answers every name, so a `call` set on it would never be read: this one answers it first.
+ * that answers every name, so a `call` set on it would never be read: this one answers it first. It
+ * has no `then`: an `await` would take that of the client inside, and go on with that client, whose
+ * `call` is a request to a procedure of this name.
  */
 export function withCall<C extends object>(
   client: C,
@@ -44,6 +46,7 @@ export function withCall<C extends object>(
   const call = moduleCall(link);
   Object.defineProperty(client, 'call', { value: call, configurable: true });
   return new Proxy(client as C & { call: ModuleCall }, {
-    get: (from, key) => (key === 'call' ? call : Reflect.get(from, key)),
+    get: (from, key) =>
+      key === 'call' ? call : key === 'then' ? undefined : Reflect.get(from, key),
   });
 }
