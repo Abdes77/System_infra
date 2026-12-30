@@ -2,7 +2,7 @@ STATUS: DONE
 
 Four faults were found and repaired, each with a case that fails without its repair. None let a version pass a hard limit. The heaviest: when somebody had put the old version back by hand while a winner was watched, the end of the 14 days closed that old version, although it was in use.
 
-Verify: runs
+Verify: exit 0 in 5336 s
 
 The first full run was red by a case of mine: attack 52, "an apply, a return and an end …", tenant, `(await during(one, ofB, undo)).version` was `a` instead of `b`.
 

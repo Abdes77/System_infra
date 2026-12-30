@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TAB3S14b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "a26a0b0a7d7988a983642c6aafb72bea738b2c92",
-    "issued": true,
-    "issued_at": "2026-12-30T12:29:05Z"
+    "issued": false,
+    "issued_at": "2026-12-30T12:29:05Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAB3S02a": {
