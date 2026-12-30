@@ -82,8 +82,12 @@
       "review": "applied"
     },
     "TINB4S09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:44:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TINB4S10": {
       "status": "todo",
