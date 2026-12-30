@@ -3,7 +3,7 @@
 // against the user's own calls. Workspace, record store, turns and conversations are real; "killed" is
 // an error in a check that `commitChange` makes before it writes.
 import type { ConfigObject } from '@erp/config';
-import { commitChange, registerPreCommitCheck, type TenantDb } from '@erp/db';
+import { commitChange, registerPreCommitCheck, TenantBusyError, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import {
@@ -785,6 +785,18 @@ describe('a batch', () => {
     expect([await count('assistant_turns'), await count('ai_conversations')]).toEqual([2, 1]);
   });
 
+  it('no room in the database: the run is tried again, and no turn is put off to the next day', async () => {
+    const cards = await many(2);
+    before.set('ai.conversation_create', async () => {
+      throw new TenantBusyError();
+    });
+    await expect(daily()).rejects.toBeInstanceOf(TenantBusyError);
+    expect([await count('assistant_turns'), await count('ai_conversations')]).toEqual([2, 0]);
+    expect(logged).toEqual([]);
+    expect(await daily()).toBeUndefined();
+    await allTold(cards);
+  });
+
   it('one poisoned row among 501: the other 500 go, it stays, and the job comes to its end', async () => {
     await asOwner(
       ws.tenantId,
@@ -870,10 +882,13 @@ it('against an end, a cancel and the next message, 200 times: one end, no deadlo
         model: 'stand-in',
       });
     };
+    // The job in every tenth round, and the end in another, has a head start: so each of them comes
+    // first also on a busy machine.
+    const head = (first: number) => ([0, 2].includes(round % 10) && round % 10 !== first ? 150 : 0);
     const all = await Promise.allSettled([
-      after(round % 5).then(() => (pastDay ? daily() : forOne(id))),
-      after((round % 5) * 12).then(() => cancelAndEnd(me, id, deps)),
-      after((round % 3) * 15).then(() => (pastDay ? endLeft(me, deps) : end())),
+      after(head(0) + (round % 5)).then(() => (pastDay ? daily() : forOne(id))),
+      after(head(-1) + (round % 5) * 12).then(() => cancelAndEnd(me, id, deps)),
+      after(head(2) + (round % 3) * 15).then(() => (pastDay ? endLeft(me, deps) : end())),
     ]);
     for (const one of all) {
       // No deadlock, and no word of a key that is taken.

@@ -16,7 +16,8 @@
 // No transaction is open around `endTurn`, which takes its own locks: a batch that held the turns would
 // make it wait for its own caller. Only the deletion locks, and passes over what is held.
 //
-// A turn that cannot be ended is logged by its id and stays: a save is never deleted untold.
+// A turn that cannot be ended is logged by its id and stays: a save is never deleted untold. While the
+// workspace's database is busy or away nothing can be, so the run fails and the runner repeats it.
 //
 // Its feature is `core`: the turns of a tenant that lost `assistant.core` must go too.
 import { commitChange, type Json, platformApi } from '@erp/db';
@@ -32,6 +33,7 @@ import {
   readTurn,
   TurnLostError,
 } from '../assistant/turns/store.ts';
+import { reasonOf } from '../assistant/turns/tools.ts';
 import { LEFT_MS, leftEnd } from '../assistant/turns/work.ts';
 import { tenantAllowance } from '../middleware/allowance.ts';
 import { readUserSettings } from '../notifications/prefs.ts';
@@ -103,6 +105,8 @@ async function expireBatch(ctx: JobContext, options: TurnsExpireOptions): Promis
     try {
       await end?.(turn);
     } catch (error) {
+      // No fault of this turn: there is no room for the others either, and the runner tries again.
+      if (reasonOf(error) === 'busy') throw error;
       kept.add(turn.turnId);
       const { turnId } = turn;
       console.error(JSON.stringify({ msg: 'assistant.turn_not_ended', turnId, ...nameOf(error) }));
