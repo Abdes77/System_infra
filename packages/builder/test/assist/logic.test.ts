@@ -886,6 +886,7 @@ describe('QU05.75 what each refusal says', () => {
     [{ code: 'TENANT_BUSY' }, 'busy'],
     [{ code: 'SERVICE_UNAVAILABLE', status: 503 }, 'busy'],
     [{ code: 'TENANT_MOVING' }, 'busy'],
+    [{ code: 'RECORD_TYPE_MOVING', status: 503 }, 'busy'],
     [{ code: 'TENANT_READ_ONLY' }, 'readOnly'],
     [{ code: 'TENANT_LOCKED' }, 'readOnly'],
     [{ code: 'CONFLICT' }, 'changed'],
@@ -936,6 +937,7 @@ describe('QU05.75 what each refusal says', () => {
       QUOTA_EXCEEDED: 'quota',
       NETWORK_NOT_ALLOWED: 'failed',
       TENANT_MOVING: 'busy',
+      RECORD_TYPE_MOVING: 'busy',
       SERVICE_UNAVAILABLE: 'busy',
     });
   });

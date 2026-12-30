@@ -71,6 +71,25 @@ The wide run was not repeated after its one red test; since then only two test f
 
 ## Not done
 
-- A full `pnpm verify`: the session runs it after this merge.
+- A full `pnpm verify`: the session ran it after this merge; see the last section.
 - An independent review of the merge: `tenant-db.ts` holds main's region guard and our placements, joined by git without a conflict. TS10BS19 examines it; its brief says so.
 - `pnpm test:legacy`, `test:split`, `test:contract:indexed`, browser suites, KPIs. No deploy, no hosted database, no pull request.
+
+## Full verify after the merge of 287ac68c80
+
+`pnpm verify` on `109b0ae1ce`: **exit 1**, 150,254 passed, 3 failed, 89 skipped (150,346 tests; the test part 4,236 s). It stopped at `pnpm test`, so what follows that part did not run. No full verify was run after the repair.
+
+| Failed test | Whose | Settled |
+|---|---|---|
+| `packages/builder/test/assist/logic.test.ts`, "every error the procedures declare has a text" | this branch: main's new AI panel did not know `RECORD_TYPE_MOVING` | repaired: `packages/builder/src/assist/refusal.ts` answers it with `busy` ("Too much is going on right now. Try again in a minute."), as `TENANT_MOVING`; two test lines added, none loosened. `aiBuilder.propose` writes no records, so it can never answer this code today; the text is there, and true, should it ever. The catalog has `busy` in both languages (en, ar-XB), so no new text |
+| `apps/client/test/shared-list.test.tsx`, "asks once at a visit" | main: a race in its test, reproduced on a worktree of 287ac68c80 | **not repaired**; TS10B-F3 in `autobuild/FINDINGS.md`, for the keeper |
+| `packages/ads-wire-google/test/media.test.ts`, "under a second" | main: a stack overflow in the test helper's regular expression, not the time limit (119 to 130 ms alone) | **not repaired**; TS10B-F4, for the keeper, with a repair that was tried |
+
+Both of main's tests can fail again in any full verify until the keeper repairs them.
+
+Searched for other lists of the error codes in what main brought (`1d5eb3efa4..109b0ae1ce`): `packages/runtime/src/offline-app/binding.ts` has the code already; nothing else needs it.
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm vitest run packages/builder/test packages/i18n/test` | 0 | 97 files, 2,961 passed |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | 0, 0, 0 | |
