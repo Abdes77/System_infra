@@ -7,7 +7,14 @@
 // bundle loads, reads it too and the portal loads nothing of `billing/` (design part 20, 5.4);
 // `billing/state.ts` re-exports it.
 import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
-import { type BillingState, type PlatformApi, platformApi, type TenantRuntime } from '@erp/db';
+import { withTrialGuards } from '@erp/config';
+import {
+  type BillingState,
+  type PlatformApi,
+  platformApi,
+  storedMap,
+  type TenantRuntime,
+} from '@erp/db';
 
 /**
  * The feature keys named by a `lockExempt` procedure of a contract, sorted: a read-only or shut
@@ -38,6 +45,21 @@ export interface FeaturesAndLimits {
 }
 
 /**
+ * The limits a trial lays over the workspace's own: none without an offer. An offer whose stored
+ * limits are no map (one JSON string, as the staff API wrote them before migration 5984, or a JSON
+ * `null`) is a fault: it is logged and the trial gets the guards against abuse, with what the string
+ * says over them. Spread as it is, such a value would lay nothing over the plan. Both columns of an
+ * offer are never null, so features that are named mean that there is an offer.
+ */
+function trialLimitsOf(
+  billing: Pick<BillingState, 'trialFeaturesOff' | 'trialLimits'>,
+): Record<string, number> {
+  if (billing.trialLimits === null && billing.trialFeaturesOff === null) return {};
+  const { map, sound } = storedMap<number>(billing.trialLimits, 'trial_offers.limits');
+  return sound && map ? map : withTrialGuards(map ?? {});
+}
+
+/**
  * In state `trialing`: the offer's `trialFeaturesOff` are removed from the features and its
  * `trialLimits` laid over the limits (a trial limit key wins, seats included). Other states, and
  * a trial without an offer, keep both as they are; `signin.network` stays whatever the offer says.
@@ -50,7 +72,7 @@ export function applyTrial(
   const off = new Set(billing.trialFeaturesOff ?? []);
   return {
     features: current.features.filter((key) => key === ALWAYS_KEPT || !off.has(key)),
-    limits: { ...current.limits, ...(billing.trialLimits ?? {}) },
+    limits: { ...current.limits, ...trialLimitsOf(billing) },
   };
 }
 

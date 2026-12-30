@@ -2,7 +2,7 @@
 // expression of `@erp/records/expr` and back. Pure. An expression the editor cannot show (a
 // page variable, a field compared with a field) is `null` from `exprToQuery`; the editor then
 // offers the expression as JSON instead of changing it.
-import { DEFAULT_CURRENCY, majorToMinor, minorToMajor } from '@erp/blocks';
+import { majorToMinor, minorToMajor } from '@erp/blocks';
 import { type Expr, type ExprNode, type Literal, parseExpr } from '@erp/records/expr';
 import { FIELD_TYPES, type FieldTypeKey } from '@erp/records/model';
 
@@ -10,7 +10,10 @@ import { FIELD_TYPES, type FieldTypeKey } from '@erp/records/model';
 export interface RuleField {
   id: string;
   type: FieldTypeKey;
-  /** `choice` and `multiChoice`: the option ids. */
+  /**
+   * `choice` and `multiChoice`: the option ids. `money`: the workspace's base currency alone,
+   * where the caller knows it (the condition editor hands on only this member).
+   */
   options?: readonly string[];
 }
 
@@ -40,7 +43,9 @@ export type RuleOp =
   | 'notEmpty';
 
 export function operatorsOf(type: FieldTypeKey): RuleOp[] {
-  const ops = FIELD_TYPES[type].ops.filter((op) => op !== 'in') as RuleOp[];
+  // A type this build does not know has no flags: whether it is empty can be asked of every field.
+  const known = Object.hasOwn(FIELD_TYPES, type) ? FIELD_TYPES[type].ops : [];
+  const ops = known.filter((op) => op !== 'in') as RuleOp[];
   return [...ops, 'empty', 'notEmpty'];
 }
 
@@ -65,8 +70,9 @@ export function literalOf(field: RuleField, raw: unknown, lang = 'en'): Literal 
     }
     case 'money': {
       const m = MONEY.exec(s);
-      if (!m) return undefined;
-      const currency = (m[2] ?? DEFAULT_CURRENCY).toUpperCase();
+      // Never a guessed currency: without one typed or known, the line is not finished.
+      const currency = (m?.[2] ?? field.options?.[0])?.toUpperCase();
+      if (!m || !currency) return undefined;
       const amount = majorToMinor(m[1] ?? '', currency, lang);
       return typeof amount === 'number' && Number.isSafeInteger(amount)
         ? { amount, currency }
@@ -97,7 +103,7 @@ export function literalOf(field: RuleField, raw: unknown, lang = 'en'): Literal 
 }
 
 /** The raw input that shows a stored value in the editor. */
-function rawOf(field: RuleField, value: Literal, lang: string): unknown {
+export function rawOf(field: RuleField, value: Literal, lang = 'en'): unknown {
   if (typeof value === 'object')
     return `${minorToMajor(value.amount, value.currency, lang)} ${value.currency}`;
   if (field.type === 'dateTime' && typeof value === 'string') return value.slice(0, 16);
@@ -111,7 +117,7 @@ const ID_LISTS: ReadonlySet<FieldTypeKey> = new Set(['multiReference', 'attachme
  * The entries of a `hasAny`/`hasAll` rule: option ids of a `multiChoice` field, lower-case UUIDs
  * of a `multiReference` or `attachment` field; no duplicates, at most 200.
  */
-function idsOf(field: RuleField, raw: unknown): string[] {
+export function idsOf(field: RuleField, raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : [];
   const trimmed = list.map((x) => String(x).trim());
   const ids = ID_LISTS.has(field.type)

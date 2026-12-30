@@ -13,6 +13,8 @@ export function LanguageSwitch({ appEnv }: { appEnv: string | undefined }) {
   if (!showLanguageSwitch(appEnv)) return null;
   return (
     <select
+      // Outside production only: on a narrow phone it gives way, so that the row it stands in fits.
+      style={{ minWidth: 0 }}
       aria-label={t('language')}
       value={i18n.language}
       onChange={(e) => {
