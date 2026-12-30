@@ -1,4 +1,4 @@
-From ea08f2b7757d4bbf5f3ffcb5d5c1e5e6fd58af1e Mon Sep 17 00:00:00 2001
+From 6257e550ed86a68610f286270aeac7be9b35fbd2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:09:08 +0000
 Subject: [PATCH 1/2] TPO1S07d: build
@@ -54,10 +54,10 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  create mode 100644 tools/checks/fixtures/imports/posts-wire-only-in-wires/packages/server/test/wire.ts
 
 diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
-index 8aee06d24a..2b3a88b663 100644
+index 81cb11676f..74bd6ca140 100644
 --- a/.dependency-cruiser.cjs
 +++ b/.dependency-cruiser.cjs
-@@ -239,6 +239,10 @@ const allowed = {
+@@ -248,6 +248,10 @@ const allowed = {
      T('site'),
      T('intake'),
      T('units'),
@@ -67,8 +67,8 @@ index 8aee06d24a..2b3a88b663 100644
 +    T('posts-wire-google'),
      // Types only (`import type`): the package loads pdf.js and a canvas.
      T('intake-docs'),
-   ],
-@@ -545,6 +549,31 @@ forbidden.push({
+     T('automations'),
+@@ -573,6 +577,31 @@ forbidden.push({
    to: { dependencyTypes: ['core'] },
  });
  
@@ -170,13 +170,13 @@ index 0000000000..5563f80236
 +Plan changes needed: TPO6: `fields.write` replaces the whole list at the network: write the fields read together with the own ones, and nothing after `unclear`.
 +Plan changes needed: TPO1S21: `docs/ARCHITECTURE.md` still says that no package imports `posts-wire-google` (line 86), and the entries of the two packages need the new importer and the two rules.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 70f7f3c3c4..b615d0ee74 100644
+index 80e5d3a437..571ef0f130 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17165,3 +17165,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
- - TPO1S01b: the type test of `BodyPolicy` is a file of its own, `packages/server/test/connectors/send/policy-types.test.ts`, listed in `packages/server/tsconfig.json`: no other test of the package is type-checked by `pnpm typecheck`.
- - TPO1S01b: in the scan of who may import the sender, a file of posting may have no import that is put together at run time at all, wherever it leads. The scan also took the name in `import(x)` for a path; it counts as unknown now.
- - TPO1S01b, repair after the full verify: `oauth_refresh_held` has its text and next step wherever the other passing answers of `refreshConnection` have theirs (reasons of an import, data source editor), although neither can hear it today: only the one sender hands `mayAsk` in. `oauth-accounts.tsx` does not get it: that list holds codes stored in the row, and this one is never stored.
+@@ -18332,3 +18332,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TUI18S25: the three items of `docs/HUMAN_TODO.md` are numbered 9.TUI18-1 to 9.TUI18-3 and stand together after 9.T03-2, in the section of the live checks.
+ - TUI18S25 (review): `docs/BUILD_REPORT.md` also got a quoted row above the first of `kpi:k1:selftest`: the brief wants a suite recorded `fail` on time only to say so in its row, with S24's complete run beside it.
+ - TUI18, fourth merge of main (review of the third, SHOULD 1): the amount inputs of the AI replies (price list, high-value threshold) refuse a text with two readings in every currency, "2,500" in dollars too, as the money field of a record does (`hasTwoReadings`): one rule for a person who uses both, and a currency chosen afterwards cannot change what the text meant. "0,500" in English is refused as well: `parseAmount` read it as 500. The whole numbers of the other inputs (`wholeNumber`) keep taking "1,200". Stored amounts are shown without a sign between the thousands ("1250.50"), as in a record's field: the text is read again when the currency changes.
 +- TPO1S07d: two import rules, `posts-stand-in-only-fake` (`@erp/posts/stand-in` only from `packages/server/src/posts/fake/**`) and `posts-wire-only-in-wires` (a package `posts-wire-*` only from `packages/server/src/posts/wires.ts`). Tests may import both, and so may `tools/`: the live check of Google and a KPI script there do so already and never ship.
 +- TPO1S07d: the permissions Meta must have given (`needs.must`) stand per network, Facebook's and Instagram's apart, as design part 58 section 3.1 lists them; the caller joins the lists of the networks a connection serves.
 +- TPO1S07d: a network is `not_configured` when posting's own connector has no client, also when a `meta_ads` that posting could reuse has one: the state speaks of connecting, and a connection that is reused is looked at by its own step.
@@ -191,10 +191,10 @@ index 70f7f3c3c4..b615d0ee74 100644
 +- TPO1S07d: `requestOf` tells an upload (`upload`) and a form in parts (`parts`) apart from a `request`. An upload names no account and its host is not checked here, so the door must not send it before TPO1S07e; a form in parts is checked as to address and query, its fields are not.
 +- TPO1S07d: whether a text holds a link is judged on its NFKC form, which turns the wide and half-wide points and colons into the plain ones; white space is Unicode's property `White_Space`, so an invisible sign counts as a sign, which is the higher price.
 diff --git a/packages/server/package.json b/packages/server/package.json
-index 9d3c2066f4..0b15d2e1af 100644
+index a9aec3fe95..2c4e810eb8 100644
 --- a/packages/server/package.json
 +++ b/packages/server/package.json
-@@ -60,6 +60,8 @@
+@@ -61,6 +61,8 @@
      "@erp/knowledge": "workspace:*",
      "@erp/money": "workspace:*",
      "@erp/permissions": "workspace:*",
@@ -3164,10 +3164,10 @@ index 0000000000..b51adc7935
 +  });
 +});
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 95f4db38eb..eda02d5ee6 100644
+index 1e5401d677..368bb7b446 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
-@@ -1771,6 +1771,12 @@ importers:
+@@ -1837,6 +1837,12 @@ importers:
        '@erp/permissions':
          specifier: workspace:*
          version: link:../permissions
@@ -3254,7 +3254,7 @@ index 0000000000..268c6834f6
 2.43.0
 
 
-From 1ee132f54eb08be3e685c7c3546638963cd5ff25 Mon Sep 17 00:00:00 2001
+From 7808b4ae6dbef1e68da15c508a61cc4ab982e793 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:17:26 +0000
 Subject: [PATCH 2/2] TPO1S07d: review
@@ -3380,10 +3380,10 @@ index 0000000000..bdf23b75e9
 +
 +Plan changes needed: TPO11: a wire writes no URN as the name of a member unless it is the channel's own or a thing, and a member for text beside `commentary` gets its entry in `LINKEDIN_TEXTS`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index b615d0ee74..ad860764ea 100644
+index 571ef0f130..e6286bd29a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17178,3 +17178,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18345,3 +18345,10 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TPO1S07d: the closed list of query names of Google holds at its three real hosts, not for the network's word: a pretended Google Business has an address of its own form. The refused names of credentials and methods hold everywhere.
  - TPO1S07d: `requestOf` tells an upload (`upload`) and a form in parts (`parts`) apart from a `request`. An upload names no account and its host is not checked here, so the door must not send it before TPO1S07e; a form in parts is checked as to address and query, its fields are not.
  - TPO1S07d: whether a text holds a link is judged on its NFKC form, which turns the wide and half-wide points and colons into the plain ones; white space is Unicode's property `White_Space`, so an invisible sign counts as a sign, which is the higher price.

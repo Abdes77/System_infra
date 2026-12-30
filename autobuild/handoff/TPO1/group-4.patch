@@ -1,4 +1,4 @@
-From d12b0d66a9fe8c2b654b1a1466e483a39ce6d350 Mon Sep 17 00:00:00 2001
+From b5ab196014fa53897b90e6613ecd4acee52f9e5c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 07:24:26 +0000
 Subject: [PATCH 1/4] TPO1S07b: build
@@ -101,10 +101,10 @@ index 0000000000..e1fd9f5838
 +Plan changes needed: TPO8, TPO10, TPO11 and the tracks of TikTok, X and YouTube: an address stands in `addresses` and nowhere else, or the answer is `lost`.
 +Plan changes needed: X: its form may name no account; whether its API has such a member (`additional_owners`, from general knowledge, not checked) is to be looked up before its wire is entered.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 83324b93c2..d40abb69f5 100644
+index d8843793a6..d942554948 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17213,3 +17213,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18380,3 +18380,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
  - TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
  - TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
@@ -2902,7 +2902,7 @@ index 0000000000..6432094653
 2.43.0
 
 
-From a7882e7d27201b56f945433e6ff024c906f232a7 Mon Sep 17 00:00:00 2001
+From 6173e30c3a6182c593a56992fdcbb610446feeb0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 07:34:04 +0000
 Subject: [PATCH 2/4] TPO1S07b: review
@@ -2968,10 +2968,10 @@ index 0000000000..9e39ec3e2f
 +For Fable: the bare id at the end of an address (`file-1`, an `upload_id`) is not found when a wire stores it alone; for a network whose secret is only that id, its track has to seal it.
 +For Fable: an address of the box in another request is looked for as it is written, not coded (`holdsOne`); such a request goes only to the network that gave the address.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index d40abb69f5..91451cbbe4 100644
+index d942554948..0d1260eb39 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17222,3 +17222,6 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18389,3 +18389,6 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
  - TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
  - TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
@@ -3100,7 +3100,7 @@ index 6432094653..8f7d622ac3 100644
 2.43.0
 
 
-From 181c879e4e854052b97496cf26d5013033010005 Mon Sep 17 00:00:00 2001
+From 36e6b62785ea7d3240c4da75f5f905374ee45a43 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 07:56:25 +0000
 Subject: [PATCH 3/4] TPO1S07c: build
@@ -3133,11 +3133,11 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  tools/dev/local-return.mjs                    |   20 +
  tools/dev/local-return.test.ts                |   94 ++
  tools/dev/stack.mjs                           |    3 +
- tools/dev/vite-app.mjs                        |    3 +-
+ tools/dev/vite-app.mjs                        |    7 +-
  tools/e2e/reset.mjs                           |    6 +-
  tools/seed/gallery.mjs                        |    9 +-
  tools/seed/gallery.test.ts                    |   15 +
- 29 files changed, 2417 insertions(+), 75 deletions(-)
+ 29 files changed, 2421 insertions(+), 75 deletions(-)
  create mode 100644 autobuild/reports/TPO1S07c.md
  create mode 100644 e2e/posts-networks.ts
  create mode 100644 packages/server/src/posts/channels/needs.ts
@@ -3174,7 +3174,7 @@ index c05a9466d0..abb1b738a1 100644
 +OAUTH_GOOGLE_BUSINESS_ID=pretended-google-client
 +OAUTH_GOOGLE_BUSINESS_SECRET=pretended-google-client-word
 diff --git a/.env.example b/.env.example
-index e7d934c302..e6b4148ec3 100644
+index 1119a1bd7f..65b1261bbc 100644
 --- a/.env.example
 +++ b/.env.example
 @@ -115,6 +115,11 @@ AUTH_CENSUS_FILE=
@@ -3276,10 +3276,10 @@ index 0000000000..1ece4dfe68
 +Plan changes needed: TPO1S06c hands the address of `startOAuthFlow` through `pretendedAddress(connector, url)` in the answer of its own `connect`, and nowhere else.
 +Plan changes needed: TPO1S15 opens that address as it is; the pretended Google Business is `google-business.pretended.invalid` in `requestsOf`, while the network is still called `google_business`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 91451cbbe4..85a9cef05a 100644
+index 0d1260eb39..e362b406a2 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17225,3 +17225,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18392,3 +18392,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
  - TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
  - TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
@@ -3292,10 +3292,10 @@ index 91451cbbe4..85a9cef05a 100644
 +- TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
 +- TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
 diff --git a/e2e/README.md b/e2e/README.md
-index ac05a3c94c..b97d92edff 100644
+index e33352eff6..fccc30a2f4 100644
 --- a/e2e/README.md
 +++ b/e2e/README.md
-@@ -34,7 +34,7 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
+@@ -35,7 +35,7 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
  | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
  | nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
  | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
@@ -3304,7 +3304,7 @@ index ac05a3c94c..b97d92edff 100644
  | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
  
  acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.
-@@ -43,6 +43,8 @@ basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.
+@@ -46,6 +46,8 @@ basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.
  
  gallery has the features `assistant.voice` and `settings.module` (the page Voice with its switch, `a11y/voice.spec.ts`) by override from `tools/e2e/reset.mjs`, not from the seed; no plan has them. globex has `assistant.screens` and `assistant.share` (sharing a screen, `a11y/shared-screens.spec.ts`) the same way.
  
@@ -5759,7 +5759,7 @@ index 0000000000..cb442c5181
 +  }, 60_000);
 +});
 diff --git a/tools/build/preview-client.mjs b/tools/build/preview-client.mjs
-index ca8a2ac1de..c831cb33e2 100644
+index 43fb71c5b7..e1db38f015 100644
 --- a/tools/build/preview-client.mjs
 +++ b/tools/build/preview-client.mjs
 @@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
@@ -5770,10 +5770,10 @@ index ca8a2ac1de..c831cb33e2 100644
  
  const argv = process.argv.slice(2);
  const option = (name, fallback) => {
-@@ -28,7 +29,7 @@ const server = await preview({
-     port,
-     strictPort: true,
+@@ -30,7 +31,7 @@ const server = await preview({
      allowedHosts: true,
+     // CORS is the API's alone, as in the development server (tools/dev/vite-app.mjs).
+     cors: false,
 -    proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
 +    proxy: { '/api': apiProxy(apiPort, port) },
    },
@@ -5920,26 +5920,30 @@ index 65d86fdba1..79c0870dfc 100644
    // is ever called clean (packages/server/src/adapters/scan.ts).
    FILES_SCAN: process.env.FILES_SCAN || 'eicar',
 diff --git a/tools/dev/vite-app.mjs b/tools/dev/vite-app.mjs
-index 9c7c954e08..c063f9b54b 100644
+index 3f69299b40..734513eed0 100644
 --- a/tools/dev/vite-app.mjs
 +++ b/tools/dev/vite-app.mjs
-@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
- import { join } from 'node:path';
+@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
+ import { join, resolve } from 'node:path';
  import { pathToFileURL } from 'node:url';
  import { root } from './lib.mjs';
 +import { apiProxy } from './local-return.mjs';
  
- const [app, port, apiPort] = process.argv.slice(2);
- const appDir = join(root, 'apps', app);
-@@ -16,7 +17,7 @@ const server = await createServer({
-     host: '0.0.0.0',
-     port: Number(port),
-     strictPort: true,
--    proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
-+    proxy: { '/api': apiProxy(apiPort, Number(port)) },
-   },
- });
- await server.listen();
+ /**
+  * The options of the development server. CORS is the API's alone: Vite's own (`server.cors`, on by
+@@ -32,7 +33,11 @@ async function main([app, port, apiPort]) {
+   const { createServer } = await viteOf(app);
+   const server = await createServer({
+     root: join(root, 'apps', app),
+-    server: serverOptions(port, apiPort),
++    // The way back of a sign-in, on this machine only (local-return.mjs).
++    server: {
++      ...serverOptions(port, apiPort),
++      proxy: { '/api': apiProxy(apiPort, Number(port)) },
++    },
+   });
+   await server.listen();
+   console.log(`${app} app listening on ${port}`);
 diff --git a/tools/e2e/reset.mjs b/tools/e2e/reset.mjs
 index 60489427fc..c6674852da 100644
 --- a/tools/e2e/reset.mjs
@@ -6047,7 +6051,7 @@ index b5ddd7f447..c1abe0b19b 100644
 2.43.0
 
 
-From 2a6dcf2907819c837f0c387bbce7845985d6dc01 Mon Sep 17 00:00:00 2001
+From cdddc2e8433868763a5854b49a6e98fe49d36ca2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 08:08:27 +0000
 Subject: [PATCH 4/4] TPO1S07c: review
@@ -6067,7 +6071,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  create mode 100644 autobuild/reports/TPO1S07c.review.md
 
 diff --git a/.env.example b/.env.example
-index e6b4148ec3..f87d39d7c3 100644
+index 65b1261bbc..1a5b0f1adb 100644
 --- a/.env.example
 +++ b/.env.example
 @@ -116,7 +116,7 @@ EGRESS_BLOCKED_HOSTS=
@@ -6129,10 +6133,10 @@ index 0000000000..54068311e8
 +For Fable: `isPretending()` is the only guard on a host that sets no `VERCEL_ENV` (the worker's): there `APP_ENV` alone refuses.
 +For Fable: `adapters/egress.ts` now loads `posts/fake` and the stand-in in every server process, the staff one too. Look whether the size of the hosted functions matters.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 85a9cef05a..7253e32b7b 100644
+index e362b406a2..a99f470365 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -17233,3 +17233,5 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18400,3 +18400,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TPO1S07c: a person who has lost the last account is still signed in: the list is empty and a question about the account is refused, instead of a dead sign-in.
  - TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
  - TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
