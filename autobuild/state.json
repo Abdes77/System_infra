@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "T15US06",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "2283e0201fe4b09d3a0d1883c37d512b57c35c41",
     "issued": false,
-    "issued_at": "2026-12-30T04:30:10Z",
-    "idle": 0
+    "issued_at": "2026-12-30T04:30:35Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T15US01": {
@@ -58,7 +59,10 @@
     "T15US06": {
       "status": "todo",
       "attempts": 2,
-      "rescued": true
+      "rescued": true,
+      "flaky_checks": [
+        "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing"
+      ]
     },
     "T15US07": {
       "status": "todo",
@@ -156,7 +160,7 @@
     "T15US15",
     "T15US16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
   "runner_started_at": "2026-12-23T02:45:14Z",
   "taken_over_at": "2026-12-30T04:30:32Z",
   "last_failure": {
