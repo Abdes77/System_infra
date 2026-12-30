@@ -20,10 +20,10 @@ index 13345b41cb..bee34e9392 100644
      "value": 86.5,
 diff --git a/autobuild/reports/TADMS11b.md b/autobuild/reports/TADMS11b.md
 new file mode 100644
-index 0000000000..b0d7a5d075
+index 0000000000..0b186c4617
 --- /dev/null
 +++ b/autobuild/reports/TADMS11b.md
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,76 @@
 +STATUS: DONE
 +
 +Built in lane 5, uncommitted. No `save` and no full verify (contract section 3). Every command ran through `lane.sh run 5`.
@@ -88,6 +88,8 @@ index 0000000000..b0d7a5d075
 +- TADMS26: after the staff's `details.set` call `followDetails`. TADMS26b, 26c: `details_changed` has `params.changed`; the staff view does not show it yet.
 +
 +Skipped: none
++
++First full run (30 December, 04:50 UTC): exit 1 after 2,901 s, one test red, `test/support/staff-member.test.ts`: the test file `details-procedures.test.ts` removed the member of staff it makes inside a larger hook, and the rule wants the line `afterAll(removeSupportStaff);`. Mended in that file; no other test and no check was changed.
 +
 +Lines for docs/DECISIONS.md:
 +- TADMS11b: `advertising.details.get` says since when a need waits from the columns of the request, null where they do not tell, because `ads_tasks_of` does not answer when a task was opened and our migrations are closed.
@@ -1003,10 +1005,10 @@ index bb64b48e47..5fcb3918eb 100644
    apiKeys,
 diff --git a/packages/server/test/advertising/managed/details-procedures.test.ts b/packages/server/test/advertising/managed/details-procedures.test.ts
 new file mode 100644
-index 0000000000..da5b42f406
+index 0000000000..afd21399a3
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/details-procedures.test.ts
-@@ -0,0 +1,691 @@
+@@ -0,0 +1,690 @@
 +// `advertising.details.get` and `.set` over HTTP (Q41.1265, Q41.1215): what an admin sees and
 +// changes, the tasks that follow from it, and that the customer's screen (autobuild/steps/TADMS34.md)
 +// needs no second call. Who may call is packages/permissions/test/matrix/part-41.test.ts. One case
@@ -1062,10 +1064,9 @@ index 0000000000..da5b42f406
 +  other = await crmWorkspace();
 +  for (const { tenantId } of [ws, other]) await grantTenantFeature(tenantId, 'advertising.managed');
 +}, SCRATCH_TIMEOUT_MS);
-+afterAll(async () => {
-+  await removeSupportStaff();
-+  vi.unstubAllEnvs();
-+});
++afterAll(() => vi.unstubAllEnvs());
++// Registered last, so it runs first: the staff member lies in the scratch database.
++afterAll(removeSupportStaff);
 +
 +const platformSql = (text: string, params: unknown[] = []) =>
 +  withConn('admin', 'platform', (c) => c.query<Record<string, unknown>>(text, params));

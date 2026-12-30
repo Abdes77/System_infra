@@ -1,0 +1,58 @@
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index 045e8cd039..3505c66abb 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -38,10 +38,10 @@ import type {
+   Json,
+   JsonObject,
+   ListedDomain,
++  ManagedAdsPlatform,
+   MeterClaim,
+   MeterDue,
+   MeterMetric,
+-  ManagedAdsPlatform,
+   OAuthState,
+   OfferedPlan,
+   PaymentAccountRow,
+diff --git a/packages/server-admin/test/lifecycle/export.test.ts b/packages/server-admin/test/lifecycle/export.test.ts
+index 5ca8889cbd..6f6ec0718f 100644
+--- a/packages/server-admin/test/lifecycle/export.test.ts
++++ b/packages/server-admin/test/lifecycle/export.test.ts
+@@ -14,8 +14,8 @@ import type { SqlRunner } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+-import { lockPeriod, put } from '../../../db/test/documents/support.ts';
+ import { insertSql } from '../../../db/test/contract/support.ts';
++import { lockPeriod, put } from '../../../db/test/documents/support.ts';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import {
+   createExportExpiry,
+diff --git a/packages/server-admin/test/tenant-access/logged.test.ts b/packages/server-admin/test/tenant-access/logged.test.ts
+index 0383ff4c4d..1ced92a98e 100644
+--- a/packages/server-admin/test/tenant-access/logged.test.ts
++++ b/packages/server-admin/test/tenant-access/logged.test.ts
+@@ -215,8 +215,7 @@ const ENTRIES: readonly Entry[] = [
+   },
+   {
+     file: 'lifecycle/delete.ts',
+-    expression:
+-      "if (await getTenantDb(tenantId, 'admin').read(adsMoney)) return stoppedByMoney();",
++    expression: "if (await getTenantDb(tenantId, 'admin').read(adsMoney)) return stoppedByMoney();",
+     kind: 'exempt',
+     reason: `whether money lies at an advertising platform, yes or no: ${DELETION}; for one that stops there, and so leaves the tenant, platform.tenant_operations keeps who asked, when and the code`,
+   },
+diff --git a/packages/server/test/advertising/managed/answers.test.ts b/packages/server/test/advertising/managed/answers.test.ts
+index 0f1f245d5e..84ff33ef36 100644
+--- a/packages/server/test/advertising/managed/answers.test.ts
++++ b/packages/server/test/advertising/managed/answers.test.ts
+@@ -1,8 +1,8 @@
+ // What each answer of our manager's door means for an account, a transfer and a closing (Q41.1223,
+ // Q41.1241, Q41.1251): every line by name, and that nothing in doubt is ever called "not done".
+ import { readdirSync, readFileSync } from 'node:fs';
+-import * as fc from 'fast-check';
+ import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
++import * as fc from 'fast-check';
+ import { afterAll, describe, expect, it, vi } from 'vitest';
+ import {
+   afterClose,
