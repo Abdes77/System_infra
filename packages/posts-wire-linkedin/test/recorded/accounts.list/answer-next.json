@@ -1,0 +1,41 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": [
+          {
+            "type": "application/json",
+            "rel": "next",
+            "href": "/rest/organizationAcls?count=10&q=roleAssignee&start=10&state=APPROVED"
+          }
+        ]
+      },
+      "elements": [
+        {
+          "state": "APPROVED",
+          "role": "ADMINISTRATOR",
+          "roleAssignee": "urn:li:person:aB3dEf",
+          "organizationTarget": "urn:li:organization:1000001"
+        },
+        {
+          "state": "APPROVED",
+          "role": "ADMINISTRATOR",
+          "roleAssignee": "urn:li:person:aB3dEf",
+          "organizationTarget": "urn:li:organization:1000002"
+        }
+      ]
+    }
+  },
+  "value": {
+    "items": [],
+    "next": "roles:10:1000001=1,1000002=1"
+  }
+}

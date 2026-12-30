@@ -196,6 +196,7 @@ describe('the list of job accounts', () => {
       'schedule.calendars.sync',
     ]);
     expect(of('settles')).toEqual([
+      'advertising.funds-closeout',
       'payments.daily',
       'payments.look',
       'payments.refund.send',
@@ -227,6 +228,8 @@ describe('the list of job accounts', () => {
  * and start nothing (`account.ts` of `@erp/jobs`).
  */
 const SETTLES: Record<string, string> = {
+  'advertising.funds-closeout':
+    'ends the collection of prepaid advertising money and pays back what is left; charges nothing',
   'payments.refund.send': 'sends a refund that was asked for: money owed to a person (Q45.913)',
   'payments.look': 'stores what the provider says of a payment made before the closing',
   'payments.tell': 'tells the admins of a dispute or a refund that did not arrive, by mail',
@@ -239,8 +242,9 @@ it('exactly these jobs settle in a closed workspace, each with its reason', () =
   expect(
     registeredSchedules()
       .filter((s) => namedAccountOf(s.job) === 'settles')
-      .map((s) => s.name),
-  ).toEqual(['payments.daily']);
+      .map((s) => s.name)
+      .sort(),
+  ).toEqual(['advertising.funds-closeout', 'payments.daily']);
 });
 
 describe('jobs for an account that does not pay', () => {

@@ -70,6 +70,7 @@ const KEYS = [
   'portal.links',
   'portal.domains',
   'ai.route_eu',
+  'advertising.funds',
   'workflows.ai',
   'money.entities',
   'money.currencies',
@@ -119,6 +120,10 @@ const KEYS = [
   'intake.microsoft_contacts',
   'automations.trials',
   'automations.replay',
+  'personal.layout',
+  'personal.fields',
+  'personal.pages',
+  'personal.share',
   'inbox.ai.leads',
 ] as const;
 

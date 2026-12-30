@@ -167,6 +167,7 @@
     "better-auth": "catalog:",
     "dependency-cruiser": "catalog:",
     "esbuild": "catalog:",
+    "fast-check": "catalog:",
     "happy-dom": "catalog:",
     "htmlparser2": "catalog:",
     "license-checker-rseidelsohn": "catalog:",

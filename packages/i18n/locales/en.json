@@ -24,6 +24,35 @@
       }
     },
     "brand": "Vanyre",
+    "codeReader": {
+      "scan": "Scan with the camera",
+      "typeHint": "Type the code, or use a hand scanner.",
+      "use": "Use this code",
+      "choosePicture": "Choose a picture",
+      "title": "Scan a code",
+      "aim": "Hold the code inside the frame.",
+      "opening": "Opening the camera…",
+      "preparing": "Getting the reader ready…",
+      "readingPicture": "Reading the picture…",
+      "torchOn": "Turn the light on",
+      "torchOff": "Turn the light off",
+      "changeCamera": "Change camera",
+      "found": "Code found: {{code}}",
+      "ended": "The camera was turned off after 60 seconds.",
+      "hidden": "The camera was turned off because the page was hidden.",
+      "again": "Turn the camera on again",
+      "notAllowed": "The camera cannot be used here. It may be blocked in the browser's settings; loading the page again can help. You can type the code or choose a picture.",
+      "noCamera": "No camera was found. Type the code or choose a picture.",
+      "busy": "Another program is using the camera. Close it and try again, or type the code.",
+      "stopped": "The camera was disconnected or is no longer allowed. Try again, or type the code.",
+      "failed": "The camera could not be started. Type the code or choose a picture.",
+      "readerFailed": "The reader could not be loaded. Check the connection and try again, or type the code.",
+      "noCode": "No code was found in this picture. Try a sharper one, or type the code.",
+      "tooLarge": "This picture is too large. Choose a smaller one, of at most 20 MB.",
+      "wrongFile": "This file is not a picture that can be read here.",
+      "tooLong": "This code is longer than 2,000 characters and cannot be used.",
+      "unusable": "This code holds characters that cannot be used."
+    },
     "saving": "Saving…",
     "loadFailed": "This could not be loaded.",
     "tryAgain": "Try again",
@@ -171,6 +200,52 @@
       "saved": "Navigation saved.",
       "saveFailed": "The change could not be saved. Try again.",
       "conflict": "Someone else changed this setting. The page shows the newest values."
+    },
+    "personal": {
+      "layout": "Own layout",
+      "layoutHelp": "Members can move and hide menu items and blocks for themselves.",
+      "fields": "Own fields",
+      "fieldsHelp": "Members can add fields to records that only they see.",
+      "pages": "Own pages",
+      "pagesHelp": "Members can make pages that only they see.",
+      "share": "Showing own pages to others",
+      "shareHelp": "Whom a member may show an own page to. Others see on it only the records they may see.",
+      "shareModes": {
+        "off": "Nobody",
+        "users": "Colleagues",
+        "usersAndTeams": "Colleagues and teams"
+      },
+      "keepVisible": "Always visible",
+      "keepVisibleHelp": "Members cannot hide these menu items and blocks.",
+      "keepVisibleItem": "Menu item or block",
+      "offFor": "Members this is off for",
+      "offForHelp": "These members see the app as their role has it. Nothing they made is deleted: it is back when they are taken off this list.",
+      "offForMember": "Member",
+      "menu": "Personal changes",
+      "title": "Personal changes",
+      "intro": "Choose what members may change for themselves. Switching something off deletes nothing: what members made is kept, and it is back when you switch it on again.",
+      "loading": "Loading the settings for personal changes…",
+      "loadFailed": "The settings for personal changes could not be loaded.",
+      "partsTitle": "What members may do",
+      "partsHelp": "Each switch applies to every member of the workspace and is saved at once.",
+      "saved": "Saved.",
+      "saveFailed": "The change could not be saved. Try again.",
+      "conflict": "Someone else changed this setting, so your change was not saved. The page shows the newest values.",
+      "keepIntro": "Members can hide entries of their own menu. They cannot hide the ones ticked here.",
+      "keepEntry": "Everyone keeps this entry",
+      "keepEmpty": "Your menu has no entries.",
+      "keepOthers_one": "{{count}} more item is always visible: a block, or an entry that is not in your menu. It stays that way.",
+      "keepOthers_other": "{{count}} more items are always visible: blocks, or entries that are not in your menu. They stay that way.",
+      "keepFull": "The list is full: it takes at most {{most}}. Untick an entry to keep another one.",
+      "offForNote": "This is your own list. Whether a person is on it says nothing about whether they have changed anything for themselves.",
+      "offForEmpty": "Nobody is on the list.",
+      "offForFull": "The list is full: it takes at most {{most}}. Remove somebody to add another member.",
+      "former": "No longer a member",
+      "addMember": "Add to the list",
+      "chooseMember": "Choose a member",
+      "remove": "Remove",
+      "membersLoading": "Loading the members…",
+      "membersFailed": "The members could not be loaded."
     },
     "search": "Search",
     "refreshRequired": "A new version is available. Refresh to continue.",
@@ -465,6 +540,10 @@
         "knowledge": {
           "title": "Knowledge base",
           "about": "What of the knowledge base may be sent to the AI provider."
+        },
+        "personal": {
+          "title": "Personal changes",
+          "about": "What members may change for themselves, what nobody can hide, and for whom it is off."
         }
       },
       "all": "All module settings",
@@ -2664,7 +2743,7 @@
     "delete": {
       "open": "Delete",
       "title": "Delete {{name}}?",
-      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its Stripe subscriptions are cancelled first; when Stripe does not cancel one, nothing is deleted.",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its Stripe subscriptions are cancelled first; when Stripe does not cancel one, nothing is deleted. Even before that, what it paid for advertising in advance is settled and paid back.",
       "closedFirst": "Close the tenant before it can be deleted.",
       "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
       "cancel": "Cancel",
@@ -2686,7 +2765,10 @@
         "stripe_cancel_failed": "Nothing was deleted: Stripe did not cancel the subscription {{subscription}}. Cancel it at Stripe, then delete the tenant again.",
         "tenant_gone": "This tenant is deleted already."
       },
-      "unsure": "It is not certain what was deleted. Close this and look at the state of the tenant."
+      "unsure": "It is not certain what was deleted. Close this and look at the state of the tenant.",
+      "advertisingOpen": "The advertising money is not settled yet. Collecting has been ended, and nothing else was changed. The deletion stands: it asks again every hour and goes on by itself, at the latest after 35 days.",
+      "advertisingRefund": "Advertising money is on its way back, or a refund failed. The deletion stands and goes on by itself once the money has arrived. A refund that failed you pay back again or book out on the page of its money.",
+      "advertisingLink": "Open the money of this workspace"
     },
     "members": {
       "none": "This tenant has no members.",
@@ -3924,14 +4006,68 @@
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
     },
+    "personalSwitch": {
+      "nav": "Personal changes",
+      "title": "Personal changes",
+      "intro": "This stops what users may change for themselves in ALL companies on the platform, not in one company. To switch it off for one company, change that company's features.",
+      "kept": "Nothing is deleted. What users made is back when you allow the part again.",
+      "timing": "The servers follow within 10 seconds. A browser that is open follows within about a minute, or within six minutes where the change feed is on.",
+      "loading": "Loading the switch for personal changes…",
+      "loadFailed": "The switch for personal changes could not be loaded.",
+      "notAllowed": "You are not allowed to see or change this switch.",
+      "allowedMeans": "Allowed does not mean on: a company has a part when its plan includes it and its own admin has not switched it off.",
+      "parts": {
+        "layout": "Own layout",
+        "fields": "Own fields",
+        "pages": "Own pages",
+        "share": "Showing own pages to others"
+      },
+      "help": {
+        "layout": "Users move and hide menu items and blocks for themselves.",
+        "fields": "Users add fields to records that only they see.",
+        "pages": "Users make pages that only they see.",
+        "share": "Users show a page of their own to colleagues."
+      },
+      "state": {
+        "allowed": "Allowed",
+        "stopped": "Stopped for all companies"
+      },
+      "stop": "Stop for all companies",
+      "allow": "Allow again",
+      "stopAll": "Stop all four",
+      "last": "Last change",
+      "lastReason": "Reason: {{reason}}",
+      "lastAt": "{{when}} (UTC)",
+      "never": "Nobody has changed this switch yet.",
+      "ask": {
+        "stop": "Stop “{{part}}” for ALL companies?",
+        "allow": "Allow “{{part}}” again for ALL companies?",
+        "stopAll": "Stop all four parts for ALL companies?",
+        "stopText": "This applies to ALL companies on the platform, not to one. Users go back to the app as their company set it up. Nothing is deleted.",
+        "allowText": "This applies to ALL companies on the platform, not to one. Companies that have this part get it back, with everything their users made.",
+        "reason": "Reason",
+        "reasonHelp": "At least {{least}} characters. The reason is kept in the staff log.",
+        "cancel": "Cancel",
+        "confirmStop": "Stop for ALL companies",
+        "confirmAllow": "Allow for ALL companies",
+        "sending": "Sending…",
+        "failed": "The change was not confirmed. Your reason is kept: try again, or cancel to see the state as it is now."
+      },
+      "done": {
+        "stop": "“{{part}}” is stopped for all companies.",
+        "allow": "“{{part}}” is allowed again for all companies.",
+        "stopAll": "All four parts are stopped for all companies."
+      },
+      "changed": "The switch was changed while you were deciding, so your change was not sent. The page shows the state as it is now."
+    },
     "reopen": {
       "kept": "Closed since {{when}}. It can be opened again until its data is deleted. That happens by itself, 30 days after the closing at the earliest.",
       "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
       "needsRight": "Nobody has paid for it, so opening it again needs a new end of its trial. Your role may not set one: ask somebody who may change billing.",
       "open": "Open tenant again",
       "title": "Open {{name}} again?",
-      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
-      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it.",
+      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
       "until": "Trial runs until",
       "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
       "reason": "Reason",
@@ -4279,6 +4415,244 @@
         "not_used_before": "Nothing was changed: this version was never in use.",
         "needs_confirm": "This version was sent back before, so it has to be confirmed.",
         "other_format": "This build of the platform cannot run this version."
+      }
+    },
+    "money": "Money",
+    "moneyPage": {
+      "title": "Money",
+      "tenantTitle": "Money of {{name}}",
+      "back": "Money",
+      "notAllowed": "Your role may not see advertising money.",
+      "failed": "The money could not be loaded.",
+      "stale": "The data could not be read again and may be out of date. Reload the page.",
+      "askFirst": "Check what changes, then confirm.",
+      "cancel": "Cancel",
+      "none": "None",
+      "notSet": "not set",
+      "pct": "{{value}} %",
+      "code": "Code: {{code}}",
+      "loadMore": "Load more",
+      "refusal": {
+        "belowZero": "This would take out more than is left. Nothing was changed.",
+        "spendOpen": "Spending may still come in while the advertising runs and for a time after it stopped, or lead finding is still running. Nothing was paid back; try again later.",
+        "unknownPlan": "This plan does not exist.",
+        "validation": "The server did not accept the input.",
+        "notFound": "There is no such workspace.",
+        "other": "It did not work.",
+        "noAnswer": "No clear answer came back, so it may have been done. Check the page before you try again."
+      },
+      "fees": {
+        "title": "Fees per plan",
+        "plan": "Plan",
+        "fee": "Fee",
+        "actions": "Actions",
+        "edit": "Edit",
+        "editName": "Edit the fee of plan {{plan}}",
+        "editTitle": "Fee of plan {{plan}}",
+        "subject": "plan {{plan}}",
+        "empty": "There are no plans.",
+        "failed": "The fees could not be loaded."
+      },
+      "fee": {
+        "label": "Fee in percent",
+        "help": "From 0 to 100, with up to two decimals.",
+        "change": "The fee of {{subject}} changes from {{old}} to {{new}}.",
+        "untouched": "Charges that exist keep their fee.",
+        "confirm": "Set fee",
+        "saved": "The fee of {{subject}} is now {{fee}}.",
+        "subject": "workspace {{name}}",
+        "edit": "Edit fee",
+        "title": "Fee of {{name}}",
+        "back": "Back to the plan's fee",
+        "backTitle": "Return {{name}} to the fee of its plan?",
+        "backDone": "{{name}} has the fee of its plan again.",
+        "ofPlan": "the fee of its plan"
+      },
+      "find": {
+        "title": "Find a workspace",
+        "name": "Name of the workspace",
+        "search": "Search",
+        "none": "No workspace found.",
+        "failed": "The search did not work.",
+        "more": "There are more. Type more of the name.",
+        "id": "Workspace id",
+        "open": "Open"
+      },
+      "compare": {
+        "title": "Compare with platform invoices",
+        "lines": "Invoice lines",
+        "help": "One line for each account and month: workspace id, account id, month (YYYY-MM), invoiced amount, currency. Split by commas, semicolons or tabs; at most 500 lines. The ledger shows 0 for a workspace whose money is in another currency.",
+        "run": "Compare",
+        "badLine": "Line {{line}} cannot be read.",
+        "noLines": "Paste at least one line.",
+        "tooMany": "At most {{max}} lines at a time.",
+        "workspace": "Workspace",
+        "account": "Account",
+        "month": "Month",
+        "invoiced": "Invoiced",
+        "ledger": "In our ledger",
+        "difference": "Difference (ledger less invoice)",
+        "share": "Of the invoice",
+        "noShare": "No invoiced amount",
+        "result": "Result",
+        "ok": "Agrees",
+        "off": "Differs"
+      },
+      "budget": {
+        "title": "Budget",
+        "now": "Budget now",
+        "wanted": "Budget asked for",
+        "next": "Next budget",
+        "nextFrom": "{{amount}} from {{month}}",
+        "currency": "Currency",
+        "fee": "Fee",
+        "feeFrom": {
+          "tenant": "{{fee}}, own fee",
+          "plan": "{{fee}}, from the plan"
+        },
+        "agreed": "Agreed on",
+        "renewal": "Renewal",
+        "renews": "Renews each month",
+        "noRenewal": "Does not renew",
+        "stopped": "Stopped on {{time}}",
+        "refundAfter": "Rest goes back after"
+      },
+      "totals": {
+        "title": "Totals of the ledger",
+        "empty": "No money has been booked yet.",
+        "received": "Came in (spent and left)",
+        "spent": "Spent",
+        "left": "Left",
+        "absorbed": "Carried by us",
+        "fee": "Our fee",
+        "tax": "Tax"
+      },
+      "alarms": {
+        "title": "Needs a person",
+        "invoice": "Stripe invoice: {{invoice}}",
+        "code": {
+          "invoice_mismatch": "This invoice does not fit the charge it belongs to: its amount, currency, customer or details were changed at Stripe. Nothing of it was booked.",
+          "paid_without_money": "This invoice counts as paid at Stripe, but no money for it is there. It was not booked as received."
+        }
+      },
+      "charges": {
+        "title": "Charges not finished",
+        "empty": "No charge is open.",
+        "created": "Made",
+        "state": "Charge",
+        "budget": "Budget",
+        "parts": "Charged parts",
+        "tries": "Tries",
+        "invoice": "Stripe invoice",
+        "through": "Pays up to {{month}}",
+        "media": "Advertising: {{amount}}",
+        "fee": "Fee: {{amount}} ({{fee}})",
+        "tax": "Tax: {{amount}}",
+        "noTax": "Tax: not worked out yet",
+        "next": "Next try: {{time}}",
+        "triesSoFar_one": "{{count}} try",
+        "triesSoFar_other": "{{count}} tries",
+        "purpose": {
+          "first": "First charge",
+          "renewal": "Renewal",
+          "raise": "Raise"
+        },
+        "stateName": {
+          "draft": "draft",
+          "open": "open",
+          "paid": "paid",
+          "failed": "failed",
+          "void": "void"
+        }
+      },
+      "refunds": {
+        "title": "Refunds waiting and failed",
+        "empty": "No refund is waiting or failed.",
+        "created": "Made",
+        "state": "Refund",
+        "parts": "Paid back parts",
+        "goes": "Where it goes",
+        "stripe": "Stripe ids",
+        "actions": "Actions",
+        "fee": "Fee: {{amount}}",
+        "card": "To the card: {{amount}}",
+        "balance": "To the credit balance: {{amount}}",
+        "again": "Try again",
+        "againName": "Try again: refund of {{amount}} made {{time}}",
+        "nothingWaits": "No money is waiting to be paid back.",
+        "stateName": {
+          "sending": "Being sent",
+          "waiting": "Waiting",
+          "done": "Done",
+          "failed": "Failed"
+        },
+        "cause": {
+          "stopped": "Collection ended",
+          "asked": "Asked by the workspace",
+          "staff": "Started by staff",
+          "deleted": "Workspace being deleted"
+        },
+        "via": {
+          "credit_note": "Credit note",
+          "refund": "Refund"
+        }
+      },
+      "ledger": {
+        "title": "Ledger",
+        "empty": "The ledger is empty.",
+        "failed": "The ledger could not be loaded.",
+        "booked": "Booked",
+        "day": "Day",
+        "kind": "Kind",
+        "media": "Advertising",
+        "fee": "Fee",
+        "tax": "Tax",
+        "account": "Account",
+        "note": "Reason or code",
+        "marker": "Note"
+      },
+      "kind": {
+        "received": "Payment",
+        "spent": "Spent",
+        "corrected": "Spending corrected",
+        "refunded": "Paid back",
+        "disputed": "Dispute",
+        "absorbed": "Carried by us",
+        "adjusted": "Correction",
+        "shared": "Lead finding"
+      },
+      "correct": {
+        "open": "Correct",
+        "title": "Correct the money of {{name}}",
+        "currency": "Currency",
+        "chooseCurrency": "Choose a currency",
+        "currencyRefused": "The server did not accept this currency.",
+        "currencyNow": "The currency of this workspace is now {{currency}}. Check the amount.",
+        "direction": "Direction",
+        "up": "Put money in",
+        "down": "Take money out",
+        "amount": "Amount",
+        "amountIn": "Amount in {{currency}}",
+        "reason": "Reason (3 to 500 characters)",
+        "change": {
+          "up": "{{amount}} ({{currency}}) is added to the advertising money of {{name}}.",
+          "down": "{{amount}} ({{currency}}) is taken out of the advertising money of {{name}}."
+        },
+        "ledgerOnly": "A correction is booked in our ledger. No card is charged or refunded.",
+        "confirm": "Book correction",
+        "done": "Correction booked. Left now: {{amount}}.",
+        "lost": "The same correction is booked only once, however often you press the button. To change it, cancel and check the ledger first.",
+        "unknown": "No answer came back. The correction may have been booked: check the ledger before you correct again."
+      },
+      "payBack": {
+        "open": "Pay back what is left",
+        "title": "Pay back the money of {{name}}?",
+        "change": "{{amount}} ({{currency}}) of advertising money, with the fee and tax that belong to it, goes from us back to {{name}}. Refunds that failed are tried again.",
+        "confirm": "Pay back",
+        "resend": "No new money is paid back. Refunds to {{name}} whose answer was lost are sent again.",
+        "nothing": "Nothing is left to pay back.",
+        "nothingNew": "No new money was paid back. A refund that failed is in the list with its code.",
+        "done": "{{amount}} of advertising money is being paid back."
       }
     }
   },
@@ -6701,6 +7075,7 @@
         "assistant": "Voice",
         "intake": "Import",
         "knowledge": "Knowledge base",
+        "personal": "Personal changes",
         "shell": "Navigation"
       },
       "settingTexts": {
@@ -6742,6 +7117,19 @@
             "workspaceDefault": "Workspace default",
             "members": "Members with their own choice",
             "member": "Member"
+          },
+          "personal": {
+            "layout": "Own layout",
+            "fields": "Own fields",
+            "pages": "Own pages",
+            "share": "Showing own pages to others",
+            "shareModes": {
+              "off": "Nobody",
+              "users": "Colleagues",
+              "usersAndTeams": "Colleagues and teams"
+            },
+            "keepVisible": "Always visible",
+            "offFor": "Members this is off for"
           }
         }
       },

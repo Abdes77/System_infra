@@ -328,6 +328,11 @@ export const FEATURES = [
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
   },
+  {
+    key: 'advertising.funds',
+    description:
+      'Advertising money: a monthly advertising budget paid in advance, its renewal and its ledger; off unless granted',
+  },
   { key: 'workflows.ai', description: 'The AI step in workflows; off unless granted' },
   {
     key: 'money.entities',
@@ -561,6 +566,26 @@ export const FEATURES = [
     key: 'automations.replay',
     description:
       'A new version of an automation is tried on past cases of this workspace before it is used, without any effect; off unless granted',
+  },
+  {
+    key: 'personal.layout',
+    description:
+      "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",
+  },
+  {
+    key: 'personal.fields',
+    description:
+      'Own fields: notes, dates and marks a user adds to records and alone sees; off unless granted',
+  },
+  {
+    key: 'personal.pages',
+    description:
+      "Own pages: screens a user makes from blocks, shown with the user's own rights; off unless granted",
+  },
+  {
+    key: 'personal.share',
+    description:
+      'Showing own pages to colleagues and teams, each of whom sees them with their own rights; needs personal.pages; off unless granted',
   },
   {
     key: 'inbox.ai.leads',

@@ -1,0 +1,1 @@
+packages/db/src/personal.ts:1: the map OWNER_COLUMN and the list of tools/checks/personal-tables.mjs differ in personal_notes

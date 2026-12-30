@@ -1331,6 +1331,72 @@
     "closedBy": "packages/server/test/assistant/card.test.ts"
   },
   {
+    "id": "F-TSHO18-1",
+    "title": "Without a reserve the answer to a bid said that the reserve was reached",
+    "severity": "low",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/auction.ts",
+    "fix": "`checkBid` answered `reached: true` for every bid in an auction without a reserve, so a caller that passes it on would tell the seller or a bidder of a reserve that was never set. The amount of a reserve was in no answer. Closed by TSHO18S06: `reached` is true only at or above a reserve that there is; without one the answer is the same as under one, and that there is none is said by the word `none` of `shownState` alone, as the spec has it.",
+    "test": "packages/market/test/auction.test.ts (F-TSHO18-1: never answers a bid that a reserve is reached)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/auction.test.ts"
+  },
+  {
+    "id": "F-TSHO18-2",
+    "title": "A member held by a prototype vanished without an issue",
+    "severity": "low",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/parse.ts, packages/market/src/auction.ts",
+    "fix": "A list with a prototype of its own, or an object whose prototype copied one name of `Object.prototype`, passed the parsers and `checkAuctionPlan` as plain data, and what its prototype held was dropped without a word although nothing may be. The value was in no result, and JSON cannot make such an input. Closed by TSHO18S06: `plain.ts` takes only the prototypes of the language, of any realm, with nothing added; anything else is `wrong_type`.",
+    "test": "packages/market/test/docs.test.ts (F-TSHO18-2: is refused also where a prototype holds it, in an object and in a list)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/docs.test.ts"
+  },
+  {
+    "id": "F-TSHO18-3",
+    "title": "Marks without width hid a telephone number or an address",
+    "severity": "low",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-fold.ts, packages/market/src/form.ts",
+    "fix": "The finder took out the characters that Unicode calls ignorable. U+FFF9 to U+FFFB and U+13430 to U+1343F have no width either and are not among them, so one of them within a telephone number or before the sign of an e-mail address left it unmarked, and it was stored too. Closed by TSHO18S06: both are taken out in the searched form and in the stored text, by one definition.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-3: marks without width that Unicode does not count as ignorable)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TSHO18-4",
+    "title": "A telephone number with middle dots, other brackets or a date beside it was not marked",
+    "severity": "medium",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-phone.ts",
+    "fix": "The rule promises numbers with dots and brackets between the digits, and only the full stop and three kinds of brackets were known: `070·123·45·67` left the business unmarked. A number of nine digits that begins with no 0 was lost too when a date stood beside it, because the two together have more than 15 digits. Closed by TSHO18S06: dots at any height and brackets of every kind part a number, and what stands beside a date is looked at alone.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-4: other dots and brackets within a number, and a date beside it)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TSHO18-5",
+    "title": "A web or e-mail address went unmarked by the sign behind it or a space in its brackets",
+    "severity": "medium",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-address.ts",
+    "fix": "A name with a known ending counted only before a short list of signs, so `<example.com>`, `example.com#x` and an address before an Arabic comma or an emoji were missed, and so was an e-mail address written with `( at )` or `{at}`. Closed by TSHO18S06: any sign ends a name but a letter, a digit, a dash or a low line, and `at` and `dot` are read in brackets of every kind, with or without spaces in them.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-5: other signs behind a web address, and spaces or braces at a spelled sign)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
+    "id": "F-TSHO18-6",
+    "title": "The seller's name in capitals was not found when capitals write a letter as others",
+    "severity": "medium",
+    "boundary": "The market's documents and rules (track TSHO18)",
+    "where": "packages/market/src/text-fold.ts",
+    "fix": "Names and identifiers are compared without case, but by lower case alone: a name with a sharp s in capitals (`GROSSMANN`), or one with a dotless i, was another text, so a seller who hides the name could give it away in capitals. Closed by TSHO18S06: every letter goes through its capital, so both forms are one.",
+    "test": "packages/market/test/text.test.ts (F-TSHO18-6: a name whose capitals are written with other letters)",
+    "step": "TSHO18S06",
+    "closedBy": "packages/market/test/text.test.ts"
+  },
+  {
     "id": "F-TINB4-1",
     "title": "A customer's message left unanswered without a notice when the last reply run died",
     "severity": "medium",

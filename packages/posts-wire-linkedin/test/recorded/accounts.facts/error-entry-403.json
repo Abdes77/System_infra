@@ -1,0 +1,27 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The page shows this entry for /rest/organizations, not for organizationsLookup.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {},
+      "statuses": {
+        "1000001": 403
+      },
+      "errors": {
+        "1000001": {
+          "message": "Viewer don't have permission to the ADMIN_ONLY VisibilityReduction for urn:li:organization:1000001",
+          "status": 403
+        }
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "no_right",
+    "retryAfterMs": null
+  }
+}

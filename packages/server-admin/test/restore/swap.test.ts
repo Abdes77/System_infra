@@ -1306,7 +1306,9 @@ describe('an invoice written between the check and the end of the swap', () => {
   /** Writes V's first invoice again, unchanged, until it is stored behind the second one. */
   const storeFirstLast = () =>
     onTenant(v.tenantId, async (qv) => {
-      for (let tries = 0; tries < 10; tries += 1) {
+      // Each writing takes a new place, and none is freed before this transaction ends: once the
+      // earlier pages are full, it lies behind. How many that takes depends on their free room.
+      for (let tries = 0; tries < 500; tries += 1) {
         await qv('update tenant.rt_invoice set note = note where id = $1::uuid', [vFirst]);
         const rows = await qv(
           'select id::text as id from tenant.rt_invoice where id = any($1::uuid[]) order by ctid',
