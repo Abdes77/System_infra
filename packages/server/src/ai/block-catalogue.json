@@ -2247,6 +2247,118 @@
     }
   },
   {
+    "type": "report.compare",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report comparison",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:report.compare.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:report.compare.settings.filter",
+          "x-widget": "expression"
+        },
+        "dateFieldId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "title": "Date field",
+          "x-label": "records:report.compare.settings.dateFieldId",
+          "x-widget": "field"
+        },
+        "fromVar": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "title": "From variable",
+          "x-label": "records:report.compare.settings.fromVar",
+          "x-widget": "variable"
+        },
+        "toVar": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "title": "To variable",
+          "x-label": "records:report.compare.settings.toVar",
+          "x-widget": "variable"
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "fn": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg"
+              ],
+              "title": "Measure",
+              "x-label": "records:report.compare.settings.measure.fn"
+            },
+            "field": {
+              "title": "Field",
+              "x-label": "records:report.compare.settings.measure.field",
+              "x-widget": "field",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "fn"
+          ],
+          "title": "Measure",
+          "x-label": "records:report.compare.settings.measure"
+        },
+        "compareWith": {
+          "type": "string",
+          "enum": [
+            "previousPeriod",
+            "previousYear"
+          ],
+          "title": "Compare with",
+          "x-label": "records:report.compare.settings.compareWith"
+        },
+        "label": {
+          "title": "Label",
+          "x-label": "records:report.compare.settings.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "format": {
+          "title": "Number format",
+          "x-label": "records:report.compare.settings.format",
+          "type": "string",
+          "enum": [
+            "standard",
+            "compact"
+          ]
+        }
+      },
+      "required": [
+        "typeId",
+        "dateFieldId",
+        "fromVar",
+        "toVar",
+        "measure",
+        "compareWith"
+      ]
+    }
+  },
+  {
     "type": "report.export",
     "feature": "reports.export",
     "version": 1,
@@ -2538,6 +2650,188 @@
       },
       "required": [
         "items"
+      ]
+    }
+  },
+  {
+    "type": "report.pivot",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report cross table",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:report.pivot.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "filter": {
+          "title": "Filter",
+          "x-label": "records:report.pivot.settings.filter",
+          "x-widget": "expression"
+        },
+        "range": {
+          "title": "Date range",
+          "x-label": "records:report.pivot.settings.range",
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Date field",
+              "x-label": "records:report.pivot.settings.range.fieldId",
+              "x-widget": "field"
+            },
+            "fromVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "From variable",
+              "x-label": "records:report.pivot.settings.range.fromVar",
+              "x-widget": "variable"
+            },
+            "toVar": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+              "title": "To variable",
+              "x-label": "records:report.pivot.settings.range.toVar",
+              "x-widget": "variable"
+            }
+          },
+          "required": [
+            "fieldId",
+            "fromVar",
+            "toVar"
+          ]
+        },
+        "rows": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.pivot.settings.rows.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.pivot.settings.rows.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "Rows",
+          "x-label": "records:report.pivot.settings.rows"
+        },
+        "columns": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Field",
+              "x-label": "records:report.pivot.settings.columns.field",
+              "x-widget": "field"
+            },
+            "period": {
+              "title": "Period",
+              "x-label": "records:report.pivot.settings.columns.period",
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ]
+            }
+          },
+          "required": [
+            "field"
+          ],
+          "title": "Columns",
+          "x-label": "records:report.pivot.settings.columns"
+        },
+        "measure": {
+          "type": "object",
+          "properties": {
+            "fn": {
+              "type": "string",
+              "enum": [
+                "count",
+                "sum",
+                "avg"
+              ],
+              "title": "Measure",
+              "x-label": "records:report.pivot.settings.measure.fn"
+            },
+            "field": {
+              "title": "Field",
+              "x-label": "records:report.pivot.settings.measure.field",
+              "x-widget": "field",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "fn"
+          ],
+          "title": "Measure",
+          "x-label": "records:report.pivot.settings.measure"
+        },
+        "rowTotals": {
+          "title": "Row totals",
+          "x-label": "records:report.pivot.settings.rowTotals",
+          "type": "boolean"
+        },
+        "columnTotals": {
+          "title": "Column totals",
+          "x-label": "records:report.pivot.settings.columnTotals",
+          "type": "boolean"
+        },
+        "maxColumns": {
+          "default": 20,
+          "title": "Most columns",
+          "x-label": "records:report.pivot.settings.maxColumns",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "title": {
+          "title": "Title",
+          "x-label": "records:report.pivot.settings.title",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "typeId",
+        "rows",
+        "columns",
+        "measure"
       ]
     }
   },

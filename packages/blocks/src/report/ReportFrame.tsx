@@ -22,6 +22,8 @@ export interface ReportFrameProps {
   onRetry?: (() => Promise<void>) | undefined;
   /** The instant up to which stored totals are complete (`TotalsState.computedAt`). */
   computedAt?: string | undefined;
+  /** What the empty state says instead of "Nothing to show for this choice.". */
+  emptyText?: string | undefined;
   children?: ReactNode;
 }
 
@@ -40,7 +42,8 @@ export function ReportLoading() {
 
 const NOTE = 'rounded-xl border bg-card p-4.5 text-sm';
 
-export function ReportFrame({ title, state, onRetry, computedAt, children }: ReportFrameProps) {
+export function ReportFrame(props: ReportFrameProps) {
+  const { title, state, onRetry, computedAt, emptyText, children } = props;
   const page = useReportPage();
   const building = useBlockRuntime('ReportFrame').building === true;
   const box = useRef<HTMLDivElement>(null);
@@ -74,7 +77,7 @@ export function ReportFrame({ title, state, onRetry, computedAt, children }: Rep
         {is === 'loading' ? <ReportLoading /> : null}
         {is === 'empty' ? (
           <p data-slot="report-empty" className={`${NOTE} text-muted-foreground`}>
-            {t('reports:screen.empty')}
+            {emptyText ?? t('reports:screen.empty')}
           </p>
         ) : null}
       </div>

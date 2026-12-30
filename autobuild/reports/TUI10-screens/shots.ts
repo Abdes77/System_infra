@@ -61,7 +61,9 @@ async function showReport(
     );
   }
   await page.goto(`http://${host}/p/${id}`);
-  await expect(page.locator('[data-slot="report-frame"]')).toHaveAttribute(
+  await expect(
+    page.locator('[data-slot="report-table-block"] [data-slot="report-frame"]'),
+  ).toHaveAttribute(
     'data-state',
     totals ? (totals.status === 200 ? 'empty' : 'error') : 'ready',
   );
@@ -73,6 +75,28 @@ export const shots: Record<string, Shot> = {
     open: async (page, host) => {
       await showReport(page, host);
       await expect(page.getByRole('table', { name: 'Items by status' })).toBeVisible();
+    },
+  },
+  'report-compare': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showReport(page, host);
+      const block = page.locator('[data-slot="report-compare-block"]');
+      await expect(block.locator('[data-slot="report-figure"]')).toBeVisible();
+      await block.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    },
+  },
+  // Scrolled to its far end: the first column and the head stay.
+  'report-pivot': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showReport(page, host);
+      const region = page.getByRole('region', { name: 'Price by status and week due' });
+      await expect(region).toBeVisible();
+      await region.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+        el.scrollIntoView({ block: 'center' });
+      });
     },
   },
   'report-empty': {

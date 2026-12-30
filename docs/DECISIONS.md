@@ -15851,3 +15851,12 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI10, merge of 5067f0a71: `packages/config/src/page-rest.ts` stays as it is for main's two new blocks: `datasource.table` and `module_panels` are content, so a page that holds one of them is not dropped as empty.
 - TUI10, merge of 5067f0a71: the pattern of the tags a made document may hold is built when a document is read, no longer when `packages/blocks/src/document/allow.ts` is loaded (`tools/bundle/test/blocks-side-effects.test.ts`); the pattern itself is unchanged.
 - TUI10, chunk groups (29 December 2026): `settings` in `apps/client/vite.config.ts` holds the first-load settings files of `@erp/print` and `@erp/blocks`, and `contracts` the contracts they import. Measured, gzip, first load: 346.86 kB without, 345.60 with `settings` alone, 346.01 with both; the 495 modules are the same. What a browser loads again when one settings file changes (first load / whole client): 21 to 23 / 21 to 208 kB without, 65 / 582 with `settings` alone, 24 / 249 with both; a new feature key 50 / 334, 65 / 582 and 66 / 583. Chosen: both, the room S12 to S15 need for less than half the reload of one group (order 185).
+
+## Final build, track TUI10 (TUI10S14)
+
+- TUI10S14: the arrow of a change in `report.compare` is hidden from a reader: the sentence beside it already says "Up", "Down" or "No change", so hidden text on the icon would say it twice.
+- TUI10S14: the colours of a change are the tokens `primary` (up), `destructive` (down) and `muted-foreground` (no change); there is no token for a rise.
+- TUI10S14: without both dates the comparison reads nothing and shows the frame's empty state with "Choose a period to compare." (`ReportFrame` got `emptyText`); a date field that is no date or date-time field draws nothing.
+- TUI10S14: a comparison whose count stopped at the store's cap reads "10,000+" and compares nothing with it; the corner of the cross table says the same.
+- TUI10S14: the gallery's comparison has two page variables of its own with fixed starts (16 to 30 January 2030, where the seeded items are due); its cross table is status by week due with three columns, so "Other" and the scroll show.
+

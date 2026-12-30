@@ -91,6 +91,21 @@ const SAMPLES: Record<string, Settings> = {
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
   module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
+  'report.compare': {
+    typeId: TYPE,
+    dateFieldId: QTY,
+    fromVar: 'from',
+    toVar: 'to',
+    measure: { fn: 'count' },
+    compareWith: 'previousPeriod',
+  },
+  'report.pivot': {
+    typeId: TYPE,
+    rows: { field: STATUS },
+    columns: { field: QTY },
+    measure: { fn: 'sum', field: PRICE },
+    maxColumns: 20,
+  },
   'report.export': { formats: ['pdf', 'xlsx'], paper: 'A4' },
   'report.params': {
     items: [
@@ -191,6 +206,14 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Place'), 'sale');
     return (s) => s.on;
   },
+  'report.compare': async (h) => {
+    await setValue(byLabel(h, 'Compare with'), 'previousYear');
+    return (s) => s.compareWith;
+  },
+  'report.pivot': async (h) => {
+    await setValue(byLabel(h, 'Most columns'), '5');
+    return (s) => s.maxColumns;
+  },
   'report.export': async (h) => {
     await setValue(byLabel(h, 'Paper'), 'Letter');
     return (s) => s.paper;
@@ -224,6 +247,8 @@ const EXPECTED: Record<string, unknown> = {
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
   module_panels: 'sale',
+  'report.compare': 'previousYear',
+  'report.pivot': 5,
   'report.export': 'Letter',
   'report.params': 'lastYear',
   'report.table': 20,

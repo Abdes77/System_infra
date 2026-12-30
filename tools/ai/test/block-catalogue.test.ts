@@ -36,15 +36,17 @@ const STANDARD = [
   'print.text',
   'print.totals',
   'print.value',
+  'report.compare',
   'report.export',
   'report.params',
+  'report.pivot',
   'report.table',
   'tabs',
   'text',
 ];
 
 describe('block catalogue', () => {
-  it('holds the 22 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
+  it('holds the 24 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {
@@ -61,6 +63,8 @@ describe('block catalogue', () => {
     expect(list.find((e) => e.type === 'report.table')?.title).toBe('Report table');
     expect(list.find((e) => e.type === 'report.params')?.title).toBe('Report filters');
     expect(list.find((e) => e.type === 'report.export')?.title).toBe('Report export');
+    expect(list.find((e) => e.type === 'report.compare')?.title).toBe('Report comparison');
+    expect(list.find((e) => e.type === 'report.pivot')?.title).toBe('Report cross table');
   });
 
   it('names the child lists of a block with slots', () => {

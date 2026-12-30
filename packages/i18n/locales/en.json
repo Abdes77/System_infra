@@ -1401,7 +1401,9 @@
         "report": {
           "params": "Report filters",
           "table": "Report table",
-          "export": "Report export"
+          "export": "Report export",
+          "compare": "Report comparison",
+          "pivot": "Report cross table"
         }
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -4005,6 +4007,12 @@
         "preparingField": "The index on the field “{{field}}” is being prepared. Try again later.",
         "tooSlow": "Reading this report took too long. Choose a shorter period or try again.",
         "tooSlowField": "Reading this report took too long. An index on the field “{{field}}” may help."
+      },
+      "compare": {
+        "choosePeriod": "Choose a period to compare.",
+        "changedPercent": "{{change}} ({{percent}}) from {{earlier}}",
+        "changed": "{{change}} from {{earlier}}",
+        "earlier": "Earlier value: {{earlier}}"
       }
     },
     "notice": {

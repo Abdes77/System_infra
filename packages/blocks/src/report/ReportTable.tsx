@@ -22,31 +22,56 @@ export interface ReportTableProps {
   node: TableNode;
   /** By column: what is wrong with it, under its heading (only for who builds the page). */
   problems?: readonly (string | undefined)[];
+  /** The first column stays in view while the table is scrolled sideways, as the head does. */
+  stickFirst?: boolean;
 }
 
-export function ReportTable({ caption, node, problems = [] }: ReportTableProps) {
+/**
+ * A cell of the column that stays, with its own line beside and under it: the borders of the table
+ * do not stay with it, and the next cell's ground would paint over a line outside the cell.
+ */
+const STUCK =
+  'sticky start-0 shadow-[inset_-1px_-1px_0_var(--border)] rtl:shadow-[inset_1px_-1px_0_var(--border)]';
+
+/** The ground of the foot (`bg-muted/50` on the card), solid: what scrolls under a cell is hidden. */
+const FOOT_GROUND = 'bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]';
+
+/** The line under the other head cells, which stay at the top only. */
+const UNDER = 'shadow-[inset_0_-1px_0_var(--border)]';
+
+export function ReportTable({
+  caption,
+  node,
+  problems = [],
+  stickFirst = false,
+}: ReportTableProps) {
   const headers = node.headerColumns ?? 0;
   const at = (i: number) =>
     node.align?.[i] === 'end' ? 'text-end' : node.align?.[i] === 'center' ? 'text-center' : '';
   /** The cells of a row; a heading names the row, and an empty one in the foot names nothing. */
-  const cells = (row: readonly string[]) =>
-    row.map((text, i) =>
-      i < headers && text !== '' ? (
+  const cells = (row: readonly string[], ground = 'bg-card') =>
+    row.map((text, i) => {
+      const stuck = stickFirst && i === 0 ? `${STUCK} z-[1] ${ground}` : '';
+      // On a phone the column that stays leaves room for the figures beside it.
+      const width = stickFirst ? 'max-sm:max-w-28' : '';
+      return i < headers && text !== '' ? (
         <TableHead
           key={i}
           scope="row"
-          className={`h-auto px-3 py-2 ${i === 0 ? 'font-semibold' : 'font-normal'} ${at(i)}`}
+          className={`h-auto px-3 py-2 ${i === 0 ? 'font-semibold' : 'font-normal'} ${at(i)} ${stuck}`}
         >
           {/* As wide as its text, up to 20 rem; what is longer wraps. */}
-          <bdi className="block w-max max-w-80 whitespace-normal wrap-anywhere">{text}</bdi>
+          <bdi className={`block w-max max-w-80 whitespace-normal wrap-anywhere ${width}`}>
+            {text}
+          </bdi>
         </TableHead>
       ) : (
         // One line per currency.
-        <TableCell key={i} className={`px-3 whitespace-pre tabular-nums ${at(i)}`}>
+        <TableCell key={i} className={`px-3 whitespace-pre tabular-nums ${at(i)} ${stuck}`}>
           <bdi>{text}</bdi>
         </TableCell>
-      ),
-    );
+      );
+    });
   return (
     <section
       data-slot="report-table"
@@ -63,7 +88,9 @@ export function ReportTable({ caption, node, problems = [] }: ReportTableProps) 
               <TableHead
                 key={i}
                 scope="col"
-                className={`sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--border)] ${TABLE_HEAD_CLASS} ${at(i)}`}
+                className={`sticky top-0 ${TABLE_HEAD_CLASS} ${at(i)} ${
+                  stickFirst && i === 0 ? `${STUCK} z-20` : `${UNDER} z-10`
+                }`}
               >
                 <bdi>{heading}</bdi>
                 {problems[i] ? (
@@ -87,7 +114,7 @@ export function ReportTable({ caption, node, problems = [] }: ReportTableProps) 
         {node.foot ? (
           <TableFooter>
             {node.foot.map((row, r) => (
-              <TableRow key={r}>{cells(row)}</TableRow>
+              <TableRow key={r}>{cells(row, FOOT_GROUND)}</TableRow>
             ))}
           </TableFooter>
         ) : null}

@@ -11,7 +11,7 @@ import {
   tableCalcMeasures,
   tableModel,
 } from '@erp/print/report/screen';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { formatNumber } from '../../fields/format.ts';
 import { type TotalsState, useBlockRuntime } from '../../hooks.ts';
@@ -26,7 +26,8 @@ import {
   useReportPage,
 } from '../../report/context.ts';
 import { Load } from '../../report/Load.tsx';
-import { ReportFrame, ReportLoading, type ReportState } from '../../report/ReportFrame.tsx';
+import { Named } from '../../report/Named.tsx';
+import { ReportFrame, type ReportState } from '../../report/ReportFrame.tsx';
 import { ReportTable, type TableNode } from '../../report/ReportTable.tsx';
 import { tableTotals } from './query.ts';
 import type { TableSettings } from './settings.ts';
@@ -101,18 +102,6 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
       ) : null}
     </ReportFrame>
   );
-}
-
-/**
- * The table once its names are here. A later answer may bring a group whose name is not here yet: the
- * table then stays, with where it is scrolled and its focus, and the context says what is on its way.
- */
-function Named({ waits, children }: { waits: boolean; children: ReactNode }) {
-  const [drawn, setDrawn] = useState(!waits);
-  useEffect(() => {
-    if (!waits) setDrawn(true);
-  }, [waits]);
-  return waits && !drawn ? <ReportLoading /> : children;
 }
 
 /** The group keys of the rows shown, with their fields. */

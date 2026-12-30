@@ -18,8 +18,8 @@ packages/blocks/test/<type>/   unit tests
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `email.document`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`,
-`meetings`, `module_panels`, `print.button`, `print.document`, `report.export`, `report.params`,
-`report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`meetings`, `module_panels`, `print.button`, `print.document`, `report.compare`, `report.export`,
+`report.params`, `report.pivot`, `report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -206,6 +206,15 @@ groups and, with `totalRow`, the foot. The formula parser is loaded only when th
 `calculated`; a column with a problem is left out, or stands with the problem under its heading while
 `building`. A foot whose count stopped at the store's cap reads "10,000+", and a column calculated from
 that count is empty there. Money is never converted: each currency stands for itself, as in the file.
+
+`report.compare` (feature `reports.pages`) is one figure over the period of two page variables beside the
+period before, or a year before (29 February becomes 28). The change is one sentence, "Up 12 (8%) from
+150", with its direction in words; the arrow and the colour come on top. No earlier value: "—" and no per
+cent. Without both dates it asks to choose a period and reads nothing.
+
+`report.pivot` (feature `reports.pages`) is one measure by the values of two fields, with row and column
+totals and "Other" past `maxColumns`; an average has no "Other" and no sum. The head and the first column
+stay while it is scrolled (`ReportTable` with `stickFirst`), also right to left.
 
 `report.params` (feature `reports.pages`) is the bar of one to eight items, each over one page variable
 (a period: two). It sets nothing when it opens: the page starts with its variables and the initial

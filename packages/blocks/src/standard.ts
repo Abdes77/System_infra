@@ -16,8 +16,10 @@ import { meetingsBlock } from './blocks/meetings/definition.ts';
 import { modulePanelsBlock } from './blocks/module_panels/definition.ts';
 import { printButtonBlock } from './blocks/print.button/definition.ts';
 import { printDocumentBlock } from './blocks/print.document/definition.ts';
+import { reportCompareBlock } from './blocks/report.compare/definition.ts';
 import { reportExportBlock } from './blocks/report.export/definition.ts';
 import { reportParamsBlock } from './blocks/report.params/definition.ts';
+import { reportPivotBlock } from './blocks/report.pivot/definition.ts';
 import { reportTableBlock } from './blocks/report.table/definition.ts';
 import { tabsBlock } from './blocks/tabs/definition.ts';
 import { textBlock } from './blocks/text/definition.ts';
@@ -47,4 +49,6 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(reportTableBlock);
   registry.register(reportParamsBlock);
   registry.register(reportExportBlock);
+  registry.register(reportCompareBlock);
+  registry.register(reportPivotBlock);
 }

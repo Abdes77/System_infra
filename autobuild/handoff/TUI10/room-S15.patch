@@ -1,0 +1,737 @@
+diff --git a/packages/blocks/src/blocks/email.document/definition.ts b/packages/blocks/src/blocks/email.document/definition.ts
+index 7103694ffc..c8ada428df 100644
+--- a/packages/blocks/src/blocks/email.document/definition.ts
++++ b/packages/blocks/src/blocks/email.document/definition.ts
+@@ -6,11 +6,7 @@ import { defineBlock } from '../../contract.ts';
+ import type { EmailSettings } from './settings.ts';
+ 
+ export const emailDocumentBlock = defineBlock<EmailSettings>({
+-  type: 'email.document',
+-  version: emailSettingsDef.version,
++  ...emailSettingsDef,
+   feature: 'print.emails',
+-  settings: emailSettingsDef.settings,
+-  migrate: emailSettingsDef.migrate,
+-  slots: emailSettingsDef.slots,
+   component: () => import('./Component.tsx'),
+ });
+diff --git a/packages/blocks/src/blocks/print.document/definition.ts b/packages/blocks/src/blocks/print.document/definition.ts
+index 465fd673d5..192b310e6f 100644
+--- a/packages/blocks/src/blocks/print.document/definition.ts
++++ b/packages/blocks/src/blocks/print.document/definition.ts
+@@ -6,11 +6,7 @@ import { defineBlock } from '../../contract.ts';
+ import type { DocumentSettings } from './settings.ts';
+ 
+ export const printDocumentBlock = defineBlock<DocumentSettings>({
+-  type: 'print.document',
+-  version: documentSettingsDef.version,
++  ...documentSettingsDef,
+   feature: 'print.templates',
+-  settings: documentSettingsDef.settings,
+-  migrate: documentSettingsDef.migrate,
+-  slots: documentSettingsDef.slots,
+   component: () => import('./Component.tsx'),
+ });
+diff --git a/packages/blocks/src/blocks/report.compare/Component.tsx b/packages/blocks/src/blocks/report.compare/Component.tsx
+index ff1f40644d..3ff2576ad7 100644
+--- a/packages/blocks/src/blocks/report.compare/Component.tsx
++++ b/packages/blocks/src/blocks/report.compare/Component.tsx
+@@ -23,6 +23,8 @@ import type { CompareSettings } from './settings.ts';
+ type Needs = NonNullable<ReturnType<typeof compareTotals>>;
+ type Ctx = ReturnType<typeof reportContext>;
+ 
++export { data } from './query.ts';
++
+ export default function ReportCompareBlock({ id, settings }: BlockProps<CompareSettings>) {
+   const page = useReportPage();
+   // The type or a field is not the person's: nothing is drawn and nothing is said.
+@@ -76,7 +78,10 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
+           <p className="text-[13px] text-muted-foreground wrap-anywhere">{model.label}</p>
+           {linesOf(settings, ctx, needs, answers).map(({ key, value, sentence, change }) => (
+             <div key={key} className="mt-1">
+-              <p className="text-[30px] leading-9 font-bold tabular-nums wrap-anywhere">
++              <p
++                className="font-bold tabular-nums wrap-anywhere"
++                style={{ fontSize: 30, lineHeight: '2.25rem' }}
++              >
+                 <bdi>{value}</bdi>
+               </p>
+               <Change change={change} sentence={sentence} />
+diff --git a/packages/blocks/src/blocks/report.compare/definition.ts b/packages/blocks/src/blocks/report.compare/definition.ts
+index 9249c41d65..19af5c1e15 100644
+--- a/packages/blocks/src/blocks/report.compare/definition.ts
++++ b/packages/blocks/src/blocks/report.compare/definition.ts
+@@ -4,12 +4,11 @@ import { compareSettingsDef } from '@erp/print/report/settings';
+ import { defineBlock } from '../../contract.ts';
+ import type { CompareSettings } from './settings.ts';
+ 
++const load = () => import('./Component.tsx');
++
+ export const reportCompareBlock = defineBlock<CompareSettings>({
+-  type: 'report.compare',
+-  version: compareSettingsDef.version,
++  ...compareSettingsDef,
+   feature: 'reports.pages',
+-  settings: compareSettingsDef.settings,
+-  migrate: compareSettingsDef.migrate,
+-  lazyData: () => import('./query.ts'),
+-  component: () => import('./Component.tsx'),
++  lazyData: load,
++  component: load,
+ });
+diff --git a/packages/blocks/src/blocks/report.export/definition.ts b/packages/blocks/src/blocks/report.export/definition.ts
+index b44ce15352..e1bf284fb0 100644
+--- a/packages/blocks/src/blocks/report.export/definition.ts
++++ b/packages/blocks/src/blocks/report.export/definition.ts
+@@ -4,10 +4,7 @@ import { defineBlock } from '../../contract.ts';
+ import type { ExportSettings } from './settings.ts';
+ 
+ export const reportExportBlock = defineBlock<ExportSettings>({
+-  type: 'report.export',
+-  version: exportSettingsDef.version,
++  ...exportSettingsDef,
+   feature: 'reports.export',
+-  settings: exportSettingsDef.settings,
+-  migrate: exportSettingsDef.migrate,
+   component: () => import('./Component.tsx'),
+ });
+diff --git a/packages/blocks/src/blocks/report.params/definition.ts b/packages/blocks/src/blocks/report.params/definition.ts
+index 73f695eb90..6dd2f59f41 100644
+--- a/packages/blocks/src/blocks/report.params/definition.ts
++++ b/packages/blocks/src/blocks/report.params/definition.ts
+@@ -5,10 +5,7 @@ import { defineBlock } from '../../contract.ts';
+ import type { ParamsSettings } from './settings.ts';
+ 
+ export const reportParamsBlock = defineBlock<ParamsSettings>({
+-  type: 'report.params',
+-  version: paramsSettingsDef.version,
++  ...paramsSettingsDef,
+   feature: 'reports.pages',
+-  settings: paramsSettingsDef.settings,
+-  migrate: paramsSettingsDef.migrate,
+   component: () => import('./Component.tsx'),
+ });
+diff --git a/packages/blocks/src/blocks/report.pivot/Component.tsx b/packages/blocks/src/blocks/report.pivot/Component.tsx
+index 8d8ca0f490..475063f016 100644
+--- a/packages/blocks/src/blocks/report.pivot/Component.tsx
++++ b/packages/blocks/src/blocks/report.pivot/Component.tsx
+@@ -24,6 +24,8 @@ import type { PivotSettings } from './settings.ts';
+ type Needs = NonNullable<ReturnType<typeof pivotTotals>>;
+ type Ctx = ReturnType<typeof reportContext>;
+ 
++export { data } from './query.ts';
++
+ export default function ReportPivotBlock({ id, settings }: BlockProps<PivotSettings>) {
+   const page = useReportPage();
+   const needs = pivotTotals(settings, page.scope, page);
+diff --git a/packages/blocks/src/blocks/report.pivot/definition.ts b/packages/blocks/src/blocks/report.pivot/definition.ts
+index a3b98c93a7..5177e0cbd4 100644
+--- a/packages/blocks/src/blocks/report.pivot/definition.ts
++++ b/packages/blocks/src/blocks/report.pivot/definition.ts
+@@ -4,12 +4,11 @@ import { pivotSettingsDef } from '@erp/print/report/settings';
+ import { defineBlock } from '../../contract.ts';
+ import type { PivotSettings } from './settings.ts';
+ 
++const load = () => import('./Component.tsx');
++
+ export const reportPivotBlock = defineBlock<PivotSettings>({
+-  type: 'report.pivot',
+-  version: pivotSettingsDef.version,
++  ...pivotSettingsDef,
+   feature: 'reports.pages',
+-  settings: pivotSettingsDef.settings,
+-  migrate: pivotSettingsDef.migrate,
+-  lazyData: () => import('./query.ts'),
+-  component: () => import('./Component.tsx'),
++  lazyData: load,
++  component: load,
+ });
+diff --git a/packages/blocks/src/blocks/report.table/Component.tsx b/packages/blocks/src/blocks/report.table/Component.tsx
+index 544f3a05e4..17e515e246 100644
+--- a/packages/blocks/src/blocks/report.table/Component.tsx
++++ b/packages/blocks/src/blocks/report.table/Component.tsx
+@@ -35,6 +35,8 @@ import type { TableSettings } from './settings.ts';
+ type Needs = NonNullable<ReturnType<typeof tableTotals>>;
+ type Ctx = ReturnType<typeof reportContext>;
+ 
++export { data } from './query.ts';
++
+ export default function ReportTableBlock({ id, settings }: BlockProps<TableSettings>) {
+   const page = useReportPage();
+   const needs = tableTotals(settings, page.scope, page);
+diff --git a/packages/blocks/src/blocks/report.table/definition.ts b/packages/blocks/src/blocks/report.table/definition.ts
+index 9cf49d4604..ef843ef417 100644
+--- a/packages/blocks/src/blocks/report.table/definition.ts
++++ b/packages/blocks/src/blocks/report.table/definition.ts
+@@ -5,12 +5,11 @@ import { tableSettingsDef } from '@erp/print/report/settings';
+ import { defineBlock } from '../../contract.ts';
+ import type { TableSettings } from './settings.ts';
+ 
++const load = () => import('./Component.tsx');
++
+ export const reportTableBlock = defineBlock<TableSettings>({
+-  type: 'report.table',
+-  version: tableSettingsDef.version,
++  ...tableSettingsDef,
+   feature: 'reports.pages',
+-  settings: tableSettingsDef.settings,
+-  migrate: tableSettingsDef.migrate,
+-  lazyData: () => import('./query.ts'),
+-  component: () => import('./Component.tsx'),
++  lazyData: load,
++  component: load,
+ });
+diff --git a/packages/blocks/src/document/DocumentPreview.tsx b/packages/blocks/src/document/DocumentPreview.tsx
+index e54202742b..8e0ca7674e 100644
+--- a/packages/blocks/src/document/DocumentPreview.tsx
++++ b/packages/blocks/src/document/DocumentPreview.tsx
+@@ -114,7 +114,10 @@ function Loaded({ pageId, recordId, actions, print, onRetry }: LoadedProps) {
+   return (
+     <div role="status" className="rounded-xl border bg-muted p-4 max-sm:p-2">
+       <span className="sr-only">{t('preview.loading')}</span>
+-      <Skeleton className="mx-auto aspect-[210/297] w-full max-w-198.5" />
++      <Skeleton
++        className="mx-auto w-full"
++        style={{ aspectRatio: '210 / 297', maxWidth: '49.625rem' }}
++      />
+     </div>
+   );
+ }
+@@ -212,8 +215,9 @@ function Sheet({
+           <div
+             dir={doc.dir}
+             data-slot="document-sheet"
+-            className="relative bg-[Canvas] shadow-md scheme-light"
++            className="relative shadow-md scheme-light"
+             style={{
++              background: 'Canvas',
+               width,
+               height,
+               transformOrigin: '0 0',
+diff --git a/packages/blocks/src/document/EmailPreview.tsx b/packages/blocks/src/document/EmailPreview.tsx
+index 1ba53377fa..0c68c91b71 100644
+--- a/packages/blocks/src/document/EmailPreview.tsx
++++ b/packages/blocks/src/document/EmailPreview.tsx
+@@ -177,7 +177,7 @@ function Html({ html }: { html: string }) {
+     <div className="overflow-hidden rounded-xl border bg-card">
+       <div ref={measure} />
+       {/* The e-mail is made for a light page, in the dark design too. */}
+-      <div className="mx-auto w-fit bg-[Canvas] scheme-light">
++      <div className="mx-auto w-fit scheme-light" style={{ background: 'Canvas' }}>
+         <DocumentFrame
+           html={html}
+           title={t('email.frame')}
+diff --git a/packages/blocks/src/document/allow.ts b/packages/blocks/src/document/allow.ts
+index 22429a50e1..f451b50454 100644
+--- a/packages/blocks/src/document/allow.ts
++++ b/packages/blocks/src/document/allow.ts
+@@ -98,8 +98,8 @@ const DRAWN = [
+   'role',
+   'aria-label',
+   'preserveAspectRatio',
+-  'shape-rendering',
+-  'transform',
++  // Not each in quotes: the last alone would read as a class name and be built into the stylesheet.
++  ...'shape-rendering|transform'.split('|'),
+ ];
+ const SVG_NAMES: Names = {
+   svg: [...DRAWN, ...PART],
+diff --git a/packages/blocks/src/report/ReportTable.tsx b/packages/blocks/src/report/ReportTable.tsx
+index cd85dd46ab..cf311a58d0 100644
+--- a/packages/blocks/src/report/ReportTable.tsx
++++ b/packages/blocks/src/report/ReportTable.tsx
+@@ -33,8 +33,11 @@ export interface ReportTableProps {
+ const STUCK =
+   'sticky start-0 shadow-[inset_-1px_-1px_0_var(--border)] rtl:shadow-[inset_1px_-1px_0_var(--border)]';
+ 
+-/** The ground of the foot (`bg-muted/50` on the card), solid: what scrolls under a cell is hidden. */
+-const FOOT_GROUND = 'bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]';
++/**
++ * The ground of the foot (`bg-muted/50` on the card), solid: what scrolls under a cell is hidden. A
++ * style, not a class: a class of its own would stand in the stylesheet of the first load.
++ */
++const FOOT_GROUND = { background: 'color-mix(in oklab, var(--muted) 50%, var(--card))' };
+ 
+ /** The line under the other head cells, which stay at the top only. */
+ const UNDER = 'shadow-[inset_0_-1px_0_var(--border)]';
+@@ -49,15 +52,18 @@ export function ReportTable({
+   const at = (i: number) =>
+     node.align?.[i] === 'end' ? 'text-end' : node.align?.[i] === 'center' ? 'text-center' : '';
+   /** The cells of a row; a heading names the row, and an empty one in the foot names nothing. */
+-  const cells = (row: readonly string[], ground = 'bg-card') =>
++  const cells = (row: readonly string[], ground?: typeof FOOT_GROUND) =>
+     row.map((text, i) => {
+-      const stuck = stickFirst && i === 0 ? `${STUCK} z-[1] ${ground}` : '';
++      const first = stickFirst && i === 0;
++      const stuck = first ? `${STUCK} z-[1] bg-card` : '';
++      const style = first ? ground : undefined;
+       // On a phone the column that stays leaves room for the figures beside it.
+       const width = stickFirst ? 'max-sm:max-w-28' : '';
+       return i < headers && text !== '' ? (
+         <TableHead
+           key={i}
+           scope="row"
++          style={style}
+           className={`h-auto px-3 py-2 ${i === 0 ? 'font-semibold' : 'font-normal'} ${at(i)} ${stuck}`}
+         >
+           {/* As wide as its text, up to 20 rem; what is longer wraps. */}
+@@ -67,7 +73,11 @@ export function ReportTable({
+         </TableHead>
+       ) : (
+         // One line per currency.
+-        <TableCell key={i} className={`px-3 whitespace-pre tabular-nums ${at(i)} ${stuck}`}>
++        <TableCell
++          key={i}
++          style={style}
++          className={`px-3 whitespace-pre tabular-nums ${at(i)} ${stuck}`}
++        >
+           <bdi>{text}</bdi>
+         </TableCell>
+       );
+diff --git a/packages/print/src/blocks/settings/common.ts b/packages/print/src/blocks/settings/common.ts
+index daa8bae68e..8f69d306ab 100644
+--- a/packages/print/src/blocks/settings/common.ts
++++ b/packages/print/src/blocks/settings/common.ts
+@@ -33,6 +33,9 @@ export const localizedText = (max: number = TEXT_MAX) =>
+       `a text is empty or longer than ${max} characters`,
+     );
+ 
++/** The most characters of one formula of a print or report block. */
++export const PRINT_FORMULA_MAX = 4000;
++
+ export const alignSchema = z.enum(['start', 'center', 'end']);
+ 
+ /** The version 1 `migrate` of a settings schema: the settings parsed. */
+@@ -61,3 +64,10 @@ export interface PrintSettingsDef<S> {
+   migrate(settings: unknown, fromVersion: number): S;
+   slots?: 'children' | readonly string[];
+ }
++
++/** Version 1 of a settings half: its `migrate` is the parse. */
++export const firstVersion = <const T extends string, const F extends string, S>(
++  type: T,
++  feature: F,
++  settings: z.ZodType<S>,
++) => ({ type, version: 1, feature, settings, migrate: parseWith(settings) });
+diff --git a/packages/print/src/blocks/settings/document.ts b/packages/print/src/blocks/settings/document.ts
+index 8700ab546f..c680cc6dfd 100644
+--- a/packages/print/src/blocks/settings/document.ts
++++ b/packages/print/src/blocks/settings/document.ts
+@@ -1,6 +1,6 @@
+ // Settings of `print.document`, the root of a print template (design part 10, section 4.2).
+ import { z } from 'zod';
+-import { labeller, localizedText, type PrintSettingsDef, parseWith, uuid } from './common.ts';
++import { firstVersion, labeller, localizedText, uuid } from './common.ts';
+ 
+ const label = labeller('print.document');
+ 
+@@ -41,10 +41,6 @@ export const documentSettings = z.object({
+ export type DocumentSettings = z.output<typeof documentSettings>;
+ 
+ export const documentSettingsDef = {
+-  type: 'print.document',
+-  version: 1,
+-  feature: 'print.templates',
+-  settings: documentSettings,
+-  migrate: parseWith(documentSettings),
++  ...firstVersion('print.document', 'print.templates', documentSettings),
+   slots: ['header', 'body', 'footer'] as const,
+-} satisfies PrintSettingsDef<DocumentSettings>;
++};
+diff --git a/packages/print/src/blocks/settings/email.ts b/packages/print/src/blocks/settings/email.ts
+index 1d8577f5d0..b9f55cc10a 100644
+--- a/packages/print/src/blocks/settings/email.ts
++++ b/packages/print/src/blocks/settings/email.ts
+@@ -2,7 +2,7 @@
+ // record type it is about (none for an e-mail about no record), the subject with segments
+ // `{= <formula> }` and the preheader, the short text a mail program shows after the subject.
+ import { z } from 'zod';
+-import { labeller, localizedText, type PrintSettingsDef, parseWith, uuid } from './common.ts';
++import { firstVersion, labeller, localizedText, uuid } from './common.ts';
+ import { TEXT_SEGMENTS_MAX, textFormulas } from './segments.ts';
+ 
+ const label = labeller('email.document');
+@@ -22,10 +22,6 @@ export const emailSettings = z.object({
+ export type EmailSettings = z.output<typeof emailSettings>;
+ 
+ export const emailSettingsDef = {
+-  type: 'email.document',
+-  version: 1,
+-  feature: 'print.emails',
+-  settings: emailSettings,
+-  migrate: parseWith(emailSettings),
++  ...firstVersion('email.document', 'print.emails', emailSettings),
+   slots: ['body'] as const,
+-} satisfies PrintSettingsDef<EmailSettings>;
++};
+diff --git a/packages/print/src/blocks/settings/value.ts b/packages/print/src/blocks/settings/value.ts
+index 09d6c350ac..1173f8fc71 100644
+--- a/packages/print/src/blocks/settings/value.ts
++++ b/packages/print/src/blocks/settings/value.ts
+@@ -1,10 +1,17 @@
+ // Settings of `print.value`: one formula on the printed record (design part 10, decision 2.16).
+ import { z } from 'zod';
+-import { chars, labeller, localizedText, type PrintSettingsDef, parseWith } from './common.ts';
++import {
++  chars,
++  labeller,
++  localizedText,
++  PRINT_FORMULA_MAX,
++  type PrintSettingsDef,
++  parseWith,
++} from './common.ts';
+ 
+-const label = labeller('print.value');
++export { PRINT_FORMULA_MAX };
+ 
+-export const PRINT_FORMULA_MAX = 4000;
++const label = labeller('print.value');
+ 
+ export const valueSettings = z.object({
+   formula: z
+diff --git a/packages/print/src/report/settings/chart.ts b/packages/print/src/report/settings/chart.ts
+index 9716fd415a..b1bab717c0 100644
+--- a/packages/print/src/report/settings/chart.ts
++++ b/packages/print/src/report/settings/chart.ts
+@@ -1,13 +1,7 @@
+ // Settings of `report.chart` (design part 10, 4.3): one measure grouped by a field, optionally in
+ // series by a second, drawn as a bar, stacked bar, line or pie chart.
+ import { z } from 'zod';
+-import {
+-  labeller,
+-  localizedText,
+-  type PrintSettingsDef,
+-  parseWith,
+-  uuid,
+-} from '../../blocks/settings/common.ts';
++import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
+ import { groupSchema, REPORT_FEATURE, rangeSchema, reportFilter } from './common.ts';
+ import { singleMeasure } from './measure.ts';
+ 
+@@ -39,10 +33,4 @@ export const chartSettings = z.object({
+ });
+ export type ChartSettings = z.output<typeof chartSettings>;
+ 
+-export const chartSettingsDef = {
+-  type: 'report.chart',
+-  version: 1,
+-  feature: REPORT_FEATURE,
+-  settings: chartSettings,
+-  migrate: parseWith(chartSettings),
+-} satisfies PrintSettingsDef<ChartSettings>;
++export const chartSettingsDef = firstVersion('report.chart', REPORT_FEATURE, chartSettings);
+diff --git a/packages/print/src/report/settings/compare.ts b/packages/print/src/report/settings/compare.ts
+index 81a739f6ae..e154e3103f 100644
+--- a/packages/print/src/report/settings/compare.ts
++++ b/packages/print/src/report/settings/compare.ts
+@@ -2,13 +2,7 @@
+ // variables give and over the earlier range (the period before, or a year before), with the
+ // change between them.
+ import { z } from 'zod';
+-import {
+-  labeller,
+-  localizedText,
+-  type PrintSettingsDef,
+-  parseWith,
+-  uuid,
+-} from '../../blocks/settings/common.ts';
++import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
+ import { fieldRef, REPORT_FEATURE, reportFilter, varName } from './common.ts';
+ import { singleMeasure } from './measure.ts';
+ 
+@@ -32,10 +26,4 @@ export const compareSettings = z.object({
+ });
+ export type CompareSettings = z.output<typeof compareSettings>;
+ 
+-export const compareSettingsDef = {
+-  type: 'report.compare',
+-  version: 1,
+-  feature: REPORT_FEATURE,
+-  settings: compareSettings,
+-  migrate: parseWith(compareSettings),
+-} satisfies PrintSettingsDef<CompareSettings>;
++export const compareSettingsDef = firstVersion('report.compare', REPORT_FEATURE, compareSettings);
+diff --git a/packages/print/src/report/settings/export.ts b/packages/print/src/report/settings/export.ts
+index aeb20c351f..db391acdcd 100644
+--- a/packages/print/src/report/settings/export.ts
++++ b/packages/print/src/report/settings/export.ts
+@@ -1,7 +1,7 @@
+ // Settings of `report.export` (design part 10, 4.3, feature `reports.export`): the formats the
+ // page offers and the paper of its PDF. The block prints nothing.
+ import { z } from 'zod';
+-import { labeller, type PrintSettingsDef, parseWith } from '../../blocks/settings/common.ts';
++import { firstVersion, labeller } from '../../blocks/settings/common.ts';
+ 
+ const label = labeller('report.export');
+ 
+@@ -25,10 +25,8 @@ export const exportSettings = z.object({
+ });
+ export type ExportSettings = z.output<typeof exportSettings>;
+ 
+-export const exportSettingsDef = {
+-  type: 'report.export',
+-  version: 1,
+-  feature: REPORT_EXPORT_FEATURE,
+-  settings: exportSettings,
+-  migrate: parseWith(exportSettings),
+-} satisfies PrintSettingsDef<ExportSettings>;
++export const exportSettingsDef = firstVersion(
++  'report.export',
++  REPORT_EXPORT_FEATURE,
++  exportSettings,
++);
+diff --git a/packages/print/src/report/settings/list.ts b/packages/print/src/report/settings/list.ts
+index 64ea042459..9e77f8eba4 100644
+--- a/packages/print/src/report/settings/list.ts
++++ b/packages/print/src/report/settings/list.ts
+@@ -2,13 +2,7 @@
+ // 1 to 20 columns. `limit` is the screen's page size; a PDF holds at most 1,000 rows and a
+ // spreadsheet 10,000.
+ import { z } from 'zod';
+-import {
+-  labeller,
+-  localizedText,
+-  type PrintSettingsDef,
+-  parseWith,
+-  uuid,
+-} from '../../blocks/settings/common.ts';
++import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
+ import { fieldRef, REPORT_FEATURE, rangeSchema, reportFilter } from './common.ts';
+ 
+ const label = labeller('report.list');
+@@ -46,10 +40,4 @@ export const listSettings = z.object({
+ });
+ export type ListSettings = z.output<typeof listSettings>;
+ 
+-export const listSettingsDef = {
+-  type: 'report.list',
+-  version: 1,
+-  feature: REPORT_FEATURE,
+-  settings: listSettings,
+-  migrate: parseWith(listSettings),
+-} satisfies PrintSettingsDef<ListSettings>;
++export const listSettingsDef = firstVersion('report.list', REPORT_FEATURE, listSettings);
+diff --git a/packages/print/src/report/settings/params.ts b/packages/print/src/report/settings/params.ts
+index ed937874f5..e267b99ac7 100644
+--- a/packages/print/src/report/settings/params.ts
++++ b/packages/print/src/report/settings/params.ts
+@@ -1,13 +1,7 @@
+ // Settings of `report.params` (design part 10, 4.3): the parameter bar of a report page, 1 to 8
+ // items, each setting one or two page variables. Printed, it shows the values.
+ import { z } from 'zod';
+-import {
+-  labeller,
+-  localizedText,
+-  type PrintSettingsDef,
+-  parseWith,
+-  uuid,
+-} from '../../blocks/settings/common.ts';
++import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
+ import { fieldRef, REPORT_FEATURE, REPORT_PERIODS, varName } from './common.ts';
+ 
+ const label = labeller('report.params');
+@@ -51,10 +45,4 @@ export const paramsSettings = z.object({
+ });
+ export type ParamsSettings = z.output<typeof paramsSettings>;
+ 
+-export const paramsSettingsDef = {
+-  type: 'report.params',
+-  version: 1,
+-  feature: REPORT_FEATURE,
+-  settings: paramsSettings,
+-  migrate: parseWith(paramsSettings),
+-} satisfies PrintSettingsDef<ParamsSettings>;
++export const paramsSettingsDef = firstVersion('report.params', REPORT_FEATURE, paramsSettings);
+diff --git a/packages/print/src/report/settings/pivot.ts b/packages/print/src/report/settings/pivot.ts
+index 1fda4c4c81..be4cccbdbf 100644
+--- a/packages/print/src/report/settings/pivot.ts
++++ b/packages/print/src/report/settings/pivot.ts
+@@ -2,13 +2,7 @@
+ // field and columns by another, with row and column totals; columns past `maxColumns` add up in
+ // one column "Other".
+ import { z } from 'zod';
+-import {
+-  labeller,
+-  localizedText,
+-  type PrintSettingsDef,
+-  parseWith,
+-  uuid,
+-} from '../../blocks/settings/common.ts';
++import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
+ import { groupSchema, REPORT_FEATURE, rangeSchema, reportFilter } from './common.ts';
+ import { singleMeasure } from './measure.ts';
+ 
+@@ -39,10 +33,4 @@ export const pivotSettings = z.object({
+ });
+ export type PivotSettings = z.output<typeof pivotSettings>;
+ 
+-export const pivotSettingsDef = {
+-  type: 'report.pivot',
+-  version: 1,
+-  feature: REPORT_FEATURE,
+-  settings: pivotSettings,
+-  migrate: parseWith(pivotSettings),
+-} satisfies PrintSettingsDef<PivotSettings>;
++export const pivotSettingsDef = firstVersion('report.pivot', REPORT_FEATURE, pivotSettings);
+diff --git a/packages/print/src/report/settings/table.ts b/packages/print/src/report/settings/table.ts
+index 1580f02b7e..5abb4e42f0 100644
+--- a/packages/print/src/report/settings/table.ts
++++ b/packages/print/src/report/settings/table.ts
+@@ -4,13 +4,12 @@
+ import { z } from 'zod';
+ import {
+   chars,
++  firstVersion,
+   labeller,
+   localizedText,
+-  type PrintSettingsDef,
+-  parseWith,
++  PRINT_FORMULA_MAX,
+   uuid,
+ } from '../../blocks/settings/common.ts';
+-import { PRINT_FORMULA_MAX } from '../../blocks/settings/value.ts';
+ import {
+   groupSchema,
+   MEASURE_KEY_PATTERN,
+@@ -113,10 +112,4 @@ export const tableSettings = z
+   );
+ export type TableSettings = z.output<typeof tableSettings>;
+ 
+-export const tableSettingsDef = {
+-  type: 'report.table',
+-  version: 1,
+-  feature: REPORT_FEATURE,
+-  settings: tableSettings,
+-  migrate: parseWith(tableSettings),
+-} satisfies PrintSettingsDef<TableSettings>;
++export const tableSettingsDef = firstVersion('report.table', REPORT_FEATURE, tableSettings);
+diff --git a/packages/runtime/src/nav/prefetch.ts b/packages/runtime/src/nav/prefetch.ts
+index e65c86560b..abeccfe129 100644
+--- a/packages/runtime/src/nav/prefetch.ts
++++ b/packages/runtime/src/nav/prefetch.ts
+@@ -25,7 +25,7 @@ import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
+ import { isVisible } from '../render/BlockTree.tsx';
+ import type { RuntimeShared } from '../render/context.tsx';
+ import { pageIdOf, parseHref, readParams } from '../render/location.ts';
+-import { initialVars } from '../render/OpenPageProvider.tsx';
++import { initialVars, loadPeriods, startsLater } from '../render/OpenPageProvider.tsx';
+ import { openablePage } from '../render/PageView.tsx';
+ 
+ /** An answer this fresh is not asked for again by a prefetch. */
+@@ -134,6 +134,14 @@ function startPage(
+     const page = openablePage(rt, pageIdOf(where.pathname));
+     const me = given ?? client.getQueryData<PrefetchMe>(ME_KEY);
+     if (!page || !me) return work;
++    const { mine } = ownCache(client);
++    if (startsLater(page)) {
++      const rest = async () => {
++        await loadPeriods();
++        if (mine()) await Promise.all(startPage(rt, client, href, me, wide));
++      };
++      return [rest().catch(() => {})];
++    }
+     const now = new Date().toISOString();
+     const env = { timeZone: browserTimeZone() ?? 'UTC' };
+     const scope = {
+@@ -143,7 +151,6 @@ function startPage(
+       vars: initialVars(page, { now, ...env }),
+     };
+     const view = { features: me.features, recordTypes: rt.config.recordTypes };
+-    const { mine } = ownCache(client);
+     const start = (need: DataNeed) => prefetchNeed(rt, client, me.tenant.id, need, me.features);
+     const draws = (node: BlockNode): boolean => {
+       const def = rt.registry.get(node.type);
+diff --git a/packages/runtime/src/render/OpenPageProvider.tsx b/packages/runtime/src/render/OpenPageProvider.tsx
+index bc16ca4efb..6825229480 100644
+--- a/packages/runtime/src/render/OpenPageProvider.tsx
++++ b/packages/runtime/src/render/OpenPageProvider.tsx
+@@ -2,15 +2,14 @@
+ // state seeded from their `initial` values), the scope expressions and operands read, and the
+ // actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
+ import { type PageScope, useBlockRuntime } from '@erp/blocks';
+-import type { ResolvedPage } from '@erp/config';
++import type { BlockNode, ResolvedPage } from '@erp/config';
+ import { newId } from '@erp/db/id';
+ import { text as pickText, useTranslation } from '@erp/i18n';
+-import { dayIn, withInitialPeriods } from '@erp/print/report/periods';
+ import type { Scope, ScopeValue } from '@erp/records/expr';
+ import type { RecordRow } from '@erp/records/model';
+ import { toast } from '@erp/ui';
+ import { useQuery, useQueryClient } from '@tanstack/react-query';
+-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
++import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { type ActionEnv, createActionRunner } from '../actions.ts';
+ import { ownCache } from '../data/cache.ts';
+ import { browserTimeZone, RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
+@@ -19,6 +18,22 @@ import { askedThrough, askFor } from '../data/own.ts';
+ import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
+ import { drawerHref, modalHref, pageHref } from './location.ts';
+ 
++/** The periods of a report page: loaded with the first page that has some, no part of the first load. */
++let periods: typeof import('@erp/print/report/periods') | undefined;
++
++/** Loads what `initialVars` needs for a page that `startsLater`; asked again after a failure. */
++export async function loadPeriods(): Promise<void> {
++  periods ??= await import('@erp/print/report/periods');
++}
++
++const hasParams = (node: BlockNode): boolean =>
++  node.type === 'report.params' ||
++  [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()].some(hasParams);
++
++/** Whether the page has a `report.params` and `loadPeriods` has yet to bring its periods. */
++export const startsLater = (page: Pick<ResolvedPage, 'root'>): boolean =>
++  !periods && hasParams(page.root);
++
+ /**
+  * The variables of a page as they start: `initial`, else null; then the initial period of each
+  * period of its `report.params`, for the day it is in `timeZone` at `now` (ISO). The page and its
+@@ -30,7 +45,8 @@ export function initialVars(
+ ): Record<string, ScopeValue> {
+   const out: Record<string, ScopeValue> = {};
+   for (const v of page.vars) out[v.name] = v.initial ?? null;
+-  return withInitialPeriods(page.root, out, dayIn(now, timeZone));
++  if (startsLater({ root: page.root })) throw new Error('loadPeriods() comes first');
++  return periods ? periods.withInitialPeriods(page.root, out, periods.dayIn(now, timeZone)) : out;
+ }
+ 
+ /** The catalog key (under `workflows:startErrors`) of what `workflows.start` refused with. */
+@@ -64,13 +80,31 @@ export interface OpenPageProviderProps {
+   children: ReactNode;
+ }
+ 
+-/** Key it by page id: a page opened anew starts with fresh variables. */
+-export function OpenPageProvider({
+-  page,
+-  params,
+-  drawer = false,
+-  children,
+-}: OpenPageProviderProps) {
++/**
++ * Key it by page id: a page opened anew starts with fresh variables. A page whose periods are still
++ * loading draws no block: one that did would ask its figures without them.
++ */
++export function OpenPageProvider(props: OpenPageProviderProps) {
++  const later = startsLater(props.page);
++  const [, setLoaded] = useState(false);
++  const [failed, setFailed] = useState<{ error: unknown } | null>(null);
++  useEffect(() => {
++    if (!later) return;
++    let here = true;
++    loadPeriods().then(
++      () => here && setLoaded(true),
++      (error: unknown) => here && setFailed({ error }),
++    );
++    return () => {
++      here = false;
++    };
++  }, [later]);
++  if (failed) throw failed.error;
++  if (later) return <div data-slot="block-loading" aria-busy="true" className="min-h-8" />;
++  return <StartedPage {...props} />;
++}
++
++function StartedPage({ page, params, drawer = false, children }: OpenPageProviderProps) {
+   const rt = useRuntime('an open page');
+   const { userId, tenantId } = useMe();
+   const queryClient = useQueryClient();
