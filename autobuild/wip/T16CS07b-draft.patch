@@ -1,0 +1,1925 @@
+diff --git a/autobuild/reports/T16CS07b.md b/autobuild/reports/T16CS07b.md
+new file mode 100644
+index 0000000000..19ff80a6f1
+--- /dev/null
++++ b/autobuild/reports/T16CS07b.md
+@@ -0,0 +1,86 @@
++STATUS: DONE
++
++T16CS07b: creating moves and draft lines from server code. `createStockMove`, `createMoveInChange`, `insertDraftLines` and, for changes that post several moves,
++`lockForPosting` in `packages/server/src/inventory/post.ts`; a receipt line with a value in place of a unit cost. It was built ahead of its turn on the finished T16CS07a.
++Every command with a database ran against the PostgreSQL of the orchestrator's namespace, vitest with `--maxWorkers=2`, on a busy machine.
++
++## Done when
++
++1. `pnpm test packages/server/test/inventory packages/server/test/procedures/inventory.test.ts`: exit 0, 6 files, 236 passed; `create.test.ts` holds 30 cases. That file alone, twice in a row, before one of its
++   cases was made stricter: 30 passed each time. No test failed on time, none was repeated for it.
++2. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final content. `node tools/checks/frozen.mjs`: exit 0, `54 frozen files match the manifest`.
++3. No full `pnpm verify` was started; it is the orchestrator's. Not run: the isolation, assistant and contract suites (no procedure, contract or type of theirs changed).
++
++**Measured times** in milliseconds, five runs each, sorted, of a receipt whose lines have a value and whose products are all new; load average about 5, `fsync=off`. The measuring file is removed.
++
++| Lines | `createStockMove` | created and posted in one change |
++|---|---|---|
++| 200 | 90 / 124 / 127 / 146 / 174 | 556 / 575 / 642 / 716 / 916 |
++| 500 | 168 / 184 / 269 / 278 / 312 | 999 / 1,111 / 1,122 / 1,151 / 1,455 |
++| 1,000 | 370 / 376 / 376 / 377 / 665 | 2,160 / 2,254 / 2,361 / 2,656 / 3,293 |
++
++This fits the 5 s of a transaction here. The risk T16CS07a named stays and grows a little: a created move adds an event a line, and `write-path.ts` writes events one statement at a time.
++
++## Several moves in one change
++
++The order is at the head of `post.ts`: lock every stored document; create all moves; post. Creating locks no warehouse, entity or balance. One move is posted with `postMoveInChange`. For more, the caller calls
++`lockForPosting(c, moveIds)` once and then posts each: it takes every lock the postings need, all balances in **one** call of `lockSystemRowsByKey`, and answers the events of the balances it made.
++- **Why a function and not only a comment:** a caller outside `post.ts` cannot name the balances itself, because it may not import `@erp/records/system`.
++- **Counters:** the number counters cannot be locked ahead. T16CS07a's comment said that posting in ascending id order is enough; it is not when the moves are of two companies. So `lockForPosting` first takes an advisory lock of the tenant, and
++  changes that post several moves go one after the other. Single postings do not take it.
++- **Tested:** one lock statement for the balances of three moves; another posting over the same balances, in the opposite order, waits and both go through; two such changes over two companies in opposite order; no balance for a line that cannot be posted; more than 2,000 balances refused.
++- **Not tested:** creating in ascending order of the source (two changes with the same two sources in opposite order would deadlock without it) is only a rule in the comment.
++
++## Hidden costs
++
++`refusalFor` now knows `given_value`, the paths of a new line (`lines.<index>.value` and the others) and of a new move. Besides:
++- `cost_required` at `unit_cost` is `not_shown` when `given_value` is hidden: it would say that the hidden value is empty.
++- `out_of_range` at the quantity of a stored line is `not_shown` when any cost is hidden: a stored quantity fits its column, so the code is about a sum, mostly of values. **This changes what T16CS07a answers** also for lines without a given value.
++- The preview treats a hidden `given_value` as a hidden `unit_cost`, and the other way round, on receipts only.
++
++What is still told: that a receipt with an empty, visible unit cost could be posted says that it had a value. That cannot be avoided.
++
++## Checks of the store's `create`, and where they are here
++
++| The store asks | Here |
++|---|---|
++| the rule `create` of the type | `askCreate`, before anything else |
++| its condition on the stored row | `proveCreate`, after the insert, one statement for all lines |
++| the form of each value | `newMove`, `newLines` (`take` uses the store's own `normalizeValue`); reasons by the table |
++| the org unit is live | `newMove`: set up as a warehouse and not archived (archived allowed with `reverses`) |
++| the document of a line is a draft the person reads | `insertDraftLines`; not asked for a move just made |
++| unique fields, files, links, search, index, history | `insertSystemRows` |
++| hidden and read-only fields, required fields of a tenant, its rules, default formulas, its own numbered fields | **not asked**; the comment of `createMoveInChange` says so |
++
++## Planted faults
++
++31, one at a time, each taken out again: 29 caught at once. The other two led to better tests, and are caught now: the preview that overlooks a given value (new case: a move without a warehouse) and `lockForPosting` without the advisory lock (the case
++with two companies now shares no product and no first posting). The four that were asked for are among them:
++- a create right not proven (of the move; of the lines);
++- a value booked as cost times quantity;
++- an event missing (of the move; of one line; of a balance made);
++- a duplicate source let through; also one answered as an error of the database, and one written in capitals.
++
++The others: rights asked too late, a move not read, no draft, another kind, limits (new lines; with the stored ones), archived warehouse, `value_and_cost`, `not_receipt`, `skipListed`, positions, the three hidden codes, the preview, balances not locked together,
++a balance for a service, a repeated command, a command not completed, an audit row that names no move.
++
++Deviations:
++1. `lockForPosting` is not in the brief (see above).
++2. A person needs `read` on the move for `insertDraftLines`; the brief does not say it, the store asks it.
++3. A malformed amount is `invalid_format` at creation, not `too_precise`: the store's code. `too_precise` is tested on stored values in `plan-input.test.ts`.
++4. `docs/design/part-16.md` lines 990 to 1010 lack `value`, `events`, `insertDraftLines` and `lockForPosting`; it may not be edited by a step.
++
++Outside "Owns": `packages/server/test/inventory/support.ts` (`addDraft` can write a given value). No title of an existing test was changed; one case of `preview.test.ts` ("without a rate has the issue no_rate ...") got one more line.
++
++For the reviewer:
++- `withoutHidden` in `post.ts`: the two codes above, and whether another code tells something of `given_value`.
++- `already_exists`: a person with a `create` condition which the new row would not meet is told it, because the database refuses the row before the condition can be asked. A person who may create no move is not.
++- `lockForPosting`: its lock order against a save of a warehouse, a period lock and a single posting. It judges nothing: a caller that goes on after a refused posting keeps empty balances.
++- `createStockMove` sets the id of the audit object inside `apply`: `commitChange` reads it when it writes the audit row, after `apply`.
++- A second reversal of one move (`rt_stock_move_reverses_key`) is an error of the database here; T16CS08 locks and judges the original first, and `createMoveInChange` says that it must.
++- T16CS08 needs the ids of the copied lines; `createMoveInChange` answers only the move's id, as the brief says. They can be read by position.
++
++Skipped: none.
++
++Existing code searched (rule 14): none; the step is platform-specific.
++NOT FROM BLOCKS: no screen in this step.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index bb856447ea..5daeb8652a 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -16836,3 +16836,16 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - T16CS07a: `available` is told only when the poster may also read the product and the quantity of the line, the warehouse of the move and every line of it: the figure would name a hidden product, or tell what a hidden line before it took.
+ - T16CS07a: the line of `inventory/events.ts` in `NEVER_REACTS` stays: docs/HOWTO.md ("Tell the assistant that something reacts to a save", 1 and 3) asks any code that names `record.created` or `record.updated` to register, and gives "it takes no event of a save" as a good reason for a constant no.
+ - T16CS07a: the isolation case of `records.index.fill` (`isolation-jobs/records.ts`) looks for the record of an index entry in every record table of the tenant, not only in that of the `json` types: the world now holds a posted stock move, whose rows have tables of their own. What it asks of each entry is the same.
++- T16CS07b: several moves in one change keep one order, written at the head of `post.ts`: every stored document is locked, then all moves are created (in ascending order of their source; a second move for one source waits for the first change), then they are posted. One move: `postMoveInChange`. More than one: the new `lockForPosting(c, moveIds)` once, then `postMoveInChange` for each. It locks the moves, their lines, the warehouse settings, the entities and ALL balances in one call of `lockSystemRowsByKey`, and answers the events of the balances it made. It is in `post.ts` because no other file of part 17 may import `@erp/records/system`.
++- T16CS07b: `lockForPosting` first takes an advisory lock of the tenant, as `packages/config/src/server/turn.ts` does. The number counters cannot be locked ahead, and posting in ascending id order, as T16CS07a's comment said, does not order them (two moves of two companies); so changes that post several moves go one after the other. A posting on its own takes one counter, and that last, so it does not take this lock.
++- T16CS07b: `lockForPosting` takes at most 2,000 balances in one change (`too_many` at `lines`), the limit of `lockSystemRowsByKey`.
++- T16CS07b: creating locks no warehouse, entity or balance: a draft holds nothing and the posting judges it again.
++- T16CS07b: an archived warehouse is `not_warehouse` for a new move, as the store refuses an archived unit; with `reverses` it is taken, because a move of a warehouse archived since can be taken back.
++- T16CS07b: a person needs `create` on the new move and lines, not `read` on them: only the id is told. For `insertDraftLines`, which touches a move that is there already, they must also be able to read that move, as the store asks for a line; else it is not there.
++- T16CS07b: whether a person may create the type at all is asked before anything is judged or written, so who may create no move is not told that a source has one. A person whose `create` condition the new row would not meet is still told `already_exists`: the database refuses the row before the condition can be asked of it.
++- T16CS07b: a new line is named in an issue by its place in the list that was sent (`lines.0.quantity`), a stored one by its id. `refusalFor` knows both: at a hidden field the code is `not_shown`, for a person who may read no lines at `lines`.
++- T16CS07b: two codes at a visible field told something hidden, and are `not_shown` now, also for moves without a given value. `cost_required` at `unit_cost` when the given value is hidden (it says that this is empty too). `out_of_range` at the quantity of a stored line when a cost is hidden: the quantity fits its column, so the code is about a sum, mostly of values.
++- T16CS07b: in the preview of a receipt a hidden `given_value` counts as a hidden `unit_cost` and the other way round: no value, no issue of a cost. On other kinds `given_value` hides nothing.
++- T16CS07b: a value or unit cost that is no whole number of minor units is refused at the creation with `invalid_format`, the store's code for a money value; `too_precise` stays for a stored line. Currency, sign and size are judged by preview and posting.
++- T16CS07b: `source` takes two UUIDs and stores them in lower case, or the unique index would take one record for two. What the table alone knows, the list of reasons, is refused by the table at the id of the field.
++- T16CS07b: `createStockMove` audits as `inventory.move.create` on the new move with all its values, as the store audits a create; the command is claimed for the record type, as the store claims one for a create.
+diff --git a/packages/server/src/inventory/context.ts b/packages/server/src/inventory/context.ts
+index 6943f119e4..4137103dfe 100644
+--- a/packages/server/src/inventory/context.ts
++++ b/packages/server/src/inventory/context.ts
+@@ -255,6 +255,7 @@ export function moveLineOf(f: StockFields, row: RecordRow): MoveLineValues {
+     quantity: (values[f.line.quantity] ?? null) as number | null,
+     countedQuantity: (values[f.line.counted_quantity] ?? null) as number | null,
+     unitCost: (values[f.line.unit_cost] ?? null) as Money | null,
++    givenValue: (values[f.line.given_value] ?? null) as Money | null,
+   };
+ }
+ 
+diff --git a/packages/server/src/inventory/plan-input.ts b/packages/server/src/inventory/plan-input.ts
+index e45840b94f..d5a6d39d27 100644
+--- a/packages/server/src/inventory/plan-input.ts
++++ b/packages/server/src/inventory/plan-input.ts
+@@ -23,6 +23,8 @@ export interface MoveLineValues {
+   quantity: number | string | null;
+   countedQuantity: number | string | null;
+   unitCost: { amount: number; currency: string } | null;
++  /** The value a receipt line was given in place of a unit cost, in the move's currency. */
++  givenValue: { amount: number; currency: string } | null;
+ }
+ 
+ /** What of the move's header the lines are read with. */
+@@ -46,7 +48,7 @@ interface Money {
+   currency: string;
+ }
+ 
+-type Field = 'quantity' | 'counted_quantity' | 'unit_cost';
++type Field = 'quantity' | 'counted_quantity' | 'unit_cost' | 'given_value';
+ 
+ /** `cost_rate` carries 12 digits after the point. */
+ const RATE_FACTOR = 10n ** 12n;
+@@ -66,9 +68,10 @@ function amountIssue(amount: number): StockMathError['code'] | null {
+ /**
+  * The lines of a move as `planMove` takes them. A line with an issue is left out of `lines`; every
+  * issue of every line is listed. A missing quantity, count or cost stays absent. A receipt's
+- * `value` is its quantity at its unit cost, rounded in the move's currency and then, for a move in
+- * another currency than the base one, converted as a whole. A move in another currency without a
+- * rate is a programming error and throws.
++ * `value` is the value it was given, as it stands, or its quantity at its unit cost, rounded in the
++ * move's currency; for a move in another currency than the base one it is then converted as a whole.
++ * No other kind takes a given value. A move in another currency without a rate is a programming
++ * error and throws.
+  */
+ export function toPlanLines(
+   lines: readonly MoveLineValues[],
+@@ -98,17 +101,20 @@ export function toPlanLines(
+       }
+     }
+ 
+-    const cost = line.unitCost;
++    const given = kind === 'receipt' ? line.givenValue : null;
++    const cost = given ?? line.unitCost;
++    const costField: Field = given === null ? 'unit_cost' : 'given_value';
+     // An issue and a transfer take their value from the stock on hand: a unit cost is ignored.
+     if (cost !== null && kind !== 'issue' && kind !== 'transfer') {
+       const wanted = kind === 'receipt' ? currency : base;
+       const bad = cost.currency === wanted ? amountIssue(cost.amount) : 'currency_mix';
+-      if (bad !== null) refuse('unit_cost', bad);
++      if (bad !== null) refuse(costField, bad);
+       // `planMove` sees a receipt's value only, and a small negative one may have rounded to zero.
+-      else if (kind === 'receipt' && cost.amount < 0) refuse('unit_cost', 'out_of_range');
++      else if (kind === 'receipt' && cost.amount < 0) refuse(costField, 'out_of_range');
+       else if (kind !== 'receipt') plan.unitCost = BigInt(cost.amount);
+       else if (plan.qty !== undefined) {
+-        const value = valueOfQty(plan.qty, BigInt(cost.amount));
++        const amount = BigInt(cost.amount);
++        const value = given === null ? valueOfQty(plan.qty, amount) : amount;
+         if (currency === base) plan.value = value;
+         else {
+           try {
+@@ -116,7 +122,7 @@ export function toPlanLines(
+             plan.value = BigInt(convertAmount(Number(value), currency, base, rate as string));
+           } catch (error) {
+             if (!(error instanceof RangeError)) throw error;
+-            refuse('unit_cost', 'out_of_range');
++            refuse(costField, 'out_of_range');
+           }
+         }
+       }
+diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
+index effa5c5264..4a79b6c40e 100644
+--- a/packages/server/src/inventory/post.ts
++++ b/packages/server/src/inventory/post.ts
+@@ -1,8 +1,8 @@
+-// Posting a stock move (design part 16, 4.5): the one path on which stock and its value change. A
+-// draft becomes `posted`: it gets its number, its entries are written, the balances they touch and
+-// the lines say what happened. `planMove` of `@erp/stock` decides the figures, as in the preview;
+-// here is what the figures rest on and what must hold while they are written. One transaction does
+-// all of it, or nothing is written.
++// Creating a stock move from server code, and posting one (design part 16, 4.5 and section 10): the
++// one path on which stock and its value change. A draft becomes `posted`: it gets its number, its
++// entries are written, the balances they touch and the lines say what happened. `planMove` of
++// `@erp/stock` decides the figures, as in the preview; here is what the figures rest on and what must
++// hold while they are written. One transaction does all of it, or nothing is written.
+ //
+ // LOCK ORDER, the same for every posting (the head of `packages/records/src/store/documents.ts`):
+ //   1. the move, 2. all its lines, 3. the settings of its warehouses (`for share`), 4. the legal
+@@ -11,6 +11,14 @@
+ // The settings come before the entity: a save of a warehouse holds its settings and then waits for
+ // the entity. Any other order can end in a deadlock, which nothing retries.
+ //
++// SEVERAL MOVES IN ONE CHANGE, in this order:
++//   a. every document that exists already is locked (`lockDocument`, in ascending id order);
++//   b. all new moves are created, in ascending order of their source. That locks no warehouse, no
++//      entity and no balance, but a second move for one source waits until the change with the first
++//      one ends: so nothing is created once something was posted;
++//   c. one move to post: `postMoveInChange`. More than one: `lockForPosting` with all of them, once,
++//      then `postMoveInChange` for each.
++//
+ // NOTHING IS JUDGED on what was read before those locks. `postStockMove` reads two things ahead,
+ // because they need connections of their own: the exchange rate, and which products the caller may
+ // read. When what they were read for is not what the locks then show, the answer is a conflict.
+@@ -32,16 +40,19 @@ import {
+ } from '@erp/db';
+ import { isRate } from '@erp/money';
+ import {
++  type AccessPolicy,
+   createRecordStore,
++  type FieldValue,
+   GET_MANY_IDS_MAX,
+   LIST_LIMIT_MAX,
+   type Money,
+   type RecordRow,
+   type RecordStore,
++  type RecordTypeDef,
+   type Values,
+ } from '@erp/records';
+-import { entitiesIn, getEntity, lockEntityCurrency } from '@erp/records/entities';
+-import { effectivePolicy, fieldOfColumn } from '@erp/records/model';
++import { entitiesIn, getEntity, lockEntitiesIn, lockEntityCurrency } from '@erp/records/entities';
++import { effectivePolicy, fieldOfColumn, normalizeValue } from '@erp/records/model';
+ import {
+   allowsInChange,
+   forCaller,
+@@ -60,8 +71,10 @@ import {
+   type MoveKind,
+   type PlanEntry,
+   type PlanResult,
++  parseQty,
+   planMove,
+   qtyToNumber,
++  StockMathError,
+   type StockState,
+   stockKey,
+ } from '@erp/stock';
+@@ -115,13 +128,25 @@ const ACTION = 'inventory.move.post';
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+ /** The most rows one call of `writeSystemRows` takes. */
+ const WRITE_ROWS_MAX = 1_000;
++/** The most keys one call of `lockSystemRowsByKey` takes. */
++const BALANCES_MAX = 2_000;
+ /** A rate from here on has more than the 20 digits before the point `cost_rate` takes. */
+ const COST_RATE_LIMIT = 10n ** 32n;
+ 
+ const refused = (...issues: ValidationIssue[]) => new ValidationError(issues);
+ 
+ /** The transaction stops: the command was carried out before. Never leaves this file. */
+-class Replayed extends Error {}
++class Replayed extends Error {
++  constructor(readonly id?: string) {
++    super('inventory: the command was carried out before');
++  }
++}
++
++/** The policy of a person; without one nothing can be asked of them. */
++function policyOf(c: InventoryCtx): AccessPolicy {
++  if (c.policy === undefined) throw new Error('inventory: a person calls with their policy');
++  return c.policy;
++}
+ 
+ // ---------- the refusal of stock that is not there ----------
+ 
+@@ -176,6 +201,10 @@ export async function refusalFor(
+ const NOT_SHOWN = 'not_shown';
+ /** The columns of the header and of a line that a path of these names stands for. */
+ const HEADER_PATHS: ReadonlyMap<string, keyof StockFields['move']> = new Map([
++  ['kind', 'kind'],
++  ['reason', 'reason'],
++  ['reference', 'reference'],
++  ['source', 'source_id'],
+   ['warehouse', 'warehouse_id'],
+   ['to_warehouse', 'to_warehouse_id'],
+   ['move_date', 'move_date'],
+@@ -186,14 +215,27 @@ const LINE_PATHS: ReadonlyMap<string, keyof StockFields['line']> = new Map([
+   ['quantity', 'quantity'],
+   ['counted_quantity', 'counted_quantity'],
+   ['unit_cost', 'unit_cost'],
++  ['given_value', 'given_value'],
++  // As a new line names it.
++  ['value', 'given_value'],
++  ['note', 'note'],
++  ['source_line', 'source_line_id'],
+ ]);
++/** A new line is named by its place in the list that was sent; a stored one by its id. */
++const NEW_LINE = /^\d+$/;
+ 
+ /**
+  * `error` without what the caller of `ctx` may not see. The code of an issue says what its field
+  * holds (`cost_required`: it is empty), so an issue at a hidden field loses the name of the field and
+  * its code: `not_shown` at `''` for the header, at `lines.<line id>` for a line. A line they may not
+- * read is not named either: `not_shown` at `lines`. That a product is a service is told to those who
+- * see its kind. Issues that have become the same are told once.
++ * read is not named either: `not_shown` at `lines`. A new line, which nobody can read yet, is named
++ * to those who may read lines at all. That a product is a service is told to those who see its kind.
++ *
++ * Two codes at a field that is shown rest on others too. `cost_required`: the unit cost is empty and
++ * so is the given value. `out_of_range` at the quantity of a stored line: the quantity itself fits
++ * its column, so a sum is too large, of quantities or of values; it is told to those who see both.
++ *
++ * Issues that have become the same are told once.
+  */
+ async function withoutHidden(
+   ctx: InventoryCtx,
+@@ -210,6 +252,12 @@ async function withoutHidden(
+   );
+   const readable = await readableLines(ctx, types, named);
+   const kindSeen = types.productKind === null || sight.sees(types.product, types.productKind.id);
++  const sees = (column: keyof StockFields['line']) => sight.sees(types.line, f.line[column]);
++  const costsSeen =
++    (['unit_cost', 'given_value', 'value'] as const).every(sees) &&
++    (['value', 'average_cost', 'cost_rate'] as const).every((column) =>
++      sight.sees(types.balance, f.balance[column]),
++    );
+   const cut = (issue: ValidationIssue): ValidationIssue => {
+     const { path, code } = issue;
+     const header = HEADER_PATHS.get(path);
+@@ -218,9 +266,17 @@ async function withoutHidden(
+     if (path === 'lines') return linesRead ? issue : { path, code: NOT_SHOWN };
+     const line = lineOf(path);
+     if (line === undefined) return issue;
+-    if (!readable.has(line)) return { path: 'lines', code: NOT_SHOWN };
++    const isNew = NEW_LINE.test(line);
++    if (!(isNew ? linesRead : readable.has(line))) return { path: 'lines', code: NOT_SHOWN };
+     const column = LINE_PATHS.get(path.split('.')[2] ?? '');
+-    if (!column || !sight.sees(types.line, f.line[column])) {
++    const ofCosts =
++      code === 'out_of_range' && !isNew && (column === 'quantity' || column === 'counted_quantity');
++    if (
++      !column ||
++      !sees(column) ||
++      (code === 'cost_required' && !sees('given_value')) ||
++      (ofCosts && !costsSeen)
++    ) {
+       return { path: `lines.${line}`, code: NOT_SHOWN };
+     }
+     return code === 'not_stock_item' && !kindSeen ? { path, code: NOT_SHOWN } : issue;
+@@ -307,6 +363,341 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
+   );
+ }
+ 
++// ---------- creating ----------
++
++/** A line of a move from server code. Quantities are decimal text, amounts minor units. */
++export interface NewMoveLine {
++  productId: string;
++  quantity?: string;
++  countedQuantity?: string;
++  /** Of one unit: in the move's currency on a receipt, in the base currency on all others. */
++  unitCost?: { amount: number; currency: string };
++  /**
++   * On a receipt, in place of `unitCost`: what the whole line is worth, in the move's currency. It is
++   * booked as it stands, where a unit cost times the quantity would round (6.67 for 2 pieces).
++   */
++  value?: { amount: number; currency: string };
++  sourceLineId?: string;
++  note?: string;
++}
++
++/** A move from server code; `currency` is the base currency of its warehouse's entity when absent. */
++export interface NewMove {
++  kind: MoveKind;
++  warehouseId: string;
++  /** Of a transfer. */
++  toWarehouseId?: string;
++  /** `YYYY-MM-DD`. */
++  moveDate: string;
++  currency?: string;
++  reason?: string;
++  reference?: string;
++  /** The record the move is made for; one live move for each, its reversal apart. */
++  source?: { typeId: string; id: string };
++  lines: readonly NewMoveLine[];
++}
++
++interface Created {
++  id: string;
++  /** For the `events` of the caller's `commitChange`: one `record.created` for each new row. */
++  events: OutboxEvent[];
++}
++
++const CREATE_ACTION = 'inventory.move.create';
++const KINDS: readonly unknown[] = ['receipt', 'issue', 'transfer', 'adjustment', 'count'];
++const CURRENCY = /^[A-Z]{3}$/;
++/** The unique index that keeps one live move for each source. */
++const SOURCE_KEY = 'rt_stock_move_source_key';
++
++/**
++ * Creates the draft `input` in a change of its own and answers its id. A `commandId` that was carried
++ * out before answers the id of then and writes nothing. For the rest see `createMoveInChange`; a
++ * refusal says no more than the caller of `ctx` may know.
++ */
++export async function createStockMove(
++  ctx: InventoryCtx,
++  input: NewMove & { commandId: string },
++): Promise<{ id: string }> {
++  const types = installedTypes(ctx.schema);
++  const { commandId, ...move } = input;
++  const typeId = types.move.id;
++  // The insert makes the id; the audit row, which names the move, is written after it.
++  const object = { kind: 'record', id: '' };
++  try {
++    const { id } = await commitChange<Created & { row: RecordRow }>(ctx.db, {
++      actor: ctx.actor,
++      action: CREATE_ACTION,
++      object,
++      authorize: async (tx) => {
++        const target = { kind: 'type', id: typeId };
++        const command = { commandId, actor: ctx.actor, action: CREATE_ACTION, object: target };
++        const claim = await claimCommand(tx, command);
++        if (claim.replay) throw new Replayed((claim.result as { id?: string } | null)?.id);
++      },
++      validate: async () => {},
++      apply: async (tx) => {
++        const c = { ...ctx, tx };
++        const created = await createMoveInChange(c, move);
++        object.id = created.id;
++        const row = await lockDocument(c, typeId, created.id);
++        if (row === null) throw new Error('inventory: the new move is not there');
++        await completeCommand(tx, commandId, { typeId, id: created.id, version: row.version });
++        return { ...created, row };
++      },
++      audit: ({ row }) => auditOf({ ...row, values: {} }, row),
++      events: ({ events }) => events,
++    });
++    return { id };
++  } catch (error) {
++    if (error instanceof ValidationError) throw await refusalFor(ctx, error);
++    if (error instanceof Replayed && error.id !== undefined) return { id: error.id };
++    throw error;
++  }
++}
++
++/**
++ * Creates a draft with its lines inside the caller's change, which claims the command, writes the
++ * audit row and sends the events answered here. It opens no connection and no transaction. A change
++ * that creates or posts more than one move keeps the order at the head of this file.
++ *
++ * The rows are the system's, because the record store cannot write in a change that is open. Of what
++ * the store asks of a new record, this asks: the form of every value, that the warehouses are set up
++ * here, and of a person (`person`) that the rule `create` holds on the new move and on every new line,
++ * as they are stored (`ForbiddenError`, and the change must be rolled back). They need not be able to
++ * read them: only the id is told.
++ *
++ * NOT ASKED, because the values are facts the server knows (the cost of an original, the price of an
++ * order): hidden and read-only fields, fields a tenant made required, its rules and its default
++ * formulas. A caller that passes on what a person typed checks that itself. Whether the products
++ * exist, are goods, and all else the move needs to be posted is judged by the posting. The feature
++ * `inventory.core` is the caller's to ask.
++ *
++ * `reverses` is the posted move this one takes back, which the caller has locked and judged: the new
++ * move may then carry the source of the original, and its warehouses may be archived since.
++ *
++ * Refused with a `ValidationError`, a line by its place in `input.lines` (`lines.0.quantity`):
++ * `not_warehouse`, `too_many`, `not_receipt` and `value_and_cost` at `value`, a value of the wrong
++ * form, and `already_exists` at `source`. A change that was refused cannot go on. Pass the refusal
++ * through `refusalFor` before a person is told.
++ */
++export async function createMoveInChange(
++  c: StockChangeCtx,
++  input: NewMove,
++  opts: { reverses?: string } = {},
++): Promise<Created> {
++  const types = installedTypes(c.schema);
++  const call: Call = { c, types, f: fields(types) };
++  // Before anything is judged: who may create no move is not told that a source has one.
++  await askCreate(c, types.move);
++  const issues: ValidationIssue[] = [];
++  const values = await newMove(call, input, opts.reverses, issues);
++  const lines = newLines(call, input.kind, input.lines, issues);
++  if (issues.length > 0) throw refused(...issues);
++
++  const [id] = await insertSystemRows(c, types.move.id, [{ values }]).catch((error: unknown) => {
++    throw isSourceTaken(error) ? refused({ path: 'source', code: 'already_exists' }) : error;
++  });
++  if (id === undefined) throw new Error('inventory: the move was not created');
++  await proveCreate(c, types.move, [id]);
++  const { events } = await insertLines(call, id, lines, 1);
++  return { id, events: [rowCreated(types.move.id, id), ...events] };
++}
++
++/**
++ * Adds `lines` to the draft `moveId` inside the caller's change, after its last line, and answers
++ * their ids and the events for the caller's `commitChange`. What `createMoveInChange` says of the
++ * values, the rights and the refusals holds here too. The move is locked first, so nothing is posted
++ * or added meanwhile; a person must be able to read it.
++ *
++ * `InventoryNotFound` for a move that is not there; `not_draft` at `id`; with `kind`, `not_<kind>` at
++ * `kind` for a move of another one; `too_many` at `lines` when the move would have more than 1,000.
++ * With `skipListed` a product that is on the move already is left out, so fewer ids may come back
++ * than lines were given.
++ */
++export async function insertDraftLines(
++  c: StockChangeCtx,
++  moveId: string,
++  lines: readonly NewMoveLine[],
++  opts: { kind?: MoveKind; skipListed?: boolean } = {},
++): Promise<{ ids: string[]; events: OutboxEvent[] }> {
++  const types = installedTypes(c.schema);
++  const f = fields(types);
++  const call: Call = { c, types, f };
++  await askCreate(c, types.line);
++  const move = await lockDocument(c, types.move.id, moveId);
++  if (move === null) throw new InventoryNotFound();
++  if (c.person && !(await allowsInChange(c, policyOf(c), types.move.id, 'read', [move.id]))) {
++    throw new InventoryNotFound();
++  }
++  if (move.status !== 'draft') throw refused({ path: 'id', code: 'not_draft' });
++  const kind = move.values[f.move.kind] as MoveKind;
++  if (opts.kind !== undefined && kind !== opts.kind) {
++    throw refused({ path: 'kind', code: `not_${opts.kind}` });
++  }
++  const stored = await lockedLines(call, move.id);
++  const issues: ValidationIssue[] = [];
++  const given = newLines(call, kind, lines, issues);
++  if (issues.length > 0) throw refused(...issues);
++  const listed = new Set(stored.map((row) => moveLineOf(f, row).productId));
++  const added = opts.skipListed
++    ? given.filter((values) => !listed.has(values[f.line.product_id] as string))
++    : given;
++  if (stored.length + added.length > MOVE_LINES_MAX) {
++    throw refused({ path: 'lines', code: 'too_many' });
++  }
++  const last = stored.reduce((most, { values }) => {
++    const position = values[f.line.position];
++    return typeof position === 'number' ? Math.max(most, Math.floor(position)) : most;
++  }, 0);
++  return insertLines(call, move.id, added, last + 1);
++}
++
++/** Refuses a person who may create no record of the type, whatever it holds. */
++async function askCreate(c: StockChangeCtx, type: RecordTypeDef): Promise<void> {
++  if (c.person && !(await c.store.allows(type.id, 'create'))) throw new ForbiddenError();
++}
++
++/** Refuses a person whose rule `create` does not hold on each of the new rows, as they are stored. */
++async function proveCreate(
++  c: StockChangeCtx,
++  type: RecordTypeDef,
++  ids: readonly string[],
++): Promise<void> {
++  if (!c.person) return;
++  if (!(await allowsInChange(c, policyOf(c), type.id, 'create', ids))) throw new ForbiddenError();
++}
++
++/** Inserts the lines of a draft in one call, at the positions from `first` on. */
++async function insertLines(
++  { c, types, f }: Call,
++  moveId: string,
++  lines: readonly Values[],
++  first: number,
++): Promise<{ ids: string[]; events: OutboxEvent[] }> {
++  const rows = lines.map((values, i) => {
++    // At the end of what a number holds the lines share a position, and their ids order them.
++    const position = Math.min(first + i, Number.MAX_SAFE_INTEGER);
++    return { values: { ...values, [f.line.move_id]: moveId, [f.line.position]: position } };
++  });
++  const ids = await insertSystemRows(c, types.line.id, rows);
++  await proveCreate(c, types.line, ids);
++  return { ids, events: ids.map((id) => rowCreated(types.line.id, id)) };
++}
++
++/** Puts `value` in stored form into `values`; one of the wrong form is an issue at `path`. */
++function take(
++  type: RecordTypeDef,
++  fieldId: string,
++  value: FieldValue | undefined,
++  path: string,
++  { values, issues }: { values: Values; issues: ValidationIssue[] },
++): void {
++  const field = type.fields.find((x) => x.id === fieldId);
++  if (!field) throw new Error(`${type.key} has no field ${fieldId}`);
++  // The options of a choice are not asked: a tenant may have taken one away; the table checks it.
++  const read = normalizeValue(field.type === 'choice' ? { ...field, type: 'text' } : field, value);
++  if (!read.ok) issues.push({ path, code: read.code });
++  else if (read.value !== null) values[fieldId] = read.value;
++}
++
++/** The values of a new move; what is wrong with them is added to `issues`. */
++async function newMove(
++  { c, types, f }: Call,
++  input: NewMove,
++  reverses: string | undefined,
++  issues: ValidationIssue[],
++): Promise<Values> {
++  const values: Values = {};
++  const refuse = (path: string, code: string) => issues.push({ path, code });
++  const put = (column: keyof StockFields['move'], value: FieldValue | undefined, path: string) =>
++    take(types.move, f.move[column], value, path, { values, issues });
++
++  if (KINDS.includes(input.kind)) put('kind', input.kind, 'kind');
++  else refuse('kind', 'unknown_option');
++  // Not locked: a draft holds nothing, and the posting asks again.
++  const units = [input.warehouseId, input.toWarehouseId].filter((id) => id !== undefined);
++  const settings = await warehouseSettings(c.tx, units);
++  const warehouse = (column: 'warehouse_id' | 'to_warehouse_id', id: string, path: string) => {
++    const own = settings.get(String(id).toLowerCase());
++    if (own && (reverses !== undefined || usable(own))) put(column, own.orgUnitId, path);
++    else refuse(path, 'not_warehouse');
++  };
++  warehouse('warehouse_id', input.warehouseId, 'warehouse');
++  if (input.toWarehouseId !== undefined) {
++    warehouse('to_warehouse_id', input.toWarehouseId, 'to_warehouse');
++  }
++  if (input.moveDate) put('move_date', input.moveDate, 'move_date');
++  else refuse('move_date', 'move_date_required');
++  if (input.currency !== undefined) {
++    if (CURRENCY.test(input.currency)) put('currency', input.currency, 'currency');
++    else refuse('currency', 'invalid_format');
++  }
++  put('reason', input.reason, 'reason');
++  put('reference', input.reference, 'reference');
++  if (input.source) {
++    const { typeId, id } = input.source;
++    // In one form, or the unique index would take two of them for two sources.
++    if (UUID.test(typeId.toLowerCase()) && UUID.test(id.toLowerCase())) {
++      put('source_type_id', typeId.toLowerCase(), 'source');
++      put('source_id', id.toLowerCase(), 'source');
++    } else refuse('source', 'invalid_format');
++  }
++  if (reverses !== undefined) put('reverses_id', reverses, 'reverses');
++  return values;
++}
++
++/** The values of new lines but for their move and position; issues at their place in the list. */
++function newLines(
++  { types, f }: Call,
++  kind: MoveKind,
++  lines: readonly NewMoveLine[],
++  issues: ValidationIssue[],
++): Values[] {
++  if (lines.length > MOVE_LINES_MAX) {
++    issues.push({ path: 'lines', code: 'too_many' });
++    return [];
++  }
++  return lines.map((line, i) => {
++    const values: Values = {};
++    const refuse = (field: string, code: string) =>
++      issues.push({ path: `lines.${i}.${field}`, code });
++    const put = (
++      column: keyof StockFields['line'],
++      value: FieldValue | undefined,
++      field: string = column,
++    ) => take(types.line, f.line[column], value, `lines.${i}.${field}`, { values, issues });
++    const quantity = (column: 'quantity' | 'counted_quantity', text: string | undefined) => {
++      if (text === undefined) return;
++      try {
++        put(column, qtyToNumber(parseQty(text)));
++      } catch (error) {
++        if (!(error instanceof StockMathError)) throw error;
++        refuse(column, error.code);
++      }
++    };
++
++    if (line.productId) put('product_id', line.productId, 'product');
++    else refuse('product', 'unknown_product');
++    quantity('quantity', line.quantity);
++    quantity('counted_quantity', line.countedQuantity);
++    put('unit_cost', line.unitCost);
++    if (line.value !== undefined) {
++      if (kind !== 'receipt') refuse('value', 'not_receipt');
++      else if (line.unitCost !== undefined) refuse('value', 'value_and_cost');
++      else put('given_value', line.value, 'value');
++    }
++    put('source_line_id', line.sourceLineId, 'source_line');
++    put('note', line.note);
++    return values;
++  });
++}
++
++/** True for the refusal of the database that another live move has this source. */
++function isSourceTaken(error: unknown): boolean {
++  const { code, constraint_name: name } = (error ?? {}) as Record<string, unknown>;
++  return code === '23505' && name === SOURCE_KEY;
++}
++
+ // ---------- posting in a change of its own ----------
+ 
+ /** What `postStockMove` read before its transaction, and what it read it for. */
+@@ -465,13 +856,9 @@ async function readAhead(
+  * says which it found in `checkedProducts`, and a line with any other one is then a `StockConflict`.
+  * With `person: false` neither is asked: the caller has decided that this move may be posted.
+  *
+- * A caller that posts several documents in one change locks ALL of them first (`lockDocument`, in
+- * ascending id order) and posts them in that same order: each posting may lock a counter of its own,
+- * which it holds until the change ends, and two changes that take counters in different orders end in
+- * a deadlock. The balances of a move are named in one call of `lockSystemRowsByKey`, so those of a
+- * second move in the same change are locked out of order, and another posting over both can end in a
+- * deadlock with it: post one move in a change, unless no other change can post their pairs of
+- * warehouse and product together.
++ * A caller that posts more than one move in a change calls `lockForPosting` with all of them first
++ * (the head of this file). Without it the balances of the second move are locked after those of the
++ * first, out of order, and another posting over both can end in a deadlock with this change.
+  *
+  * A refusal says more than the poster may know; pass it through `refusalFor` once the change is over.
+  */
+@@ -485,6 +872,85 @@ export async function postMoveInChange(
+   return { row, events };
+ }
+ 
++/**
++ * Locks what posting the drafts `moveIds` will lock, all but the counters of their numbers, in the
++ * order of the head of this file and all balances in one call. For a change that posts more than one
++ * move: called once, when all of them are created and before the first is posted. Every lock the
++ * postings then ask for is held already, but a counter, which each holds until the change ends: so
++ * the changes that come here go one after the other in a tenant, and a posting on its own, which
++ * takes one counter and that last, waits for them or they for it, never both.
++ *
++ * It judges nothing and asks a person nothing: the postings do. Balances that are missing are made,
++ * and the events answered here say so; they go into the caller's `commitChange`. When a posting is
++ * refused, the whole change must be rolled back, or empty balances stay.
++ *
++ * Only `too_many` is refused, at `lines`: more lines than a move may have, or more balances than one
++ * call can lock (2,000).
++ */
++export async function lockForPosting(
++  c: StockChangeCtx,
++  moveIds: readonly string[],
++): Promise<OutboxEvent[]> {
++  const types = installedTypes(c.schema);
++  const f = fields(types);
++  const call: Call = { c, types, f };
++  await c.tx.query(
++    `select pg_advisory_xact_lock(hashtextextended('erp.stock_posting:' || ($1::uuid)::text, 0))`,
++    [c.tx.tenantId],
++  );
++  const moves: RecordRow[] = [];
++  for (const id of [...new Set(moveIds.map((id) => id.toLowerCase()))].sort()) {
++    const move = await lockDocument(c, types.move.id, id);
++    if (move?.status === 'draft') moves.push(move);
++  }
++  const booked: { warehouses: string[]; products: string[] }[] = [];
++  for (const { id, values } of moves) {
++    const lines = await lockedLines(call, id);
++    const named = [values[f.move.warehouse_id]];
++    if (values[f.move.kind] === 'transfer') named.push(values[f.move.to_warehouse_id]);
++    booked.push({
++      warehouses: named.filter((warehouse) => typeof warehouse === 'string'),
++      products: lines.map((line) => moveLineOf(f, line).productId).filter((product) => product),
++    });
++  }
++
++  const settings = await warehouseSettings(
++    c.tx,
++    booked.flatMap(({ warehouses }) => warehouses),
++    { lock: 'share' },
++  );
++  const owners = [...new Set([...settings.values()].map((own) => own.legalEntityId))].sort();
++  const entities = await lockEntitiesIn(c.tx, owners);
++  for (const owner of owners) await lockEntityCurrency(c.tx, owner);
++
++  // No balance is made for a product that no posting takes.
++  const products = await productsOf(call, new Set(booked.flatMap((move) => move.products)), {});
++  const wanted = new Map<string, { key: Record<string, string>; init: Values }>();
++  for (const move of booked) {
++    for (const warehouse of move.warehouses) {
++      const own = settings.get(warehouse);
++      const entity = entities.get(own?.legalEntityId ?? '');
++      if (!usable(own) || !entity) continue;
++      for (const product of move.products) {
++        if (productIssue(types, products.get(product)) !== null) continue;
++        wanted.set(stockKey(warehouse, product), {
++          key: balanceKey(f, warehouse, product),
++          init: emptyBalance(f, entity.id, entity.baseCurrency),
++        });
++      }
++    }
++  }
++  if (wanted.size > BALANCES_MAX) throw refused({ path: 'lines', code: 'too_many' });
++  const all = [...wanted.values()];
++  const balances = await lockSystemRowsByKey(
++    c,
++    types.balance.id,
++    all.map(({ key }) => key),
++    all.map(({ init }) => init),
++  );
++  return balances.filter((b) => b.created).map((b) => rowCreated(types.balance.id, b.row.id));
++}
++
+ /** What every step below works with. */
+ interface Call {
+   c: StockChangeCtx;
+@@ -516,8 +982,7 @@ async function lockedDraft(
+   const move = await lockDocument(c, types.move.id, id);
+   if (move === null) throw new InventoryNotFound();
+   if (c.person) {
+-    const { policy } = c;
+-    if (policy === undefined) throw new Error('inventory: a person calls with their policy');
++    const policy = policyOf(c);
+     if (!(await allowsInChange(c, policy, types.move.id, 'post', [move.id]))) {
+       const reads = await allowsInChange(c, policy, types.move.id, 'read', [move.id]);
+       throw reads ? new ForbiddenError() : new InventoryNotFound();
+@@ -760,8 +1225,7 @@ async function productsOf(
+ 
+ /** Which of the live records `ids` the caller may not read: none in one statement, else by halves. */
+ async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): Promise<string[]> {
+-  if (c.policy === undefined) throw new Error('inventory: a person calls with their policy');
+-  if (await allowsInChange(c, c.policy, typeId, 'read', ids)) return [];
++  if (await allowsInChange(c, policyOf(c), typeId, 'read', ids)) return [];
+   if (ids.length === 1) return ids;
+   const half = Math.ceil(ids.length / 2);
+   return [
+@@ -770,6 +1234,19 @@ async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): P
+   ];
+ }
+ 
++const balanceKey = (f: StockFields, warehouse: string, product: string) => ({
++  [f.balance.warehouse_id]: warehouse,
++  [f.balance.product_id]: product,
++});
++
++/** What a new balance holds beside its key. */
++const emptyBalance = (f: StockFields, entity: string, base: string): Values => ({
++  [f.balance.legal_entity_id]: entity,
++  [f.balance.on_hand]: 0,
++  [f.balance.value]: { amount: 0, currency: base },
++  [f.balance.below_minimum]: false,
++});
++
+ /**
+  * The balance of every product in every warehouse of the move, by `stockKey`, made when there is
+  * none. One call names them all, both warehouses of a transfer: it owns the order of the locks, and
+@@ -783,16 +1260,8 @@ async function lockedBalances(
+   const pairs = header.warehouses.flatMap((warehouse) =>
+     products.map((product) => ({ warehouse, product })),
+   );
+-  const keys = pairs.map(({ warehouse, product }) => ({
+-    [f.balance.warehouse_id]: warehouse,
+-    [f.balance.product_id]: product,
+-  }));
+-  const init = {
+-    [f.balance.legal_entity_id]: header.entity,
+-    [f.balance.on_hand]: 0,
+-    [f.balance.value]: { amount: 0, currency: header.base },
+-    [f.balance.below_minimum]: false,
+-  };
++  const keys = pairs.map(({ warehouse, product }) => balanceKey(f, warehouse, product));
++  const init = emptyBalance(f, header.entity, header.base);
+   const balances = await lockSystemRowsByKey(c, types.balance.id, keys, init);
+   return new Map(
+     pairs.map(({ warehouse, product }, i) => [
+diff --git a/packages/server/src/inventory/preview.ts b/packages/server/src/inventory/preview.ts
+index 6edeb8d586..0298e22258 100644
+--- a/packages/server/src/inventory/preview.ts
++++ b/packages/server/src/inventory/preview.ts
+@@ -11,7 +11,8 @@
+ //   when the caller's rule would show them one (`Sight.reads`).
+ // - A cost they may not see, or cannot be told: no value, and neither `no_cost` nor `cost_required`
+ //   for a line whose cost it is. The quantities are planned all the same, with costs of 0
+-//   (`isBlind`).
++//   (`isBlind`). The cost of a receipt line is its unit cost or the value it was given: when either
++//   is hidden, neither is judged, for an empty one says that the other is there.
+ //
+ // Only the warehouse settings, the base currency and the rate are read beside the store: every
+ // member may list them. A field that is empty is an issue; one that is hidden is not.
+@@ -418,7 +419,7 @@ function planOf(
+   }
+ 
+   // Which costs are told. An issue and a transfer ignore the unit cost, a receipt the average.
+-  const unitCosts = ofLine('unit_cost');
++  const unitCosts = ofLine('unit_cost') && (kind !== 'receipt' || ofLine('given_value'));
+   const averages = (['value', 'average_cost', 'cost_rate'] as const).every((column) =>
+     sight.sees(types.balance, f.balance[column]),
+   );
+@@ -430,12 +431,13 @@ function planOf(
+ 
+   const judged = terms !== null && unitCosts;
+   const read = toPlanLines(
+-    judged ? lines : lines.map((line) => ({ ...line, unitCost: null })),
++    judged ? lines : lines.map((line) => ({ ...line, unitCost: null, givenValue: null })),
+     terms ?? { kind, currency: '', base: '', rate: null },
+   );
+   const issues = [...read.issues];
+   // An empty unit cost the caller sees is a missing one, also where the rate or the entity is.
+-  const without = new Set(unitCosts ? lines.filter((l) => l.unitCost === null).map(idOf) : []);
++  const costless = lines.filter((l) => l.unitCost === null && l.givenValue === null);
++  const without = new Set(unitCosts ? costless.map(idOf) : []);
+   /** The line with a cost of 0 in place of one that is not told. */
+   const blind = (line: PlanLine): PlanLine => {
+     if (kind !== 'receipt') return { ...line, unitCost: 0n };
+diff --git a/packages/server/test/inventory/create.test.ts b/packages/server/test/inventory/create.test.ts
+new file mode 100644
+index 0000000000..8b19cb3d2a
+--- /dev/null
++++ b/packages/server/test/inventory/create.test.ts
+@@ -0,0 +1,833 @@
++// Creating a stock move from server code (`createStockMove`, `createMoveInChange`,
++// `insertDraftLines` and `lockForPosting` of `src/inventory/post.ts`, step T16CS07b): what is stored,
++// alone and inside a change of the caller's; that a refusal leaves nothing; one live move for each
++// source; the rule `create` of a person on the new rows; a line with a value in place of a unit cost,
++// booked to the minor unit and hidden with the costs; the events and the history; and several moves
++// posted in one change beside other postings.
++//
++// One workspace for the file. A case has products of its own, and what it posts comes through the
++// product, so `expectConsistent` holds after every case.
++import {
++  commitChange,
++  ForbiddenError,
++  type JsonObject,
++  type OutboxEvent,
++  ValidationError,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { listOrgUnits, saveOrgUnit } from '@erp/permissions/server';
++import {
++  type AccessRule,
++  auditDetailsFor,
++  createRecordStore,
++  type FieldValue,
++  type RecordRow,
++} from '@erp/records';
++import { afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { inTenant } from '../../../db/test/contract/support.ts';
++import { untilBlockedBy } from '../../../records/test/documents/support.ts';
++import {
++  type InventoryCtx,
++  InventoryNotFound,
++  StockConflict,
++} from '../../src/inventory/context.ts';
++import {
++  createMoveInChange,
++  createStockMove,
++  insertDraftLines,
++  lockForPosting,
++  type NewMove,
++  type NewMoveLine,
++  postMoveInChange,
++  refusalFor,
++  type StockChangeCtx,
++} from '../../src/inventory/post.ts';
++import { previewMove } from '../../src/inventory/preview.ts';
++import { setRate } from '../../src/money/manual-rates.ts';
++import {
++  addDraft,
++  addEntity,
++  addProduct,
++  addProducts,
++  addStock,
++  addWarehouse,
++  DAY,
++  expectConsistent,
++  type InventoryWorkspace,
++  inventoryWorkspace,
++  postDraft,
++  posterCtx,
++  type ReaderLimits,
++  systemCtx,
++} from './support.ts';
++
++let w: InventoryWorkspace;
++beforeAll(async () => {
++  w = await inventoryWorkspace();
++}, 180_000);
++afterEach(() => expectConsistent(w.ws.tenantId));
++
++// ---------- what is stored ----------
++
++type Row = Record<string, unknown>;
++const sql = <T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> =>
++  inTenant('admin', 'tenant', w.ws.tenantId, (c) => c.query<T>(text, params));
++
++/** Everything a creation writes, counted: the same before and after a refusal. */
++const footprint = async (): Promise<Row | undefined> =>
++  (
++    await sql(
++      `select (select array[count(*), coalesce(sum(version), 0)]::int[]
++                 from tenant.rt_stock_move) as moves,
++              (select array[count(*), coalesce(sum(version), 0)]::int[]
++                 from tenant.rt_stock_move_line) as lines,
++              (select count(*)::int from tenant.rt_stock_balance) as balances,
++              (select count(*)::int from tenant.rt_stock_entry) as entries,
++              (select count(*)::int from tenant.record_versions) as history,
++              (select count(*)::int from tenant.audit_log) as audit,
++              (select count(*)::int from tenant.outbox) as events,
++              (select count(*)::int from tenant.command_log) as commands,
++              (select coalesce(sum(next_value), 0)::int
++                 from tenant.record_counter_scopes) as numbers`,
++    )
++  )[0];
++const moveOf = async (id: string) =>
++  (
++    await sql(
++      `select kind, status, number, legal_entity_id::text as entity, warehouse_id::text as warehouse,
++              to_warehouse_id::text as "to", move_date::text as day, reason, reference, currency,
++              reverses_id::text as reverses, source_type_id as "sourceType", source_id as source,
++              total_value::float8 as total, version
++         from tenant.rt_stock_move where id = $1::uuid`,
++      [id],
++    )
++  )[0];
++const linesOf = (moveId: string) =>
++  sql<{ id: string; position: number; product: string; value: number }>(
++    `select id::text as id, position::float8 as position, product_id::text as product,
++            quantity::float8 as quantity, counted_quantity::float8 as counted,
++            unit_cost::float8 as cost, given_value::float8 as given,
++            given_value_currency as "givenIn", source_line_id as source, note, value::float8 as value
++       from tenant.rt_stock_move_line where move_id = $1::uuid order by position, id`,
++    [moveId],
++  );
++const balanceOf = async (product: string, warehouse = w.north) =>
++  (
++    await sql(
++      `select on_hand::float8 as "onHand", value::float8 as value, cost_rate as rate
++         from tenant.rt_stock_balance
++        where warehouse_id = $1::uuid and product_id = $2::uuid and deleted_at is null`,
++      [warehouse, product],
++    )
++  )[0];
++
++// ---------- moves, callers and refusals ----------
++
++const eur = (amount: number) => ({ amount, currency: 'EUR' });
++/** A receipt into `north` on `DAY` unless `over` says otherwise. */
++const move = (lines: readonly NewMoveLine[], over: Partial<NewMove> = {}): NewMove => ({
++  ...{ kind: 'receipt', warehouseId: w.north, moveDate: DAY, lines },
++  ...over,
++});
++const one = (over: Partial<NewMoveLine> = {}): NewMoveLine => ({
++  ...{ productId: w.goods, quantity: '1', unitCost: eur(100) },
++  ...over,
++});
++const create = (input: NewMove, ctx: InventoryCtx = systemCtx(w), commandId = newId()) =>
++  createStockMove(ctx, { ...input, commandId });
++
++/** Runs `fn` as the `apply` of a change of a caller and sends the events it answers. */
++function inChange<T extends { events: OutboxEvent[] }>(
++  fn: (c: StockChangeCtx) => Promise<T>,
++  ctx: InventoryCtx = systemCtx(w),
++): Promise<T> {
++  return commitChange<T>(ctx.db, {
++    actor: ctx.actor,
++    action: 'test.stock',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) => fn({ ...ctx, tx }),
++    audit: () => ({}),
++    events: ({ events }) => [{ topic: 'test.stock', payload: {} }, ...events],
++  });
++}
++
++const YES: AccessRule = { allow: true };
++const NO: AccessRule = { allow: false };
++type Rules = { move?: AccessRule; line?: AccessRule };
++/** A person who may read, post and create, but for `limits` and the rules `create`. */
++function creatorCtx(limits: ReaderLimits = {}, { move = YES, line = YES }: Rules = {}) {
++  const ctx = posterCtx(w, limits);
++  const { db, schema, actor } = ctx;
++  const types = { ...ctx.policy?.types };
++  for (const [type, rule] of [
++    [w.types.move, move],
++    [w.types.line, line],
++  ] as const) {
++    const own = types[type.id];
++    if (own) types[type.id] = { ...own, create: rule };
++  }
++  const policy = { types };
++  return { ...ctx, policy, store: createRecordStore({ db, schema, actor, policy }) };
++}
++const only = (field: string, value: FieldValue): AccessRule => ({
++  allow: true,
++  when: { v: 1, root: { op: 'eq', left: { field }, right: { value: value as string } } },
++});
++
++/** What `fn` was refused with: the issues, else the error itself. */
++const refusalOf = (fn: Promise<unknown>): Promise<unknown> =>
++  fn.then(
++    () => 'no error was thrown',
++    (e: unknown) => {
++      if (e instanceof ValidationError) return e.issues;
++      return e instanceof StockConflict ? e.code : e;
++    },
++  );
++/** What `run` is refused with, when it wrote nothing at all. */
++async function refused(run: () => Promise<unknown>): Promise<unknown> {
++  const before = await footprint();
++  const answer = await refusalOf(run());
++  expect(await footprint(), 'a refusal writes nothing').toEqual(before);
++  return answer;
++}
++const refusedMove = (input: NewMove, ctx?: InventoryCtx) => refused(() => create(input, ctx));
++
++/** `c` that writes down every statement. */
++function recorded(c: StockChangeCtx, texts: string[]): StockChangeCtx {
++  const { tenantId, storage } = c.tx;
++  const query = ((text: string, params?: unknown[]) => {
++    texts.push(text);
++    return c.tx.query(text, params as never);
++  }) as typeof c.tx.query;
++  return { ...c, tx: { tenantId, storage, query } };
++}
++
++describe('a move in a change of its own', () => {
++  it('is a draft with its lines in order, without a number or an entity, and can be posted', async () => {
++    const [a, b] = [await addProduct(w), await addProduct(w)];
++    const source = { typeId: w.types.product.id, id: newId() };
++    const { id } = await create(
++      move(
++        [
++          { productId: a, quantity: '2.5', unitCost: eur(400), sourceLineId: 'row 7', note: 'Red' },
++          { productId: b, quantity: '1', value: eur(99) },
++        ],
++        { currency: 'EUR', reason: 'return', reference: 'PO 12', source },
++      ),
++    );
++    expect(await moveOf(id)).toEqual({
++      ...{ kind: 'receipt', status: 'draft', number: null, entity: null, warehouse: w.north },
++      ...{ to: null, day: DAY, reason: 'return', reference: 'PO 12', currency: 'EUR' },
++      ...{ reverses: null, sourceType: source.typeId, source: source.id, total: null, version: 1 },
++    });
++    const empty = { counted: null, cost: null, given: null, givenIn: null, value: null };
++    expect(await linesOf(id)).toMatchObject([
++      { ...empty, position: 1, product: a, quantity: 2.5, cost: 400, source: 'row 7', note: 'Red' },
++      { ...empty, position: 2, product: b, quantity: 1, given: 99, givenIn: 'EUR', source: null },
++    ]);
++    await postDraft(w, { id });
++    expect(await moveOf(id)).toMatchObject({
++      ...{ status: 'posted', entity: w.main.id, total: 1099 },
++      number: expect.stringMatching(/^STK-/),
++    });
++    expect(await balanceOf(a)).toMatchObject({ onHand: 2.5, value: 1000 });
++  });
++
++  it('a transfer names the other warehouse, a count what was counted; a draft may be empty', async () => {
++    const transfer = await create(
++      move([{ productId: w.goods, quantity: '1' }], { kind: 'transfer', toWarehouseId: w.south }),
++    );
++    expect(await moveOf(transfer.id)).toMatchObject({ kind: 'transfer', to: w.south });
++    const count = await create(
++      move([{ productId: w.goods, countedQuantity: '0' }, { productId: w.goods }], {
++        kind: 'count',
++      }),
++    );
++    expect(await linesOf(count.id)).toMatchObject([{ counted: 0 }, { counted: null }]);
++    const none = await create(move([]));
++    expect(await linesOf(none.id)).toEqual([]);
++  });
++
++  it('the same command answers the first move and writes nothing', async () => {
++    const commandId = newId();
++    const first = await create(move([one()]), systemCtx(w), commandId);
++    const before = await footprint();
++    expect(await create(move([one(), one()]), systemCtx(w), commandId)).toEqual(first);
++    expect(await footprint()).toEqual(before);
++    const twice = newId();
++    const both = await Promise.all(
++      [1, 2].map(() => create(move([one()]), creatorCtx({ move: { read: false } }), twice)),
++    );
++    expect(both[0]).toEqual(both[1]);
++    expect(await refused(() => create(move([one()]), systemCtx(w), 'no id'))).toEqual([
++      { path: 'commandId', code: 'invalid_format' },
++    ]);
++  });
++
++  it('leaves a history row and one event for each new row, and an audit row cut to its reader', async () => {
++    const ctx = creatorCtx();
++    const { id } = await create(move([one(), one()], { reference: 'Secret' }), ctx);
++    const rows = [
++      { typeId: w.types.move.id, id },
++      ...(await linesOf(id)).map((line) => ({ typeId: w.types.line.id, id: line.id })),
++    ];
++    const history = await sql<{ id: string }>(
++      `select record_id::text as id, version, action, actor_user_id::text as by
++         from tenant.record_versions where record_id = any($1::uuid[])`,
++      [rows.map((row) => row.id)],
++    );
++    const by = w.actor.userId;
++    expect(history).toHaveLength(3);
++    for (const row of rows) {
++      expect(history).toContainEqual({ id: row.id, version: 1, action: 'create', by });
++    }
++    const events = await sql<{ payload: JsonObject }>(
++      `select payload from tenant.outbox
++        where topic = 'record.created' and payload ->> 'id' = any($1::text[]) order by id`,
++      [rows.map((row) => row.id)],
++    );
++    expect(events.map((event) => event.payload)).toEqual(
++      rows.map((row) => ({ ...row, version: 1 })),
++    );
++    const audit = await sql<{ detail: JsonObject; action: string }>(
++      `select detail, action from tenant.audit_log
++        where object_kind = 'record' and object_id = $1`,
++      [id],
++    );
++    const { reference, kind } = w.f.move;
++    expect(audit).toHaveLength(1);
++    expect(audit[0]).toMatchObject({
++      action: 'inventory.move.create',
++      detail: {
++        ...{ typeId: w.types.move.id, version: 1 },
++        changes: { [reference]: [null, 'Secret'], [kind]: [null, 'receipt'] },
++      },
++    });
++    const { db, schema, actor, policy } = creatorCtx({ move: { hidden: [reference] } });
++    const detail = audit[0]?.detail ?? {};
++    const [seen] = await auditDetailsFor({ db, schema, actor, policy }, [
++      { objectKind: 'record', objectId: id, detail },
++    ]);
++    expect((seen as JsonObject).changes).not.toHaveProperty(reference);
++    expect((seen as JsonObject).changes).toHaveProperty(kind);
++  });
++});
++
++describe('a move inside a change of the caller', () => {
++  it('is created and posted at once, and a change that is rolled back leaves nothing', async () => {
++    const product = await addProduct(w);
++    const both = async (c: StockChangeCtx) => {
++      const created = await createMoveInChange(c, move([one({ productId: product })]));
++      const posted = await postMoveInChange(c, { id: created.id });
++      return { ...created, row: posted.row, events: [...created.events, ...posted.events] };
++    };
++    const failed = refused(() =>
++      inChange(async (c) => {
++        await both(c);
++        throw new Error('the change of the caller failed');
++      }),
++    );
++    expect(await failed).toMatchObject({ message: 'the change of the caller failed' });
++    expect(await balanceOf(product)).toBeUndefined();
++    const { id } = await inChange(both, creatorCtx());
++    expect(await moveOf(id)).toMatchObject({ status: 'posted', total: 100 });
++    expect(await balanceOf(product)).toMatchObject({ onHand: 1, value: 100 });
++  });
++
++  it('answers one event for each row, the move first', async () => {
++    const { id, events } = await inChange((c) => createMoveInChange(c, move([one(), one()])));
++    const created = (typeId: string, row: string) => ({
++      topic: 'record.created',
++      payload: { typeId, id: row, version: 1 },
++    });
++    expect(events).toEqual([
++      created(w.types.move.id, id),
++      ...(await linesOf(id)).map((line) => created(w.types.line.id, line.id)),
++    ]);
++  });
++});
++
++describe('the source of a move', () => {
++  const sourced = (id: string, over: Partial<NewMove> = {}) =>
++    move([one()], { source: { typeId: w.types.product.id, id }, ...over });
++  const TAKEN = [{ path: 'source', code: 'already_exists' }];
++
++  it('has one live move, also when two come at once or the id is written in capitals', async () => {
++    const id = newId();
++    const answers = await Promise.all([1, 2].map(() => refusalOf(create(sourced(id)))));
++    expect(answers).toContainEqual(TAKEN);
++    expect(answers).toContain('no error was thrown');
++    expect(await refusedMove(sourced(id))).toEqual(TAKEN);
++    expect(await refusedMove(sourced(id.toUpperCase()))).toEqual(TAKEN);
++    await create(sourced(newId()));
++  });
++
++  it('is carried by the reversal too, whose warehouse may be archived since', async () => {
++    const warehouseId = await addWarehouse(w, w.main.id);
++    const id = newId();
++    const original = await create(sourced(id, { warehouseId }));
++    await postDraft(w, original);
++    const unit = (await listOrgUnits(w.ws.db)).find((x) => x.id === warehouseId);
++    if (!unit) throw new Error('the warehouse is there');
++    await saveOrgUnit(w.ws.db, w.actor, { ...unit, archived: true });
++    expect(await refusedMove(sourced(newId(), { warehouseId }))).toEqual([
++      { path: 'warehouse', code: 'not_warehouse' },
++    ]);
++    const input = sourced(id, { warehouseId });
++    const back = await inChange((c) => createMoveInChange(c, input, { reverses: original.id }));
++    expect(await moveOf(back.id)).toMatchObject({ reverses: original.id, source: id });
++  });
++
++  it('of the wrong form is refused, and one that is hidden is not named', async () => {
++    const wrong = { path: 'source', code: 'invalid_format' };
++    expect(await refusedMove(sourced('12'))).toEqual([wrong]);
++    const id = newId();
++    await create(sourced(id));
++    const blind = creatorCtx({
++      move: { post: YES, hidden: [w.f.move.source_id] },
++    });
++    expect(await refusedMove(sourced(id), blind)).toEqual([{ path: '', code: 'not_shown' }]);
++  });
++});
++
++describe('the rule `create` of a person', () => {
++  it('is asked of the move and of the lines; the system is asked nothing', async () => {
++    const input = move([one()]);
++    for (const rules of [{ move: NO }, { line: NO }]) {
++      expect(await refusedMove(input, creatorCtx({}, rules))).toBeInstanceOf(ForbiddenError);
++    }
++    await create(input, { ...creatorCtx({}, { move: NO, line: NO }), person: false });
++    await create(input, creatorCtx());
++  });
++
++  it('holds on the rows as they are stored', async () => {
++    const { warehouse_id } = w.f.move;
++    const north = creatorCtx({}, { move: only(warehouse_id, w.north) });
++    await create(move([one()]), north);
++    expect(await refusedMove(move([one()], { warehouseId: w.south }), north)).toBeInstanceOf(
++      ForbiddenError,
++    );
++    const other = await addProduct(w);
++    const goods = creatorCtx({}, { line: only(w.f.line.product_id, w.goods) });
++    await create(move([one(), one()]), goods);
++    // One line of three is enough.
++    const mixed = move([one(), one({ productId: other }), one()]);
++    expect(await refusedMove(mixed, goods)).toBeInstanceOf(ForbiddenError);
++  });
++
++  it('is asked before anything is told of the move or its source', async () => {
++    const source = { typeId: w.types.product.id, id: newId() };
++    await create(move([one()], { source }));
++    const nobody = creatorCtx({}, { move: NO });
++    expect(await refusedMove(move([one()], { source }), nobody)).toBeInstanceOf(ForbiddenError);
++    expect(await refusedMove(move([], { warehouseId: newId() }), nobody)).toBeInstanceOf(
++      ForbiddenError,
++    );
++  });
++
++  it('is enough without the right to read, and then no refusal says what is wrong', async () => {
++    const blind = creatorCtx({ move: { read: false }, line: { read: false } });
++    const { id } = await create(move([one()]), blind);
++    expect(await moveOf(id)).toMatchObject({ status: 'draft' });
++    const wrong = move([one({ quantity: 'x' }), one({ value: eur(1) })], { currency: 'eur' });
++    expect(await refusedMove(wrong, blind)).toEqual([
++      { path: '', code: 'not_shown' },
++      { path: 'lines', code: 'not_shown' },
++    ]);
++  });
++
++  it('is one statement for 1,000 lines, and 1,001 are too_many', async () => {
++    const lines = Array.from({ length: 1000 }, () => one());
++    const texts: string[] = [];
++    const { id } = await inChange((c) => createMoveInChange(recorded(c, texts), move(lines)), {
++      ...creatorCtx({}, { line: only(w.f.line.product_id, w.goods) }),
++    });
++    expect(await linesOf(id)).toHaveLength(1000);
++    const asked = texts.filter((t) => /^select count\(\*\)/.test(t) && t.includes('stock_move'));
++    expect(asked.filter((t) => t.includes('"rt_stock_move_line" r'))).toHaveLength(1);
++    expect(asked.filter((t) => t.includes('"rt_stock_move" r'))).toHaveLength(1);
++    expect(await refusedMove(move([...lines, one()]))).toEqual([
++      { path: 'lines', code: 'too_many' },
++    ]);
++  }, 60_000);
++});
++
++describe('the values of a move', () => {
++  it('a unit that is no warehouse set up in this workspace is not_warehouse', async () => {
++    const foreign = await inventoryWorkspace();
++    const store = await saveOrgUnit(w.ws.db, w.actor, {
++      ...{ parentId: null, kind: 'branch', code: null, name: { en: 'Store' } },
++    });
++    const no = { path: 'warehouse', code: 'not_warehouse' };
++    const units = [foreign.north, await addWarehouse(w, null), store.id, newId(), '', 'x'];
++    for (const warehouseId of units) {
++      expect(await refusedMove(move([one()], { warehouseId })), warehouseId).toEqual([no]);
++      const other = move([one()], { kind: 'transfer', toWarehouseId: warehouseId });
++      expect(await refusedMove(other), warehouseId).toEqual([{ ...no, path: 'to_warehouse' }]);
++    }
++  }, 60_000);
++
++  it('are refused all at once, a line by its place in the list', async () => {
++    const wrong = {
++      ...{ kind: 'gift', warehouseId: newId(), moveDate: '2026-02-30', currency: 'eur' },
++      reference: 'x'.repeat(501),
++      lines: [
++        one({ productId: '' }),
++        one({ quantity: '0.0000001', countedQuantity: '1e9' }),
++        one({ productId: 'x', unitCost: eur(1.5), note: 'a\nb', sourceLineId: 'a\nb' }),
++      ],
++    } as unknown as NewMove;
++    expect(await refusedMove(wrong)).toEqual([
++      { path: 'kind', code: 'unknown_option' },
++      { path: 'warehouse', code: 'not_warehouse' },
++      { path: 'move_date', code: 'invalid_format' },
++      { path: 'currency', code: 'invalid_format' },
++      { path: 'reference', code: 'too_long' },
++      { path: 'lines.0.product', code: 'unknown_product' },
++      { path: 'lines.1.quantity', code: 'too_precise' },
++      { path: 'lines.1.counted_quantity', code: 'out_of_range' },
++      { path: 'lines.2.product', code: 'invalid_format' },
++      { path: 'lines.2.unit_cost', code: 'invalid_format' },
++      { path: 'lines.2.source_line', code: 'invalid_format' },
++      { path: 'lines.2.note', code: 'invalid_format' },
++    ]);
++    expect(await refusedMove(move([one()], { moveDate: '' }))).toEqual([
++      { path: 'move_date', code: 'move_date_required' },
++    ]);
++    // The reasons are the table's.
++    expect(await refusedMove(move([one()], { reason: 'whim' }))).toEqual([
++      { path: w.f.move.reason, code: 'unknown_option' },
++    ]);
++  });
++});
++
++describe('a receipt line with a value', () => {
++  /** Creates the receipt; it is previewed and posted, and both say the same. */
++  async function booked(input: NewMove) {
++    const { id } = await create(input);
++    const told = await previewMove(systemCtx(w), id);
++    expect(told.issues).toEqual([]);
++    await postDraft(w, { id });
++    const lines = await linesOf(id);
++    expect(lines.map((line) => line.value)).toEqual(told.lines.map((line) => line.value?.amount));
++    expect(await moveOf(id)).toMatchObject({ total: told.totalValue?.amount });
++    return lines;
++  }
++
++  it('is booked to the minor unit: 6.67 for 2 pieces', async () => {
++    const product = await addProduct(w);
++    const lines = await booked(
++      move([{ productId: product, quantity: '2', value: eur(667) }, one({ productId: product })]),
++    );
++    expect(lines).toMatchObject([{ value: 667, given: 667, cost: null }, { value: 100 }]);
++    expect(await balanceOf(product)).toMatchObject({ onHand: 3, value: 767 });
++  });
++
++  it('in another currency is converted as a whole', async () => {
++    const [product, day] = [await addProduct(w), '2026-03-10'];
++    await setRate(w.money, { base: 'USD', quote: 'EUR', day, rate: '0.9' });
++    const value = { amount: 667, currency: 'USD' };
++    const over = { currency: 'USD', moveDate: day };
++    const lines = await booked(move([{ productId: product, quantity: '2', value }], over));
++    // 6.67 × 0.9 = 6.003.
++    expect(lines).toMatchObject([{ value: 600, given: 667, givenIn: 'USD' }]);
++    expect(await balanceOf(product)).toMatchObject({ onHand: 2, value: 600 });
++  });
++
++  it('is refused on another kind, beside a unit cost and as no amount', async () => {
++    const value = eur(667);
++    for (const kind of ['issue', 'transfer', 'adjustment', 'count'] as const) {
++      const lines = [{ productId: w.goods, quantity: '1', countedQuantity: '1', value }];
++      expect(await refusedMove(move(lines, { kind })), kind).toEqual([
++        { path: 'lines.0.value', code: 'not_receipt' },
++      ]);
++    }
++    expect(await refusedMove(move([one(), one({ value })]))).toEqual([
++      { path: 'lines.1.value', code: 'value_and_cost' },
++    ]);
++    const half = move([{ productId: w.goods, quantity: '1', value: eur(6.67) }]);
++    expect(await refusedMove(half)).toEqual([{ path: 'lines.0.value', code: 'invalid_format' }]);
++  });
++
++  it('is judged as a unit cost when it is posted, and the preview says the same', async () => {
++    const line = { productId: w.goods, quantity: '1' };
++    const { id } = await create(
++      move([
++        { ...line, value: eur(-1) },
++        { ...line, value: { amount: 1, currency: 'SEK' } },
++        { productId: w.goods, value: eur(1) },
++        { ...line, quantity: '0', value: eur(1) },
++        line,
++        { ...line, value: eur(0) },
++      ]),
++    );
++    const at = (await linesOf(id)).map((row) => `lines.${row.id}`);
++    const issues = [
++      { path: `${at[0]}.given_value`, code: 'out_of_range' },
++      { path: `${at[1]}.given_value`, code: 'currency_mix' },
++      { path: `${at[2]}.quantity`, code: 'quantity_required' },
++      { path: `${at[3]}.quantity`, code: 'quantity_positive' },
++      { path: `${at[4]}.unit_cost`, code: 'cost_required' },
++    ];
++    expect(await refused(() => postDraft(w, { id }))).toEqual(issues);
++    expect((await previewMove(systemCtx(w), id)).issues).toEqual(issues);
++  });
++
++  it('is told to nobody the costs are hidden from, by no figure, path or code', async () => {
++    const { line } = w.f;
++    const blind = (hidden: string[]) => creatorCtx({ line: { hidden } });
++    const none = (i: number) => ({ path: `lines.${i}`, code: 'not_shown' });
++    const wrong = move([one({ value: eur(1) }), one({ quantity: 'x' })]);
++    expect(await refusedMove(wrong, blind([line.given_value]))).toEqual([
++      none(0),
++      { path: 'lines.1.quantity', code: 'not_a_number' },
++    ]);
++
++    const product = await addProduct(w);
++    const row = { productId: product, quantity: '1' };
++    const draft = await create(
++      move([
++        { ...row, value: eur(-1) },
++        row,
++        // Its sum of values, not its quantity, is too large.
++        { ...row, value: eur(Number.MAX_SAFE_INTEGER) },
++        { ...row, value: eur(Number.MAX_SAFE_INTEGER) },
++      ]),
++    );
++    const at = (await linesOf(draft.id)).map((x) => `lines.${x.id}`);
++    const post = (ctx: InventoryCtx) => refused(() => postDraft(w, draft, { ctx }));
++    expect(await post(creatorCtx())).toEqual([
++      { path: `${at[0]}.given_value`, code: 'out_of_range' },
++      { path: `${at[1]}.unit_cost`, code: 'cost_required' },
++      { path: `${at[3]}.quantity`, code: 'out_of_range' },
++    ]);
++    // The unit cost is empty for them to see: that a cost is missed would say the value is too.
++    const hidden = [at[0], at[1], at[3]].map((path) => ({ path, code: 'not_shown' }));
++    expect(await post(blind([line.given_value]))).toEqual(hidden);
++    expect(await post(blind([line.given_value, line.unit_cost, line.value]))).toEqual(hidden);
++    const seen = await previewMove(blind([line.given_value]), draft.id);
++    expect(seen).toMatchObject({ totalValue: null, issues: [] });
++    expect(seen.lines.map((x) => [x.value, x.issue])).toEqual(at.map(() => [null, null]));
++
++    // They may still post it.
++    const good = await create(move([{ ...row, value: eur(667) }]));
++    const answer = await postDraft(w, good, { ctx: blind([line.given_value, line.value]) });
++    expect(answer.values).toMatchObject({ [w.f.move.status]: 'posted' });
++    expect(await balanceOf(product)).toMatchObject({ onHand: 1, value: 667 });
++  });
++});
++
++describe('lines added to a draft', () => {
++  const add = (
++    id: string,
++    lines: NewMoveLine[],
++    opts?: Parameters<typeof insertDraftLines>[3],
++    ctx?: InventoryCtx,
++  ) => inChange((c) => insertDraftLines(c, id, lines, opts), ctx);
++  const plain = (productId: string): NewMoveLine => ({ productId });
++
++  it('come after the last one, in their order, with an event each', async () => {
++    const [a, b] = [await addProduct(w), await addProduct(w)];
++    const draft = await addDraft(w, { kind: 'count' }, [
++      { product_id: w.goods, position: 7.5 },
++      { product_id: w.goods, position: null },
++      { product_id: w.goods, position: 2 },
++    ]);
++    const { ids, events } = await add(draft.id, [plain(b), plain(a)], { kind: 'count' });
++    const lines = (await linesOf(draft.id)).filter((line) => ids.includes(line.id));
++    expect(lines.map(({ id, position, product }) => [id, position, product])).toEqual([
++      [ids[0], 8, b],
++      [ids[1], 9, a],
++    ]);
++    expect(events.map((event) => event.payload)).toEqual(
++      ids.map((id) => ({ typeId: w.types.line.id, id, version: 1 })),
++    );
++    expect(await add(draft.id, [])).toEqual({ ids: [], events: [] });
++    // At the end of what a number holds they still come last.
++    const far = await addDraft(w, {}, [
++      { product_id: w.goods, position: Number.MAX_SAFE_INTEGER - 1 },
++    ]);
++    const more = await add(far.id, [plain(a), plain(b)]);
++    expect((await linesOf(far.id)).map((line) => line.id)).toEqual([...far.lines, ...more.ids]);
++  });
++
++  it('leave out what is listed when asked, also when two come at once', async () => {
++    const [a, b] = [await addProduct(w), await addProduct(w)];
++    const draft = await addDraft(w, { kind: 'count' }, [{ product_id: a }]);
++    const opts = { kind: 'count' as const, skipListed: true };
++    const answers = await Promise.all([1, 2].map(() => add(draft.id, [plain(a), plain(b)], opts)));
++    expect(answers.map(({ ids }) => ids.length).sort()).toEqual([0, 1]);
++    expect((await linesOf(draft.id)).map((line) => line.product)).toEqual([a, b]);
++    expect((await add(draft.id, [plain(a)])).ids).toHaveLength(1);
++  });
++
++  it('are refused on a move that is no draft, of another kind, or too long with them', async () => {
++    const posted = await create(move([one({ productId: await addProduct(w) })]));
++    await postDraft(w, posted);
++    expect(await refused(() => add(posted.id, [one()]))).toEqual([
++      { path: 'id', code: 'not_draft' },
++    ]);
++    const receipt = await create(move([one()]));
++    expect(await refused(() => add(receipt.id, [one()], { kind: 'count' }))).toEqual([
++      { path: 'kind', code: 'not_count' },
++    ]);
++    expect(await refused(() => add(newId(), [one()]))).toBeInstanceOf(InventoryNotFound);
++    const count = await addDraft(w, { kind: 'count' }, [{ product_id: w.goods }]);
++    expect(await refused(() => add(count.id, [{ ...plain(w.goods), value: eur(1) }]))).toEqual([
++      { path: 'lines.0.value', code: 'not_receipt' },
++    ]);
++    const many = await addProducts(w, 999);
++    await add(count.id, many.map(plain));
++    expect(await refused(() => add(count.id, [plain(w.service)]))).toEqual([
++      { path: 'lines', code: 'too_many' },
++    ]);
++    // What is listed already takes no room.
++    expect((await add(count.id, many.map(plain), { skipListed: true })).ids).toEqual([]);
++  }, 60_000);
++
++  it('need the rule `create` on them, and the move to be one the person reads', async () => {
++    const { id } = await create(move([one()]));
++    const as = (limits: ReaderLimits, rules?: Rules) =>
++      refused(() => add(id, [one()], {}, creatorCtx(limits, rules)));
++    expect(await as({}, { line: NO })).toBeInstanceOf(ForbiddenError);
++    const goods = only(w.f.line.product_id, w.service);
++    expect(await as({}, { line: goods })).toBeInstanceOf(ForbiddenError);
++    expect(await as({ move: { read: false } })).toBeInstanceOf(InventoryNotFound);
++    const south = only(w.f.move.warehouse_id, w.south);
++    expect(await as({ move: { read: south } })).toBeInstanceOf(InventoryNotFound);
++    // Not a right to create moves.
++    await add(id, [one()], {}, creatorCtx({}, { move: NO }));
++    // A kind that is hidden is not told by the refusal.
++    const error = await add(id, [one()], { kind: 'count' }).catch((e: unknown) => e);
++    const ctx = creatorCtx({ move: { hidden: [w.f.move.kind] } });
++    expect((await refusalFor(ctx, error as ValidationError)).issues).toEqual([
++      { path: '', code: 'not_shown' },
++    ]);
++  });
++});
++
++describe('several moves posted in one change', () => {
++  /** Creates the moves, locks for all of them and posts them in turn; `then` runs before that. */
++  async function postAll(
++    c: StockChangeCtx,
++    moves: readonly NewMove[],
++    then: () => Promise<unknown> = async () => {},
++  ) {
++    const events: OutboxEvent[] = [];
++    const ids: string[] = [];
++    for (const input of moves) {
++      const created = await createMoveInChange(c, input);
++      ids.push(created.id);
++      events.push(...created.events);
++    }
++    events.push(...(await lockForPosting(c, ids)));
++    await then();
++    const rows: RecordRow[] = [];
++    for (const id of ids) {
++      const posted = await postMoveInChange(c, { id });
++      rows.push(posted.row);
++      events.push(...posted.events);
++    }
++    return { ids, rows, events };
++  }
++  const pidOf = async (c: StockChangeCtx) => {
++    const [me] = await c.tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++    return Number(me?.pid);
++  };
++  const blockedBy = (pid: number) => untilBlockedBy({ tenant: { target: 'tenant' } } as never, pid);
++
++  it('names all balances in one call and tells of each it made once', async () => {
++    const [a, b] = [await addProduct(w), await addProduct(w)];
++    const texts: string[] = [];
++    const receipt = (productId: string) => move([one({ productId })]);
++    const moves = [receipt(b), receipt(a), receipt(b)];
++    let locked = 0;
++    const { ids, events } = await inChange((c) =>
++      postAll(recorded(c, texts), moves, async () => {
++        locked = texts.filter((t) => t.includes('rt_stock_balance') && /key_place/.test(t)).length;
++      }),
++    );
++    // Once for the rows that are there; the two that are missing were inserted by one more.
++    expect(locked).toBe(1);
++    expect(await balanceOf(b)).toMatchObject({ onHand: 2, value: 200 });
++    const made = events.filter(
++      ({ topic, payload }) =>
++        topic === 'record.created' && (payload as { typeId: string }).typeId === w.types.balance.id,
++    );
++    expect(made).toHaveLength(2);
++    for (const id of ids) expect(await moveOf(id)).toMatchObject({ status: 'posted' });
++  });
++
++  it('keeps another posting over the same balances waiting, and both go through', async () => {
++    const products = [await addProduct(w), await addProduct(w)].sort();
++    for (const product of products) await addStock(w, { product, quantity: '5', cost: 100 });
++    const issue = (ids: string[]) =>
++      move(
++        ids.map((productId) => ({ productId, quantity: '1' })),
++        { kind: 'issue' },
++      );
++    const single = await create(issue(products));
++    let other: Promise<unknown> = Promise.resolve();
++    // One at a time and in the other order: without the locks taken first the two would deadlock.
++    const moves = [...products].reverse().map((product) => issue([product]));
++    await inChange(async (c) =>
++      postAll(c, moves, async () => {
++        other = refusalOf(postDraft(w, single));
++        await blockedBy(await pidOf(c));
++      }),
++    );
++    expect(await other).toBe('no error was thrown');
++    for (const product of products) expect(await balanceOf(product)).toMatchObject({ onHand: 3 });
++  });
++
++  it('two such changes over two companies in opposite order go one after the other', async () => {
++    // Nothing of theirs is the same but the counters of the companies, each with a posting before.
++    const sides: string[] = [];
++    for (let i = 0; i < 2; i += 1) sides.push(await addWarehouse(w, (await addEntity(w)).id));
++    const into = (productId: string, warehouses: string[]) =>
++      warehouses.map((warehouseId) => move([one({ productId })], { warehouseId }));
++    const [first, second] = [await addProduct(w), await addProduct(w)];
++    for (const input of into(first, sides)) await postDraft(w, await create(input));
++    let other: Promise<unknown> = Promise.resolve();
++    await inChange(async (c) =>
++      postAll(c, into(first, sides), async () => {
++        const back = into(second, [...sides].reverse());
++        other = refusalOf(inChange((d) => postAll(d, back)));
++        await blockedBy(await pidOf(c));
++      }),
++    );
++    expect(await other).toBe('no error was thrown');
++    for (const side of sides) {
++      expect(await balanceOf(first, side)).toMatchObject({ onHand: 2 });
++      expect(await balanceOf(second, side)).toMatchObject({ onHand: 1 });
++    }
++  });
++
++  it('makes no balance for a line that cannot be posted, and leaves the refusal to the posting', async () => {
++    const product = await addProduct(w);
++    const bad = await create(
++      move([{ productId: w.service, quantity: '1' }, one({ productId: product })]),
++    );
++    const posted = await create(move([one({ productId: product })]));
++    await postDraft(w, posted);
++    const events = await inChange(async (c) => ({
++      events: await lockForPosting(c, [bad.id, posted.id, newId()]),
++    }));
++    expect(events).toEqual({ events: [] });
++    expect(await balanceOf(w.service)).toBeUndefined();
++  });
++
++  it('is refused when the balances are more than one call locks', async () => {
++    const products = await addProducts(w, 1001);
++    const lines = (from: number, to: number) =>
++      products.slice(from, to).map((product_id) => ({ product_id, quantity: '1' }));
++    const over = { kind: 'transfer', to_warehouse_id: w.south };
++    const all = await addDraft(w, over, lines(0, 1000));
++    const more = await addDraft(w, over, lines(1000, 1001));
++    const lock = () =>
++      inChange(async (c) => ({ events: await lockForPosting(c, [all.id, more.id]) }));
++    expect(await refused(lock)).toEqual([{ path: 'lines', code: 'too_many' }]);
++  }, 60_000);
++});
+diff --git a/packages/server/test/inventory/plan-input.test.ts b/packages/server/test/inventory/plan-input.test.ts
+index ab6e51c861..9409ba063f 100644
+--- a/packages/server/test/inventory/plan-input.test.ts
++++ b/packages/server/test/inventory/plan-input.test.ts
+@@ -16,6 +16,7 @@ function line(values: Partial<MoveLineValues> = {}): MoveLineValues {
+     quantity: null,
+     countedQuantity: null,
+     unitCost: null,
++    givenValue: null,
+     ...values,
+   };
+ }
+@@ -219,6 +220,55 @@ describe('toPlanLines', () => {
+     }
+   });
+ 
++  it('takes the value a receipt line was given as it stands, not times the quantity', () => {
++    // 6.67 for 2 pieces: no unit cost gives it (3.33 is 6.66, 3.34 is 6.68).
++    const given = line({ quantity: '2', givenValue: eur(667) });
++    expect(toPlanLines([given], home('receipt'))).toEqual({
++      lines: [{ key: 'l1', product: 'p1', qty: 2_000_000n, value: 667n }],
++      issues: [],
++    });
++    // Converted as a whole: 6.67 × 0.5 = 3.335 → 3.34.
++    const usd = line({ quantity: '3', givenValue: { amount: 667, currency: 'USD' } });
++    expect(toPlanLines([usd], foreign('USD', '0.5')).lines[0]?.value).toBe(334n);
++    // Beside a unit cost it is the one that counts; the quantity is still missed.
++    const both = line({ quantity: 2, unitCost: eur(5), givenValue: eur(667) });
++    expect(toPlanLines([both], home('receipt')).lines[0]?.value).toBe(667n);
++    expect(toPlanLines([line({ givenValue: eur(667) })], home('receipt'))).toEqual({
++      lines: [{ key: 'l1', product: 'p1' }],
++      issues: [],
++    });
++  });
++
++  it('refuses a given value as it refuses a unit cost, at its own field', () => {
++    const cases: [amount: number, code: string][] = [
++      [-1, 'out_of_range'],
++      [1.5, 'too_precise'],
++      [2 ** 53, 'out_of_range'],
++      [Number.NaN, 'not_a_number'],
++    ];
++    const refusal = (code: string) => ({
++      lines: [],
++      issues: [{ path: 'lines.l1.given_value', code }],
++    });
++    for (const [amount, code] of cases) {
++      const bad = [line({ quantity: 1, givenValue: eur(amount) })];
++      expect(toPlanLines(bad, home('receipt')), String(amount)).toEqual(refusal(code));
++    }
++    const mixed = [line({ quantity: 1, givenValue: eur(1) })];
++    expect(toPlanLines(mixed, foreign('USD', '0.9'))).toEqual(refusal('currency_mix'));
++    const big = { amount: Number.MAX_SAFE_INTEGER, currency: 'USD' };
++    const past = [line({ quantity: 1, givenValue: big })];
++    expect(toPlanLines(past, foreign('USD', '2'))).toEqual(refusal('out_of_range'));
++  });
++
++  it('ignores a given value on every kind but a receipt', () => {
++    for (const kind of ['issue', 'transfer', 'adjustment', 'count'] as const) {
++      const lines = [line({ quantity: 1, countedQuantity: 1, givenValue: eur(-1.5) })];
++      const plain = [line({ quantity: 1, countedQuantity: 1 })];
++      expect(toPlanLines(lines, home(kind))).toEqual(toPlanLines(plain, home(kind)));
++    }
++  });
++
+   it('does not change its inputs', () => {
+     const lines = Object.freeze([
+       Object.freeze(
+diff --git a/packages/server/test/inventory/preview.test.ts b/packages/server/test/inventory/preview.test.ts
+index 53e9430c02..4515c811f0 100644
+--- a/packages/server/test/inventory/preview.test.ts
++++ b/packages/server/test/inventory/preview.test.ts
+@@ -53,6 +53,11 @@ const cost = (amount: number, currency = 'EUR'): JsonObject => ({
+   unit_cost: amount,
+   unit_cost_currency: currency,
+ });
++/** The value a line was given, as its columns. */
++const given = (amount: number, currency = 'EUR'): JsonObject => ({
++  given_value: amount,
++  given_value_currency: currency,
++});
+ const preview = (draft: Draft, ctx: InventoryCtx = systemCtx(w)): Promise<MovePreview> =>
+   previewMove(ctx, draft.id);
+ /** What a person limited like this is answered. */
+@@ -172,6 +177,37 @@ describe('what each kind does', () => {
+     expect(answer.issues).toEqual([]);
+   });
+ 
++  it('a receipt line with a given value is worth that value, whatever its quantity', async () => {
++    const product = await addProduct(w);
++    const draft = await addDraft(w, {}, [
++      { product_id: product, quantity: '2', ...given(667) },
++      { product_id: product, quantity: '1', ...cost(100) },
++    ]);
++    const answer = await preview(draft);
++    expect(figures(answer)).toEqual([line('2', '0', '2', 667), line('1', '2', '3', 100)]);
++    expect(answer).toMatchObject({ totalValue: eur(767), issues: [] });
++    const wrong = await addDraft(w, {}, [
++      { product_id: product, quantity: '1', ...given(-1) },
++      { product_id: product, quantity: '1', ...given(1, 'SEK') },
++      { product_id: product, ...given(1) },
++    ]);
++    const at = (i: number) => `lines.${wrong.lines[i]}`;
++    expect((await preview(wrong)).issues).toEqual([
++      { path: `${at(0)}.given_value`, code: 'out_of_range' },
++      { path: `${at(1)}.given_value`, code: 'currency_mix' },
++      { path: `${at(2)}.quantity`, code: 'quantity_required' },
++    ]);
++    // Without an entity to value it for, it misses no cost either.
++    const nowhere = await addDraft(w, { warehouse_id: null }, [
++      { product_id: product, quantity: '1', ...given(667) },
++      { product_id: product, quantity: '1' },
++    ]);
++    expect((await preview(nowhere)).issues).toEqual([
++      { path: 'warehouse', code: 'not_warehouse' },
++      { path: `lines.${nowhere.lines[1]}.unit_cost`, code: 'cost_required' },
++    ]);
++  });
++
+   it('the lines go by position, those without one last', async () => {
+     const product = await addProduct(w);
+     const at = (position: number | null, quantity: string) => ({
+@@ -415,8 +451,10 @@ describe('a receipt in another currency', () => {
+       { product_id: w.goods, quantity: '2', ...cost(1250, 'NOK') },
+       { product_id: w.goods, quantity: '1', ...cost(1250) },
+       { product_id: w.goods, quantity: '1' },
++      { product_id: w.goods, quantity: '1', ...given(667, 'NOK') },
+     ]);
+     const answer = await preview(draft);
++    // The last line has a value of its own, so it misses no cost.
+     expect(answer.issues).toEqual([
+       { path: 'currency', code: 'no_rate' },
+       { path: `lines.${draft.lines[1]}.unit_cost`, code: 'currency_mix' },
+@@ -675,6 +713,30 @@ describe('what a person may not see', () => {
+     ]);
+   });
+ 
++  it('a hidden given value is told by nothing, also where the unit cost is shown', async () => {
++    const { f } = w;
++    const product = await addProduct(w);
++    const row = { product_id: product, quantity: '1' };
++    // The line without any cost is answered as the others: else an empty unit cost would tell.
++    const draft = await addDraft(w, {}, [
++      { ...row, ...given(100) },
++      { ...row, ...given(100, 'SEK') },
++      row,
++      { ...row, ...cost(100, 'SEK') },
++    ]);
++    const blank = [0, 1, 2, 3].map((n) => line('1', String(n), String(n + 1), null));
++    const { given_value, unit_cost } = f.line;
++    for (const hidden of [[given_value], [unit_cost], [given_value, unit_cost]]) {
++      const answer = await seenBy(draft, { line: { hidden } });
++      expect(figures(answer)).toEqual(blank);
++      expect(answer).toMatchObject({ totalValue: null, issues: [] });
++    }
++    // No other kind has one, so there it hides nothing.
++    const adjustment = await addDraft(w, { kind: 'adjustment' }, [{ ...row, ...cost(100) }]);
++    const seen = await seenBy(adjustment, { line: { hidden: [given_value] } });
++    expect(figures(seen)).toEqual([line('1', '0', '1', 100)]);
++  });
++
+   it('a hidden standard cost gives neither no_cost nor a value, where it would be needed', async () => {
+     const { productCost } = w.types;
+     if (!productCost) throw new Error('the product has a standard cost');
+diff --git a/packages/server/test/inventory/support.ts b/packages/server/test/inventory/support.ts
+index ffdc5a2c38..a98852ef40 100644
+--- a/packages/server/test/inventory/support.ts
++++ b/packages/server/test/inventory/support.ts
+@@ -191,8 +191,10 @@ async function putRows(
+     'tenant',
+     ws.tenantId,
+     async (c) => {
+-      // The source of a move is the system's to write, on a draft too.
+-      if (full.some((row) => 'source_id' in row)) await documentWrite(c, true);
++      // The source of a move and the given value of a line are the system's to write, on a draft too.
++      if (full.some((row) => 'source_id' in row || 'given_value' in row)) {
++        await documentWrite(c, true);
++      }
+       await c.query(
+         `insert into tenant.${table} (${columns})
+          select ${columns} from jsonb_populate_recordset(null::tenant.${table}, $1::jsonb)`,
