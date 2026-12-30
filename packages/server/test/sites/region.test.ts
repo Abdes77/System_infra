@@ -36,6 +36,7 @@ vi.mock('@erp/db', async (importOriginal) => {
 
 const { createSiteGate } = await import('../../src/sites/serve.ts');
 const { siteHostResolver } = await import('../../src/sites/host.ts');
+const { isActiveSiteAddress } = await import('../../src/tenant-payments/seams.ts');
 const {
   decisionStatement,
   liveStatement,
@@ -112,5 +113,13 @@ describe.each([
     const lines = warned.mock.calls.map((args) => args.join(' '));
     expect(lines.filter((line) => line.startsWith('region.misrouted'))).toHaveLength(1);
     expect(lines.join('\n')).not.toContain(host);
+  });
+
+  it('sends the payer of a tenant back to a site of its own region only (TWS1S08d)', async () => {
+    deploy(here);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const online = ({ t, host }: (typeof sites)[DeployedRegion]) =>
+      isActiveSiteAddress(t.tenantId, host);
+    expect([await online(sites[here]), await online(sites[elsewhere])]).toEqual([true, false]);
   });
 });

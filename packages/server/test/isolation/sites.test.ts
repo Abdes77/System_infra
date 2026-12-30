@@ -7,7 +7,8 @@
 // every private link (step S07), called in A with B's ids, finds nothing and changes nothing of B.
 // The site app (step S08a1), one process with one memory for all, never gives a byte of the other;
 // nor do its files, tickets, maps and private links (step S08a2). What shows a picture to everybody
-// is a yes of its own site and tenant (step S08c).
+// is a yes of its own site and tenant (step S08c). What staff chose for a company that does not pay
+// holds for that company alone (step S08d).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
@@ -60,6 +61,7 @@ import {
   renameSite,
   resolveSiteHost,
   resumeSite,
+  SITE_RUNTIME_TTL_MS,
   type SiteGate,
   saveVersion,
   setRiskCheck,
@@ -82,11 +84,13 @@ import {
   madeAssets,
   openDoorDeps,
   putVersion,
+  stillClock,
   ticketFor,
   withPicture,
 } from '../sites/serve-support.ts';
 import { docOf, emptySite, person, rowsOf, save, staff } from '../sites/store-support.ts';
 import {
+  chooseUnpaid,
   decisionStatement,
   liveStatement,
   type MadeSite,
@@ -94,7 +98,9 @@ import {
   nameSite,
   platformSql,
   removeSiteNames,
+  removeUnpaidChoices,
   setFeatures,
+  setOverdue,
   siteStatement,
   tenantSql,
   versionStatement,
@@ -856,5 +862,69 @@ describe('K1: a picture is shown by the yes of its own site only (S08c)', () => 
     ]);
     await asks(app, [drafted.host, ids.picture, 'Beta 480'] as never);
     await asks(app, cases[0]);
+  });
+});
+
+describe("K1: what staff chose for one company's sites is not another's (S08d)", () => {
+  it('two that do not pay, with sites alike, one kept online: the other is always the plain 404', async () => {
+    // Alike but for the tenant: the plan, the ids of site and version, the paths.
+    const ids = { siteId: newId(), versionId: newId() };
+    const sideOf = async (name: string) => {
+      const t = await createTestTenant();
+      await setFeatures(t.tenantId, { 'sites.core': true });
+      await tenantSql(t, 'client', [siteStatement(t.tenantId, ids.siteId)]);
+      await putVersion(t, ids.siteId, { ...docOf(1), name }, { versionId: ids.versionId });
+      await setOverdue(t.tenantId, 31);
+      const host = free(`k4${name.slice(0, 1).toLowerCase()}`);
+      await nameSite(t.tenantId, ids.siteId, host);
+      return { t, name, host };
+    };
+    const [first, second] = [await sideOf('Alpha Example'), await sideOf('Beta Example')];
+    const { clock, now } = stillClock();
+    const app = createSiteApp({
+      routes: [
+        {
+          method: 'POST',
+          path: '/_s/send',
+          needs: 'live',
+          feature: null,
+          handle: async () => new Response('sent'),
+        },
+      ],
+      now,
+    });
+    const paths = ['/', '/legal', '/robots.txt', '/sitemap.xml'];
+    const asks = async (kept: typeof first, gone: typeof first): Promise<void> => {
+      for (const path of paths) {
+        const shown = await ask(app, `https://${kept.host}${path}`, {
+          headers: { 'x-forwarded-host': gone.host, 'x-tenant': gone.t.tenantId },
+        });
+        expect(shown.status, `${path} at ${kept.name}`).toBe(200);
+        expect(await shown.text()).not.toContain(gone.name);
+        const off = await ask(app, `https://${gone.host}${path}?__tenant=${kept.t.tenantId}`, {
+          headers: { 'x-forwarded-host': kept.host, 'x-tenant': kept.t.tenantId },
+        });
+        expect([off.status, await off.text()], `${path} at ${gone.name}`).toEqual([404, '404']);
+      }
+      const post = (host: string) => ask(app, `https://${host}/_s/send`, { method: 'POST' });
+      expect([(await post(kept.host)).status, (await post(gone.host)).status]).toEqual([403, 404]);
+    };
+    try {
+      for (const [kept, gone] of [
+        [first, second],
+        // The choices changed round, in the same process.
+        [second, first],
+      ] as const) {
+        await chooseUnpaid(kept.t.tenantId, 'keep');
+        await chooseUnpaid(gone.t.tenantId, 'until_shut');
+        clock.now += SITE_RUNTIME_TTL_MS;
+        // At once, with nothing kept, then in turn.
+        await Promise.all(Array.from({ length: 25 }, () => asks(kept, gone)));
+        for (let n = 0; n < 3; n += 1) await asks(kept, gone);
+      }
+    } finally {
+      await removeUnpaidChoices();
+      for (const { t } of [first, second]) await purgeTenant(t.tenantId);
+    }
   });
 });

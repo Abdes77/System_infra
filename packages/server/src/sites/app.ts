@@ -23,7 +23,13 @@ import { siteHostResolver } from './host.ts';
 import { type SitePart, sitePages } from './pages.ts';
 import { PREVIEW_PATH } from './preview.ts';
 import { robotsAnswer, sitemapAnswer } from './search.ts';
-import { aroundPage, aroundSite, createSiteGate, type SiteRoute } from './serve.ts';
+import {
+  aroundPage,
+  aroundSite,
+  createSiteGate,
+  processSiteGate,
+  type SiteRoute,
+} from './serve.ts';
 
 export interface SiteAppDeps {
   /** The routes under `/_s/`, in the order they are asked. */
@@ -97,9 +103,10 @@ function tellable(error: unknown, c: Context | null): Error {
 
 export function createSiteApp(deps: SiteAppDeps): SiteApp {
   const { routes, now, reportError = defaultReporter } = deps;
-  const gate = createSiteGate(
-    now === undefined ? {} : { now, resolver: siteHostResolver({ now }) },
-  );
+  const gate =
+    now === undefined
+      ? processSiteGate()
+      : createSiteGate({ now, resolver: siteHostResolver({ now }) });
 
   const report = (error: unknown, c: Context | null): string => {
     const requestId = newId();

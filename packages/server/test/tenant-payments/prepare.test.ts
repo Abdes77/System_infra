@@ -29,6 +29,7 @@ import { setPaymentSeamsForTests } from '../../src/tenant-payments/seams.ts';
 import type { PreparePaymentInput } from '../../src/tenant-payments/types.ts';
 import { inChange } from '../inbox/support.ts';
 import { asMigrator } from '../schedule/support.ts';
+import { makeSite, nameSite, removeSiteNames, setFeatures, setStatus } from '../sites/support.ts';
 import {
   giveAccount,
   type PayingTenant,
@@ -328,6 +329,41 @@ describe('what is refused', () => {
         'cancelUrl: not_own_address',
       ]);
     }
+  });
+});
+
+// Each kind of "off" is in site-address.test.ts; here the whole way, inside the caller's change.
+describe('the way back, with the seam as it is shipped', () => {
+  afterAll(removeSiteNames);
+
+  it("a site of the tenant that is online; not one that is paused, nor another tenant's", async () => {
+    const [t, other] = [await payingTenant(rig), await payingTenant(rig)];
+    rig.sent.length = 0;
+    const siteOf = async ({ tenantId }: PayingTenant) => {
+      await setFeatures(tenantId, { 'sites.core': true });
+      const at = { tenantId, target: 'tenant' as const };
+      const { siteId } = await makeSite(at);
+      const label = `s${newId().replaceAll('-', '').slice(-12)}`;
+      return { at, siteId, host: await nameSite(tenantId, siteId, `${label}.pp.example.test`) };
+    };
+    const [online, paused, theirs] = [await siteOf(t), await siteOf(t), await siteOf(other)];
+    await setStatus(paused.at, paused.siteId, 'paused');
+    setPaymentSeamsForTests(null);
+    const back = (host: string, extra = {}) =>
+      input({ successUrl: `https://${host}/thanks`, cancelUrl: `https://${host}/`, ...extra });
+
+    await prepare(t.db, back(online.host));
+    await prepare(other.db, back(theirs.host));
+    expect(await paymentsOf(t)).toHaveLength(1);
+    const both = ['successUrl: not_own_address', 'cancelUrl: not_own_address'];
+    for (const host of [paused.host, theirs.host]) {
+      expect(await refusal(ask(t.db, back(host))), host).toEqual(both);
+    }
+    // One of the two is enough, and so is a port.
+    const mixed = back(online.host, { cancelUrl: `https://${theirs.host}/` });
+    expect(await refusal(ask(t.db, mixed))).toEqual([both[1]]);
+    expect(await refusal(ask(t.db, back(`${online.host}:8443`)))).toEqual(both);
+    expect(await paymentsOf(t)).toHaveLength(1);
   });
 });
 

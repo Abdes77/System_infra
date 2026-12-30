@@ -10116,7 +10116,7 @@ Money wins: after money came in a payment is never `expired` or `waiting`, and `
 
 **Who is told.** The job `payments.tell` tells the tenant's admins of a sum that differs, a dispute opened, won or lost, and a refund that failed or cannot be checked: a notice (`payments.differs`, `payments.dispute`, `payments.dispute_closed`, `payments.refund_failed`) with `notifications.inbox`, else a platform mail to each. The platform's operators get alarms with ids and a code only (`docs/RUNBOOK.md`).
 
-**The two seams** (`seams.ts`). `countStranger` holds TWS18's `countDoor`. `isActiveSiteAddress` answers no until TWS1 puts its lookup there: until then no payment starts on any deployment that has not replaced it (a test does with `setPaymentSeamsForTests`).
+**The two seams** (`seams.ts`). `countStranger` holds TWS18's `countDoor`. `isActiveSiteAddress` asks the gate of the websites (`processSiteGate` of `packages/server/src/sites/serve.ts`, one for the process, track TWS1): yes only for a website of this tenant that visitors see now. An unknown host, every kind of "off", another tenant's site and one that is only looked at after access was shut (`siteMode` `pages`) are no; a reading that fails throws, and no payment starts (a test puts others in their place with `setPaymentSeamsForTests`).
 
 **Keys of idempotency.** At Stripe: a new account `acct_<tenant>_<number of accounts>_<hour>_<hash of email, name, country>`; the Checkout page, the payment's id; a refund, the refund row's own id. In our tables: `command_id` of a payment and of a refund (unique in the tenant), the claimed command of an acceptance, and the event id (`tenant.payment_events`).
 

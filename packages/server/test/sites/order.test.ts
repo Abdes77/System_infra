@@ -34,9 +34,11 @@ import {
   withPicture,
 } from './serve-support.ts';
 import {
+  chooseUnpaid,
   decisionStatement,
   platformSql,
   removeSiteNames,
+  removeUnpaidChoices,
   setFeatures,
   setOverdue,
   setStatus,
@@ -144,6 +146,7 @@ beforeEach(() => {
 });
 afterAll(async () => {
   await removeSiteNames();
+  await removeUnpaidChoices();
   await purgeTenant(site.t.tenantId);
   await platformSql('delete from platform.features where key = $1', [PART]);
 });
@@ -275,6 +278,32 @@ describe('every "off" is the same plain 404', () => {
       on: () => setOverdue(t().tenantId, null),
     },
     {
+      why: 'restricted, when staff chose so',
+      previews: false,
+      off: async () => {
+        await chooseUnpaid(t().tenantId, 'until_restricted');
+        await setOverdue(t().tenantId, 15);
+      },
+      on: async () => {
+        await setOverdue(t().tenantId, null);
+        await chooseUnpaid(t().tenantId, undefined);
+      },
+    },
+    {
+      why: 'closed, though staff keep the sites of who does not pay',
+      previews: false,
+      off: async () => {
+        await chooseUnpaid(t().tenantId, 'keep');
+        await setOverdue(t().tenantId, 31);
+        await setTenantStatus(t().tenantId, 'closed');
+      },
+      on: async () => {
+        await setTenantStatus(t().tenantId, 'active');
+        await setOverdue(t().tenantId, null);
+        await chooseUnpaid(t().tenantId, undefined);
+      },
+    },
+    {
       why: 'closed',
       previews: false,
       off: () => setTenantStatus(t().tenantId, 'closed'),
@@ -384,6 +413,109 @@ describe('every "off" is the same plain 404', () => {
     };
     const other = `https://nobody.${site.host}${PAGE.address}?__tenant=${site.t.tenantId}`;
     await isPlain404(await ask(app, other, { headers: sent }), 'sent names');
+  });
+});
+
+describe('after access is shut, when staff keep the site online', () => {
+  const t = () => site.t.tenantId;
+  const post = (over: Partial<SiteRoute>): SiteRoute =>
+    madeUp({ method: 'POST', path: '/_s/send', needs: 'live', feature: null, ...over });
+  /** Sends the same to an app in the stage that so many days without a payment lead to. */
+  async function inStage<T>(days: number, then: () => Promise<T>): Promise<T> {
+    await setOverdue(t(), days);
+    return then();
+  }
+  beforeAll(() => chooseUnpaid(t(), 'keep'));
+  afterAll(async () => {
+    await setOverdue(t(), null);
+    await chooseUnpaid(t(), undefined);
+  });
+
+  it('every `GET`, and its `HEAD`, answers as in `restricted`', async () => {
+    const gets = [...ROUTES.filter(({ route }) => route.method === 'GET'), ...PAGES];
+    const all = async () => {
+      const app = newApp();
+      const answers: unknown[] = [];
+      for (const { address } of gets) {
+        for (const method of ['GET', 'HEAD']) {
+          const answer = await ask(app, `https://${site.host}${address}`, { method });
+          expect(answer.status, `${method} ${address}`).toBe(200);
+          const text = await answer.text();
+          // A ticket is another one each time.
+          const said = address.startsWith('/_s/ticket') ? text.length : text;
+          answers.push([method, address, headersOf(answer), said]);
+        }
+      }
+      return answers;
+    };
+    const restricted = await inStage(15, all);
+    expect(restricted).toHaveLength(gets.length * 2);
+    expect(await inStage(31, all)).toEqual(restricted);
+    expect(seen.at(-1)?.site.mode).toBe('pages');
+  });
+
+  it('a `POST` is refused, whatever it needs, and its route sees nothing; one that goes on is called', async () => {
+    const routes = [
+      post({ path: '/_s/send', feature: PART }),
+      post({ path: '/_s/look-send', needs: 'open' }),
+      post({ path: '/_s/limited', limit: { windowSeconds: 60, max: 1 } }),
+      post({ path: '/_s/end', goesOn: true }),
+      post({ path: '/_s/end-limited', goesOn: true, limit: { windowSeconds: 60, max: 1 } }),
+    ];
+    const send = (app: ReturnType<typeof newApp>, path: string) =>
+      ask(app, `https://${site.host}${path}`, { method: 'POST', body: 'name=Alva' });
+
+    await inStage(31, async () => {
+      const app = newApp({ routes });
+      // Asked twice: what is refused is not counted, and no answer is kept.
+      for (const path of ['/_s/send', '/_s/look-send', '/_s/limited', '/_s/limited']) {
+        const answer = await send(app, path);
+        expect([answer.status, await answer.json()], path).toEqual([
+          403,
+          { code: 'site_presentation_only' },
+        ]);
+        const headers = headersOf(answer);
+        expect(headers['cache-control'], path).toBe('no-store');
+        expect(headers['vercel-cdn-cache-control'], path).toBeUndefined();
+        expect(headers['content-type'], path).toBe('application/json');
+        expect(headers['x-content-type-options'], path).toBe('nosniff');
+      }
+      expect(seen).toEqual([]);
+      const statuses: number[] = [];
+      for (const path of ['/_s/end', '/_s/end-limited', '/_s/end-limited']) {
+        statuses.push((await send(app, path)).status);
+      }
+      expect(statuses).toEqual([200, 200, 429]);
+      expect(seen.map(({ path, site: { mode } }) => [path, mode])).toEqual([
+        ['/_s/end', 'pages'],
+        ['/_s/end-limited', 'pages'],
+      ]);
+      // The part's own key is asked first, for both kinds.
+      await setFeatures(t(), { [PART]: false });
+      try {
+        const off = newApp({
+          routes: [...routes, post({ path: '/_s/gone', feature: PART, goesOn: true })],
+        });
+        for (const path of ['/_s/send', '/_s/gone']) await isPlain404(await send(off, path), path);
+      } finally {
+        await setFeatures(t(), { [PART]: true });
+      }
+    });
+
+    seen.length = 0;
+    await inStage(15, async () => {
+      const app = newApp({ routes });
+      for (const { path } of routes) expect((await send(app, path)).status, path).toBe(200);
+      expect(seen.map(({ path, site: { mode } }) => [path, mode])).toEqual(
+        routes.map(({ path }) => [path, 'presentation']),
+      );
+    });
+  });
+
+  it('no route every site has takes a `POST`, and none is let through', () => {
+    for (const { method, path, goesOn } of BASE_SITE_ROUTES) {
+      expect([method, goesOn], path).toEqual(['GET', undefined]);
+    }
   });
 });
 

@@ -4980,3 +4980,33 @@ repairing (track TS9B)" says: "It plans totals only for figure and chart blocks 
 over record types with 40,000 live records or more." `totals.plan` now plans for `report.table`,
 `report.pivot`, `report.chart` and `report.compare` too. Report exports then answer from those totals,
 and say "Figures as of".
+
+## The website of a company that does not pay (track TWS1)
+
+What happens to a company's websites when it does not pay is a setting of staff, `unpaid.website` of the module `sites`. The company neither sees nor changes it.
+
+| Value | Access restricted (from day 14) | Access shut (from day 30) |
+| --- | --- | --- |
+| `until_shut` (without a choice) | online; takes no new orders or bookings | offline |
+| `keep` | the same | online, to be looked at only: whatever is sent is refused, forms too; a withdrawal and a cancelling go on |
+| `until_restricted` | offline | offline |
+
+The days are those of the company's billing policy. Offline is the plain 404 for every address of the site. A company that is closed (by staff, or at the end of a trial nobody paid) or deleted, a paused or stopped site and a switch or feature that is off win over every value. A change shows within 90 seconds.
+
+**Set it.** There is no page yet: call the staff procedures on the admin app's API with a staff session (right `plans.write`). Signed in to the admin app, in the browser's console:
+
+`await (await fetch('/api/rpc/staff/settingPresets/set', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ json: { preset: 'plan:<plan key>', module: 'sites', key: 'unpaid.website', value: 'keep' } }) })).json()`
+
+- **For every company of a plan:** `staff.settingPresets.set` with the preset `plan:<plan key>`, as above. For all companies set it for each plan: there is no wider value. `staff.settingPresets.remove` with `preset`, `module` and `key` takes it back.
+- **For one company:** give it a named preset.
+  1. See which preset it has now. A company has one named preset at most: if it has one, set the value there, and mind who else has it.
+  2. Else read the plan's rows, `staff.settingPresets.list` with `{ preset: 'plan:<plan key>' }`, and copy each into the new preset with `staff.settingPresets.set`. **A named preset takes the place of the plan's whole preset**, so what is not copied falls back to the default, and what the plan's preset gets later does not reach this company.
+  3. Set `unpaid.website` in the new preset the same way.
+  4. `staff.settingPresets.assign` with `{ tenantId, preset }`; with `preset: null` the plan's preset applies again.
+- **The name of a named preset** (lower-case letters, digits, `_`, `-`, at most 40) stands in the company's own export (`tenant_overrides.setting_preset`). Give it one that says nothing about payment.
+
+Which preset the company has: `select setting_preset from platform.tenant_overrides where tenant_id = '<tenant>';`. The staff audit says who set which setting in which preset, not the value.
+
+**How long `keep` holds.** A failed payment never closes a company. So a site that is kept stays online until staff close the company, change the setting or stop the site.
+
+**A log line `settings.module.invalid_value`** with the module `sites`: the stored value is none of the three, and `until_shut` applies. Set it again.

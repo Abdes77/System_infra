@@ -6,9 +6,15 @@
 // no "off" but a removed name; whether a tenant is closed is asked of the runtime, never of the kept
 // host.
 //
+// A company that does not pay: `restricted` shows its sites as a presentation, `shut` takes them off,
+// unless staff chose otherwise for its plan or for it (`settings.ts`, order 977). The choice is asked
+// after `closed` and before the site's own status, so it brings back neither a closed company nor a
+// paused or stopped site, and only when the stage is one of these two.
+//
 // An "off" is an answer; an error is none. A database that does not answer throws, is not kept, and
 // the caller answers 5xx, so that the network goes on showing the page it has.
 import { getTenantDb, platformApi, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
+import { resolveSetting } from '@erp/settings-registry';
 import type { Context } from 'hono';
 import { applyReadOnly, applyTrial, LOCK_EXEMPT_FEATURES } from '../middleware/allowance.ts';
 import { ttlCache } from '../middleware/cache.ts';
@@ -17,8 +23,10 @@ import { hostnameOf } from '../middleware/host.ts';
 import { addressKey, createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { type AllowanceOf, runtimeReaderWith } from '../middleware/runtime.ts';
 import { databaseElsewhere } from '../regions/guard.ts';
+import { presetNameOf } from '../settings-module/preset.ts';
 import { NETWORK_CACHE, notFound, plainAnswer } from './headers.ts';
 import { processSiteHosts, type SiteHostResolver, type SiteRef } from './host.ts';
+import { SITES_MODULE, type UnpaidWebsite, unpaidWebsite } from './settings.ts';
 
 /** The feature without which a tenant has no websites. */
 export const SITES_FEATURE = 'sites.core';
@@ -26,7 +34,10 @@ export const SITES_FEATURE = 'sites.core';
 /** The feature that opens a website on the tenant's own domains; the free address goes without. */
 export const SITES_DOMAINS_FEATURE = 'sites.domains';
 
-/** How long a tenant's features, limits and billing stage are kept. */
+/**
+ * How long a tenant's features, limits and billing stage are kept, and what staff chose for a company
+ * that does not pay.
+ */
 export const SITE_RUNTIME_TTL_MS = 20_000;
 
 /** How long the switch of every website is kept. */
@@ -35,12 +46,15 @@ export const SITE_SWITCH_TTL_MS = 10_000;
 /** How long a site's status and live version are kept. */
 export const SITE_POINTER_TTL_MS = 10_000;
 
+/** What a site takes; see `siteMode`. */
+export type SiteMode = 'open' | 'presentation' | 'pages';
+
 /** A site that may be looked at: by a visitor when it is live, else by a private preview only. */
 export interface OpenSite extends SiteRef {
   kind: 'subdomain' | 'custom';
   /** The address visitors are sent to: one that is on. */
   mainHost: string;
-  mode: 'open' | 'presentation';
+  mode: SiteMode;
   features: ReadonlySet<string>;
   status: 'new' | 'live' | 'paused';
 }
@@ -63,7 +77,16 @@ export type GateAnswer<S> =
   | { answer: 'unknown' }
   | {
       answer: 'off';
-      why: 'switch' | 'feature' | 'shut' | 'closed' | 'paused' | 'stopped' | 'new' | 'no_version';
+      why:
+        | 'switch'
+        | 'feature'
+        | 'closed'
+        | 'restricted'
+        | 'shut'
+        | 'paused'
+        | 'stopped'
+        | 'new'
+        | 'no_version';
     }
   | { answer: 'open'; site: S };
 
@@ -124,6 +147,25 @@ async function readSite(tenantId: string, siteId: string): Promise<SiteRow | nul
 }
 
 /**
+ * What staff chose for this company, or for its plan. Platform data only: a visitor of a site that is
+ * off must not wake the tenant's database, and no row of the tenant's counts. A stored value that is
+ * no choice is the default, with a line in the log that does not say it.
+ */
+async function readUnpaidWebsite(tenantId: string, planKey: string): Promise<UnpaidWebsite> {
+  const platform = platformApi();
+  const preset = await presetNameOf(tenantId, planKey, platform);
+  const { setting, issues } = resolveSetting(unpaidWebsite, {
+    preset: (await platform.module_setting_presets_of(preset))
+      .filter(({ module }) => module === SITES_MODULE)
+      .map(({ key, value }) => ({ key, value, version: null, updatedAt: null })),
+  });
+  for (const { key, reason } of issues) {
+    console.warn('settings.module.invalid_value', { tenantId, module: SITES_MODULE, key, reason });
+  }
+  return setting.value;
+}
+
+/**
  * The gate of one app, with its own caches on `now`; `resolver` defaults to the one of this process
  * (on the real clock).
  */
@@ -139,6 +181,7 @@ export function createSiteGate(
   );
   const switches = ttlCache<{ on: boolean }>(SITE_SWITCH_TTL_MS, deps.now);
   const rows = ttlCache<{ row: SiteRow | null }>(SITE_POINTER_TTL_MS, deps.now);
+  const unpaid = ttlCache<UnpaidWebsite>(SITE_RUNTIME_TTL_MS, deps.now);
 
   async function switchedOn(): Promise<boolean> {
     const kept = switches.get('');
@@ -156,6 +199,16 @@ export function createSiteGate(
     const row = await readSite(tenantId, siteId);
     rows.set(key, { row });
     return row;
+  }
+
+  /** The key holds the plan too: a company on another plan has that one's choice at once. */
+  async function unpaidOf(tenantId: string, planKey: string): Promise<UnpaidWebsite> {
+    const key = `${tenantId}/${planKey}`;
+    const kept = unpaid.get(key);
+    if (kept) return kept;
+    const choice = await readUnpaidWebsite(tenantId, planKey);
+    unpaid.set(key, choice);
+    return choice;
   }
 
   /** The order up to the status, with the row the version is taken from. */
@@ -182,7 +235,13 @@ export function createSiteGate(
     if (host.kind === 'custom' && !ownDomains) return { answer: 'off', why: 'feature' };
     if (runtime.status !== 'active') return { answer: 'off', why: 'closed' };
     const { stage } = runtime.billing;
-    if (stage === 'shut') return { answer: 'off', why: 'shut' };
+    let mode: SiteMode = 'open';
+    if (stage === 'restricted' || stage === 'shut') {
+      const choice = await unpaidOf(tenantId, runtime.planKey);
+      const online = stage === 'shut' ? choice === 'keep' : choice !== 'until_restricted';
+      if (!online) return { answer: 'off', why: stage };
+      mode = stage === 'shut' ? 'pages' : 'presentation';
+    }
     const row = await siteRow(tenantId, siteId);
     if (row === null) return { answer: 'unknown' };
     const { status } = row;
@@ -195,7 +254,7 @@ export function createSiteGate(
         kind: host.kind,
         // Without `sites.domains` an own domain is off, and nobody is sent on to it.
         mainHost: ownDomains ? host.mainHost : (host.freeHost ?? host.site.host),
-        mode: stage === 'restricted' ? 'presentation' : 'open',
+        mode,
         features,
         status,
       },
@@ -229,11 +288,23 @@ export function createSiteGate(
   };
 }
 
+let processGate: SiteGate | undefined;
 /**
- * `presentation` while the tenant is `restricted` (Q45.115): the site is served, but takes nothing
- * new that its owner could not serve.
+ * The gate of this process, on the real clock: the one of its site app, and of whoever asks whether
+ * an address is a website that is online.
  */
-export function siteMode(site: OpenSite): 'open' | 'presentation' {
+export const processSiteGate = (): SiteGate => {
+  processGate ??= createSiteGate();
+  return processGate;
+};
+
+/**
+ * What the site takes (Q45.115). `open`: everything. `presentation`, while the tenant is
+ * `restricted`: the site is served, but takes nothing new that its owner could not serve. `pages`,
+ * after access was shut and staff kept the site online: it is only looked at, for nobody of the
+ * company can read or answer what is sent (`aroundSite` refuses it).
+ */
+export function siteMode(site: OpenSite): SiteMode {
   return site.mode;
 }
 
@@ -282,6 +353,11 @@ export interface SiteRoute {
   feature: string | null;
   /** The most requests of one address to one host, counted in this process. */
   limit?: { windowSeconds: number; max: number };
+  /**
+   * A `POST` that only ends something or gives it back (a withdrawal, a visitor's cancelling): it goes
+   * on when the site is only looked at (`siteMode` `pages`), where every other one is refused.
+   */
+  goesOn?: true;
   handle(
     request: Request,
     site: LiveSite | OpenSite,
@@ -289,9 +365,17 @@ export interface SiteRoute {
   ): Promise<Response>;
 }
 
+/** The answer to what is sent to a site that takes nothing any more. */
+const presentationOnly = (): Response =>
+  Response.json(
+    { code: 'site_presentation_only' },
+    { status: 403, headers: { 'Cache-Control': 'no-store' } },
+  );
+
 /**
  * A route with the order around it, the only way into the app: host, switch, feature, billing stage,
- * status and version as for a page, then the part's own key, then the limit (`429`).
+ * status and version as for a page, then the part's own key, then whether the site still takes what
+ * is sent (`403`), then the limit (`429`).
  */
 export function aroundSite(
   route: SiteRoute,
@@ -304,6 +388,9 @@ export function aroundSite(
     async (c, site) => {
       if (route.feature !== null && !site.features.has(route.feature)) return notFound();
       const request = c.req.raw;
+      if (siteMode(site) === 'pages' && request.method === 'POST' && route.goesOn !== true) {
+        return presentationOnly();
+      }
       const hit = limiter?.hit(`${addressKey(clientIp(request) ?? 'none')}|${site.host}`);
       if (hit?.allowed === false) {
         return plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });

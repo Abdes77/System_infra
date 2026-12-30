@@ -16775,3 +16775,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TWS1S08c: (Q45.107) which pictures may be shown is kept 20 s, not the 60 s of the ruling: with the network's 60 s a withdrawn picture would last 120 s and not 90.
 - TWS1S08c: a flagged or withdrawn version's pictures go at once, even when a kept page still names them; at most 20 versions of a site count.
 - TWS1S08c: (Q45.106) a file's address with a query is the plain 404: the network would keep each query apart, and each would read the store again. The same for one with a `#` or a letter written as `%41`, which no address we make has: the way round is the same.
+- TWS1S08d: (order 977, C45-6) `sites.unpaid.website`, a staff setting on the preset layer: `until_shut` (default, unchanged), `keep`, `until_restricted`. A closed company, a stopped or paused site and every switch win over it.
+- TWS1S08d: (deviation from "forms included" of C45-6, for `keep` after the shut only) only the pages stay; whatever is sent is refused in one place, because nobody of a shut company can read or answer it. A withdrawal and a cancelling go on (`goesOn`).
+- TWS1S08d: (Q45.115) `siteMode` has a third value, `pages`: shop and booking take something new only when it is `open`, forms unless it is `pages`.
+- TWS1S08d: (Q37.123) a setting may be `staffOnly`: `settings.module.get` does not show it. `shell.modules.locked` stays visible.
+- TWS1S08d: (Q45.904) the way back of a payer is asked of one gate of the process, `processSiteGate`, which the site app uses too: on a website's own request its answer is kept already, so the open transaction of the order seldom needs a second connection.

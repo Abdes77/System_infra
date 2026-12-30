@@ -36,7 +36,15 @@ import {
   putVersion,
   stillClock,
 } from './serve-support.ts';
-import { nameSite, platformSql, removeSiteNames, setFeatures, setOverdue } from './support.ts';
+import {
+  chooseUnpaid,
+  nameSite,
+  platformSql,
+  removeSiteNames,
+  removeUnpaidChoices,
+  setFeatures,
+  setOverdue,
+} from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -103,6 +111,7 @@ beforeEach(() => {
 });
 afterAll(async () => {
   await removeSiteNames();
+  await removeUnpaidChoices();
   for (const { t } of online) await purgeTenant(t.tenantId);
   await platformSql('delete from platform.features where key = $1', [PART]);
 });
@@ -349,6 +358,24 @@ describe('what a kept page depends on is in its key', () => {
     clock.now += SITE_RUNTIME_TTL_MS;
     await html(app, host);
     expect(made()).toBe(0);
+  });
+
+  it('the mode: one kept as `presentation` is not given out as `pages`, nor the other way', async () => {
+    const { t, host } = await site(doc);
+    await chooseUnpaid(t.tenantId, 'keep');
+    const { app, clock } = appOn();
+    const modes: unknown[] = [];
+    for (const days of [15, 31, 15, 31]) {
+      await setOverdue(t.tenantId, days);
+      clock.now += SITE_RUNTIME_TTL_MS;
+      rendered.mockClear();
+      await html(app, host);
+      for (const [{ data }] of rendered.mock.calls) {
+        modes.push(...new Set(Object.values(data ?? {}).map((d) => d['site.mode'])));
+      }
+    }
+    // Made once in each mode, and both stay.
+    expect(modes).toEqual(['presentation', 'pages']);
   });
 
   it('the main address: a site gets a domain, and loses it to its second one', async () => {

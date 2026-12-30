@@ -25,6 +25,7 @@ import {
   siteMode,
 } from '../../src/sites/serve.ts';
 import {
+  chooseUnpaid,
   decisionStatement,
   liveStatement,
   type MadeSite,
@@ -33,6 +34,7 @@ import {
   OTHER_SHA,
   platformSql,
   removeSiteNames,
+  removeUnpaidChoices,
   setFeatures,
   setOverdue,
   setStatus,
@@ -114,6 +116,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await removeSiteNames();
+  await removeUnpaidChoices();
   await platformSql(
     'update platform.tenant_overrides set billing_policy = null where billing_policy = $1',
     [policy],
@@ -297,6 +300,15 @@ describe('what is kept, on a false clock', () => {
       SITE_RUNTIME_TTL_MS,
       'shut',
       (m, on) => setOverdue(m.t.tenantId, on ? null : 31),
+    ],
+    [
+      'the stage restricted, when staff chose so',
+      SITE_RUNTIME_TTL_MS,
+      'restricted',
+      async (m, on) => {
+        await chooseUnpaid(m.t.tenantId, 'until_restricted');
+        await setOverdue(m.t.tenantId, on ? null : 15);
+      },
     ],
     [
       'a closed tenant',

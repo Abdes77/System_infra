@@ -90,7 +90,7 @@ export const liveStatement = (tenantId: string, siteId: string, approvalId: stri
 
 /** A site with one version a person said yes to; live unless `status` is `new`. */
 export async function makeSite(
-  t: TestTenant,
+  t: Pick<TestTenant, 'tenantId' | 'target'>,
   opts: { siteId?: string; status?: 'new' | 'live' } = {},
 ): Promise<MadeSite> {
   const made = { siteId: opts.siteId ?? newId(), versionId: newId(), approvalId: newId() };
@@ -105,7 +105,7 @@ export async function makeSite(
 
 /** The site's status, as staff set it. */
 export const setStatus = (
-  t: TestTenant,
+  t: Pick<TestTenant, 'tenantId' | 'target'>,
   siteId: string,
   status: 'new' | 'live' | 'paused' | 'stopped',
 ): Promise<void> =>
@@ -181,3 +181,44 @@ export const setTenantStatus = (tenantId: string, status: 'active' | 'closed'): 
       where id = $1::uuid`,
     [tenantId, status],
   );
+
+const chosen = new Set<string>();
+const choicePreset = (tenantId: string): string => `u${tenantId.replaceAll('-', '')}`;
+
+/**
+ * What staff chose for the websites of this company when it does not pay (`sites.unpaid.website`), in
+ * a named preset of its own; undefined takes the choice and the preset away. The value is stored as
+ * it is, also one that is no choice.
+ */
+export async function chooseUnpaid(tenantId: string, value: unknown): Promise<void> {
+  const preset = choicePreset(tenantId);
+  chosen.add(preset);
+  if (value === undefined) {
+    await platformSql('delete from platform.module_setting_presets where preset = $1', [preset]);
+  } else {
+    await platformSql(
+      `insert into platform.module_setting_presets (preset, module, key, value)
+       values ($1, 'sites', 'unpaid.website', $2::jsonb)
+       on conflict (preset, module, key) do update set value = excluded.value`,
+      [preset, JSON.stringify(value)],
+    );
+  }
+  await platformSql(
+    `insert into platform.tenant_overrides (tenant_id, setting_preset) values ($1::uuid, $2)
+     on conflict (tenant_id) do update set setting_preset = excluded.setting_preset`,
+    [tenantId, value === undefined ? null : preset],
+  );
+}
+
+/** Removes the presets of `chooseUnpaid`, by their names; register it with `afterAll`. */
+export async function removeUnpaidChoices(): Promise<void> {
+  const mine = [...chosen];
+  chosen.clear();
+  await platformSql(
+    'update platform.tenant_overrides set setting_preset = null where setting_preset = any($1::text[])',
+    [mine],
+  );
+  await platformSql('delete from platform.module_setting_presets where preset = any($1::text[])', [
+    mine,
+  ]);
+}

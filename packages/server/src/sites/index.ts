@@ -80,9 +80,11 @@ export {
   SITES_DOMAINS_FEATURE,
   SITES_FEATURE,
   type SiteGate,
+  type SiteMode,
   type SiteRoute,
   siteMode,
 } from './serve.ts';
+export { SITES_MODULE, type UnpaidWebsite, unpaidWebsite } from './settings.ts';
 export { passEveryLook } from './stand-in.ts';
 export {
   approveVersion,
