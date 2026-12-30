@@ -254,7 +254,9 @@ describe('runJob', () => {
     });
     const ref = await eventFor(a, job.name, { hello: 'world' });
     const fetched = await sendAndFetch(dataOf(a, job.name, ref));
+    const began = Date.now();
     expect(await runJob(fetched, { queue, role: 'client' })).toBe('done');
+    const over = Date.now();
     expect(seen).toHaveLength(1);
     const ctx = seen[0] as JobContext;
     expect(ctx.job).toBe(job.name);
@@ -270,6 +272,10 @@ describe('runJob', () => {
     expect(ctx.event?.createdAt).toBeInstanceOf(Date);
     expect(ctx.idempotencyKey).toBe(`${job.name}:${ref}`);
     expect(ctx.signal.aborted).toBe(false);
+    // The limit of the run, counted from when the handler began.
+    const deadline = Number(ctx.deadline) - RUN_LIMIT_MS;
+    expect(deadline).toBeGreaterThanOrEqual(began);
+    expect(deadline).toBeLessThanOrEqual(over);
     expect((await jobRow(fetched.id))?.state).toBe('completed');
     expect(await doneJobs(a, ref)).toEqual([job.name]);
     expect((await outboxRow(a, ref))?.processed_at).not.toBeNull();
@@ -638,12 +644,14 @@ describe('runJob', () => {
     });
     let late: unknown;
     let signal: AbortSignal | undefined;
+    let deadline = 0;
     const job = defineJob({
       name: jobName(),
       queue: 'interactive',
       feature: 'core',
       async handler(ctx) {
         signal = ctx.signal;
+        deadline = Number(ctx.deadline);
         await sleep(600);
         try {
           await ctx.commit(effect(ctx.actor, marker));
@@ -659,6 +667,9 @@ describe('runJob', () => {
     expect(await runJob(fetched, { queue, role: 'client', timeLimitMs: 200 })).toBe('failed');
     expect(Date.now() - started).toBeLessThan(550);
     expect(signal?.aborted).toBe(true);
+    // The time this run was given, not the longest there is.
+    expect(deadline - started).toBeGreaterThanOrEqual(200);
+    expect(deadline - started).toBeLessThan(750);
     expect((await jobRow(fetched.id))?.output).toMatchObject({ code: 'timeout' });
     await ended;
     expect((late as { code?: string })?.code).toBe('timeout');

@@ -2,8 +2,13 @@
 // Q40.105, Q40.115): runs the collector of the project's kind of source, one slice a run, and
 // writes what it answers into the run. Queued by `intake.collect.start` and `intake.runs.cancel`
 // with `{ runId }`. What it shares with the other jobs of a run is `intake-run.ts`.
-import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
-import { type CollectAnswer, collectorOf, commitInSlice } from '../intake/collect.ts';
+import { defineJob, type JobContext, type JobResult, jobByName, RUN_LIMIT_MS } from '@erp/jobs';
+import {
+  type CollectAnswer,
+  type CollectSlice,
+  collectorOf,
+  commitInSlice,
+} from '../intake/collect.ts';
 import { COLLECT_JOB, type RunAtWork } from '../intake/store.ts';
 import { endRun, moving, noteDropped, RUN_PAUSE_SECONDS, takeUp, workOnRun } from './intake-run.ts';
 
@@ -26,8 +31,7 @@ export interface IntakeCollectOptions {
 async function slice(
   ctx: JobContext,
   { run, project, progress, cursor }: RunAtWork,
-  limits: Readonly<Record<string, number>>,
-  { clock = Date.now, sliceMs = COLLECT_SLICE_MS }: IntakeCollectOptions,
+  given: Pick<CollectSlice, 'limits' | 'features' | 'left' | 'clock' | 'sliceMs'>,
 ): Promise<JobResult> {
   const collector = collectorOf(project.sourceKind);
   if (!collector) return endRun(ctx, run, { state: 'failed', code: 'source_not_available' });
@@ -38,9 +42,7 @@ async function slice(
     project,
     progress,
     cursor,
-    limits,
-    sliceMs,
-    clock,
+    ...given,
   });
   switch (answer.state) {
     case 'done':
@@ -62,9 +64,15 @@ async function slice(
 /** The handler of `intake.collect { runId }` (see the top of this file). */
 export const runIntakeCollect = (
   ctx: JobContext,
-  options: IntakeCollectOptions = {},
-): Promise<JobResult> =>
-  workOnRun(ctx, 'collect', (at, _owner, limits) => slice(ctx, at, limits, options));
+  { clock = Date.now, sliceMs = COLLECT_SLICE_MS }: IntakeCollectOptions = {},
+): Promise<JobResult> => {
+  // By `clock` too, which may be a test's own.
+  const end = clock() + (ctx.deadline ? ctx.deadline.getTime() - Date.now() : RUN_LIMIT_MS);
+  const left = () => end - clock();
+  return workOnRun(ctx, 'collect', (at, _owner, account) =>
+    slice(ctx, at, { ...account, left, clock, sliceMs }),
+  );
+};
 
 /** Defines `intake.collect`, started by `job.intake.collect`, unless this process knows it. */
 export function registerIntakeCollectJob(options: IntakeCollectOptions = {}): void {

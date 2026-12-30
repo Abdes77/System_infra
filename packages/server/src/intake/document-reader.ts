@@ -206,11 +206,16 @@ function sum(most: number): (more: number) => void {
   };
 }
 
+/** Six decimals are a thousandth of a millimetre of a page; `1e-300` takes 302 characters in `jsonb`. */
+const rounded = (fraction: number): number => Math.round(fraction * 1e6) / 1e6;
+
 function boxOf(value: unknown): Box {
   const from = members(value);
   const x0 = number(from.x0, 0, 1);
   const y0 = number(from.y0, 0, 1);
-  return { x0, y0, x1: number(from.x1, x0, 1), y1: number(from.y1, y0, 1) };
+  const x1 = number(from.x1, x0, 1);
+  const y1 = number(from.y1, y0, 1);
+  return { x0: rounded(x0), y0: rounded(y0), x1: rounded(x1), y1: rounded(y1) };
 }
 
 function placeOf(value: unknown): Place | null {

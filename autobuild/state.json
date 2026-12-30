@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:06:22Z",
   "runner": "01Mqro95Fyd13YuDFmZJbw8j",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPUS03a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "82aaa0e68e8a25c371ae8e4fa1b677ea31d74e6e",
+    "issued": false,
+    "issued_at": "2026-12-30T16:32:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPUS01a": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TIMPUS03a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPUS03b": {
       "status": "todo",
@@ -102,6 +111,5 @@
     "TIMPUS13"
   ],
   "watchdog": "trig_01LD3KVSffP3wB3HF1KJKMoY",
-  "runner_started_at": "2026-12-29T22:06:25Z",
-  "reason": "The week's usage reaches 80 percent about 13:30 UTC: rest until the chain session wakes this track (Tuesday 21:00 UTC). TIMPUS03a is next."
+  "runner_started_at": "2026-12-29T22:06:25Z"
 }

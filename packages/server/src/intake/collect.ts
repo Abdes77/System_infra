@@ -30,7 +30,7 @@ import { cannotBeScanned, scanFile } from '../adapters/scan.ts';
 import { extensionOf } from '../files/detect.ts';
 import { SCAN_GIVE_UP_SECONDS, scanDelaySeconds } from '../jobs/file-jobs.ts';
 import { restore } from '../procedures/csv-import.ts';
-import { deleteDocuments } from './document-store.ts';
+import { deleteDocuments, documentTables } from './document-store.ts';
 import {
   beginObject,
   cleanText,
@@ -81,6 +81,10 @@ export interface CollectSlice {
   cursor: JsonObject;
   /** The workspace's resolved limits, read anew for every slice (`stagePage`). */
   limits: Readonly<Record<string, number>>;
+  /** The features the workspace has now. */
+  features: readonly string[];
+  /** The milliseconds until the runner cuts this run of the job off. */
+  left: () => number;
   /** How long this call may work, in milliseconds of `clock`; at least one step is always done. */
   sliceMs: number;
   clock: () => number;
@@ -118,7 +122,7 @@ export const collectorOf = (kind: IntakeProject['sourceKind']): Collector | unde
   collectors.get(kind);
 
 /** Throws once the runner cut the slice off: from then on the next run of the job may be at work. */
-function refuseCutOff(ctx: JobContext): void {
+export function refuseCutOff(ctx: JobContext): void {
   if (ctx.signal.aborted) throw new Error(`${ctx.job}: the slice was cut off`);
 }
 
@@ -270,13 +274,21 @@ export interface SourceRead extends CollectSlice {
   source: SourceFile & { name: string };
   /** The milliseconds of this slice that are over, the reading of files included. */
   passed: () => number;
+  /** Whether the slice has done nothing yet. */
+  isFirst: boolean;
 }
 export type ReadAnswer =
   /** The reader called `sourceStaged` in its last commit. */
   | { state: 'staged' }
   /** The file is `failed` with the code; the run goes on with the others. */
   | { state: 'failed'; code: string }
-  | { state: 'again'; afterSeconds: number };
+  | { state: 'again'; afterSeconds: number }
+  /** Not in this run: the source stays `uploaded` with the code, and keeps its file. */
+  | { state: 'later'; code: string }
+  /** Who reads it cannot be had now: the others first, then it is asked again (`AWAY_TRIES`). */
+  | { state: 'away' }
+  /** Too little is left of this run of the job: the next slice (`SHORT_TRIES`). */
+  | { state: 'short' };
 export type SourceReader = (read: SourceRead) => Promise<ReadAnswer>;
 
 const readers = new Map<SourceType['reader'], SourceReader>();
@@ -316,10 +328,88 @@ export async function sourceStaged(
   if (staged.length === 0) throw new NotFoundError();
 }
 
+/** How long a run waits when nothing is left but files whose reader was away. */
+export const AWAY_SECONDS = 60;
+/** How often one file waits for its reader in a row; the time after that it is `reader_unavailable`. */
+export const AWAY_TRIES = 5;
+/** The slice in a row with too little time for one file that makes it `reader_no_time`. */
+export const SHORT_TRIES = 6;
+
+/** What a run notes of a file it could not read yet: codes and numbers. */
+type Waiting = {
+  /** It is passed by until the run ends. */
+  later?: string;
+  away?: number;
+  /** It is passed by until the others are through. */
+  isAway?: true;
+  short?: number;
+};
+/** `waiting` in the progress of a run, by the id of the source. */
+const waitingIn = (progress: JsonObject): Record<string, Waiting> =>
+  (progress.waiting as Record<string, Waiting> | undefined) ?? {};
+
+const withWaiting = (progress: JsonObject, waiting: Record<string, Waiting>): JsonObject => {
+  const { waiting: _, ...others } = progress;
+  return Object.keys(waiting).length > 0 ? { ...others, waiting } : others;
+};
+
+/** Forgets that the run had to wait for `source`: its reader answered. */
+export async function waitsNoMore(
+  tx: TenantWriteTx,
+  { run, source }: Pick<SourceRead, 'run' | 'source'>,
+): Promise<void> {
+  const progress = await progressOf(tx, run.id);
+  const { [source.id]: noted, ...others } = waitingIn(progress);
+  if (!noted) return;
+  const at = { projectId: run.projectId, runId: run.id };
+  await saveProgress(tx, { ...at, progress: withWaiting(progress, others) });
+}
+
+/** Notes that `source` has to wait; one that is not read in this run says why. */
+const putOff = (ctx: JobContext, run: IntakeRun, source: Source, noted: Waiting): Promise<void> =>
+  writeSource(
+    ctx,
+    source,
+    'file.wait',
+    async (tx) => {
+      const progress = await progressOf(tx, run.id);
+      const waiting = { ...waitingIn(progress), [source.id]: noted };
+      const at = { projectId: run.projectId, runId: run.id };
+      await saveProgress(tx, { ...at, progress: withWaiting(progress, waiting) });
+      if (noted.later === undefined) return;
+      const kept = await tx.query(
+        `update tenant.intake_sources set error_code = $3
+          where tenant_id = $1::uuid and id = $2::uuid and state = 'uploaded' returning 1`,
+        [tx.tenantId, source.id, noted.later],
+      );
+      if (kept.length === 0) throw new NotFoundError();
+    },
+    noted.later,
+  );
+
+/** Lets the files whose reader was away be asked for once more. */
+const askAgain = (ctx: JobContext, run: IntakeRun): Promise<void> =>
+  commitInSlice(ctx, {
+    ...change(ctx.actor, 'run.wait', 'run', run.id),
+    authorize: async () => {},
+    apply: async (tx) => {
+      await touch(tx, run.projectId);
+      const progress = await progressOf(tx, run.id);
+      const waiting = Object.fromEntries(
+        Object.entries(waitingIn(progress)).map(([id, { isAway: _, ...noted }]) => [id, noted]),
+      );
+      const at = { projectId: run.projectId, runId: run.id };
+      await saveProgress(tx, { ...at, progress: withWaiting(progress, waiting) });
+    },
+    audit: () => ({ projectId: run.projectId, runId: run.id }),
+    events: () => [runChanged(run.projectId, run.id, 'running')],
+  });
+
 /**
  * The collector of `files`: one uploaded file after the other, the oldest first, each asked of the
- * scanner before anything reads it. A file that cannot be read ends `failed` and the others go on;
- * a run that could read none of them ends with `no_source_read`.
+ * scanner before anything reads it. A file that cannot be read ends `failed` and the others go on, as
+ * they do past one that cannot be read now; a run that could read none of them ends with the code of
+ * the first that waits, else with `no_source_read`.
  */
 const collectFiles: Collector = async (slice) => {
   const { ctx, run, project, clock, sliceMs } = slice;
@@ -331,11 +421,17 @@ const collectFiles: Collector = async (slice) => {
     if (!now || now.run.cancelRequested) return { state: 'again', afterSeconds: 0 };
     const { progress, cursor } = now;
     const goOn = typeof cursor.sourceId === 'string' ? cursor.sourceId : null;
-    const source = await nextSource(ctx.db, project.id, goOn);
+    const waiting = waitingIn(progress);
+    const passBy = Object.keys(waiting).filter((id) => waiting[id]?.later || waiting[id]?.isAway);
+    const source = await nextSource(ctx.db, project.id, goOn, passBy);
     if (!source) {
-      return numberIn(progress, 'staged') > 0
-        ? { state: 'done' }
-        : { state: 'stopped', code: 'no_source_read' };
+      if (Object.values(waiting).some(({ isAway }) => isAway)) {
+        await askAgain(ctx, run);
+        return { state: 'again', afterSeconds: AWAY_SECONDS };
+      }
+      if (numberIn(progress, 'staged') > 0) return { state: 'done' };
+      const later = Object.values(waiting).find((noted) => noted.later)?.later;
+      return { state: 'stopped', code: later ?? 'no_source_read' };
     }
     // Reading one more file may take as long as the first took, so it needs most of a slice.
     if (!isFirst && passed() >= sliceMs / 4) return { state: 'again', afterSeconds: 0 };
@@ -346,10 +442,34 @@ const collectFiles: Collector = async (slice) => {
     const type = SOURCE_TYPES[extensionOf(source.name)];
     const reader = type && readers.get(type.reader);
     const answer: ReadAnswer = reader
-      ? await reader({ ...slice, progress, cursor, source, passed })
+      ? await reader({ ...slice, progress, cursor, source, passed, isFirst })
       : { state: 'failed', code: 'reader_missing' };
-    if (answer.state === 'again') return answer;
-    if (answer.state === 'failed') await failSource(ctx, source, answer.code);
+    const { away = 0, short = 0 } = waiting[source.id] ?? {};
+    switch (answer.state) {
+      case 'again':
+        return answer;
+      case 'failed':
+        await failSource(ctx, source, answer.code);
+        break;
+      case 'later':
+        await putOff(ctx, run, source, { later: answer.code });
+        break;
+      case 'away': {
+        const isOver = away >= AWAY_TRIES;
+        const noted: Waiting = isOver
+          ? { later: 'reader_unavailable' }
+          : { away: away + 1, isAway: true };
+        await putOff(ctx, run, source, noted);
+        break;
+      }
+      case 'short': {
+        if (short + 1 < SHORT_TRIES) {
+          await putOff(ctx, run, source, { ...(away > 0 && { away }), short: short + 1 });
+          return { state: 'again', afterSeconds: 0 };
+        }
+        await putOff(ctx, run, source, { later: 'reader_no_time' });
+      }
+    }
   }
 };
 registerCollector('files', collectFiles);
@@ -422,7 +542,7 @@ function tableOf({ name, columns, rows }: SourceTable): SourceTable {
 }
 
 /** The notices whose `detail` is a fixed word of the reader or the name of an encoding. */
-const WORDS: ReadonlySet<ReadNoticeCode> = new Set(['encoding_guessed', 'ragged_rows']);
+const WORDS: ReadonlySet<string> = new Set<ReadNoticeCode>(['encoding_guessed', 'ragged_rows']);
 /** The end of the `detail` of an entry that could not be read: why. */
 const REASON = /: (encrypted|corrupt|empty)$/;
 
@@ -431,7 +551,10 @@ const REASON = /: (encrypted|corrupt|empty)$/;
  * `detail` as skipped is an entry of a zip or a key of a JSON text, and nothing tells the two apart;
  * a key may be a person's name, so only the reason stays.
  */
-function noticesOf(given: readonly ReadNotice[], cleaned: number): IntakeSource['notices'] {
+export function noticesOf(
+  given: readonly (Omit<ReadNotice, 'code'> & { code: string })[],
+  cleaned = 0,
+): IntakeSource['notices'] {
   const notices = new Map<string, IntakeSource['notices'][number]>();
   const add = (code: string, table?: string, detail?: string, count?: number) => {
     const notice = {
@@ -476,6 +599,17 @@ interface Place {
 /** Whether a file is in memory: this process holds one at a time, with the rows made of it. */
 let isReading = false;
 
+/** Reads a file, unless this process has one in memory already: then a little later. */
+export async function oneInMemory(read: () => Promise<ReadAnswer>): Promise<ReadAnswer> {
+  if (isReading) return { state: 'again', afterSeconds: READ_BUSY_SECONDS };
+  isReading = true;
+  try {
+    return await read();
+  } finally {
+    isReading = false;
+  }
+}
+
 class Refused extends Error {}
 /** Whether the table was marked out of date while it was read: it has to be read from its start. */
 const isStale = (error: unknown): boolean =>
@@ -488,14 +622,14 @@ async function read({ ctx, source, limits }: SourceRead): Promise<ReadResult | n
   return bytes && readSource({ bytes, fileName: source.name, limits: readLimitsOf(limits) });
 }
 
-/** How many rows from `from` on one commit writes. */
-function pageOf(rows: readonly Cell[][], from: number): Cell[][] {
+/** Before which of `count` rows the commit ends that begins with row `from`. */
+export function pageEnd(count: number, from: number, bytesOf: (row: number) => number): number {
   let to = from;
-  for (let bytes = 0; to < rows.length && to - from < STAGE_PAGE_ROWS; to++) {
-    bytes += rowBytes(rows[to] as Cell[]);
+  for (let bytes = 0; to < count && to - from < STAGE_PAGE_ROWS; to++) {
+    bytes += bytesOf(to);
     if (bytes > PAGE_BYTES && to > from) break;
   }
-  return rows.slice(from, to);
+  return to;
 }
 
 const sumOf = (sizes: readonly Size[]): Size => ({
@@ -534,7 +668,9 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
   // The keys this collect has taken, and what each table still to be begun replaces.
   const next = place.table + (place.objectKey === null ? 0 : 1);
   const { taken, held, replaced } = await ctx.db.read(async (tx) => {
-    const keys = await keysOf(tx, ids.projectId, written);
+    // A table of another source's document is never what a file replaces, however alike they are.
+    const documents = await documentTables(tx, { ...ids, sourceId: source.id });
+    const keys = await keysOf(tx, ids.projectId, [...written, ...documents]);
     const all = place.objectKey === null ? keys : [...keys, place.objectKey];
     const later = await replacedBy(tx, ids.projectId, tables.slice(next), all, source.id);
     return { taken: keys, ...later };
@@ -579,7 +715,10 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
   };
 
   const writePage = (table: SourceTable, objectKey: string) => {
-    const rows = pageOf(table.rows, place.rowNo);
+    const to = pageEnd(table.rows.length, place.rowNo, (row) =>
+      rowBytes(table.rows[row] as Cell[]),
+    );
+    const rows = table.rows.slice(place.rowNo, to);
     // What later tables of the file replace is still there and will go.
     const later = sumOf(replaced.slice(place.table + 1 - next));
     return commit('table.page', async (tx) => {
@@ -677,12 +816,4 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
   return { state: 'staged' };
 }
 
-registerReader('tables', async (at) => {
-  if (isReading) return { state: 'again', afterSeconds: READ_BUSY_SECONDS };
-  isReading = true;
-  try {
-    return await stageTables(at);
-  } finally {
-    isReading = false;
-  }
-});
+registerReader('tables', (at) => oneInMemory(() => stageTables(at)));

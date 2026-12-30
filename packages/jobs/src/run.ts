@@ -239,6 +239,7 @@ async function runHandler(
     attempt: fetched.attempt,
     lastAttempt: fetched.lastAttempt,
     signal: controller.signal,
+    deadline: new Date(Date.now() + limitMs),
     db,
     actor: { userId: null, staffId: null, requestId: `job:${fetched.id}` },
     ...(event ? { event } : {}),

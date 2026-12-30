@@ -496,12 +496,37 @@ describe('a file that is not read', () => {
   });
 
   it('a kind of file nobody reads: `reader_missing`', async () => {
-    // The extension says who reads a file; that reader is taken out here, as `documents` is today.
+    // The extension says who reads a file; that reader is taken out here.
     const back = registerReader('tables', undefined as never);
     try {
       const { projectId, run } = await collected([['a.csv', csv(1)]]);
       expect(run).toMatchObject({ state: 'failed', error: 'no_source_read' });
       expect(await endsOf(projectId)).toEqual([['a.csv', 'reader_missing']]);
+    } finally {
+      back();
+    }
+  });
+
+  it('a file its reader puts off stays, the others are read, and the next collect reads it', async () => {
+    const back = registerReader('documents', async () => ({ state: 'later', code: 'not_now' }));
+    try {
+      const { projectId } = ok(await as('projects.create', { name: 'Move' }));
+      const db = getTenantDb(ws.tenantId);
+      const letter = { projectId, name: 'letter.pdf', bytes: bytesOf('%PDF-'), limits: {} };
+      await addSource(db, ACTOR, { ...letter, documents: true });
+      expect(await collect(projectId)).toMatchObject({ state: 'failed', error: 'not_now' });
+      await add(projectId, ['a.csv', csv(1)]);
+      expect(await collect(projectId)).toMatchObject(DONE);
+      const [put, read] = await sourcesOf(projectId);
+      expect([put, read]).toMatchObject([
+        { state: 'uploaded', error: 'not_now' },
+        { state: 'staged', error: null },
+      ]);
+      registerReader('documents', async () => ({ state: 'failed', code: 'corrupt' }));
+      const runId = await start(projectId);
+      expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'uploaded', error: null });
+      await drive(runId);
+      expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'failed', error: 'corrupt' });
     } finally {
       back();
     }

@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DocResult, DocResume, ReadDocument } from '@erp/intake-docs';
+import type { DocLine, DocResult, DocResume, ReadDocument } from '@erp/intake-docs';
 import { documentBytes, madeUpDocuments } from '@erp/intake-docs/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DOC_LIMITS } from '../../../intake-docs/src/limits.ts';
@@ -162,6 +162,19 @@ describe('an answer that fits', () => {
     // What waited behind the last page may come alone.
     const rest = { ok: true, document: { ...good(), pages: [] }, resume: null };
     expect(await answered(rest, { ...input, resume: RESUME })).toEqual(rest);
+  });
+
+  it('has every box rounded to six decimals, wherever it stands', async () => {
+    const document = good();
+    const box = { x0: 1e-300, y0: 0.123_456_4, x1: 0.123_456_6, y1: 1 - 1e-12 };
+    const rounded = { x0: 0, y0: 0.123_456, x1: 0.123_457, y1: 1 };
+    (document.lines[0] as DocLine).box = box;
+    const [place] = document.tables[0]?.places[0] ?? [];
+    Object.assign(place as object, { box });
+    const answer = await answered({ ok: true, document, resume: null });
+    if (!('document' in answer)) throw new Error('refused');
+    expect(answer.document.lines[0]?.box).toEqual(rounded);
+    expect(answer.document.tables[0]?.places[0]?.[0]?.box).toEqual(rounded);
   });
 
   it('keeps no `detail`, nor any other member we do not know', async () => {
@@ -403,10 +416,12 @@ describe('the stand-in', () => {
       if (!real.ok) throw new Error(`${file.id}: ${real.code}`);
       expect(real.document.format).toBe(file.format);
       const notices = real.document.notices.map(({ detail: _, ...notice }) => notice);
-      expect(await answered(real), file.id).toEqual({
-        ...real,
-        document: { ...real.document, notices },
-      });
+      // Every box is rounded (TIMPUS03a), nothing else.
+      const document = JSON.parse(JSON.stringify({ ...real.document, notices }), (key, value) =>
+        /^[xy][01]$/.test(key) ? Math.round(value * 1e6) / 1e6 : value,
+      );
+      document.attachments = real.document.attachments;
+      expect(await answered(real), file.id).toEqual({ ...real, document });
     }
     setOutsideReader(reader);
     expect(await readWithReader({ bytes: new Uint8Array() })).toEqual({ ok: false, code: 'empty' });

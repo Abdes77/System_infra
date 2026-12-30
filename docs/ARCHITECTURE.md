@@ -3252,6 +3252,21 @@ that runs the job: the worker, and the client API too, whose cron drains `bulk` 
 alive. Set them in both. No value, one that is no positive whole number and one above the default give
 the default. What holds is the least of the variable, the project's limit and the reader's own.
 
+Documents in the collect (TIMPUS03a, Q40.472): the reader `documents` is
+`packages/server/src/intake/document-collect.ts`. It asks the outside reader through its port
+(`intake/document-reader.ts`), which nothing fills yet. One slice makes one call (a whole document, or 25
+pages of a PDF), as the first work of the slice and only with 18 s left of the run of the job
+(`JobContext.deadline`). The answer is written in commits of at most 5,000 rows and 5,000,000 bytes: first
+the parts, then the rows, each cell with its place. How far that got stands in
+`tenant.intake_documents` (`position`, `resume`, `objects`), so a later run goes on too. Every commit
+compares the document with what the slice saw last. A table's key and name are `<file name>: <table name>`; it is
+never found by its columns, and no file of tables takes its place. A document has at most 20,000 rows
+(`too_many_rows`), 50 tables and 50 columns a table (the others: notice `tables_over_limit`). What cannot be read now
+is `later`: the source stays `uploaded` with the code and its file, the run goes on with the others, and the next
+`collect.start` clears the code and reads it again. The codes: `reader_unavailable` (no reader; or it was away and
+asked again five times, 60 s apart), `reader_no_time` (six slices in a row with under 18 s, so always in a drain without
+a worker), `documents_off`. When nothing was read the run ends `failed` with the first of them.
+
 What leaves the intake about a failure (TIMPS1S10c, Q40.113): a job's error goes through
 `withholdJobMessage` and `reportableError` as every job's, and an error of a call that is none of the
 contract's through `answered` in `packages/server/src/procedures/intake/projects.ts`, which gives on its
@@ -5252,7 +5267,8 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    account at `defineJob`, or by name in `nameJobAccounts` (the server's
    `jobs/accounts.ts` lists every job defined before the rule); the check `job-account` and
    `packages/server/test/jobs/accounts.test.ts` hold both complete. The handler gets a
-   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
+   `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `deadline` (when the
+   runner aborts `signal`; a drain gives a run less than 20 seconds), `db`, the system
    `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
    `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
    `commit(change)`: `commitChange` with the insert into `jobs_done` in the same transaction,

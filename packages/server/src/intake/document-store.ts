@@ -67,7 +67,11 @@ export interface DocumentPart {
   notices: PartNotice[];
 }
 
-/** How far the writing of the reader's last answer got: the part, the table and the row that are next. */
+/**
+ * How far the writing of the reader's last answer got: the first part of that answer, and of its
+ * tables the table (from 0) and the row that are next. How many of its parts are written, the parts
+ * themselves say.
+ */
 export type DocumentPosition = { part: number; table: number; row: number };
 /** The staged table of a found table (`f<number>`) or of an extracted one (`t<n>`). */
 export type DocumentObjects = Record<string, { objectNo: number; columns: string[] }>;
@@ -137,6 +141,9 @@ function boundedJson(path: string, value: unknown, max: number): string {
   return json;
 }
 
+/** `value` as it comes back from the database. */
+export const asStored = <T>(value: T): T => JSON.parse(jsonOf(value)) as T;
+
 // ---------- parts ----------
 
 /** An answer of the reader as the parts it is stored in, at least one: each fits a transaction. */
@@ -189,6 +196,20 @@ export async function addPart(
     ],
   );
   if (added.length === 0) throw new NotFoundError();
+}
+
+/** Whether a line with anything but white space is left outside of the tables. */
+export async function hasLines(
+  tx: TenantWriteTx,
+  { projectId, sourceId }: DocumentAt,
+): Promise<boolean> {
+  const left = await tx.query(
+    `select 1 from tenant.intake_document_parts
+      where tenant_id = $1::uuid and source_id = $2::uuid and project_id = $3::uuid
+        and jsonb_path_exists(lines, '$[*].text ? (@ like_regex "\\\\S")') limit 1`,
+    [tx.tenantId, sourceId, projectId],
+  );
+  return left.length > 0;
 }
 
 /** Takes the text out of every part; its pages, heads of tables and notices stay. */
@@ -414,3 +435,66 @@ export async function documentWithParts(
     parts: rest.map(({ pages, lines, tables, notices }) => ({ pages, lines, tables, notices })),
   };
 }
+
+/** A part without its lines: of them only the number of the last one and their characters. */
+export type PartSoFar = Omit<DocumentPart, 'lines'> & { lastLine: number; chars: number };
+
+/** The document with what is written of it so far, in one statement for the same reason. */
+export async function documentSoFar(
+  tx: Tx,
+  { projectId, sourceId }: DocumentAt,
+): Promise<{ document: StoredDocument; parts: PartSoFar[] } | null> {
+  const [first, ...rest] = await tx.query<Row & PartSoFar & { document: DocumentRow | null }>(
+    `select 0 as part_no, d.document, null::jsonb as pages, null::jsonb as tables,
+            null::jsonb as notices, 0 as "lastLine", 0::float8 as chars
+       from (${DOCUMENT}) d
+     union all
+     select part_no, null, pages, tables, notices, coalesce((lines->-1->>'line')::int, 0),
+            (select coalesce(sum(length(l->>'text')), 0)::float8 from jsonb_array_elements(lines) l)
+       from tenant.intake_document_parts
+      where tenant_id = $1::uuid and source_id = $2::uuid and project_id = $3::uuid
+      order by part_no`,
+    [tx.tenantId, sourceId, projectId],
+  );
+  if (!first?.document) return null;
+  return {
+    document: documentIn(first.document),
+    parts: rest.map(
+      ({ pages, tables, notices, lastLine, chars }): PartSoFar => ({
+        pages,
+        tables,
+        notices,
+        lastLine,
+        chars,
+      }),
+    ),
+  };
+}
+
+/** The document itself and how many parts it has: what another writer cannot leave as it was. */
+export async function documentMark(
+  tx: Tx,
+  at: DocumentAt,
+): Promise<{ document: StoredDocument | null; parts: number }> {
+  const document = await documentOf(tx, at);
+  const [row] = await tx.query<{ parts: number }>(
+    `select count(*)::int as parts from tenant.intake_document_parts
+      where tenant_id = $1::uuid and source_id = $2::uuid and project_id = $3::uuid`,
+    [tx.tenantId, at.sourceId, at.projectId],
+  );
+  return { document, parts: row?.parts ?? 0 };
+}
+
+/** The numbers of the tables that the documents of the project's sources but `sourceId` fill. */
+export const documentTables = async (
+  tx: Tx,
+  { projectId, sourceId }: DocumentAt,
+): Promise<number[]> =>
+  (
+    await tx.query<{ no: number }>(
+      `select (o.value->>'objectNo')::int as no
+         from tenant.intake_documents d cross join lateral jsonb_each(d.objects) o
+        where d.tenant_id = $1::uuid and d.project_id = $2::uuid and d.source_id <> $3::uuid`,
+      [tx.tenantId, projectId, sourceId],
+    )
+  ).map(({ no }) => no);

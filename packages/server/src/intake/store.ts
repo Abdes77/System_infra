@@ -504,12 +504,14 @@ export async function sourceOfProject(
 
 /**
  * The next uploaded file of the project to read, the oldest first; `goOn`, the one a run is in the
- * middle of, before all others: a file that was announced earlier may have come in meanwhile.
+ * middle of, before all others: a file that was announced earlier may have come in meanwhile. Those
+ * of `passBy`, which the run cannot read yet, are left out.
  */
 export async function nextSource(
   db: TenantDb,
   projectId: string,
   goOn: string | null,
+  passBy: readonly string[] = [],
 ): Promise<(SourceFile & { name: string }) | undefined> {
   const [row] = await db.read((tx) =>
     tx.query<Row & SourceFile & { name: string }>(
@@ -518,8 +520,9 @@ export async function nextSource(
          from tenant.intake_sources s
          left join tenant.file_objects f on f.tenant_id = s.tenant_id and f.id = s.file_id
         where s.tenant_id = $1::uuid and s.project_id = $2::uuid and s.state = 'uploaded'
+          and s.id <> all($4::uuid[])
         order by coalesce(s.id = $3::uuid, false) desc, s.created_at, s.id limit 1`,
-      [tx.tenantId, projectId, goOn],
+      [tx.tenantId, projectId, goOn, passBy],
     ),
   );
   return row;
@@ -1182,9 +1185,10 @@ export async function startCollect(
       }
       if (active) throw new IntakeConflictError('run_active');
       if (project.sourceKind === 'files') {
+        // Why one could not be read the last time (`later`) no longer holds: it is read again.
         const uploaded = await tx.query(
-          `select 1 from tenant.intake_sources
-            where tenant_id = $1::uuid and project_id = $2::uuid and state = 'uploaded' limit 1`,
+          `update tenant.intake_sources set error_code = null
+            where tenant_id = $1::uuid and project_id = $2::uuid and state = 'uploaded' returning 1`,
           [tx.tenantId, project.id],
         );
         if (uploaded.length === 0) throw new IntakeConflictError('nothing_to_collect');

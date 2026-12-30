@@ -14,6 +14,8 @@ export interface JobContext {
   attempt: number;
   lastAttempt: boolean;
   signal: AbortSignal;
+  /** When the runner aborts `signal`: the drain gives a run less than `RUN_LIMIT_MS`. */
+  deadline?: Date;
   /** `getTenantDb(tenantId)` in the worker's role. */
   db: TenantDb;
   /** The system actor; request id `job:<queue job id>`. */

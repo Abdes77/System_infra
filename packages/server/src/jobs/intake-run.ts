@@ -31,21 +31,21 @@ import { type Recipient, recipientAccess } from '../notifications/recipient.ts';
 export const RUN_PAUSE_SECONDS = 900;
 
 /**
- * Whether the account is open now (`accountOpen`: status and stage) and the workspace's limits with
- * its trial's laid over. The context of a job holds neither; the two are asked at once.
+ * Whether the account is open now (`accountOpen`: status and stage), and the workspace's features and
+ * limits with its trial's laid over. The context of a job holds none; the two are asked at once.
  */
 export async function accountNow(
   tenantId: string,
-): Promise<{ open: boolean; limits: Record<string, number> }> {
+): Promise<{ open: boolean; features: string[]; limits: Record<string, number> }> {
   const platform = platformApi();
   const [runtime, billing] = await Promise.all([
     platform.tenant_runtime(tenantId),
     platform.billing_state(tenantId),
   ]);
-  if (!runtime) return { open: false, limits: {} };
+  if (!runtime) return { open: false, features: [], limits: {} };
   return {
     open: accountOpen({ status: runtime.status, stage: billing.stage }),
-    limits: allowanceIn(runtime, billing).limits,
+    ...allowanceIn(runtime, billing),
   };
 }
 
@@ -83,16 +83,16 @@ export const takeUp = async (ctx: JobContext, run: IntakeRun): Promise<IntakeRun
 const hasEnded = (error: unknown): boolean =>
   error instanceof IntakeConflictError && error.reason === 'run_ended';
 
-/** What a job does for its run in one slice; `limits` are the workspace's, read for this slice. */
+/** What a job does for its run in one slice; what the workspace may is read for this slice. */
 type Work = (
   at: RunAtWork,
   owner: Recipient,
-  limits: Readonly<Record<string, number>>,
+  account: { limits: Readonly<Record<string, number>>; features: readonly string[] },
 ) => Promise<JobResult>;
 
 /** One slice of the run, unless it has to wait or to end first. */
 async function slice(ctx: JobContext, at: RunAtWork, work: Work): Promise<JobResult> {
-  const { open, limits } = await accountNow(ctx.tenantId);
+  const { open, ...account } = await accountNow(ctx.tenantId);
   if (!open) return { again: { afterSeconds: RUN_PAUSE_SECONDS } };
   const { run, project } = at;
   if (run.cancelRequested) return endRun(ctx, run, { state: 'cancelled' });
@@ -103,7 +103,7 @@ async function slice(ctx: JobContext, at: RunAtWork, work: Work): Promise<JobRes
     ctx.idempotencyKey,
   );
   if (!owner) return endRun(ctx, run, { state: 'failed', code: 'no_access' });
-  return work(at, owner, limits);
+  return work(at, owner, account);
 }
 
 /** The `runId` an event names, whatever its payload is. */
