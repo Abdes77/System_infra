@@ -134,11 +134,11 @@ async function compare(document: ExpectedDocument, page: number, turn: Turn): Pr
     box,
     ...(i === 1 && { margin: 0.05 }),
   }));
-  const [before, bands, whole] = await Promise.all([
-    drawPage(input, runner),
-    drawCuts({ ...input, cut: 'bands', places }, runner),
-    drawCuts({ ...input, cut: 'whole' }, runner),
-  ]);
+  // One after the other: the first documents each start a process, and with fifteen starting at once on
+  // a busy machine the look for hidden text ran out of its time.
+  const before = await drawPage(input, runner);
+  const bands = await drawCuts({ ...input, cut: 'bands', places }, runner);
+  const whole = await drawCuts({ ...input, cut: 'whole' }, runner);
   for (const drawn of [bands, whole]) {
     const { width, height } = before;
     // No document of the package has hidden text that shows; one scan has the layer of a scanner.
