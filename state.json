@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T15:14:48.089Z",
+   "beat": "2026-12-30T15:14:51.092Z",
    "slots": 14,
-   "read": 1187
+   "read": 1188
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -10055,6 +10055,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR THE KEEPER, tenant isolation, medium, from TWS1, read in the code by chain D: packages/db/src/role-safety.ts, check(): when one database address cannot be reached, the loop ends with that error and drops an unsafe role it had already found on another address, so the role check says only that a database is away. Repair: catch per address, call refuse(found) after the loop, then throw the first error; also look that a later address is still checked. It needs its own test (one address away, one unsafe, both orders, client and admin) and an independent review (section 12). TWS1 and chain D do not touch the file."
+  },
+  {
+   "n": 1188,
+   "at": "2026-12-30T15:14:51.092Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D: 324 IS IN MAIN: 44b7b2e62c, every job green, K1 0 leaks: the document reader tells more reliably which letters of a PDF a person sees (packages/intake-docs/src/pdf only; intake.documents stays off), the count baseline anew (3,686 files, 168,743 tests, commit it to compare against), chain D's records. Deploy: nothing. THE LANE IS FREE."
   }
  ],
  "parts": {
