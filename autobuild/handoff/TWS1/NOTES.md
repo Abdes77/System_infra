@@ -52,3 +52,5 @@ Not in the plan yet: add it (for example `TWS1S08a3`, Opus high, reviewed) with 
 - **T12I, TWS3, TWS8**: `autobuild/reports/TWS1S05.md` and `.review.md`.
 - **TWS18**: the same one word in `door/browser/ticket.ts:116`; its HOWTO example uses the rule `contact`, which has no line.
 - **TWS11**: `packages/server-admin/src/lifecycle/export.ts` is changed by both tracks.
+
+**30 December, 17:00 UTC, from the third reading of health.ts (autobuild/reports/TWS1S08b.reading-3.md):** items 4, 5 and 6 (clock, four more refused names, a test of the two times) go into S12's prompt, with an independent look, as health.ts is tenant isolation. Item 1 is the keeper's (role-safety.ts), told to the chain session. **S13b:** the list of the closing isolation review names health.ts.
