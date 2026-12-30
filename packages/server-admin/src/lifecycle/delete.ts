@@ -1142,7 +1142,8 @@ type LastLook =
   | { kept: 'refunds'; refunds: number }
   | { kept: 'advertising'; reason: FundsNotSettledReason }
   | { kept: 'documents' }
-  | { kept: 'rows' };
+  /** `closed`: an earlier closing stands, so the rows did not change: they are not all written. */
+  | { kept: 'rows'; closed: boolean };
 
 /**
  * `endWrites` before the first removal, with the questions about the tenant's rows asked once more in
@@ -1194,7 +1195,7 @@ async function endWritesUnless(
       return true;
     }
     if (!(await o.unchanged(tx))) {
-      found = { kept: 'rows' };
+      found = { kept: 'rows', closed: !wasOpen };
       return true;
     }
     unsettled = refunds;
@@ -1669,7 +1670,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (last.kept !== null) {
               // Something came or changed since the look at the line. Nothing was removed and nothing is
               // closed: without its mark the deletion never came to the line. It ends, or comes here again.
-              c.removalStartedAt = null;
+              // Only when this deletion closed the tenant before and stopped right after does the mark stay: a
+              // later release writes other rows too, and a tenant that is closed for good is not reopened.
+              if (!(last.kept === 'rows' && last.closed && resumed)) c.removalStartedAt = null;
               if (last.kept === 'refunds') {
                 // Settling them changes the rows that are kept: they are written once more after it.
                 keepAgain(1);
@@ -1693,11 +1696,13 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               }
               if (last.kept === 'rows') {
                 const tries = c.keep?.tries ?? 0;
-                if (tries >= KEPT_ROWS_PASSES) {
+                // A pass of an earlier release says nothing about whether the rows changed.
+                const before = c.keep !== null && passOfBefore(c.keep, retainedTables);
+                if (!before && tries >= KEPT_ROWS_PASSES) {
                   await save();
                   return { failed: KEPT_ROWS_CHANGED };
                 }
-                keepAgain(tries + 1);
+                keepAgain(before ? tries : tries + 1);
                 await save();
                 break;
               }

@@ -4,14 +4,19 @@
 // certificate and compared at the line; and a deletion that the release without the chart began to write
 // ends with all four. What is special to each: ledger-accounts.test.ts and advertising.test.ts.
 import { rmSync } from 'node:fs';
-import type { SqlRunner } from '@erp/db';
+import { authDb, type SqlRunner, tenantIsOpen } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newAccount } from '../../../db/test/ledger/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import '../../src/index.ts';
-import { createDeleteRunner, type DeleteRunnerOptions } from '../../src/lifecycle/delete.ts';
+import {
+  createDeleteRunner,
+  type DeleteRunnerOptions,
+  removalBegun,
+} from '../../src/lifecycle/delete.ts';
+import { KEPT_ROWS_PASSES } from '../../src/lifecycle/kept-tables.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import {
   RETAINED_ON_DELETION,
@@ -267,6 +272,66 @@ describe('the plain tables a deletion keeps, together', () => {
     },
     60_000,
   );
+
+  it.each([1, KEPT_ROWS_PASSES])(
+    'a deletion of the release without the chart that closed the tenant and died, after %s passes, writes all four and stays past its line',
+    async (tries) => {
+      const tenantId = await withRows('kkd', 2);
+      const held = await allHeld(tenantId);
+      const id = await ask(tenantId);
+      // It died after the closing was committed and before it could note anything after it.
+      const old = runnerOf({ retainedTables: BEFORE });
+      const dying: typeof old = {
+        ...old,
+        run: (operation, ctx) =>
+          old.run(operation, {
+            ...ctx,
+            checkpoint: async (cursor, progress) => {
+              if (cursor.filesRemoved !== null) throw new Error('test stop');
+              await ctx.checkpoint(cursor, progress);
+            },
+          }),
+      };
+      await quietly(() => runToEnd(id, { runner: dying, maxRuns: 1 }));
+      expect(await tenantIsOpen(tenantId)).toBe(false);
+      expect((await operationRow(id))?.cursor).toMatchObject({ phase: 'objects' });
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `update platform.tenant_operations
+              set cursor = jsonb_set(cursor #- '{keep,began}', '{keep,tries}', to_jsonb($2::int))
+            where id = $1::uuid`,
+          [id, tries],
+        ),
+      );
+      // Reopened now, the tenant could never be written again: staff must go on being refused.
+      const begun: boolean[] = [];
+      const { state } = await quietly(() =>
+        runToEnd(id, {
+          runner: runnerOf({
+            afterPhase: async (next) => {
+              if (next === 'documents') begun.push(await removalBegun(tenantId, authDb('admin')));
+            },
+          }),
+        }),
+      );
+      expect([state, begun]).toEqual(['done', [true]]);
+      const { rows, files } = await keptOf(tenantId, 2);
+      expect(rows).toEqual(held);
+      await expectCertified(tenantId, files);
+    },
+    60_000,
+  );
+
+  it('a tenant with rows of one kind only has files of that kind only, the others none', async () => {
+    const { tenantId } = await newTenant('kke');
+    await inTenant(tenantId, (query) => newAccount({ query } as SqlRunner, tenantId, {}));
+    const id = await ask(tenantId);
+    const { state } = await quietly(() => runToEnd(id, { runner: runnerOf() }));
+    expect(state).toBe('done');
+    const { files } = await keptOf(tenantId, 1);
+    expect(files.map((f) => [f.kind, Number(f.rows)])).toEqual([['ledgeraccounts', 1]]);
+    await expectCertified(tenantId, files);
+  }, 60_000);
 
   it('an entry whose years count from something else is a TypeError', () => {
     const [entry] = RETAINED_ON_DELETION as [RetainedTable];
