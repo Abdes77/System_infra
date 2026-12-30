@@ -752,3 +752,5 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | TADS | TADSS22a | second look at `figures_read_at`, the archive of spending (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22a'` |
 | TADS | TADSS00 | second look at the free half as a whole (tenant isolation, lock order) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS00'` |
 | TADS | TADSS02d | second look at the guard's own rule for what lowers (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS02d'` |
+| TADS | TADSS04b | second look at what a customer's export holds of the platforms' fees, and at the table's isolation (independent review done on Opus at high) | `git log --oneline --grep '^TADSS04b'` |
+| TADS | cap rule, ninth round | second look at contract section 12 (money): the floor of what counts as spent, the comparison that proves a new counter, the excuses S1, S8 and S10 of the models (independent review done on Opus at high) | `autobuild/reports/cap-rule/review-round-9.md` |

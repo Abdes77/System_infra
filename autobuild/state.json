@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro96hoeoyKAAsdkKqPfW",
   "lean": true,
-  "current": {
-    "id": "TADSS04b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "babeff3eb94e71a9930703fd44118d60fc6eff5a",
-    "issued": false,
-    "issued_at": "2026-12-30T09:04:15Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -413,8 +404,15 @@
       "review": "applied"
     },
     "TADSS04b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm kpi:k1 --gate"
+      ],
+      "done_at": "2026-12-30T16:33:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS22d": {
       "status": "todo",
@@ -529,5 +527,6 @@
   ],
   "watchdog": "trig_01ELEfcSQVtQkMh9gYV3NTpQ",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-29T21:24:26Z"
+  "taken_over_at": "2026-12-29T21:24:26Z",
+  "reason": "plan edits: texts after TADY"
 }
