@@ -672,18 +672,26 @@ describe('the size of what is read', () => {
     expect(parseListing(LISTING.base()).ok).toBe(true);
   });
 
-  it('counts a text as it was given, so that reading ends in time', () => {
+  // The limit is on the one form of bytes (Q56.1803), whatever writing the text arrived in.
+  it('counts a text by the bytes that are left of it, not by those it was given in', () => {
     const doc = (text: string) => ({
       ...LISTING.base(),
       condition: null,
       equipment: Array.from({ length: 200 }, () => text),
     });
-    // 200 texts of 120 letters each: 48,000 bytes composed, 72,000 as given.
-    expect(parseListing(doc('é'.repeat(120))).ok).toBe(true);
-    expect(issuesOf(parseListing(doc('e\u0301'.repeat(120))))).toEqual(tooLarge);
-    expect(parseListing(doc('e\u0301'.repeat(100))).ok).toBe(true);
-    // The same with what is taken out: 24,000 bytes are left of 96,000.
-    expect(issuesOf(parseListing(doc('a\u200b\u200b\u200b'.repeat(120))))).toEqual(tooLarge);
+    // 200 texts of 120 letters: 48,000 bytes composed, 72,000 as a system that takes letters apart
+    // gives them. Both are one document.
+    const composed = parseListing(doc('é'.repeat(120)));
+    const apart = parseListing(doc('e\u0301'.repeat(120)));
+    expect(composed.ok).toBe(true);
+    expect(apart).toEqual(composed);
+    // The same with what is taken out: 24,000 bytes are left of 240,000.
+    expect(parseListing(doc('a\u200b\u200b\u200b'.repeat(120)))).toEqual(
+      parseListing(doc('a'.repeat(120))),
+    );
+    // Over the limit in its one form it is refused in either writing.
+    expect(issuesOf(parseListing(doc('ế'.repeat(120))))).toEqual(tooLarge);
+    expect(issuesOf(parseListing(doc('e\u0302\u0301'.repeat(120))))).toEqual(tooLarge);
   });
 
   it('knows how many code points can become one', () => {

@@ -101,7 +101,7 @@ export const MAX_BYTES = 65_536;
 export const MAX_ISSUES = 100;
 
 /**
- * Of the document being read: the bytes of its texts as given and the issues so far. Over either limit it is
+ * Of the document being read: the bytes of its texts and the issues so far. Over either limit it is
  * refused whatever follows, so no more of its texts is read. `readWith` sets both back; a schema calls
  * no foreign code, so two reads never mix.
  */
@@ -152,8 +152,7 @@ function freeText(
   if (before.marks > MAX_MARKS) return refuse('not_text');
   const clean = compose(before.seen);
   const { length, marks, bytes } = clean === before.seen ? before : measure(clean);
-  // What is taken out or composed was read too: a text costs what it was, not what is left of it.
-  bytesRead += Math.max(v.length, before.bytes, bytes);
+  bytesRead += bytes;
   // NFC takes a few marks apart, and what is given back must be read again as it is.
   if (marks > MAX_MARKS) return refuse('not_text');
   if (length === 0) return refuse('empty');
