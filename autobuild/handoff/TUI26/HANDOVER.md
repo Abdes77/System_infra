@@ -1,7 +1,7 @@
 # TUI26: hand-over
 
 Track session session_01Mqro98wq4veWER5seYkyRG, chain session D session_01Mqro99bdfY6PbkSeyZdbo5. Branch `claude/final-build-tui26`,
-started from d1fd20dfe (head of TUI08, pull request 232, which lands first). Check-in: trig_01UJCKgVV4uPomcMPLW3VUCF.
+started from d1fd20dfe (head of TUI08, pull request 232, which lands first). Check-in: trig_01TfPSPxBm5wshDPuT3y1XLq (made by the chain session).
 
 - The run files of TUI08 (`autobuild/plan.json`, `state.json`, `steps/`, `SPEC.md`, `PLAN_REVIEW.md`) were taken off THIS branch only;
   they stay on `claude/final-build-tui08`, which archives them itself. Its reports, specs and hand-over are untouched here.
