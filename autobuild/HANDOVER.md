@@ -100,3 +100,4 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
      held by main ce3475a2dd. Merged before the next run, which is on new content.
 - `verify-TAS12S01c-20261230T143815609` (main ce3475a2dd merged): exit 0. S01c closes by it.
 - `verify-TAS12S02-20261230T164142565` (main 44b7b2e62c, S02 after its review): exit 0. S02 closes by it.
+- `verify-TAS12S03-20261230T185330351` (main 9a262aa7a4, S03 after its review): exit 0. S03 closes by it, if its gate passes (`ab.mjs status` says so).
