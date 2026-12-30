@@ -4,12 +4,23 @@ Four faults were found and repaired, each with a case that fails without its rep
 
 Verify: runs
 
+The first full run was red by a case of mine: attack 52, "an apply, a return and an end …", tenant, `(await during(one, ofB, undo)).version` was `a` instead of `b`.
+
+- **Cause: the case, not the product.** I repeated that ask 40 times and noted its reads and the whole answer. In every round the test was read before the undo committed, so no answer mixed two states. In 34 rounds it was `b`, `new`, counted in `b`. In 6 it was `a`, `old`, counted in `a`, drawn in stage 2, and the kind had been asked for the facts of `old`. In exactly those 6 the new stage draws this unit into `a`.
+- Why: the case picked the unit by its draw in stage 1, and the apply before it begins stage 2 with one part in ten for `a`. On the platform the unit has its row. In a tenant nobody but the caller knows it, and the case did not hand over the stage it had kept, as the comment of `tenantArmFor` asks. So the unit was a new one, drawn and counted right. That is one run in ten, by chance and not by load.
+- **Repair, in the test file alone.** The move is held right before its commit and let go at a chosen moment of the ask: before the test is read, on the platform also between the test and the unit's row, and after both. For an apply, an undo and an end the whole answer (testId, version, ref, counts, why) is compared with the one that is right for that moment, so the state before and the state after are both proven in every run. An ask that ran out of its own time proves nothing and is made again, five times at most.
+- What this showed beside it: on the platform an undo or an end that commits between those two reads gives the winner, uncounted. That is right: the version is that of the test as it was read, and a test that is over counts nobody.
+- New case: who had `b` before the apply keeps it, by his row or by the stage handed over; without the stage a tenant's unit is a new one.
+- The other cases of the file that hang on an order: attack 55 had the same weakness on the platform (an apply that comes before the unit's first row would draw it anew). The unit has its row first now, and whole answers are compared: before, after, or nothing for an ask that used up its 1.5 seconds. The two races of attack 57 (`decide`, `limits.save`) now begin with each order one after the other, whose end is stated, and then go on at once. Attacks 51, 53, 54 and 58 ask one after the other, with units drawn from the newest stage. Attack 56 states only what holds in every order.
+- Runs: the file 11 times alone and 5 times beside four processes that kept all four processors busy, 16 times 31 passed. `pnpm test packages/server/test/experiments packages/server-admin/test/experiments`: 61 files, 1,990 passed, exit 0. Typecheck, lint and check: exit 0.
+- No product code changed, so the three KPIs were not run again.
+
 Done when:
 
-- `node autobuild/steps/tab3-checks.mjs attacks 51 58 packages/server-admin/test/experiments/given-out.test.ts`: "attacks 51 to 58 each have a passed case" (29 cases). `… tab2-files TAB3S14b` needs this report in place, so I did not run it; no file of TAB2 was changed.
+- `node autobuild/steps/tab3-checks.mjs attacks 51 58 packages/server-admin/test/experiments/given-out.test.ts`: "attacks 51 to 58 each have a passed case" (31 cases). `… tab2-files TAB3S14b`: "the files of TAB2 are as merged, but for 0 repairs". `… found TAB3S14b`: "14 findings, none open".
 - `told platform list,start,arm,touch,apply,watch …`: "46 stories passed for platform". `told tenant start,arm,touch,apply,watch …`: "37 stories passed for tenant".
 - `KTB_STEP=TAB3S14b node tools/kpi/experiments.mjs --only KTB7,KTB8,KTB9 --gate`: exit 0, 641 s, on the final product code. An earlier run of this step missed KTB 7; see "Found:". `… --only KTB7 --fault all`: exit 0, "12 of 12 found".
-- The test list of the brief with the isolation files, and packages/experiment-rules, server-admin's tenant-access and lifecycle alert rules and tools/kpi: 173 files, 5,115 passed and 1 failed. The one was my own new case (attack 56), which did not list `apply` among the things a look of the watch may answer. I corrected the case; the file then passed five times in a row (29 each). I did not run the whole list again after that, because only this test file changed.
+- The test list of the brief with the isolation files, and packages/experiment-rules, server-admin's tenant-access and lifecycle alert rules and tools/kpi: 173 files, 5,115 passed and 1 failed. The one was my own new case (attack 56), which did not list `apply` among the things a look of the watch may answer. I corrected the case; the file then passed five times in a row (29 each). I did not run the whole list again after that, because only this test file changed; the two experiments folders ran again after the full run that was red (below).
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final files. The full `pnpm verify` is not started here (TAB3-common.md, order 1031).
 - `node tools/kpi/experiment-rules.mjs --only KTB6 --gate`: exit 0; `--plant all --gate`: 27 of 27 found. The package was not changed.
 - No finding of this track is open at high.
@@ -41,7 +52,7 @@ Attacks: on real rows and stored totals, in both homes unless said otherwise.
 | 54 | a tenant without the feature, before the closing | held; see "Judged:" |
 | 55 | 6 callers of `fresh` beside a touch, an apply and a save, 8 rounds; a read that fails or hangs (platform; a tenant has no `fresh`) | held |
 | 56 | a slice or handed-in totals, a kept verdict, a touch, new shares and a whole tick at once, 50 rounds in changing orders; one tick with a kind that never answers its `measure` | held: no deadlock, no hang; return, drop, verdict and the confirmation of every test were all done within the 12 s of the route and the 20 s of the job |
-| 57 | amounts changed between the two calls; two confirmations at once; `decide` beside the watch, 8 rounds; `limits.save` beside an apply, 10 rounds; the words of a test in every refusal; ten procedures without the row of the request | held |
+| 57 | amounts changed between the two calls; two confirmations at once; `decide` beside the watch, 12 rounds; `limits.save` beside an apply, 10 rounds; the words of a test in every refusal; ten procedures without the row of the request | held |
 | 58 | the seven alerts and `experiment_figures_missing` along the way of a test | **two succeeded** (G3, G4) |
 
 Judged:

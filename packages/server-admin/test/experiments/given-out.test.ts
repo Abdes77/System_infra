@@ -3,7 +3,7 @@
 // or decide a test without the right to, or to keep staff from hearing of it. `TAB3 attack <n>` are those of the
 // step, and those found while reading the code stand under one of the numbers. Every case runs in both homes
 // where both have it, on real rows, real totals and the real steps of the ticks (into-use-homes.ts).
-import { authDb, commitChange, getTenantDb, platformApi, setDbRole } from '@erp/db';
+import { authDb, commitChange, getTenantDb, platformApi, type SqlRunner, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { Facts } from '@erp/experiment-rules';
@@ -13,7 +13,9 @@ import {
   armFor,
   defineTestKind,
   measureTenantSlice,
+  openTenantTests,
   openTestOf,
+  openTests,
   reportTouch,
   type TestKind,
   tenantArmFor,
@@ -21,6 +23,7 @@ import {
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { removeTestKindForTests, testKind } from '../../../server/src/experiments/kinds.ts';
+import { openSeamForTests } from '../../../server/src/experiments/open.ts';
 import { tenantTick } from '../../../server/src/experiments/tenant-tick.ts';
 import { dbFaults } from '../../../server/test/experiments/faulty-db.ts';
 import { jobContext } from '../../../server/test/experiments/job-context.ts';
@@ -45,6 +48,7 @@ import {
   DAY,
   FULL_LIST,
   forgetHomes,
+  gate,
   HOUR,
   type Home,
   type Kind,
@@ -80,6 +84,7 @@ afterEach(() => {
     dead: false,
     change: null,
     touch: null,
+    note: null,
     stage: null,
     unreadable: false,
   });
@@ -145,12 +150,21 @@ interface Ask {
   unit?: string | null;
   act?: string;
   fresh?: boolean;
+  /** The stage a caller of a tenant kept beside the unit: without it the unit is drawn anew. The platform keeps a row. */
+  stage?: number;
 }
 /** Which version does the act, by what this process knows. */
-const ask = (home: Home, one: One, { unit = null, act = 'use', fresh }: Ask = {}): Promise<Arm> => {
+const ask = (
+  home: Home,
+  one: One,
+  { unit = null, act = 'use', fresh, stage }: Ask = {},
+): Promise<Arm> => {
   const about = { kind: one.kind.key, subject: one.subject, unit, act };
   return isTenant(home)
-    ? tenantArmFor(getTenantDb(home.tenantId, 'admin'), { tenantId: home.tenantId, ...about })
+    ? tenantArmFor(getTenantDb(home.tenantId, 'admin'), {
+        ...{ tenantId: home.tenantId, ...about },
+        ...(stage === undefined ? {} : { stage }),
+      })
     : armFor({ ...about, ...(fresh === undefined ? {} : { fresh }) });
 };
 /** The same for a process that has read nothing yet. */
@@ -190,6 +204,35 @@ async function everybody(home: Home, one: One, now = new Date()): Promise<string
   return given;
 }
 const later = (ms: number, from = new Date()) => new Date(from.getTime() + ms);
+
+/** All that an answer says of the test and the version: compared as a whole, no two states can stand in one. */
+type Whole = Pick<Arm, 'testId' | 'version' | 'ref' | 'counts' | 'why'>;
+const wholeOf = ({ testId, version, ref, counts, why }: Arm): Whole => ({
+  ...{ testId, version, ref, counts, why },
+});
+const says = (
+  testId: string | null,
+  version: Whole['version'],
+  ref: string | null,
+  counts: VersionKey | null,
+  why: Whole['why'],
+): Whole => ({ testId, version, ref, counts, why });
+/** An ask with its answer and how long it took. */
+async function timed(call: Promise<Arm>): Promise<{ whole: Whole; ms: number }> {
+  const begun = performance.now();
+  const whole = wholeOf(await call);
+  return { whole, ms: performance.now() - begun };
+}
+/** What an act with money gets that ran out of its 1.5 seconds: nothing. */
+const LATE = says(null, 'none', null, null, 'paused');
+/** Each answer is one of `allowed`; one that says nothing must have used up its time, and not all may have. */
+function onlySay(asks: readonly { whole: Whole; ms: number }[], allowed: readonly Whole[]): void {
+  const isLate = ({ whole, ms }: (typeof asks)[number]) => whole.version === 'none' && ms >= 1_400;
+  const inTime = asks.filter((one) => !isLate(one));
+  expect(inTime.length).toBeGreaterThan(0);
+  for (const { whole } of asks.filter(isLate)) expect(whole).toEqual(LATE);
+  for (const { whole } of inTime) expect(allowed).toContainEqual(whole);
+}
 
 // ---- 51
 
@@ -310,43 +353,175 @@ async function slowKind(home: Home) {
   return { kind, hook };
 }
 
+/** When a move commits, seen from an ask that is under way. */
+type Moment = 'before the test is read' | 'between the test and the unit' | 'after both';
+
+/**
+ * Asks while `move` stands right before its commit, and lets it commit at `moment`: every read of the ask comes
+ * wholly before the commit or wholly after it. Null: the ask ran out of its time and says nothing about the order.
+ */
+async function askAround(
+  home: Home,
+  { kind, hook }: Awaited<ReturnType<typeof slowKind>>,
+  one: One,
+  what: 'apply' | 'undo' | 'finish',
+  move: () => Promise<unknown>,
+  moment: Moment,
+  more: Ask,
+): Promise<Whole | null> {
+  const middle = gate();
+  const real = kind.real[what] as (...given: unknown[]) => Promise<unknown>;
+  kind.over[what] = (async (...given: unknown[]) => {
+    const answer = await real(...given);
+    await middle.pass(given[0] as SqlRunner);
+    return answer;
+  }) as never;
+  newProcess(new Date());
+  const moving = move();
+  await middle.pid;
+  kind.over = {};
+  let hasCommitted = false;
+  const commit = async () => {
+    middle.open();
+    await moving;
+    hasCommitted = true;
+  };
+  if (moment === 'before the test is read') {
+    // The first read of the open tests waits for the commit, and then is the real one.
+    const undo = openSeamForTests({
+      platform: async () => {
+        undo();
+        await commit();
+        return [...(await openTests({ fresh: true }))];
+      },
+      tenant: async (own) => {
+        undo();
+        await commit();
+        return [...(await openTenantTests(own, { fresh: true }))];
+      },
+    });
+  } else if (moment === 'between the test and the unit') {
+    dbFaults.note = async (...given) => {
+      dbFaults.note = null;
+      await commit();
+      return platformApi().experiment_unit_note(...given);
+    };
+  } else hook.meanwhile = commit;
+  const { whole, ms } = await timed(ask(home, one, { fresh: true, ...more }));
+  // The move came at the moment it was meant for, not after the answer.
+  expect(hasCommitted || ms >= 1_000).toBe(true);
+  middle.open();
+  await moving;
+  if (ms < 1_000) return whole;
+  dbFaults.note = null;
+  hook.meanwhile = null;
+  return null;
+}
+
 it.each(NAMES)(
-  'TAB3 attack 52: an apply, a return and an end that commit in the middle of an ask: a version that was in use, and at once the new state, %s',
+  'TAB3 attack 52: an apply, a return and an end that commit in the middle of an ask: the state before or the state after, never a mixture, %s',
   async (name) => {
     const home = await homeOf(name);
-    const { kind, hook } = await slowKind(home);
-    const during = async (one: One, unit: string, move: () => Promise<unknown>) => {
-      newProcess(new Date());
-      hook.meanwhile = move;
-      const answer = await ask(home, one, { unit, fresh: true });
-      expect(hook.meanwhile).toBeNull();
-      return answer;
+    const slow = await slowKind(home);
+    const { kind } = slow;
+    const orders = [
+      'before the test is read',
+      // A tenant draws by itself, so there no read lies between the two.
+      ...(name === 'platform' ? (['between the test and the unit'] as const) : []),
+      'after both',
+    ] as const;
+    /** The unit is a known one, as in the product: noted on the platform, with its stage in a tenant. */
+    const known = async (one: One, version: VersionKey): Promise<Ask> => {
+      const more = { unit: await unitOf(one, version), stage: 2 };
+      expect(await askNew(home, one, more)).toMatchObject({ version, counts: version });
+      return more;
     };
-    const one = await home.run(kind);
-    await one.figures(B_WINS);
-    const [ofA, ofB] = [await unitOf(one, 'a'), await unitOf(one, 'b')];
-    expect(await during(one, ofB, () => one.apply(AI))).toMatchObject({ version: 'b' });
-    expect(await askNew(home, one, { fresh: true })).toMatchObject({ version: 'b', ref: 'new' });
-    const [apply] = await one.applies();
-    const undo = () => one.undo(apply?.id as string, STAFF);
-    expect((await during(one, ofB, undo)).version).toBe('b');
-    // From now on no test is open, and what is in use is the old one, for everybody.
-    for (const unit of [ofA, ofB, null]) {
-      expect(await askNew(home, one, { unit, fresh: true })).toMatchObject({
-        ...{ testId: null, version: 'a', ref: 'old', counts: null },
-      });
+    const about: Record<
+      'apply' | 'undo' | 'finish',
+      (moment: Moment) => Promise<[One, () => Promise<unknown>, Ask, Whole]>
+    > = {
+      // Somebody without a unit gets what is in use: of all callers he alone sees an apply at once.
+      apply: async (moment) => {
+        const one = await home.run(kind);
+        await one.figures(B_WINS);
+        const is =
+          moment === 'after both'
+            ? says(one.id, 'a', 'old', null, 'not_taking_part')
+            : says(one.id, 'b', 'new', null, 'not_taking_part');
+        return [one, () => one.apply(AI), {}, is];
+      },
+      undo: async (moment) => {
+        const one = await won(home, kind);
+        const [apply] = await one.applies();
+        const is = {
+          'before the test is read': says(null, 'a', 'old', null, 'no_test'),
+          // The version as it was when the test was read; the test is over, so nobody is counted in it.
+          'between the test and the unit': says(one.id, 'b', 'new', null, 'not_taking_part'),
+          'after both': says(one.id, 'b', 'new', 'b', 'drawn'),
+        }[moment];
+        return [one, () => one.undo(apply?.id as string, STAFF), await known(one, 'b'), is];
+      },
+      finish: async (moment) => {
+        const one = await won(home, kind);
+        const is = {
+          'before the test is read': says(null, 'a', 'new', null, 'no_test'),
+          'between the test and the unit': says(one.id, 'b', 'new', null, 'not_taking_part'),
+          'after both': says(one.id, 'a', 'old', 'a', 'drawn'),
+        }[moment];
+        return [one, () => one.stop(STAFF, 'applied'), await known(one, 'a'), is];
+      },
+    };
+    for (const what of ['apply', 'undo', 'finish'] as const) {
+      for (const moment of orders) {
+        // Nobody without a unit is noted.
+        if (what === 'apply' && moment === 'between the test and the unit') continue;
+        let whole: Whole | null = null;
+        for (let tries = 0; whole === null && tries < 5; tries += 1) {
+          const [one, move, more, is] = await about[what](moment);
+          whole = await askAround(home, slow, one, what, move, moment, more);
+          if (whole !== null) expect(whole, `${what}, ${moment}`).toEqual(is);
+          // Whoever asks after the commit gets the state after it alone.
+          const after = {
+            apply: says(one.id, 'b', 'new', null, 'not_taking_part'),
+            undo: says(null, 'a', 'old', null, 'no_test'),
+            finish: says(null, 'a', 'new', null, 'no_test'),
+          }[what];
+          for (const asks of [more, {}]) {
+            expect(wholeOf(await askNew(home, one, { ...asks, fresh: true }))).toEqual(after);
+          }
+        }
+        expect(whole, `${what}, ${moment}: no ask was in time`).not.toBeNull();
+      }
     }
+  },
+);
 
-    // The watch ends while a unit asks for `a`, and the kind closes the old version.
-    const last = await won(home, kind);
-    const unit = await unitOf(last, 'a');
-    const end = () => last.stop(STAFF, 'applied');
-    const answer = await during(last, unit, end);
-    expect(kind.calls.filter(({ subject }) => subject === last.subject).at(-1)?.what).toBe(
-      'finish',
-    );
-    expect(answer).toMatchObject({ version: 'a', ref: 'old' });
-    expect(await askNew(home, last, { unit, fresh: true })).toMatchObject({ ref: 'new' });
+it.each(NAMES)(
+  'TAB3 attack 52: who had `b` before the apply keeps it, by his row or by the stage that his caller hands over, %s',
+  async (name) => {
+    const home = await homeOf(name);
+    const one = await home.run(await home.kind());
+    await one.figures(B_WINS);
+    // Units that the new stage would draw into `a`: one in ten.
+    const units: string[] = [];
+    const { id, stages } = await one.row();
+    const next = [...stages, { no: 2, from: '', shares: { a: 1_000, b: 9_000, c: 0 } }];
+    while (units.length < 5) {
+      const unit = await unitOf(one, 'b');
+      if (drawArm({ id, stages: next }, unit).version === 'a') units.push(unit);
+    }
+    const kept = says(id, 'b', 'new', 'b', 'drawn');
+    for (const unit of units) {
+      expect(wholeOf(await askNew(home, one, { unit, stage: 1 }))).toEqual(kept);
+    }
+    await one.apply(AI);
+    for (const unit of units) {
+      expect(wholeOf(await askNew(home, one, { unit, stage: 1 }))).toEqual(kept);
+      // In a tenant nobody but the caller knows the unit: without its stage it is a new one, and counts as such.
+      expect(wholeOf(await askNew(home, one, { unit }))).toEqual(
+        name === 'platform' ? kept : says(id, 'a', 'old', 'a', 'drawn'),
+      );
+    }
   },
 );
 
@@ -518,51 +693,52 @@ it('TAB3 attack 54: a tenant that lost the feature, before the tick closes its t
 it('TAB3 attack 55: callers of `fresh` at once with a touch, an apply and a save: nobody gets what was read before he asked', async () => {
   const home = await homeOf('platform');
   const kind = await home.kind();
-  const many = (one: One, unit: string) =>
-    Array.from({ length: 6 }, () => ask(home, one, { unit, fresh: true }));
-  const versions = async (asks: Promise<Arm>[]) => [
-    ...new Set((await Promise.all(asks)).map(({ version }) => version)),
-  ];
+  const many = (one: One, unit: string | null) =>
+    Array.from({ length: 6 }, () => timed(ask(home, one, { unit, fresh: true })));
+  /** A visitor of `b` who has his row, so that no apply that comes first draws him anew. */
+  const visitorOf = async (one: One) => {
+    const unit = await unitOf(one, 'b');
+    onlySay(await Promise.all(many(one, unit)), [has(one)]);
+    return unit;
+  };
+  const has = ({ id }: One) => says(id, 'b', 'new', 'b', 'drawn');
   newProcess(new Date());
   clockAsItIs();
   for (let round = 0; round < 8; round += 1) {
     const one = await home.run(kind);
-    const ofB = await unitOf(one, 'b');
+    const ofB = await visitorOf(one);
     await one.figures(B_WINS);
     // Asks before, asks while it commits, and asks begun after the commit was heard: those see it, all of them.
     const before = many(one, ofB);
+    const nobodys = many(one, null);
     const applying = one.apply(AI);
     const meanwhile = many(one, ofB);
     await applying;
-    const afterApply = await Promise.all(
-      Array.from({ length: 6 }, () => ask(home, one, { fresh: true })),
-    );
-    expect(afterApply.map(({ ref }) => ref)).toEqual(Array.from({ length: 6 }, () => 'new'));
-    expect(await versions([...before, ...meanwhile])).toEqual(['b']);
+    const applied = says(one.id, 'b', 'new', null, 'not_taking_part');
+    onlySay(await Promise.all(many(one, null)), [applied]);
+    onlySay(await Promise.all([...before, ...meanwhile]), [has(one)]);
+    const running = says(one.id, 'a', 'old', null, 'not_taking_part');
+    onlySay(await Promise.all(nobodys), [running, applied]);
 
     // A `never` limit refuses the winner: the return is wanted.
     const touching = platformApi().experiment_touch(
-      kind.key,
-      one.id,
-      'b',
-      'price_floor',
-      true,
-      null,
+      ...([kind.key, one.id, 'b', 'price_floor', true, null] as const),
     );
     const beside = many(one, ofB);
     await touching;
-    expect(await versions(many(one, ofB))).toEqual(['a']);
-    await Promise.all(beside);
+    const returning = says(one.id, 'a', 'old', null, 'returning');
+    onlySay(await Promise.all(many(one, ofB)), [returning]);
+    onlySay(await Promise.all(beside), [has(one), returning]);
   }
   // A save of the list: from its commit on nobody gets a version that it did not check.
   const one = await home.run(kind);
-  const ofB = await unitOf(one, 'b');
-  expect(await versions(many(one, ofB))).toEqual(['b']);
+  const ofB = await visitorOf(one);
   const saving = saveList(kind.key, { ...FULL_LIST, price_floor: 600 });
   const beside = many(one, ofB);
   await saving;
-  expect(await versions(many(one, ofB))).toEqual(['a']);
-  await Promise.all(beside);
+  const unchecked = says(one.id, 'a', 'old', null, 'paused');
+  onlySay(await Promise.all(many(one, ofB)), [unchecked]);
+  onlySay(await Promise.all(beside), [has(one), unchecked]);
 });
 
 it('TAB3 attack 55: a read that fails or hangs gives nothing to all who wait for it, in their time, and to nobody after it', async () => {
@@ -572,16 +748,17 @@ it('TAB3 attack 55: a read that fails or hangs gives nothing to all who wait for
   const unit = await unitOf(one, 'b');
   newProcess(new Date());
   clockAsItIs();
-  const many = () => Promise.all([1, 2, 3, 4].map(() => ask(home, one, { unit, fresh: true })));
-  const all = (version: string) => Array.from({ length: 4 }, () => version);
-  expect((await many()).map(({ version }) => version)).toEqual(all('b'));
+  const many = () =>
+    Promise.all([1, 2, 3, 4].map(() => timed(ask(home, one, { unit, fresh: true }))));
+  const has = [says(one.id, 'b', 'new', 'b', 'drawn')];
+  onlySay(await many(), has);
   for (const how of ['fails', 'hangs'] as const) {
     dbFaults.unreadable = how;
     const begun = performance.now();
-    expect((await many()).map(({ version }) => version)).toEqual(all('none'));
+    for (const { whole } of await many()) expect(whole).toEqual(LATE);
     expect(performance.now() - begun).toBeLessThan(3_000);
     dbFaults.unreadable = false;
-    expect((await many()).map(({ version }) => version)).toEqual(all('b'));
+    onlySay(await many(), has);
   }
 });
 
@@ -783,7 +960,8 @@ it.each(NAMES)(
     const home = await homeOf(name);
     const staff = staffMember('owner');
     const at = isTenant(home) ? { tenantId: home.tenantId } : {};
-    for (let round = 0; round < 8; round += 1) {
+    // The first four one after the other, so that each order is proven each time; then both at once.
+    for (let round = 0; round < 12; round += 1) {
       const kind = await home.kind();
       const one = await home.run(kind);
       await one.figures(B_WINS);
@@ -791,10 +969,11 @@ it.each(NAMES)(
       const use = round % 2 === 0 ? 'keep' : 'b';
       const decide = () =>
         staff.call('decide', { ...at, testId: one.id, use, rev, reason: 'as we agreed' });
-      const [answer] =
-        round % 4 < 2
-          ? await Promise.all([decide(), home.tick()])
-          : (await Promise.all([home.tick(), decide()])).reverse();
+      const isStaffFirst = round % 4 < 2;
+      const first = isStaffFirst ? decide() : home.tick();
+      if (round < 4) await first;
+      const second = isStaffFirst ? home.tick() : decide();
+      const answer = (await Promise.all([first, second]))[isStaffFirst ? 0 : 1];
       const { status, data } = answer as { status: number; data: Record<string, unknown> };
       const row = await one.row();
       const applies = await one.applies();
@@ -806,6 +985,7 @@ it.each(NAMES)(
         expect(row.state).toBe('watching');
         expect(applies.map(({ by }) => by)).toEqual(['ai']);
       }
+      if (round < 4) expect(status).toBe(isStaffFirst ? 200 : 409);
       expect(await one.inUse()).toBe(row.state === 'watching' ? 'new' : 'old');
     }
   },
@@ -814,7 +994,6 @@ it.each(NAMES)(
 it('TAB3 attack 57: a save of the limits at once with an apply never leaves a version in use that the list stops', async () => {
   const home = await homeOf('platform');
   const staff = staffMember('owner');
-  const ends = new Set<string>();
   for (let round = 0; round < 10; round += 1) {
     const kind = await home.kind();
     kind.facts.set('new', { price: 600 });
@@ -829,16 +1008,17 @@ it('TAB3 attack 57: a save of the limits at once with an apply never leaves a ve
         ...{ kind: kind.key, values: { price_floor: 700 }, expectedRev, reason: 'a new floor' },
       });
     const apply = () => codeOf(one.apply(round % 4 < 2 ? AI : STAFF));
-    const [saved, applied] =
-      round % 2 === 0
-        ? await Promise.all([save(), apply()])
-        : ((await Promise.all([apply(), save()])).reverse() as [
-            Awaited<ReturnType<typeof save>>,
-            unknown,
-          ]);
+    // The first two one after the other, so that each order is proven each time; then both at once.
+    const isSaveFirst = round % 2 === 0;
+    const early = isSaveFirst ? save() : apply();
+    if (round < 2) await early;
+    const late = isSaveFirst ? apply() : save();
+    const [first, second] = await Promise.all([early, late]);
+    const saved = (isSaveFirst ? first : second) as Awaited<ReturnType<typeof save>>;
+    const applied = isSaveFirst ? second : first;
     const isSaved = saved.status === 200;
     const isIn = (await one.inUse()) === 'new';
-    ends.add(isSaved ? 'saved' : 'applied');
+    if (round < 2) expect(isSaved).toBe(isSaveFirst);
     expect(isSaved).toBe(!isIn);
     if (isSaved) expect(applied).toBe('price_floor');
     else {
@@ -847,7 +1027,6 @@ it('TAB3 attack 57: a save of the limits at once with an apply never leaves a ve
       });
     }
   }
-  expect(ends.size).toBeGreaterThan(0);
 });
 
 it('TAB3 attack 57: no refusal about a tenant’s test names its subject or content, and nothing of it is read or moved without the row of the request', async () => {
