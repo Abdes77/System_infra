@@ -1,7 +1,7 @@
 From 472f668c40e363caebdcd2ec5ac7a2550bd6839b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:18:49 +0000
-Subject: [PATCH 1/6] TPO1S07g: build
+Subject: [PATCH 1/7] TPO1S07g: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2340,7 +2340,7 @@ index aff7205ab2..e1e819dc17 100644
 From 6a4e1f81ff2f9de7cf24c578a5cb82310efe6c78 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:28:07 +0000
-Subject: [PATCH 2/6] TPO1S07g: review
+Subject: [PATCH 2/7] TPO1S07g: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2668,7 +2668,7 @@ index dc0e4c7507..faef82d2a1 100644
 From 0cf0a7ae55c1dcc4c9f267e36920ddaad8423523 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 3/6] TPO1S09: build
+Subject: [PATCH 3/7] TPO1S09: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6459,7 +6459,7 @@ index 2823f4a1e9..4e806b96fd 100644
 From 9dd01f4a8ec785865579df271384c6523fffa1fa Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 4/6] TPO1S09: review
+Subject: [PATCH 4/7] TPO1S09: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6937,7 +6937,7 @@ index 9f82bd84e3..6d592ff86d 100644
 From b2151a68799443cf85339ae6fd2776cb79145ff6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:26:42 +0000
-Subject: [PATCH 5/6] TPO1S09d: build
+Subject: [PATCH 5/7] TPO1S09d: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10028,7 +10028,7 @@ index 0000000000..1b247b75e1
 From 0b76f74eb547cad8b41c4ab300438dbcbdbb4dbe Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:39:07 +0000
-Subject: [PATCH 6/6] TPO1S09d: review
+Subject: [PATCH 6/7] TPO1S09d: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10285,6 +10285,2457 @@ index 1b247b75e1..2ccc41854a 100644
    it('an `add` at the same moment, in both orders: never an active channel without a connection', async () => {
      for (let round = 0; round < 20; round += 1) {
        const id = await signedIn('google_social');
+-- 
+2.43.0
+
+
+From d010e6ae7e499bc57b795365d981299051343c93 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 16:03:14 +0000
+Subject: [PATCH 7/7] TPO1S11: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S11.md                  |  93 +++
+ docs/DECISIONS.md                             |   9 +
+ docs/RUNBOOK.md                               |  12 +
+ .../server-admin/src/fleet/alert-rules.ts     |   7 +-
+ .../server-admin/src/fleet/locales/en.json    |   8 +
+ packages/server-admin/src/posts/alert.ts      | 102 +++
+ .../test/fleet/alert-rules.test.ts            |  14 +
+ packages/server-admin/test/fleet/text.test.ts |   6 +
+ .../test/lifecycle/alert-rules.test.ts        |   6 +-
+ .../server-admin/test/posts/alert.test.ts     | 260 +++++++
+ packages/server/src/posts/costs.ts            | 132 ++++
+ packages/server/src/posts/in-time.ts          |  30 +
+ packages/server/src/posts/seams.ts            |  11 +-
+ packages/server/src/posts/transport.ts        |  90 ++-
+ packages/server/test/posts/costs-child.ts     |  52 ++
+ packages/server/test/posts/costs-door.test.ts | 637 ++++++++++++++++++
+ packages/server/test/posts/costs-support.ts   |  45 ++
+ packages/server/test/posts/costs.test.ts      | 601 +++++++++++++++++
+ packages/server/test/posts/transport.test.ts  |   9 +-
+ 19 files changed, 2084 insertions(+), 40 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S11.md
+ create mode 100644 packages/server-admin/src/posts/alert.ts
+ create mode 100644 packages/server-admin/test/posts/alert.test.ts
+ create mode 100644 packages/server/src/posts/costs.ts
+ create mode 100644 packages/server/src/posts/in-time.ts
+ create mode 100644 packages/server/test/posts/costs-child.ts
+ create mode 100644 packages/server/test/posts/costs-door.test.ts
+ create mode 100644 packages/server/test/posts/costs-support.ts
+ create mode 100644 packages/server/test/posts/costs.test.ts
+
+diff --git a/autobuild/reports/TPO1S11.md b/autobuild/reports/TPO1S11.md
+new file mode 100644
+index 0000000000..53afa7b998
+--- /dev/null
++++ b/autobuild/reports/TPO1S11.md
+@@ -0,0 +1,93 @@
++STATUS: BLOCKED
++
++Waiting for the database
++
++Verify: not run, what I ran is listed under "Commands run"
++
++First half: the code and all tests are written, and what needs no database has run. No SQL of this step has met PostgreSQL: neither the two alert rules nor any case of `costs.test.ts` and `alert.test.ts`. BLOCKED means only that. No frozen file and no manifest of frozen files was changed.
++
++## What was built
++
++- `packages/server/src/posts/costs.ts`: `costsOf` (what an attempt costs at most, or null), `reserve`, `settle`. The closed table of rows a read can bring is empty until X has a wire.
++- `packages/server/src/posts/in-time.ts`: `inTime` (2 seconds) and `codeOf`, moved out of the door.
++- `packages/server/src/posts/transport.ts`: before each attempt the row, the reservation, the switch, in this order; after it the end. New reason `cost_ceiling`; `cost_unknown` is decided before the slot.
++- `packages/server/src/posts/seams.ts`: test points `costBegin`, `costEnd`, `costRows`.
++- `packages/server-admin/src/posts/alert.ts`: `post_cost_excess` and `post_expiry_overdue`, wired into `FLEET_RULES`, with texts and two bullets in `docs/RUNBOOK.md`.
++- Tests: `costs-door.test.ts` (no database), `costs.test.ts` with `costs-child.ts` (database), `costs-support.ts`, `packages/server-admin/test/posts/alert.test.ts` (database).
++
++## Done when
++
++"Door" is `costs-door.test.ts`: it ran, 50 passed, with stand-ins for the ledger, the token, the slot and the gate. "Database" is `costs.test.ts` or `alert.test.ts`: written, never run.
++
++| Item | Door (ran) | Database (not run) |
++|---|---|---|
++| reads of 5,000 under 12,000 for five callers; one row a page; 100 rows; no line in the table | amounts, 100 rows, no line | the five callers, three pages, 499,999 and 500,000 |
++| no row, null, 0, error and hang of `begin`: 0 requests | null, error, hang | no row, null, 0, one below the price |
++| the switch goes off, throws or hangs after `begin` | yes, with the 1.9 s and 9 s on fake timers | off, throws, hangs: ended with 0 |
++| `begin` held 3 s; `end` raises; `end` hangs; the same at 0 | order, no repeat, time limit, late rejection | real lock, P0002, company deleted, settles later |
++| 401 with refused renewal; 401 with repeat | yes | yes |
++| process killed at three places | no | yes, a real child and SIGKILL |
++| each operation of a priced wire has a class or is `cost_unknown` | yes | - |
++| the two alerts | their texts only (`fleet/text.test.ts`) | all of it |
++
++So only the item about classes is proven whole. The others wait for the second half.
++
++## Commands run
++
++All with the throw-away config, every database address at a dead port, one after the other:
++
++- `costs-door.test.ts`: 50 passed.
++- `fleet/text.test.ts`, `connectors/send/importers.test.ts`, `connectors/send/rules.test.ts`, `posts/names.test.ts`, `posts/requests.test.ts`: passed. `posts/switches.test.ts`: all but its one database case.
++- `tools/test/vitest-projects.test.ts`: 93 passed. It needs a folder `.tmp` in the root, which a fresh worktree lacks; I made it for the run and removed it.
++- `connectors/send/hooks.test.ts` and `fleet/alert-rules.test.ts` stop at the connection, so the changed list in the second is unproven.
++- `tsc` with a tsconfig of its own over the touched source and new test files: two errors, both in `packages/server/test/procedures/support.ts`, which I did not touch. `packages/server/test` is not in the type check of the repository. The changed older test files were not type-checked.
++- `biome check` on the 16 touched ts and json files: clean.
++- Single scripts of `tools/checks`, all ok: layout, licences, imports, db-access, auth-imports, migrations, markers, no-eval, url-can-parse, staff-jobs, job-account, literal-text, design-colors, no-crm-code, claude-md, runbook, env-example, feature-keys, quota-sites, contract, frozen, notify-only, egress-only, settings-docs, log-tables, region-sweeps, json-types, neutral-words, owner-docs, experiments-imports, connector-call-sources. The rest of `pnpm check` was not run.
++- `costs-child.ts` was started once by hand, with an incomplete plan: its imports resolve under `tsx`, and it stopped at that plan. None of its three kills was reached.
++
++Planted faults, each run against `costs-door.test.ts` and taken back (failed cases): a lost request ends at 0 (5); a request that did not leave is booked in full (3); a refusal of the switch keeps the reservation (7); the switch asked before the reservation as well (6); not asked after it (8); a failed begin lets the request go (8); a late begin ended at 0 (4); an end without a time limit (3); one row whatever the table says (3); no line counts as one row (2); `cost_unknown` not decided (3); a Page's token at the price of the request (2); a Page's token free (2).
++One fault was not caught as first planted: `??=` for `=` at the reservation, 50 passed. It changes nothing, since `settled` empties the field. With that emptying taken out too, 3 cases fail.
++
++## Second half, with the database
++
++1. `packages/server/test/posts/costs.test.ts`, then `packages/server-admin/test/posts/alert.test.ts`
++2. `packages/server/test/posts/transport.test.ts` (one case rewritten), then all of `packages/server/test/posts`
++3. `packages/server/test/connectors/send`, `packages/db/test/post-costs.test.ts`
++4. `packages/server-admin/test/posts`, `packages/server-admin/test/fleet/{rules,ads-rules,alert-rules,text}.test.ts`, `packages/server-admin/test/lifecycle/alert-rules.test.ts`
++5. `pnpm typecheck`, `pnpm lint`, `pnpm check`, then the commands of the gate in `autobuild/plan.json`
++
++Look at first if it fails: the deletion of the company inside `costs.test.ts` removes fewer tables than `deleteTenant`, so a foreign key may refuse it; the two times in `alert.test.ts` that count mails.
++
++Planted faults for the second half: `used` lowered by an end at 0 after a lost answer; the door's `costEnd` called twice after P0002; `c.month in (...)` of the excess rule without the month before; `put_at` left out of the expiry rule; `<` turned into `<=` at the 6 hours; `$2::uuid[]` left out of either rule.
++
++Open points:
++- `post_cost_excess` has no index to use on `platform.post_costs` (migrations are protected here): one scan of the table an hour. Worth an index on `excess_micro_usd > 0` when 58xx is opened again.
++- A company that is put all the time and whose emptying fails raises no `post_expiry_overdue`.
++- A reservation whose end was lost counts in full for ever. That is the safe side, and staff see it only as "not settled".
++- `prepare` with a price is not in `costs-door.test.ts`, since its upload box needs the secrets key; the case "keeps its price and every other check" of `uploads.test.ts` holds it, and needs the database.
++
++For Fable:
++- `beforeAttempt` can now take about 8 seconds (row, begin, switch, end at 0: 2 each) after the slot and the seal of the shared sender were asked. Before it was 2 in all. Is a slot or a seal that old still good enough?
++- The order row, reservation, switch, and the `finally` that ends with 0: is there a way out of `beforeAttempt` that leaves without the end, or one that ends with 0 what may have left?
++- Every request to a network with a price is booked under `x`. A test pins that X alone has a price.
++
++For the live check: none here; X has no wire. With TPO15: compare the bill of X with `used` after one post, one list and one refused request.
++
++Plan changes needed:
++- TPO15 (wire of X): one line in `ROWS` of `costs.ts` for each reading operation, with the number of rows the wire writes into the request. Without it no read of X leaves.
++- TPO15: X may take another price for reading a user (`accounts`, probably `facts`) and for a delete than for a read or a post; the rule file knows only `post`, `postWithLink` and `read`. I did not check X's price list. A price that is too low shows as a wrong bill, not as `post_cost_excess`, because a request is settled at its own reservation.
++- TPO15: decide whether the rows an answer really held settle a read; now the whole reservation does. Read whether X bills a refused request.
++- TPO15: operations without a class, which are `cost_unknown` at a network with a price: `prepare`, `edit`, `remove`, `comments.answer`, `comments.hide`, `comments.fields.write`.
++- TPO13 (pictures): a picture may cost more than was reserved. If its end is then lost, `used` stands below what was spent; reserve the most a picture can cost.
++
++Deviations:
++- The brief counts 24 to 26 units in `lifecycle/alert-rules.test.ts`; the branch had 28, so it is 30.
++- `found`, `add` and `test` say `not_answered` at a used up ceiling; the word `not_checked` does not exist in posting. The check says `missed`.
++- `cost_unknown` stands before the slot instead of in `beforeAttempt`, else the read of a Page's token would cost something for a request that never leaves.
++- `transport.test.ts`, "a network with a price takes its slot…": rewritten, because it pinned the placeholder of this step (everything with a price is `cost_unknown`). It now holds `cost_unknown` without a slot and `cost_ceiling` with one.
++- "Four at once" instead of more: four is what one company gets of the pace in a second.
++- The tests with the database use a sign-in of `google_social` for the pretended X, since Meta's sign-in is not renewed and the 401 cases need a renewal.
++
++Skipped: none; no live check belongs to this step, and no line for `docs/HUMAN_TODO.md`.
++
++Rule 14: nothing generic was built, so nothing was searched. No screen: the page is TPO1S17.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 69121645f3..18e47628de 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18363,6 +18363,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S09d: unused sign-ins of posting are taken away 7 days after somebody signed in, when no channel names them, whatever its status; design 7.3 names no time. Long enough to come back to a choice that was left half done, short enough that no unused right lies about for long. Asked again under the lock (`unusedSince`), and never one of another module or one that never got a token
+ - TPO1S09d: how long the job waits for a revoke is decided in `posts/channels/remove.ts` (`revokeUntil`), not in `endGrant`: `packages/server/src/connectors` is protected in this step. The request goes on for its own 10 seconds and nobody waits for it; the answer is `timeout`
+ - TPO1S09d: (review) an unused sign-in on which somebody has begun a new sign-in in the last 15 minutes stays until the next day: a state of the vendor's page lives 10 minutes, and from the connections' page a person can sign in anew on a sign-in without a channel. The job would have deleted it under him, and the revoke at Google would have ended the very access he was giving. Known by the audit row of the start, which is written under a lock of the connection before he gets the vendor's address
++- TPO1S11: a begin without an answer within 2 seconds, or with an error, is `cost_ceiling` and nobody makes an end for it, not even one at 0: whether it booked is not known, and an end at 0 could overtake it. What it booked stays in `used` in full, shown under "not settled". So `used` can stand above what was spent, never below it.
++- TPO1S11: an end is waited for 2 seconds at most and is not made again after an error or without an answer; one log line `posts.cost_end_failed` holds our id. It may still arrive and settle; else the reservation counts in full for ever.
++- TPO1S11: whatever left is settled at the whole reservation, also a read that brought fewer rows and an answer 401, 429 or 5xx: nobody counts the rows here, and whether X bills a refused request nobody has read yet (TPO15).
++- TPO1S11: an operation without a class of price, or a read without a line in the table of rows, is `cost_unknown` before a slot is taken and before a token is read or renewed, not right before the request: else the read of a Page's token would cost something for a request that never leaves.
++- TPO1S11: every network with a price is booked under the purpose `x`, the only one of 5804 for a network. X alone has a price; a test pins that, so a second one needs a purpose of its own first.
++- TPO1S11: the row, the reservation, the switch and the end have 2 seconds each. Before, the row and the switch shared 2. A call can wait 8 seconds between its slot and its refusal; between the last answer of the switch and the request it still waits for nothing.
++- TPO1S11: the table of rows is empty until X has a wire (TPO15), so no read of X could leave today, whatever the ceiling is.
++- TPO1S11: `post_cost_excess` is a warning about the platform, looked for once an hour: `used` is right and the ceiling holds all the same, only a price of ours is wrong. It names the month now and the one before (UTC), for settled rows stay and the alert would never end.
++- TPO1S11: `post_expiry_overdue` counts from 6 hours after `due_at`, and only without a put in the last hour. Six hours leave a database time to come back and the sweep some thirty tries; the hour keeps out a busy company, whose `due_at` the sweep leaves alone although its rows are gone. A company that is put all the time and whose emptying fails is therefore not covered. Both times are ours, no rule of a network names them.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 3c70714822..58eb01a3ad 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -2578,6 +2578,18 @@ for the owner's mockups); until then read the alert through `alerts.list`.
+   tenant, or an advertising invoice that leads to no tenant, needs a person. What to do for each code:
+   "Alarms of prepaid advertising money" below. They resolve when no count of today or yesterday (UTC)
+   is above 0, whether or not somebody acted.
++- `post_cost_excess` (warning): requests to X, or pictures made by a model, cost more than was reserved before
++  each of them, so that part went past the ceiling without being asked. The alert names the purpose, the month
++  and the sum in millionths of a US dollar (1,000,000 is one dollar); `used` of that month is right. Compare our
++  prices with the vendor's page: for `x` the member `price` of `packages/posts/src/rules/x.json` and the numbers
++  of rows in `packages/server/src/posts/costs.ts`. Until it is corrected, a lower ceiling (`posts.costs.set`)
++  stops the spending. It resolves when the month after the named one is over.
++- `post_expiry_overdue` (critical): what a network lets us keep for a time only (kind `comments`, `figures` or
++  `renditions`) stands in a tenant's database more than six hours after its hour. See the lines `posts sweep` in
++  the log of the staff app: `no_answer` means the tenant's database is away, `kind_without_function` that the
++  staff app is older than the data and has to be deployed. It resolves with the first sweep that gets through.
++  It does not cover a tenant that gets new such data at least every hour and whose emptying fails: for that one
++  only the error reports of the sweep speak.
+ - `experiment_figures_missing` (warning): of an open test of the platform more than 2 % of the results
+   that decide it never came, a week after they were due. The test names no winner until then. Find out
+   why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
+diff --git a/packages/server-admin/src/fleet/alert-rules.ts b/packages/server-admin/src/fleet/alert-rules.ts
+index d82bc3cdf1..8e941c0bc0 100644
+--- a/packages/server-admin/src/fleet/alert-rules.ts
++++ b/packages/server-admin/src/fleet/alert-rules.ts
+@@ -16,8 +16,8 @@
+ // `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s),
+ // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
+ // `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
+-// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), and one of track
+-// TAB2 (`../experiments/figures.ts`):
++// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), the two of track TPO1
++// (`../posts/alert.ts`), and one of track TAB2 (`../experiments/figures.ts`):
+ //
+ //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
+ //
+@@ -59,6 +59,7 @@ import {
+   tenantsPerDatabase,
+ } from '../databases/capacity.ts';
+ import { figuresMissingRule } from '../experiments/figures.ts';
++import { POST_COST_EXCESS_RULE, POST_EXPIRY_OVERDUE_RULE } from '../posts/alert.ts';
+ import { closeRefusedQueue, closeUnservedQueues, jobsQueueOf } from '../procedures/jobs.ts';
+ import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
+ import {
+@@ -527,6 +528,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
+   figuresMissingRule,
+   ADS_FUNDS_ALARM_RULE,
+   ADS_FUNDS_STRANGER_RULE,
++  POST_COST_EXCESS_RULE,
++  POST_EXPIRY_OVERDUE_RULE,
+   ADS_WRONG_ACCOUNT_RULE,
+ ]);
+ 
+diff --git a/packages/server-admin/src/fleet/locales/en.json b/packages/server-admin/src/fleet/locales/en.json
+index ad441a0619..1c4493b15f 100644
+--- a/packages/server-admin/src/fleet/locales/en.json
++++ b/packages/server-admin/src/fleet/locales/en.json
+@@ -84,6 +84,14 @@
+       "title": "An advertising invoice at Stripe belongs to no workspace",
+       "body": "{{count}} times today and yesterday (UTC) Stripe reported an advertising invoice whose customer leads to no workspace, so nothing was booked. The log lines advertising.funds.alarm without a tenant name the invoice. What to do: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\", code invoice_mismatch."
+     },
++    "post_cost_excess": {
++      "title": "Posting cost more than was reserved: {{purpose}}, {{month}}",
++      "body": "In {{month}} the purpose {{purpose}} cost {{excessMicroUsd}} millionths of a US dollar more than was reserved before each request or picture. This part was spent without asking the ceiling, and it is in the sum that the ceiling counts. Compare the prices in our table with the vendor's page of prices: for x the price in the rule file of X and the number of rows a read can bring, for pictures the price of the model. Correct what is wrong, and lower the ceiling of the month if the spending has to stop until then. The alert closes by itself when the month after {{month}} is over."
++    },
++    "post_expiry_overdue": {
++      "title": "Data that must be gone is still there: {{kind}}",
++      "body": "Tenant {{tenantId}}, kind {{kind}}: this data had to be gone at {{dueAt}} by the rules of a social network, and more than six hours later it was not emptied. Look in the log of the staff app for \"posts sweep\" and its code. no_answer: the database of the tenant does not answer, bring it back. kind_without_function: the staff app is older than the data, deploy the current one. The sweep tries again every few minutes, and the alert closes by itself once it got through."
++    },
+     "database_last_open": {
+       "title": "Database {{databaseId}} is nearly full and is the last one open",
+       "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
+diff --git a/packages/server-admin/src/posts/alert.ts b/packages/server-admin/src/posts/alert.ts
+new file mode 100644
+index 0000000000..45637fbabc
+--- /dev/null
++++ b/packages/server-admin/src/posts/alert.ts
+@@ -0,0 +1,102 @@
++// The two alerts of posting on channels (track TPO1, autobuild/SPEC.md Q58.110 and Q58.111; design part 58,
++// section 8 "Costs" and 7.8 "Life spans"):
++//
++//   post_cost_excess     warning, platform   3600 s  a request or a picture cost more than was reserved for it
++//   post_expiry_overdue  critical, tenant     300 s  what a network's rules want gone was not emptied in time
++//
++// They read `platform.post_costs` (migration 5804) and `platform.post_expiries` (5805): amounts, months,
++// ids and times, never a record. Both take the time from the evaluation.
++import { authDb, type PostCostPurpose, type PostExpiryKind } from '@erp/db';
++import { type AlertCondition, type AlertRule, defineAlertRule } from '../fleet/alerts.ts';
++
++/** Records, so that a word added to the type alone is an error of the types and not a rule that fails. */
++const PURPOSES: Readonly<Record<PostCostPurpose, true>> = { x: true, pictures: true };
++const KINDS: Readonly<Record<PostExpiryKind, true>> = {
++  comments: true,
++  figures: true,
++  renditions: true,
++};
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++/** The companies an evaluation is kept to, as a parameter of the SQL; null: all. */
++const onlyOf = (tenantIds: readonly string[] | undefined): string[] | null =>
++  tenantIds?.filter((id) => UUID.test(id)) ?? null;
++
++/**
++ * A real cost above its reservation went past the ceiling without anybody being asked, so a price or a number
++ * of rows in our tables is wrong. One condition for each purpose and month, with the sum of what was too much.
++ *
++ * Only the month now and the one before (UTC) count: settled rows stay, and an alert ends when its rule no
++ * longer names its key, so with every month it would stand open for ever.
++ */
++export const POST_COST_EXCESS_RULE: AlertRule = defineAlertRule({
++  code: 'post_cost_excess',
++  severity: 'warning',
++  subjectKind: 'platform',
++  everySeconds: 3600,
++  params: { purpose: Object.keys(PURPOSES), month: 'month', excessMicroUsd: 'count' },
++  async evaluate({ now, tenantIds }) {
++    const only = onlyOf(tenantIds);
++    if (only?.length === 0) return [];
++    const month = `${now.toISOString().slice(0, 7)}-01`;
++    const rows = await authDb('admin').query<{ purpose: string; month: string; excess: string }>(
++      `select c.purpose, to_char(c.month, 'YYYY-MM') as month,
++              least(sum(c.excess_micro_usd), 9007199254740991)::text as excess
++         from platform.post_costs c
++        where c.excess_micro_usd > 0
++          and c.month in ($1::date, ($1::date - interval '1 month')::date)
++          and ($2::uuid[] is null or c.tenant_id = any($2::uuid[]))
++        group by c.purpose, c.month
++        order by c.purpose, c.month`,
++      [month, only],
++    );
++    return rows.map(
++      ({ purpose, month: at, excess }): AlertCondition => ({
++        key: `post_cost_excess:${purpose}:${at}`,
++        subjectId: null,
++        params: { purpose, month: at, excessMicroUsd: Number(excess) },
++      }),
++    );
++  },
++});
++
++/**
++ * Data whose hour has come stands in a company's database for more than six hours: the database is away, or
++ * this staff side has no function for the kind. The sweep (`expire.ts`) reports each failure, but tells
++ * nobody. It ends when the sweep raises the entry or takes it away.
++ *
++ * An entry with a put of the last hour does not count: the sweep leaves `due_at` alone while puts keep coming,
++ * so every busy company would raise the alert although its rows are gone. The price: a company that is put all
++ * the time and whose emptying fails is not covered here.
++ */
++export const POST_EXPIRY_OVERDUE_RULE: AlertRule = defineAlertRule({
++  code: 'post_expiry_overdue',
++  severity: 'critical',
++  subjectKind: 'tenant',
++  everySeconds: 300,
++  params: { tenantId: 'uuid', kind: Object.keys(KINDS), dueAt: 'time' },
++  async evaluate({ now, tenantIds }) {
++    const only = onlyOf(tenantIds);
++    if (only?.length === 0) return [];
++    const rows = await authDb('admin').query<{
++      tenant_id: string;
++      what: string;
++      due_at: Date | string;
++    }>(
++      `select e.tenant_id::text as tenant_id, e.what, e.due_at
++         from platform.post_expiries e
++        where e.due_at < $1::timestamptz - interval '6 hours'
++          and e.put_at < $1::timestamptz - interval '1 hour'
++          and ($2::uuid[] is null or e.tenant_id = any($2::uuid[]))
++        order by e.tenant_id, e.what`,
++      [now.toISOString(), only],
++    );
++    return rows.map(
++      ({ tenant_id: tenantId, what, due_at }): AlertCondition => ({
++        key: `post_expiry_overdue:${tenantId}:${what}`,
++        subjectId: tenantId,
++        params: { tenantId, kind: what, dueAt: new Date(due_at).toISOString() },
++      }),
++    );
++  },
++});
+diff --git a/packages/server-admin/test/fleet/alert-rules.test.ts b/packages/server-admin/test/fleet/alert-rules.test.ts
+index 989bf8f5a8..6050467ac5 100644
+--- a/packages/server-admin/test/fleet/alert-rules.test.ts
++++ b/packages/server-admin/test/fleet/alert-rules.test.ts
+@@ -384,6 +384,20 @@ describe('the rules', () => {
+         },
+       ],
+       ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
++      [
++        'post_cost_excess',
++        'warning',
++        'platform',
++        3600,
++        { purpose: ['x', 'pictures'], month: 'month', excessMicroUsd: 'count' },
++      ],
++      [
++        'post_expiry_overdue',
++        'critical',
++        'tenant',
++        300,
++        { tenantId: 'uuid', kind: ['comments', 'figures', 'renditions'], dueAt: 'time' },
++      ],
+       [
+         'ads_wrong_account',
+         'critical',
+diff --git a/packages/server-admin/test/fleet/text.test.ts b/packages/server-admin/test/fleet/text.test.ts
+index 9b2b8d0cd7..d79d15d690 100644
+--- a/packages/server-admin/test/fleet/text.test.ts
++++ b/packages/server-admin/test/fleet/text.test.ts
+@@ -62,6 +62,12 @@ const RULES: Record<string, Record<string, string | number>> = {
+   signin_rule_unmet: { count: 3 },
+   database_last_open: { databaseId: 'main', reason: 'bytes', percent: 93 },
+   experiment_figures_missing: { test: TENANT, count: 21, percent: 2.1 },
++  post_cost_excess: { purpose: 'x', month: '2026-12', excessMicroUsd: 185_000 },
++  post_expiry_overdue: {
++    tenantId: TENANT,
++    kind: 'comments',
++    dueAt: '2026-12-30T10:00:00.000Z',
++  },
+ };
+ 
+ describe('alertText', () => {
+diff --git a/packages/server-admin/test/lifecycle/alert-rules.test.ts b/packages/server-admin/test/lifecycle/alert-rules.test.ts
+index eafeacebc2..315bf062aa 100644
+--- a/packages/server-admin/test/lifecycle/alert-rules.test.ts
++++ b/packages/server-admin/test/lifecycle/alert-rules.test.ts
+@@ -414,8 +414,8 @@ describe('the rules of the data lifecycle', () => {
+     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
+     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
+     // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing
+-    // figures of track TAB2, the foreign advertising account of track TADH and the two of the
+-    // advertising money (track TADY).
++    // figures of track TAB2, the foreign advertising account of track TADH, the two of the
++    // advertising money (track TADY) and the two of posting (track TPO1).
+     const rules = defaultFleetParts().find((p) => p.name === 'rules');
+     const report = await rules?.run({
+       now: NOW,
+@@ -423,7 +423,7 @@ describe('the rules of the data lifecycle', () => {
+       cursorPrefix: PREFIX,
+       tenantIds,
+     });
+-    expect(report?.units).toBe(28);
++    expect(report?.units).toBe(30);
+     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
+     sent.length = 0;
+     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
+diff --git a/packages/server-admin/test/posts/alert.test.ts b/packages/server-admin/test/posts/alert.test.ts
+new file mode 100644
+index 0000000000..ba33622252
+--- /dev/null
++++ b/packages/server-admin/test/posts/alert.test.ts
+@@ -0,0 +1,260 @@
++// The two alerts of posting (TPO1S11, autobuild/SPEC.md Q58.110 and Q58.111): a real cost above its
++// reservation, and data that had to be gone hours ago. The costs go through the ledger's own functions, so
++// this file holds the lock of post-costs-lock.ts and stands in the month now; its rule has a code of its own,
++// since an alert of the purpose and month is everybody's. The entries of what must be gone stand in a year no
++// other file uses: no sweep of another file finds them due.
++import { type PostCostPurpose, platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, purgeTenant } from '@erp/db/testing';
++import { readFakeInboxSince } from '@erp/server/adapters';
++import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { withPostCosts } from '../../../db/test/post-costs-lock.ts';
++import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
++import { type AlertRule, evaluateRules } from '../../src/fleet/alerts.ts';
++import { POST_COST_EXCESS_RULE, POST_EXPIRY_OVERDUE_RULE } from '../../src/posts/alert.ts';
++import { sql } from './support.ts';
++
++const SUFFIX = newId().replaceAll('-', '').slice(-10);
++const MAIL = `posts-alert-${SUFFIX}@example.test`;
++const SECOND = 1_000;
++const HOUR = 3_600 * SECOND;
++
++let one = '';
++let two = '';
++let release: (() => Promise<void>) | undefined;
++/** The code of the first rule in this file. */
++const CODE = `test_excess_${SUFFIX}`;
++
++beforeAll(async () => {
++  release = await withPostCosts();
++  const made = [await createTestTenant(), await createTestTenant()].map((t) => t.tenantId);
++  [one, two] = made.sort() as [string, string];
++}, 120_000);
++beforeEach(async () => {
++  const ours = [[one, two]];
++  await sql('delete from platform.post_cost_limits');
++  await sql('delete from platform.post_costs where tenant_id = any($1::uuid[])', ours);
++  await sql('delete from platform.post_expiries where tenant_id = any($1::uuid[])', ours);
++});
++afterAll(async () => {
++  try {
++    await sql('delete from platform.post_costs where tenant_id = any($1::uuid[])', [[one, two]]);
++    await sql('delete from platform.post_expiries where tenant_id = any($1::uuid[])', [[one, two]]);
++    await sql(
++      `delete from platform.alerts where rule = $1 or (rule = $2 and subject_id = any($3::text[]))`,
++      [CODE, POST_EXPIRY_OVERDUE_RULE.code, [one, two]],
++    );
++    for (const id of [one, two]) await purgeTenant(id);
++  } finally {
++    await release?.();
++  }
++}, 60_000);
++
++const evaluated = (rule: AlertRule, now: Date) =>
++  evaluateRules({
++    ...{ rules: [rule], now, tenantIds: [one, two], includePlatform: true },
++    deps: { env: { ALERT_EMAILS: MAIL } },
++  });
++const openOf = (rule: string) =>
++  sql(
++    `select key, severity, params from platform.alerts
++      where rule = $1 and resolved_at is null and (subject_id is null or subject_id = any($2::text[]))
++      order by key`,
++    [rule, [one, two]],
++  );
++
++it('both stand in the list of the fleet, before the last one', () => {
++  const codes = FLEET_RULES.map((rule) => rule.code);
++  expect(codes.slice(-3)).toEqual(['post_cost_excess', 'post_expiry_overdue', 'ads_wrong_account']);
++  expect(codes.indexOf('experiment_figures_missing')).toBeLessThan(
++    codes.indexOf('post_cost_excess'),
++  );
++});
++
++describe('post_cost_excess', () => {
++  const rule: AlertRule = {
++    ...POST_COST_EXCESS_RULE,
++    code: CODE,
++    evaluate: async (ctx) =>
++      (await POST_COST_EXCESS_RULE.evaluate(ctx)).map((condition) => ({
++        ...condition,
++        key: condition.key.replace(POST_COST_EXCESS_RULE.code, CODE),
++      })),
++  };
++  /** The month the ledger books in now, `YYYY-MM`, and the middle of the one so many later. */
++  let month = '';
++  const middleOf = (later: number): Date => {
++    const [year = 0, at = 0] = month.split('-').map(Number);
++    return new Date(Date.UTC(year, at - 1 + later, 15));
++  };
++  const setCeiling = (purpose: PostCostPurpose) =>
++    sql(
++      `insert into platform.post_cost_limits (purpose, month, ceiling_micro_usd, set_by)
++       values ($1, ($2::text || '-01')::date, 1000000, $3::uuid)`,
++      [purpose, month, newId()],
++    );
++  /** One request: what was reserved for it, and what it cost. */
++  async function spend(tenantId: string, purpose: PostCostPurpose, reserved: number, cost: number) {
++    const id = newId();
++    const api = platformApi('client');
++    expect(await api.post_cost_begin(id, tenantId, purpose, reserved)).toBe(id);
++    expect(await api.post_cost_end(id, tenantId, cost)).toBe(true);
++  }
++  const conditions = (now: Date, tenantIds = [one, two]) =>
++    POST_COST_EXCESS_RULE.evaluate({ now, tenantIds });
++  const condition = (purpose: PostCostPurpose, excessMicroUsd: number) => ({
++    key: `post_cost_excess:${purpose}:${month}`,
++    subjectId: null,
++    params: { purpose, month, excessMicroUsd },
++  });
++  const used = async () =>
++    (
++      await sql(
++        `select purpose, used_micro_usd::text as used from platform.post_cost_limits order by purpose`,
++      )
++    ).map((row) => [row.purpose, Number(row.used)]);
++
++  beforeEach(async () => {
++    const [row] = await sql(
++      `select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM') as month`,
++    );
++    month = String(row?.month);
++    await setCeiling('x');
++    await setCeiling('pictures');
++  });
++
++  it('has nothing while no cost was above its reservation, settled or not', async () => {
++    await spend(one, 'x', 5_000, 5_000);
++    await spend(one, 'x', 5_000, 0);
++    await platformApi('client').post_cost_begin(newId(), one, 'x', 5_000);
++    expect(await conditions(middleOf(0))).toEqual([]);
++  });
++
++  it('adds up what was too much, by purpose, and the sum of the month stays true', async () => {
++    await spend(one, 'x', 5_000, 7_000);
++    await spend(one, 'x', 5_000, 1_000);
++    await spend(two, 'x', 5_000, 5_001);
++    await spend(two, 'pictures', 40_000, 100_000);
++    expect(await conditions(middleOf(0))).toEqual([
++      condition('pictures', 60_000),
++      condition('x', 2_001),
++    ]);
++    expect(await used()).toEqual([
++      ['pictures', 100_000],
++      ['x', 13_001],
++    ]);
++    expect(await conditions(middleOf(0), [two])).toEqual([
++      condition('pictures', 60_000),
++      condition('x', 1),
++    ]);
++    expect(await conditions(middleOf(0), [])).toEqual([]);
++  });
++
++  it('counts the month now and the one before, to the hour of UTC', async () => {
++    await spend(one, 'x', 5_000, 7_000);
++    const [year = 0, at = 0] = month.split('-').map(Number);
++    const twoLater = Date.UTC(year, at + 1, 1);
++    expect(await conditions(new Date(twoLater - 1))).toEqual([condition('x', 2_000)]);
++    expect(await conditions(new Date(twoLater))).toEqual([]);
++    // One before the month: its row is not of the past.
++    expect(await conditions(middleOf(-1))).toEqual([]);
++  });
++
++  it('opens one alert with its mail, and closes it two months later though the row stays', async () => {
++    await spend(one, 'x', 5_000, 7_000);
++    const since = Date.now();
++    expect(await evaluated(rule, middleOf(0))).toEqual({
++      ...{ opened: 1, updated: 0, resolved: 0, emailed: 1 },
++    });
++    expect(await openOf(CODE)).toEqual([
++      {
++        key: `${CODE}:x:${month}`,
++        severity: 'warning',
++        params: { purpose: 'x', month, excessMicroUsd: 2_000 },
++      },
++    ]);
++    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(1);
++    expect(await evaluated(rule, middleOf(1))).toMatchObject({ opened: 0, updated: 1 });
++    expect(await evaluated(rule, middleOf(2))).toMatchObject({ opened: 0, resolved: 1 });
++    expect(await openOf(CODE)).toEqual([]);
++    const [row] = await sql(
++      'select excess_micro_usd::text as excess from platform.post_costs where tenant_id = $1::uuid',
++      [one],
++    );
++    expect(row?.excess).toBe('2000');
++  });
++});
++
++describe('post_expiry_overdue', () => {
++  const YEAR = 3000 + (Number.parseInt(SUFFIX.slice(0, 6), 16) % 700);
++  const NOW = new Date(`${YEAR}-03-10T12:00:00.000Z`);
++  const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
++  /** An entry due and put so long ago. */
++  const plant = (tenantId: string, due: number, put: number, what = 'comments') =>
++    sql(
++      `insert into platform.post_expiries (tenant_id, what, due_at, rev, put_at)
++       values ($1::uuid, $2, $3::timestamptz, 1, $4::timestamptz)
++       on conflict (tenant_id, what) do update set due_at = excluded.due_at, put_at = excluded.put_at`,
++      [tenantId, what, ago(due), ago(put)],
++    );
++  const conditions = (tenantIds = [one, two]) =>
++    POST_EXPIRY_OVERDUE_RULE.evaluate({ now: NOW, tenantIds });
++  const condition = (tenantId: string, due: number, kind = 'comments') => ({
++    key: `post_expiry_overdue:${tenantId}:${kind}`,
++    subjectId: tenantId,
++    params: { tenantId, kind, dueAt: ago(due) },
++  });
++
++  it.each([
++    ['overdue for more than 6 hours', 6 * HOUR + SECOND, 24 * HOUR, true],
++    ['for 6 hours', 6 * HOUR, 24 * HOUR, false],
++    ['not yet due', -HOUR, 24 * HOUR, false],
++    ['put half an hour ago', 7 * HOUR, HOUR / 2, false],
++    ['put an hour ago', 7 * HOUR, HOUR, false],
++    ['put a second before', 7 * HOUR, HOUR + SECOND, true],
++  ])('%s', async (_, due, put, isThere) => {
++    await plant(one, due, put);
++    expect(await conditions()).toEqual(isThere ? [condition(one, due)] : []);
++  });
++
++  it('one for each company and kind, and only of the companies it is kept to', async () => {
++    await plant(one, 7 * HOUR, 2 * HOUR);
++    await plant(one, 8 * HOUR, 2 * HOUR, 'renditions');
++    await plant(two, 9 * HOUR, 2 * HOUR, 'figures');
++    expect(await conditions()).toEqual([
++      condition(one, 7 * HOUR),
++      condition(one, 8 * HOUR, 'renditions'),
++      condition(two, 9 * HOUR, 'figures'),
++    ]);
++    expect(await conditions([two])).toEqual([condition(two, 9 * HOUR, 'figures')]);
++    expect(await conditions([])).toEqual([]);
++  });
++
++  it.each([
++    [
++      'raises it',
++      `update platform.post_expiries set due_at = due_at + interval '1 day' where tenant_id = $1::uuid`,
++    ],
++    ['takes it away', 'delete from platform.post_expiries where tenant_id = $1::uuid'],
++  ])('opens one alert with its mail, and closes it when the sweep %s', async (_, sweep) => {
++    await plant(one, 7 * HOUR, 2 * HOUR);
++    const since = Date.now();
++    const { code } = POST_EXPIRY_OVERDUE_RULE;
++    expect(await evaluated(POST_EXPIRY_OVERDUE_RULE, NOW)).toEqual({
++      ...{ opened: 1, updated: 0, resolved: 0, emailed: 1 },
++    });
++    const { key, params } = condition(one, 7 * HOUR);
++    expect(await openOf(code)).toEqual([{ key, severity: 'critical', params }]);
++    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(1);
++    expect(await evaluated(POST_EXPIRY_OVERDUE_RULE, NOW)).toMatchObject({
++      updated: 1,
++      emailed: 0,
++    });
++    await sql(sweep, [one]);
++    expect(await evaluated(POST_EXPIRY_OVERDUE_RULE, NOW)).toMatchObject({
++      opened: 0,
++      resolved: 1,
++    });
++    expect(await openOf(code)).toEqual([]);
++  });
++});
+diff --git a/packages/server/src/posts/costs.ts b/packages/server/src/posts/costs.ts
+new file mode 100644
+index 0000000000..7f731bba51
+--- /dev/null
++++ b/packages/server/src/posts/costs.ts
+@@ -0,0 +1,132 @@
++// What a request costs the owner's company, and its reservation under staff's ceiling (autobuild/SPEC.md
++// Q58.110, design part 58 section 8 "Costs"; migration 5804). The door (`transport.ts`) reserves before
++// every single request to a network with a price and settles it afterwards; no caller of the door does.
++// `pictures` (TPO13) uses the same two functions.
++//
++// `used` of a month may stand above what was spent, never below it:
++// - a begin that fails or comes too late may have booked all the same, and nobody guesses an end for it;
++// - an end that fails or comes too late is not repeated. It may still arrive and settle the reservation;
++//   else that counts in full for ever, as "not settled" on staff's page.
++//
++// `reserve` and `settle` are each one call of its own, never made inside a transaction of a tenant or
++// another one of the platform, and never two purposes in one: they lock the company, the purpose, the id,
++// the month's row and the ledger's row, in this order, and the purpose and the month are everybody's. Two
++// transactions that took two purposes the other way round would stand in a ring. For the same reason they
++// run in the isolation level the connection has (read committed): after a wait they must see what the other
++// one wrote.
++//
++// Amounts are whole millionths of a US dollar from the rule file to SQL: whole numbers are multiplied by
++// whole numbers, so there is nothing to round. What is not whole, or is nothing, is no price.
++import { type PostCostPurpose, platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { ChannelRules, Network } from '@erp/posts';
++import type { Operation } from './accounts.ts';
++import { codeOf, inTime } from './in-time.ts';
++import type { PriceClass } from './requests.ts';
++import { postSeams } from './seams.ts';
++
++/**
++ * The purpose every network is booked under. The ledger has one, since X alone has a price; the test of this
++ * file pins that. Another network with a price needs a purpose of its own in 5804 first.
++ */
++export const NETWORK_PURPOSE: PostCostPurpose = 'x';
++
++/** The most one reservation may hold (`post_cost_begin`): more is a mistake of unit. */
++const MOST = 1_000_000_000;
++
++/** By network and reading operation: the most rows that one request of it can bring. */
++export type CostRows = Readonly<
++  Partial<Record<Network, Readonly<Partial<Record<Operation, number>>>>>
++>;
++
++/**
++ * A network with a price bills a read for each thing its answer brings, not for each request, so a read
++ * reserves the price of one row times this. Closed: a read without a line is not sent (`cost_unknown`). Each
++ * number is the one that the wire writes into the request, which the network keeps to. Empty until X has a
++ * wire (TPO15).
++ */
++const ROWS: CostRows = Object.freeze({});
++
++/** `rows` times `price`, or null for what no reservation can hold. */
++function amountOf(price: number, rows: number): number | null {
++  const amount = price * rows;
++  const isWhole = [price, rows, amount].every((n) => Number.isSafeInteger(n) && n > 0);
++  return isWhole && amount <= MOST ? amount : null;
++}
++
++/** What each kind of attempt reserves, by the sender's word for it (`AttemptPurpose`). */
++export interface AttemptCosts {
++  request: number;
++  /** The read of a Page's token before it: a read of one row, whatever the request is. */
++  page_token: number;
++}
++
++/**
++ * What the attempts of one operation cost at most; null: nobody can say, because it has no class of price or
++ * no line in the table, and then nothing of it may leave.
++ */
++export function costsOf(
++  network: Network,
++  prices: NonNullable<ChannelRules['price']>,
++  operation: Operation,
++  priceClass: PriceClass | null,
++): AttemptCosts | null {
++  if (priceClass === null) return null;
++  // A post is billed for each request.
++  const rows =
++    priceClass === 'read' ? ((postSeams.costRows ?? ROWS)[network]?.[operation] ?? 0) : 1;
++  const request = amountOf(prices[priceClass], rows);
++  const pageToken = amountOf(prices.read, 1);
++  return request === null || pageToken === null ? null : { request, page_token: pageToken };
++}
++
++/** One attempt's place under the ceiling, until it is settled. */
++export interface Reservation {
++  tenantId: string;
++  id: string;
++  microUsd: number;
++}
++
++/** One line with ids of ours and a code: the reservation stays in the sum, whatever it cost. */
++const note = (line: string, { tenantId, id }: Reservation, error: unknown): void =>
++  console.error(line, { tenantId, costId: id, code: codeOf(error) });
++
++/**
++ * Reserves the amount under the ceiling of the month, with a new id at each call. null: nothing may be spent.
++ * The ceiling is used up or staff set none, or the database gave no answer within two seconds; then the
++ * booking may stand all the same, and it stays.
++ */
++export async function reserve(
++  tenantId: string,
++  purpose: PostCostPurpose,
++  microUsd: number,
++): Promise<Reservation | null> {
++  const reservation = { tenantId, id: newId(), microUsd };
++  const { id } = reservation;
++  try {
++    const booked = await inTime(async () =>
++      (postSeams.costBegin ?? platformApi().post_cost_begin)(id, tenantId, purpose, microUsd),
++    );
++    return booked === id ? reservation : null;
++  } catch (error) {
++    note('posts.cost_begin_failed', reservation, error);
++    return null;
++  }
++}
++
++/**
++ * Settles a reservation at what the attempt cost: 0 only when that very attempt did not leave. Never throws,
++ * and waits two seconds at most: whoever waits holds the answer of a post that may be public. After an error
++ * or without an answer it counts as booked in full, and the call is not made again. `false` of the database
++ * says that it is settled already.
++ */
++export async function settle(reservation: Reservation, microUsd: number): Promise<void> {
++  const { id, tenantId } = reservation;
++  try {
++    await inTime(async () =>
++      (postSeams.costEnd ?? platformApi().post_cost_end)(id, tenantId, microUsd),
++    );
++  } catch (error) {
++    note('posts.cost_end_failed', reservation, error);
++  }
++}
+diff --git a/packages/server/src/posts/in-time.ts b/packages/server/src/posts/in-time.ts
+new file mode 100644
+index 0000000000..b414c71fdd
+--- /dev/null
++++ b/packages/server/src/posts/in-time.ts
+@@ -0,0 +1,30 @@
++// What the door (`transport.ts`) and the ceiling of costs (`costs.ts`) share: a wait that has an end, and
++// what of an error may stand in our log.
++
++/** How long one question before or after a request may take. */
++const CHECK_MS = 2_000;
++
++/**
++ * The answer of `work`, or a throw after two seconds with the code `late`. Who asks lets nothing out then.
++ * An answer or an error that comes later is dropped, so it ends no process.
++ */
++export async function inTime<T>(work: () => Promise<T>): Promise<T> {
++  let timer: NodeJS.Timeout | undefined;
++  const late = new Promise<never>((_, reject) => {
++    timer = setTimeout(
++      () => reject(Object.assign(new Error('posts: a check took too long'), { code: 'late' })),
++      CHECK_MS,
++    );
++  });
++  try {
++    return await Promise.race([work(), late]);
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++/** A short code safe to log, such as one of the database or the gate. */
++export function codeOf(error: unknown): string {
++  const code = (error as { code?: unknown } | null | undefined)?.code;
++  return typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : 'unknown';
++}
+diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
+index 28f4b7ddd2..d7a404b158 100644
+--- a/packages/server/src/posts/seams.ts
++++ b/packages/server/src/posts/seams.ts
+@@ -4,12 +4,13 @@
+ // - points by name, each replaced by the test of the step that adds it.
+ // Both setters throw unless `APP_ENV` is `test`, as `setEgressForTests` does. This file imports types
+ // only, so every part of posting may read it.
+-import type { PaceVendorKey, TenantDb, TenantWriteTx } from '@erp/db';
++import type { PaceVendorKey, PlatformApi, TenantDb, TenantWriteTx } from '@erp/db';
+ import type { ChannelRules, Network, PostWire } from '@erp/posts';
+ import type { ConnectionDown } from '../connectors/down.ts';
+ import type { AccountReader } from './accounts.ts';
+ import type { PostChannel } from './channels/read.ts';
+ import type { LostChannels } from './channels/tell.ts';
++import type { CostRows } from './costs.ts';
+ 
+ export interface PostNetworkSeam {
+   /** The key of the registered connector whose sign-in it uses. */
+@@ -62,6 +63,11 @@ export interface PostSeams {
+   readonly tellLost: (tx: TenantWriteTx, lost: LostChannels) => Promise<{ told: boolean }>;
+   /** The seconds between two rounds of the check (`checkPeriod`). */
+   readonly checkPeriod: number;
++  /** The reservation of one attempt at a network with a price, and its end (`costs.ts`). */
++  readonly costBegin: PlatformApi['post_cost_begin'];
++  readonly costEnd: PlatformApi['post_cost_end'];
++  /** The most rows a read can bring, in the place of the whole table of `costs.ts`. */
++  readonly costRows: CostRows;
+ }
+ /** By name, because the tests are not type-checked: a misspelled point would replace nothing. */
+ const POINTS: readonly string[] = [
+@@ -70,6 +76,9 @@ const POINTS: readonly string[] = [
+   'renewalHook',
+   'tellLost',
+   'checkPeriod',
++  'costBegin',
++  'costEnd',
++  'costRows',
+ ] satisfies (keyof PostSeams)[];
+ 
+ const points: Record<string, unknown> = {};
+diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
+index c43535f010..41e9d901c3 100644
+--- a/packages/server/src/posts/transport.ts
++++ b/packages/server/src/posts/transport.ts
+@@ -13,6 +13,10 @@
+ // a Page's token and the renewal of a token included, and the switch last of all: nothing is waited for
+ // between its answer and the gate, or its ten seconds (`switches.ts`) would not hold.
+ //
++// At a network with a price each of these requests first reserves the most it can cost under staff's ceiling
++// (`costs.ts`), after the row and before the switch: each page of a list, the repeat after a 401 and the read
++// of a Page's token too. Without a reservation nothing leaves. A renewal of a token costs nothing.
++//
+ // `wrong_account` means that a wire built what it may not, or that a sign-in is not one of the network's:
+ // nothing is sent, and staff get the alarm. Every other refusal accuses nobody.
+ //
+@@ -72,6 +76,15 @@ import {
+ import { type PostChannelStatus, PostNotFoundError, readChannel } from './channels/read.ts';
+ import type { Tell } from './channels/tell.ts';
+ import { ACCOUNT_MISSING, turnDead, turnLost, wantCheckNow } from './channels/turn.ts';
++import {
++  type AttemptCosts,
++  costsOf,
++  NETWORK_PURPOSE,
++  type Reservation,
++  reserve,
++  settle,
++} from './costs.ts';
++import { codeOf, inTime } from './in-time.ts';
+ import { type Ask, type Fault, isWritten, operationOf, requestOf } from './requests.ts';
+ import { postSeams } from './seams.ts';
+ import { isPostingOff } from './switches.ts';
+@@ -130,7 +143,10 @@ export type PostNotSentReason =
+   | 'feature_off'
+   | 'switched_off'
+   | 'platform_stopped'
++  /** Nobody can say what it costs at most (`costsOf`). */
+   | 'cost_unknown'
++  /** No reservation: the ceiling is used up or none is set, or no answer came in time. */
++  | 'cost_ceiling'
+   /** The channel's status; `sign_in_again` also when the connection holds no token that can be used. */
+   | Exclude<PostChannelStatus, 'active'>
+   /** The channel, or the connection of a sign-in, is no longer what it was when the call began. */
+@@ -260,9 +276,6 @@ const WITHOUT_READER: ReadonlySet<Operation> = new Set<Operation>([
+   'comments.fields.write',
+ ]);
+ 
+-/** How long the checks before a renewal or a request may take in all. */
+-const CHECK_MS = 2_000;
+-
+ // ---------------------------------------------------------------------------------------------
+ // The features of the company
+ // ---------------------------------------------------------------------------------------------
+@@ -456,12 +469,6 @@ export async function sendForSignIn(db: TenantDb, input: SendForSignIn): Promise
+   return answer as PlainAnswer;
+ }
+ 
+-/** A short code safe to log, such as one of the database or the gate. */
+-function codeOf(error: unknown): string {
+-  const code = (error as { code?: unknown } | null | undefined)?.code;
+-  return typeof code === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : 'unknown';
+-}
+-
+ const noteFailed = ({ tenantId }: TenantDb, operation: Operation, error: unknown): void =>
+   console.error('posts.send_failed', { tenantId, operation, code: codeOf(error) });
+ 
+@@ -499,6 +506,7 @@ const REASONS: Readonly<Record<PostNotSentReason, true>> = {
+   switched_off: true,
+   platform_stopped: true,
+   cost_unknown: true,
++  cost_ceiling: true,
+   paused: true,
+   sign_in_again: true,
+   removed: true,
+@@ -548,19 +556,6 @@ const forSender = (request: WireRequest): SendRequest => {
+ const carriesToken = ({ secrets }: WireRequest): boolean =>
+   secrets.includes('oauthAccessToken') || secrets.includes('appSecretProof');
+ 
+-/** The answer of `work`, or a throw after `CHECK_MS`: the sender then lets nothing out. */
+-async function inTime<T>(work: () => Promise<T>): Promise<T> {
+-  let timer: NodeJS.Timeout | undefined;
+-  const late = new Promise<never>((_, reject) => {
+-    timer = setTimeout(() => reject(new Error('posts: a check took too long')), CHECK_MS);
+-  });
+-  try {
+-    return await Promise.race([work(), late]);
+-  } finally {
+-    clearTimeout(timer);
+-  }
+-}
+-
+ /** What an answer says is wrong, and with which token it was asked; null: nothing that turns anything. */
+ function errorOf(answer: PostAnswer): { error: WireError; tokenSince: Date | null } | null {
+   if (answer.kind !== 'answered' && answer.kind !== 'not_sent') return null;
+@@ -583,6 +578,10 @@ class Sending {
+   private hasLeft = false;
+   /** What Meta's refusal of the Page's token says; null: it refused none. */
+   private pageSaid: { error: WireError | null; isTransient: boolean } | null = null;
++  /** What an attempt reserves, by what it is for; null: the network is free. */
++  private costs: AttemptCosts | null = null;
++  /** That of the attempt which is out; the attempts of a call come one after the other. */
++  private reservation: Reservation | null = null;
+ 
+   constructor(
+     private readonly db: TenantDb,
+@@ -688,6 +687,12 @@ class Sending {
+     const hosts = hostsOf(acting.network);
+     let checked = this.checked(forSender(request), bounds, hosts);
+     if ('wrong' in checked) return this.wrong(checked.wrong);
++    const { price } = this.table;
++    if (price !== null) {
++      // Before the slot: the read of a Page's token would cost something, for a request that never leaves.
++      this.costs = costsOf(network, price, operationOf(ask), built.price);
++      if (this.costs === null) return no('cost_unknown');
++    }
+     if (bounds.part !== null) {
+       // All that can be seen without the bytes was looked at first: a wrong request reads no file.
+       const { bytesOf } = this.upload ?? {};
+@@ -807,13 +812,34 @@ class Sending {
+     });
+   }
+ 
+-  private beforeAttempt(): Promise<Refusal | null> {
+-    return inTime(async () => {
+-      if (!(await this.of.isSame())) return no('channel_changed');
+-      // The place of the reservation (TPO1S11). Until then what costs money does not leave.
+-      if (this.table.price !== null) return no('cost_unknown');
+-      return (await this.isOff()) ? no('switched_off') : null;
+-    });
++  /**
++   * The row, the reservation, the switch: each has its two seconds, and nothing is waited for after a switch
++   * that is on. Who reserved gives it back: after anything but null the sender calls no `afterAttempt`.
++   */
++  private async beforeAttempt(purpose: AttemptPurpose): Promise<Refusal | null> {
++    if (!(await inTime(() => this.of.isSame()))) return no('channel_changed');
++    if (this.costs !== null) {
++      const { tenantId } = this.db;
++      this.reservation = await reserve(tenantId, NETWORK_PURPOSE, this.costs[purpose]);
++      if (this.reservation === null) return no('cost_ceiling');
++    }
++    let isOn = false;
++    try {
++      isOn = (await inTime(this.isOff)) === false;
++      return isOn ? null : no('switched_off');
++    } finally {
++      if (!isOn) await this.settled(false);
++    }
++  }
++
++  /**
++   * Ends the reservation of this attempt. One that left costs the whole of it, whatever came back: an answer
++   * says nothing of the bill, and one that was lost may have been carried out.
++   */
++  private async settled(hasLeft: boolean): Promise<void> {
++    const { reservation } = this;
++    this.reservation = null;
++    if (reservation !== null) await settle(reservation, hasLeft ? reservation.microUsd : 0);
+   }
+ 
+   // ---------- the request ----------
+@@ -879,10 +905,12 @@ class Sending {
+       timeoutMs: timeOf(operationOf(this.ask)),
+       priority: 'normal',
+       name: NAME,
+-      beforeAttempt: () => this.beforeAttempt(),
++      beforeAttempt: ({ purpose }) => this.beforeAttempt(purpose),
+       afterAttempt: async ({ kind, purpose, tokenSince }) => {
++        const hasLeft = kind !== 'not_sent';
+         this.since[purpose] = tokenSince;
+-        if (purpose === 'request' && kind !== 'not_sent') this.hasLeft = true;
++        if (purpose === 'request' && hasLeft) this.hasLeft = true;
++        await this.settled(hasLeft);
+       },
+       pageRefused: (status, code, subcode, isTransient) => {
+         const error = pageRefusal(status, code, subcode, isTransient);
+diff --git a/packages/server/test/posts/costs-child.ts b/packages/server/test/posts/costs-child.ts
+new file mode 100644
+index 0000000000..b102524b23
+--- /dev/null
++++ b/packages/server/test/posts/costs-child.ts
+@@ -0,0 +1,52 @@
++// A process of its own that is killed in the middle of a priced request (costs.test.ts). Started as
++// `node --import tsx costs-child.ts '<json>'` with the environment of the test and
++// `{ tenantId, actor, channelId, plan, scope, at }`; `at` says where it kills itself with SIGKILL:
++// `begun` (the reservation has committed, its answer has not arrived), `arrived` (the network has the
++// request) or `answered` (its answer is here, the end has not been asked for). It prints a line for each
++// request the network would bill.
++import { writeSync } from 'node:fs';
++import { type Actor, getTenantDb, platformApi } from '@erp/db';
++import { NOTHING_PREPARED, type SendPlan } from '@erp/posts';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { setPostNetworkForTests, setPostSeamsForTests } from '../../src/posts/seams.ts';
++import { sendForChannel } from '../../src/posts/transport.ts';
++import { postedAnswer, pricedX } from './costs-support.ts';
++
++const { tenantId, actor, channelId, plan, scope, at } = JSON.parse(process.argv[2] ?? '{}') as {
++  tenantId: string;
++  actor: Actor;
++  channelId: string;
++  plan: SendPlan;
++  scope: string;
++  at: 'begun' | 'arrived' | 'answered';
++};
++/** Not left after the signal: the event loop does not turn again. */
++const die = (): Promise<never> => {
++  process.kill(process.pid, 'SIGKILL');
++  return new Promise(() => {});
++};
++
++setPaceScopeForTests(scope);
++setPostNetworkForTests('x', pricedX({ connector: 'google_social' }));
++setPostSeamsForTests({
++  costBegin: async (...given) => {
++    const booked = await platformApi().post_cost_begin(...given);
++    return at === 'begun' ? die() : booked;
++  },
++  costEnd: (...given) => (at === 'answered' ? die() : platformApi().post_cost_end(...given)),
++});
++setEgressForTests({
++  check: (url) => ({ ok: true, host: new URL(url).host }),
++  request: async () => {
++    writeSync(1, 'billed\n');
++    if (at === 'arrived') return die();
++    return postedAnswer();
++  },
++});
++const ask = { op: 'publish', plan, done: NOTHING_PREPARED, key: 'attempt-1' } as const;
++const answer = await sendForChannel(getTenantDb(tenantId), {
++  ...{ actor, channelId, ask, features: 'now' },
++});
++console.log('not killed', JSON.stringify(answer));
++process.exit(0);
+diff --git a/packages/server/test/posts/costs-door.test.ts b/packages/server/test/posts/costs-door.test.ts
+new file mode 100644
+index 0000000000..93a1474632
+--- /dev/null
++++ b/packages/server/test/posts/costs-door.test.ts
+@@ -0,0 +1,637 @@
++// What the door does around a request that costs money (TPO1S11, autobuild/SPEC.md Q58.110): the order of
++// its questions, what it reserves, and what it settles whatever happens between. Without a database: the
++// row, the token, the slot, the ledger and the gate are stand-ins that write down when they were asked, and
++// the clock is fake, so a wait of two seconds is one. The real sender stands between them. The same against
++// the real ledger, with processes that are killed, is `costs.test.ts`.
++import type { TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { EgressError, type EgressErrorCode, type EgressResponse } from '@erp/egress';
++import { NETWORKS, type Network, NOTHING_PREPARED, rulesOf, type SendPlan } from '@erp/posts';
++import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { planOf } from '../../../posts/test/walk/run.ts';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import type { Operation } from '../../src/posts/accounts.ts';
++import { costsOf, NETWORK_PURPOSE } from '../../src/posts/costs.ts';
++import type { CommentAsk } from '../../src/posts/requests.ts';
++import {
++  type PostSeams,
++  setPostNetworkForTests,
++  setPostSeamsForTests,
++} from '../../src/posts/seams.ts';
++import { type ChannelAsk, sendForChannel, sendForSignIn } from '../../src/posts/transport.ts';
++import { answerOf as json, postedAnswer as posted, pricedX, rowsEach } from './costs-support.ts';
++import { graphWire, isPageRead, metaSeam, PAGE, stubPosts } from './support.ts';
++
++/** What stands in for everything around the door, and in which order it was asked. */
++const sim = vi.hoisted(() => ({
++  steps: [] as string[],
++  /** The switch as the database says it; the reader before it, with its ten seconds, is the real one. */
++  readSwitch: (async () => false) as () => Promise<boolean>,
++  /** In the place of that reader; null: it is asked. */
++  isOff: null as (() => Promise<boolean>) | null,
++  /** The token after a 401; null: the 401 is the answer. */
++  after: (async () => null) as () => Promise<unknown>,
++}));
++vi.mock('@erp/db', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('@erp/db')>()),
++  platformApi: () => ({ post_switch: () => sim.readSwitch() }),
++}));
++vi.mock('../../src/posts/switches.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/posts/switches.ts')>();
++  const isPostingOff: typeof real.isPostingOff = (...given) => {
++    sim.steps.push('switch');
++    return sim.isOff === null ? real.isPostingOff(...given) : sim.isOff();
++  };
++  return { ...real, isPostingOff };
++});
++vi.mock('../../src/connectors/send/pacing.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/connectors/send/pacing.ts')>()),
++  takeSlot: async () => {
++    sim.steps.push('slot');
++    return { ok: true, streak: 0, platformStreak: 0 };
++  },
++  noteAnswer: async () => {},
++}));
++vi.mock('../../src/connectors/send/token.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/connectors/send/token.ts')>()),
++  connectionSource: () => ({
++    first: async () => ({ value: 'first-token', madeFrom: [], since: new Date(1) }),
++    after: () => sim.after(),
++  }),
++}));
++vi.mock('../../src/middleware/tenant-state.ts', async (importOriginal) => ({
++  ...(await importOriginal<typeof import('../../src/middleware/tenant-state.ts')>()),
++  runtimeReader: () => ({
++    fresh: async () => ({
++      features: ['posts.core', 'posts.x', 'posts.facebook', 'connectors.core', 'connectors.oauth'],
++    }),
++  }),
++}));
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const T0 = Date.parse('2026-12-30T10:00:00.000Z');
++const ID = '55';
++const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
++
++type Begun = Parameters<PostSeams['costBegin']>;
++type Ended = Parameters<PostSeams['costEnd']>;
++let begun: Begun[] = [];
++let ended: Ended[] = [];
++let sent: { method: string; url: string }[] = [];
++let answers: (() => EgressResponse | Promise<EgressResponse>)[] = [];
++let log: ReturnType<typeof vi.spyOn>;
++let tenantId = '';
++let row: Record<string, unknown> = {};
++/** The next reads of the channel's row, before the row itself. */
++let rowReads: (() => Promise<unknown[]>)[] = [];
++
++beforeEach(() => {
++  vi.useFakeTimers({ now: T0 });
++  stubPosts();
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  Object.assign(sim, {
++    ...{ steps: [], isOff: null },
++    ...{ readSwitch: async () => false, after: async () => null },
++  });
++  begun = [];
++  ended = [];
++  sent = [];
++  answers = [];
++  rowReads = [];
++  tenantId = newId();
++  row = {
++    ...{ id: newId(), network: 'x', external_id: ID, parent_external_id: null, facts: {} },
++    ...{ connection_id: newId(), connector: 'meta_social', is_connected: true },
++    ...{ connected_at: new Date(1), status: 'active' },
++  };
++  setPostNetworkForTests('x', pricedX());
++  setPostSeamsForTests({
++    costBegin: async (...given) => {
++      sim.steps.push('begin');
++      begun.push(given);
++      return given[0];
++    },
++    costEnd: async (...given) => {
++      sim.steps.push('end');
++      ended.push(given);
++      return true;
++    },
++    costRows: rowsEach(1),
++  });
++  setEgressForTests({
++    check: (url) => ({ ok: true, host: new URL(url).host }),
++    request: async ({ method, url }) => {
++      sim.steps.push('gate');
++      sent.push({ method, url });
++      return (answers.shift() ?? posted)();
++    },
++  });
++});
++afterEach(() => {
++  setEgressForTests(null);
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  setPostSeamsForTests(null);
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++/** A company whose database holds one row: that of the channel, or of its connection. */
++const db = () =>
++  ({
++    tenantId,
++    read: (work: (tx: unknown) => unknown) =>
++      work({
++        tenantId,
++        query: async () => {
++          sim.steps.push('row');
++          return (await rowReads.shift()?.()) ?? [row];
++        },
++      }),
++  }) as unknown as TenantDb;
++const actor = { userId: null, staffId: null, requestId: 'the-job' };
++
++const planned = (more: Partial<SendPlan> = {}) => planOf(ID, more);
++const publish = (more: Partial<SendPlan> = {}): ChannelAsk => ({
++  ...{ op: 'publish', plan: planned(more), done: NOTHING_PREPARED, key: 'attempt-1' },
++});
++const FACTS: ChannelAsk = { op: 'facts' };
++const send = (ask: ChannelAsk = publish()) =>
++  sendForChannel(db(), { actor, channelId: String(row.id), ask, features: 'now' });
++
++const no = (reason: string) => ({ kind: 'not_sent', reason, retryAfterMs: null });
++const PUBLISHED = { kind: 'answered', status: 201, published: { externalId: 'post-1' } };
++const never = () => new Promise<never>(() => {});
++const away = () => Promise.reject(Object.assign(new Error('secret words'), { code: 'ECONNRESET' }));
++/** Our lines about the ledger; the words of an error stand in none. */
++const lines = () => {
++  expect(JSON.stringify(log.mock.calls)).not.toContain('secret words');
++  return log.mock.calls.filter(([line]: unknown[]) => String(line).startsWith('posts.cost_'));
++};
++/** The same call with its waits run through. */
++async function through<T>(call: Promise<T>, ms = 20_000): Promise<T> {
++  const settledCall = call.then(
++    (value) => ({ value }),
++    (error: unknown) => ({ error }),
++  );
++  await pass(ms);
++  const out = await settledCall;
++  if ('error' in out) throw out.error;
++  return out.value;
++}
++
++// ---------- what is reserved ----------
++
++describe('what is reserved', () => {
++  it('after the row and before the switch, once, and settled after the answer', async () => {
++    expect(await send()).toMatchObject(PUBLISHED);
++    // The start of the call, then its one attempt.
++    expect(sim.steps).toEqual([
++      ...['row', 'switch'],
++      ...['slot', 'row', 'begin', 'switch', 'gate', 'end'],
++    ]);
++    const [id] = begun[0] as Begun;
++    expect(id).toMatch(/^[0-9a-f-]{36}$/);
++    expect(begun).toEqual([[id, tenantId, 'x', 15_000]]);
++    expect(ended).toEqual([[id, tenantId, 15_000]]);
++    expect(lines()).toEqual([]);
++  });
++
++  it.each([
++    ['a link beside the text', { link: { url: 'https://example.com', title: null } }],
++    ['a point in the text that may make a link', { text: 'Only 3.5 left' }],
++  ])('%s: the higher price', async (_, more) => {
++    await send(publish(more));
++    expect(begun.map(([, , , amount]) => amount)).toEqual([200_000]);
++    expect(ended.map(([, , amount]) => amount)).toEqual([200_000]);
++  });
++
++  it.each([
++    [1, 5_000],
++    [100, 500_000],
++  ])('a read of at most %i rows costs %i, however few came', async (rows, amount) => {
++    setPostSeamsForTests({ costRows: rowsEach(rows) });
++    answers = [() => json(200, {}), () => json(200, { accounts: [], next: null })];
++    expect(await send(FACTS)).toMatchObject({ kind: 'answered' });
++    const connectionId = String(row.connection_id);
++    row = { ...row, settings: {}, secret_names: [], updated_at: new Date(1) };
++    const list = { op: 'accounts', page: null } as const;
++    const signedIn = await sendForSignIn(db(), { actor, connectionId, network: 'x', ask: list });
++    expect(signedIn).toMatchObject({ kind: 'answered' });
++    expect(begun.map((one) => one.slice(1))).toEqual([
++      [tenantId, 'x', amount],
++      [tenantId, 'x', amount],
++    ]);
++    expect(ended.map((one) => one[2])).toEqual([amount, amount]);
++    expect(new Set(begun.map(([id]) => id)).size).toBe(2);
++  });
++
++  it('nothing at a network without a price', async () => {
++    setPostNetworkForTests('x', pricedX({ price: null }));
++    setPostSeamsForTests({ costRows: {} });
++    expect(await send()).toMatchObject(PUBLISHED);
++    expect(await send(FACTS)).toMatchObject({ kind: 'answered' });
++    expect([begun, ended]).toEqual([[], []]);
++  });
++
++  it('X alone has a price, and no read of it has a line yet', () => {
++    // Another one needs a purpose of its own in the ledger (`NETWORK_PURPOSE`).
++    expect(NETWORKS.filter((network) => rulesOf(network).price !== null)).toEqual(['x']);
++    expect(NETWORK_PURPOSE).toBe('x');
++    setPostSeamsForTests(null);
++    const price = rulesOf('x').price;
++    if (price === null) throw new Error('no price');
++    const reads = Object.keys(rowsEach(1).x ?? {}) as Operation[];
++    for (const operation of reads) expect(costsOf('x', price, operation, 'read')).toBeNull();
++    const all = { post: 15_000, postWithLink: 200_000 } as const;
++    for (const [priceClass, request] of Object.entries(all))
++      expect(costsOf('x', price, 'publish', priceClass as keyof typeof all)).toEqual({
++        ...{ request, page_token: 5_000 },
++      });
++  });
++
++  it('only whole amounts that a reservation can hold', () => {
++    const price = { post: 1, postWithLink: 1, read: 5_000 };
++    const cost = (rows: number, prices = price) => {
++      setPostSeamsForTests({ costRows: { x: { look: rows } } });
++      return costsOf('x', prices, 'look', 'read')?.request ?? null;
++    };
++    expect(cost(200_000)).toBe(1_000_000_000);
++    for (const rows of [200_001, 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])
++      expect(cost(rows), String(rows)).toBeNull();
++    for (const read of [0, 0.5, -5, Number.MAX_SAFE_INTEGER])
++      expect(cost(2, { ...price, read }), String(read)).toBeNull();
++  });
++});
++
++// ---------- without a price of its own ----------
++
++describe('every operation of a wire', () => {
++  const account = { post: 'p1', comment: 'c1' };
++  const comments: CommentAsk[] = [
++    { part: 'list', post: 'p1', under: null, page: null },
++    { part: 'notices', since: '2026-12-01T00:00:00.000Z', page: null },
++    { part: 'one', comment: 'c1' },
++    { part: 'answer', to: account, text: 'Thank you' },
++    { part: 'hide', comment: 'c1', hidden: true },
++    { part: 'names', refs: ['r1'], page: null },
++    { part: 'fields.read' },
++    { part: 'fields.write', fields: ['feed'] },
++  ];
++  const ASKS: ChannelAsk[] = [
++    FACTS,
++    publish(),
++    { op: 'look', plan: planned(), done: NOTHING_PREPARED, step: null },
++    { op: 'edit', externalId: 'p1', text: 'New words' },
++    { op: 'remove', externalId: 'p1' },
++    { op: 'figures', ids: ['p1'] },
++    ...comments.map((one) => ({ op: 'comments', ...one }) as ChannelAsk),
++  ];
++  /** What a wire that lacks an operation builds for it: a read, or a change. */
++  const any = (method: 'GET' | 'POST') => () => ({
++    ...{ method, url: `https://facebook.pretended.invalid/any?account=${ID}` },
++    headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
++    secrets: ['oauthAccessToken'],
++  });
++  const whole = () => {
++    // Facebook's: of the pretended networks the one with the most operations.
++    const seam = pricedX({}, 'facebook');
++    const read = { request: any('GET'), read: () => ({ ok: true, value: [] }) };
++    const { wire } = seam;
++    return {
++      ...seam,
++      wire: {
++        ...wire,
++        facts: any('GET'),
++        edit: any('POST'),
++        remove: any('POST'),
++        figures: { most: 50, ...read },
++        comments: {
++          ...{ list: read, one: read, notices: read, names: read },
++          answer: { ...read, request: any('POST') },
++          hide: any('POST'),
++          fields: { ...read, write: any('POST') },
++        },
++      } as never,
++    };
++  };
++  const nameOf = (ask: ChannelAsk) => (ask.op === 'comments' ? `comments.${ask.part}` : ask.op);
++
++  it('has a class of price, or is `cost_unknown` before a slot is taken', async () => {
++    setPostNetworkForTests('x', whole());
++    const unknown: string[] = [];
++    for (const ask of ASKS) {
++      Object.assign(sim, { steps: [] });
++      const [before, ends] = [begun.length, ended.length];
++      const answer = await send(ask);
++      if (answer.kind === 'not_sent') {
++        expect(answer, nameOf(ask)).toEqual(no('cost_unknown'));
++        expect(sim.steps, nameOf(ask)).toEqual(['row', 'switch']);
++        expect([begun.length, ended.length]).toEqual([before, ends]);
++        unknown.push(nameOf(ask));
++      } else {
++        expect(sim.steps, nameOf(ask)).toContain('gate');
++        expect([begun.length, ended.length]).toEqual([before + 1, ends + 1]);
++      }
++    }
++    expect(unknown).toEqual([
++      ...['edit', 'remove', 'comments.answer', 'comments.hide', 'comments.fields.write'],
++    ]);
++    // `prepare` has none either: `uploads.test.ts`, which has a box for it.
++    expect(sent).toHaveLength(ASKS.length - unknown.length);
++  });
++
++  it('a read without a line in the table is not sent', async () => {
++    setPostNetworkForTests('x', whole());
++    setPostSeamsForTests({ costRows: { x: { look: 1 }, facebook: { facts: 1 } } });
++    expect(await send(FACTS)).toEqual(no('cost_unknown'));
++    expect([sent, begun]).toEqual([[], []]);
++    expect(await send(ASKS[2])).toMatchObject({ kind: 'answered' });
++  });
++});
++
++// ---------- no reservation, no request ----------
++
++describe('without a reservation nothing leaves', () => {
++  const thrown = () => {
++    throw new Error('secret words');
++  };
++  it.each<[string, () => unknown, string | null]>([
++    ['the ceiling is used up, or none is set', async () => null, null],
++    ['it answers something else', async () => newId(), null],
++    ['it answers nothing', async () => undefined, null],
++    ['the database is away', away, 'ECONNRESET'],
++    ['it throws before it asks', thrown, 'unknown'],
++    ['it hangs', never, 'late'],
++  ])('%s: `cost_ceiling`', async (_, begin, code) => {
++    let id = '';
++    setPostSeamsForTests({
++      costBegin: ((...given: Begun) => {
++        [id] = given;
++        return begin();
++      }) as PostSeams['costBegin'],
++    });
++    expect(await through(send())).toEqual(no('cost_ceiling'));
++    expect([sent, ended]).toEqual([[], []]);
++    expect(lines()).toEqual(
++      code === null ? [] : [['posts.cost_begin_failed', { tenantId, costId: id, code }]],
++    );
++  });
++
++  it('is waited for two seconds; one that books later is not settled by anybody', async () => {
++    let letGo = () => {};
++    setPostSeamsForTests({
++      costBegin: async (...given) => {
++        begun.push(given);
++        await new Promise<void>((resolve) => {
++          letGo = resolve;
++        });
++        return given[0];
++      },
++    });
++    const answer = send();
++    await pass(3_000);
++    expect(await answer).toEqual(no('cost_ceiling'));
++    letGo();
++    await pass(10_000);
++    expect(begun).toHaveLength(1);
++    expect([sent, ended]).toEqual([[], []]);
++  });
++
++  it.each([
++    ['throws', away],
++    ['hangs', never],
++  ])('the row is asked first: one that %s reserves nothing', async (_, read) => {
++    rowReads = [async () => [row], read];
++    expect(await through(send())).toEqual(no('not_available'));
++    expect([begun, sent]).toEqual([[], []]);
++  });
++
++  it('nor does a channel that is paused by now', async () => {
++    rowReads = [async () => [row], async () => [{ ...row, status: 'paused' }]];
++    expect(await send()).toEqual(no('channel_changed'));
++    expect([begun, sent]).toEqual([[], []]);
++  });
++});
++
++// ---------- the switch after it ----------
++
++describe('the switch is the last question', () => {
++  /** The first answer lets the call in, the second one comes after the reservation. */
++  const second = (isOff: () => Promise<boolean>) => {
++    let asked = 0;
++    sim.isOff = () => {
++      asked += 1;
++      return asked === 1 ? Promise.resolve(false) : isOff();
++    };
++  };
++  const givenBack = () => {
++    const [id] = begun[0] as Begun;
++    expect(ended).toEqual([[id, tenantId, 0]]);
++    expect(sent).toEqual([]);
++  };
++
++  it.each<[string, () => Promise<boolean>, string]>([
++    ['says off', async () => true, 'switched_off'],
++    ['says nothing clear', async () => undefined as never, 'switched_off'],
++    ['throws', away, 'not_available'],
++    ['hangs', never, 'not_available'],
++  ])('it %s: nothing leaves, and the reservation ends with 0', async (_, isOff, reason) => {
++    second(isOff);
++    expect(await through(send())).toEqual(no(reason));
++    givenBack();
++  });
++
++  it('its answer of nine seconds ago does not outlive a reservation that takes 1.9', async () => {
++    // The real reader: it uses an answer for less than ten seconds.
++    expect(await send()).toMatchObject(PUBLISHED);
++    begun = [];
++    ended = [];
++    sent = [];
++    sim.readSwitch = async () => true;
++    await pass(9_000);
++    setPostSeamsForTests({
++      costBegin: (...given) => {
++        begun.push(given);
++        return new Promise((resolve) => setTimeout(() => resolve(given[0]), 1_900));
++      },
++    });
++    expect(await through(send())).toEqual(no('switched_off'));
++    givenBack();
++  });
++
++  it.each([
++    ['hangs', never, 'late'],
++    ['throws', away, 'ECONNRESET'],
++  ])('an end at 0 that %s holds the refusal up for two seconds at most', async (_, end, code) => {
++    second(async () => true);
++    setPostSeamsForTests({ costEnd: end });
++    const answer = send();
++    await pass(2_000);
++    expect(await answer).toEqual(no('switched_off'));
++    expect(sent).toEqual([]);
++    expect(lines()).toEqual([['posts.cost_end_failed', { tenantId, costId: begun[0]?.[0], code }]]);
++  });
++});
++
++// ---------- what is settled ----------
++
++describe('what one attempt is settled at', () => {
++  const failed = (code: EgressErrorCode) => () => {
++    throw new EgressError(code);
++  };
++  it.each<[string, () => EgressResponse, number]>([
++    ['201', posted, 15_000],
++    ['400', () => json(400), 15_000],
++    ['401', () => json(401), 15_000],
++    ['429', () => json(429), 15_000],
++    ['503', () => json(503), 15_000],
++    ['a timeout', failed('timeout'), 15_000],
++    ['a connection that broke', failed('connect_failed'), 15_000],
++    ['an answer that is too large', failed('response_too_large'), 15_000],
++    ['a redirect', failed('too_many_redirects'), 15_000],
++    [
++      'an error without a code',
++      () => {
++        throw new Error('secret words');
++      },
++      15_000,
++    ],
++    ['a host that is not found', failed('dns_failed'), 0],
++    ['no certificate', failed('tls'), 0],
++    ['an address that is not public', failed('address_not_public'), 0],
++  ])('%s', async (_, answer, amount) => {
++    answers = [answer];
++    await send().catch(() => {});
++    const [id] = begun[0] as Begun;
++    expect(begun).toHaveLength(1);
++    expect(ended).toEqual([[id, tenantId, amount]]);
++  });
++
++  it('a 401 whose renewal is refused: the call was not sent, the first attempt was', async () => {
++    answers = [() => json(401)];
++    sim.after = async () => no('sign_in_again');
++    expect(await send()).toMatchObject(no('sign_in_again'));
++    expect(ended).toEqual([[begun[0]?.[0], tenantId, 15_000]]);
++  });
++
++  it('a 401 and its repeat: two reservations, each with an end of its own', async () => {
++    answers = [() => json(401), posted];
++    sim.after = async () => ({ value: 'second-token', madeFrom: [], since: new Date(2) });
++    expect(await send()).toMatchObject(PUBLISHED);
++    const ids = begun.map(([id]) => id);
++    expect(new Set(ids).size).toBe(2);
++    expect(ended).toEqual(ids.map((id) => [id, tenantId, 15_000]));
++  });
++
++  it('the repeat finds the ceiling used up: one request left and is paid', async () => {
++    answers = [() => json(401)];
++    sim.after = async () => ({ value: 'second-token', madeFrom: [], since: new Date(2) });
++    let left = 1;
++    setPostSeamsForTests({
++      costBegin: async (...given) => {
++        begun.push(given);
++        left -= 1;
++        return left < 0 ? null : given[0];
++      },
++    });
++    expect(await send()).toMatchObject(no('cost_ceiling'));
++    expect(sent).toHaveLength(1);
++    expect(ended).toEqual([[begun[0]?.[0], tenantId, 15_000]]);
++  });
++});
++
++describe('an end that does not come', () => {
++  it.each([
++    ['says that it was settled', async () => false, null],
++    ['throws', away, 'ECONNRESET'],
++    ['hangs', never, 'late'],
++  ])('it %s: the answer goes on within two seconds, and nobody asks again', async (...given) => {
++    const [, end, code] = given;
++    let asked = 0;
++    setPostSeamsForTests({
++      costEnd: () => {
++        asked += 1;
++        return end();
++      },
++    });
++    const answer = send();
++    await pass(2_000);
++    expect(await answer).toMatchObject(PUBLISHED);
++    await pass(60_000);
++    expect(asked).toBe(1);
++    expect(lines()).toEqual(
++      code === null ? [] : [['posts.cost_end_failed', { tenantId, costId: begun[0]?.[0], code }]],
++    );
++  });
++
++  it('one that fails after we stopped waiting changes nothing and ends no process', async () => {
++    let fail = (_: Error) => {};
++    setPostSeamsForTests({
++      costEnd: () =>
++        new Promise((_, reject) => {
++          fail = reject;
++        }),
++    });
++    const answer = send();
++    await pass(2_000);
++    expect(await answer).toMatchObject(PUBLISHED);
++    // Vitest fails a run in which a rejection was handled by nobody.
++    fail(new Error('secret words'));
++    await pass(10);
++    expect(lines()).toHaveLength(1);
++  });
++});
++
++// ---------- a Page ----------
++
++describe('the read of a Page’s token', () => {
++  const priced = (change = {}) =>
++    setPostNetworkForTests(
++      'facebook',
++      metaSeam(graphWire('facebook', change), { price: pricedX().price }),
++    );
++  const token = () => json(200, { access_token: 'page-token', id: PAGE.externalId });
++  const isRead = (url: string) =>
++    isPageRead({ query: Object.fromEntries(new URL(url).searchParams) } as never);
++  const plan = () => planOf(PAGE.externalId);
++  const post = () => send({ ...publish(), plan: plan() } as ChannelAsk);
++  beforeEach(() => {
++    priced();
++    Object.assign(row, { network: 'facebook' as Network, external_id: PAGE.externalId });
++  });
++
++  it('is a read of one row, reserved for itself', async () => {
++    setPostSeamsForTests({ costRows: { facebook: { facts: 100 } } });
++    answers = [token, () => json(200), token, () => json(200)];
++    expect(await post()).toMatchObject({ kind: 'answered' });
++    expect(await send(FACTS)).toMatchObject({ kind: 'answered' });
++    expect(sent.map(({ url }) => isRead(url))).toEqual([true, false, true, false]);
++    expect(begun.map(([, , , amount]) => amount)).toEqual([5_000, 15_000, 5_000, 500_000]);
++    expect(ended).toEqual(begun.map(([id, , , amount]) => [id, tenantId, amount]));
++  });
++
++  it('that Meta refuses is paid, and the post is not reserved', async () => {
++    answers = [() => json(400, { error: { code: 190, error_subcode: 492 } })];
++    expect(await post()).toMatchObject({ kind: 'not_sent', reason: 'no_account' });
++    expect(ended).toEqual([[begun[0]?.[0], tenantId, 5_000]]);
++    expect(begun).toHaveLength(1);
++  });
++
++  it('is not made for an operation nobody has a price for', async () => {
++    expect(await send({ op: 'edit', externalId: '1', text: 'New words' })).toEqual(
++      no('cost_unknown'),
++    );
++    expect([begun, sent]).toEqual([[], []]);
++  });
++});
+diff --git a/packages/server/test/posts/costs-support.ts b/packages/server/test/posts/costs-support.ts
+new file mode 100644
+index 0000000000..9dc316b37a
+--- /dev/null
++++ b/packages/server/test/posts/costs-support.ts
+@@ -0,0 +1,45 @@
++// The pretended X of the tests of the ceiling of costs (`costs-door.test.ts`, `costs.test.ts` and its child):
++// the wire and the host of `@erp/posts/stand-in`, X's own prices, and the rate of Meta, since pacing knows
++// none of X yet. Nothing here may import `vitest`: the child runs without it.
++import type { EgressResponse } from '@erp/egress';
++import type { Network } from '@erp/posts';
++import { pretendedWire } from '@erp/posts/stand-in';
++import type { CostRows } from '../../src/posts/costs.ts';
++import type { PostNetworkSeam } from '../../src/posts/seams.ts';
++
++export const PRICE = { post: 15_000, postWithLink: 200_000, read: 5_000 };
++
++/** The seam of X with a wire of the stand-in; `from`: whose operations it offers. */
++export function pricedX(change: Partial<PostNetworkSeam> = {}, from: Network = 'x') {
++  const wire = { ...pretendedWire(from), network: 'x' as const };
++  return {
++    connector: 'meta_social',
++    wire,
++    hosts: wire.hosts,
++    price: PRICE,
++    vendor: 'meta',
++    accountsIn: ({ url }) => {
++      const named = new URL(url).searchParams.getAll('account');
++      return named.length === 0 ? 'unknown' : named;
++    },
++    ...change,
++  } satisfies PostNetworkSeam;
++}
++
++/** What a gate of a test answers for the network. */
++export const answerOf = (status: number, body: unknown = {}): EgressResponse => ({
++  ...{ status, headers: { 'content-type': 'application/json' }, address: '192.0.2.1', ms: 1 },
++  body: new TextEncoder().encode(JSON.stringify(body)),
++  call: { method: 'GET', host: 'x.pretended.invalid', path: '/' },
++});
++/** X has made the post public. */
++export const postedAnswer = () => answerOf(201, { state: 'public', id: 'post-1', url: null });
++
++/** Every reading operation of X brings at most so many rows. */
++export const rowsEach = (n: number): CostRows => ({
++  x: {
++    ...{ accounts: n, granted: n, facts: n, look: n, figures: n },
++    ...{ 'comments.list': n, 'comments.notices': n, 'comments.one': n, 'comments.names': n },
++    'comments.fields.read': n,
++  },
++});
+diff --git a/packages/server/test/posts/costs.test.ts b/packages/server/test/posts/costs.test.ts
+new file mode 100644
+index 0000000000..e4befb0f05
+--- /dev/null
++++ b/packages/server/test/posts/costs.test.ts
+@@ -0,0 +1,601 @@
++// The ceiling of costs at the door of posting (TPO1S11, autobuild/SPEC.md Q58.110; migration 5804): nothing
++// that costs the owner's company money leaves without a reservation under staff's ceiling, reads included,
++// and what is booked is never less than what the network bills. The ledger, the sign-ins, the gate and its
++// sockets are real; the network is a pretended X that writes down what reaches it. The order of the door's
++// questions, and each way out of them, stand without a database in `costs-door.test.ts`.
++//
++// The whole test database shares one ceiling, so this file holds the lock of post-costs-lock.ts.
++import { spawn } from 'node:child_process';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { platformApi } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
++import { NOTHING_PREPARED } from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { withPostCosts } from '../../../db/test/post-costs-lock.ts';
++import { planOf } from '../../../posts/test/walk/run.ts';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { checkConnection } from '../../src/posts/channels/check.ts';
++import { found } from '../../src/posts/channels/found.ts';
++import { add, test as testChannel } from '../../src/posts/channels/store.ts';
++import { setPostNetworkForTests, setPostSeamsForTests } from '../../src/posts/seams.ts';
++import { type ChannelAsk, sendForChannel } from '../../src/posts/transport.ts';
++import { type AdsTenant, reply } from '../advertising/transport/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { company, toldOf } from './check-support.ts';
++import { PRICE, pricedX, rowsEach } from './costs-support.ts';
++import {
++  type Account,
++  HOUR,
++  inTenant,
++  type Networks,
++  plantChannel,
++  signInTo,
++  startNetworks,
++  stubPosts,
++} from './support.ts';
++
++/** In the place of the staff switch, whose answer is used for ten seconds; null: the real one. */
++const staff = vi.hoisted(() => ({ isOff: null as (() => Promise<boolean>) | null }));
++vi.mock('../../src/posts/switches.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/posts/switches.ts')>();
++  const isPostingOff: typeof real.isPostingOff = (...given) =>
++    staff.isOff === null ? real.isPostingOff(...given) : staff.isOff();
++  return { ...real, isPostingOff };
++});
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const LONG = 60_000;
++const ACCOUNT: Account = { network: 'x', externalId: '55', parentExternalId: null };
++const sql = (text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++
++let release: (() => Promise<void>) | undefined;
++let world: Networks;
++let t: AdsTenant;
++let connectionId = '';
++let channelId = '';
++let scope = '';
++let log: ReturnType<typeof vi.spyOn>;
++
++/** A company that posts on X alone, though its sign-in is one of Google. */
++async function companyOfX(): Promise<AdsTenant> {
++  const made = await company(1);
++  await overrideFeatures(made.tenantId, { 'posts.google_business': false });
++  return made;
++}
++beforeAll(async () => {
++  release = await withPostCosts();
++  stubPosts();
++  world = await startNetworks();
++  t = await companyOfX();
++}, 120_000);
++beforeEach(async () => {
++  world.reset();
++  stubPosts();
++  setEgressForTests(world.gate());
++  scope = `${newId()}:`;
++  setPaceScopeForTests(scope);
++  setPostNetworkForTests('x', pricedX({ connector: 'google_social' }));
++  setPostSeamsForTests({ costRows: rowsEach(1) });
++  staff.isOff = null;
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++  world.onApi = network;
++  await sql('delete from platform.post_cost_limits');
++  await sql('delete from platform.post_costs where tenant_id = $1::uuid', [t.tenantId]);
++  ({ connectionId } = await signInTo(t, 'google_social', HOUR));
++  channelId = await plantChannel(t, ACCOUNT, connectionId);
++});
++afterEach(() => {
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  setPostNetworkForTests('x', null);
++  setPostSeamsForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  try {
++    await world?.close();
++    if (t) await sql('delete from platform.post_costs where tenant_id = $1::uuid', [t.tenantId]);
++  } finally {
++    await release?.();
++  }
++});
++
++// ---------- the network ----------
++
++const listed = (next: string | null = null) => {
++  const { externalId: id } = ACCOUNT;
++  const accounts = [{ id, name: 'A company', parent: null, blocked: null, facts: {} }];
++  return reply(200, { accounts, next });
++};
++const network: Networks['onApi'] = ({ method, path }) => {
++  if (method === 'POST') return reply(201, { state: 'public', id: 'post-1', url: null });
++  return path === '/accounts' ? listed() : reply(200, { posts: [], next: null });
++};
++/** What X would bill: a post for each request, a read for each of the `rows` it gave back. */
++const billed = (rows = 1) =>
++  world.api.reduce(
++    (sum, { method }) => sum + (method === 'POST' ? PRICE.post : PRICE.read * rows),
++    0,
++  );
++
++// ---------- the ledger ----------
++
++/** Staff's ceiling of this month; null: a row without one. */
++const setCeiling = (microUsd: number | null) =>
++  sql(
++    `insert into platform.post_cost_limits (purpose, month, ceiling_micro_usd, set_by)
++     values ('x', date_trunc('month', clock_timestamp() at time zone 'UTC')::date, $1::bigint, $2::uuid)
++     on conflict (purpose, month) do update set ceiling_micro_usd = excluded.ceiling_micro_usd`,
++    [microUsd, newId()],
++  );
++/** What stands under the ceiling, over all months: the suite may run over midnight. */
++const used = async (): Promise<number> => {
++  const [row] = await sql(
++    `select coalesce(sum(used_micro_usd), 0)::text as used
++       from platform.post_cost_limits where purpose = 'x'`,
++  );
++  return Number(row?.used);
++};
++/** The rows of a company as `[reserved, cost]`, the oldest first; null: not settled. */
++const ledger = async (tenantId = t.tenantId) =>
++  (
++    await sql(
++      `select reserved_micro_usd::text as reserved, cost_micro_usd::text as cost
++         from platform.post_costs where tenant_id = $1::uuid and purpose = 'x' order by at, id`,
++      [tenantId],
++    )
++  ).map(({ reserved, cost }) => [Number(reserved), cost === null ? null : Number(cost)]);
++const LOCK = `select pg_catalog.pg_advisory_xact_lock(
++  pg_catalog.hashtextextended('platform.post_costs:x', 0))`;
++/** Takes the lock that every begin and end waits for; the answer lets it go. */
++async function holdPurpose(): Promise<() => Promise<void>> {
++  let finish = () => {};
++  const finished = new Promise<void>((resolve) => {
++    finish = resolve;
++  });
++  let ended: Promise<void> = Promise.resolve();
++  await new Promise<void>((ready, failed) => {
++    ended = withConn('migrator', 'platform', async (c) => {
++      await c.query('begin');
++      await c.query(LOCK);
++      ready();
++      await finished;
++      await c.query('commit');
++    });
++    ended.catch(failed);
++  });
++  return () => {
++    finish();
++    return ended;
++  };
++}
++/** Our lines about the ledger. */
++const lines = () =>
++  log.mock.calls.filter(([line]: unknown[]) => String(line).startsWith('posts.cost_'));
++
++// ---------- calls ----------
++
++const plan = () => planOf(ACCOUNT.externalId);
++const LOOK = (): ChannelAsk => ({
++  ...{ op: 'look', plan: plan(), done: NOTHING_PREPARED, step: null },
++});
++const PUBLISH = (): ChannelAsk => ({
++  ...{ op: 'publish', plan: plan(), done: NOTHING_PREPARED, key: 'attempt-1' },
++});
++const send = (ask: ChannelAsk, tenant = t, id = channelId) =>
++  sendForChannel(tenant.db, { actor: tenant.actor, channelId: id, ask, features: 'now' });
++const no = (reason: string) => ({ kind: 'not_sent', reason, retryAfterMs: null });
++const PUBLISHED = { kind: 'answered', status: 201, published: { externalId: 'post-1' } };
++
++describe('each read of a row costs 5,000, the ceiling is 12,000', () => {
++  const READS: [string, () => Promise<unknown>, good: unknown, over: unknown][] = [
++    [
++      'found',
++      () => found(t.db, { actor: t.actor, connectionId }),
++      expect.arrayContaining([expect.objectContaining({ network: 'x', why: null })]),
++      expect.arrayContaining([expect.objectContaining({ network: 'x', why: 'not_answered' })]),
++    ],
++    [
++      'add',
++      () =>
++        add(t.db, { actor: t.actor, connectionId, network: 'x', externalId: ACCOUNT.externalId }),
++      expect.objectContaining({ kind: 'added' }),
++      { kind: 'refused', reason: 'not_answered' },
++    ],
++    [
++      'test',
++      () => testChannel(t.db, { actor: t.actor, channelId }),
++      [expect.objectContaining({ status: 'active', said: 'listed' })],
++      [expect.objectContaining({ status: 'active', said: 'not_answered' })],
++    ],
++    [
++      'the check',
++      () =>
++        checkConnection(t.db, {
++          ...{ actor: t.actor, connectionId, network: 'x', until: Date.now() + 20_000 },
++        }),
++      'answered',
++      'missed',
++    ],
++    [
++      'a look',
++      () => send(LOOK()),
++      expect.objectContaining({ kind: 'answered' }),
++      no('cost_ceiling'),
++    ],
++  ];
++  it.each(READS)(
++    '%s: a row in the ledger each time, and the third is not sent',
++    async (_, read, good, over) => {
++      await setCeiling(12_000);
++      for (const times of [1, 2]) {
++        expect(await read()).toEqual(good);
++        expect(await ledger()).toEqual(Array.from({ length: times }, () => [5_000, 5_000]));
++        expect(await used()).toBe(times * 5_000);
++        expect(world.reached()).toEqual([times, 0]);
++      }
++      expect(await read()).toEqual(over);
++      expect(world.reached()).toEqual([2, 0]);
++      expect([await used(), (await ledger()).length]).toEqual([10_000, 2]);
++      expect(billed()).toBe(10_000);
++
++      // A used up ceiling is no dead sign-in.
++      const [row] = await inTenant(
++        t,
++        'select status from tenant.post_channels where id = $1::uuid',
++        [channelId],
++      );
++      expect(row?.status).toBe('active');
++      expect(await toldOf(t)).toEqual([]);
++    },
++    LONG,
++  );
++
++  it('a list of three pages is three of them, and ends where the ceiling is', async () => {
++    await setCeiling(15_000);
++    world.onApi = ({ query }) => {
++      const at = Number(query.page ?? 1);
++      return listed(at < 3 ? String(at + 1) : null);
++    };
++    const look = () => found(t.db, { actor: t.actor, connectionId });
++    expect(await look()).toContainEqual(expect.objectContaining({ network: 'x', why: null }));
++    expect(await ledger()).toEqual([
++      [5_000, 5_000],
++      [5_000, 5_000],
++      [5_000, 5_000],
++    ]);
++    expect(await used()).toBe(15_000);
++
++    await setCeiling(25_000);
++    expect(await look()).toContainEqual(
++      expect.objectContaining({ network: 'x', why: 'not_answered' }),
++    );
++    expect(world.reached()).toEqual([5, 0]);
++    expect(await used()).toBe(25_000);
++  });
++
++  // Four is what one company gets of the pace in a second.
++  it('four at once: two pass, never three', async () => {
++    await setCeiling(12_000);
++    const answers = await Promise.all(Array.from({ length: 4 }, () => send(LOOK())));
++    const kinds = answers.map((one) => (one.kind === 'not_sent' ? one.reason : one.kind));
++    expect(kinds.sort()).toEqual(['answered', 'answered', 'cost_ceiling', 'cost_ceiling']);
++    expect(world.reached()).toEqual([2, 0]);
++    expect([await used(), await ledger()]).toEqual([
++      10_000,
++      [
++        [5_000, 5_000],
++        [5_000, 5_000],
++      ],
++    ]);
++  });
++});
++
++describe('how much a read reserves', () => {
++  it('100 rows a request: 500,000, whatever came back, and one less is not enough', async () => {
++    setPostSeamsForTests({ costRows: rowsEach(100) });
++    await setCeiling(499_999);
++    expect(await send(LOOK())).toEqual(no('cost_ceiling'));
++    expect([world.reached(), await used(), await ledger()]).toEqual([[0, 0], 0, []]);
++    await setCeiling(500_000);
++    expect(await send(LOOK())).toMatchObject({ kind: 'answered' });
++    expect([await used(), await ledger()]).toEqual([500_000, [[500_000, 500_000]]]);
++    expect(billed(100)).toBe(500_000);
++  });
++
++  it('without a line in the table: `cost_unknown`, and nothing at the gate', async () => {
++    setPostSeamsForTests({ costRows: {} });
++    await setCeiling(1_000_000);
++    expect(await send(LOOK())).toEqual(no('cost_unknown'));
++    expect([world.reached(), await used(), await ledger()]).toEqual([[0, 0], 0, []]);
++  });
++});
++
++describe('without a reservation nothing leaves', () => {
++  it.each<[string, () => Promise<unknown>]>([
++    ['staff never set a ceiling', async () => {}],
++    ['staff took it away', () => setCeiling(null)],
++    ['it is 0', () => setCeiling(0)],
++    ['it is one below the price', () => setCeiling(PRICE.post - 1)],
++  ])('%s', async (_, set) => {
++    await set();
++    expect(await send(PUBLISH())).toEqual(no('cost_ceiling'));
++    expect([world.reached(), await used(), await ledger()]).toEqual([[0, 0], 0, []]);
++    expect(lines()).toEqual([]);
++  });
++
++  it(
++    'a begin held for three seconds and then let go: not sent, and it stays booked',
++    async () => {
++      await setCeiling(100_000);
++      const letGo = await holdPurpose();
++      const begun = performance.now();
++      try {
++        expect(await send(PUBLISH())).toEqual(no('cost_ceiling'));
++        await new Promise((resolve) => setTimeout(resolve, 3_000 - (performance.now() - begun)));
++      } finally {
++        await letGo();
++      }
++      await expect.poll(() => ledger(), { timeout: 10_000 }).toEqual([[PRICE.post, null]]);
++      expect([world.reached(), await used()]).toEqual([[0, 0], PRICE.post]);
++      expect(lines()).toEqual([
++        [
++          'posts.cost_begin_failed',
++          { tenantId: t.tenantId, costId: expect.any(String), code: 'late' },
++        ],
++      ]);
++    },
++    LONG,
++  );
++});
++
++describe('the switch goes off after the reservation', () => {
++  /** On at the start of the call, then `isOff`. */
++  const later = (isOff: () => Promise<boolean>) => {
++    let asked = 0;
++    staff.isOff = () => {
++      asked += 1;
++      return asked === 1 ? Promise.resolve(false) : isOff();
++    };
++  };
++
++  it.each<[string, () => Promise<boolean>, string]>([
++    ['it says off', async () => true, 'switched_off'],
++    ['it throws', () => Promise.reject(new Error('away')), 'not_available'],
++    ['it hangs', () => new Promise(() => {}), 'not_available'],
++  ])('%s: the reservation ends with 0', async (_, isOff, reason) => {
++    await setCeiling(100_000);
++    later(isOff);
++    expect(await send(PUBLISH())).toEqual(no(reason));
++    expect([world.reached(), await used()]).toEqual([[0, 0], 0]);
++    expect(await ledger()).toEqual([[PRICE.post, 0]]);
++  });
++
++  it(
++    'the end at 0 hangs: it counts in full until it is let go',
++    async () => {
++      await setCeiling(100_000);
++      let letGo = async () => {};
++      later(async () => {
++        letGo = await holdPurpose();
++        return true;
++      });
++      try {
++        expect(await send(PUBLISH())).toEqual(no('switched_off'));
++        expect([await used(), await ledger()]).toEqual([PRICE.post, [[PRICE.post, null]]]);
++      } finally {
++        await letGo();
++      }
++      await expect.poll(() => ledger(), { timeout: 10_000 }).toEqual([[PRICE.post, 0]]);
++      expect([world.reached(), await used()]).toEqual([[0, 0], 0]);
++    },
++    LONG,
++  );
++});
++
++describe('an end that does not settle', () => {
++  /** How often the end was asked for; the real one answers. */
++  const counted = () => {
++    const ends = { asked: 0 };
++    setPostSeamsForTests({
++      costEnd: (...given) => {
++        ends.asked += 1;
++        return platformApi().post_cost_end(...given);
++      },
++    });
++    return ends;
++  };
++
++  it('the row of its month is gone: the call goes on, one line, and no second try', async () => {
++    await setCeiling(100_000);
++    const ends = counted();
++    world.onApi = async (req) => {
++      await sql('delete from platform.post_cost_limits');
++      return network(req);
++    };
++    expect(await send(PUBLISH())).toMatchObject(PUBLISHED);
++    expect(ends.asked).toBe(1);
++    expect(await ledger()).toEqual([[PRICE.post, null]]);
++    expect(lines()).toEqual([
++      [
++        'posts.cost_end_failed',
++        { tenantId: t.tenantId, costId: expect.any(String), code: 'P0002' },
++      ],
++    ]);
++  });
++
++  it(
++    'the company is deleted meanwhile: what it cost stays in the sum',
++    async () => {
++      const gone = await companyOfX();
++      const signedIn = await signInTo(gone, 'google_social', HOUR);
++      const theirs = await plantChannel(gone, ACCOUNT, signedIn.connectionId);
++      const { tenantId } = gone;
++      await setCeiling(100_000);
++      const ends = counted();
++      world.onApi = async (req) => {
++        // As `deleteTenant` does it: the tenant's own row, then what names it without a foreign key.
++        await withConn('migrator', 'platform', async (c) => {
++          await c.query('begin');
++          for (const table of ['tenant_domains', 'tenant_overrides'])
++            await c.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
++          await c.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
++          await c.query('delete from platform.post_costs where tenant_id = $1::uuid', [tenantId]);
++          await c.query('commit');
++        });
++        return network(req);
++      };
++      try {
++        expect(await send(PUBLISH(), gone, theirs)).toMatchObject(PUBLISHED);
++        expect(ends.asked).toBe(1);
++        expect([await used(), await ledger(tenantId)]).toEqual([PRICE.post, []]);
++        expect(lines()).toEqual([
++          [
++            'posts.cost_end_failed',
++            { tenantId, costId: expect.any(String), code: 'TENANT_NOT_FOUND' },
++          ],
++        ]);
++      } finally {
++        await purgeTenant(tenantId);
++      }
++    },
++    LONG,
++  );
++
++  it(
++    'it hangs: the post is answered with its id within three seconds, and it settles later',
++    async () => {
++      await setCeiling(100_000);
++      const ends = counted();
++      let letGo = async () => {};
++      let arrived = 0;
++      world.onApi = async (req) => {
++        letGo = await holdPurpose();
++        arrived = performance.now();
++        return network(req);
++      };
++      try {
++        expect(await send(PUBLISH())).toMatchObject(PUBLISHED);
++        expect(performance.now() - arrived).toBeLessThan(3_000);
++        expect([await used(), await ledger()]).toEqual([PRICE.post, [[PRICE.post, null]]]);
++      } finally {
++        await letGo();
++      }
++      await expect.poll(() => ledger(), { timeout: 10_000 }).toEqual([[PRICE.post, PRICE.post]]);
++      expect([await used(), ends.asked]).toEqual([PRICE.post, 1]);
++    },
++    LONG,
++  );
++
++  it(
++    'it fails after nobody waits for it any more: no process ends of it',
++    async () => {
++      await setCeiling(100_000);
++      let letGo = async () => {};
++      let late: Promise<unknown> = Promise.resolve();
++      setPostSeamsForTests({
++        costEnd: (...given) => {
++          const end = platformApi().post_cost_end(...given);
++          late = end.catch((error: { code?: unknown }) => error.code);
++          // What the door made of it has nobody but the door: Vitest fails a run with an unhandled one.
++          return end;
++        },
++      });
++      world.onApi = async (req) => {
++        letGo = await holdPurpose();
++        return network(req);
++      };
++      try {
++        expect(await send(PUBLISH())).toMatchObject(PUBLISHED);
++        await sql('delete from platform.post_cost_limits');
++      } finally {
++        await letGo();
++      }
++      expect(await late).toBe('P0002');
++      expect(await ledger()).toEqual([[PRICE.post, null]]);
++      expect(lines()).toHaveLength(1);
++    },
++    LONG,
++  );
++});
++
++describe('a 401', () => {
++  it('whose renewal is refused: the first attempt is booked in full', async () => {
++    await setCeiling(100_000);
++    world.onApi = () => reply(401, { refused: 'signed_out' });
++    world.onToken = () => reply(400, { error: 'invalid_grant' });
++    expect(await send(PUBLISH())).toMatchObject({ kind: 'not_sent', reason: 'sign_in_again' });
++    expect(world.reached()).toEqual([1, 1]);
++    expect([await used(), await ledger()]).toEqual([PRICE.post, [[PRICE.post, PRICE.post]]]);
++  });
++
++  it('and the repeat: two reservations', async () => {
++    await setCeiling(100_000);
++    world.onApi = (req) =>
++      world.api.length === 1 ? reply(401, { refused: 'signed_out' }) : network(req);
++    expect(await send(PUBLISH())).toMatchObject(PUBLISHED);
++    expect(world.reached()).toEqual([2, 1]);
++    expect([await used(), billed()]).toEqual([2 * PRICE.post, 2 * PRICE.post]);
++    expect(await ledger()).toEqual([
++      [PRICE.post, PRICE.post],
++      [PRICE.post, PRICE.post],
++    ]);
++  });
++});
++
++describe('a process that is killed', () => {
++  const root = fileURLToPath(new URL('../../../../', import.meta.url));
++  const file = fileURLToPath(new URL('./costs-child.ts', import.meta.url));
++
++  it.each([
++    ['begun', 0],
++    ['arrived', 1],
++    ['answered', 1],
++  ])(
++    '%s: the reservation stays in full, and it is no less than the bill',
++    async (at, requests) => {
++      // Room for one post: after it the ceiling holds, whoever died.
++      const ceiling = PRICE.post + 1;
++      await setCeiling(ceiling);
++      const { tenantId, actor } = t;
++      const given = JSON.stringify({ tenantId, actor, channelId, plan: plan(), scope, at });
++      const child = spawn(process.execPath, ['--import', 'tsx', file, given], {
++        cwd: root,
++        env: { ...process.env, TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json') },
++        stdio: ['ignore', 'pipe', 'pipe'],
++      });
++      let text = '';
++      for (const stream of [child.stdout, child.stderr]) {
++        stream.on('data', (chunk: Buffer) => {
++          text += chunk.toString('utf8');
++        });
++      }
++      const signal = await new Promise((resolve) => child.once('close', (_code, s) => resolve(s)));
++      expect(signal, text).toBe('SIGKILL');
++      const bill = text.split('billed').length - 1;
++      expect(bill, text).toBe(requests);
++      expect(await ledger()).toEqual([[PRICE.post, null]]);
++      const booked = await used();
++      expect(booked).toBe(PRICE.post);
++      expect(bill * PRICE.post).toBeLessThanOrEqual(booked);
++      expect(booked).toBeLessThanOrEqual(ceiling);
++
++      expect(await send(PUBLISH())).toEqual(no('cost_ceiling'));
++      expect(world.reached()).toEqual([0, 0]);
++    },
++    LONG,
++  );
++});
+diff --git a/packages/server/test/posts/transport.test.ts b/packages/server/test/posts/transport.test.ts
+index 8abacbcbee..afd6366c29 100644
+--- a/packages/server/test/posts/transport.test.ts
++++ b/packages/server/test/posts/transport.test.ts
+@@ -598,7 +598,8 @@ describe('not sent, and nobody is accused', () => {
+     }
+   });
+ 
+-  it('a network with a price takes its slot and stays here until its cost is reserved', async () => {
++  // With a reservation: `costs-door.test.ts` and `costs.test.ts`.
++  it('a network with a price: without a reservation, and a read nobody has a price for', async () => {
+     const wire = pretendedWire('x');
+     setPostNetworkForTests('x', {
+       ...metaSeam(wire, { hosts: [X_HOST], price: rulesOf('x').price }),
+@@ -606,9 +607,11 @@ describe('not sent, and nobody is accused', () => {
+     });
+     const account: Account = { network: 'x', externalId: '55', parentExternalId: null };
+     const { channelId, connectionId } = await channel(a, account, 'meta_social');
+-    expect(await send(a, channelId, publish(account))).toEqual(no('cost_unknown'));
+-    expect(await paceRows()).not.toEqual([]);
+     expect(await ask(a, connectionId, 'x')).toEqual(no('cost_unknown'));
++    expect(await paceRows()).toEqual([]);
++    setPostSeamsForTests({ costBegin: async () => null });
++    expect(await send(a, channelId, publish(account))).toEqual(no('cost_ceiling'));
++    expect(await paceRows()).not.toEqual([]);
+     expect(world.reached()).toEqual([0, 0]);
+     expect(log).not.toHaveBeenCalled();
+   });
 -- 
 2.43.0
 
