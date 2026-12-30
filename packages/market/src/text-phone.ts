@@ -5,7 +5,8 @@ import type { Span } from './text-fold.ts';
 /** A row of digits. `start` is where its `+` stands, when it has one. */
 type Group = { start: number; first: number; end: number; digits: string; plus: boolean };
 
-const SEPARATORS = /^[\s.()[\]{}/\\⁄∕\p{Pd}−]*$/u;
+// Spaces, dots at any height, brackets of any kind, slashes and dashes.
+const SEPARATORS = /^[\s.·•‧∙⋅・\p{Ps}\p{Pe}/\\⁄∕\p{Pd}−]*$/u;
 const DATE_SIGN = /^[./\p{Pd}−]$/u;
 const CALL_WORD =
   /(tel|telefon|telefonnummer|tlf|tfn|ph|phone|fon|mob|mobil|mobile|call|ring|nr|whatsapp)$/;
@@ -79,13 +80,18 @@ const dials = (g: Group) => g.plus || (g.digits.startsWith('0') && !/^000+$/.tes
 
 const total = (run: Group[]) => run.reduce((sum, g) => sum + g.digits.length, 0);
 
-/** Exactly one date, or nothing but years. */
+const span = (run: Group[]): Span => [(run[0] as Group).start, (run.at(-1) as Group).end];
+
+/** From one time of the day to another, at a quarter of an hour: `08.00-16.30`. */
+const HOURS =
+  /^(?:[01]?\d|2[0-4])\.(?:00|15|30|45)\s?[\p{Pd}−]\s?(?:[01]?\d|2[0-4])\.(?:00|15|30|45)$/u;
+
+/** Exactly one date, the hours of a day, or nothing but years. */
 function isExcused(text: string, run: Group[]): boolean {
+  if (run.length === 4 && HOURS.test(text.slice(...span(run)))) return true;
   if (run.length === 3 && isDate(text, run, 0)) return true;
   return run.every((g) => !g.plus && isYear(g.digits));
 }
-
-const span = (run: Group[]): Span => [(run[0] as Group).start, (run.at(-1) as Group).end];
 
 /** A run of 15 digits or fewer as a whole. */
 function whole(text: string, run: Group[], min: number): Span[] {
@@ -143,6 +149,18 @@ function parts(text: string, run: Group[]): Span[] {
   return out;
 }
 
+/** What stands before, between and after the dates of a run that holds one. */
+function besideDates(text: string, run: Group[]): Group[][] {
+  const out: Group[][] = [[]];
+  for (let i = 0; i < run.length; i += 1) {
+    if (isDate(text, run, i)) {
+      out.push([]);
+      i += 2;
+    } else out.at(-1)?.push(run[i] as Group);
+  }
+  return out.length > 1 ? out.filter((part) => part.length > 0) : [];
+}
+
 /** The telephone numbers of `text`, none within or across another. */
 export function phones(text: string): Span[] {
   const all = groups(text);
@@ -155,7 +173,12 @@ export function phones(text: string): Span[] {
   }
   // With two, nine digits are enough.
   for (const run of runs(text, all, 2)) {
-    found.push(...(total(run) > 15 ? parts(text, run) : whole(text, run, 9)));
+    if (total(run) <= 15) found.push(...whole(text, run, 9));
+    else {
+      found.push(...parts(text, run));
+      // A date makes no number beside it too long to be one.
+      for (const part of besideDates(text, run)) found.push(...whole(text, part, 9));
+    }
   }
   found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   const out: [number, number][] = [];

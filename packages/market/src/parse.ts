@@ -17,6 +17,7 @@ import {
   type WantedDoc,
   wantedSchema,
 } from './docs.ts';
+import { cut, isPlainList, isPlainObject } from './plain.ts';
 
 export type IssueCode =
   | 'unknown_member'
@@ -50,7 +51,6 @@ export type Parsed<T> =
 
 const MAX_UNITS = 131_072;
 const MAX_ENTRIES = 5_000;
-const MAX_NAME = 40;
 /**
  * Of an object with more members than this only those with a name of a document are read on. Of the
  * others more than `MAX_ISSUES` are unknown already, so it is refused whatever the rest holds.
@@ -74,11 +74,6 @@ function pathOf(trail: Trail): (string | number)[] {
   return path.reverse();
 }
 
-function cut(name: string | number): string | number {
-  if (typeof name === 'number') return name;
-  return [...name.slice(0, 2 * MAX_NAME)].slice(0, MAX_NAME).join('');
-}
-
 const issue = (path: readonly (string | number)[], code: IssueCode): Issue => ({
   path: path.map(cut),
   code,
@@ -86,6 +81,26 @@ const issue = (path: readonly (string | number)[], code: IssueCode): Issue => ({
 
 /** An object or a list of the copy. */
 type Members = Record<string | number, unknown>;
+
+// An object of the copy inherits nothing, so a name that every object has is a name like any other.
+// (An object without a prototype would do the same and is slower to make.)
+class Bare {}
+Object.setPrototypeOf(Bare.prototype, null);
+Reflect.deleteProperty(Bare.prototype, 'constructor');
+const bare = () => new Bare() as Members;
+
+/** One of the places of a list of `length` entries, read by its digits: a list has many of them. */
+function isPlace(key: string | symbol, length: number): boolean {
+  if (typeof key !== 'string' || key === '' || key.length > 10) return false;
+  if (key.length > 1 && key.charCodeAt(0) === 48) return false;
+  let place = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    const digit = key.charCodeAt(i) - 48;
+    if (digit < 0 || digit > 9) return false;
+    place = 10 * place + digit;
+  }
+  return place < length;
+}
 
 type Copy = { value: unknown; issues: Issue[] } | { value?: never; stop: Issue };
 
@@ -99,29 +114,36 @@ function copyOf(input: unknown): Copy {
   const unknown = (trail: Trail) => {
     if (issues.length < MAX_ISSUES) issues.push(issue(pathOf(trail), 'unknown_member'));
   };
-  // No copy has a prototype, so a name that every object inherits is a name like any other.
-  const root: Members = Object.create(null);
-  type Job = { source: object; into: Members; name: string | number; trail: Trail };
+  const root = bare();
+  /** `into` is null for what is too deep to be in a document: it is read and counted, not copied. */
+  type Job = { source: object; into: Members | null; name: string | number; trail: Trail };
   const jobs: Job[] = [];
+  /** What was read so deep that it is in no document. Met there again, it goes round, or as good as. */
+  const deep = new Set<object>();
   // Where the reading is: at the object of `trail`, or at its member `reading`.
   let trail: Trail = null;
   let reading: string | number | undefined;
   /** Puts what is no object in its place now and leaves the rest for its turn. */
-  const take = (source: unknown, into: Members, name: string | number, inner: Job[]) => {
+  const take = (source: unknown, into: Members | null, name: string | number) => {
     if (typeof source === 'string') units += source.length;
     if (typeof source === 'object' && source !== null) {
       // The member is defined now, in its own order, and filled when its turn comes.
-      into[name] = undefined;
-      inner.push({ source, into, name, trail: into === root ? null : step(trail, name) });
-    } else into[name] = typeof source === 'function' ? OTHER : source;
+      if (into) into[name] = undefined;
+      jobs.push({ source, into, name, trail: into === root ? null : step(trail, name) });
+    } else if (into) into[name] = typeof source === 'function' ? OTHER : source;
   };
-  take(input, root, 'value', jobs);
+  take(input, root, 'value');
   try {
     for (let job = jobs.pop(); job; job = jobs.pop()) {
       const { source, into, name } = job;
       trail = job.trail;
       reading = undefined;
-      const inner: Job[] = [];
+      const copied = into !== null && trail?.depth !== MAX_DEPTH;
+      if (trail?.depth === MAX_DEPTH) {
+        if (deep.has(source)) return stop('too_large');
+        deep.add(source);
+      }
+      const first = jobs.length;
       if (Array.isArray(source)) {
         const length: unknown = source.length;
         if (typeof length !== 'number' || !Number.isInteger(length) || length < 0) {
@@ -129,14 +151,15 @@ function copyOf(input: unknown): Copy {
         }
         entries += length;
         if (entries > MAX_ENTRIES) return stop('too_large');
-        const copy = new Array<unknown>(length);
-        into[name] = copy;
+        if (!isPlainList(source)) {
+          if (into) into[name] = OTHER;
+          continue;
+        }
+        const copy = copied ? new Array<unknown>(length) : null;
+        if (into) into[name] = copy ?? OTHER;
         // A list holds its entries and its length; any other own member is unknown.
         for (const key of Reflect.ownKeys(source)) {
-          if (key === 'length') continue;
-          if (typeof key === 'string' && /^(0|[1-9]\d*)$/.test(key) && Number(key) < length) {
-            continue;
-          }
+          if (key === 'length' || isPlace(key, length)) continue;
           entries += 1;
           units += String(key).length;
           if (entries > MAX_ENTRIES || units > MAX_UNITS) return stop('too_large');
@@ -144,25 +167,20 @@ function copyOf(input: unknown): Copy {
         }
         for (let i = 0; i < length; i += 1) {
           reading = i;
-          take(source[i], copy as unknown as Members, i, inner);
+          take(source[i], copy as Members | null, i);
         }
       } else {
-        const proto: object | null = Object.getPrototypeOf(source);
-        // Plain is what has no prototype or the `Object.prototype` of any realm; an object made from
-        // another one would hide the members it inherits.
-        const plain =
-          proto === null ||
-          (Object.getPrototypeOf(proto) === null && Object.hasOwn(proto, 'isPrototypeOf'));
-        if (!plain) {
-          into[name] = OTHER;
+        if (!isPlainObject(source)) {
+          if (into) into[name] = OTHER;
           continue;
         }
         const keys = Reflect.ownKeys(source);
         entries += keys.length;
         if (entries > MAX_ENTRIES) return stop('too_large');
-        const copy: Members = Object.create(null);
-        into[name] = copy;
-        for (const [i, key] of keys.entries()) {
+        const copy = copied ? bare() : null;
+        if (into) into[name] = copy ?? OTHER;
+        for (let i = 0; i < keys.length; i += 1) {
+          const key = keys[i] as string | symbol;
           if (i >= MAX_READ && !MEMBER_NAMES.has(key as string)) continue;
           const text = String(key);
           units += text.length;
@@ -172,12 +190,16 @@ function copyOf(input: unknown): Copy {
             continue;
           }
           reading = key;
-          take((source as Record<string, unknown>)[key], copy, key, inner);
+          take((source as Record<string, unknown>)[key], copy, key);
         }
       }
       if (units > MAX_UNITS) return stop('too_large');
-      // Pushed from the end, so that they are read in their order.
-      while (inner.length > 0) jobs.push(inner.pop() as Job);
+      // The last is taken first, so what was found here is turned round to be read in its order.
+      for (let a = first, b = jobs.length - 1; a < b; a += 1, b -= 1) {
+        const found = jobs[a] as Job;
+        jobs[a] = jobs[b] as Job;
+        jobs[b] = found;
+      }
     }
   } catch {
     return stop('not_readable', pathOf(reading === undefined ? trail : step(trail, reading)));

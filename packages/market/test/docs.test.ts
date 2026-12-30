@@ -1,6 +1,7 @@
 // @vitest-environment node
 // What each document may hold: every limit at, under and over its edge, every refusal with its path
 // and code, and the one form of bytes.
+import { runInNewContext } from 'node:vm';
 import * as fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -488,6 +489,46 @@ describe('the rules of a wanted list', () => {
   });
 });
 
+describe('what a document hides', () => {
+  const secret = 'a value';
+  const hiding = <T extends object>(value: T, base: object | null): T =>
+    Object.setPrototypeOf(
+      value,
+      Object.assign(Object.create(base), { cost: secret, isPrototypeOf: 1 }),
+    );
+
+  it('F-TSHO18-2: is refused also where a prototype holds it, in an object and in a list', () => {
+    const wrong = (path: Path) => [{ path, code: 'wrong_type' }];
+    expect(issuesOf(parseListing(hiding({ ...LISTING.base() }, null)))).toEqual(wrong([]));
+    for (const [name, value, base] of [
+      ['place', { country: 'SE', region: 'x' }, null],
+      ['words', { en: 'some words' }, null],
+      ['equipment', ['x'], Array.prototype],
+      ['equipment', ['x'], null],
+    ] as const) {
+      const found = issuesOf(parseListing({ ...LISTING.base(), [name]: hiding(value, base) }));
+      expect(found).toEqual(wrong([name]));
+    }
+    class List extends Array<string> {
+      get cost() {
+        return secret;
+      }
+    }
+    const equipment = List.from(['x']);
+    expect(issuesOf(parseListing({ ...LISTING.base(), equipment }))).toEqual(wrong(['equipment']));
+  });
+
+  it('takes the plain objects and lists of another realm', () => {
+    const other = runInNewContext('({ words: { en: "some words" }, equipment: ["x"] })');
+    expect(parseListing({ ...LISTING.base(), ...other }).ok).toBe(true);
+  });
+
+  it('has no day in a year 0, which no calendar and no database knows', () => {
+    expect(codeAt(LISTING, ['availableFrom'], '0000-01-01')).toBe('bad_day availableFrom');
+    expect(codeAt(LISTING, ['availableFrom'], '0001-01-01')).toBe('ok');
+  });
+});
+
 describe('the size of what is read', () => {
   const tooLarge = [{ path: [], code: 'too_large' }];
   it('stops at 131,072 units of raw strings', () => {
@@ -554,6 +595,31 @@ describe('the size of what is read', () => {
     expect(codeAt(LISTING, ['condition'], `b${'\u0344'.repeat(16)}`)).toBe('not_text condition');
   });
 
+  it('takes the longest rows of marks that languages write', () => {
+    const texts = [
+      'བསྒྲུབས་ཧཱུྃ་ཨོཾ་ཧྐྵྨླྺྼྻྂ',
+      'בְּרֵאשִׁ֖ית בָּרָ֣א אֱלֹהִ֑ים לֵאמֹֽר׃ יְרוּשָׁלִַ֗͏ם',
+      'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ ۝ ٱلضَّآلِّينَ',
+      'အင်္ဂလိပ်လူမျိုးတွေ့ကြုံ့',
+      'ខ្ញុំស្ត្រីក្រ្តឹ្យ',
+      'น้ำที่นี่ผู้ใหญ่กตัญญู',
+      'अ॒ग्निमी॑ळे पु॒रोहि॑तं त्र्य॑म्बकं स्त्र्या॒ꣳ',
+      'ക്ഷ്മ്യ് ശ്രീ ത്സ്ന്യാ',
+      'nghị̂ ngời việt Ngã́',
+      'ᜃᜓᜋᜓᜐ᜔ᜆ ᬓ᭄ᬱ᭄ᬫ᭄ᬬᬸᬂ ꦏ꧀ꦱ꧀ꦩꦾꦸꦁ',
+      '1️⃣ 👩🏽‍🔧 🏴󠁧󠁢󠁳󠁣󠁴󠁿 ❤️‍🔥 #️⃣',
+    ];
+    let longest = 0;
+    for (const text of texts) {
+      expect(codeAt(LISTING, ['condition'], text)).toBe('ok');
+      for (const row of text.normalize('NFD').match(/\p{M}+/gu) ?? []) {
+        longest = Math.max(longest, [...row].length);
+      }
+    }
+    expect(longest).toBeGreaterThan(5);
+    expect(longest).toBeLessThan(15);
+  });
+
   it('cuts a path after 20 names, which no document has', () => {
     const chain = (depth: number, end: unknown) => {
       let value = end;
@@ -606,6 +672,20 @@ describe('the size of what is read', () => {
     expect(parseListing(LISTING.base()).ok).toBe(true);
   });
 
+  it('counts a text as it was given, so that reading ends in time', () => {
+    const doc = (text: string) => ({
+      ...LISTING.base(),
+      condition: null,
+      equipment: Array.from({ length: 200 }, () => text),
+    });
+    // 200 texts of 120 letters each: 48,000 bytes composed, 72,000 as given.
+    expect(parseListing(doc('é'.repeat(120))).ok).toBe(true);
+    expect(issuesOf(parseListing(doc('e\u0301'.repeat(120))))).toEqual(tooLarge);
+    expect(parseListing(doc('e\u0301'.repeat(100))).ok).toBe(true);
+    // The same with what is taken out: 24,000 bytes are left of 96,000.
+    expect(issuesOf(parseListing(doc('a\u200b\u200b\u200b'.repeat(120))))).toEqual(tooLarge);
+  });
+
   it('knows how many code points can become one', () => {
     let most = 0;
     for (let code = 0; code <= 0x10ffff; code += 1) {
@@ -648,6 +728,8 @@ describe('cleanText and normName', () => {
     expect(cleanText('a\u0000\u0085\u2028\u2029b', true)).toBe('ab');
     expect(cleanText('e\u0301', false)).toBe('é');
     expect(cleanText('a\uD800b', false)).toBe('ab');
+    // Marks of format that have no width and that Unicode does not count as ignorable.
+    expect(cleanText('a\uFFF9b\uFFFAc\uFFFBd\u{13430}e\u{1343F}', false)).toBe('abcde');
   });
 
   const piece = fc.constantFrom(

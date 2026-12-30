@@ -133,7 +133,11 @@ function cancelledWhy(
   return stands ? 'no_answer' : undefined;
 }
 
-/** Where an agreement stands at `now`. */
+/**
+ * Where an agreement stands at `now`. It is worked out of what is given and remembers nothing: time
+ * alone never leads back from an end, but a `quietFrom` that moves on, or a side that is deleted, can.
+ * So a caller keeps the first `cancelled` or `done` it is told and asks no more.
+ */
 export function dealState(
   seller: DealSide | null,
   buyer: DealSide | null,

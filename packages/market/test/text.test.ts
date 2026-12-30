@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { hiddenNames, listingTextIssues, type TextIssueKind, textIssues } from '../src/index.ts';
 import { listingDoc, marketProfile } from './documents.ts';
 import { honestTexts } from './honest-texts.ts';
+import { moreHonestTexts } from './more-honest-texts.ts';
 
 const look = {
   identifiers: ['YV2RT40A', 'AB12', 'SE-ABC 123.4', 'é-4711x', 'cafe\u0301', '-./', '7 7'],
@@ -176,6 +177,147 @@ describe('textIssues', () => {
       { kind: 'identifier', at: 0, length: 10 },
       { kind: 'phone', at: 0, length: 10 },
     ]);
+  });
+});
+
+/** Every marked place of each text, and no other, is found as a hit of this kind. */
+function expectHits(kind: TextIssueKind, sources: readonly string[], given = look) {
+  for (const source of sources) {
+    const { text, hits } = marked(source);
+    const found = textIssues(text, given).filter((issue) => issue.kind === kind);
+    expect(found, source).toEqual(hits.map((hit) => ({ kind, ...hit })));
+  }
+}
+
+// From here on the texts of the review: written before the finder was tried on them.
+describe('what hid a number, an address or a name', () => {
+  it('F-TSHO18-3: marks without width that Unicode does not count as ignorable', () => {
+    expectHits('phone', ['«070\ufff9123\ufffa4567»', 'at «+46\u{13430}70 123 45 67»']);
+    expectHits('email', ['«info\ufff9@example.invalid»']);
+    expectHits('web', ['«exam\ufffbple.com»']);
+  });
+
+  it('F-TSHO18-4: other dots and brackets within a number, and a date beside it', () => {
+    expectHits('phone', [
+      '«070·123·45·67»',
+      '«070•123•45•67» or «070・123・45・67»',
+      '«070【123】4567»',
+      '01/02/2023 «701 234 567»',
+      '«701 234 567» 01/02/2023',
+      '2023-01-02 - 2024-01-02',
+    ]);
+  });
+
+  it('F-TSHO18-5: other signs behind a web address, and spaces or braces at a spelled sign', () => {
+    expectHits('web', [
+      '<«example.com»> {«example.com»} *«example.com»*',
+      '«example.com»#boats «example.com»&x «example.com»=x «example.com»|«example.se»',
+      '😀«example.com»😀 «example.com»–now',
+      '«example.com»، «example.com»、«example.com»。',
+      'example.com-x and example.com_x and example.community are other names',
+    ]);
+    expectHits('email', [
+      '«info ( at ) example ( dot ) invalid»',
+      '«info{at}example{dot}invalid»',
+      '«info\n[ AT\t]\nexample.invalid»',
+    ]);
+  });
+
+  it('F-TSHO18-6: a name whose capitals are written with other letters', () => {
+    const given = { identifiers: ['WEISS-77031'], names: ['Großmann Boote', 'Işık Denizcilik'] };
+    expectHits(
+      'name',
+      ['at «GROSSMANN BOOTE»', '«GROẞMANN-BOOTE»', 'von «Grossmann Boote».'],
+      given,
+    );
+    expectHits('name', ['«IŞIK DENİZCİLİK»', '«ışık denizcilik»', '«Isik Denizcilik»'], given);
+    expectHits('identifier', ['plate «weiß 77031»'], given);
+  });
+});
+
+describe('40 more ways to write what is promised', () => {
+  it.each<[TextIssueKind, readonly string[]]>([
+    [
+      'phone',
+      [
+        '«٠7०1 ２34 5６7»',
+        '«070\r\n123\r\n4567»',
+        '((«070)) 1234567»',
+        '[«070]{123}(4567»)',
+        'tel:«+46(0)701234567»',
+        'Te\u0301l«0701234567»',
+        '«+ 46 70 123 45 67»',
+        '«+(46) 70 123 45 67»',
+        '«7️⃣0️⃣ 0️⃣7️⃣0️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣»',
+        '«⓪⑦⓪①②③④⑤⑥⑦»',
+        '𝔘 «𝟎𝟕𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕»',
+        '«0\u03017\u03010\u03011234567»',
+        '«௦௭௦௧௨௩௪௫௬௭»',
+        '«070\u2028123\u00a04567»',
+        '«0701234567»/«0737654321»',
+        '2019-05-01 «0701234567» 2020-01-01',
+      ],
+    ],
+    [
+      'identifier',
+      [
+        '«YV2(RT)40\nA»',
+        '«YV2RT40A»«YV2RT40A»',
+        '«ＹＶ2ＲＴ4️⃣0A»',
+        '😀(«𝔸𝔹12»)',
+        '«A B 1 2»',
+        '«Y\u0336V\u03362\u0336R\u0336T\u03364\u03360\u0336A\u0336»',
+        '«seabc١٢٣٤»',
+        '«YV2RT4\u{e0030}0A»',
+      ],
+    ],
+    [
+      'email',
+      [
+        '«info\n(at)\nexample\n(dot)\ninvalid»',
+        '<«info@example.invalid»>',
+        '«info@example.invalid»,«box@example.invalid»',
+        '«ｉnfo﹫example．invalid»',
+        '«info(at]example[dot)invalid»',
+        '«info  (at)   example  (dot)  invalid»',
+        '𝔘😀 «o\u0308l@exam\u00adple.invalid»',
+      ],
+    ],
+    [
+      'web',
+      [
+        '«example.com»:8080 «example.com»?x',
+        '«ex\u200bample.c\u200bom»',
+        '«HTTP://EXAMPLE»',
+        '«example.com»\nmore',
+        '«example.com»／list',
+        '«example．ｃｏｍ»…',
+      ],
+    ],
+    ['name', ['«nord hamn/marin»', '«å\u200bL»', '«ⓃⓄⓇⒹⒽⒶⓂⓃ ⓂⒶⓇⒾⓃ»']],
+  ])('of a hit of kind %s', (kind, sources) => {
+    expectHits(kind, sources);
+  });
+
+  // `08.00-16.30` begins with a 0 and has eight digits, and is no number that anybody dials.
+  it('leaves the hours of a day alone', () => {
+    expectHits('phone', [
+      'open 08.00-16.30, 8.00 - 16.00 and 09.15–24.00',
+      '01/02/2023 08.00-16.00',
+      // No quarter of an hour, no hour, and a number behind the hours.
+      '«08.00-16.07»',
+      '«08.00-25.00»',
+      '08.00-16.«00 0701234567»',
+    ]);
+  });
+
+  it('leaves 39 of 40 more honest texts alone', () => {
+    const sellers = { identifiers: ['YV2RT40A9K', 'QX-9981-KL'], names: ['Nordhamn Marin AB'] };
+    expect(moreHonestTexts).toHaveLength(40);
+    const hit = moreHonestTexts.filter((text) => textIssues(text, sellers).length > 0);
+    // The width of three buckets in one row of slashes: ten digits, by the letter of the rule.
+    expect(hit).toEqual(moreHonestTexts.filter((text) => text.includes('300/500/1000')));
+    expect(hit).toHaveLength(1);
   });
 });
 

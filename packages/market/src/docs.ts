@@ -4,7 +4,7 @@
 // record or file id or a note; a new member name needs an independently reviewed change.
 import { isCurrency } from '@erp/money';
 import { z } from 'zod';
-import { cleanText, compose, measure, normName, type Text, visible } from './form.ts';
+import { cleanText, compose, measure, normName, scan, type Text } from './form.ts';
 
 export type PriceTax = 'without' | 'with' | 'on_margin';
 
@@ -101,7 +101,7 @@ export const MAX_BYTES = 65_536;
 export const MAX_ISSUES = 100;
 
 /**
- * Of the document being read: the bytes of its texts and the issues so far. Over either limit it is
+ * Of the document being read: the bytes of its texts as given and the issues so far. Over either limit it is
  * refused whatever follows, so no more of its texts is read. `readWith` sets both back; a schema calls
  * no foreign code, so two reads never mix.
  */
@@ -146,14 +146,14 @@ function freeText(
   if (typeof v !== 'string') return refuse(v === undefined ? 'missing' : 'wrong_type');
   if (bytesRead > MAX_BYTES) return refuse('too_large');
   if (v.length > 10 * max) return refuse('too_long');
-  if (/\p{Surrogate}/u.test(v)) return refuse('not_text');
-  const seen = visible(v, lines);
-  const before = measure(seen);
+  const before = scan(v, lines);
+  if (before.broken) return refuse('not_text');
   if (before.length > MAX_COMPOSED * max) return refuse('too_long');
   if (before.marks > MAX_MARKS) return refuse('not_text');
-  const clean = compose(seen);
-  const { length, marks, bytes } = clean === seen ? before : measure(clean);
-  bytesRead += bytes;
+  const clean = compose(before.seen);
+  const { length, marks, bytes } = clean === before.seen ? before : measure(clean);
+  // What is taken out or composed was read too: a text costs what it was, not what is left of it.
+  bytesRead += Math.max(v.length, before.bytes, bytes);
   // NFC takes a few marks apart, and what is given back must be read again as it is.
   if (marks > MAX_MARKS) return refuse('not_text');
   if (length === 0) return refuse('empty');
@@ -225,7 +225,7 @@ const day = z.transform((v, ctx) => {
   const [year = 0, month = 0, date = 0] = found.slice(1).map(Number);
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const last = month === 2 && leap ? 29 : (DAYS[month - 1] ?? 0);
-  return date >= 1 && date <= last ? s : fail(ctx, 'bad_day');
+  return year >= 1 && date >= 1 && date <= last ? s : fail(ctx, 'bad_day');
 });
 
 /** A language map of 1 to 10 languages. The languages are counted before any of them is read. */

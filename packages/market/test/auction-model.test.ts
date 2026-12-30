@@ -71,6 +71,7 @@ describe('the model by hand', () => {
     expect(model.reserveWord()).toBe('none');
     model.bid(sek('a', 100), 2_000_000);
     expect([model.reserveWord(), model.outcome()]).toEqual(['none', 'sold']);
+    expect(model.reached()).toBe(false);
   });
 
   it('5: the moment of the end is late, the one before is not', () => {
@@ -362,9 +363,8 @@ function run(seed: number, seen: Seen): string | null {
     const moved = auctionEnd(code, now);
     const refusal = model.bid({ by, amount, currency }, now);
     const { at, moves } = model.end();
-    // No rule says what `reached` is without a reserve. It is read as the one rule that speaks of
-    // it: at or above the reserve, or without one, the auction would end as sold.
-    const reached = model.outcome() === 'sold';
+    // An accepted bid is the highest, so the answer to it says what holds of the highest.
+    const reached = model.reached();
     const expected =
       refusal === null
         ? { ok: true, endsAt: at, extended: moves, reached }

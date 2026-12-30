@@ -1,4 +1,5 @@
 // The one form in which free text, identifiers and names are searched (Q56.1808).
+import { isHidden } from './form.ts';
 
 /**
  * The searched form of a text and, for each of its UTF-16 units, where the character it came from
@@ -10,9 +11,12 @@ export type Folded = Readonly<{
   to: Readonly<ArrayLike<number>>;
 }>;
 
-const UNSEEN = /[\p{Default_Ignorable_Code_Point}\p{Surrogate}]|(?!\s)\p{Cc}/u;
+const BREAK = /[\t-\r\u2028\u2029]/;
 const MARK = /\p{M}/u;
 const DIGIT = /\p{Nd}/u;
+
+/** Unseen and no space either: it parts nothing. */
+const isUnseen = (c: string) => isHidden(c.codePointAt(0) as number) && !BREAK.test(c);
 
 /** The value of a decimal digit of any script: such digits stand in rows of ten from zero up. */
 function digit(c: string): string {
@@ -38,12 +42,15 @@ function foldCharacter(c: string): string {
   return folded;
 }
 
+/** In capitals some letters are written as others: ß and ẞ as SS, ı as I, ς as Σ. */
+const capital = (letter: string) => letter.toLowerCase().toUpperCase();
+
 function foldOther(c: string): string {
-  if (UNSEEN.test(c)) return '';
+  if (isUnseen(c)) return '';
   let out = '';
   for (const part of c.normalize('NFKD')) {
-    if (UNSEEN.test(part) || MARK.test(part)) continue;
-    out += DIGIT.test(part) ? digit(part) : part.toLowerCase().replace(/ς/g, 'σ');
+    if (isUnseen(part) || MARK.test(part)) continue;
+    out += DIGIT.test(part) ? digit(part) : capital(part).toLowerCase();
   }
   return out;
 }
@@ -69,7 +76,7 @@ export function fold(given: string): Folded {
         from[unit] = at;
         to[unit] = end;
       }
-    } else if (!UNSEEN.test(c)) {
+    } else if (!isUnseen(c)) {
       // A mark belongs to the letter before it, so a hit that ends in that letter holds the mark,
       // also when an unseen character stands between the two.
       to.fill(end, last, next);

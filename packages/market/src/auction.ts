@@ -1,6 +1,7 @@
 // The rules of an auction (Q56.1811 to Q56.1813). Pure functions; times are whole milliseconds and
 // amounts whole minor units. A database repeats these rules, so every edge here is exact.
 import type { Issue, IssueCode } from './parse.ts';
+import { cut, isPlainList, isPlainObject } from './plain.ts';
 
 export type Steps =
   | Readonly<{ kind: 'fixed'; step: number }>
@@ -39,7 +40,6 @@ const MAX_ROWS = 12;
 const LAST = 120_000;
 const MAX_EXTENSIONS = 60;
 const MAX_ISSUES = 100;
-const MAX_NAME = 40;
 
 /** The least amount that the next bid may be. */
 export function nextBid({ start, high, steps }: Pick<Auction, 'start' | 'high' | 'steps'>): number {
@@ -55,12 +55,6 @@ export function nextBid({ start, high, steps }: Pick<Auction, 'start' | 'high' |
 
 type Path = readonly (string | number)[];
 
-/** At most 40 characters of a name, never half of one. */
-function cut(name: string | number): string | number {
-  if (typeof name === 'number') return name;
-  return [...name.slice(0, 2 * MAX_NAME)].slice(0, MAX_NAME).join('');
-}
-
 type Report = (path: Path, code: IssueCode) => void;
 
 /**
@@ -73,15 +67,12 @@ function membersOf(
   names: readonly string[] | null,
   report: Report,
 ): Map<string, unknown> | null {
-  const proto: object | null =
-    typeof value === 'object' && value !== null ? Object.getPrototypeOf(value) : null;
-  const plain =
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (proto === null ||
-      (Object.getPrototypeOf(proto) === null && Object.hasOwn(proto, 'isPrototypeOf')));
-  if (!plain) {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    Array.isArray(value) ||
+    !isPlainObject(value)
+  ) {
     report(path, value === undefined ? 'missing' : 'wrong_type');
     return null;
   }
@@ -112,7 +103,7 @@ function whole(
 }
 
 function checkRows(value: unknown, path: Path, report: Report): void {
-  if (!Array.isArray(value)) {
+  if (!Array.isArray(value) || !isPlainList(value)) {
     report(path, value === undefined ? 'missing' : 'wrong_type');
     return;
   }
@@ -220,7 +211,9 @@ export function auctionEnd(
 /**
  * Whether a bid counts, asked in the order of `BidRefusal`. A `planned` auction is `not_open` whatever
  * the time: the caller first moves it to `open` by its own clock. The highest bidder may raise his own
- * bid, and an amount above the next step counts as it is.
+ * bid, and an amount above the next step counts as it is. `reached` says that the bid is at or above a
+ * reserve that there is, so nobody is told of one where there is none. What others read of the reserve,
+ * also that there is none, is the word of `shownState`.
  */
 export function checkBid(
   a: Auction,
@@ -239,7 +232,7 @@ export function checkBid(
     if (!Number.isInteger(amount) || amount < 1 || amount < nextBid(a)) return no('too_low');
   }
   if (amount > MAX_AMOUNT) return no('too_high');
-  const reached = a.reserve === null || amount >= a.reserve;
+  const reached = a.reserve !== null && amount >= a.reserve;
   return { ok: true, ...auctionEnd(a, now), reached };
 }
 

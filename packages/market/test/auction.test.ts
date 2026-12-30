@@ -176,6 +176,17 @@ describe('checkAuctionPlan', () => {
     }
   });
 
+  it('F-TSHO18-2: refuses what hides a member in its prototype', () => {
+    const hiding = <T extends object>(value: T, base: object | null): T =>
+      Object.setPrototypeOf(
+        value,
+        Object.assign(Object.create(base), { note: 1, isPrototypeOf: 1 }),
+      );
+    expect(codes(hiding(plan(), null))).toEqual([':wrong_type']);
+    const rows = hiding([{ from: 0, step: 1 }], Array.prototype);
+    expect(codes(plan({ steps: { kind: 'table', rows } }))).toEqual(['steps.rows:wrong_type']);
+  });
+
   it('cuts a long name of an unknown member between two characters', () => {
     const name = `a${'\u{1F600}'.repeat(60)}`;
     expect(codes(plan({ [name]: 1 }))).toEqual([`a${'\u{1F600}'.repeat(39)}:unknown_member`]);
@@ -232,10 +243,27 @@ describe('checkBid', () => {
     const at = (reserve: number | null, amount: number) =>
       checkBid(auction({ reserve }), { ...bid, amount }, end - 1);
     const moved = { ok: true, endsAt: end - 1 + 120_000, extended: 1 };
-    expect(at(null, 100)).toEqual({ ...moved, reached: true });
     expect(at(200, 199)).toEqual({ ...moved, reached: false });
     expect(at(200, 200)).toEqual({ ...moved, reached: true });
     expect(at(200, 201)).toEqual({ ...moved, reached: true });
+  });
+});
+
+describe('an auction without a reserve', () => {
+  it('F-TSHO18-1: never answers a bid that a reserve is reached', () => {
+    const answer = (reserve: number | null, amount: number) =>
+      checkBid(auction({ reserve }), { amount, currency: 'EUR', own: false }, NOW);
+    for (const amount of [100, 101, MAX]) {
+      expect(answer(null, amount)).toEqual({
+        ok: true,
+        endsAt: NOW + DAY,
+        extended: 0,
+        reached: false,
+      });
+    }
+    // The answer is the one under a reserve; that there is none is said by `shownState` alone.
+    expect(answer(null, 100)).toEqual(answer(MAX, 100));
+    expect(shownState(auction({ high: 100, bids: 1 })).reserve).toBe('none');
   });
 });
 

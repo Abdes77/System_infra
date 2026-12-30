@@ -46,7 +46,7 @@ describe('the terms', () => {
     const hash = createHash('sha256')
       .update(String(termsBytes(1)))
       .digest('hex');
-    expect(hash).toBe('8b95bcc6ca9c4964fbeefa8b5a8e7d1658e209cb05ca06e4bc0b2f1c9eb5e5fd');
+    expect(hash).toBe('358befcad86895cb9ce664f8afe8d01bb4be18812c39df59d411eb3ffdf8317c');
   });
 
   it('say first that they are a draft a lawyer has to confirm', () => {
@@ -86,6 +86,18 @@ describe('the terms', () => {
     [8, ['appeal']],
   ])('say point %i', (number, words) => {
     for (const word of words) expect(points[number - 1]).toContain(word);
+  });
+
+  it('say of an auction without a lowest price what others read and what the end is', () => {
+    expect(points[1]).toContain(
+      'without such a price says so, and its highest bid is an agreement',
+    );
+  });
+
+  // The rule counts 14 days from the last quiet hour on, so a quiet day is not only left out.
+  it('say that the 14 days start again after a quiet day', () => {
+    expect(points[6]).toContain('The 14 days start again after a day on which');
+    expect(points[6]).not.toContain('do not count');
   });
 
   it('say what the public marketplace shows', () => {

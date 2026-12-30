@@ -10,10 +10,12 @@ export type Text = Readonly<Record<string, string>>;
  * and a second call changes nothing.
  */
 export function cleanText(s: string, lines: boolean): string {
-  return compose(visible(s, lines));
+  return compose(scan(s, lines).seen);
 }
 
-const HIDDEN = /[\p{Surrogate}\p{Default_Ignorable_Code_Point}\p{Cc}\u2028\u2029]/u;
+// The last two are marks of format that have no width and that Unicode does not count as ignorable.
+const HIDDEN =
+  /[\p{Surrogate}\p{Default_Ignorable_Code_Point}\p{Cc}\u2028\u2029\ufff9-\ufffb\u{13430}-\u{1343f}]/u;
 const MARK = /\p{M}/u;
 const LETTER = /[\p{L}\p{N}]/u;
 const PLAIN = 1;
@@ -36,6 +38,9 @@ function kindOf(code: number): number {
 
 /** A letter or a digit of any script that can be seen. */
 export const isLetter = (code: number): boolean => kindOf(code) === IS_LETTER;
+
+/** What a reader cannot see: `cleanText` takes it out or makes a space of it. */
+export const isHidden = (code: number): boolean => kindOf(code) === IS_HIDDEN;
 
 /** `codePointAt`, which asks a pair of units only where one can begin. */
 function codeAt(s: string, at: number): number {
@@ -80,24 +85,65 @@ export function lettersOf(text: string): { key: string; placeOf: (unit: number) 
   return { key, placeOf };
 }
 
-/** The first half of `cleanText`: what a reader can see, not yet in NFC. Its cost is linear. */
-export function visible(s: string, lines: boolean): string {
+/** What there is of a text: its code points, its bytes in UTF-8 and the most marks in a row. */
+type Size = Readonly<{ length: number; bytes: number; marks: number }>;
+
+/** What is kept of a text, in the parts that one call can make a string of. */
+const kept = new Uint16Array(4_096);
+
+/**
+ * The first half of `cleanText`, what a reader can see, not yet in NFC, with its size and whether the
+ * text as given holds half a surrogate pair. One pass, whose cost is linear.
+ */
+export function scan(s: string, lines: boolean): Size & { seen: string; broken: boolean } {
+  // What `kept` held before it was emptied. Up to the first change nothing is written.
   let out = '';
-  let from = 0;
+  let used = -1;
+  const keep = (unit: number) => {
+    if (used === kept.length) {
+      out += String.fromCharCode.apply(null, kept as unknown as number[]);
+      used = 0;
+    }
+    kept[used] = unit;
+    used += 1;
+  };
   let next = 0;
+  let length = 0;
+  let bytes = 0;
+  let marks = 0;
+  let row = 0;
+  let broken = false;
   for (let at = 0; at < s.length; at = next) {
     const code = codeAt(s, at);
     next = at + (code > 0xffff ? 2 : 1);
-    if (kindOf(code) !== IS_HIDDEN || (lines && code === 10)) continue;
-    out += s.slice(from, at);
-    if (code === 9 || code === 10) out += ' ';
-    from = next;
+    const kind = kindOf(code);
+    if (kind === IS_HIDDEN && !(lines && code === 10)) {
+      if (used < 0) {
+        out = s.slice(0, at);
+        used = 0;
+      }
+      if ((code & 0xfffff800) === 0xd800) broken = true;
+      if (code !== 9 && code !== 10) continue;
+      keep(32);
+    } else if (used >= 0) {
+      keep(s.charCodeAt(at));
+      if (next > at + 1) keep(s.charCodeAt(at + 1));
+    }
+    length += 1;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    row = kind === IS_MARK ? row + 1 : 0;
+    if (row > marks) marks = row;
   }
-  return (out + s.slice(from)).trim();
+  if (used > 0) {
+    out += String.fromCharCode.apply(null, kept.subarray(0, used) as unknown as number[]);
+  }
+  const all = used < 0 ? s : out;
+  const seen = all.trim();
+  if (seen.length !== all.length) ({ length, bytes, marks } = measure(seen));
+  return { seen, broken, length, bytes, marks };
 }
 
-/** The code points of `s`, its bytes in UTF-8 and the most marks in a row. */
-export function measure(s: string): { length: number; bytes: number; marks: number } {
+export function measure(s: string): Size {
   let length = 0;
   let bytes = 0;
   let marks = 0;
@@ -114,7 +160,7 @@ export function measure(s: string): { length: number; bytes: number; marks: numb
 
 /**
  * The second half. A long run of combining marks costs the square of its length, so a caller with a
- * limit looks at the length of `visible` first.
+ * limit looks at the size that `scan` found first.
  */
 export function compose(s: string): string {
   return s.normalize('NFC').trim();

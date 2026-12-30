@@ -3,10 +3,10 @@ import { isLetter } from './form.ts';
 import type { Folded, Span } from './text-fold.ts';
 
 const SPACE = /\s/;
-const SPELLED = /[([](at|dot)[)\]]/;
+const SPELLED = /[([{]\s*(at|dot)\s*[)\]}]/;
 
 /**
- * `(at)` and `(dot)`, in round or square brackets and with or without spaces around them, written
+ * `(at)` and `(dot)`, in brackets of any kind and with or without spaces around or in them, written
  * as `@` and `.`. One pass: a space is looked at from one side only.
  */
 export function spelledOut(folded: Folded): Folded {
@@ -84,10 +84,11 @@ export function emails(text: string): Span[] {
   return out;
 }
 
-// Quotation marks of every language end a name as `"` does, and so does the `@` of an `(at)` that
-// `spelledOut` has joined to it: an address that is one is an e-mail hit and leaves the web hit out.
+// Any sign ends a name but one that a name goes on with, so that no sign hides an address: brackets,
+// quotation marks and commas of every language, `#`, or the `@` of an `(at)` that `spelledOut` has
+// joined to it. An address that is one is an e-mail hit and leaves the web hit out.
 const ENDING =
-  /^(com|net|org|info|biz|eu|shop|store|online|site|app|io|se|no|dk|fi|de|nl|be|fr|es|it|pt|at|ch|pl|uk|ie)(?=$|[\s/.,;:!?)\]"'“”„‘’‚«»‹›@])/;
+  /^(com|net|org|info|biz|eu|shop|store|online|site|app|io|se|no|dk|fi|de|nl|be|fr|es|it|pt|at|ch|pl|uk|ie)(?![\p{L}\p{N}_-])/u;
 const TRAILING = /[.,;:!?)\]"'“”„‘’‚«»‹›]/;
 
 /** The web addresses of `text`, which has been through `spelledOut`. */

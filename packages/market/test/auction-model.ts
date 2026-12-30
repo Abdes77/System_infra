@@ -128,6 +128,11 @@ export class ModelAuction {
     return best !== null && best.amount >= reserve ? 'reached' : 'not_yet';
   }
 
+  /** Whether the highest bid is at or above a reserve that there is; without one nothing is reached. */
+  reached(): boolean {
+    return this.reserveWord() === 'reached';
+  }
+
   /** Everything others read. */
   told(): { high: number | null; bids: number; reserve: string; endsAt: number } {
     return {
