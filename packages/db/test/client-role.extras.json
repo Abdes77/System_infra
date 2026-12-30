@@ -304,6 +304,8 @@
   "EXECUTE on platform_api.automation_state",
   "EXECUTE on platform_api.automation_content",
   "EXECUTE on platform_api.automation_totals_put",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+  "EXECUTE on platform_api.personal_switch",
   "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings",
   "SELECT, INSERT, UPDATE on tenant.invoicing_payments",
   "SELECT, INSERT, UPDATE on tenant.invoicing_tax_waits",

@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 121 findings, 111 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 127 findings, 117 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -495,6 +495,12 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TAS5-14 | low | A typed title could still put a web address in the subject of our mail | closed by TAS5S14r (`packages/server/test/share/mail.test.ts`) |
 | F-TAS5-15 | low | A repeated press answered with a link that was already taken back | closed by TAS5S14r (`packages/server/test/share/store.test.ts`) |
 | F-TAS5-16 | low | The card of a share showed two addresses where one mail goes out | closed by TAS5S14r (`packages/server/test/assistant/card.test.ts`) |
+| F-TSHO18-1 | low | Without a reserve the answer to a bid said that the reserve was reached | closed by TSHO18S06 (`packages/market/test/auction.test.ts`) |
+| F-TSHO18-2 | low | A member held by a prototype vanished without an issue | closed by TSHO18S06 (`packages/market/test/docs.test.ts`) |
+| F-TSHO18-3 | low | Marks without width hid a telephone number or an address | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TSHO18-4 | medium | A telephone number with middle dots, other brackets or a date beside it was not marked | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TSHO18-5 | medium | A web or e-mail address went unmarked by the sign behind it or a space in its brackets | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
+| F-TSHO18-6 | medium | The seller's name in capitals was not found when capitals write a letter as others | closed by TSHO18S06 (`packages/market/test/text.test.ts`) |
 
 ## Skipped live checks
 
@@ -9636,6 +9642,74 @@ Not verified:
 
 Deploy: nothing.
 
+## Final build, track TUP5
+
+Track TUP5 built the base of the personal layer (part 47): whose rows (`PersonalUser`), the table
+`tenant.personal_users`, the four feature keys `personal.*`, the workspace's switches and the staff's stop for all, the
+member `personal` of `config.resolved`, a quiet audit log and archive, the daily sweep with forgetting, the check
+`personal-tables` and the track's measures (`docs/ARCHITECTURE.md`, "The personal layer (track TUP5; ...)"; how TUP1 to
+TUP4 add their parts: `docs/HOWTO.md`, "Add a part of the personal layer"). The four parts are empty. Nothing changes for
+people using the app: the features start off and are in no plan. A workspace's admin sees the page "Personal changes" only
+once `personal.layout`, `personal.fields` or `personal.pages` is on, with `settings.module`; the owner's staff see the stop
+for all.
+
+| Step | What | State |
+| --- | --- | --- |
+| TUP5S01 | Whose rows: `PersonalUser`, `ownRows`, `ownColumns`, the makers | done |
+| TUP5S02 | The table, the feature keys, the limits, the KPI runner | done |
+| TUP5S03 | The workspace's switches and the stop for all | done |
+| TUP5S04 | `personalCaller`, `personalReader`, the attack from the next desk | done |
+| TUP5S05 | The member `personal` of `config.resolved`, the parts | done |
+| TUP5S05a | An open browser follows | done |
+| TUP5S06 | The quiet audit log | done |
+| TUP5S07 | The sweep and forgetting | done |
+| TUP5S08 | The check `personal-tables` | done |
+| TUP5S08a | Measuring | done |
+| TUP5S10 | The two switch screens | done |
+| TUP5M4 | Merge of `main`, reviewed (`autobuild/archive/TUP5/reports/TUP5M4.review.md`) | done |
+| TUP5S10a | The company's page in the new shell; merge of `main`, reviewed (`autobuild/archive/TUP5/reports/TUP5S10a.review.md`) | done |
+| TUP5S09 | Independent review and hardening; the merge of `main` 44bf6a0d12 (51eb6b3d66) read in its review (`autobuild/archive/TUP5/reports/TUP5S09.review.md`) | done |
+| TUP5M5, M6, M7 and two more merges | `main` merged five times; the first (ea1307453f) read in `autobuild/archive/TUP5/reports/TUP5S09.review.md`, the later four (bc32cd4bb5, a1f0b6325f, f227c0281a, 032170712a) in `autobuild/archive/TUP5/reports/TUP5S09b.review.md` | done |
+| TUP5S09c | The restore rehearsal knows the table the export leaves out | done |
+| TUP5S09a | Acceptance: full `pnpm verify` (exit 0 in 5889 s), browser suite, K1, K2, the track's KPIs | done |
+| TUP5S09b | These documents | done |
+
+| KPI | Target | Reading | Date |
+| --- | --- | --- | --- |
+| KUP3 | 100 % refused as designed | 100 % (21 of 21 matrix cases) | 2026-12-30 |
+| KUP4 | features off: nothing more; on without a layer: at most 3 ms more at p95 | config.resolved 2.4 ms more with the features on (p95 17.1 ms off, 19.5 ms on, 2000 calls each in turn); me.get p95 14.1 ms off, 14.5 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 0d668a07ee7cfe90 | 2026-12-30 |
+| KUP7 | killed anywhere and run again: same end; a run within 60 s | 14 kill points (delete, delete, forget, forget, forget, forget, mark, delete, mark, forget, forget, forget, delete, stamp), SIGKILL right after each commit, then at most 1 more run(s): 14 of 14 end as the undisturbed one; 250 users, 25 of them gone for 40 days, on the queue bulk: 2 runs, the longest 2.8 s (at most 60), 0 users left over, 13.5 ms a user (gate 17); sources 0d668a07ee7cfe90 | 2026-12-30 |
+| KUP8 | off within 30 s for one tenant, 10 s for all | measured, the server, the worst of 3 each until config.resolved, me.get and personalCaller all follow: the stop for all 4.46 s (at most 10), a feature of one tenant 29.74 s (at most 30), the tenant's setting 0.06 s (at most 30), me.get not asked for the setting, which it does not tell; proven by test in fake time, the browser: 13 of 13 cases of apps/client/test/shell-personal.test.tsx passed; sources 0d668a07ee7cfe90 | 2026-12-30 |
+| KUP13 | 5,000 daily jobs within 15 min | measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 18.4 s from the claim of the schedule to the last end, times 10 is 184 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.2 s of 368 (at most 3: met), automation p95 1.5 s of 368 (at most 5: met), bulk p95 17.4 s of 368 (at most 5: missed, not in the verdict); sources 0d668a07ee7cfe90 | 2026-12-30 |
+| QUIET | 200 ms at p95 behind 10,000 hidden rows | p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90 | 2026-12-30 |
+| K1 | 0 leaks | 0 leaks (4655 cases, 0 failed; tenant tables covered 158 of 158; tenant procedures covered 354 of 354; tenant jobs covered 80 of 80) | 2026-12-30 |
+| K2 | 100 % | 100% (24545 of 24545 matrix cases) | 2026-12-30 |
+| Browser suite (`pnpm test:e2e`) | all pass | 235 passed, 0 failed, 0 flaky, 0 skipped, 2064.4 s | 2026-12-30 |
+
+Over their limits: K1's run took 277 s, and 261 s run again alone, against the suite's 240 s (complete, no leak); in KUP13
+other jobs on the queue `bulk` waited 17.4 s at p95 behind the sweep against 5 s (not in the verdict; finding TUP5-F1). No
+limit was raised.
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/configuration.md` §5.14 (`config.resolved`
+may carry `personal`) and `docs/contracts/permissions.md` §5.10 (the layer widens no access; 5.8, then 5.9, until `main` took
+those numbers), reviewed with TUP5S05 (`autobuild/archive/TUP5/reports/TUP5S05.review.md`). No frozen test changed.
+
+**Independent review.** Done on Fable at high in TUP5S09 (`autobuild/archive/TUP5/reports/TUP5S09.md`); nothing is owed:
+`autobuild/FABLE_OWED.md` has no row of this track. It found eleven things, repaired six and left five open with their
+reason; none let one member read or change what another made. Its own repairs were reviewed on Opus
+(`autobuild/archive/TUP5/reports/TUP5S09.review.md`).
+
+**Screens.** Built (TUP5S10): `/settings/personal` and the staff's `/personal-switch`. Deferred
+(`autobuild/UI_DEFERRED.md`, row TUP5): choosing blocks of `keepVisible` by pointing at them (the builder) and the control
+for `share` (TUP4, once C47-6 is answered).
+
+Deploy: the migrations 4700 (tenant) and 4701 (platform), both additive; no variable; no online step; the job `personal.sweep` starts by itself and finds nothing.
+
+Not verified: nothing was deployed and no production database migrated. The parts are empty, so no row of a member's
+layout, field or page was ever read or written. The two screens have component tests over a faked `fetch` and no browser
+or accessibility test. The sweep for 5,000 tenants is worked out from 500. A personal write or a sweep against a running
+restore swap was judged by reading alone. No erasure calls `forgetPersonal` yet.
+
 ## Final build, track TADY
 
 Track TADY built prepaid advertising money (part 41): a tenant pays its monthly advertising budget and our fee in
@@ -9739,5 +9813,56 @@ before the release; no new variable, no online step, no start-up check. The work
 `advertising.funds` (only tenants with the key) and `advertising.funds-closeout` (every tenant, once a day; one read
 for a tenant without advertising money). Before `advertising.funds` is switched on: the fee (TADY-1), the webhook
 events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
+
+## Final build, track TPO11
+
+Posting on a company's channels, part 58: the wire for LinkedIn. `packages/posts-wire-linkedin` turns a post of an
+organisation (words, pictures, a link, a video) into requests to LinkedIn's API and reads the answers, with look,
+change, removal, comments, names, figures and accounts; `packages/linkedin-restli` hands it LinkedIn's way of writing
+addresses (`docs/ARCHITECTURE.md`, "Posts on channels: the wire for LinkedIn"; `docs/HOWTO.md` for a new API version;
+the facts in `docs/research/posting-linkedin.md`; the live tool `tools/posts/live-linkedin.mjs`, written and not run).
+Nothing changes for people using the app: the package is used by nothing yet. No migration, no feature key, no
+procedure, no job, no screen. No file was copied and no outside package added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TPO11S01a, TPO11S01b | The facts of LinkedIn's pages, the errors, the questions for the live check | done | not run, documents only |
+| TPO11S02a | The packages, requests and reading | done | exit 0, 4204 s (the builder) |
+| TPO11S02b | The run over recorded answers | done | exit 0, 4074 s |
+| TPO11S03 | Errors | done | exit 0, 3173 s |
+| TPO11S14 | Accounts, figures, whose account a request names | done | exit 0, 3142 s |
+| TPO11S05 | Words, a link with our own picture, pictures | done | exit 0, 3230 s |
+| TPO11S06 | Video in parts | done | exit 0, 3569 s |
+| TPO11S07 | Look, change, delete; the wire exists | done | exit 0, 3294 s |
+| TPO11S15 | Comments, notices, answers, names | done | exit 0, 3859 s |
+| TPO11S10 | The whole wire | done | exit 0, 3219 s |
+| TPO11S12a | A small LinkedIn before the pretended network, the shared cases | done | exit 0, 3186 s |
+| TPO11S12b | Histories: faults, kills, unreadable refusals | done | exit 0, 5518 s |
+| TPO11S11b | The live tool (the briefs S11a and S11b as one step) | done | exit 0, 6193 s |
+| TPO11S13 | These documents and the acceptance | done | exit 0, 4792 s (168,000 tests, on main 5656e4d24a); again after the archive, 4884 s (168,064 tests, on main c504fa1d67); browser suites 262 of 262 |
+
+The commits of the runs are in `autobuild/handoff/TPO11/runs.md`.
+
+| Command (TPO11S13) | Result |
+| --- | --- |
+| `pnpm test packages/posts-wire-linkedin` | exit 0: 25 files, 5,794 tests |
+| `pnpm test packages/ads-wire-linkedin` | exit 0: 33 files, 2,137 tests |
+| `node autobuild/archive/TPO11/steps/tpo11-checks.mjs kpi --record` | exit 0: 30 of 30 |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| TPO11-K1: every request and the notice against a recorded answer | 100 % | 30 of 30 (100 %) | target met; LinkedIn was not called |
+
+Not verified:
+
+- **LinkedIn's interface was never called.** The answers are made from its pages. Of the 29 requests 19 have their shape
+  shown by a page, and the notice too; 10 wait for the live check (`accounts.facts`, `image.upload`, `notices.list`,
+  `figures.ugc`, `figures.both`, `comments.list`, `comments.under`, `comments.one`, `comments.answer`, `names.people`).
+  Open are 43 questions of the live tool and 16 by hand (`docs/research/posting-linkedin.md`, "For the live check";
+  `docs/HUMAN_TODO.md`, 12.TPO-8).
+- LinkedIn's approval of our application (12.TPO-2) and its answers in writing (12.TPO-3) are not there.
+- The wire sends nothing by itself; the gate that fills the token and keeps upload addresses sealed is track TPO1's.
+
+Deploy: nothing.
 
 Frozen clauses changed: none.

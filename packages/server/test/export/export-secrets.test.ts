@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { getTenantDb, TRANSIENT_TABLES } from '@erp/db';
+import { getTenantDb, TRANSIENT_TABLES, UNEXPORTED_PERSONAL_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -567,7 +567,13 @@ describe('a table or a column nobody has named', () => {
       ),
     );
     // Kept voice recordings are the speaker's alone (server-admin's voice-recordings.test.ts).
-    const without = [...DERIVED_TABLES, ...TRANSIENT_TABLES, RECORDINGS_TABLE];
+    // Who has a personal layer is not told to whoever gets the archive (TUP5).
+    const without = [
+      ...DERIVED_TABLES,
+      ...TRANSIENT_TABLES,
+      RECORDINGS_TABLE,
+      ...UNEXPORTED_PERSONAL_TABLES,
+    ];
     const inDatabase = rows.filter((r) => !without.includes(r.name));
     // Red for a new table: give it a line in TENANT_COLUMNS.
     expect(Object.keys(TENANT_COLUMNS).sort()).toEqual(inDatabase.map((r) => r.name).sort());

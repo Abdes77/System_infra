@@ -120,6 +120,10 @@ const KEYS = [
   'intake.microsoft_contacts',
   'automations.trials',
   'automations.replay',
+  'personal.layout',
+  'personal.fields',
+  'personal.pages',
+  'personal.share',
   'invoicing.core',
   'finance.tax_provider',
 ] as const;

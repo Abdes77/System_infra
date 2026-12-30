@@ -115,6 +115,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T15K: the tax setup and the tax registrations go back with the entities they describe.
   tax_entity_settings: { restore: 'restore' },
   tax_registrations: { restore: 'restore' },
+  // TUP5: which users have a layer of their own; it goes back with the personal rows it speaks of.
+  // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
+  // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
+  personal_users: { restore: 'restore' },
   // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
   // accounts in it are the tenant's own.
   invoicing_settings: { restore: 'restore' },
@@ -304,6 +308,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
 export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
   .filter(([, info]) => info.restore === 'transient')
   .map(([name]) => name);
+
+/**
+ * The personal tables (part 47) no export of a workspace holds. `personal_users` says who has a
+ * layer of their own and of which parts, and whoever gets the file must not learn that of a
+ * colleague. The file's manifest names the table as left out, which tells of nobody. A later table
+ * `personal_*` is decided by the track that makes it: a member's own fields belong in the full
+ * export by default (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
+ */
+export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users'];
 
 const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
 

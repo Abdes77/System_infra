@@ -1,0 +1,107 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page names uniqueImpressionsCount among the figures; its samples for single posts leave it out.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "elements": [
+        {
+          "organizationalEntity": "urn:li:organization:1000001",
+          "share": "urn:li:share:7000000000000000001",
+          "totalShareStatistics": {
+            "clickCount": 3,
+            "commentCount": 1,
+            "engagement": 0.05,
+            "impressionCount": 100,
+            "likeCount": 2,
+            "shareCount": 0,
+            "uniqueImpressionsCount": 80
+          }
+        },
+        {
+          "organizationalEntity": "urn:li:organization:1000001",
+          "share": "urn:li:share:7000000000000000002",
+          "totalShareStatistics": {
+            "clickCount": 7,
+            "commentCount": 4,
+            "engagement": 0.06,
+            "impressionCount": 230,
+            "likeCount": 5,
+            "shareCount": 1,
+            "uniqueImpressionsCount": 190
+          }
+        }
+      ],
+      "paging": {
+        "start": 0,
+        "count": 10,
+        "links": []
+      }
+    }
+  },
+  "value": [
+    {
+      "externalId": "urn:li:share:7000000000000000001",
+      "figure": "shown",
+      "value": 100
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000001",
+      "figure": "reached",
+      "value": 80
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000001",
+      "figure": "clicks",
+      "value": 3
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000001",
+      "figure": "reactions",
+      "value": 2
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000001",
+      "figure": "comments",
+      "value": 1
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000001",
+      "figure": "shares",
+      "value": 0
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000002",
+      "figure": "shown",
+      "value": 230
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000002",
+      "figure": "reached",
+      "value": 190
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000002",
+      "figure": "clicks",
+      "value": 7
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000002",
+      "figure": "reactions",
+      "value": 5
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000002",
+      "figure": "comments",
+      "value": 4
+    },
+    {
+      "externalId": "urn:li:share:7000000000000000002",
+      "figure": "shares",
+      "value": 1
+    }
+  ]
+}

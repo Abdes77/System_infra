@@ -61,6 +61,10 @@ const staffAudit = (target: string) =>
   );
 
 beforeAll(async () => {
+  // The list is compared with it, and a new test database has no plan yet.
+  await sql(
+    `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
+  );
   owner = await signInStaff('owner');
   support = await signInStaff('support');
 });
