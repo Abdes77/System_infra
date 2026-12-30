@@ -1,10 +1,12 @@
 STATUS: DONE
 
-Merge of main into `claude/final-build-tui02-e-a`, 30 December 2026, in two phases: main 287ac68c80 (TUI05 and others; text work, commit 91bf686ec2, independently reviewed) and then main e7da8fba17 (TUI08; commit 0317133e72), with everything run that phase 1 left open. The full verify was not run here: the session has it run.
+Merge of main into `claude/final-build-tui02-e-a`, 30 December 2026, in two phases: main 287ac68c80 (TUI05 and others; text work, commit 91bf686ec2, independently reviewed), then main e7da8fba17 (TUI08; commit 0317133e72) and main b7b7de539b (pull request 304, bundle 12; commit 2d1e280586), with everything run that phase 1 left open. The full verify was not run here: the session has it run.
 
 ## Phase 2
 
-**The merge of e7da8fba17.** Only the four files of the build's own run conflicted (`PLAN_REVIEW.md`, `SPEC.md`, `plan.json`, `state.json`): this track's versions stay. Eight more files were changed on both sides (three documents, `FINDINGS.md`, the two catalogs, `config/src/index.ts`, `server/test/billing/support.ts`); git joined them and the joins were read; the catalog was compared key by key, no key lost. No frozen contract was joined. Pull request 304 is not in main yet. The lockfile did not change; ten migrations ran.
+**The merge of e7da8fba17.** Only the four files of the build's own run conflicted (`PLAN_REVIEW.md`, `SPEC.md`, `plan.json`, `state.json`): this track's versions stay. Eight more files were changed on both sides (three documents, `FINDINGS.md`, the two catalogs, `config/src/index.ts`, `server/test/billing/support.ts`); git joined them and the joins were read; the catalog was compared key by key, no key lost. No frozen contract was joined. The lockfile did not change; ten migrations ran.
+
+**The merge of b7b7de539b**, which came into main during the tests. Seven files conflicted: `feature-keys.ts`, `features.ts` and the list and title of `contract.test.ts` (main's two `automations.*` keys, then `access.tags` last), the comments in `testing.ts` and `billing/support.ts`, `DECISIONS.md` and `FINDINGS.md` (both sides, main's first). Three migrations ran. No frozen contract was joined.
 
 **Code changed since phase 1, for a reviewer to read:**
 
@@ -12,36 +14,42 @@ Merge of main into `claude/final-build-tui02-e-a`, 30 December 2026, in two phas
 2. `packages/i18n/locales/en.json`: `builder:draftMoved`, `builder:data.field.refused` (the page no longer says that what stands in the form is gone), `builder:data.issue.tags`.
 3. `packages/runtime/src/data/org-units.ts`, `packages/blocks/package.json` (one more export, `./fields/units`): what orders the units is loaded beside the first answer.
 
+4. `packages/server/test/billing/advance-support.ts` and the three files that sweep (`advance-notices`, `advance-notices.slow`, `ended-debt`): they take turns.
+
 `Changed tests:` none lost an assertion. `field-tags.test.tsx`: one title ("in the row below it") and two new cases; `model.test.ts`: one new; `runtime/test/data/org-units.test.tsx`: one new, on code that cannot be loaded. Each new case of the tags and texts failed before the change.
 
-**Results**, each on the joined tree:
+**Results** on the tree with b7b7de539b, and in brackets what ran before on e7da8fba17:
 
 | What | Result |
 | --- | --- |
-| `pnpm typecheck`, `pnpm lint`, `pnpm check`, `frozen.mjs --reviewed` | exit 0 |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check`, `frozen.mjs --reviewed` | exit 0 (exit 0) |
 | `pnpm i18n:test-language`, `pnpm api:openapi` | change nothing |
-| builder, blocks, runtime, config, i18n, api-contract, ui, seed, `apps/client`, `apps/admin` | 13,598 tests passed |
-| server (procedures, permissions, isolation, billing, assistant, ai, shell, print), server-admin (overrides, plans, templates), permissions, records | 34,658 passed, 5 skipped |
-| after the last change: builder, blocks, runtime, i18n, `tools/bundle` | passed |
-| browser, 16 files (access-rules, builder-roles, builder-many-roles, builder-schema, builder-flow, org-units, members, calendar-phone, plan-and-settings, admin/templates, a11y: access, org-units, formulas, views, ai-builder, template-assist) | 33 passed, one red once (below) and the case behind it not run |
-| after the last change: 7 of these files again | 16 passed |
+| builder, blocks, runtime, config, i18n, api-contract, ui, seed, `apps/client`, `apps/admin`; now also industry-packs, automations, `tools/checks`, `tools/bundle` | 16,199 tests passed (13,598) |
+| server (procedures, permissions, isolation, billing, assistant, ai, shell, print, automations), server-admin (overrides, plans, templates), permissions, records | 34,912 passed, 5 skipped, 1 red, see below (34,658 passed, 5 skipped) |
+| after the repair of that one: server billing and regions | 1,208 passed |
+| browser, 16 files (access-rules, builder-roles, builder-many-roles, builder-schema, builder-flow, org-units, members, calendar-phone, plan-and-settings, admin/templates, a11y: access, org-units, formulas, views, ai-builder, template-assist) | all passed in one run (33 passed, one red, see below) |
 | `tui02-checks.mjs moved`, `shell 1.5`, and its own 41 tests | pass |
+
+Red before green: `packages/server/test/billing/advance-notices.test.ts`, once in the whole server run. The cause is main's: since TUI08 a second file, `ended-debt.test.ts`, runs the same sweep, and a notice is claimed once, by whichever file comes first. The two files alone side by side were red 8 times of 8; with the turn (`sweepTurn`) they are green 10 times of 10, and the slow file is green too. No assertion changed.
 
 Red before green: `a11y/template-assist.spec.ts`, once, in the first browser run after the merge. The cause is proven and lies in this machine, not in the code: an old cache of the development server for the staff app. With that state made again the spec is red, with a new cache 8 of 8 are green, with none (as on GitHub) it is green. It is finding TUI02-M3-3.
 
 The pictures in `TUI02-screens/` were taken again. The editor of a field stands in the table under its field, whole on a phone too.
 
-**Documents and briefs:** the currency in the condition editor (`TUI02-DESIGN.md`, S19), the item on a formula taken out of a field (S17), the numbers of the first load (`TUI02-DESIGN.md`, S08b, S09, S16, S18, `plan.json`), findings TUI02-M3-2 and M3-3, four lines in `docs/DECISIONS.md`.
+**Documents and briefs:** the currency in the condition editor (`TUI02-DESIGN.md`, S19), the item on a formula taken out of a field (S17), the numbers of the first load (`TUI02-DESIGN.md`, S08b, S09, S16, S18, `plan.json`), findings TUI02-M3-2 and M3-3, six lines in `docs/DECISIONS.md`.
 
 ## First load
 
 | Tree | kB |
 | --- | --- |
-| main e7da8fba17, five builds in a clean worktree | 349.97 to 350.00, median **349.99** |
-| the joined tree | 350.01 |
-| with the order of the units loaded later | **349.83** |
+| main e7da8fba17, five builds in a clean worktree | 349.97 to 350.00, median 349.99 |
+| **main b7b7de539b**, the same | 350.02 to 350.03, median **350.02** |
+| the joined tree on e7da8fba17, before and after the units moved | 350.01 and 349.83 |
+| **the joined tree now**, three builds | 349.85 to 349.87, median **349.86** |
 
-The limit is 350 kB and stays, so **0.17 kB are left**, for this track and for main together. What the track itself has in the first load is small: the lookup of the units, of which 0.18 kB could go without a visible change, and the name of one key. The rest must come from code that is main's. Each option was built and measured, none is in this branch:
+`For the chain session:` **main alone is over the limit of K6 by 0.02 kB**; its `kpi.json` still says 348.26 kB. This branch brings it back under.
+
+The limit is 350 kB and stays, so **0.14 kB are left**, for this track and for main together. What the track itself has in the first load is small: the lookup of the units, of which 0.18 kB could go without a visible change, and the name of one key. The rest must come from code that is main's. Each option was built and measured on e7da8fba17, none is in this branch:
 
 | Option | Less by |
 | --- | --- |
@@ -49,9 +57,9 @@ The limit is 350 kB and stays, so **0.17 kB are left**, for this track and for m
 | the page `/settings/device` as a chunk (`pageChunk`), like the settings pages beside it | 0.60 kB |
 | the page `/accept-invitation` as a chunk (part of sign-in: needs the independent review) | 0.28 kB |
 | the picker of workspaces as a chunk | 0.22 kB |
-| all four | 2.88 kB (346.97 kB) |
+| all four | 2.88 kB |
 
-The first is the best: one function, which TUI02S08b owns anyway. It stands in that brief now. Since S08a comes before it with 0.17 kB, **S08b, or that one change, should come first if S08a needs more**.
+The first is the best: one function, which TUI02S08b owns anyway. It stands in that brief now. Since S08a comes before it with 0.14 kB, **S08b, or that one change, should come first if S08a needs more**.
 
 # Phase 1, as it was reported
 

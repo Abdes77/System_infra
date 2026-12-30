@@ -30,8 +30,8 @@ The shell of TUI01 part A is in main (5067f0a71). `docs/HOWTO.md`, "Add a screen
 - Buttons: the main action of a list stands in the title row of the page (`MainAction`), not inside the block; a test looks for it in `main`. The buttons of `detail` stand in the block.
 - In browser tests `openSettings(page, host, name)` opens a page through `/settings`, and `settingsNames(page, host)` says what is listed there (`e2e/helpers.ts`).
 
-**The first load.** Main e7da8fba17 (with TUI08) measures 349.99 kB (`MEASURED`; its `kpi.json` says 348.26 kB, which is older). The limit of K6 is 350 kB and is not raised. The track stands at 349.83 kB, since what orders the units is loaded with the first answer now, so **0.17 kB are left for every open step together, and main uses the same room**.
-**Make room first:** `printPage` in `packages/runtime/src/render/OpenPageProvider.tsx` can load `print/printPage.ts` when the button is pressed: measured 348.13 kB, 1.71 kB less. TUI02S08b owns that function and does it. More options with their measured gain stand in `autobuild/reports/TUI02-merge-287ac68c8.md`, "First load". `tui02-checks.mjs shell <n>` allows n kB over main, but never more than 350 kB (`pnpm bundle:report` first):
+**The first load.** Main b7b7de539b (with TUI08 and bundle 12) measures 350.02 kB (`MEASURED`; its `kpi.json` says 348.26 kB, which is older). The limit of K6 is 350 kB and is not raised. The track stands at 349.86 kB, since what orders the units is loaded with the first answer now, so **0.14 kB are left for every open step together, and main uses the same room**.
+**Make room first:** `printPage` in `packages/runtime/src/render/OpenPageProvider.tsx` can load `print/printPage.ts` when the button is pressed: measured 1.71 kB less. TUI02S08b owns that function and does it. More options with their measured gain stand in `autobuild/reports/TUI02-merge-287ac68c8.md`, "First load". `tui02-checks.mjs shell <n>` allows n kB over main, but never more than 350 kB (`pnpm bundle:report` first):
 
 | Step | n | At most | What may come into the first load |
 | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ The spec was written against main 84d043c3e and is not edited. After the merge o
 - QU02.9 and its row in the table: `networkGet` also answers `editable`. A stored list always holds; without the key it can only be read and removed (`editing_locked`), and a support session may only remove it, with a `reason`. No list is "kept and not applied".
 - `builder.publish` and `rollback`: the check is `packages/server/src/procedures/publishing.ts` and gives more codes than the table names (TUI02S08b lists them).
 - Correction 6: the refusal of an export has its own words now; the button that should not be offered is what is left.
-- K6: counted from main's first load at e7da8fba17 (349.99 kB, `MEASURED`). "At most 3 kB over it" and "at most 350 kB" stay; the second one is the one that binds now (section 3).
+- K6: counted from main's first load at b7b7de539b (350.02 kB, `MEASURED`). "At most 3 kB over it" and "at most 350 kB" stay; the second one is the one that binds now (section 3).
 - `roles.perUser`: 0 is a valid value (no role at all).
 - `e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` are main's and run on `basic`; they still count in KU2d.
 - TUI02-F1, F2 and F3 are repaired in main.

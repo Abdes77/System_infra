@@ -1,4 +1,5 @@
-// Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`).
+// Helpers of the billing sweep tests (`advance-notices.test.ts`, `advance-notices.slow.test.ts`,
+// `ended-debt.test.ts`).
 // `billing_advance` and `billing_notices_claim(_region)` act on tenants of the whole shared test
 // database while other files run, so the sweep is given a narrowed platform (docs/HOWTO.md "Write a test
 // that runs beside the whole suite"):
@@ -9,6 +10,8 @@
 //     again (`holdOthers`). The rows are let go right after;
 //   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
 //     claims (a claim of another tenant is made in the database, as it would be by any sweep, but neither mailed nor asserted).
+// A claim is made once, so two files that sweep at the same time would take each other's notices,
+// and each other's cursor: every file that sweeps takes its turn first (`sweepTurn`).
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
 // cursor's value, so a run of the file shortly after another is not taken for a repeat.
 import { join } from 'node:path';
@@ -34,6 +37,29 @@ const roleId = (key: string): string => {
   return found.id;
 };
 const seedActor = { userId: null, staffId: null, requestId: 'billing-advance-test-seed' };
+
+/** The advisory lock of `sweepTurn`; any number no other lock of the test databases uses. */
+const SWEEP_TURN_KEY = 6_309_001;
+
+/**
+ * Waits until no other test file sweeps, and keeps the turn until the function it answers is called:
+ * from before the file's first overdue tenant to after its last sweep. A worker that dies gives the
+ * turn back with its connection.
+ */
+export async function sweepTurn(): Promise<() => Promise<void>> {
+  const taken = Promise.withResolvers<void>();
+  const over = Promise.withResolvers<void>();
+  const turn = withConn('migrator', 'platform', async (c) => {
+    await c.query('select pg_advisory_lock($1::int8)', [SWEEP_TURN_KEY]);
+    taken.resolve();
+    await over.promise;
+  });
+  await Promise.race([taken.promise, turn]);
+  return async () => {
+    over.resolve();
+    await turn;
+  };
+}
 
 /** A budget that never runs out. */
 export const FULL_BUDGET: Budget = { remainingMs: () => 20_000, expired: () => false };

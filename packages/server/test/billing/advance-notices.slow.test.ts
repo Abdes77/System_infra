@@ -27,6 +27,7 @@ import {
   platformSql,
   setBilling,
   sweepClock,
+  sweepTurn,
   usePolicy,
 } from './advance-support.ts';
 
@@ -37,6 +38,7 @@ delete process.env.RESEND_API_KEY;
 let tenants: BillingTenant[];
 let own: string[];
 let clock: Awaited<ReturnType<typeof sweepClock>>;
+let endTurn: (() => Promise<void>) | undefined;
 let started: number;
 
 /** The recipients of a tenant's mail: the owner, or the admins (every user but the viewer). */
@@ -69,6 +71,7 @@ const ageClaims = (tenantId: string) =>
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
+  endTurn = await sweepTurn();
   tenants = await Promise.all([
     billingUserTenant('bss1'),
     billingUserTenant('bss2'),
@@ -91,6 +94,7 @@ afterAll(async () => {
     });
     for (const tenantId of own) await setBilling(tenantId, {});
   }
+  await endTurn?.();
   resetJobs();
 }, 60_000);
 

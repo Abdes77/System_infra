@@ -21,6 +21,7 @@ import {
   platformSql,
   storedOf,
   sweepClock,
+  sweepTurn,
   usePolicy,
 } from './advance-support.ts';
 import {
@@ -51,6 +52,7 @@ delete process.env.RESEND_API_KEY;
 
 let rig: BillingRig;
 let planKey: string;
+let endTurn: (() => Promise<void>) | undefined;
 
 beforeAll(async () => {
   resetJobs();
@@ -60,8 +62,10 @@ beforeAll(async () => {
   vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
   await ensureStandardPlan();
   planKey = await testPlan(rig, 'ended', { unitAmount: 1000 });
-});
+  endTurn = await sweepTurn();
+}, 60_000);
 afterAll(async () => {
+  await endTurn?.();
   await closeJobsHarness();
   resetJobs();
   vi.unstubAllEnvs();

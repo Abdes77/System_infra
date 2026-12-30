@@ -39,6 +39,7 @@ import {
   setBilling,
   storedOf,
   sweepClock,
+  sweepTurn,
   usePolicy,
 } from './advance-support.ts';
 
@@ -67,6 +68,7 @@ let p: BillingTenant;
 let t: BillingTenant;
 let own: string[];
 let clock: Awaited<ReturnType<typeof sweepClock>>;
+let endTurn: (() => Promise<void>) | undefined;
 
 /** One run of the sweep (a fresh memory unless given), then this file's tenants' jobs. */
 async function sweep(memory = billingAdvanceMemory()) {
@@ -96,6 +98,7 @@ const keysOf = (claimed: { tenantId: string; key: string }[], tenantId: string) 
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
+  endTurn = await sweepTurn();
   [p, t] = await Promise.all([billingUserTenant('bsp'), adminTenant('bst')]);
   own = [p.tenantId, t.tenantId];
   await usePolicy(own);
@@ -111,6 +114,7 @@ afterAll(async () => {
     });
     await setBilling(p.tenantId, {});
   }
+  await endTurn?.();
   resetJobs();
 }, 30_000);
 
