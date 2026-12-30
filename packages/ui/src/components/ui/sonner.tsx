@@ -135,7 +135,7 @@ function Plain({ one }: { one: Waiting }) {
   return shown ? (
     <p
       data-slot="plain-message"
-      className="m-0 ms-auto w-full max-w-sm rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
+      className="ms-auto w-full max-w-sm rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
     >
       {one.message}
     </p>

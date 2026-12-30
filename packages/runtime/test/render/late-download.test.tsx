@@ -24,8 +24,13 @@ import {
 import { deferred, fakeApi, meOf } from '../data/helpers.tsx';
 import { config, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
 
+/** What happens while the PDF is made, after the last answer of the server. */
+let whileDrawn: () => Promise<void> | void = () => {};
 vi.mock('../../src/print/pdf.tsx', () => ({
-  renderPdf: async () => new Blob(['%PDF-'], { type: 'application/pdf' }),
+  renderPdf: async () => {
+    await whileDrawn();
+    return new Blob(['%PDF-'], { type: 'application/pdf' });
+  },
 }));
 
 const RECORD = row(7).id;
@@ -94,6 +99,7 @@ function Client() {
 
 beforeEach(async () => {
   saved = [];
+  whileDrawn = () => {};
   sent = [];
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
   vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
@@ -217,6 +223,23 @@ it('a page is not printed when somebody else signs in while the file that prints
   expect(URL.createObjectURL).not.toHaveBeenCalled();
   expect(sent).toEqual([]);
   expect(warned).not.toHaveBeenCalled();
+});
+
+it('a page is not saved when somebody else signs in while its PDF is made', async () => {
+  const made = deferred<void>();
+  let begun = false;
+  whileDrawn = () => {
+    begun = true;
+    return made.promise;
+  };
+  await press('pdf');
+  await act(async () => record.resolve(row(7)));
+  await vi.waitFor(() => expect(begun).toBe(true));
+  await secondSignsIn();
+  await act(async () => made.resolve());
+  await settle();
+  expect(saved).toEqual([]);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
 });
 
 it('the report of an import of the first person reaches nobody after', async () => {

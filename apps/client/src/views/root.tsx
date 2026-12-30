@@ -103,7 +103,8 @@ async function fileMissing(): Promise<void> {
   checking = true;
   try {
     // A captive portal answers everything with a page of its own, which is no JSON.
-    const { ok } = await (await fetch('/api/health', { cache: 'no-store' })).json();
+    const signal = AbortSignal.timeout(10_000);
+    const { ok } = await (await fetch('/api/health', { cache: 'no-store', signal })).json();
     if (ok && !(await loadMessages())) emitAppEvent('refresh-required');
   } catch {
     // No network.

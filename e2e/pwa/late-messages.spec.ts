@@ -111,6 +111,19 @@ test('without a network a message is read, and nobody is asked to reload the pag
   await page.context().close();
 });
 
+test('a file that comes at the second try is no reason to ask for a refresh', async ({
+  browser,
+}) => {
+  let asked = 0;
+  // The idle load and the one of the message fail; the server answers, and the next try succeeds.
+  const page = await home(browser, (route) => (++asked <= 2 ? route.abort() : route.continue()));
+  await serviceGoesAway(page);
+  await expect(drawn(page)).toContainText(UNREACHABLE);
+  expect(asked).toBe(3);
+  await expect(prompt(page)).toHaveCount(0);
+  await page.context().close();
+});
+
 test('a message stands above an open drawer, where the library would draw it', async ({
   browser,
 }) => {
