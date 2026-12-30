@@ -99,24 +99,29 @@ function linkSession({ token, expiresAt }: HeldLink): LinkSession {
   });
 
   /**
-   * A read that is refused as not there may mean a record, a file or the link itself, and only the
-   * link's own procedure tells: it is asked again, and the block says its own sentence meanwhile.
+   * A read of this link, given up with it: nothing waits or is said for a link that has left. One that is
+   * refused as not there may mean a record, a file or the link itself, and only the link's own procedure
+   * tells: it is asked again, and the block says its own sentence meanwhile.
    */
   const judged =
-    <Asked extends unknown[], Answer>(read: (...asked: Asked) => Promise<Answer>) =>
-    async (...asked: Asked): Promise<Answer> => {
+    <Input, Answer>(read: (input: Input, options: { signal: AbortSignal }) => Promise<Answer>) =>
+    async (input: Input): Promise<Answer> => {
       try {
-        return await read(...asked);
+        return await read(input, { signal });
       } catch (error) {
         const code = errorCode(error);
         if (code === 'NOT_FOUND' || code === 'TENANT_LOCKED') void ask();
         throw error;
       }
     };
-  const portal = portalRuntimeApi(client, () => {
-    if (!config) throw new Error('portal.config: no link is open');
-    return config;
-  });
+  const portal = portalRuntimeApi(
+    client,
+    () => {
+      if (!config) throw new Error('portal.config: no link is open');
+      return config;
+    },
+    () => client.portal.me(undefined, { signal }),
+  );
   const { records } = portal;
   const files = portal.files as NonNullable<RuntimeApi['files']>;
   const api: RuntimeApi = {
@@ -126,6 +131,7 @@ function linkSession({ token, expiresAt }: HeldLink): LinkSession {
       list: judged(records.list),
       get: judged(records.get),
       totals: judged(records.totals),
+      labels: (input) => records.labels(input, { signal }),
       computed: judged(records.computed as NonNullable<typeof records.computed>),
     },
     files: { info: judged(files.info), download: judged(files.download) },

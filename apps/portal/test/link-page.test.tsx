@@ -572,6 +572,35 @@ describe('another link in the same tab', () => {
     for (const call of server.requests) expect(call.headers.get('x-portal-link')).toBe(TOKEN_B);
   });
 
+  it('shows nothing of how the reads of the first go on: no refusal, no line of a slow read', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const slowLine = () => document.querySelector('[data-slot="slow-line"]')?.textContent;
+    const { 'portal/records/computed': computed } = server.replies;
+    let give = (_: Response) => {};
+    server.files = [id(61)];
+    server.replies['portal/files/info'] = () =>
+      new Promise((resolve) => {
+        give = resolve;
+      });
+    server.replies['portal/records/computed'] = () =>
+      refusal(429, 'RATE_LIMITED', { retryAfterSeconds: 50 });
+    // The toaster shows again what the tests before this one left there.
+    (await import('@erp/ui')).toast.dismiss();
+    await load(`/l#${TOKEN_A}`);
+    await until(() => server.count('files/info') === 1 && server.count('records/computed') === 1);
+    await pass(5000);
+    expect(slowLine()).toBeTruthy();
+    const answerOfFirst = give;
+    server.files = [];
+    server.replies['portal/records/computed'] = computed as Reply;
+    await act(() => openInTab(TOKEN_B));
+    await act(async () => answerOfFirst(refusal(503, 'SERVICE_UNAVAILABLE')));
+    await says('Q-8');
+    await settle();
+    expect(slowLine()).toBe('');
+    expect(document.querySelector('[data-sonner-toast]')).toBeNull();
+  });
+
   it('of which the first question is still under way is not answered by the first', async () => {
     const { 'portal/linkOpen': open } = server.replies;
     let give = () => {};
