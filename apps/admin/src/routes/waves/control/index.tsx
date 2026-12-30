@@ -5,7 +5,7 @@ import type { RolloutDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../../../api';
+import { api, errorCode } from '../../../api';
 import { conflictReason, issueText } from '../../../views/page-parts';
 import { useSameStaff } from '../../../views/same-staff';
 import { ROLLOUTS_KEY, waveQuery, waveTargetsKey, waveTargetsQuery } from '../queries';
@@ -218,6 +218,7 @@ export function WaveControl({
           isError: applied.isError && !applied.isFetchNextPageError,
           refetch: applied.refetch,
           staleSince: applied.isRefetchError ? applied.dataUpdatedAt : null,
+          refused: errorCode(applied.error) === 'FORBIDDEN',
         },
         more: applied.hasNextPage
           ? {

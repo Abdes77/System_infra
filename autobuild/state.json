@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "016VpDmnq3mEQTFeFkgjKumt",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI19S15c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "dfa20903981176168da215b0f32438f0b67d23c8",
+    "issued": false,
+    "issued_at": "2026-12-30T13:08:52Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI19S01": {
       "status": "done",
@@ -201,7 +210,7 @@
     },
     "TUI19S15c": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     }
@@ -234,6 +243,5 @@
   ],
   "watchdog": "trig_011mHxC8xa3AKKFRzUtytaQ4",
   "runner_started_at": "2026-12-23T21:20:42Z",
-  "taken_over_at": "2026-12-30T11:21:38Z",
-  "reason": "a repair step comes before S15b"
+  "taken_over_at": "2026-12-30T11:21:38Z"
 }

@@ -4,7 +4,6 @@ import type { RolloutTargetEntry } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button } from '@erp/ui';
 import { type ReactNode, useRef } from 'react';
-import { errorCode } from '../../../api';
 import { LoadMore, useKeepFocus } from '../../../views/care/keep-focus';
 import type { WaveSearch } from '../../../views/care/routes';
 import { PageState } from '../../../views/page-parts';
@@ -206,11 +205,12 @@ export interface Read<T> {
   refetch: () => unknown;
   /** The time (ms) of the answer that is shown when the newest read failed, else null. */
   staleSince: number | null;
+  /** The newest read was refused: the page says so, this file asks no error what it is. */
+  refused: boolean;
 }
 
 /** An older answer stands there. A refusal is none: `PageState` takes the answer away and says why. */
-const isOld = (read: Read<unknown>) =>
-  read.staleSince !== null && errorCode(read.error) !== 'FORBIDDEN';
+const isOld = (read: Read<unknown>) => read.staleSince !== null && !read.refused;
 
 /** For the `PageState` below a `Stale`: what that one says is not said once more. */
 export const withoutOld = <T,>(read: Read<T>): Read<T> =>

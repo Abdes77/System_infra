@@ -841,6 +841,27 @@ describe('taking back', () => {
     await until(() => expect(document.querySelector('[data-slot="take-back"]')).toBeNull());
   });
 
+  it('keeps the customers to choose among when a later read fails, and takes them away when it is refused', async () => {
+    const upgraded = server(3);
+    const { staff, client } = await visit(upgraded.answers);
+    await click(choice('chosen'));
+    const boxes = () =>
+      document.querySelectorAll('[data-slot="take-back"] [role="checkbox"]').length;
+    const stale = () => document.querySelector('[data-slot="take-back"] [data-slot="stale"]');
+    await until(() => expect(boxes()).toBe(3));
+    const readAgain = async (code: string) => {
+      staff.answers['rollouts.targets'] = refusal(code);
+      await act(async () => client.invalidateQueries({ queryKey: ['rollouts'] }));
+    };
+    await readAgain('INTERNAL');
+    await until(() => expect(stale()).not.toBeNull());
+    expect(boxes()).toBe(3);
+    await readAgain('FORBIDDEN');
+    await until(() => expect(boxes()).toBe(0));
+    expect(stale()).toBeNull();
+    expect(one('[data-slot="take-back"]')).toContain(tx('pageParts.notAllowed'));
+  });
+
   it('takes back only the chosen customers', async () => {
     const upgraded = server(60);
     const { staff } = await visit(upgraded.answers);

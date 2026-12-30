@@ -116,6 +116,7 @@ function Report({
         isError: detail.isError,
         refetch: detail.refetch,
         staleSince: detail.isRefetchError ? detail.dataUpdatedAt : null,
+        refused: code === 'FORBIDDEN',
       }}
       // `VALIDATION` is the answer to an address whose id is none.
       notFound={code === 'NOT_FOUND' || code === 'VALIDATION'}
@@ -139,6 +140,7 @@ function Report({
           isError: list.isError && !list.isFetchNextPageError,
           refetch: list.refetch,
           staleSince: list.isRefetchError ? list.dataUpdatedAt : null,
+          refused: errorCode(list.error) === 'FORBIDDEN',
         },
         more: list.hasNextPage
           ? {
