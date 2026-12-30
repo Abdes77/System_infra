@@ -3,6 +3,7 @@
 // and in which colour. Conditional formats are not judged.
 import { format, formatColor } from 'numfmt';
 import { ownText } from './cells.ts';
+import { type Budget, ReadStop } from './limits.ts';
 import { NumberFormats } from './xlsx-formats.ts';
 import type { XmlEvents } from './xml.ts';
 
@@ -12,19 +13,27 @@ type Attribute = (name: string) => string | undefined;
 const MIN_POINTS = 2;
 /** Colours that differ by no more in each channel look the same. */
 const SAME_COLOR = 15;
-/** As many of each list as `NumberFormats` keeps formats. */
+/**
+ * As many of each list as `NumberFormats` keeps formats; Excel opens no workbook with so many. One
+ * with more is refused: a style that was not kept would show what it hides.
+ */
 const MOST_LISTED = 100_000;
 /**
  * The format codes that are judged: Excel allows some 250. `numfmt` takes some 30 us for one it has
  * not seen, and 30,000 of them took 1.2 s and 190 MB.
  */
 const MOST_JUDGED = 300;
+/** `numfmt` takes up to 20 us for a value in a long code: so many characters of it are a step. */
+const CHARACTERS_A_STEP = 8;
 /** A code that may colour its text; a condition, a currency or a duration does not. */
 const COLORED = /\[\s*(?:black|blue|cyan|green|magenta|red|white|yellow|colou?r\s*\d)/i;
 
 type Rgb = readonly [red: number, green: number, blue: number];
 
-/** A colour as a file says it; without any of them it is black. */
+/**
+ * A colour as a file says it; without any of them it is black. One that says several is judged by each
+ * of them: programs differ in which they take, LibreOffice the one of the theme.
+ */
 export interface ColorRef {
   rgb?: Rgb;
   theme?: number;
@@ -58,6 +67,10 @@ const NAMED: Readonly<Record<string, Rgb>> = {
 };
 const isSame = (a: Rgb, b: Rgb): boolean =>
   a.every((channel, i) => Math.abs(channel - (b[i] as number)) <= SAME_COLOR);
+const isAmong = (color: Rgb, colors: readonly Rgb[]): boolean =>
+  colors.some((other) => isSame(color, other));
+/** The background of a cell without a fill. */
+const NO_FILL: readonly Rgb[] = [WHITE];
 
 const hex = (text: string): Rgb | undefined => {
   if (!/^(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(text)) return undefined;
@@ -80,6 +93,10 @@ const INDEXED: readonly Rgb[] = [...PALETTE.slice(0, 8), ...PALETTE, BLACK, WHIT
 const THEME = colors(
   'FFFFFF 000000 E7E6E6 44546A 4472C4 ED7D31 A5A5A5 FFC000 5B9BD5 70AD47 0563C1 954F72',
 );
+const SYSTEM = new Map([
+  ['window', WHITE],
+  ['windowText', BLACK],
+]);
 const THEME_SLOTS =
   'lt1 dk1 lt2 dk2 accent1 accent2 accent3 accent4 accent5 accent6 hlink folHlink'.split(' ');
 
@@ -127,55 +144,74 @@ function tinted([r, g, b]: Rgb, tint: number): Rgb {
 /** Read from `xl/styles.xml` and the theme part, as two sets of events. */
 export class ShownStyles implements XmlEvents {
   readonly formats = new NumberFormats();
+  readonly #budget: Budget;
   readonly #fonts: Font[] = [];
   readonly #fills: Fill[] = [];
   readonly #cells: { font: number; fill: number }[] = [];
+  /** The styles these build on, for one that names no font or fill itself. */
+  readonly #bases: { font: number; fill: number }[] = [];
+  #codesListed = 0;
   readonly #indexed: Rgb[] = [];
   readonly #scheme = [...THEME];
   /** The font and fill that is open; none within the lists of other elements, such as `dxfs`. */
   #font: Font | undefined;
   #fill: Fill | undefined;
+  #isScheme = false;
   #slot = -1;
   /** Per code of a format: what it shows nothing for, and whether it may colour a text. */
   readonly #codes = new Map<string, { text: boolean; some: boolean; isColored: boolean }>();
 
+  constructor(budget: Budget) {
+    this.#budget = budget;
+  }
+
+  #list<T>(list: T[], item: T): T {
+    if (list.length >= MOST_LISTED) throw new ReadStop('too_many_cells', 'styles');
+    list.push(item);
+    return item;
+  }
+
   open(name: string, parent: string, attribute: Attribute): void {
+    if (name === 'numFmt' && ++this.#codesListed > MOST_LISTED)
+      throw new ReadStop('too_many_cells', 'styles');
     this.formats.open(name, parent, attribute);
     if (name === 'font') {
-      this.#font = undefined;
-      if (parent === 'fonts' && this.#fonts.length < MOST_LISTED) {
-        this.#font = {};
-        this.#fonts.push(this.#font);
-      }
+      this.#font = parent === 'fonts' ? this.#list(this.#fonts, {}) : undefined;
     } else if (parent === 'font' && this.#font) setFont(this.#font, name, attribute);
     else if (name === 'fill') {
-      this.#fill = undefined;
-      if (parent === 'fills' && this.#fills.length < MOST_LISTED) {
-        this.#fill = { pattern: 'none' };
-        this.#fills.push(this.#fill);
-      }
+      this.#fill = parent === 'fills' ? this.#list(this.#fills, { pattern: 'none' }) : undefined;
     } else if (name === 'patternFill' && parent === 'fill' && this.#fill) {
       const type = attribute('patternType') ?? 'none';
       this.#fill.pattern = type === 'none' || type === 'solid' ? type : 'other';
     } else if (name === 'fgColor' && parent === 'patternFill' && this.#fill)
       this.#fill.color = colorRef(attribute);
     else if (name === 'gradientFill' && this.#fill) this.#fill.pattern = 'other';
-    else if (name === 'xf' && parent === 'cellXfs' && this.#cells.length < MOST_LISTED)
-      this.#cells.push({
-        font: Number(attribute('fontId') ?? 0),
-        fill: Number(attribute('fillId') ?? 0),
+    else if (name === 'xf' && (parent === 'cellXfs' || parent === 'cellStyleXfs')) {
+      const base = parent === 'cellXfs' ? this.#bases[Number(attribute('xfId'))] : undefined;
+      this.#list(parent === 'cellXfs' ? this.#cells : this.#bases, {
+        font: Number(attribute('fontId') ?? base?.font ?? 0),
+        fill: Number(attribute('fillId') ?? base?.fill ?? 0),
       });
-    else if (name === 'rgbColor' && parent === 'indexedColors' && this.#indexed.length < 66)
+    } else if (name === 'rgbColor' && parent === 'indexedColors' && this.#indexed.length < 66)
       this.#indexed.push(hex(attribute('rgb') ?? '') ?? BLACK);
   }
 
   /** The events of the theme part. */
   readonly theme: XmlEvents = {
     open: (name, parent, attribute) => {
-      if (parent === 'clrScheme') this.#slot = THEME_SLOTS.indexOf(name);
+      // A theme may hold further schemes, for a chart or a picture, which cells do not use.
+      if (name === 'clrScheme') this.#isScheme = parent === 'themeElements';
+      else if (parent === 'clrScheme') this.#slot = this.#isScheme ? THEME_SLOTS.indexOf(name) : -1;
       else if (this.#slot >= 0 && THEME_SLOTS[this.#slot] === parent) {
-        const color = hex(attribute(name === 'sysClr' ? 'lastClr' : 'val') ?? '');
-        if (color && (name === 'srgbClr' || name === 'sysClr')) this.#scheme[this.#slot] = color;
+        const value = attribute('val') ?? '';
+        // `lastClr` is what the colour of the system was for the writer, not what it is.
+        const color =
+          name === 'sysClr'
+            ? (SYSTEM.get(value) ?? hex(attribute('lastClr') ?? ''))
+            : name === 'srgbClr'
+              ? hex(value)
+              : undefined;
+        if (color) this.#scheme[this.#slot] = color;
       }
     },
   };
@@ -190,31 +226,35 @@ export class ShownStyles implements XmlEvents {
     return this.#fonts[this.#cells[style]?.font ?? 0] ?? {};
   }
 
-  #rgb(ref: ColorRef | undefined): Rgb {
-    if (!ref) return BLACK;
-    const base =
-      ref.rgb ??
-      (ref.theme !== undefined ? this.#scheme[ref.theme] : undefined) ??
-      (ref.indexed !== undefined
-        ? (this.#indexed[ref.indexed] ?? INDEXED[ref.indexed])
-        : undefined) ??
-      BLACK;
-    return ref.tint ? tinted(base, ref.tint) : base;
+  /** Each colour a reference may stand for; most say one. */
+  #colors(ref: ColorRef | undefined): readonly Rgb[] {
+    if (!ref) return [BLACK];
+    const { rgb, theme, indexed, tint } = ref;
+    const found: Rgb[] = [];
+    const add = (color: Rgb | undefined) => {
+      if (color) found.push(tint ? tinted(color, tint) : color);
+    };
+    if (theme !== undefined) add(this.#scheme[theme]);
+    add(rgb);
+    // Beside the one of a theme it is the colour with its tint already.
+    if (rgb && tint && theme !== undefined) found.push(rgb);
+    if (indexed !== undefined) add(this.#indexed[indexed] ?? INDEXED[indexed]);
+    if (!found.length) add(BLACK);
+    return found;
   }
 
   /** The colour behind the text of a cell, or `null` for a pattern that is not judged. */
-  background(style: number): Rgb | null {
+  background(style: number): readonly Rgb[] | null {
     const fill = this.#fills[this.#cells[style]?.fill ?? 0];
-    if (!fill || fill.pattern === 'none') return WHITE;
-    return fill.pattern === 'solid' ? this.#rgb(fill.color) : null;
+    if (!fill || fill.pattern === 'none') return NO_FILL;
+    return fill.pattern === 'solid' ? this.#colors(fill.color) : null;
   }
 
   /** Whether text in this font is seen on this background. */
-  isSeen(font: Font, background: Rgb | null): boolean {
+  isSeen(font: Font, background: readonly Rgb[] | null): boolean {
     if (font.size !== undefined && font.size < MIN_POINTS) return false;
     if (!background) return true;
-    const color = this.#rgb(font.color);
-    return !isSame(color, background);
+    return !this.#colors(font.color).some((color) => isAmong(color, background));
   }
 
   /** The colour a format gives a value, when it gives one; `[Color n]` is the indexed n + 7. */
@@ -247,11 +287,13 @@ export class ShownStyles implements XmlEvents {
       known = { text, some, isColored: COLORED.test(code) };
       this.#codes.set(ownText(code), known);
     }
+    if ((known.some && value !== null) || known.isColored)
+      this.#budget.takeSteps(Math.ceil(code.length / CHARACTERS_A_STEP));
     if (value === null ? known.text : known.some && isBlank(code, value)) return true;
     if (!known.isColored) return false;
     const color = this.#formatRgb(code, value ?? 'x');
     const background = color && this.background(style);
-    return !!color && !!background && isSame(color, background);
+    return !!color && !!background && isAmong(color, background);
   }
 }
 

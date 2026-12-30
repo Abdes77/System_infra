@@ -48,7 +48,10 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
 - The document reader outside the server is track TIMPUR's (orders 1022, 1026): its runner is `adapters/document-runner.ts`, `adapters/document-reader.ts` is ours. Only drawn pages with `hiddenText` `none` go to the model.
 - Known reds by order in main 13d894911d (orders 1033, 1035 to 1038; repair is pull request 292): `packages/server/test/sites/door/review-order41.test.ts`, `packages/server-admin/test/restore/imports.test.ts`;
   seen by chance: `server-admin/test/revenue/deletion.test.ts`, `ads-text/test/hardening.test.ts`. A red run is never counted as green for them: take main with the repair, then run again.
-- A local whole run is used, no draft pull request.
+- **Whole runs on GitHub** (order 1031 and the chain session, 30 December): local runs stay red until main has the repair of `revenue/deletion.test.ts`. So: the review gate without a local run closes the step in `ab.mjs`
+  as "owes its whole run"; the draft pull request ("Final build, TAS12: ...", first line "draft, not for the lane") gives it on the closing commit; the next step is built meanwhile, and its review gate refuses until the
+  step before has it (`node autobuild/checks/whole-runs.mjs all` shows what is owed). One run at a time, cancel own older ones, push for none while a pull request of the lane waits for a machine. Before S05 starts nothing is owed.
+  With main's repair merged here a local run counts as well. A red on GitHub: repair it, or name its cause outside the track as under "Red"; never pass over it.
 
 ## Runs
 

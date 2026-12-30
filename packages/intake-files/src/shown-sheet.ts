@@ -16,7 +16,8 @@ type Attribute = (name: string) => string | undefined;
 const MOST_COLUMNS = 16_384;
 
 const corrupt = () => new EntryFault('corrupt');
-const isTrue = (text: string | undefined) => text === '1' || text === 'true';
+/** A boolean of XML may have white space around it. */
+const isTrue = (text: string | undefined) => /^\s*(?:1|true)\s*$/.test(text ?? '');
 
 /** A text of the shared table that is not read yet, with the style of the cell that shows it. */
 export interface SharedRef {

@@ -86,7 +86,8 @@ const HOSTILE: [string, () => Uint8Array, keep: boolean][] = [
     () =>
       shownBook({
         fills: [solid('theme="4" tint="0.5"')],
-        styles: Array.from({ length: 100_000 }, () => ({ fill: 1, format: '0;;' })),
+        // With the default one; a workbook with more is refused.
+        styles: Array.from({ length: 99_999 }, () => ({ fill: 1, format: '0;;' })),
         sheets: [
           {
             name: 'S',
@@ -117,6 +118,33 @@ const HOSTILE: [string, () => Uint8Array, keep: boolean][] = [
             ).join(''),
           },
         ],
+      }),
+    false,
+  ],
+  [
+    'a text of a million characters in 45,000 styles',
+    () =>
+      shownBook({
+        shared: [`<r><t>${'x'.repeat(500_000)}</t></r>`.repeat(2)],
+        styles: Array.from({ length: 45_000 }, () => ({})),
+        sheets: [
+          {
+            name: 'S',
+            rows: Array.from(
+              { length: 45_000 },
+              (_, i) => `<row><c s="${i + 1}" t="s"><v>0</v></c></row>`,
+            ).join(''),
+          },
+        ],
+      }),
+    false,
+  ],
+  [
+    'numbers in a long format',
+    () =>
+      flood(HEAD, `<row>${'<c s="1"><v>1234.5678</v></c>'.repeat(10)}</row>`, 9_900, '', {
+        ...one(),
+        styles: [{ format: `${'0'.repeat(240)};;` }],
       }),
     false,
   ],

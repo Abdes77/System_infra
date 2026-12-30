@@ -116,6 +116,16 @@ describe('rows kept and all rows counted', () => {
     SLOW,
   );
 
+  it('sheets behind the last kept cell are unread, and the ones before it are given', async () => {
+    const hidden = { name: 'x', rows: line(1, 'h'), state: 'hidden' as const };
+    // 501 rows of 10 cells each: 19 sheets have fewer than 100,000 cells and 20 have more.
+    const sheets = Array.from({ length: 22 }, (_, i) => ({ name: `${i}`, rows: numbers(500) }));
+    const read = await shown({ sheets: [...sheets, hidden] }, { rows: 500, tables: 30 });
+    expect(read.tables).toHaveLength(19);
+    expect(read.tables[18]).toMatchObject({ name: '18', count: 500, isCounted: true });
+    expect([read.more, read.unread]).toEqual([0, 3]);
+  });
+
   it('three tables kept of five', async () => {
     const sheets = ['a', 'b', 'c', 'd', 'e'].map((name) => ({
       name,

@@ -3,10 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readShownSheets, readSource, type ShownSheets } from '../src/index.ts';
-import { zipped } from './make/archive.ts';
+import { type File, zipped } from './make/archive.ts';
 import { utf8 } from './make/bytes.ts';
 import { encryptedWorkbook, oldWorkbook } from './make/compound.ts';
-import { line, type ShownBook, shownBook, solid, styled, theme } from './make/shown.ts';
+import { line, type ShownBook, shownBook, shownParts, solid, styled, theme } from './make/shown.ts';
 import { num, row, t, text } from './make/workbook.ts';
 
 type Read = Extract<ShownSheets, { ok: true }>;
@@ -88,6 +88,13 @@ describe('readShownSheets', () => {
       ],
     ]);
     expect(read.hidden).toEqual({ ...none, columns: 1 });
+  });
+
+  it('white space around the word that hides a row', async () => {
+    const rows = line(1, 'h') + line(2, 'secret').replace('<row ', '<row hidden=" 1 " ');
+    const read = await shown(shownBook({ sheets: [sheet(rows)] }));
+    expect(tables(read)).toEqual([[['h']]]);
+    expect(read.hidden).toEqual({ ...none, rows: 1 });
   });
 
   it('the covered cells of a merged range', async () => {
@@ -202,6 +209,60 @@ describe('readShownSheets', () => {
     expect(await look({ fonts, styles, colors }, 3)).toBe(true);
   });
 
+  it('a colour said in several ways, by the system or beside other schemes', async () => {
+    const fonts = [
+      '<color rgb="FF000000" theme="0"/>',
+      '<color rgb="FF000000" indexed="9"/>',
+      '<color rgb="FF808080" theme="0" tint="-0.5"/>',
+      '<color theme="0"/>',
+      '<color theme="1"/>',
+    ];
+    const styles = fonts.map((_, i) => ({ font: i + 1 }));
+    const seen = [];
+    for (let style = 1; style <= 3; style++) seen.push(await look({ fonts, styles }, style));
+    // LibreOffice takes the theme before `rgb`: whichever a program takes, the text is not shown.
+    expect(seen).toEqual([false, false, true]);
+    // Only the scheme of the theme itself counts, not one kept for a chart.
+    const [start = '', end = ''] = theme('FFFFFF').split('</a:themeElements>');
+    const more =
+      '<a:extraClrSchemeLst><a:extraClrScheme><a:clrScheme name="y"><a:lt1><a:srgbClr val="FF0000"/></a:lt1></a:clrScheme></a:extraClrScheme></a:extraClrSchemeLst>';
+    const extra = `${start}</a:themeElements>${more}${end}`;
+    expect(await look({ fonts, styles, theme: extra }, 4)).toBe(false);
+    // A window is white, whatever the file says it was for its writer.
+    const window = theme('FFFFFF').replace('val="windowText"', 'val="window"');
+    expect(await look({ fonts, styles, theme: window }, 5)).toBe(false);
+  });
+
+  it('a style that names no font has the one of the style it builds on', async () => {
+    const parts = shownParts({
+      fonts: ['<color theme="0"/>'],
+      styles: [{}],
+      sheets: [sheet(line(1, 'h') + row(2, styled('secret', 1)) + line(3, 'x'))],
+    }).map(([name, content]): File => {
+      if (name !== 'xl/styles.xml') return [name, content];
+      const xml = String(content)
+        .replace('</cellStyleXfs>', '<xf numFmtId="0" fontId="1"/></cellStyleXfs>')
+        .replace('fontId="0" fillId="0" borderId="0" xfId="0"', 'xfId="1"');
+      expect(xml).toContain('<xf numFmtId="0" xfId="1"/>');
+      return [name, xml];
+    });
+    expect(tables(await shown(zipped(parts)))).toEqual([[['h'], ['x']]]);
+  });
+
+  it('more styles than are kept refuse the workbook', async () => {
+    const styles = Array.from({ length: 100_000 }, () => ({ font: 1 }));
+    const bytes = shownBook({
+      fonts: ['<color theme="0"/>'],
+      styles,
+      sheets: [sheet(line(1, 'h') + row(2, styled('secret', 100_000)))],
+    });
+    expect(await readShownSheets({ bytes })).toEqual({
+      ok: false,
+      code: 'too_many_cells',
+      detail: 'styles',
+    });
+  });
+
   it('text in the colour of its fill', async () => {
     const book = {
       fonts: ['<color rgb="FF000000"/>', '<color rgb="FFFF0000"/>', '<color theme="0"/>', ''],
@@ -254,6 +315,16 @@ describe('readShownSheets', () => {
       [null, 'only', 'secret', 'shown'],
     ]);
     expect(read.hidden.cells).toBe(3);
+  });
+
+  it('a long shared text is cut where a cell of Excel would be, its hidden runs left out', async () => {
+    const run = (value: string, font = '') => `<r>${font && `<rPr>${font}</rPr>`}${t(value)}</r>`;
+    const long =
+      run('a'.repeat(1_500)) + run('secret', '<sz val="1"/>') + run('_x0042_'.repeat(9_000));
+    const rows = `${line(1, 'h')}<row r="2"><c r="A2" t="s"><v>0</v></c></row>`;
+    const read = await shown(shownBook({ shared: [long], sheets: [sheet(rows)] }));
+    expect(read.tables[0]?.rows).toEqual([['a'.repeat(1_500) + 'B'.repeat(500)]]);
+    expect(read.notices).toEqual([{ table: 'S', code: 'cell_cut', count: 1 }]);
   });
 
   it('a font under 2 points', async () => {

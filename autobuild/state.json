@@ -4,20 +4,19 @@
   "started_at": "2026-12-29T22:30:46Z",
   "runner": "01Mqro98c7eiTciyfvSs1cYu",
   "lean": true,
-  "current": {
-    "id": "TAS12S01a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "4a8a1efba4e00cca2ef4b44b67a0d9dd5e8e2348",
-    "issued": false,
-    "issued_at": "2026-12-30T00:38:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS12S01a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T02:17:31Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "autobuild/checks/verify-apart.sh",
+        "autobuild/checks/whole-runs.mjs"
+      ]
     },
     "TAS12S01b": {
       "status": "todo",
@@ -59,13 +58,5 @@
     "TAS12S06"
   ],
   "watchdog": "trig_01Xefbarg6sMKNuAtpdMJfbb",
-  "runner_started_at": "2026-12-29T22:30:48Z",
-  "last_failure": {
-    "id": "TAS12S01a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"bash autobuild/checks/verify-apart.sh evidence TAS12S01a\" exited with code 1 (twice in a row). Last output:\n….test.ts > the baseline of a revenue goal > ten signed up and one paid: the same after staff deleted all ten\n FAIL  |node-isolated| packages/server-admin/test/revenue/deletion.test.ts > the baseline of a revenue goal > ten signed up and one paid: the same after the automatic deletion deleted all ten\n FAIL  |node-isolated| packages/server-admin/test/revenue/deletion.test.ts > the baseline of a revenue goal > two companies of one person of the last 180 days, deleted one after the other\n FAIL  |node| packages/server/test/money/fx-fetch-hardening.test.ts > money-rates-fetch: no failure throws into the cron route > a failing fx_rates_on is logged, the run resolves, and the claim is released\n FAIL  |node| packages/server/test/money/fx-fetch-hardening.test.ts > money-rates-fetch: no failure throws into the cron route > a failing fx_rates_put is logged, the run resolves, and the claim is released\n FAIL  |node| packages/server/test/money/fx-fetch-hardening.test.ts > money-rates-fetch: no failure throws into the cron route > a failing job_cursor_get is logged, the run resolves, and the claim is released\n FAIL  |node| packages/server/test/money/fx-fetch-hardening.test.ts > money-rates-fetch: no failure throws into the cron route > a failing job_cursor_set is logged, the run resolves, and the claim is released\nAssertionError: expected '[[\"fx.fetch_failed\",{\"error\":\"Error: …' not to contain 'secret'\nError: NOT_FOUND\nError: connect ECONNREFUSED 127.0.0.1:3000\nverify: FAILED at \"pnpm test\"",
-    "log": "autobuild/logs/TAS12S01a.build.1.log",
-    "at": "2026-12-30T00:37:51Z"
-  }
+  "runner_started_at": "2026-12-29T22:30:48Z"
 }

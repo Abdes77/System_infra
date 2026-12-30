@@ -88,7 +88,9 @@ case $MODE in
     fi
     code_now
     ID=$(runs_on_code verify | tail -n 1)
-    [ -n "$ID" ] || { echo "no full pnpm verify on the code as it is now: the orchestrator starts it after the review"; exit 1; }
+    # No local run on this code: the step owes GitHub's whole run on its closing commit, and only one step
+    # at a time may owe one (order 1031 of the board). A local run that ended red is never passed over.
+    [ -n "$ID" ] || exec node autobuild/checks/whole-runs.mjs owed "$RUN"
     ended_well VERIFY "$ID" || {
       echo "$ID did not pass: $(end_of VERIFY "$ID"). Its log: $RUNS/$ID.log"
       grep -aE '^ *(FAIL|×|✗|AssertionError|Error:)|FAILED' "$RUNS/$ID.log" | sort -u | head -n 60

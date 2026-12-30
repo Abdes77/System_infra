@@ -170,12 +170,17 @@ class Done {
   readonly done = true;
 }
 
+/** Of a text so much is kept, which is more than a cell gives out, also when each character is `_x0041_`. */
+const longestEscaped = (budget: Budget): number => 7 * (budget.limits.maxCellChars + 1);
+
 /** The shared texts with these numbers; reading ends with the last of them. */
 async function readShared(
   parts: Parts,
   part: string,
   wanted: ReadonlySet<number>,
+  budget: Budget,
 ): Promise<Map<number, Runs>> {
+  const longest = longestEscaped(budget);
   const texts = new Map<number, Runs>();
   let last = 0;
   for (const index of wanted) last = Math.max(last, index);
@@ -199,10 +204,11 @@ async function readShared(
       },
       text(text, name, parent) {
         if (!runs || !isTextOf('si', name, parent)) return;
-        if (parent === 'si') runs.push({ text, font: undefined });
+        if (parent === 'si') runs.push({ text: cutText(text, longest), font: undefined });
         else {
           const run = runs.at(-1);
-          if (run) run.text = joinedText(run.text, text);
+          if (run && run.text.length < longest)
+            run.text = joinedText(run.text, cutText(text, longest));
         }
       },
       close(name) {
@@ -218,9 +224,13 @@ async function readShared(
   return texts;
 }
 
+/** So many characters of a shared text are a step for each style it is shown in. */
+const CHARACTERS_A_STEP = 100;
+
 /** What a cell shows of its shared text; `null` for no value and `false` when all of it is hidden. */
 function resolver(texts: Map<number, Runs>, styles: ShownStyles, budget: Budget) {
   type Text = { text: string; isCut: boolean } | null | false;
+  const longest = longestEscaped(budget);
   /** By number and style: many cells name one text. */
   const known = new Map<string, Text>();
   return ({ index, style }: SharedRef): Text => {
@@ -228,13 +238,15 @@ function resolver(texts: Map<number, Runs>, styles: ShownStyles, budget: Budget)
     let found = known.get(key);
     if (found !== undefined) return found;
     const runs = texts.get(index) ?? [];
-    budget.takeSteps(runs.length);
     const background = styles.background(style);
     const own = styles.fontOf(style);
     let joined = '';
     let isHidden = false;
     for (const { text, font } of runs) {
+      budget.takeSteps(1 + Math.ceil(text.length / CHARACTERS_A_STEP));
       if (!text) continue;
+      // The rest would be cut.
+      if (joined.length >= longest) break;
       if (styles.isSeen(font ?? own, background)) joined = joinedText(joined, text);
       else isHidden = true;
     }
@@ -269,7 +281,7 @@ async function read(input: {
     const usual = posix.join(posix.dirname(main), file);
     return relations.byType.get(type) ?? (parts.has(usual) ? usual : undefined);
   };
-  const styles = new ShownStyles();
+  const styles = new ShownStyles(budget);
   const stylesPart = besides('styles', 'styles.xml');
   if (stylesPart) await parts.read(stylesPart, styles);
   const themePart = besides('theme', 'theme/theme1.xml');
@@ -305,7 +317,13 @@ async function read(input: {
         else more++;
         continue;
       }
-      if (!(error instanceof CountStop)) throw error;
+      if (!(error instanceof CountStop)) {
+        // The cells are used up: the sheets before this one are given, and it is none of them.
+        const isFull = error instanceof ReadStop && error.detail === 'maxCells';
+        if (!keep || !isFull || !scanned.some(({ scan: { rows } }) => rows.length)) throw error;
+        unread += sheets.slice(i).filter((s) => !s.isHidden).length;
+        break;
+      }
       stop = error;
     } finally {
       budget.isCounting = false;
@@ -340,7 +358,7 @@ async function read(input: {
   const sharedPart = besides('sharedStrings', 'sharedStrings.xml');
   const texts =
     wanted.size && sharedPart
-      ? await readShared(parts, sharedPart, wanted)
+      ? await readShared(parts, sharedPart, wanted, budget)
       : new Map<number, Runs>();
   const resolve = resolver(texts, styles, budget);
 
