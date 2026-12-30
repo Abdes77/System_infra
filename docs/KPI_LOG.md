@@ -3270,3 +3270,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TSI1S13 | TSI1-builds | every case of register.test.ts | target met; node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts |
 | 2026-12-29 | TSI1S13 | TSI1-browser | 23.3 s | target met; e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts |
 | 2026-12-29 | S081 | K6 | navigation p95 104.1 ms; shell 344.85 kB gzip | target met; visited p95 89.8 ms, hovered p95 104.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | S083 | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 4450 ms, p95 8813 ms; queue empty after 23 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | TSI1close | K1 | 0 leaks (4704 cases, 0 failed; tenant tables covered 158 of 158; tenant procedures covered 354 of 354; tenant jobs covered 80 of 80) | target met; pnpm kpi:k1 --gate, with main 13d894911d |
+| 2026-12-29 | TSI1close | K2 | 24545 of 24545 matrix cases pass, 0 fail | target met; pnpm kpi:k2 --gate, with main 13d894911d |
