@@ -47,7 +47,9 @@ export function jsonBody(request: WireRequest): unknown {
       ? body
       : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body);
   const value: unknown = JSON.parse(text);
-  const bare = text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, '$1');
+  // A run of plain characters in one step: one step for each character ran out of stack on the 6 MB
+  // of the largest image.
+  const bare = text.replace(/("[^"\\]*(?:\\.[^"\\]*)*")|\s+/g, '$1');
   if (JSON.stringify(value) !== bare) {
     throw new Error('the body holds a member twice, or a number or text in another form than JSON');
   }

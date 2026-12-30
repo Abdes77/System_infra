@@ -2,13 +2,10 @@
 
 **Continued by chain C on the copy `claude/final-build-tpo11-c` (from 7914f499c1).** Chain F is away. Everything below that waits for 31 December, names chain F's session or its branch is over; push only to the copy. Check-in: trig_01PELGxbcH9mHXPpZnMpBiat (minute 32). At the end: no pull request; one message to the parent session, then wait.
 
-- S12a green again on this machine, S12b closed by its gate (review applied, 29 December 22:31 UTC). `origin/main` 29de9b5ee is merged and the merge reviewed (`autobuild/reports/TPO11-merge-main.review.md`).
-- Running: `prove TPO11S12b` on that merge (`.tmp/prove/TPO11S12b.log`; lost with the container: run it again). S11a, S11b and S13 are built only when the run before has ended.
-- Its first run was red in one case outside the track (docs/DECISIONS.md, last lines; log `.tmp/prove/TPO11S12b.first.log`); the second and last allowed run started 30 December 00:21 UTC. Red again: take `main` once it holds pull request 292 and TVSP2's d2c1137d32, then prove that merge.
-- S11a and S11b are ONE step now, TPO11S11b (its brief says how), built while that run goes.
-- S11b is built, not gated, not reviewed: until its own commit it lies in `autobuild/handoff/TPO11/S11b.patch` (`git apply`), because a commit outside `autobuild/` would shut `closed TPO11S12b` for a later merge of main.
-- Then: S13; closing (CHAIN.md step 6 a to c). At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
-- For S13, item 7 of its brief: `packages/ads-signals/test/source-tokens.ts` was changed outside the spec (a line lookup that cost the square of the file's length; same results).
+- Closed: S01a to S12b (`runs.md`). S11a and S11b are one step, TPO11S11b: built, gated, reviewed (eb62b7863e). `main` 79c123d8e2 is merged right after it, reviewed (`autobuild/reports/TPO11-merge-main2.review.md`).
+- Running: `prove TPO11S11b` on that merge (`.tmp/prove/TPO11S11b.log`); beside it S13 is written (its brief says what is left to the session).
+- Then the session: `closed TPO11S11b` into `runs.md` and into the report of S13 under `Closing runs:`; the full verify of S13 in this tree (`TPO11-COMMON.md`, section 4), `Verify: exit 0` into the report; gate; review; `ab.mjs finish`; closing (CHAIN.md step 6 a to c). If `main` moved: merge it before S13's full verify, so that this run can stand for the closing too.
+- At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
 
 ## The note of chain F, 25 December 2026, 20:45 UTC
 

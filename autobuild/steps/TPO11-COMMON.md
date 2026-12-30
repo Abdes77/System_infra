@@ -71,7 +71,7 @@ The gate runs, from TPO11S03 on, first `node autobuild/steps/tpo11-checks.mjs cl
 | --- | --- |
 | TPO11S02a | the builder, mode `verified`; this step is closed |
 | TPO11S02b to TPO11S11b, and every repair step | the session that runs the build, once, on the step's final commit, the one after its review, in a worktree of its own: mode `prove`; the gate of the next step asks for it with `closed` |
-| TPO11S13 | the builder (below), mode `verified`; it is the acceptance |
+| TPO11S13 | the session, in this tree, when the builder has ended (its brief says how), mode `verified`; it is the acceptance |
 
 **Builder and reviewer, TPO11S02b to TPO11S11b and repair steps:** you run **no** full `pnpm verify` and wait for none. The report has the line `Verify: open, the session runs it on the final commit`, and names the commands you ran, each with its exit code. Never write that a full verify passed. **Only when you are started because the gate failed on `closed`:** try that command first. Still red: change nothing, and report `STATUS: BLOCKED` with the step it belongs to, the log and the tests that are red; that opens the way to a repair step. It is not yours to repair here.
 
@@ -82,7 +82,7 @@ The gate runs, from TPO11S03 on, first `node autobuild/steps/tpo11-checks.mjs cl
       mkdir -p .tmp/prove; nohup node autobuild/steps/tpo11-checks.mjs prove <step> > .tmp/prove/start.txt 2>&1 &
 
   It takes about 70 minutes. It tests the final commit, or the merge of `main` right after it, in a clean worktree in the temporary folder, whatever the working tree holds. It refuses while another full verify is going, and it makes no third run of a commit that was red twice.
-- The next step may be **built** meanwhile; its gate stays shut until the run ended with exit 0. **TPO11S11a and TPO11S11b are one step since 30 December 2026** (rule of the chain: small steps of one place are one step with one whole run, and nobody waits idle): it is built, as TPO11S11b, while the run of TPO11S12b is going, under the conditions at the head of its brief. The builder of TPO11S13 starts only when the run of TPO11S11b has ended.
+- The next step may be **built** meanwhile; its gate stays shut until the run ended with exit 0. **TPO11S11a and TPO11S11b are one step since 30 December 2026** (rule of the chain: small steps of one place are one step with one whole run, and nobody waits idle): it is built, as TPO11S11b, while the run of TPO11S12b is going, under the conditions at the head of its brief. TPO11S13 writes documents while the run of TPO11S11b is going; its own full run starts after both.
 - **Try `… closed <step>` by hand before you start the next gate,** and start it only when it exits 0: a gate that finds the run still going counts as a failed attempt of the step that waits. `closed` only reads; missing, still going, cut, red, another commit and changed files all end with 1 and say which.
 - Green: keep its line, for `.tmp/` is lost with the machine, and commit it with the next commit: `… closed <step> >> autobuild/handoff/TPO11/runs.md`. A log that is gone before the gates of the next step have passed means: run it again. A line in `runs.md` replaces no log there.
 - A step is called closed, to the chain and on the board, only when its run is green.
