@@ -54,6 +54,21 @@ const planned = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   );
 };
 
+/** A proposal of A for that plan, with a revision the input can name. */
+const proposed = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await planned(call, t);
+  const { status } = await call('intake.setup.propose', {
+    projectId: t.intakeProjectId,
+    planVersion: 0,
+  });
+  if (status !== 200) throw new Error(`intake.setup.propose was answered ${status}`);
+  await asTableOwner(
+    t.tenantId,
+    'update tenant.intake_setup set revision = project_id where project_id = $1::uuid',
+    [t.intakeProjectId],
+  );
+};
+
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
 
@@ -136,6 +151,18 @@ export const procedures: ProcedureInputs = {
   'intake.setup.propose': {
     ...entry((t) => ({ projectId: t.intakeProjectId, planVersion: 0 }), PROJECT),
     prepare: planned,
+  },
+  'intake.setup.save': {
+    ...entry(
+      (t) => ({
+        projectId: t.intakeProjectId,
+        expectedRevision: t.intakeProjectId,
+        choices: [],
+        look: { appName: `${t.subdomain} shown` },
+      }),
+      PROJECT,
+    ),
+    prepare: proposed,
   },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),

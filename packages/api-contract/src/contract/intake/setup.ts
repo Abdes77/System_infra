@@ -99,6 +99,22 @@ export const intakeSetupViewSchema = z.object({
   }),
 });
 
+/** What a person sets for one item. */
+export const intakeSetupChoiceSchema = z.object({
+  /** The item's. */
+  key: z.string(),
+  choice: z.enum(['create', 'map', 'leave']),
+  /** Of `map`: the id of the record type, field or theme to use. */
+  mapTo: z.string().optional(),
+  /**
+   * What a new record type or field is called; cleaned and cut. Without a text the item keeps its label,
+   * and so do items of the kinds `options` and `look`.
+   */
+  label: z.string().optional(),
+  /** Where the options stand that are added to an existing field; a `map` without it adds none. */
+  order: z.enum(['first', 'last']).optional(),
+});
+
 const byProject = z.object({ projectId: z.string() });
 
 export const setup = {
@@ -119,5 +135,40 @@ export const setup = {
    */
   propose: procedure({ ...member, effect: 'change' })
     .input(byProject.extend({ planVersion: count.min(0) }))
+    .output(intakeSetupViewSchema),
+  /**
+   * Stores what the person chose for items of the set-up with the revision `expectedRevision`, all of it
+   * or nothing. An item no choice names keeps what was chosen before, else it is matched again. A person
+   * who may not have fields and options made (`may.create`) can map to a field, but adds no option to it:
+   * `order` is not kept.
+   *
+   * `look` is the name shown and the logo, in the place of the one there was; `null` takes it away, and
+   * left out it stays. It is an item of kind `look`. When there is no room for it, the last items nobody
+   * chose wait for a further round and count in `more`.
+   *
+   * `CONFLICT`: `project_closed`, `project_removing`, `run_active`, `version` when the set-up has another
+   * revision or the plan changed since, `already_settled`.
+   * `VALIDATION`: at `choices.<n>` `unknown_item`; `parent_left` for a field whose new record type is
+   * left out; `not_fitting` for a target that the person does not see or may not import into, that
+   * stands nowhere, whose type does not fit, or that another column of the same table fills: one answer
+   * for all. At `look` `required` when nothing is left of it, `too_many` when every item is chosen; at
+   * `look.logoFileId` `unknown_file` for anything but a logo `builder.themeUpload` stored.
+   */
+  save: procedure({ ...member, effect: 'change' })
+    .input(
+      byProject.extend({
+        expectedRevision: z.string(),
+        choices: z
+          .array(intakeSetupChoiceSchema)
+          .max(INTAKE_SETUP_ITEMS_MAX)
+          .refine((choices) => new Set(choices.map(({ key }) => key)).size === choices.length, {
+            message: 'repeated',
+          }),
+        look: z
+          .object({ appName: z.string().optional(), logoFileId: z.string().optional() })
+          .nullable()
+          .optional(),
+      }),
+    )
     .output(intakeSetupViewSchema),
 };

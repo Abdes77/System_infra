@@ -16657,6 +16657,11 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS04: `order: 'first'` is set only on an item that would else say `last` and that nobody chose; it stays in later proposals, as its key is in `chosen`, also once there are records. A list refused as too slow counts as one with records.
 - TIMPCS04: `may.create` needs the feature `builder` with `config.publish` and `config.edit.data`, `may.roles` (a new record type) also `customize`, `may.look` `builder.theme`, `config.publish` and `config.edit.pages`: the rights D34 names.
 - TIMPCS04 review: an item that was mapped to a field the person does not see or may not write any more loses the ids of its options in the next proposal, as for a deleted field: a new field would get the option ids of the hidden one, and the problem `stale` for ever.
+- TIMPCS04a: whether a target fits is judged after the matching by `setupOps`, which uses `fitsField` with the rules of the shared stage and tag fields, over what the person sees alone: the same rule that later makes the operations. Too little room for new options is no `not_fitting` but the problem `too_many_options`: without `order` a map adds none.
+- TIMPCS04a: a field the plan itself fills from another column of the same table counts as used too (D25): `checkPlan` would refuse it at settling. Of two wishes one save maps to one field the later choice is refused. An item may be mapped to what another item of the set-up creates, as the matching does.
+- TIMPCS04a: a new look takes the place of the whole old one and keeps the item's id and choice; one of which nothing is left is `VALIDATION` `look` `required`, since only `null` removes it. On items of kind `look` and `options` a label is passed over: it would change nothing in the workspace.
+- TIMPCS04a: what the person chose, and the new record types it needs, have room first when a set-up is cut to 500 things (`fitted` in `setup-wishes.ts`), in a new proposal too: else the next proposal would drop a chosen item for one the look had pushed out.
+- TIMPCS04a: a key named twice in `choices` is refused by the contract (`BAD_REQUEST`, `repeated`), like every input of a wrong form.
 
 ## Final build, track T15D
 

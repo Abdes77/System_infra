@@ -5,12 +5,13 @@
 //
 // What the person sees and may write (`seenOf`) is all a proposal is made of. The whole published
 // configuration is asked for problems only, and only codes and keys of items leave that.
-import { LANGUAGE_PATTERN, type LiveObject } from '@erp/config';
+import { ID_PATTERN, LANGUAGE_PATTERN, type LiveObject } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
-import { commitChange, type TenantDb } from '@erp/db';
+import { commitChange, type JsonObject, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { IntakePlan } from '@erp/intake';
 import { QueryLimitError } from '@erp/records';
+import { readFile } from '../adapters/files.ts';
 import {
   proposeSetup,
   reviseSetup,
@@ -20,12 +21,14 @@ import {
   type TemplateHints,
   type Wishes,
 } from '../intake-setup/index.ts';
+import { wantedLook } from '../intake-setup/match.ts';
+import { cleanLabel } from '../intake-setup/names.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { localeOf } from '../procedures/approvals.ts';
 import { policyOf } from '../procedures/csv-import.ts';
 import { publishedConfig } from '../role-access.ts';
 import { needsOf } from './plan.ts';
-import { type SourceInfoPage, wishesOf } from './setup-wishes.ts';
+import { placesOf, type SourceInfoPage, wishesOf, withLook } from './setup-wishes.ts';
 import {
   activeRunOf,
   change,
@@ -148,7 +151,10 @@ function withoutLostOptions(items: readonly SetupItem[], seen: readonly LiveObje
 }
 
 /** Of the chosen keys those whose item is still what was chosen. */
-function stillChosen(row: SetupRow, items: readonly SetupItem[]): Set<string> {
+function stillChosen(
+  row: Pick<SetupRow, 'items' | 'chosen'>,
+  items: readonly SetupItem[],
+): Set<string> {
   const now = new Map(items.map((item) => [item.key, item]));
   const chosen = new Set(row.chosen);
   const kept = row.items.filter(({ key, choice, mapTo }) => {
@@ -156,6 +162,16 @@ function stillChosen(row: SetupRow, items: readonly SetupItem[]): Set<string> {
     return chosen.has(key) && item?.choice === choice && item.mapTo === mapTo;
   });
   return new Set(kept.map(({ key }) => key));
+}
+
+/**
+ * The keys that keep their place when there are too many: what the person chose, and the items whose new
+ * object one of these uses.
+ */
+function keptOf(items: readonly SetupItem[], chosen: ReadonlySet<string>): Set<string> {
+  const used = new Set(items.filter(({ key }) => chosen.has(key)).map(({ mapTo }) => mapTo));
+  const makers = items.filter(({ objectId }) => used.has(objectId)).map(({ key }) => key);
+  return new Set([...chosen, ...makers]);
 }
 
 /**
@@ -201,7 +217,7 @@ async function proposalOf(
     info,
     targets: seen,
     language: await languageFor(t),
-    ...(was && { before: was.wishes }),
+    ...(was && { before: was.wishes, kept: keptOf(was.items, new Set(was.chosen)) }),
   });
   const items = was
     ? reviseSetup(
@@ -230,9 +246,11 @@ const TRIES = 4;
 const nothingNew = (plan: IntakePlan): boolean =>
   Object.values(needsOf(plan)).every((count) => count === 0);
 
-/** Writes a proposal in the place of the set-up with the revision `was`; the row as it is then. */
-async function writeProposal(
+/** Writes a set-up in the place of the one with the revision `was`; the row as it is then. */
+async function writeSetup(
   t: TenantContext,
+  /** The action, and what its audit entry says besides: numbers only. */
+  as: { action: 'setup.propose' | 'setup.save'; detail?: JsonObject },
   projectId: string,
   planVersion: number,
   was: string | null,
@@ -240,7 +258,7 @@ async function writeProposal(
 ): Promise<SetupRow> {
   const revision = newId();
   await commitChange(t.db, {
-    ...change(t.actor, 'setup.propose', 'project', projectId),
+    ...change(t.actor, as.action, 'project', projectId),
     authorize: async () => {},
     apply: async (tx) => {
       const project = await ownProjectForUpdate(tx, t.user.id, projectId);
@@ -276,7 +294,14 @@ async function writeProposal(
       await touch(tx, project.id);
     },
     // Ids and numbers: a label is a text of the customer's file, and so is the key of an item.
-    audit: () => ({ projectId, revision, planVersion, items: made.items.length, ...made.counts }),
+    audit: () => ({
+      projectId,
+      revision,
+      planVersion,
+      items: made.items.length,
+      ...made.counts,
+      ...as.detail,
+    }),
     events: () => [projectChanged(projectId)],
   });
   return { ...made, revision, state: 'proposed', planVersion };
@@ -301,13 +326,229 @@ export async function proposeForPlan(t: TenantContext, projectId: string, planVe
     const seen = seenOf(t, whole);
     const made = await proposalOf(t, { plan, was, info, seen, hints });
     try {
-      const row = await writeProposal(t, project.id, planVersion, was?.revision ?? null, made);
+      const as = { action: 'setup.propose' } as const;
+      const row = await writeSetup(t, as, project.id, planVersion, was?.revision ?? null, made);
       return viewOf(t, row, { planVersion, whole, seen });
     } catch (error) {
       if (!(error instanceof OvertakenError)) throw error;
     }
   }
   throw new IntakeConflictError('version');
+}
+
+// ---------- what the person chooses ----------
+
+/** What a person sets for one item. */
+export interface SetupChoice {
+  key: string;
+  choice: SetupItem['choice'];
+  mapTo?: string | undefined;
+  label?: string | undefined;
+  order?: SetupItem['order'] | undefined;
+}
+export interface SetupInput {
+  expectedRevision: string;
+  choices: readonly SetupChoice[];
+  look?: { appName?: string | undefined; logoFileId?: string | undefined } | null | undefined;
+}
+type Look = NonNullable<Wishes['look']>;
+
+const refuse = (path: string, code: string): never => {
+  throw new ValidationError([{ path, code }]);
+};
+
+/** The look as it is stored; its logo must be a file `themeUpload` gave. */
+async function lookOf(db: TenantDb, given: NonNullable<SetupInput['look']>): Promise<Look> {
+  const { appName, logoFileId } = given;
+  if (logoFileId !== undefined) {
+    const file = ID_PATTERN.test(logoFileId) ? await readFile(db, logoFileId) : null;
+    if (file?.kind !== 'logo') refuse('look.logoFileId', 'unknown_file');
+  }
+  const look = wantedLook({
+    language: 'en',
+    types: [],
+    fields: [],
+    options: [],
+    look: { ...(appName !== undefined && { appName }), ...(logoFileId && { logoFileId }) },
+  });
+  // Only `null` takes the look away.
+  return look ?? refuse('look', 'required');
+}
+
+/** Where the options stand that an item adds; none where it adds none. */
+function orderOf(item: SetupItem, set: SetupChoice, mayCreate: boolean): SetupItem['order'] {
+  if (item.kind !== 'field' && item.kind !== 'options') return undefined;
+  if (set.choice === 'map') return mayCreate ? set.order : undefined;
+  if (set.choice === 'leave' || item.kind === 'field') return undefined;
+  return set.order ?? item.order ?? 'last';
+}
+
+/** An item as the person sets it. The name of the look and of a field that gets options is not its label. */
+function withChoice(item: SetupItem, set: SetupChoice, mayCreate: boolean): SetupItem {
+  const { mapTo: _mapTo, order: _order, ...rest } = item;
+  const hasName = item.kind === 'type' || item.kind === 'field';
+  const label = hasName ? cleanLabel(set.label ?? '') : '';
+  const order = orderOf(item, set, mayCreate);
+  return {
+    ...rest,
+    ...(label !== '' && { label }),
+    choice: set.choice,
+    ...(set.choice === 'map' && set.mapTo !== undefined && { mapTo: set.mapTo }),
+    ...(order && { order }),
+  };
+}
+
+/**
+ * Tells of a mapped field whether another column of one of its tables fills it too, which a plan may not
+ * have (D25). Of two that this save maps to one field, that is the second.
+ */
+function takenIn(
+  plan: IntakePlan,
+  { wishes, items }: Pick<SetupRow, 'wishes' | 'items'>,
+  seen: readonly LiveObject[],
+  choices: readonly SetupChoice[],
+): (key: string) => boolean {
+  const fieldOf = new Map<string, string | undefined>();
+  for (const { key, kind, choice, mapTo, objectId } of items) {
+    if (kind === 'field' && choice !== 'leave')
+      fieldOf.set(key, choice === 'map' ? mapTo : objectId);
+  }
+  const mapped = new Map(choices.flatMap((c, n) => (c.choice === 'map' ? [[c.key, n]] : [])));
+  const turnOf = (key: string): number => mapped.get(key) ?? -1;
+  const typeIds = new Map(seen.flatMap((o) => (o.kind === 'record_type' ? [[o.key, o.id]] : [])));
+  const live = new Map(
+    seen.flatMap((o) => (o.kind === 'field' ? [[`${o.body.typeId} ${o.key}`, o.id]] : [])),
+  );
+  const tables = placesOf(plan, wishes, seen).objects.map(({ fields }, i) => {
+    const { target, fields: columns } = plan.objects[i] as IntakePlan['objects'][number];
+    const typeId = 'typeKey' in target ? typeIds.get(target.typeKey) : undefined;
+    return {
+      keys: new Set(fields.filter((key) => key !== undefined && fieldOf.has(key))),
+      // What the plan names itself is filled whatever becomes of its new options.
+      filled: new Set(
+        columns.map(({ to }) => ('fieldKey' in to ? live.get(`${typeId} ${to.fieldKey}`) : null)),
+      ),
+    };
+  });
+  return (key) => {
+    const id = fieldOf.get(key);
+    const isEarlier = (other: string): boolean =>
+      other !== key && fieldOf.get(other) === id && turnOf(other) < turnOf(key);
+    return tables.some(
+      ({ keys, filled }) =>
+        keys.has(key) && (filled.has(id) || [...keys].some((other) => isEarlier(other as string))),
+    );
+  };
+}
+
+/** What `setupOps` says of an item whose target is none. */
+const NO_TARGET: ReadonlySet<string | undefined> = new Set([
+  'not_fitting',
+  'unknown_type',
+  'target_left',
+]);
+
+/**
+ * Refuses the choices that cannot be. They are judged after the matching, by what the person sees alone:
+ * a target they do not see or may not write is one that stands nowhere.
+ */
+function refuseUnfit(
+  plan: IntakePlan,
+  made: Pick<SetupRow, 'wishes' | 'items'>,
+  seen: LiveObject[],
+  choices: readonly SetupChoice[],
+): void {
+  const now = new Map(made.items.map((item) => [item.key, item]));
+  const { problems } = setupOps(made.items, made.wishes, seen);
+  const codes = new Map<string, string>(problems.map(({ key, code }) => [key, code]));
+  const isTaken = takenIn(plan, made, seen, choices);
+  const issues = choices.flatMap(({ key, choice, mapTo }, n) => {
+    const item = now.get(key);
+    if (choice === 'leave' || item === undefined) return [];
+    const path = `choices.${n}`;
+    if (now.get(item.parent ?? '')?.choice === 'leave') return [{ path, code: 'parent_left' }];
+    if (choice !== 'map') return [];
+    const isMapped = item.choice === 'map' && mapTo !== undefined && item.mapTo === mapTo;
+    const fits = isMapped && !NO_TARGET.has(codes.get(key)) && !isTaken(key);
+    return fits ? [] : [{ path, code: 'not_fitting' }];
+  });
+  if (issues.length > 0) throw new ValidationError(issues);
+}
+
+/** The set-up with what the person chose; everything nobody chose is matched again. */
+async function savedOf(
+  t: TenantContext,
+  input: {
+    plan: IntakePlan;
+    was: SetupRow;
+    choices: readonly SetupChoice[];
+    look: Look | null | undefined;
+    seen: LiveObject[];
+    hints: TemplateHints;
+  },
+): Promise<Proposal> {
+  const { plan, was, choices, look, seen, hints } = input;
+  const mayCreate = mayOf(t).create;
+  const given = new Map(choices.map((set) => [set.key, set]));
+  // Before the choices: only then the item still says whose options it names.
+  const items = withoutLostOptions(was.items, seen).flatMap((item) => {
+    if (item.kind === 'look' && look === null) return [];
+    const isNew = item.kind === 'look' && look !== undefined;
+    const now = isNew ? { ...item, label: look?.appName ?? 'look' } : item;
+    const set = given.get(item.key);
+    return [set ? withChoice(now, set, mayCreate) : now];
+  });
+  const keys = new Set(items.map(({ key }) => key));
+  const unknown = choices.flatMap(({ key }, n) =>
+    keys.has(key) ? [] : [{ path: `choices.${n}`, code: 'unknown_item' }],
+  );
+  if (unknown.length > 0) throw new ValidationError(unknown);
+
+  const chosen = new Set([...was.chosen, ...given.keys()]);
+  // A look that is to be has one place, the theme there is or a new one (D35): it is found each time.
+  const own = given.get('look');
+  if (look === null || (own && own.choice !== 'leave')) chosen.delete('look');
+  const fit =
+    look === undefined
+      ? { wishes: was.wishes, more: 0 }
+      : withLook(was.wishes, look, keptOf(items, chosen));
+  if (fit === null) return refuse('look', 'too_many');
+  const { wishes, more } = fit;
+  const revised = reviseSetup(items, wishes, seen, hints, newId, chosen);
+  refuseUnfit(plan, { wishes, items: revised }, seen, choices);
+  const still = stillChosen({ items, chosen: [...chosen] }, revised);
+  return {
+    wishes,
+    items: await firstWhereEmpty(t, seen, revised, still),
+    chosen: [...still],
+    counts: { more: (was.counts.more ?? 0) + more, passedOver: was.counts.passedOver ?? 0 },
+  };
+}
+
+/** Stores what the person chose for items of the set-up with the revision `expectedRevision`. */
+export async function saveSetup(t: TenantContext, projectId: string, input: SetupInput) {
+  const state = await ownPlan(t.db, t.user.id, projectId);
+  const { plan, project } = state;
+  const { planVersion } = project;
+  refusePlanChange(state, planVersion);
+  const was = await readSetup(t.db, project.id);
+  if (was === null || was.revision !== input.expectedRevision) {
+    throw new IntakeConflictError('version');
+  }
+  if (was.state === 'settled') throw new IntakeConflictError('already_settled');
+  if (plan === null || was.planVersion !== planVersion) throw new IntakeConflictError('version');
+  const look = input.look ? await lookOf(t.db, input.look) : input.look;
+  const { choices } = input;
+  const { whole, hints } = await publishedOf(t);
+  const seen = seenOf(t, whole);
+  const made = await savedOf(t, { plan, was, choices, look, seen, hints });
+  const as = { action: 'setup.save', detail: { choices: choices.length } } as const;
+  try {
+    const row = await writeSetup(t, as, project.id, planVersion, was.revision, made);
+    return viewOf(t, row, { planVersion, whole, seen });
+  } catch (error) {
+    throw error instanceof OvertakenError ? new IntakeConflictError('version') : error;
+  }
 }
 
 // ---------- what the person is shown ----------

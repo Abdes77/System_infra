@@ -547,7 +547,7 @@ function applyBefore(draft: Draft, was: Pick<WishField, 'label' | 'role' | 'opti
   });
 }
 
-/** Takes wishes while there is room; the first without it ends the taking. */
+/** Counts wishes while there is room; the first without it ends the taking. */
 class Room {
   readonly wishes: Wishes;
   more = 0;
@@ -564,7 +564,8 @@ class Room {
     this.bytes = this.empty;
   }
 
-  take<T>(list: T[], wish: T): void {
+  /** Whether there was room for the wish. */
+  take(wish: unknown): boolean {
     // With the comma and the space before the next one.
     const size = bytesOf(wish) + 2;
     // One that fits into no round must not keep the others waiting for ever.
@@ -574,12 +575,76 @@ class Room {
     }
     if (isTooLarge || this.isFull) {
       this.more++;
-      return;
+      return false;
     }
-    list.push(wish);
     this.count++;
     this.bytes += size;
+    return true;
   }
+}
+
+type WishLists = Pick<Wishes, 'types' | 'fields' | 'options'>;
+
+/**
+ * As many of the wishes as a round takes, in their order; `more` counts the rest. Those with a key in
+ * `kept`, and the new types these name, have room before the others.
+ */
+function fitted(
+  { types, fields, options }: WishLists,
+  { language, look }: Pick<Wishes, 'language' | 'look'>,
+  kept: ReadonlySet<string>,
+): { wishes: Wishes; more: number } {
+  const keys = wishKeys({ language, types, fields, options });
+  const isKept = (list: keyof WishLists, i: number) => kept.has(keys[list][i] as string);
+  const first = new Set<unknown>([
+    ...fields.filter((_, i) => isKept('fields', i)),
+    ...options.filter((_, i) => isKept('options', i)),
+  ]);
+  const named = new Set<string>();
+  for (const field of fields) {
+    if (!first.has(field)) continue;
+    for (const ref of [field.owner, field.target]) {
+      if (ref && 'newType' in ref) named.add(ref.newType);
+    }
+  }
+  for (const [i, type] of types.entries()) {
+    if (isKept('types', i) || named.has(type.key)) first.add(type);
+  }
+  // Types first: a field is never there without its new type.
+  const all: unknown[] = [...types, ...fields, ...options];
+  const room = new Room(language, look);
+  const taken = new Set<unknown>();
+  for (const wish of [...all.filter((w) => first.has(w)), ...all.filter((w) => !first.has(w))]) {
+    if (room.take(wish)) taken.add(wish);
+  }
+  const isTaken = (wish: unknown): boolean => taken.has(wish);
+  return {
+    wishes: {
+      ...room.wishes,
+      types: types.filter(isTaken),
+      fields: fields.filter(isTaken),
+      options: options.filter(isTaken),
+    },
+    more: room.more,
+  };
+}
+
+/**
+ * The wishes with this look in the place of theirs; without one when it is null. A look needs room
+ * like every wish: the last wishes that are not in `kept` give it theirs, and `more` counts them.
+ * Null when that is not enough.
+ */
+export function withLook(
+  wishes: Wishes,
+  look: NonNullable<Wishes['look']> | null,
+  kept: ReadonlySet<string>,
+): { wishes: Wishes; more: number } | null {
+  const { look: _, ...rest } = wishes;
+  if (look === null) return { wishes: rest, more: 0 };
+  const made = fitted(rest, { language: rest.language, look }, kept);
+  const keysOf = (w: Wishes): string[] => Object.values(wishKeys(w)).flat();
+  const now = new Set(keysOf(made.wishes));
+  return keysOf(rest).every((key) => now.has(key) || !kept.has(key)) ? made : null;
 }
 
 /**
@@ -598,8 +663,10 @@ export function wishesOf(input: {
   language: string;
   /** The stored wishes of the last proposal. */
   before?: Wishes;
+  /** The keys of the items that are to stay when there are too many. */
+  kept?: ReadonlySet<string>;
 }): { wishes: Wishes; more: number; passedOver: number } {
-  const { plan, info, targets, language, before } = input;
+  const { plan, info, targets, language, before, kept = new Set<string>() } = input;
   const { types, drafts, passedOver: unseen } = readPlan(plan, targets);
   const { columns, passedOver: wrong } = readInfo(plan, info);
   const isSwept = info.every(({ items }) => items.length === 0);
@@ -637,12 +704,8 @@ export function wishesOf(input: {
     }
   }
 
-  // Types first: a field is never there without its new type.
-  const room = new Room(language, before?.look);
-  for (const type of types.values()) room.take(room.wishes.types, type);
-  for (const field of fields) room.take(room.wishes.fields, field);
-  for (const wish of [...options, ...fromPlatform]) room.take(room.wishes.options, wish);
-  return { wishes: room.wishes, more: room.more, passedOver };
+  const lists = { types: [...types.values()], fields, options: [...options, ...fromPlatform] };
+  return { ...fitted(lists, { language, look: before?.look }, kept), passedOver };
 }
 
 // ---------- the way back to the plan ----------
