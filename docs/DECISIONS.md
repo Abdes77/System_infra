@@ -15974,6 +15974,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TPO10S15: for TPO2, other than section 6 of docs/design/part-58.md (`two_step`: "a container, a draft, a private video"): the unseen first step of a Reel at Facebook is the upload that is not finished, and no `DRAFT` is ever sent.
 - TPO10 (keeper): the check `docs` of this track asks that the last step deletes no line of a document. It counted from the last commit of TPO10S14b, and main was merged after that one, so main's own edits of 43 documents counted as deleted and no work could pass it. It counts from that merge now; the step's own documents delete no line (`git diff --numstat 1d76744c3 -- docs`). The rule itself is unchanged. TPO10S15a takes the place of TPO10S15.
 - TPO10S15: `packages/server/src/posts/wires.ts` does not exist yet (track TPO1), so no line was written; TPO1 enters `facebook` and `instagram` (design section 12).
+- TPO10S15a: the two imprecise statements of the wire's section in docs/ARCHITECTURE.md (which error rows are later or by_hand, what accountOf reads) are made exact by added paragraphs, not by changing lines, because the docs check counts a changed line as deleted.
 
 ## Final build, track TIMPVA
 

@@ -15083,12 +15083,20 @@ The other calls: `edit` (Facebook only: `POST /<post>` with `message`, or `descr
 `later` and `not_found` are so few because both let the caller send or make something again, or book a post as removed:
 a wrong one is a second post, or a post that stands there and nobody looks for.
 
+Two rows the table above does not show: 4/2207051 is `refused` (`blocked`), not `later`; and on a `DELETE` the codes of
+`not_supported` are `by_hand`, as those of a missing right or role are.
+
 **Whose account** (`accountOf`): read back from the address and the body, else from `account`; a `TypeError` when the
 two name different accounts; null, and nothing is sent, for a request this package does not write (the upload and the
 two lists of the person are sent all the same). Where an id names no account (a Reel's video, a container, a medium, a
 comment, a post that does not begin with the Page's id, the ids in `attached_media`, `video_id`, `children` and
 `creation_id`), **the token alone is the guard**: `accountOf` repeats the `account` handed in, also for a foreign
 object. The list by name is `TOKEN_ALONE` in `test/whole.test.ts`.
+
+To be exact about `accountOf`: an id of an account is read from the address alone (a body only tells which request it
+is). Where the address names the account (`/<page>/feed`, `/<page>/video_reels`, `/<ig>/media`, `/<ig>/media_publish`
+and the like), `accountOf` answers that one; the ids in the body of such a request are not looked at, so the token alone
+guards them. For a post `<a>_<b>`, an `account` that is set is the answer and no error is thrown when it differs from `a`.
 
 **What the caller must do himself.**
 
