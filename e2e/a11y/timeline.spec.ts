@@ -9,81 +9,25 @@
 // right to read is told nothing is proven on the server ("T07C attack 4" of
 // packages/server/test/isolation/comments.test.ts).
 import { expect, type Page, test } from '@playwright/test';
-import { api, signIn, tenantHost, unique } from '../helpers';
+import { signIn, tenantHost, unique } from '../helpers';
 import { adminOfGallery, goTo } from '../journey';
-import { findings, placesOf } from './scan';
+import {
+  askerOf,
+  DESKTOP,
+  expectNoSidewaysScroll,
+  LANG,
+  PHONE,
+  scanNow,
+  sideBySide,
+  useLanguage,
+} from './walk';
 
 const GALLERY = tenantHost('gallery');
-const DESKTOP = { width: 1280, height: 800 };
-const PHONE = { width: 390, height: 844 };
-const LANG = 'ar-XB';
 
 const slot = (page: Page, name: string) => page.locator(`[data-slot="timeline-${name}"]`);
 const composer = (page: Page) => page.locator('[data-compose] textarea');
 /** The entries of the list itself, without the replies under them. */
 const entries = (page: Page) => page.locator('ol > [data-slot="timeline-entry"]');
-
-async function useLanguage(page: Page, lang: 'en' | typeof LANG): Promise<void> {
-  await page.locator('select[aria-label]').filter({ hasText: LANG }).selectOption(lang);
-  await expect(page.locator('html')).toHaveAttribute('dir', lang === LANG ? 'rtl' : 'ltr');
-}
-
-/** The page as a whole never scrolls sideways. */
-async function expectNoSidewaysScroll(page: Page): Promise<void> {
-  const off = await page.evaluate(() => {
-    const { scrollWidth, clientWidth } = document.documentElement;
-    return scrollWidth - clientWidth;
-  });
-  expect(off, 'px the page can be scrolled sideways').toBe(0);
-}
-
-/**
- * Scans the surface as it is, right after an `expect` of its content: once no animation that ends is
- * running, without the least time and the quiet time of `scan`, which a journey of 15 s has no room
- * for. A finding fails the test at its end. `placed` also reads where the open window stands.
- */
-async function scanNow(page: Page, label: string, placed = false): Promise<void> {
-  await page.evaluate(async () => {
-    const ending = document
-      .getAnimations()
-      .filter(
-        (a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity,
-      );
-    await Promise.allSettled(ending.map((a) => a.finished));
-  });
-  if (placed) {
-    const { windows, misses } = await placesOf(page);
-    expect.soft(windows, `${label}: open windows`).toBe(1);
-    expect.soft(misses, `${label}: off their place`).toEqual([]);
-  }
-  const found = await findings(page);
-  expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
-}
-
-/** Both at once; the first fault is thrown when both have ended, so nothing runs on behind it. */
-async function sideBySide(...work: Promise<unknown>[]): Promise<void> {
-  const ended = await Promise.allSettled(work);
-  for (const one of ended) if (one.status === 'rejected') throw one.reason;
-}
-
-/**
- * Calls the API from Node with the session of `page` (one sign-in per person), also while the page
- * loads. A call must succeed; it answers its data.
- */
-async function askerOf(page: Page) {
-  const cookies = await page.context().cookies(`http://${GALLERY}`);
-  const headers = {
-    'content-type': 'application/json',
-    cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
-  };
-  return async (procedure: string, input: unknown = {}) => {
-    const path = `/api/rpc/${procedure.replace('.', '/')}`;
-    const body = JSON.stringify({ json: input });
-    const answer = await api(GALLERY, path, { method: 'POST', headers, body });
-    expect(answer.status, procedure).toBe(200);
-    return (await answer.json()).json;
-  };
-}
 
 test('timeline: two people comment, mention, answer, edit and delete', async ({ browser }) => {
   const memberContext = await browser.newContext({ reducedMotion: 'reduce', viewport: DESKTOP });
@@ -92,7 +36,10 @@ test('timeline: two people comment, mention, answer, edit and delete', async ({ 
     adminOfGallery(browser),
     signIn(member, 'member@gallery.test', GALLERY),
   ]);
-  const [askAdmin, askMember] = await Promise.all([askerOf(page), askerOf(member)]);
+  const [askAdmin, askMember] = await Promise.all([
+    askerOf(page, GALLERY),
+    askerOf(member, GALLERY),
+  ]);
   let typeId = '';
   const made: string[] = [];
   try {

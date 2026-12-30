@@ -293,7 +293,9 @@ function Related({
         className="h-auto min-h-9 max-w-full justify-start self-start p-0 text-start whitespace-normal"
         onClick={() => tools.onOpenRelated(entry.recordId, entry.typeId)}
       >
-        <bdi>{labels[entry.recordId] || t('timeline.open')}</bdi>
+        {/* The labels of a record made a moment ago may have been asked for before the server had
+            it: until they are asked again the loaded record names itself. */}
+        <bdi>{labels[entry.recordId] || entry.name || t('timeline.open')}</bdi>
       </Button>
       {date.type === 'dateTime' ? (
         <When at={date.value} />

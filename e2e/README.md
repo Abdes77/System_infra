@@ -26,6 +26,13 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
 - Journeys through the money and data settings share `journey.ts`: `adminOfGallery(browser)` (one kept sign-in,
   made anew when it is missing or refused), `scanState(page, label)` (a scan once the animations are over)
   and `ensureCompany(page)` (a company with a country).
+- The journeys of the timeline and of the CRM pages (`a11y/timeline.spec.ts`, `a11y/crm-depth.spec.ts`) share
+  `a11y/walk.ts`: `scanNow` (a scan right after an `expect` of the content, without a least time; it also reads where
+  an open window stands when told that there is one), `sideBySide` (two windows at work at once; the first fault is
+  thrown when both have ended), `askerOf(page, host)` (the API from Node with the session of a page),
+  `useLanguage` and `expectNoSidewaysScroll`. A second window of the same person is a context with the first one's
+  `storageState`, never a second sign-in. Together with `calendar-phone.spec.ts` they may take 60 s
+  (`node autobuild/steps/tui09-checks.mjs journeys`): a new surface joins the walk, it gets no test of its own.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
 - Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 

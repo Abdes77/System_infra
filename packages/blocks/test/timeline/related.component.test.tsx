@@ -104,6 +104,24 @@ describe('a related entry', () => {
     expect(emit.mock.calls).toEqual([['openRelated', { id: 'rec-1', typeId: CALL }]]);
   });
 
+  it('is named by its own label field while the labels do not have it, and "Open" without one', async () => {
+    const call = { ...callType(), labelFieldId: CALL_TITLE };
+    const rows = [callRow('new-1', '2027-01-15T09:30:00.000Z')];
+    const rt = timelineRuntime({
+      types: types(call),
+      records: { [CALL_DEAL]: recordsFeed(rows) },
+    });
+    const settings = { related: [callSource({ titleFieldId: undefined })] };
+    const name = (h: HTMLElement) => h.querySelector('[data-slot="timeline-open"]')?.textContent;
+    // `records.labels` answers nothing for an id that does not begin with "rec-".
+    expect(name(await show(rt, settings))).toBe('Subject new-1');
+    // A label field the user does not see names nothing.
+    call.fields = call.fields.filter((f) => f.id !== CALL_TITLE);
+    m?.unmount();
+    m = undefined;
+    expect(name(await show(rt, settings))).toBe('Open');
+  });
+
   it('takes the type name without a title, and shows a date without a time', async () => {
     const rt = timelineRuntime({
       types: types(),

@@ -263,6 +263,21 @@ describe('the actions', () => {
       });
     }
   });
+
+  it('no form begins with a field that opens a list of records when it gets the focus', () => {
+    // A drawer gives its first field the focus: the open list would cover the fields under it.
+    const first: Record<string, string> = {};
+    for (const o of doc.objects.filter((x) => x.kind === 'page')) {
+      for (const node of nodesOf((o.body as PageBody).root)) {
+        if (node.type !== 'form') continue;
+        const { sections } = node.settings as FormSettings;
+        const at = doc.objects.find((x) => x.id === sections[0]?.fields[0]) as ConfigObject;
+        first[`${o.key} ${node.id}`] = (at.body as { type: string }).type;
+      }
+    }
+    expect(Object.keys(first).length).toBeGreaterThan(15);
+    expect(Object.entries(first).filter(([, t]) => t === 'reference' || t === 'user')).toEqual([]);
+  });
 });
 
 describe('the form of a new interaction', () => {

@@ -100,17 +100,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Draws the page, also once more when the rows of the runtime have changed. */
+const draw = (s: Record<string, unknown> = settings) =>
+  view.render(
+    <BlockRuntimeContext.Provider value={rt.runtime}>
+      <BlockBoundary registry={registry} node={node(s)} emit={emit} />
+    </BlockRuntimeContext.Provider>,
+  );
 async function show(
   rows: RecordRow[],
   s: Record<string, unknown> = settings,
   options: Parameters<typeof calendarRuntime>[0] = {},
 ) {
   rt = calendarRuntime({ rows, ...options });
-  await view.render(
-    <BlockRuntimeContext.Provider value={rt.runtime}>
-      <BlockBoundary registry={registry} node={node(s)} emit={emit} />
-    </BlockRuntimeContext.Provider>,
-  );
+  await draw(s);
   for (let i = 0; i < 100 && !q('[data-slot="calendar-block"]'); i++) await wait(10);
 }
 const q = (sel: string) => view.host.querySelector(sel);
@@ -453,6 +456,64 @@ describe('calendar move: keyboard', () => {
 
     expect(rt.updateRecord).not.toHaveBeenCalled();
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  /** "Move to…" by keyboard: the rows have the new day once `arrive` is called. */
+  async function moveBy(day: string) {
+    const item = record(ITEM, { [DUE]: '2030-02-12', [TITLE]: 'Report' });
+    await show([item]);
+    let arrive = () => {};
+    rt.updateRecord.mockImplementationOnce(
+      () =>
+        new Promise<RecordRow>((resolve) => {
+          arrive = () => {
+            const moved = { ...item, version: 3, values: { ...item.values, [DUE]: day } };
+            rt.rows.set(ITEM, [moved]);
+            resolve(moved);
+          };
+        }),
+    );
+    const before = entryOf(item);
+    before.focus();
+    await key(before, 'Enter');
+    await click(q('[data-slot="calendar-menu-move"]'));
+    await setValue(doc('[data-slot="calendar-move-input"]'), day);
+    await submit(doc('[data-slot="calendar-move-input"]'));
+    await wait(10);
+    expect(document.activeElement).toBe(before);
+    return {
+      item,
+      before,
+      arrive: async () => {
+        await act(async () => arrive());
+        await draw();
+        await wait(0);
+      },
+    };
+  }
+
+  it('Move to… takes the focus along to the new day', async () => {
+    const { item, before, arrive } = await moveBy('2030-02-20');
+    await arrive();
+    expect(before.isConnected).toBe(false);
+    expect(entryOf(item).closest('[data-day]')?.getAttribute('data-day')).toBe('2030-02-20');
+    expect(document.activeElement).toBe(entryOf(item));
+  });
+
+  it('Move to… a day that is not shown leaves the focus on the day the entry stood on', async () => {
+    const { item, arrive } = await moveBy('2030-06-20');
+    await arrive();
+    expect(entryOf(item)).toBeNull();
+    expect(document.activeElement).toBe(q('[role="gridcell"][data-day="2030-02-12"]'));
+  });
+
+  it('Move to… does not take the focus from where the person has gone meanwhile', async () => {
+    const { item, arrive } = await moveBy('2030-02-20');
+    const today = q('[data-slot="calendar-today"]') as HTMLElement;
+    today.focus();
+    await arrive();
+    expect(entryOf(item)).not.toBeNull();
+    expect(document.activeElement).toBe(today);
   });
 
   it('offers no Move to… while the entry is being saved', async () => {

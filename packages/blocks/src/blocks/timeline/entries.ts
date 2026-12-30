@@ -6,6 +6,7 @@ import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { FieldValue, RecordRow } from '@erp/records/model';
 import type { HistoryEntry, TimelineEntry } from '../../hooks.ts';
 import { type FeedPage, mergeTimeline } from '../../timeline-merge.ts';
+import { nameInRow } from '../form/model.ts';
 import { mentionedIn } from './body.ts';
 import type { VisibleRelated } from './related.ts';
 
@@ -38,6 +39,8 @@ export type Entry =
       typeId: string;
       typeName: ResolvedRecordType['name'];
       recordId: string;
+      /** Its name from its own values, for as long as `records.labels` has none for it. */
+      name?: string;
       /** The title field and its value; absent without a visible field or a value. */
       title?: { field: ResolvedField; value: FieldValue };
       /** The stored date: `at` is its time in the list. */
@@ -112,6 +115,7 @@ export function relatedFeed(
     const at = timeOfDate(source.date.type, value);
     if (at === null) return [];
     const title = source.title ? row.values[source.title.id] : undefined;
+    const name = nameInRow(source.type, row);
     return [
       {
         kind: 'related',
@@ -120,6 +124,7 @@ export function relatedFeed(
         typeId: source.type.id,
         typeName: source.type.name,
         recordId: row.id,
+        ...(name === undefined ? {} : { name }),
         ...(source.title && !isEmpty(title)
           ? { title: { field: source.title, value: title as FieldValue } }
           : {}),

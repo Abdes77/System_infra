@@ -266,6 +266,8 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
   const [view, setView] = useState<CalendarView>(settings.view);
   const [anchor, setAnchor] = useState<Day>(today);
   const [focused, setFocused] = useState<Day | null>(null);
+  // Counts the presses on "Today": the week brings the day into view again, also when it is shown.
+  const [todays, setTodays] = useState(0);
   // Set by a key that moves the focus: the grid puts the DOM focus on the new day once it shows.
   const moveFocus = useRef(false);
   const range = useMemo(() => visibleRange(view, anchor, firstDay), [view, anchor, firstDay]);
@@ -330,6 +332,7 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
               onClick={() => {
                 setAnchor(today);
                 setFocused(today);
+                setTodays((n) => n + 1);
               }}
             >
               {t('today')}
@@ -393,6 +396,7 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
             anchor={anchor}
             today={today}
             focusDay={focusDay}
+            todays={todays}
             onFocusDay={setFocused}
             onMoveFocus={focusKey}
             moveFocus={moveFocus}
@@ -422,6 +426,8 @@ interface BodyProps {
   anchor: Day;
   today: Day;
   focusDay: Day;
+  /** How often "Today" was pressed. */
+  todays: number;
   onFocusDay(day: Day): void;
   /**
    * A key moved the focus to this day (the anchor follows when it is out of range, and on Page
@@ -492,6 +498,15 @@ function Body(props: BodyProps) {
   const [dialog, setDialog] = useState<EntryPlace | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const rootRef = useRef<Element | null>(null);
+  // The entry "Move to…" has moved: once its new rows arrive its old button is gone, and with it
+  // the focus, which then goes on to the entry at its new place.
+  const movedRef = useRef<EntryPlace | null>(null);
+  useEffect(() => {
+    const place = movedRef.current;
+    if (!place || place.anchor.isConnected) return;
+    movedRef.current = null;
+    if (document.activeElement === document.body) focusBack(place, rootRef.current);
+  });
   const dndId = useId();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   // The pointer of the drag in progress, kept from the native events as they arrive.
@@ -717,7 +732,10 @@ function Body(props: BodyProps) {
           entry={dialog.entry}
           title={titleOf(dialog.entry)}
           timeZone={fmt.timeZone}
-          onMove={(target) => save(dialog.entry, target)}
+          onMove={(target) => {
+            movedRef.current = dialog;
+            save(dialog.entry, target);
+          }}
           onClose={() => setDialog(null)}
           onClosed={() => focusBack(dialog, rootRef.current)}
         />
@@ -775,7 +793,7 @@ function EntryMenu(props: {
     if (!ref.current?.contains(e.relatedTarget as Node | null)) props.onClose(false);
   };
   const item =
-    'flex w-full rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent focus:bg-accent focus:outline-hidden disabled:opacity-50';
+    'flex w-full items-center rounded-sm px-2 py-1.5 text-start text-sm max-sm:min-h-9 hover:bg-accent focus:bg-accent focus:outline-hidden disabled:opacity-50';
   return (
     <div
       ref={ref}
@@ -1257,8 +1275,22 @@ function MonthGrid(props: ViewProps) {
 
 function WeekGrid(props: ViewProps) {
   const { t } = useTranslation('calendar');
-  const { range, placements, fmt } = props;
+  const { range, placements, fmt, focusDay, todays } = props;
   const keys = useGridKeys(props);
+  const shownDay = useRef(focusDay);
+  shownDay.current = focusDay;
+  // Where the week is wider than its card (a phone), the day in focus is brought into view when the
+  // week opens or changes and on "Today". Not on every focus: a press on a day that is half in view
+  // would move it from under the finger.
+  useLayoutEffect(() => {
+    const table = keys.ref.current;
+    const day = table?.querySelector(`[role="gridcell"][data-day="${shownDay.current}"]`);
+    const card = table?.parentElement;
+    if (!card || !day) return;
+    const [view, column] = [card.getBoundingClientRect(), day.getBoundingClientRect()];
+    if (column.right > view.right) card.scrollLeft += Math.ceil(column.right - view.right);
+    else if (column.left < view.left) card.scrollLeft -= Math.ceil(view.left - column.left);
+  }, [range.start, todays]);
   const days = range.weeks[0] ?? [];
   // Per day, the date-time entries by the hour they start in on that day.
   const byHour = new Map<Day, Map<number, Placement[]>>();
@@ -1407,7 +1439,7 @@ function Agenda(props: ViewProps) {
                   moving={props.moving}
                   origin={`agenda:${day}`}
                   draggable={false}
-                  className="py-1 text-sm"
+                  className="py-1 text-sm max-sm:min-h-9"
                 />
               </li>
             ))}
