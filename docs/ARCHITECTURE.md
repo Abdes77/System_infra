@@ -15842,27 +15842,29 @@ it the dialog stays open and each counted code (also a typed one) starts the 60 
 
 ### What ends the camera
 
-Each of these stops every track at once: a code that counts (without `continuous`); *Close* or Escape; the reader being
-removed from the page; a press of *Choose a picture*; the page being hidden (`visibilitychange`, `pagehide`, or hidden
-already when the camera is asked for or arrives); 60 s by either clock (the one on the wall or `performance.now`); the
-track ending (unplugged, permission withdrawn) or the permission turning to `denied`; a track muted for 2 s; the video
-refusing to play; ten frames in a row that cannot be made; no way of reading left; an error of
-`getUserMedia` (not allowed, no camera, busy, other). A stream or frame that arrives after that is stopped or closed
-and changes nothing. *Change camera* lets the old stream go and opens the next one. Other `formats` from the caller open
-only the reader anew: the camera and its 60 s go on.
+Each of these stops every track at once: a code that counts (without `continuous`); *Close*, Escape or a press beside
+the dialog; the reader being removed from the page; a press of *Choose a picture*; the page being hidden
+(`visibilitychange`, `pagehide`, or hidden already when the camera is asked for or arrives); 60 s by either clock (the
+one on the wall or `performance.now`); the track ending (unplugged, permission withdrawn) or the permission turning to
+`denied`; a track muted for 2 s; the video refusing to play; ten frames in a row that cannot be made; no way of
+reading left; an error of `getUserMedia` (not allowed, no camera, busy, other). A stream or frame that arrives after
+that is stopped or closed and changes nothing. *Change camera* lets the old stream go and opens the next one. Other
+`formats` from the caller open only the reader anew: the camera and its 60 s go on.
 
 ### What the caller gets
 
 `onCode(text, format)`: `format` is one of the seven or `typed` (the field cannot tell a hand scanner from a person).
-The text of a camera or picture code is unchanged apart from the GS1 marks (see `docs/HOWTO.md`); it is foreign text
-with U+001D between GS1 fields. Never put it into an address, HTML or a log; look it up through a procedure. An
-exception thrown in `onCode` goes to `reportError` and the camera goes on where it was on.
+The text of a camera or picture code is unchanged apart from the GS1 marks (see `docs/HOWTO.md`); it is foreign text,
+with U+001D where a GS1 code has a separator. Never put it into an address, HTML or a log; look it up through a
+procedure. An exception thrown in `onCode` goes to `reportError` and the camera goes on where it was on.
 
 ### Where the package is, and why the start carries no JavaScript or CSS
 
 - A subpath export of its own (`@erp/ui/code-reader`), not in the index of `@erp/ui`: a screen loads it with `import()`.
-- The package is imported by the worker only (`new Worker(new URL('./worker.ts', ...))`), so even a screen that loaded
-  the component brings the package only when the second way is opened.
+- The package is imported by the worker only (`new Worker(new URL('./worker.ts', ...))`), so a screen that loaded
+  the component runs the package only when the second way is opened. But the client's service worker fetches every file
+  of a build in the background (`apps/client/src/pwa/sw.ts`): as soon as a screen uses the reader, the worker's file
+  (about 83 kB gzip) is among them, for everybody, after the start and not in it.
 - `tools/bundle/report.mjs` (`readerInShell`) fails `pnpm bundle:report` when the component or the package is in the
   client's start.
 - The folder uses no class name of its own, because the apps scan all of `packages/ui/src` for classes; the test
@@ -15874,9 +15876,9 @@ exception thrown in `onCode` goes to `reportError` and the camera goes on where 
 
 `apps/client` sends `camera=(self)` in `Permissions-Policy`; `apps/admin` and `apps/portal` keep `camera=()`. The local
 servers send the same header (`tools/build/app-headers.mjs`). `tools/checks/deploy-config.mjs` and the F-07 test pin it.
-A frame of another origin gets no camera. A frame that shows foreign content needs `sandbox` without
-`allow-same-origin`, or it has our origin and the camera (`docs/THREAT_MODEL.md`, "The camera of the client app",
-CAM-4).
+A frame of another origin gets no camera. A frame of our own address or with `srcdoc` that shows foreign content needs
+`sandbox` without `allow-same-origin`, or it has our origin and the camera (`docs/THREAT_MODEL.md`, "The camera of the
+client app", CAM-4).
 
 ### What is not there, and what can be wrong
 
@@ -15887,7 +15889,8 @@ CAM-4).
   is refused.
 - A very small, very grainy picture can give a false EAN-8. The rule that guards this costs a part of the small, slightly
   blurred EAN-8 and Code 39. An EAN with less than 5 modules of paper beside it is not read.
-- A PDF417 whose text is only the letter A is refused (it is what the package makes of one it saw nothing of).
+- A PDF417 whose text is nothing but letters A (`A`, `AAAA`) is refused (it is what the package makes of one it saw
+  nothing of).
 - Letters of a QR code that does not name its set are guessed. A single half-width katakana is read as a Latin sign
   (`ｱ 5` comes out as `± 5`); two Latin signs side by side, or two windows-1252 signs with one letter between them
   (`“I’m`), can come out as katakana or kanji; GBK and cp1256 are mostly not read but can come out wrong; in real
@@ -15895,6 +15898,9 @@ CAM-4).
   PDF417 are not understood.
 - In large photos, codes with bars under about 2.5 pixels after scaling to 1,280 are often not read.
 - A reader that needs more than 1.5 s a frame never confirms a bar code of lines.
+- With `continuous`, three or more codes in view that need different angles can count again although they stayed in view
+  (the package's way keeps two angles, `MOST_KEPT` in `package/turns.ts`).
+- A code of the camera that closes the dialog in the middle of a hand scan loses that scan as a whole.
 - What the browser's own reader gives for GS1 codes and old letter sets is not known.
 - `@zxing/library` is in maintenance mode and the deep import paths are not promised: the version is pinned.
 - Not tried: a real phone or light, a call, a real hand scanner, Safari, Firefox, a hosted answer of the header.

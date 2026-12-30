@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "6283f3036a02b22b21401c84ca3982a062ec0faa",
-    "issued": false,
-    "issued_at": "2026-12-30T08:57:32Z",
+    "issued": true,
+    "issued_at": "2026-12-30T10:50:02Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "cb8228812ed4666c8ccbd5af68b2b5fada5631ef"
   },
   "steps": {
     "TIP10S01": {
