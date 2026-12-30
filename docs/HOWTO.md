@@ -2488,6 +2488,9 @@ version"). In this order:
 4. **Recorded files first.** For every shape that changed, write the file of `test/recorded/<key>/` from the new page,
    with the new `page`, `read` and `confirmed`; see it fail. A recorded request names what stands behind the version,
    so an unchanged one stays.
+   One exception: the upload address of a Reel is handed out by Meta and holds the version itself. The sample stands in
+   `test/recorded/requests.ts`, `fb.reel.upload/request.json`, and the `answer.json` of `fb.reel.upload` and
+   `fb.reel.status`: change it in all four or in none, else those tests fail.
 5. **Code.** Change it until `pnpm test packages/posts-wire-meta` passes; then
    `pnpm exec vitest run tools/posts/test/live-meta.test.ts` and `pnpm verify`.
 6. **Live check.** `node tools/posts/live-meta.mjs --yes` against a Page of our own (`docs/HUMAN_TODO.md`, 12.TPO-8)

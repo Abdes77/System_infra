@@ -15504,6 +15504,10 @@ is). Where the address names the account (`/<page>/feed`, `/<page>/video_reels`,
 and the like), `accountOf` answers that one; the ids in the body of such a request are not looked at, so the token alone
 guards them. For a post `<a>_<b>`, an `account` that is set is the answer and no error is thrown when it differs from `a`.
 
+One request has another form than "What it is" says: the upload of a Reel (`uploadOf: 'reel'`) goes to the address Meta
+handed out, sign for sign, with `OAuth {{secret:oauthAccessToken}}` in `authorization` and **no proof**; its `secrets`
+names `oauthAccessToken` alone, and `accountOf` answers null for it.
+
 **What the caller must do himself.**
 
 - Do the second step again only after `not_public` at two looks 5 minutes apart, and run `prepare` until it is null
@@ -15527,6 +15531,8 @@ guards them. For a post `<a>_<b>`, an `account` that is set is the answer and no
 - Stop after 100 pages of a list: cursors can go round.
 - At Facebook take only a candidate with `ours: true` for found.
 - Look once more before a person's *send it again*.
+- Clean and cut the names of `readAccounts` before they are stored or shown: they come as Meta gives them, of any
+  length and with control and direction signs.
 
 **Recorded answers.** For each of the 38 keys of `test/recorded/keys.ts` a folder of `test/recorded/` holds the
 request, the good answers and the errors (a notice: the good answers alone), each with `page`, `read` and `confirmed`;
