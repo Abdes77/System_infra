@@ -8,13 +8,13 @@ import { type Branch, isBranch, isObject, textsOf, valuesAt, wholesOf } from './
 
 type Reviver = Parameters<typeof JSON.parse>[1];
 /** Node has it; the library types do not know it yet. */
-const { rawJSON, isRawJSON } = JSON as unknown as {
+export const { rawJSON, isRawJSON } = JSON as unknown as {
   rawJSON(text: string): unknown;
   isRawJSON(value: unknown): boolean;
 };
 
 /** The value of a JSON text, each whole number too long for JavaScript as `long` makes it; else undefined. */
-function parsed(text: string, long: (digits: string) => unknown): unknown {
+export function parsed(text: string, long: (digits: string) => unknown): unknown {
   const exact = (_key: string, value: unknown, { source }: { source?: string }) =>
     Number.isInteger(value) && !Number.isSafeInteger(value) ? long(String(source)) : value;
   try {

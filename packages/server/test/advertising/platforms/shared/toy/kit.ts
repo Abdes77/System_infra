@@ -1,6 +1,7 @@
 // The toy as a binding would hand it over, and what the speaker's check needs to know of it.
 import { createHash } from 'node:crypto';
 import type { WireContext } from '../../../../../src/advertising/transport/wire-types.ts';
+import type { BlindSpotSubject } from '../blind-spots.ts';
 import { type FixtureSource, readFixtures } from '../fixtures.ts';
 import type { SpeakerKit } from '../kit.ts';
 import type { AccountFacts, SpeakerLook } from '../speaker.ts';
@@ -227,4 +228,15 @@ export const toySaying = (): SayingSubject => ({
     expired('toyAds.extra'),
     tooMany('readFigures', 60_000),
   ],
+});
+
+/** What of the toy's answers nothing reads. */
+export const toyBlindSpots = (): BlindSpotSubject => ({
+  ...toySaying(),
+  unread: {
+    getObject: [{ path: 'answer.body.currency', reason: "the wire takes the account's currency" }],
+    'toyAds.extra': [
+      { path: 'answer.body.currency', reason: 'a balance is read in the currency of the account' },
+    ],
+  },
 });
