@@ -47,11 +47,17 @@ async function changed(id: string, fields: Partial<Sub>): Promise<void> {
 }
 const rowOf = async (id: string) => {
   const [row] = await sql(
-    `select status, cancel_at_period_end as ends, period_end, ended_at
+    `select status, cancel_at_period_end as ends, cancel_at, period_end, ended_at
        from auth.subscription where stripe_subscription_id = $1`,
     [id],
   );
-  return row as { status: string; ends: boolean; period_end: Date; ended_at: Date | null };
+  return row as {
+    status: string;
+    ends: boolean;
+    cancel_at: Date | null;
+    period_end: Date;
+    ended_at: Date | null;
+  };
 };
 
 /** Who pays and a member of a workspace, and what each is told. */
@@ -86,9 +92,11 @@ describe('what our row keeps of a cancellation at Stripe', () => {
     const { subscriptionId: id } = await paidTenant(rig);
     await changed(id, { cancel_at: periodEnd(id) });
     expect((await rowOf(id)).ends).toBe(true);
-    // Another day than the end of the period: our row has no place for it, so nothing is claimed.
-    await changed(id, { cancel_at: periodEnd(id) + 40 * DAY });
-    expect((await rowOf(id)).ends).toBe(false);
+    // Another day than the end of the period is no end of the period: the row holds the day itself.
+    const other = periodEnd(id) + 40 * DAY;
+    await changed(id, { cancel_at: other });
+    const row = await rowOf(id);
+    expect([row.ends, row.cancel_at?.toISOString()]).toEqual([false, iso(other)]);
   });
 });
 
@@ -190,23 +198,16 @@ describe('billing.status', () => {
     await expectNothingNew('active');
   });
 
-  it('a database without migration 5987 yet: the page answers as before', async () => {
+  it('a subscription cancelled to a day of its own: the page names that day', async () => {
     const t = await paidTenant(rig, 3);
     const read = await people(t);
-    await changed(t.subscriptionId, { cancel_at_period_end: true });
-    const name = 'platform_api.billing_current_subscriptions(uuid)';
-    await sql(`alter function ${name} rename to billing_current_subscriptions_away`);
-    try {
-      const status = await read('payer');
-      expect(status).toMatchObject({ state: 'active', subscribed: true });
-      expect(status).not.toHaveProperty('endsAt');
-    } finally {
-      await sql(
-        `alter function platform_api.billing_current_subscriptions_away(uuid)
-           rename to billing_current_subscriptions`,
-      );
+    const day = periodEnd(t.subscriptionId) + 40 * DAY;
+    await changed(t.subscriptionId, { cancel_at: day });
+    for (const who of ['payer', 'member'] as const) {
+      expect(await read(who)).toMatchObject({ state: 'active', endsAt: iso(day) });
     }
-    expect(await read('payer')).toHaveProperty('endsAt');
+    await changed(t.subscriptionId, { cancel_at: null });
+    expect(await read('payer')).not.toHaveProperty('endsAt');
   });
 });
 

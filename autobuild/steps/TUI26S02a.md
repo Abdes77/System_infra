@@ -44,7 +44,8 @@ What Stripe says of an end reaches our row in every form, an end whose event was
 
 ## Done when
 
-- every check of the step passes; `clock-model.test.ts`, `events-order.test.ts`, `events-again.test.ts` unchanged
+- every check of the step passes; `events-order.test.ts`, `events-again.test.ts` unchanged
+- `clock-model.test.ts`: ONLY its hand-made platform (`World.deps()`) gets the three functions `changeClock` now calls (`billing_current_subscriptions` from the model's own rows, `billing_end_hold`, `billing_end_answered`), as the report of the first attempt shows; its table, lives, seeds and every assertion stay word for word. The reviewer judges exactly this change; one line in docs/DECISIONS.md
 - `ended-sweep.test.ts`: the event of the end is lost and Stripe says canceled: shut from the stored day, not from today; Stripe says active with a new period: open, row corrected; no answer: open, asked again, reported once a day; the event arrives while the sweep reads: the newer state stays; no stored end and the period over by 2 days: not asked, by 4: asked; two runs at once; a second paid subscription keeps the workspace open
 - the same file: 300 rows to check with a Stripe that hangs: the due notices still go out, and the run ends within its budget; an answer with nothing new: no save, the cache kept, a plan that staff set stays
 - the same file, the pass: 250 subscriptions in three pages, over runs that stop in between; only the rows that lacked their end are touched, each with its 14 days; `done` stays done; an end that comes by event before the pass reached the row: 14 days

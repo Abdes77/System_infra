@@ -382,6 +382,9 @@ export async function cancelSubscription(
  */
 export const EVENT_READ = { timeout: 10_000, maxNetworkRetries: 0 } as const;
 
+/** How long the billing sweep waits for one answer (./ask-end.ts). No retry: the next sweep is it. */
+export const SWEEP_READ = { timeout: 5_000, maxNetworkRetries: 0 } as const;
+
 /**
  * A subscription as Stripe has it now, for a payment event; `missing` when Stripe has none of that id.
  * Everything else throws, and the event is not applied: no answer, a failure of Stripe, a key that is
@@ -391,15 +394,17 @@ export const EVENT_READ = { timeout: 10_000, maxNetworkRetries: 0 } as const;
  * mode, or of another account, gets the same code for a subscription that lives. So the customer is
  * asked for with the same key. Only a key that finds the customer (also one deleted since, which Stripe
  * still answers) looks into the right account and mode. Without a customer to ask for, it throws.
+ * `bound`: how long each of the two questions waits.
  */
 export async function readSubscription(
   subscriptionId: string,
   customerOf: () => Promise<string | null>,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound: Stripe.RequestOptions = EVENT_READ,
 ): Promise<Stripe.Subscription | 'missing'> {
   const stripe = deps.stripe ?? stripeClient();
   try {
-    return await stripe.subscriptions.retrieve(subscriptionId, {}, EVENT_READ);
+    return await stripe.subscriptions.retrieve(subscriptionId, {}, bound);
   } catch (error) {
     const unknown =
       error instanceof stripe.errors.StripeInvalidRequestError &&
@@ -408,12 +413,37 @@ export async function readSubscription(
     const customerId = unknown ? await customerOf() : null;
     if (!customerId) throw error;
     try {
-      await stripe.customers.retrieve(customerId, {}, EVENT_READ);
+      await stripe.customers.retrieve(customerId, {}, bound);
     } catch (other) {
       console.error('billing: neither a subscription nor its customer is found', scrubError(other));
       throw error;
     }
     return 'missing';
+  }
+}
+
+/**
+ * One page of Stripe's subscriptions that are not cancelled, the newest first, after the one named
+ * `after`; `gone` when Stripe has none of that id any more.
+ */
+export async function subscriptionsPage(
+  after: string | null,
+  limit: number,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+): Promise<{ data: Stripe.Subscription[]; has_more: boolean } | 'gone'> {
+  const stripe = deps.stripe ?? stripeClient();
+  try {
+    return await stripe.subscriptions.list(
+      { limit, ...(after ? { starting_after: after } : {}) },
+      SWEEP_READ,
+    );
+  } catch (error) {
+    const gone =
+      after !== null &&
+      error instanceof stripe.errors.StripeInvalidRequestError &&
+      error.code === 'resource_missing';
+    if (gone) return 'gone';
+    throw error;
   }
 }
 

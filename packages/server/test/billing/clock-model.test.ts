@@ -193,6 +193,12 @@ class World {
         await this.pause();
         return { pastDueSince: this.clock, status: 'active' };
       },
+      billing_current_subscriptions: async () =>
+        [...this.rows]
+          .filter(([, status]) => RUNS_ON.includes(status))
+          .map(([subscriptionId]) => ({ subscriptionId, customerId: 'cus' })),
+      billing_end_hold: async () => null,
+      billing_end_answered: async () => {},
       signup_get: async (id: string) =>
         id === SIGNUP ? { tenantId: TENANT, planKey: 'standard' } : null,
     };
