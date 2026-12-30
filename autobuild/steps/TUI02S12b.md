@@ -11,7 +11,7 @@ An admin who looks at a record presses "Who can see this?" and is on the page of
 ## Read
 
 - autobuild/steps/TUI02-DESIGN.md (sections 3, 4, 6, 7); autobuild/SPEC.md, "Requests to other tracks" (TUI09)
-- packages/blocks/src/hooks.ts (`ActionRunner.printPage`: an optional member the runtime offers), packages/blocks/src/blocks/detail/Component.tsx, packages/runtime/src/{AppRuntime.tsx,data/RuntimeDataProvider.tsx}, apps/client/src/views/shell.tsx, the element `<AppRuntime …>` in `TenantShell`, packages/runtime/src/render/AnswerScreen.tsx (blocks in an answer of the assistant), packages/builder/src/preview/Preview.tsx
+- packages/blocks/src/hooks.ts (`ActionRunner.printPage`: an optional member the runtime offers), packages/blocks/src/blocks/detail/Component.tsx, packages/runtime/src/{AppRuntime.tsx,data/RuntimeDataProvider.tsx}, apps/client/src/views/shell.tsx, the element `<AppRuntime …>` in `TenantShell`, packages/runtime/src/render/AnswerScreen.tsx (blocks in an answer of the assistant and, since main 13d894911, on a shared screen, `/shared/<id>`), packages/builder/src/preview/Preview.tsx
 - packages/blocks/test/form/detail.test.tsx
 
 ## Owns
@@ -39,8 +39,8 @@ A part of the existing general block `detail`, so every page with a record has i
 
 ## Done when
 
-- `pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview` passes; the button is absent without the runtime member, in the builder's preview, in an answer of the assistant and in a printed page (a test each)
-- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most 346.94 kB). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
+- `pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview` passes; the button is absent without the runtime member, in the builder's preview, in an answer of the assistant (and so on a shared screen, which `AnswerScreen` draws too) and in a printed page (a test each)
+- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most 347.55 kB). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
 - `Verify: exit 0` from one full run
 
 ## Out of scope

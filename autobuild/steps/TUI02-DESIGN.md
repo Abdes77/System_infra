@@ -30,17 +30,17 @@ The shell of TUI01 part A is in main (5067f0a71). `docs/HOWTO.md`, "Add a screen
 - Buttons: the main action of a list stands in the title row of the page (`MainAction`), not inside the block; a test looks for it in `main`. The buttons of `detail` stand in the block.
 - In browser tests `openSettings(page, host, name)` opens a page through `/settings`, and `settingsNames(page, host)` says what is listed there (`e2e/helpers.ts`).
 
-**The first load.** Main 5067f0a71 measures 344.24 kB, the track after the merge 345.20 kB, and the limit of K6 is 350 kB. `tui02-checks.mjs shell <n>` allows n kB over main, for the whole track so far (`pnpm bundle:report` first):
+**The first load.** Main 13d894911 measures 344.85 kB, the track after its merge 345.63 kB, and the limit of K6 is 350 kB. `tui02-checks.mjs shell <n>` allows n kB over main, for the whole track so far (`pnpm bundle:report` first):
 
 | Step | n | At most | What may come into the first load |
 | --- | --- | --- | --- |
-| S07b, S08a, S08b | 1.5 | 345.74 kB | classes of the builder in the stylesheet, `printPage` |
-| S09 | 2 | 346.24 kB | nothing new |
-| S11, S12a | 2.5 | 346.74 kB | the name of the namespace `access` |
-| S12b | 2.7 | 346.94 kB | one hook, one prop |
-| S13 to S17 | 3 | 347.24 kB | one sentence of the error page |
+| S07b, S08a, S08b | 1.5 | 346.35 kB | classes of the builder in the stylesheet, `printPage` |
+| S09 | 2 | 346.85 kB | nothing new |
+| S11, S12a | 2.5 | 347.35 kB | the name of the namespace `access` |
+| S12b | 2.7 | 347.55 kB | one hook, one prop |
+| S13 to S17 | 3 | 347.85 kB | one sentence of the error page |
 
-So 2.04 kB are left for all open steps together, and no allowance reaches 350 kB. Everything else is **loaded on demand**: each page and its parts (its own chunk), dialogs and drawers of a page, the condition words, the builder with all editors, the blocks. An allowance is never raised, and neither is the limit; over it, find what came in (`apps/client/dist/bundle-report.json`) and move it behind a dynamic import. A module that a page shares with a file of the first load is cut into the first load: keep such a file apart (`views/settings/data-in-access.ts` says how).
+So 2.22 kB are left for all open steps together, and no allowance reaches 350 kB. Everything else is **loaded on demand**: each page and its parts (its own chunk), dialogs and drawers of a page, the condition words, the builder with all editors, the blocks. An allowance is never raised, and neither is the limit; over it, find what came in (`apps/client/dist/bundle-report.json`) and move it behind a dynamic import. A module that a page shares with a file of the first load is cut into the first load: keep such a file apart (`views/settings/data-in-access.ts` says how).
 If a newer main is merged, its first load is measured first (`plan.json`, note "SHELL SIZE"); the check takes the smaller of 350 kB and main plus n.
 
 ## 4. Rights and what is given away
@@ -117,7 +117,7 @@ The spec was written against main 84d043c3e and is not edited. After the merge o
 - QU02.9 and its row in the table: `networkGet` also answers `editable`. A stored list always holds; without the key it can only be read and removed (`editing_locked`), and a support session may only remove it, with a `reason`. No list is "kept and not applied".
 - `builder.publish` and `rollback`: the check is `packages/server/src/procedures/publishing.ts` and gives more codes than the table names (TUI02S08b lists them).
 - Correction 6: the refusal of an export has its own words now; the button that should not be offered is what is left.
-- K6: counted from 344.24 kB, main's reading at 5067f0a71. "At most 3 kB over it" and "at most 350 kB" stay.
+- K6: counted from 344.85 kB, main's reading at 13d894911. "At most 3 kB over it" and "at most 350 kB" stay.
 - `roles.perUser`: 0 is a valid value (no role at all).
 - `e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` are main's and run on `basic`; they still count in KU2d.
 - TUI02-F1, F2 and F3 are repaired in main.
