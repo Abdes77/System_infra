@@ -10,15 +10,15 @@
 //     again (`holdOthers`). The rows are let go right after;
 //   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
 //     claims (a claim of another tenant is made in the database, as it would be by any sweep, but neither mailed nor asserted).
-// A claim is made once, so two files that sweep at the same time would take each other's notices,
-// and each other's cursor: every file that sweeps takes its turn first (`sweepTurn`).
+// What stays shared is the sweep itself: a claim takes the notice from its own file as well, and a run
+// moves the cursor of every file. So a file that sweeps holds `holdSweep` while it does.
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the
 // cursor's value, so a run of the file shortly after another is not taken for a repeat.
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { type BillingNotice, getTenantDb, type PlatformApi, platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { holdLock, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { BILLING_ADVANCE_CURSOR, BILLING_ADVANCE_EVERY_MS } from '../../src/billing/advance-job.ts';
@@ -38,34 +38,20 @@ const roleId = (key: string): string => {
 };
 const seedActor = { userId: null, staffId: null, requestId: 'billing-advance-test-seed' };
 
-/** The advisory lock of `sweepTurn`; any number no other lock of the test databases uses. */
-const SWEEP_TURN_KEY = 6_309_001;
-
-/**
- * Waits until no other test file sweeps, and keeps the turn until the function it answers is called:
- * from before the file's first overdue tenant to after its last sweep. A worker that dies gives the
- * turn back with its connection.
- */
-export async function sweepTurn(): Promise<() => Promise<void>> {
-  const taken = Promise.withResolvers<void>();
-  const over = Promise.withResolvers<void>();
-  const turn = withConn('migrator', 'platform', async (c) => {
-    await c.query('select pg_advisory_lock($1::int8)', [SWEEP_TURN_KEY]);
-    taken.resolve();
-    await over.promise;
-  });
-  await Promise.race([taken.promise, turn]);
-  return async () => {
-    over.resolve();
-    await turn;
-  };
-}
-
 /** A budget that never runs out. */
 export const FULL_BUDGET: Budget = { remainingMs: () => 20_000, expired: () => false };
 
 export const platformSql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
+
+/** The key of the lock of the sweep (`holdLock`). */
+const SWEEP_LOCK_KEY = '6440000001';
+
+/**
+ * Waits until no other file sweeps; answers the release (`holdLock`: how to call both). Taken as
+ * late and let go as early as the file can: the others wait in their hook meanwhile.
+ */
+export const holdSweep = (): Promise<() => Promise<void>> => holdLock(SWEEP_LOCK_KEY);
 
 /** How long the hold looks for a moment in which no other file writes one of its tenants. */
 const HOLD_WAIT_MS = 15_000;

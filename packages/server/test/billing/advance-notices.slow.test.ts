@@ -22,12 +22,12 @@ import {
   dayOf,
   daysAgo,
   FULL_BUDGET,
+  holdSweep,
   narrowedPlatform,
   noticesOf,
   platformSql,
   setBilling,
   sweepClock,
-  sweepTurn,
   usePolicy,
 } from './advance-support.ts';
 
@@ -38,7 +38,6 @@ delete process.env.RESEND_API_KEY;
 let tenants: BillingTenant[];
 let own: string[];
 let clock: Awaited<ReturnType<typeof sweepClock>>;
-let endTurn: (() => Promise<void>) | undefined;
 let started: number;
 
 /** The recipients of a tenant's mail: the owner, or the admins (every user but the viewer). */
@@ -71,7 +70,6 @@ const ageClaims = (tenantId: string) =>
 beforeAll(async () => {
   resetJobs();
   registerServerJobs();
-  endTurn = await sweepTurn();
   tenants = await Promise.all([
     billingUserTenant('bss1'),
     billingUserTenant('bss2'),
@@ -81,6 +79,12 @@ beforeAll(async () => {
   ]);
   own = tenants.map((t) => t.tenantId);
   await usePolicy(own);
+}, 120_000);
+
+// Seeded first: the other files that sweep wait only for this one's sweeps.
+let release: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  release = await holdSweep();
   clock = await sweepClock();
   started = Date.now();
 }, 120_000);
@@ -97,7 +101,7 @@ afterAll(async () => {
     }
     resetJobs();
   } finally {
-    await endTurn?.();
+    await release?.();
   }
 }, 60_000);
 

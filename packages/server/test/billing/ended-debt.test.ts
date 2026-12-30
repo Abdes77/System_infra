@@ -17,11 +17,11 @@ import { signInAs } from '../../src/testing.ts';
 import {
   daysAgo,
   FULL_BUDGET,
+  holdSweep,
   narrowedPlatform,
   platformSql,
   storedOf,
   sweepClock,
-  sweepTurn,
   usePolicy,
 } from './advance-support.ts';
 import {
@@ -52,7 +52,6 @@ delete process.env.RESEND_API_KEY;
 
 let rig: BillingRig;
 let planKey: string;
-let endTurn: (() => Promise<void>) | undefined;
 
 beforeAll(async () => {
   resetJobs();
@@ -62,10 +61,8 @@ beforeAll(async () => {
   vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
   await ensureStandardPlan();
   planKey = await testPlan(rig, 'ended', { unitAmount: 1000 });
-  endTurn = await sweepTurn();
-}, 60_000);
+});
 afterAll(async () => {
-  await endTurn?.();
   await closeJobsHarness();
   resetJobs();
   vi.unstubAllEnvs();
@@ -142,6 +139,12 @@ const pass = (tenantId: string, days: number) =>
 const wake = (sub: string) => done(buildEvent('customer.subscription.deleted', held(sub)));
 
 describe('a subscription that ended with a debt', () => {
+  let release: (() => Promise<void>) | undefined;
+  beforeAll(async () => {
+    release = await holdSweep();
+  }, 120_000);
+  afterAll(() => release?.());
+
   it('goes the whole way: the clock starts, the notices are mailed, read-only, shut, and the old invoice paid opens it again', async () => {
     const made = await endedUnpaid();
     const { tenantId, sub, invoice } = made;
