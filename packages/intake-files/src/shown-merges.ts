@@ -1,6 +1,8 @@
 // The merged ranges of a sheet. Only the first cell of one is seen; `<mergeCells>` stands after the
 // rows, so a sheet whose count ended early is searched for it as text.
 import { EntryFault } from './archive.ts';
+import type { Budget } from './limits.ts';
+import type { KeptRow } from './shown-sheet.ts';
 import { reference } from './xlsx-sheet.ts';
 import { decoded, textOf } from './xml.ts';
 
@@ -28,6 +30,36 @@ export function rangeOf(ref: string): Range | null {
     if (error instanceof EntryFault) return null;
     throw error;
   }
+}
+
+/** Leaves out the cells a merged range covers: all of it but its first. */
+export function cover(rows: KeptRow[], range: Range, budget: Budget): number {
+  let covered = 0;
+  // The first row of the range that is kept.
+  let low = 0;
+  for (let high = rows.length; low < high; ) {
+    const middle = (low + high) >> 1;
+    if ((rows[middle] as KeptRow).at < range.top) low = middle + 1;
+    else high = middle;
+  }
+  for (let i = low; i < rows.length; i++) {
+    const { at, columns, values } = rows[i] as KeptRow;
+    if (at > range.bottom) break;
+    let c = 0;
+    for (let high = columns.length; c < high; ) {
+      const middle = (c + high) >> 1;
+      if ((columns[middle] as number) < range.left) c = middle + 1;
+      else high = middle;
+    }
+    const from = c;
+    for (; c < columns.length && (columns[c] as number) <= range.right; c++) {
+      if (at === range.top && columns[c] === range.left) continue;
+      if (values[c] !== null) covered++;
+      values[c] = null;
+    }
+    budget.takeSteps(1 + c - from);
+  }
+  return covered;
 }
 
 const WORD = 'mergeCell';

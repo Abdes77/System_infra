@@ -6,8 +6,6 @@ import { type Archive, openArchive } from './archive.ts';
 import { cutText } from './cells.ts';
 import { CONTENT_TYPES, isArchive, isEncryptedPackage, isWorkbook, LOOK } from './detect.ts';
 import { Budget, effectiveLimits, ReadStop } from './limits.ts';
-import { columnNames, nameTables } from './names.ts';
-import { Notices } from './notices.ts';
 import { failure } from './read.ts';
 import {
   DEFAULT_READ_LIMITS,
@@ -15,11 +13,12 @@ import {
   type ReadLimits,
   type ReadNotice,
 } from './result.ts';
-import { type Range, rangeOf, searchMerges } from './shown-merges.ts';
-import { type KeptRow, type SharedRef, ShownScan } from './shown-sheet.ts';
+import { cover, rangeOf, searchMerges } from './shown-merges.ts';
+import { readSpreadsheet } from './shown-ods.ts';
+import { CountStop, type SharedRef, ShownScan } from './shown-sheet.ts';
 import { type Font, ShownStyles, setFont } from './shown-styles.ts';
-import { giveWay } from './stretch.ts';
-import type { Cell, SourceTable } from './table.ts';
+import { answer } from './shown-tables.ts';
+import type { SourceTable } from './table.ts';
 import { type Outline, Parts, readOutline, relationsOf, TYPES } from './xlsx.ts';
 import { isTextOf } from './xlsx-sheet.ts';
 import { joinedText, unescaped } from './xml.ts';
@@ -76,9 +75,6 @@ const LONGEST_TOKEN = 524_288;
  */
 const COUNT = { elements: 1_300_000, steps: 2_700_000 };
 
-/** A limit of the count, which keeps what was read before. */
-class CountStop extends ReadStop {}
-
 class ShownBudget extends Budget {
   override readonly longestToken = LONGEST_TOKEN;
   isCounting = false;
@@ -108,8 +104,14 @@ class ShownBudget extends Budget {
 /** The signature of a compound file, which a workbook with a password is. */
 const COMPOUND = [0xd0, 0xcf, 0x11, 0xe0];
 
-/** The archive of a workbook, or why the bytes are none. */
-async function workbookOf(bytes: Uint8Array, budget: Budget): Promise<Archive | ReadErrorCode> {
+/** What the part `mimetype` of an OpenDocument spreadsheet says. */
+const SPREADSHEET = 'application/vnd.oasis.opendocument.spreadsheet';
+
+/** The archive of a workbook or a spreadsheet, or why the bytes are none. */
+async function workbookOf(
+  bytes: Uint8Array,
+  budget: Budget,
+): Promise<{ kind: 'xlsx' | 'ods'; archive: Archive } | ReadErrorCode> {
   if (!bytes.length) return 'empty';
   if (!isArchive(bytes)) {
     const isCompound = COMPOUND.every((byte, i) => bytes[i] === byte);
@@ -117,7 +119,10 @@ async function workbookOf(bytes: Uint8Array, budget: Budget): Promise<Archive | 
   }
   const archive = await openArchive(bytes, budget);
   const types = archive.entries.find(({ name }) => name === CONTENT_TYPES);
-  return types && isWorkbook(await archive.unpack(types, LOOK)) ? archive : 'unknown_format';
+  if (types && isWorkbook(await archive.unpack(types, LOOK))) return { kind: 'xlsx', archive };
+  const type = archive.entries.find(({ name }) => name === 'mimetype');
+  const said = type && Buffer.from(await archive.unpack(type, LOOK)).toString('latin1');
+  return said?.trim() === SPREADSHEET ? { kind: 'ods', archive } : 'unknown_format';
 }
 
 /** A sheet as it was scanned, before the shared texts are known. */
@@ -125,36 +130,6 @@ interface Scanned {
   sheet: Outline['sheets'][number];
   scan: ShownScan;
   isCounted: boolean;
-}
-
-/** Leaves out the cells a merged range covers: all of it but its first. */
-function cover(rows: KeptRow[], range: Range, budget: Budget): number {
-  let covered = 0;
-  // The first row of the range that is kept.
-  let low = 0;
-  for (let high = rows.length; low < high; ) {
-    const middle = (low + high) >> 1;
-    if ((rows[middle] as KeptRow).at < range.top) low = middle + 1;
-    else high = middle;
-  }
-  for (let i = low; i < rows.length; i++) {
-    const { at, columns, values } = rows[i] as KeptRow;
-    if (at > range.bottom) break;
-    let c = 0;
-    for (let high = columns.length; c < high; ) {
-      const middle = (c + high) >> 1;
-      if ((columns[middle] as number) < range.left) c = middle + 1;
-      else high = middle;
-    }
-    const from = c;
-    for (; c < columns.length && (columns[c] as number) <= range.right; c++) {
-      if (at === range.top && columns[c] === range.left) continue;
-      if (values[c] !== null) covered++;
-      values[c] = null;
-    }
-    budget.takeSteps(1 + c - from);
-  }
-  return covered;
 }
 
 /** Thrown after the piece in which a sheet that is only looked at showed a value. */
@@ -266,8 +241,10 @@ async function read(input: {
   const { bytes, keep } = input;
   const budget = new ShownBudget(effectiveLimits(input.limits, SHOWN_LIMITS), FIXED);
   budget.checkFile(bytes.length);
-  const archive = await workbookOf(bytes, budget);
-  if (typeof archive === 'string') return { ok: false, code: archive };
+  const file = await workbookOf(bytes, budget);
+  if (typeof file === 'string') return { ok: false, code: file };
+  const { archive } = file;
+  if (file.kind === 'ods') return readSpreadsheet(archive, budget, keep);
 
   const parts = new Parts(archive, budget);
   const root = parts.has('/_rels/.rels') ? await relationsOf(parts, '/') : undefined;
@@ -362,83 +339,13 @@ async function read(input: {
       : new Map<number, Runs>();
   const resolve = resolver(texts, styles, budget);
 
-  const notices = new Notices();
-  const tables: ShownTable[] = [];
-  for (const { sheet, scan, isCounted } of scanned) {
-    await giveWay();
-    const table: ShownTable = {
-      name: cutText(sheet.name, budget.limits.maxCellChars),
-      columns: [],
-      rows: [],
-      count: 0,
-      isCounted,
-    };
-    let { cuts } = scan;
-    const rows: [ordinals: number[], values: string[]][] = [];
-    let width = 0;
-    for (const { columns, values } of scan.rows) {
-      const ordinals: number[] = [];
-      const shown: string[] = [];
-      for (const [i, value] of values.entries()) {
-        let text: string | null = null;
-        if (typeof value === 'string') text = value;
-        else if (value) {
-          const found = resolve(value);
-          if (found === false) scan.hiddenCells++;
-          if (found) {
-            text = found.text;
-            if (found.isCut) cuts++;
-            budget.takeCharacters(text.length);
-          }
-        }
-        if (text === null) continue;
-        const ordinal = scan.ordinalOf(columns[i] as number);
-        ordinals.push(ordinal);
-        shown.push(text);
-        width = Math.max(width, ordinal);
-      }
-      if (shown.length) rows.push([ordinals, shown]);
-    }
-    hidden.rows += scan.hiddenRows;
-    hidden.columns += scan.hiddenColumns.size;
-    hidden.cells += scan.hiddenCells;
-
-    const all: Cell[][] = rows.map(([ordinals, values]) => {
-      const row: Cell[] = new Array(width).fill(null);
-      for (const [i, ordinal] of ordinals.entries()) row[ordinal - 1] = values[i] as string;
-      return row;
-    });
-    const header = all.shift();
-    if (!header) {
-      // Rows were counted behind kept ones of which nothing is seen.
-      if (scan.counted) more++;
-      else if (!scan.hiddenRows && !scan.hiddenColumns.size && !scan.hiddenCells)
-        notices.add('empty_table_dropped', { table });
-      continue;
-    }
-    if (keep && tables.length >= keep.tables) {
-      more++;
-      continue;
-    }
-    const given = header.map((cell) => cell ?? '');
-    budget.takeNames(given);
-    const { names, changed } = columnNames(given);
-    table.columns = names;
-    // Rows that waited for their shared texts may be more than were asked for.
-    table.rows = keep ? all.slice(0, keep.rows) : all;
-    table.count = all.length + scan.counted;
-    if (scan.formulasWithoutValue)
-      notices.add('formula_without_value', { table, count: scan.formulasWithoutValue });
-    if (changed) notices.add('header_renamed', { table, count: changed });
-    if (sheet.isCut) cuts++;
-    if (cuts) notices.add('cell_cut', { table, count: cuts });
-    tables.push(table);
-  }
-
-  const isHidden = Object.values(hidden).some(Boolean);
-  if (!tables.length && !isHidden && !more && !unread) return { ok: false, code: 'empty' };
-  nameTables(tables);
-  return { ok: true, kind: 'xlsx', tables, more, unread, hidden, notices: notices.list() };
+  const list = scanned.map(({ sheet, scan, isCounted }) => ({
+    name: sheet.name,
+    isNameCut: sheet.isCut,
+    scan,
+    isCounted,
+  }));
+  return answer('xlsx', list, resolve, { hidden, more, unread }, keep, budget);
 }
 
 /**

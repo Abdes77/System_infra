@@ -179,15 +179,16 @@ function parserOf(
     elements++;
     const name = localName(tag);
     let all: Record<string, string> | undefined;
+    /** Listed once: a tag may be asked for a dozen names. */
+    let keys: string[] = [];
     on.open?.(name, path.at(-1) ?? '', (wanted) => {
       if (!all) {
         all = getAttributes();
-        const count = Object.keys(all).length;
+        keys = Object.keys(all);
+        const count = keys.length;
         steps += STEPS.attribute * (count + Math.max(count - USUAL_ATTRIBUTES, 0));
       }
-      const key = wanted.startsWith(':')
-        ? Object.keys(all).find((k) => k.endsWith(wanted))
-        : wanted;
+      const key = wanted.startsWith(':') ? keys.find((k) => k.endsWith(wanted)) : wanted;
       const value = key === undefined ? undefined : all[key];
       return value === undefined ? undefined : decoded(value, addSteps);
     });

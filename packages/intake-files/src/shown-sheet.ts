@@ -33,6 +33,9 @@ export interface KeptRow {
   values: (string | SharedRef | null)[];
 }
 
+/** A limit of the count, which keeps what was read before. */
+export class CountStop extends ReadStop {}
+
 /** The budget of a read of what is shown; the count has a share of its own (`shown.ts`). */
 export interface ScanBudget extends Budget {
   isCounting: boolean;

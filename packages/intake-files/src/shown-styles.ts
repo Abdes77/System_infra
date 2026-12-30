@@ -10,14 +10,14 @@ import type { XmlEvents } from './xml.ts';
 type Attribute = (name: string) => string | undefined;
 
 /** Text smaller than this, in points, is not seen (as in `@erp/intake-docs`). */
-const MIN_POINTS = 2;
+export const MIN_POINTS = 2;
 /** Colours that differ by no more in each channel look the same. */
 const SAME_COLOR = 15;
 /**
  * As many of each list as `NumberFormats` keeps formats; Excel opens no workbook with so many. One
  * with more is refused: a style that was not kept would show what it hides.
  */
-const MOST_LISTED = 100_000;
+export const MOST_LISTED = 100_000;
 /**
  * The format codes that are judged: Excel allows some 250. `numfmt` takes some 30 us for one it has
  * not seen, and 30,000 of them took 1.2 s and 190 MB.
@@ -28,7 +28,7 @@ const CHARACTERS_A_STEP = 8;
 /** A code that may colour its text; a condition, a currency or a duration does not. */
 const COLORED = /\[\s*(?:black|blue|cyan|green|magenta|red|white|yellow|colou?r\s*\d)/i;
 
-type Rgb = readonly [red: number, green: number, blue: number];
+export type Rgb = readonly [red: number, green: number, blue: number];
 
 /**
  * A colour as a file says it; without any of them it is black. One that says several is judged by each
@@ -65,14 +65,14 @@ const NAMED: Readonly<Record<string, Rgb>> = {
   white: WHITE,
   yellow: [255, 255, 0],
 };
-const isSame = (a: Rgb, b: Rgb): boolean =>
+export const isSame = (a: Rgb, b: Rgb): boolean =>
   a.every((channel, i) => Math.abs(channel - (b[i] as number)) <= SAME_COLOR);
 const isAmong = (color: Rgb, colors: readonly Rgb[]): boolean =>
   colors.some((other) => isSame(color, other));
 /** The background of a cell without a fill. */
 const NO_FILL: readonly Rgb[] = [WHITE];
 
-const hex = (text: string): Rgb | undefined => {
+export const hex = (text: string): Rgb | undefined => {
   if (!/^(?:[0-9a-f]{2})?[0-9a-f]{6}$/i.test(text)) return undefined;
   const n = Number.parseInt(text.slice(-6), 16);
   return [n >> 16, (n >> 8) & 255, n & 255];
