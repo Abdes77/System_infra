@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TIMPSCS01: what the plan tells and takes; the lists of codes; the attack cases first
 
-Attempt 4. The full run of attempt 3 was red in one case, `collect.test.ts > notices are at most 100, and say how many more there were`. The session found it as slow without this step and repaired it (f9fd9f6df2); it passes here. Main b7b7de539b was merged into the branch since. In this attempt no code was changed: everything below was run again on the present tree.
+The work was put back from `autobuild/failed/TIMPSCS01.patch` on ee8c788ab7; it applied whole (13 files). A plain `git apply` was used in place of `--3way` with a reset: the result in the tree is the same and the index was never touched. It was read against the brief again, nothing was found wrong, and no code was changed. Its lines in `docs/DECISIONS.md` were in the branch already. Everything below was run again on this tree, except where a line says otherwise.
 
 ## Done when
 
@@ -12,14 +12,14 @@ Attempt 4. The full run of attempt 3 was red in one case, `collect.test.ts > not
    - each refusal: 14 kinds in one table of cases, and further ones (the own id, neither changed nor open, a table that cannot be imported, too many)
    - an order of day and month nobody answered
    - another try of an item that is open
-   - the save without `open`: plan, list, questions, checks and what is settled, compared with what it wrote before
-2. `pnpm test packages/server/test/isolation/intake.test.ts packages/server/test/isolation/procedures-valid.test.ts`: `Test Files 2 passed (2)`, `Tests 275 passed (275)`, exit 0.
-3. `node autobuild/steps/timpsc-gate.mjs red`: `timpsc-gate red: ok`, exit 0. Cases 1 to 7 are there and fail for the missing procedure only.
-4. `node tools/verify.mjs --only typecheck`: ok in 115.7 s. `--only lint`: ok in 51.8 s, with warnings and infos only (62 and 45). `--only check`: ok in 138.1 s. All exit 0.
-   The gate: `untouched` ok, `groups` ok; `owns TIMPSCS01` ok on this report, all exit 0.
+   - the save without `open`: plan, list, questions, checks and what is settled, compared with written-out expected values
+2. `pnpm test packages/server/test/isolation/intake.test.ts packages/server/test/isolation/procedures-valid.test.ts`: `Test Files 2 passed (2)`, `Tests 275 passed (275)`, exit 0. The cases of `suggest` are not mounted in this run; one test stands in their place.
+3. `node autobuild/steps/timpsc-gate.mjs red`: `timpsc-gate red: ok`, exit 0. Cases 1 to 7 are there and fail for the missing procedure only. What they assert beyond the owner's first valid call has never run against a real `plan.suggest`: that is seen in TIMPSCS02.
+4. `node tools/verify.mjs --only typecheck`: exit 0, but all 58 tasks came from the cache; so it was forced for the packages concerned, `pnpm exec turbo run typecheck --force --filter=@erp/server --filter=@erp/api-contract --filter=@erp/client`: `35 successful, 35 total`, `0 cached`, exit 0. `--only lint`: ok in 19.1 s, exit 0, with 62 warnings and 45 infos. `--only check`: ok in 103.9 s, exit 0.
+   The gate: `untouched` ok, `groups` ok, exit 0; `owns TIMPSCS01`: ok on this report, exit 0.
 5. `Codes:` and `Rule 14:` are below.
 6. The full run is started by this step's last command, `node autobuild/steps/timpsc-gate.mjs run-verify TIMPSCS01 --detach`. It had not run when this was written; the tool adds its result at the end.
-7. The reviewer's faults. Each was planted alone, `settled`, `open` and `codes` were run (81 tests), and it was taken out again; the files are byte for byte as before.
+7. The reviewer's faults. Each was planted alone, `settled`, `open` and `codes` were run (81 tests), and it was taken out again; the sources are byte for byte as before (sha256).
 
 | Fault | Red | One test that saw it |
 | --- | --- | --- |
@@ -31,8 +31,6 @@ Attempt 4. The full run of attempt 3 was red in one case, `collect.test.ts > not
 | a table left out on purpose still asked about | 3 | settled: one without a type: it is settled, and no turn asks about it or sends a word of it |
 | every column `withType: false` | 1 | settled: withType: what came with a type, until the column is changed by itself |
 | a word out of a list (`stalled`) | 1 | codes: the refusals of a run |
-
-Because main brought much code, one run more: `pnpm test packages/server/test/isolation/ packages/server/test/intake/ tools/test/ apps/client/test/import-reasons.test.ts`: `Test Files 219 passed (219)`, `Tests 12133 passed (12133)`, exit 0.
 
 ## What was built
 
@@ -63,10 +61,12 @@ Deviations:
 - The existing case "a table they took out" of `settled.test.ts` puts the table back into the list to ask before its turn, because a save that takes a table out now takes it off that list, as the brief asks. Its assertions are unchanged.
 - An item for the source's own id or for a column that gives a currency is refused although no field reads it: `stillOpen` would drop it at the next reading.
 - Where `open` and `checked` name the same thing the brief left the order open. The choices are in `docs/DECISIONS.md`, "Final build, track TIMPSC".
+- The full run is started after this report, as the brief and `autobuild/steps/_common.md` say, although the prompt of the step calls the report the last action.
 
 Skipped: none. The step has no live check.
 
 For S10:
 - `docs/ARCHITECTURE.md`: `settled` of the plan's answers and what `withType` can and cannot tell; `open` and `checked` (`column` null) of `intake.plan.save` with `unknown_open`; the path `@erp/api-contract/intake-codes` and that a new code of the server goes into its list.
 - `tools/test/count-baseline.json` is unchanged; it lacks the new test files `codes.test.ts` and `open.test.ts` and the cases added to `settled.test.ts` and the isolation suite.
-Tenants: 423 -> 365
+Tenants: 112 -> 111
+Verify: exit 0 in 4746 s, 154115 tests

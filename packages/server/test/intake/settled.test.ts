@@ -72,14 +72,18 @@ beforeAll(async () => {
 /** What the model says next; an answer without items when there is none. */
 let turns: MockStep[] = [];
 let asks = 0;
+/** The messages of each call to the model, as text. */
+let sent: string[] = [];
 const defaults = { ...intakeAiHooks };
 beforeEach(() => {
   turns = [];
   asks = 0;
+  sent = [];
   Object.assign(intakeAiHooks, {
     ready: () => true,
     ask: (input: AskModelInput) => {
       asks++;
+      sent.push(JSON.stringify(input.messages));
       setMockFixtures([{ match: '', steps: [turns.shift() ?? answer()] }]);
       return askModel(input);
     },
@@ -284,6 +288,13 @@ describe('a turn of the model leaves what a person settled', () => {
     const { projectId, plan } = await proposed();
     const mine = changed(plan, ({ objects }) => objects.splice(1, 1));
     const { open } = await save(projectId, 1, mine);
+    // Its save takes the table off the list; one saved before that was so still has it there.
+    await sql(
+      ws,
+      `update tenant.intake_projects set plan_to_ask = plan_to_ask || $3::jsonb
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [projectId, JSON.stringify([{ table: 'sales', from: 0, type: true }])],
+    );
     const number = item('Blip', 'probability', { decimal: ',', transform: 'number' });
     turns = [answer(about('people', [OTHER]), about('sales', [number], 'deal'))];
     const answered = await goOn(projectId, 2);
@@ -586,6 +597,168 @@ describe('what a save settles', () => {
     expect(named(now)).toEqual(['odd', 'odd.Zork']);
     expect(now.find(({ column }) => column === 'Zork')?.at).toBe(before?.at);
     expect(now.find(({ column }) => column === null)?.at).not.toBe(before?.at);
+  });
+});
+
+// ---------- who chose, as an answer tells it ----------
+
+describe('settled of an answer', () => {
+  /** The columns of the answer of `table`, each with its `withType`. */
+  const ofTable = (answer: Reply['data'], table: string) =>
+    Object.fromEntries(
+      answer.settled
+        .filter((one: PlanPart) => one.table === table)
+        .map(({ column, withType }: { column: string | null; withType: boolean }) => [
+          column ?? '',
+          withType,
+        ]),
+    );
+  const typed = (plan: IntakePlan, typeKey: string, ...fields: PlanField[]) =>
+    changed(plan, ({ objects }) => {
+      const at = objects.findIndex(({ source }) => source === 'odd');
+      const object: PlanObject = {
+        source: 'odd',
+        target: { typeKey },
+        match: { by: 'link' },
+        fields,
+      };
+      if (at < 0) objects.push(object);
+      else objects[at] = object;
+    });
+
+  it('names table and column and nothing else, in every answer of the plan', async () => {
+    const { projectId, plan } = await proposed();
+    expect((await get(projectId)).settled).toEqual([]);
+    const checked = [{ table: 'people', column: 'Joined' }];
+    const joined = [{ table: 'people', column: 'Joined', withType: false }];
+    const saved = await save(projectId, 1, plan, { checked });
+    expect(saved.settled).toEqual(joined);
+    expect((await get(projectId)).settled).toEqual(joined);
+    turns = [answer(about('people', [OTHER]))];
+    const answered = await goOn(projectId, 2);
+    expect(answered.taken).toHaveLength(1);
+    expect(answered.settled).toEqual(joined);
+    expect(JSON.stringify(answered.settled)).not.toContain(me().userId);
+  });
+
+  it('withType: what came with a type, until the column is changed by itself', async () => {
+    const { projectId, plan } = await proposed();
+    const lead = typed(plan, 'lead', text('Zork', 'name'), text('Quux', newText('q', 'Quux')));
+    expect(ofTable(await save(projectId, 1, lead), 'odd')).toEqual({
+      '': false,
+      Zork: true,
+      Quux: true,
+    });
+    const other = typed(plan, 'lead', text('Zork', 'name'), text('Quux', newText('r', 'Other')));
+    await save(projectId, 2, other);
+    expect(ofTable(await get(projectId), 'odd')).toEqual({ '': false, Zork: true, Quux: false });
+    // Another type settles all that it makes of the columns, whoever chose them before.
+    const company = typed(
+      plan,
+      'company',
+      text('Zork', newText('z', 'Zork')),
+      text('Quux', 'name'),
+    );
+    await save(projectId, 3, company);
+    expect(ofTable(await get(projectId), 'odd')).toEqual({ '': false, Zork: true, Quux: true });
+    // Of the same save, but of a table whose type nobody chose.
+    const both = changed(typed(plan, 'lead', text('Zork', 'name')), (next) =>
+      drop(next, 'people', 'Email'),
+    );
+    const answered = await save(projectId, 4, both);
+    expect(ofTable(answered, 'people')).toEqual({ Email: false });
+    expect(ofTable(answered, 'odd')).toEqual({ '': false, Zork: true });
+  });
+});
+
+// ---------- a table left out on purpose ----------
+
+describe('a table left out on purpose', () => {
+  const ODD = { table: 'odd', column: null };
+  const listed = ({ stillToAsk }: Reply['data']): string[] =>
+    stillToAsk.map(({ table }: { table: string }) => table);
+
+  it('one without a type: it is settled, and no turn asks about it or sends a word of it', async () => {
+    const control = await proposed();
+    await goOn(control.projectId, 1);
+    expect(sent.join()).toMatch(/odd.*Zork.*c d/);
+
+    const { projectId, plan } = await proposed();
+    sent = [];
+    const saved = await save(projectId, 1, plan, { checked: [ODD] });
+    expect(saved.settled).toEqual([{ ...ODD, withType: false }]);
+    expect(saved.plan).toEqual(plan);
+    expect(listed(saved)).toEqual(['people', 'sales', 'firms']);
+    turns = [answer(about('people', [OTHER]), about('odd', [item('Zork', 'name')], 'lead'))];
+    let last = await goOn(projectId, 2);
+    expect(last.taken).toEqual([{ table: 'people', column: 'Weight' }]);
+    expect(last.tables).toContainEqual({ table: 'odd', target: null });
+    while (last.stillToAsk.length > 0) last = await goOn(projectId, last.planVersion);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.join()).toContain('Weight');
+    expect(sent.join()).not.toMatch(/\bodd\b|Zork|Quux|a b|k l/);
+  });
+
+  it('given a type later, it is asked about again only when the save leaves something open', async () => {
+    const { projectId, plan } = await proposed();
+    await save(projectId, 1, plan, { checked: [ODD] });
+    const lead = changed(plan, ({ objects }) =>
+      objects.push({
+        source: 'odd',
+        target: { typeKey: 'lead' },
+        match: { by: 'link' },
+        fields: [text('Zork', 'name')],
+      }),
+    );
+    expect(listed(await save(projectId, 2, lead))).not.toContain('odd');
+    await save(projectId, 3, plan);
+    const open = [{ kind: 'column_unmatched', table: 'odd', column: 'Quux' }];
+    expect(listed(await save(projectId, 4, lead, { open }))).toContain('odd');
+  });
+
+  it('one the person takes out leaves the list too, and the notes stay on its first entry', async () => {
+    const { projectId, plan } = await proposed();
+    const list = [
+      { table: 'people', from: 3, done: { ai: true, dates: [{ table: 'sales', columns: [1] }] } },
+      { table: 'sales', from: 0, type: true },
+      { table: 'odd', from: 0, type: true },
+    ];
+    await sql(
+      ws,
+      `update tenant.intake_projects set plan_to_ask = $3::jsonb
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [projectId, JSON.stringify(list)],
+    );
+    const out = changed(plan, ({ objects }) => {
+      objects.splice(0, 1);
+    });
+    expect((await save(projectId, 1, out)).stillToAsk).toEqual([
+      { ...list[1], done: list[0]?.done },
+      list[2],
+    ]);
+    // The one that is out already is not put out again by a later save, and the last one ends the list.
+    const none = changed(out, ({ objects }) => {
+      objects.splice(0, 1);
+    });
+    expect((await save(projectId, 2, none, { checked: [ODD] })).stillToAsk).toEqual([]);
+  });
+
+  it('one that has a type is agreed to: its columns may still be asked about', async () => {
+    const { projectId, plan, stillToAsk } = await (async () => {
+      const made = await proposed();
+      return { ...made, stillToAsk: (await get(made.projectId)).stillToAsk };
+    })();
+    const saved = await save(projectId, 1, plan, { checked: [{ table: 'people', column: null }] });
+    expect(saved.settled).toEqual([{ table: 'people', column: null, withType: false }]);
+    expect(saved.stillToAsk).toEqual(stillToAsk);
+  });
+
+  it('a table that is not there settles nothing', async () => {
+    const { projectId, plan } = await proposed();
+    const before = await get(projectId);
+    const saved = await save(projectId, 1, plan, { checked: [{ table: 'gone', column: null }] });
+    expect(saved).toEqual({ ...before, planVersion: 2 });
+    expect(await settledOf(projectId)).toEqual([]);
   });
 });
 

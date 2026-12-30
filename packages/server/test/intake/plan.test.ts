@@ -617,6 +617,7 @@ describe('intake.plan.save and intake.plan.get', () => {
       stillToAsk: [],
       issues: [],
       needs: NOTHING,
+      settled: [],
     });
     const company = targets.find(({ key }: TargetType) => key === 'company');
     expect(company).toMatchObject({ labels: ['Company', 'Companies'] });

@@ -4,11 +4,20 @@
   "started_at": "2026-12-29T23:12:35Z",
   "runner": "01Mqro99JDQmjVuR8Bdjs5Vh",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPSCS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ee8c788ab714cd60b88fe618a233ade5fb533810",
+    "issued": false,
+    "issued_at": "2026-12-30T06:54:31Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPSCS01": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     },
     "TIMPSCS02": {

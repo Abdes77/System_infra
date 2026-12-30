@@ -43,6 +43,7 @@ import type {
 import { jobEvent } from '@erp/jobs';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { NotFoundError } from '@erp/records';
+import type { ToAsk } from './ai-map-request.ts';
 
 // ---------- shapes (section 4.2) ----------
 
@@ -1628,7 +1629,7 @@ export function stillToCheck(
   {
     checked = [],
     added = [],
-  }: { checked?: readonly ColumnAt[]; added?: readonly PlanCheck[] } = {},
+  }: { checked?: readonly PlanPart[]; added?: readonly PlanCheck[] } = {},
 ): PlanCheck[] {
   const isSettled = amongOf([...checked, ...added]);
   const stay = checks.filter((check) => {
@@ -1722,14 +1723,20 @@ function freedByType(plan: IntakePlan, before: IntakePlan | null): (one: PlanPar
 
 /**
  * What a person settles with a save of `plan` in the place of `before`: what changed, but for the
- * columns a new type of their table freed, and the columns they looked at. Only of `tables`, the ones
- * that can be imported now. `isKept`: whether something settled earlier stays so.
+ * columns a new type of their table freed, and what they looked at: a column, or a table, also one
+ * without a type. Only of `tables`, the ones that can be imported now. `isKept`: whether something
+ * settled earlier stays so.
+ *
+ * What they left open for the model (`leaves`) is not settled, nor does it stay so: a turn may change
+ * nothing settled, so it could not answer. In a table without a type that is the type, with what this
+ * save took out of its columns.
  */
 function settledNow(
   plan: IntakePlan,
   before: IntakePlan | null,
-  checked: readonly ColumnAt[],
+  checked: readonly PlanPart[],
   tables: PlanState['ready'],
+  leaves: readonly OpenItem[],
 ): { now: PlanPart[]; isKept: (one: PlanPart) => boolean } {
   const parts = tables.flatMap(({ key: table, columns }): PlanPart[] => [
     { table, column: null },
@@ -1737,14 +1744,153 @@ function settledNow(
   ]);
   const isKnown = amongOf(parts);
   const isFreed = freedByType(plan, before);
+  const changed = changedParts(parts, plan, before);
+  const isChanged = amongOf(changed);
+  const isNamed = amongOf(leaves.map(partOf));
+  const planned = sourcesOf(plan);
+  const typeless = new Set(leaves.map(({ table }) => table).filter((table) => !planned.has(table)));
+  const isLeft = (one: PlanPart) =>
+    isNamed(one) || (typeless.has(one.table) && (one.column === null || isChanged(one)));
   const settled = [
-    ...changedParts(parts, plan, before).filter((part) => !isFreed(part)),
-    ...checked.filter(isKnown),
+    ...changed.filter((part) => !isFreed(part) && !isLeft(part)),
+    ...checked.filter((part) => isKnown(part) && !isNamed(part)),
   ];
   // Once each: a header may be repeated, and a changed column may be in `checked` too.
   const now = [...new Map(settled.map((part) => [partId(part), part])).values()];
   const isNow = amongOf(now);
-  return { now, isKept: (one) => isKnown(one) && !isFreed(one) && !isNow(one) };
+  return { now, isKept: (one) => isKnown(one) && !isFreed(one) && !isLeft(one) && !isNow(one) };
+}
+
+// ---------- what a person leaves open ----------
+
+const OPEN_KINDS: Readonly<Record<OpenItem['kind'], true>> = {
+  type_unknown: true,
+  column_unmatched: true,
+  reference_unresolved: true,
+  date_order: true,
+};
+/** The table or column a question is about. */
+const partOf = (item: OpenItem): PlanPart => ({
+  table: item.table,
+  column: item.kind === 'type_unknown' ? null : item.column,
+});
+const openId = (item: OpenItem) => JSON.stringify([item.kind, partId(partOf(item))]);
+/** The tables a plan imports. */
+const sourcesOf = (plan: IntakePlan | null): ReadonlySet<string> =>
+  new Set(plan?.objects.map(({ source }) => source));
+
+/**
+ * The questions a person's save leaves open (`given`), each once; refused whole when one of them is
+ * none. Each has to be true of `plan`, and either of something the save changes (of a table whose type
+ * it changes, every column) or open already (`left`): then the model may try it once more.
+ */
+function judgedOpen(
+  given: readonly OpenItem[],
+  plan: IntakePlan,
+  before: IntakePlan | null,
+  left: readonly OpenItem[],
+  tables: PlanState['ready'],
+): OpenItem[] {
+  const known = given.filter(({ kind }) => Object.hasOwn(OPEN_KINDS, kind));
+  // By the plan alone: an order of day and month is one wherever a date is read.
+  const isTrue = new Set(stillOpen(known, plan, plan, tables));
+  const isChanged = amongOf(changedParts([...isTrue].map(partOf), plan, before));
+  const was = new Map(before?.objects.map((object) => [object.source, typeOf(object)]));
+  const now = new Map(plan.objects.map((object) => [object.source, typeOf(object)]));
+  const isRetyped = (table: string) => !isDeepStrictEqual(was.get(table), now.get(table));
+  const isOpen = new Set(left.map(openId));
+  const issues = given.flatMap((item, n) => {
+    const may =
+      isTrue.has(item) &&
+      (isChanged(partOf(item)) || isRetyped(item.table) || isOpen.has(openId(item)));
+    return may ? [] : [{ path: `open.${n}`, code: 'unknown_open' }];
+  });
+  if (issues.length > 0) throw new ValidationError(issues);
+  return [...new Map(given.map((item) => [openId(item), item])).values()].map((item) =>
+    item.kind === 'type_unknown'
+      ? { kind: item.kind, table: item.table }
+      : { kind: item.kind, table: item.table, column: item.column },
+  );
+}
+
+/**
+ * What the model may still be asked (`stored`) after a person's save: the tables of `leaves` from their
+ * first column on, those that were listed in their place, and none of `out`. The notes of the calls
+ * before stay on the first entry, but for the answer to an order of day and month that is open again.
+ *
+ * `type` is what lets a table without a type be asked about at all (`candidatesOf`).
+ */
+function askedAnew(
+  stored: readonly Json[],
+  plan: IntakePlan,
+  leaves: readonly OpenItem[],
+  out: ReadonlySet<string>,
+  tables: PlanState['ready'],
+): Json[] {
+  const again = new Set(leaves.map(({ table }) => table));
+  if (again.size === 0 && out.size === 0) return [...stored];
+  const planned = sourcesOf(plan);
+  const anew = (table: string, before?: ToAsk): ToAsk => ({
+    table,
+    from: 0,
+    ...((!planned.has(table) || before?.type === true) && { type: true as const }),
+  });
+  const entries = stored as unknown as readonly ToAsk[];
+  const listed = new Set(entries.map(({ table }) => table));
+  const [first, ...others] = [
+    ...entries.flatMap((entry): ToAsk[] => {
+      if (again.has(entry.table)) return [anew(entry.table, entry)];
+      return out.has(entry.table) ? [] : [entry];
+    }),
+    ...[...again].filter((table) => !listed.has(table)).map((table) => anew(table)),
+  ];
+  if (first === undefined) return [];
+
+  const columnsOf = new Map(tables.map(({ key, columns }) => [key, columns]));
+  const isOpenDate = amongOf(leaves.filter(({ kind }) => kind === 'date_order').map(partOf));
+  const { dates = [], ...notes } = entries[0]?.done ?? {};
+  const answered = dates.flatMap(({ table, columns }) => {
+    const stay = columns.filter(
+      (at) => !isOpenDate({ table, column: columnsOf.get(table)?.[at] ?? null }),
+    );
+    return stay.length > 0 ? [{ table, columns: stay }] : [];
+  });
+  const done = { ...notes, ...(answered.length > 0 && { dates: answered }) };
+  const { done: _, ...own } = first;
+  const list = [Object.keys(done).length > 0 ? { ...own, done } : own, ...others];
+  return list as unknown as Json[];
+}
+
+/**
+ * What a person's save leaves to the model. `added`: the questions that join those still open; `leaves`:
+ * all the save names that a turn may answer; `toAsk`: the list with their tables, and without those the
+ * save takes out or leaves out on purpose (`checked` with `column` null, and no type).
+ */
+function leftByPerson(
+  was: PlanRow,
+  {
+    plan,
+    checked,
+    leavesOpen,
+  }: { plan: IntakePlan; checked: readonly PlanPart[]; leavesOpen: readonly OpenItem[] },
+  tables: PlanState['ready'],
+): { added: OpenItem[]; leaves: OpenItem[]; toAsk: Json[] } {
+  const left = stillOpen(was.open, plan, was.plan, tables);
+  const named = judgedOpen(leavesOpen, plan, was.plan, left, tables);
+  const isOpen = new Set(left.map(openId));
+  const isChecked = amongOf(checked);
+  const [had, planned] = [sourcesOf(was.plan), sourcesOf(plan)];
+  const typeless = tables.map(({ key }) => key).filter((table) => !planned.has(table));
+  const leftOut = new Set(typeless.filter((table) => isChecked({ table, column: null })));
+  const leaves = named.filter(
+    (item) => !leftOut.has(item.table) && !(item.kind === 'date_order' && isChecked(item)),
+  );
+  const out = new Set([...leftOut, ...typeless.filter((table) => had.has(table))]);
+  return {
+    added: named.filter((item) => !isOpen.has(openId(item))),
+    leaves,
+    toAsk: askedAnew(was.to_ask, plan, leaves, out, tables),
+  };
 }
 
 // ---------- the tables ----------
@@ -1991,8 +2137,15 @@ export async function saveToAsk(
  * is left out, stays as it is, and is emptied when nothing is open any more.
  *
  * `checked` are columns a person looked at: they need no look any more, and a guessed order of day and
- * month is agreed to. `turn` is of a turn of the model: the list it went by, which must still be the
- * project's, and the columns of its answer to look at.
+ * month is agreed to. With `column` null it is a table, whose type is agreed to; one without a type is
+ * left out on purpose, and no turn asks about it any more, nor about one the person takes out.
+ * `turn` is of a turn of the model: the list it went by, which must still be the project's, and the
+ * columns of its answer to look at.
+ *
+ * `leavesOpen`, of a person's save only: the questions they leave open (`judgedOpen`; `unknown_open`,
+ * and nothing is written). They join `open`, none of them is settled, and their tables may be asked
+ * about again. Two of them give way to `checked`: an order of day and month that was looked at, and
+ * every question of a table that is left out on purpose.
  *
  * What a person settled (`plan_settled`): without `turn` and `ends` the save is the person's, and what
  * it changes and `checked` are settled from now on, but no column that only lost its place because the
@@ -2013,7 +2166,8 @@ export async function savePlan(
     plan: IntakePlan;
     open?: readonly OpenItem[];
     toAsk?: readonly Json[];
-    checked?: readonly ColumnAt[];
+    checked?: readonly PlanPart[];
+    leavesOpen?: readonly OpenItem[];
     turn?: { asked: readonly Json[]; checks: readonly PlanCheck[] };
     ends?: { runId: string; commit: <T>(change: Change<T>) => Promise<T> };
   },
@@ -2042,8 +2196,10 @@ export async function savePlan(
       const tables = await readyTables(tx, project.id);
       let settled = ends ? [] : was.settled;
       let settles: number | undefined;
+      let own: ReturnType<typeof leftByPerson> | undefined;
       if (!turn && !ends && actor.userId !== null) {
-        const { now, isKept } = settledNow(plan, was.plan, checked, tables);
+        own = leftByPerson(was, { plan, checked, leavesOpen: input.leavesOpen ?? [] }, tables);
+        const { now, isKept } = settledNow(plan, was.plan, checked, tables, own.leaves);
         const by = { by: actor.userId, at: new Date().toISOString() };
         // An entry of a table that is gone goes too, so the list never outgrows the tables.
         settled = [...was.settled.filter(isKept), ...now.map((part) => ({ ...part, ...by }))];
@@ -2051,12 +2207,14 @@ export async function savePlan(
       }
       const left = input.open ?? stillOpen(was.open, plan, was.plan, tables);
       const isChecked = amongOf(checked);
-      const open = left.filter((item) => item.kind !== 'date_order' || !isChecked(item));
+      const open = [...left, ...(own?.added ?? [])].filter(
+        (item) => item.kind !== 'date_order' || !isChecked(item),
+      );
       const checks = stillToCheck(was.checks, plan, was.plan, {
         checked,
         ...(turn && { added: turn.checks }),
       });
-      const toAsk = input.toAsk ?? (open.length === 0 ? [] : was.to_ask);
+      const toAsk = input.toAsk ?? (open.length === 0 ? [] : (own?.toAsk ?? was.to_ask));
       await tx.query(
         `update tenant.intake_projects
             set plan = $3::jsonb, plan_open = $4::jsonb, plan_to_ask = $5::jsonb,

@@ -726,3 +726,5 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
+
+- TIMPSC TIMPSCS01: review of what `intake.plan.save` takes and settles (`open`, `checked` with `column` null), of `settled` in the answers and of the attack cases of `intake.plan.suggest`, on opus high in place of Fable; look at `packages/server/src/intake/store.ts` (`judgedOpen`, `askedAnew`, `leftByPerson`, `settledNow`), `packages/server/src/procedures/intake/plan.ts` (`settledOut`) and `packages/server/test/isolation/intake-cases/suggest.ts`; report `autobuild/reports/TIMPSCS01.review.md`.

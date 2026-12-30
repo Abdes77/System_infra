@@ -10,7 +10,7 @@ import { member } from './projects.ts';
 
 /** The most tables of a plan. */
 export const INTAKE_PLAN_OBJECTS_MAX = 50;
-/** The most columns a save names as looked at: every field of the largest plan. */
+/** The most columns a save names as looked at, and as open: every field of the largest plan. */
 const INTAKE_CHECKED_MAX = 10_000;
 
 const planSchema = z.looseObject({
@@ -46,6 +46,12 @@ const targetSchema = z.looseObject({
 const openSchema = z.looseObject({
   kind: z.string(),
   table: z.string(),
+}) as unknown as z.ZodType<OpenItem>;
+/** The same as a person gives it; the server says which of them are questions of the plan. */
+const openInputSchema = z.object({
+  kind: z.string(),
+  table: z.string(),
+  column: z.string().optional(),
 }) as unknown as z.ZodType<OpenItem>;
 
 /**
@@ -94,6 +100,19 @@ export const intakePlanOutputSchema = z.object({
   targets: z.array(targetSchema),
   /** How many types, fields and options the plan names that do not exist yet. */
   needs: z.object({ types: count, fields: count, options: count }),
+  /**
+   * What a person settled (see `save`): a column, or with `column` null a table. One that the plan does
+   * not use was left out on purpose. A new field or type that was set up since becomes a real one by a
+   * save in the person's name, so what it touches stands here too, chosen by them like everything else.
+   *
+   * `withType`: settled by the same save as the entry of its table, so the person chose the type and
+   * not this column; false for a table. The time of a save is all that tells it: when a table is settled
+   * anew the columns settled before it count as chosen by themselves, and when a new type becomes a real
+   * one every column of the table is settled anew with it, and has `withType`.
+   */
+  settled: z.array(
+    z.object({ table: z.string(), column: z.string().nullable(), withType: z.boolean() }),
+  ),
 });
 
 const byProject = z.object({ projectId: z.string() });
@@ -184,7 +203,17 @@ export const plan = {
    * `VALIDATION`: every issue of level `error`, and nothing is saved.
    *
    * `checked` names the columns the person looked at: each leaves `checks`, and the guessed order of its
-   * day and month (`date_order` in `open`) is agreed to. A name that stands nowhere is passed over.
+   * day and month (`date_order` in `open`) is agreed to. With `column` null it names a table: its type
+   * is agreed to, and one without a type is left out on purpose, so that the model is not asked about it
+   * any more; nor is it about a table the save takes out. A name that stands nowhere is passed over.
+   *
+   * `open` names what the save leaves open, in the form of `open` of the answer: `type_unknown` of a
+   * table without a type, `date_order` of a column a date is read from, `column_unmatched` or
+   * `reference_unresolved` of one that is not used. Each is of a table or column the save changes, of a
+   * table whose type it changes any column, or is open already and may be tried once more; anything else
+   * is `VALIDATION` `unknown_open` with the path `open.<n>`, and nothing is saved. They join `open`, the
+   * model may be asked about their tables again, and none is settled, also when it was before, but for a
+   * `date_order` whose column is in `checked`, and a table left out by `checked`, which stays left out.
    *
    * What the save changes of a column or table, and every column in `checked`, is settled by the person:
    * no later turn of the model changes it. Also what is not in the plan any more: a column left out, a
@@ -198,9 +227,10 @@ export const plan = {
         expectedVersion: count.min(0),
         plan: planSchema,
         checked: z
-          .array(z.object({ table: z.string(), column: z.string() }))
+          .array(z.object({ table: z.string(), column: z.string().nullable() }))
           .max(INTAKE_CHECKED_MAX)
           .optional(),
+        open: z.array(openInputSchema).max(INTAKE_CHECKED_MAX).optional(),
       }),
     )
     .output(intakePlanOutputSchema),

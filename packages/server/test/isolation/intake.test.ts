@@ -12,6 +12,7 @@
 //   staging.ts           11, what is never read into staging; 1 at a staged table
 //   plan.ts              3, a plan that names something hidden
 //   answers.ts           15, who has an account here
+//   suggest.ts           `intake.plan.suggest`, with cases of its own (`TIMPSC case <n>: …`)
 //
 // Every test makes the owner's own valid call (or the import's own quiet write) first, since a
 // procedure that does not work refuses a colleague just as well.
@@ -32,6 +33,7 @@ import { cases as plan } from './intake-cases/plan.ts';
 import { cases as projects } from './intake-cases/projects.ts';
 import { cases as settle } from './intake-cases/settle.ts';
 import { cases as staging } from './intake-cases/staging.ts';
+import { cases as suggest } from './intake-cases/suggest.ts';
 import {
   addProject,
   type Cases,
@@ -92,6 +94,7 @@ const CASES: Record<string, Cases> = {
   staging,
   plan,
   answers,
+  suggest,
 };
 
 let world: IntakeWorld;

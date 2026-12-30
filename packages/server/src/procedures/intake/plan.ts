@@ -36,6 +36,18 @@ import { moduleSettingsFor } from '../../settings-module/resolver.ts';
 import { impl } from '../base.ts';
 import { answered, changing } from './projects.ts';
 
+/**
+ * What a person settled, without who and when. `withType`: by the same save as the type of its table,
+ * which `savePlan` tells by one time for all it stamps.
+ */
+function settledOut(settled: PlanState['settled']) {
+  const types = new Map(settled.flatMap((one) => (one.column === null ? [[one.table, one]] : [])));
+  return settled.map(({ table, column, by, at }) => {
+    const type = types.get(table);
+    return { table, column, withType: column !== null && type?.at === at && type.by === by };
+  });
+}
+
 /** The plan of a project of the caller, held against its tables and the caller's rights of now. */
 async function planOut(t: TenantContext, projectId: string) {
   const state = await ownPlan(t.db, t.user.id, projectId);
@@ -54,6 +66,7 @@ async function planOut(t: TenantContext, projectId: string) {
     issues: checked.issues,
     targets,
     needs: needsOf(checked.plan),
+    settled: settledOut(state.settled),
   };
 }
 
@@ -256,6 +269,7 @@ export const plan = {
         expectedVersion,
         plan: plan as IntakePlan,
         checked,
+        ...(input.open && { leavesOpen: input.open }),
       });
       return planOut(t, projectId);
     });
