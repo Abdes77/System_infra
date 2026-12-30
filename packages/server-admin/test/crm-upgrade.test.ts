@@ -2,11 +2,11 @@
 // T10DS04; design part 10, 2.32; spec Q10.77): a tenant on the CRM version before track T10D, with
 // a field of its own on `deal` and its own change to the dashboard page, is offered the new
 // version through the staff API. Its change list holds exactly the additions, the three roles and the
-// eight pages that change with interactions (TUI09S13: three details with the timeline, five edit
-// forms whose Cancel names its record), with no issue, conflict or choice; after `upgrades.apply`
-// the pages are those of the folder, and the tenant's users
-// get the three record types with their fields, the role rules on them (each role's answers on the
-// new types are its answers on `deal`; `viewer` does not see quote money) and the quote print
+// eight pages that change with interactions and quotes (TUI09S13: three details with the timeline,
+// five edit forms whose Cancel names its record; TUI09S14: the deal's tab "Quotes"), with no issue,
+// conflict or choice; after `upgrades.apply` the pages are those of the folder, and the tenant's
+// users get the three record types with their fields, the role rules on them (each role's answers on
+// the new types are its answers on `deal`; `viewer` does not see quote money) and the quote print
 // template, and the tenant's own field and page change are kept. The template is the test's own,
 // made from the `templates/crm` folder, so the shared `crm` template other files seed is untouched.
 import { join } from 'node:path';
@@ -45,6 +45,12 @@ const NEW_TYPES = [QUOTE, QUOTE_LINE, INTERACTION];
 const QUOTE_PRINT = `${P}000000003018`;
 /** The drawers of an interaction (TUI09S13): new, detail, edit. */
 const INTERACTION_PAGES = [`${P}000000003019`, `${P}00000000301a`, `${P}00000000301b`];
+/** The pages of a quote and its lines (TUI09S14), and their entry in the menu. */
+const QUOTE_PAGES = ['301c', '301d', '301e', '301f', '3020', '3021', '3022'].map(
+  (end) => `${P}00000000${end}`,
+);
+const NAV_QUOTES = `${P}00000000400c`;
+const NEW_PAGES = [...INTERACTION_PAGES, ...QUOTE_PAGES];
 /** The pages that show the timeline since then, and the forms whose Cancel read an empty payload. */
 const DETAILS = ['company_detail', 'contact_detail', 'deal_detail'];
 const FORMS = ['company_form', 'contact_form', 'deal_form', 'note_form', 'task_form'];
@@ -65,7 +71,8 @@ const isNew = (o: ConfigObject): boolean =>
   NEW_TYPES.includes(o.id) ||
   NEW_TYPES.includes(typeIdOf(o) ?? '') ||
   o.id === QUOTE_PRINT ||
-  INTERACTION_PAGES.includes(o.id);
+  o.id === NAV_QUOTES ||
+  NEW_PAGES.includes(o.id);
 
 /** The ids of a page's blocks; the store does not keep the order of its slots. */
 const idsOf = (root: PageBody['root']) => new Set(nodesOf(root).map((n) => n.id));
@@ -76,7 +83,10 @@ const after = crm.doc;
 /** The objects of this track, which "before" does not have. */
 const removedIds = after.objects.filter(isNew).map((o) => o.id);
 
-/** A page as it was before interactions had pages: no timeline and no tab for it, the old Cancel. */
+/**
+ * A page as it was before interactions and quotes had pages: no timeline, no tab for them, the old
+ * Cancel.
+ */
 function pageBefore(o: ConfigObject): ConfigObject {
   if (o.kind !== 'page' || !CHANGED_PAGES.includes(o.key)) return o;
   const body = structuredClone(o.body) as PageBody;
@@ -88,8 +98,8 @@ function pageBefore(o: ConfigObject): ConfigObject {
     return { ...o, body } as ConfigObject;
   }
   const settings = root.settings as { tabs: { id: string }[] };
-  settings.tabs = settings.tabs.filter((tab) => tab.id !== 'activity');
-  const { activity: _gone, ...slots } = root.slots ?? {};
+  settings.tabs = settings.tabs.filter((tab) => tab.id !== 'activity' && tab.id !== 'quotes');
+  const { activity: _activity, quotes: _quotes, ...slots } = root.slots ?? {};
   root.slots = { ...slots, details: (slots.details ?? []).filter((n) => n.type !== 'timeline') };
   return { ...o, body } as ConfigObject;
 }
@@ -211,7 +221,7 @@ afterAll(async () => {
 describe('a tenant on the CRM version before quotes moves to the new one', () => {
   it('"before" is a sound earlier version of the CRM template', () => {
     expect(removedIds).toEqual(
-      expect.arrayContaining([...NEW_TYPES, QUOTE_PRINT, ...INTERACTION_PAGES]),
+      expect.arrayContaining([...NEW_TYPES, QUOTE_PRINT, NAV_QUOTES, ...NEW_PAGES]),
     );
     expect(before.objects.length).toBe(after.objects.length - removedIds.length);
     // No object, rule or reference of "before" names a removed id.
@@ -282,16 +292,22 @@ describe('a tenant on the CRM version before quotes moves to the new one', () =>
       expect(config.pages.find((p) => p.id === DASHBOARD)?.title, name).toEqual({ en: OWN_TITLE });
       // The new and the changed pages are those of the folder; the viewer's lack the hidden money.
       const pages = after.objects.filter(
-        (o) =>
-          INTERACTION_PAGES.includes(o.id) || (o.kind === 'page' && CHANGED_PAGES.includes(o.key)),
+        (o) => NEW_PAGES.includes(o.id) || (o.kind === 'page' && CHANGED_PAGES.includes(o.key)),
       );
-      expect(pages).toHaveLength(INTERACTION_PAGES.length + CHANGED_PAGES.length);
+      expect(pages).toHaveLength(NEW_PAGES.length + CHANGED_PAGES.length);
       for (const o of pages) {
         const want = (o.body as PageBody).root;
         const got = config.pages.find((p) => p.id === o.id)?.root;
         if (name === 'admin') expect(got, o.key).toEqual(want);
         else expect(got && idsOf(got), o.key).toEqual(idsOf(want));
       }
+      // The menu has the quotes, last in Sales.
+      const sales = config.navigation.find((n) => n.key === 'nav_sales');
+      expect(sales?.children.at(-1), name).toMatchObject({
+        id: NAV_QUOTES,
+        label: { en: 'Quotes' },
+        pageId: QUOTE_PAGES[0],
+      });
       for (const typeId of NEW_TYPES) {
         const type = typeOf(typeId);
         expect(type, `${name} ${typeId}`).toBeTruthy();

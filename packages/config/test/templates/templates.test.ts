@@ -254,7 +254,7 @@ describe('templates', () => {
     ).toEqual(['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost']);
   });
 
-  it('crm navigation: Today, dashboard, Sales with Deals (board, list), companies, contacts, tasks, notes, admin-only Settings', () => {
+  it('crm navigation: Today, dashboard, Sales with Deals (board, list), companies, contacts, quotes, tasks, notes, admin-only Settings', () => {
     const t = readTemplate(folders.find((f) => f.endsWith('/crm')) as string);
     const doc = parseConfigDoc(t.doc);
     const items = doc.objects.filter((o) => o.kind === 'nav_item');
@@ -279,7 +279,7 @@ describe('templates', () => {
       'Today',
       'Dashboard',
       'Inbox',
-      { Sales: [{ Deals: ['Board', 'List'] }, 'Companies', 'Contacts'] },
+      { Sales: [{ Deals: ['Board', 'List'] }, 'Companies', 'Contacts', 'Quotes'] },
       'Tasks',
       'Meetings',
       'Notes',
@@ -288,7 +288,19 @@ describe('templates', () => {
     const admin = doc.objects.find((o) => o.kind === 'role' && o.key === 'admin');
     const settings = items.find((o) => body(o).label.en === 'Settings');
     expect(body(settings as { body: unknown }).roles).toEqual([admin?.id]);
-    for (const type of ['company', 'contact', 'deal', 'task', 'note']) {
+    // Quotes: an entry of Sales with its own icon and the roles of Sales.
+    const quotes = items.find((o) => o.key === 'nav_quotes');
+    const sales = items.find((o) => o.key === 'nav_sales');
+    const list = doc.objects.find((o) => o.kind === 'page' && o.key === 'quote_list');
+    expect(quotes?.body).toEqual({
+      label: { en: 'Quotes' },
+      order: 40,
+      icon: 'file-text',
+      parentId: sales?.id,
+      pageId: list?.id,
+      roles: body(sales as { body: unknown }).roles,
+    });
+    for (const type of ['company', 'contact', 'deal', 'task', 'note', 'quote']) {
       const keys = doc.objects.filter((o) => o.kind === 'page').map((o) => o.key);
       for (const kind of ['list', 'detail', 'form', 'new'])
         expect(keys).toContain(`${type}_${kind}`);

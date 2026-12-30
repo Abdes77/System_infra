@@ -1,8 +1,10 @@
 // The pages of the CRM template around a logged call, meeting or e-mail (step TUI09S13, QU09.13,
-// QU09.14, QU09.19), as `config.resolved` gives them to admin, sales and viewer, with the keys of
-// acme's timeline and without them: what each page holds, that every action finds its page and its
-// parameters, that `interaction_new` shows one form for each origin and what that form starts with,
-// and that no `cancelled` action and no `create` action of a list reads a payload it never gets.
+// QU09.14, QU09.19) and around a quote (step TUI09S14, QU09.15 to QU09.17), as `config.resolved`
+// gives them to admin, sales and viewer, with the keys of acme's timeline and print templates and
+// without them: what each page holds, that every action finds its page and its parameters, that
+// `interaction_new` shows one form for each origin, what a new interaction, quote and line start
+// with, that no `cancelled` action and no `create` action of a list reads a payload it never gets,
+// and that a page of a quote stays whole for a role that does not see its money.
 import { join } from 'node:path';
 import {
   type Action,
@@ -20,7 +22,7 @@ import { evaluate, type Scope } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
-import { copiedValues } from '../../blocks/src/blocks/form/copy.ts';
+import { copiedValues, startingValues } from '../../blocks/src/blocks/form/copy.ts';
 import { resolveDefaults } from '../../blocks/src/blocks/form/model.ts';
 import { type FormSettings, formSettings } from '../../blocks/src/blocks/form/settings.ts';
 import { visibleRelated } from '../../blocks/src/blocks/timeline/related.ts';
@@ -39,9 +41,9 @@ registerStandardBlocks(registry);
 const ROLES = ['admin', 'sales', 'viewer'] as const;
 type Role = (typeof ROLES)[number];
 const USER = '018f3c00-0000-7000-8000-00000000e001';
-/** Every workspace has `core`; acme has the keys of the timeline too. */
+/** Every workspace has `core`; acme has the keys of the timeline and the print templates too. */
 const WITHOUT = ['core', 'records.pdf'];
-const WITH = [...WITHOUT, 'records.comments', 'records.history'];
+const WITH = [...WITHOUT, 'records.comments', 'records.history', 'print.templates'];
 const KEYS = [
   { name: 'with the keys', features: WITH },
   { name: 'without the keys', features: WITHOUT },
@@ -109,7 +111,7 @@ const tabsOf = (page: ResolvedPage, features: readonly string[]) =>
 const DETAILS = [
   { key: 'company', lists: ['contacts', 'deals', 'notes'] },
   { key: 'contact', lists: ['deals', 'tasks', 'notes'] },
-  { key: 'deal', lists: ['tasks', 'notes'] },
+  { key: 'deal', lists: ['quotes', 'tasks', 'notes'] },
 ] as const;
 
 describe('what the pages hold', () => {
@@ -373,5 +375,360 @@ describe('the form of a new interaction', () => {
     if (!form) throw new Error('no form');
     const { values } = startOf(form, { company: ID.company, kind: 'fax' }, []);
     expect(values).not.toHaveProperty(f('kind'));
+  });
+});
+
+describe('the pages of a quote', () => {
+  const KEYS_OF_QUOTES = [
+    'quote_list',
+    'quote_detail',
+    'quote_new',
+    'quote_form',
+    'quote_line_new',
+    'quote_line_detail',
+    'quote_line_form',
+  ];
+  const MONEY = [
+    field('quote', 'total'),
+    field('quote_line', 'unit_price'),
+    field('quote_line', 'amount'),
+  ];
+  const nodeOf = (config: ResolvedConfig, key: string, type: string): BlockNode => {
+    const found = nodesOf(pageOf(config, key).root).filter((n) => n.type === type);
+    if (found.length !== 1 || !found[0]) throw new Error(`${key} has ${found.length} ${type}`);
+    return found[0];
+  };
+  interface ListPart {
+    columns: { field: string; total?: string }[];
+  }
+  /** The columns by key, as the role gets them. */
+  const columnsOf = (node: BlockNode | undefined) => {
+    if (!node) throw new Error('no list');
+    const { columns } = node.settings as ListPart;
+    return columns.map((c) => doc.objects.find((o) => o.id === c.field)?.key ?? c.field);
+  };
+  const fieldsOf = (node: BlockNode) =>
+    (node.settings as { sections: { fields: string[] }[] }).sections.flatMap((s) => s.fields);
+  const seen = (role: Role, keys: string[]) =>
+    role === 'viewer' ? keys.filter((k) => !['total', 'unit_price', 'amount'].includes(k)) : keys;
+
+  it.each(CASES)('$role $name: the blocks of each page', ({ role, features }) => {
+    const config = configOf(role, features);
+    const on = features === WITH;
+    const typesOf = (key: string) =>
+      drawn(pageOf(config, key).root, features, scopeOf({ item: USER, quote: USER })).map(
+        (n) => n.type,
+      );
+    expect(typesOf('quote_list')).toEqual(['list']);
+    expect(tabsOf(pageOf(config, 'quote_detail'), features)).toEqual([
+      'details',
+      ...(on ? ['activity'] : []),
+    ]);
+    // Without its key a block is not drawn: no printing, no timeline.
+    expect(typesOf('quote_detail')).toEqual([
+      'tabs',
+      'text',
+      'detail',
+      ...(on ? ['print.button'] : []),
+      'list',
+      ...(on ? ['timeline', 'timeline'] : []),
+    ]);
+    for (const key of ['quote_new', 'quote_form', 'quote_line_new', 'quote_line_form']) {
+      expect(typesOf(key), key).toEqual(['form']);
+    }
+    expect(typesOf('quote_line_detail')).toEqual(['detail']);
+  });
+
+  it.each(CASES)('$role $name: the menu has the quotes in Sales after the contacts', (c) => {
+    const { navigation } = configOf(c.role, c.features);
+    const sales = navigation.find((n) => n.key === 'nav_sales');
+    expect(sales?.children.map((n) => n.key)).toEqual([
+      'nav_deals',
+      'nav_companies',
+      'nav_contacts',
+      'nav_quotes',
+    ]);
+    expect(sales?.children.at(-1)).toMatchObject({ pageId: pageId('quote_list') });
+  });
+
+  it.each(ROLES)('%s: the lists, their columns, order and buttons', (role) => {
+    const config = configOf(role, WITH);
+    const list = nodeOf(config, 'quote_list', 'list');
+    expect(columnsOf(list)).toEqual(
+      seen(role, ['number', 'company', 'deal', 'status', 'valid_until', 'total']),
+    );
+    expect(list.settings).toMatchObject({
+      typeId: typeId('quote'),
+      sort: [{ field: 'createdAt', dir: 'desc' }],
+      pageSize: 25,
+      userFilter: true,
+      createLabel: { en: 'New quote' },
+    });
+    expect(list.settings).not.toHaveProperty('filter');
+
+    const lines = nodeOf(config, 'quote_detail', 'list');
+    expect(columnsOf(lines)).toEqual(
+      seen(role, ['product', 'quantity', 'unit_price', 'discount_pct', 'amount']),
+    );
+    // The amounts are summed; who does not see them has no sum either.
+    expect((lines.settings as ListPart).columns.filter((x) => x.total)).toEqual(
+      role === 'viewer' ? [] : [{ field: field('quote_line', 'amount'), total: 'sum' }],
+    );
+    expect(lines.settings).toMatchObject({
+      typeId: typeId('quote_line'),
+      filter: {
+        v: 1,
+        root: {
+          op: 'eq',
+          left: { field: field('quote_line', 'quote') },
+          right: { var: 'page.item' },
+        },
+      },
+      sort: [
+        { field: field('quote_line', 'position'), dir: 'asc' },
+        { field: 'createdAt', dir: 'asc' },
+      ],
+      userFilter: false,
+      createLabel: { en: 'Add line' },
+    });
+
+    const [ofDeal] = pageOf(config, 'deal_detail').root.slots?.quotes ?? [];
+    expect(columnsOf(ofDeal)).toEqual(seen(role, ['number', 'status', 'valid_until', 'total']));
+    expect(ofDeal?.settings).toMatchObject({
+      typeId: typeId('quote'),
+      filter: {
+        v: 1,
+        root: { op: 'eq', left: { field: field('quote', 'deal') }, right: { var: 'page.item' } },
+      },
+      sort: [{ field: 'createdAt', dir: 'desc' }],
+      createLabel: { en: 'New quote' },
+    });
+    // The buttons that make, change and delete are for those who may.
+    for (const key of ['quote', 'quote_line']) {
+      const { access } = config.recordTypes.find((t) => t.id === typeId(key)) ?? {};
+      for (const op of ['create', 'update', 'delete'] as const) {
+        expect(access?.[op].allow, `${key} ${op}`).toBe(role !== 'viewer');
+      }
+    }
+  });
+
+  it.each(ROLES)('%s: the pages stay whole and hold no field the role does not see', (role) => {
+    const config = configOf(role, WITH);
+    for (const key of [...KEYS_OF_QUOTES, 'deal_detail']) {
+      const { root } = objectOf('page', key).body as PageBody;
+      const got = pageOf(config, key).root;
+      expect(
+        nodesOf(got).map((n) => n.id),
+        key,
+      ).toEqual(nodesOf(root).map((n) => n.id));
+      const text = JSON.stringify(got);
+      for (const id of MONEY) if (role === 'viewer') expect(text, key).not.toContain(id);
+      // What is left is what each block takes: no section or list without a field.
+      for (const node of nodesOf(got)) {
+        const parsed = registry.get(node.type)?.settings.safeParse(node.settings);
+        expect(parsed?.success, `${key} ${node.type} ${node.id}`).toBe(true);
+      }
+    }
+    if (role !== 'viewer') {
+      const text = JSON.stringify(KEYS_OF_QUOTES.map((key) => pageOf(config, key).root));
+      for (const id of MONEY) expect(text).toContain(id);
+    }
+  });
+
+  it('a hidden field stands only in arrays, so the page does not go with it', () => {
+    /** The paths of the money fields: the member that holds each, `[]` for an array's own item. */
+    const outside: string[] = [];
+    let found = 0;
+    const walk = (value: unknown, at: string, inArray: boolean) => {
+      if (typeof value === 'string' && MONEY.includes(value)) {
+        found += 1;
+        if (!inArray) outside.push(at);
+      } else if (Array.isArray(value)) {
+        for (const [i, item] of value.entries()) walk(item, `${at}[${i}]`, true);
+      } else if (value !== null && typeof value === 'object') {
+        for (const [key, item] of Object.entries(value)) walk(item, `${at}.${key}`, inArray);
+      }
+    };
+    for (const key of KEYS_OF_QUOTES) {
+      for (const node of nodesOf((objectOf('page', key).body as PageBody).root)) {
+        walk({ settings: node.settings, on: node.on }, `${key} ${node.type}`, false);
+      }
+    }
+    expect(found).toBeGreaterThan(6);
+    expect(outside).toEqual([]);
+  });
+
+  it('the page of a quote prints the quote and can delete it', () => {
+    const config = configOf('sales', WITH);
+    const recordId = { var: 'page.item' };
+    expect(nodeOf(config, 'quote_detail', 'print.button').settings).toEqual({
+      typeId: typeId('quote'),
+      recordId,
+      templatePageId: pageId('quote_print'),
+    });
+    const { slots } = pageOf(config, 'quote_detail').root;
+    const details = slots?.details?.[0]?.children ?? [];
+    const [detail, compact, full] = [details[0], details.at(-1), slots?.activity];
+    expect(detail?.settings).toMatchObject({ typeId: typeId('quote'), recordId, showDelete: true });
+    // The page shows every field of the quote.
+    expect(new Set(fieldsOf(detail as BlockNode))).toEqual(
+      new Set(config.recordTypes.find((t) => t.id === typeId('quote'))?.fields.map((f) => f.id)),
+    );
+    expect(compact).toMatchObject({ type: 'timeline', v: 2 });
+    expect(compact?.settings).toEqual({
+      typeId: typeId('quote'),
+      recordId,
+      title: { en: 'Latest activity' },
+      compose: false,
+      pageSize: 5,
+    });
+    expect(full).toHaveLength(1);
+    expect(full?.[0]).toMatchObject({ type: 'timeline', v: 2 });
+    expect(full?.[0]?.settings).not.toHaveProperty('related');
+    expect(nodeOf(config, 'quote_line_detail', 'detail').settings).toMatchObject({
+      showDelete: true,
+    });
+  });
+
+  it('every way of a quote and its lines, there and back', () => {
+    const go = (doIt: string, key: string, params?: Record<string, unknown>) => ({
+      do: doIt,
+      pageId: pageId(key),
+      ...(params ? { params } : {}),
+    });
+    const id = { field: 'id' };
+    const page = (name: string) => ({ var: `page.${name}` });
+    const quoteField = { field: field('quote_line', 'quote') };
+    const config = configOf('sales', WITH);
+    const on = (key: string, type: string) => nodeOf(config, key, type).on;
+    const toQuote = go('openPage', 'quote_detail', { item: page('item') });
+    const toQuoteOfLine = go('openPage', 'quote_detail', { item: page('quote') });
+
+    expect(on('quote_list', 'list')).toEqual({
+      rowClick: go('openPage', 'quote_detail', { item: id }),
+      create: go('openDrawer', 'quote_new'),
+    });
+    expect(pageOf(config, 'deal_detail').root.slots?.quotes?.[0]?.on).toEqual({
+      rowClick: go('openPage', 'quote_detail', { item: id }),
+      create: go('openDrawer', 'quote_new', { deal: page('item') }),
+    });
+    expect(on('quote_detail', 'detail')).toEqual({
+      edit: go('openDrawer', 'quote_form', { item: id }),
+      deleted: go('openPage', 'quote_list'),
+    });
+    expect(on('quote_detail', 'list')).toEqual({
+      rowClick: go('openDrawer', 'quote_line_detail', { item: id }),
+      create: go('openDrawer', 'quote_line_new', { quote: page('item') }),
+    });
+    expect(on('quote_new', 'form')).toEqual({
+      saved: go('openPage', 'quote_detail', { item: id }),
+      cancelled: go('openPage', 'quote_list'),
+    });
+    expect(on('quote_form', 'form')).toEqual({ saved: toQuote, cancelled: toQuote });
+    expect(on('quote_line_new', 'form')).toEqual({
+      saved: toQuoteOfLine,
+      cancelled: toQuoteOfLine,
+    });
+    expect(on('quote_line_detail', 'detail')).toEqual({
+      edit: go('openDrawer', 'quote_line_form', { item: id, quote: quoteField }),
+      deleted: go('openPage', 'quote_detail', { item: quoteField }),
+    });
+    expect(on('quote_line_form', 'form')).toEqual({
+      saved: toQuoteOfLine,
+      cancelled: toQuoteOfLine,
+    });
+  });
+
+  // ---------- what a new quote and a new line start with ----------
+
+  const ID = {
+    deal: '018f3c00-0000-7000-8000-00000000e203',
+    company: '018f3c00-0000-7000-8000-00000000e201',
+    contact: '018f3c00-0000-7000-8000-00000000e202',
+    other: '018f3c00-0000-7000-8000-00000000e204',
+  };
+  /** The starting values of a create form, over the records its `copyFrom` names. */
+  function startOf(key: string, of: string, page: Record<string, string>, rows: RecordRow[] = []) {
+    const config = configOf('sales', WITH);
+    const settings = formSettings.parse(nodeOf(config, key, 'form').settings);
+    const type = config.recordTypes.find((t) => t.id === typeId(of));
+    if (!type) throw new Error(`no type ${of}`);
+    const values = startingValues(
+      {},
+      copiedValues(settings.copyFrom, rows, type),
+      resolveDefaults(settings.defaults, type, scopeOf(page)),
+    );
+    return { settings, values };
+  }
+  const dealRow = (values: Record<string, string>): RecordRow =>
+    ({ id: ID.deal, typeId: typeId('deal'), version: 1, values }) as unknown as RecordRow;
+  const q = (key: string) => field('quote', key);
+
+  it('a new quote is a draft, from the deal with its company and contact, or from what is given', () => {
+    const draft = { [q('status')]: 'draft' };
+    expect(startOf('quote_new', 'quote', {}).values).toEqual(draft);
+    const full = dealRow({
+      [field('deal', 'company')]: ID.company,
+      [field('deal', 'contact')]: ID.contact,
+    });
+    const fromDeal = startOf('quote_new', 'quote', { deal: ID.deal }, [full]);
+    expect(fromDeal.settings.copyFrom?.map((c) => [c.typeId, c.recordId])).toEqual([
+      [typeId('deal'), { var: 'page.deal' }],
+    ]);
+    const all = {
+      ...draft,
+      [q('deal')]: ID.deal,
+      [q('company')]: ID.company,
+      [q('contact')]: ID.contact,
+    };
+    expect(fromDeal.values).toEqual(all);
+    // What the deal says goes before a parameter; what it leaves empty the parameter fills.
+    expect(
+      startOf('quote_new', 'quote', { deal: ID.deal, company: ID.other }, [full]).values,
+    ).toEqual(all);
+    expect(
+      startOf('quote_new', 'quote', { deal: ID.deal, company: ID.other }, [dealRow({})]).values,
+    ).toEqual({ ...draft, [q('deal')]: ID.deal, [q('company')]: ID.other });
+    expect(
+      startOf('quote_new', 'quote', { company: ID.company, contact: ID.contact }).values,
+    ).toEqual({ ...draft, [q('company')]: ID.company, [q('contact')]: ID.contact });
+  });
+
+  it('number, total and dates of a new quote are the server’s: the form neither shows nor sends them', () => {
+    const { settings } = startOf('quote_new', 'quote', {});
+    const named = [
+      ...settings.sections.flatMap((s) => s.fields),
+      ...(settings.defaults ?? []).map((d) => d.field),
+      ...(settings.copyFrom ?? []).flatMap((c) => c.fields.map((x) => x.to)),
+    ];
+    for (const key of ['number', 'total', 'issued_on', 'valid_until']) {
+      expect(named, key).not.toContain(q(key));
+    }
+  });
+
+  it('a new line belongs to the quote of the page, which the form sends and does not show', () => {
+    const quote = field('quote_line', 'quote');
+    const { settings, values } = startOf('quote_line_new', 'quote_line', { quote: ID.other });
+    expect(values).toEqual({ [quote]: ID.other });
+    expect(settings.sections.flatMap((s) => s.fields)).not.toContain(quote);
+    const params = (key: string) => (objectOf('page', key).body as PageBody).params;
+    expect(params('quote_line_new')).toEqual([{ name: 'quote', type: 'id', required: true }]);
+    expect(params('quote_line_form')).toEqual([
+      { name: 'item', type: 'id', required: true },
+      { name: 'quote', type: 'id', required: true },
+    ]);
+    // Every other field of a line is in both forms and on its page.
+    const others = doc.objects
+      .filter((o) => (o.body as { typeId?: string }).typeId === typeId('quote_line'))
+      .map((o) => o.id)
+      .filter((x) => x !== quote);
+    const config = configOf('sales', WITH);
+    for (const [key, type] of [
+      ['quote_line_new', 'form'],
+      ['quote_line_form', 'form'],
+      ['quote_line_detail', 'detail'],
+    ] as const) {
+      expect(new Set(fieldsOf(nodeOf(config, key, type))), key).toEqual(new Set(others));
+    }
   });
 });
