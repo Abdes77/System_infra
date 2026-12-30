@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro96hoeoyKAAsdkKqPfW",
   "lean": true,
-  "current": {
-    "id": "TADSS10d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fc31529f2ed6ef48ae435bcb5d4dfad12540eee5",
-    "issued": false,
-    "issued_at": "2026-12-29T21:41:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -405,8 +396,12 @@
       "attempts": 0
     },
     "TADSS10d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:39:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS04b": {
       "status": "todo",
@@ -502,5 +497,6 @@
   ],
   "watchdog": "trig_01ELEfcSQVtQkMh9gYV3NTpQ",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-29T21:24:26Z"
+  "taken_over_at": "2026-12-29T21:24:26Z",
+  "reason": "plan edits: the replan of 29 December goes in when 10d closes"
 }

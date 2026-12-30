@@ -289,7 +289,10 @@ function faults(platform: BuiltAdsPlatform, one: Recorded): string[] {
       const fits = at.filter((member) => {
         const line = DOOR[platform].get(member);
         if (line === undefined || line === 'none') return false;
-        return line === 'operation' ? kinds.length > 0 : kinds.some((kind) => line.includes(kind));
+        if (line === 'operation') return kinds.length > 0;
+        // A kind is one whole word: `lead` is no `lead_form`, and `ad` no `ad_group`.
+        const wanted: readonly ObjectIdKind[] = typeof line === 'string' ? [line] : line;
+        return kinds.some((kind) => wanted.includes(kind));
       });
       return fits.length > 0 ? [] : [`${one.file}: ${id} at ${at} known as ${kinds}`];
     });
@@ -545,6 +548,35 @@ describe('an input that hides an id', () => {
     ],
   ])('%s is refused', (_what, operation, input, message) => {
     expect(() => idsOfInput(operation, input)).toThrow(`ids of ${operation}: ${message}`);
+  });
+
+  it('a part whose members cannot all be seen is refused', () => {
+    class Step {
+      campaignId = 'c1';
+      get criterionId() {
+        return 'secret';
+      }
+    }
+    const inherited = Object.assign(Object.create({ criterionId: 'secret' }), { campaignId: 'c1' });
+    const uncounted = Object.defineProperty({ campaignId: 'c1' }, 'criterionId', {
+      value: 'secret',
+    });
+    const byMark = { campaignId: 'c1', [Symbol('criterionId')]: 'secret' };
+    const hidden = [new Step(), inherited, uncounted, byMark, new Map([['id', 'secret']])];
+    for (const part of hidden) {
+      expect(() => idsOfInput('readTargets', part)).toThrow(
+        new TypeError('ids of readTargets: the input hides members'),
+      );
+      expect(() => idsOfInput('readTargets', { campaignId: 'c1', a: [{ b: part }] })).toThrow(
+        new TypeError('ids of readTargets: a[].b hides members'),
+      );
+    }
+    // What a reader of JSON gives, and an object without a prototype, are read as before.
+    const plain = Object.assign(Object.create(null), { campaignId: 'c1', a: [new Date(0)] });
+    expect(() => idsOfInput('readTargets', plain)).toThrow('a[] hides members');
+    expect(texts(idsOfInput('readTargets', { ...plain, a: JSON.parse('[{"b":{}}]') }))).toEqual([
+      'campaign c1',
+    ]);
   });
 
   it('names nothing with null', () => {

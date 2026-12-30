@@ -151,13 +151,23 @@ const isList = (value: unknown): value is readonly unknown[] => Array.isArray(va
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !isList(value) && !ArrayBuffer.isView(value);
 
+/**
+ * Whether every member a wire could read is one that is looked at here: an own one that is counted, of an
+ * object that inherits none. A `Map`, an instance of a class or a member that is not counted would carry an
+ * id past the table.
+ */
+const isOpen = (value: object): boolean =>
+  [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
+  Reflect.ownKeys(value).length === Object.keys(value).length;
+
 /** A mistake of ours: it names the operation and the member, never a value. */
 const wrong = (operation: string, path: string, what: string): TypeError =>
   new TypeError(`ids of ${operation}: ${path} ${what}`);
 
 /**
  * Every id in the input of an operation of the wire, or of an extra by its `name`, each once. Throws for an
- * operation without a line and for a member with an id's name that its line lacks, at any depth.
+ * operation without a line, for a member with an id's name that its line lacks, at any depth, and for a part
+ * of the input whose members cannot all be seen.
  */
 export function idsOfInput(operation: string, input: unknown): ObjectId[] {
   const line = LINES.get(operation);
@@ -191,6 +201,7 @@ export function idsOfInput(operation: string, input: unknown): ObjectId[] {
     if (isList(value)) {
       for (const item of value) walk(item, `${path}[]`);
     } else if (isObject(value)) {
+      if (!isOpen(value)) throw wrong(operation, path === '' ? 'the input' : path, 'hides members');
       for (const [name, inner] of Object.entries(value)) {
         const at = path === '' ? name : `${path}.${name}`;
         const rule = Object.hasOwn(line, at) ? line[at] : undefined;

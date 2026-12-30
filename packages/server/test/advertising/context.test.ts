@@ -9,9 +9,14 @@ import { wire as linkedinWire } from '../../../ads-wire-linkedin/src/index.ts';
 import { wire as metaWire } from '../../../ads-wire-meta/src/index.ts';
 import { wire as microsoftWire } from '../../../ads-wire-microsoft/src/index.ts';
 import { wire as tiktokWire } from '../../../ads-wire-tiktok/src/index.ts';
-import { type ContextAccount, wireContext } from '../../src/advertising/core/context.ts';
+import {
+  type ContextAccount,
+  stopContext,
+  wireContext,
+} from '../../src/advertising/core/context.ts';
 import { AdsRefusal } from '../../src/advertising/core/refuse.ts';
 import type { BuiltAdsPlatform } from '../../src/advertising/transport/platforms.ts';
+import { onlyReduces } from '../../src/advertising/transport/reduces.ts';
 import type { AdsWire, WireContext, WireOperation } from '../../src/advertising/wire.ts';
 import { ADVERTISING, PLATFORMS, type Source, serverSources } from './binding-setup.ts';
 
@@ -128,10 +133,13 @@ const TABLES: Record<Exclude<BuiltAdsPlatform, 'linkedin'>, () => string[]> = {
 };
 
 /** A budget of 5,000 whole units, as the platform keeps it, built by the real wire. */
-function budget(platform: BuiltAdsPlatform, ctx: WireContext): string {
+function budget(
+  platform: BuiltAdsPlatform,
+  ctx: WireContext,
+  dailyMinor = 5_000 * 10 ** ctx.currencyDigits,
+): string {
   const kind = ['tiktok', 'linkedin'].includes(platform) ? 'ad_group' : 'campaign';
   const id = platform === 'google' ? '610000001~710000001~S' : '610000001';
-  const dailyMinor = 5_000 * 10 ** ctx.currencyDigits;
   const { body } = WIRES[platform].operations.setBudget.build(ctx, { kind, id, dailyMinor });
   return String(body);
 }
@@ -141,6 +149,28 @@ const handMade = (platform: BuiltAdsPlatform, currency: string, digits: number):
   currency,
   currencyDigits: digits,
 });
+
+/** An answer with amounts that each wire was recorded with, and the account it is of. */
+const ANSWERS: Record<BuiltAdsPlatform, [file: string, account: string]> = {
+  google: ['readFigures/answer.json', '1234567890'],
+  meta: ['readFigures/answer-usd.json', '1001'],
+  microsoft: ['downloadReport/answer.json', '9000000101'],
+  tiktok: ['readFigures/answer-campaigns.json', '7000000000000000001'],
+  linkedin: ['readFigures/answer.json', '510000001'],
+};
+/** Reads that answer with a context, by the real wire. */
+function figuresOf(platform: BuiltAdsPlatform) {
+  const fixture = tableOf(`ads-wire-${platform}/test/fixtures/${ANSWERS[platform][0]}`);
+  // Google's has the answer beside the input.
+  const { input, response = fixture } = fixture;
+  const { json, text = json, body = text, base64 = body?.$base64 } = response;
+  const said = typeof body === 'string' ? body : JSON.stringify(body);
+  const bytes = base64 === undefined ? Buffer.from(said) : Buffer.from(base64, 'base64');
+  const { downloadReport, readFigures = downloadReport } = WIRES[platform].operations;
+  const answer = { status: response.status, headers: response.headers ?? {}, body: bytes };
+  return (ctx: WireContext) =>
+    (readFigures as WireOperation<unknown, unknown>).parse(ctx, input, answer);
+}
 
 describe('a currency that a wire would refuse', () => {
   it.each(PLATFORMS)('%s: is refused here, and every other is built by the wire', (platform) => {
@@ -171,27 +201,9 @@ describe('a currency that a wire would refuse', () => {
     ).toEqual([null, 'currency_unknown', null, null, null]);
   });
 
-  /** An answer with amounts that each wire was recorded with, and the account it is of. */
-  const ANSWERS: Record<BuiltAdsPlatform, [file: string, account: string]> = {
-    google: ['readFigures/answer.json', '1234567890'],
-    meta: ['readFigures/answer-usd.json', '1001'],
-    microsoft: ['downloadReport/answer.json', '9000000101'],
-    tiktok: ['readFigures/answer-campaigns.json', '7000000000000000001'],
-    linkedin: ['readFigures/answer.json', '510000001'],
-  };
-
   it.each(PLATFORMS)('%s: no answer is unreadable for its digits', (platform) => {
-    const [file, externalId] = ANSWERS[platform];
-    const fixture = tableOf(`ads-wire-${platform}/test/fixtures/${file}`);
-    // Google's has the answer beside the input.
-    const { input, response = fixture } = fixture;
-    const { json, text = json, body = text, base64 = body?.$base64 } = response;
-    const said = typeof body === 'string' ? body : JSON.stringify(body);
-    const bytes = base64 === undefined ? Buffer.from(said) : Buffer.from(base64, 'base64');
-    const { downloadReport, readFigures = downloadReport } = WIRES[platform].operations;
-    const answer = { status: response.status, headers: response.headers ?? {}, body: bytes };
-    const readIn = (ctx: WireContext) =>
-      (readFigures as WireOperation<unknown, unknown>).parse(ctx, input, answer);
+    const [, externalId] = ANSWERS[platform];
+    const readIn = figuresOf(platform);
     for (const currency of taken(platform)) {
       const ctx = wireContext(row(platform, { currency, externalId }), NOW);
       const found = readIn(ctx);
@@ -200,6 +212,76 @@ describe('a currency that a wire would refuse', () => {
     // The same answer with digits that somebody made up.
     const wrong = readIn({ ...wireContext(row(platform, { externalId }), NOW), currencyDigits: 7 });
     expect(wrong.ok).toBe(false);
+  });
+});
+
+// ---------- the request that only stops ----------
+
+describe('the context of a request that only stops', () => {
+  /** Codes that `wireContext` refuses everywhere, and one that only this platform's wire lacks. */
+  const refused = (platform: BuiltAdsPlatform): string[] => {
+    const own = CURRENCY_CODES.find((code) => !taken(platform).includes(code));
+    return ['usd', ' USD', 'XXX', 'SLL', '', ...(own === undefined ? [] : [own])];
+  };
+  /** A pause and a removal of each kind of thing, built by the real wire. */
+  const stops = (platform: BuiltAdsPlatform, ctx: WireContext) => {
+    const group = '620000002';
+    const campaign = platform === 'google' ? '610000001~710000001~S' : '610000001';
+    const ad = platform === 'google' ? `${group}~630000003` : '630000003';
+    const { setStatus } = WIRES[platform].operations;
+    return (['paused', 'removed'] as const).flatMap((status) =>
+      [
+        { kind: 'campaign', id: campaign, parentId: null, status } as const,
+        { kind: 'ad_group', id: group, parentId: campaign, status } as const,
+        { kind: 'ad', id: ad, parentId: group, status } as const,
+      ].map((input) => setStatus.build(ctx, input)),
+    );
+  };
+
+  it.each(PLATFORMS)('%s: is the usual one while the currency is taken', (platform) => {
+    for (const currency of ['USD', 'JPY', 'HUF']) {
+      const account = row(platform, { currency });
+      expect(stopContext(account, NOW)).toEqual(wireContext(account, NOW));
+    }
+    // The door lets each of them leave at every stage: they stop and do nothing beside it.
+    const usual = stops(platform, wireContext(row(platform), NOW));
+    expect(usual).toHaveLength(6);
+    expect(usual.map((request) => onlyReduces(platform, request))).toEqual(usual.map(() => true));
+  });
+
+  it.each(PLATFORMS)(
+    '%s: a pause leaves in a currency nobody takes, an amount never',
+    (platform) => {
+      const [, externalId] = ANSWERS[platform];
+      const usual = stops(platform, wireContext(row(platform, { externalId }), NOW));
+      const codes = refused(platform);
+      if (platform === 'meta' || platform === 'tiktok') expect(codes).toHaveLength(6);
+      for (const currency of codes) {
+        const account = row(platform, { currency, externalId });
+        expect(refusalOf(account), currency).toBe('currency_unknown');
+        const ctx = stopContext(account, NOW);
+        expect(ctx).toEqual({
+          ...wireContext(row(platform, { externalId }), NOW),
+          currency,
+          currencyDigits: Number.NaN,
+        });
+        // The very requests of an account in dollars: a pause has nothing of the currency in it.
+        const built = stops(platform, ctx);
+        expect(built, currency).toEqual(usual);
+        expect(built.every((request) => onlyReduces(platform, request))).toBe(true);
+        // No budget is written with it, be the amount one that every currency can hold, and no amount is read.
+        expect(budget(platform, wireContext(row(platform), NOW), 500_000)).toContain('5000');
+        expect(() => budget(platform, ctx, 500_000), currency).toThrow(TypeError);
+        expect(figuresOf(platform)(ctx).ok, currency).toBe(false);
+      }
+    },
+  );
+
+  it('has no context for an account that is not at the platform', () => {
+    for (const currency of ['USD', 'XXX']) {
+      const account = row('tiktok', { currency, externalId: null });
+      expect(() => stopContext(account, NOW)).toThrow(new AdsRefusal('no_account', 'externalId'));
+    }
   });
 });
 

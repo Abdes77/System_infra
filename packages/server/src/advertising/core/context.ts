@@ -2,6 +2,10 @@
 // and nowhere else: a wrong number sends or reads every amount ten or a hundred times too large or too
 // small, and four of the five wires once trusted the number they were given (docs/DECISIONS.md, chain E,
 // 25 December 2026). `currencyDigits` answers 2 for a code nobody knows, so `isCurrency` is asked first.
+//
+// One request must leave whatever the currency is: the one that only stops (`stopContext`). A pause or a
+// removal holds no amount, and a pause is never withheld (docs/DECISIONS.md, TADSS10d, review): else a row
+// whose currency no table has any more could not be stopped by us.
 import type { AdsPlatform } from '@erp/ads';
 import { CURRENCY_CODES, currencyDigits, isCurrency } from '@erp/money';
 import type { AdsAccountRow } from '../accounts/rows.ts';
@@ -40,24 +44,46 @@ export type ContextAccount = Pick<
   'platform' | 'externalId' | 'parentExternalId' | 'identityId' | 'currency' | 'timeZone'
 >;
 
+/** Whether the platform's wire works in the account's currency. */
+const isTaken = ({ platform, currency }: ContextAccount): boolean =>
+  isCurrency(currency) && TAKEN[platform].has(currency);
+
+function contextOf(account: ContextAccount, now: string, digits: number): WireContext {
+  const { platform, externalId, currency, timeZone, identityId } = account;
+  if (externalId === null) throw new AdsRefusal('no_account', 'externalId');
+  return {
+    accountId: externalId,
+    managerId: HAS_MANAGER.includes(platform) ? account.parentExternalId : null,
+    currency,
+    currencyDigits: digits,
+    timeZone,
+    identityId,
+    now,
+  };
+}
+
 /**
  * What a wire is told of the account. Throws an `AdsRefusal` before anything is sent or read:
  * `currency_unknown` for a currency that nobody knows or that the platform's wire does not take, `no_account`
  * for a row whose account does not exist at the platform yet.
  */
 export function wireContext(account: ContextAccount, now: string): WireContext {
-  const { platform, externalId, currency, timeZone, identityId } = account;
-  if (!isCurrency(currency) || !TAKEN[platform].has(currency)) {
-    throw new AdsRefusal('currency_unknown', 'currency');
-  }
-  if (externalId === null) throw new AdsRefusal('no_account', 'externalId');
-  return {
-    accountId: externalId,
-    managerId: HAS_MANAGER.includes(platform) ? account.parentExternalId : null,
-    currency,
-    currencyDigits: currencyDigits(currency),
-    timeZone,
-    identityId,
-    now,
-  };
+  if (!isTaken(account)) throw new AdsRefusal('currency_unknown', 'currency');
+  return contextOf(account, now, currencyDigits(account.currency));
+}
+
+/**
+ * The context of a request that only stops: `setStatus` with `paused` or `removed` and nothing beside it.
+ * The same as `wireContext`, but a currency never refuses it: where `wireContext` answers
+ * `currency_unknown`, the digits here are `NaN`, and with them each of the five wires builds the pause,
+ * refuses to write an amount and reads none (`context.test.ts`). `no_account` stays: there is nothing to
+ * stop at the platform.
+ *
+ * For that one request and nothing else. Whoever asks for it sends only such a `setStatus`, holds the
+ * finished request against `onlyReduces` of `transport/reduces.ts`, and reads the pause back with
+ * `wireContext`: so such an account is paused, counts as running while nobody can read it, and staff hear
+ * of it.
+ */
+export function stopContext(account: ContextAccount, now: string): WireContext {
+  return isTaken(account) ? wireContext(account, now) : contextOf(account, now, Number.NaN);
 }

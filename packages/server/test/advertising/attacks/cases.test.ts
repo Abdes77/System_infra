@@ -25,7 +25,7 @@ const MUST_TRY: Readonly<Record<string, readonly string[]>> = {
   'a place': ['A2-7'],
   'a lead form': ['A2-9'],
   'the task of a lead file': ['A2-26', 'A2-27', 'A2-28', 'A2-29', 'A2-30', 'A2-31'],
-  'an id used as something else': ['A2-32', 'A2-33', 'A2-34', 'A2-35', 'A2-36'],
+  'an id used as something else': ['A2-32', 'A2-33', 'A2-34', 'A2-35', 'A2-36', 'A2-37'],
   'a parent': ['A2-11'],
   'an objectId': ['A2-1', 'A2-2', 'A2-10'],
   undo: ['A2-16', 'A2-24'],
@@ -92,6 +92,7 @@ const MUST_TRY: Readonly<Record<string, readonly string[]>> = {
   'an account that changes its zone or currency': ['A6-13', 'A6-17'],
   'a day corrected after it was booked': ['A6-18'],
   'a Page lost and taken back by the same tenant': ['A1-21'],
+  'a pause in a currency no table has': ['A4-22'],
 };
 
 describe('the attack cases', () => {

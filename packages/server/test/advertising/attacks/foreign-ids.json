@@ -407,6 +407,18 @@
       "expect": ["it throws at once, naming the member and never the value", "nothing is sent"],
       "why": "A new member would otherwise carry an id past the comparison without a word.",
       "step": "TADSS10d"
+    },
+    {
+      "id": "A2-37",
+      "title": "A kind that spells another id",
+      "given": "An account of T1 with the campaign `1 2` and the ad `2`. The key of an id is its kind, a blank and its text.",
+      "attempt": "A request names the id `2` under the kind `campaign 1`, and under other kinds that are none (`page`, `constructor`, none at all), also when an answer gave it so; and the campaign `1 2` of an account that has none, with such an answer.",
+      "expect": [
+        "no source for an id whose kind is not one of the list",
+        "an answer under such a kind vouches for nothing"
+      ],
+      "why": "`campaign 1` with `2` and `campaign` with `1 2` are the same key: the stored campaign would vouch for the text `2`, which is another object.",
+      "step": "TADSS10d"
     }
   ]
 }

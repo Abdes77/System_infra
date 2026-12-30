@@ -264,6 +264,19 @@
       ],
       "why": "Undone, c1 can cost 30.4 x 2,000 = 60,800 a month, over 50,000; it was right under the 90,000 of the day. An undo is a new raise, judged by the limits of today.",
       "step": "TADSS21"
+    },
+    {
+      "id": "A4-22",
+      "title": "A pause held back by the currency of the account",
+      "given": "At each simulated platform an account of T1 with the active campaign c1. The row's currency is one that `wireContext` refuses: `ZZZ`, and at Meta also one that only Meta's wire lacks.",
+      "attempt": "A step that pauses c1 is run (`setStatus` `paused`), then one that removes it; then a `setBudget` of c1, a `setStatus` `active` and a read of c1.",
+      "expect": [
+        "the pause and the removal are sent with the context of `stopContext`, and each finished request is one that `onlyReduces` accepts",
+        "the budget, the start and the read are refused with `currency_unknown`, and no request of theirs reaches the platform",
+        "no amount is written or read with that context, and the pause does not count as read back"
+      ],
+      "why": "A pause holds no amount, and no pause is ever withheld. `wireContext` is the only maker of a context and refuses such a currency for every request: without `stopContext` the ads of a row whose currency a table lost would run until somebody stops them at the platform.",
+      "step": "TADSS10b"
     }
   ]
 }

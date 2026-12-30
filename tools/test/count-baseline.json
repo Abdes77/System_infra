@@ -371672,7 +371672,7 @@
    }
   },
   "packages/server/test/advertising/attacks/cases.test.ts": {
-   "tests": 85,
+   "tests": 86,
    "skipped": 0,
    "names": {
     "the attack cases > has all nine groups, numbered as in Q41.1195": [
@@ -371976,6 +371976,10 @@
      0
     ],
     "the attack cases > tries a Page lost and taken back by the same tenant": [
+     1,
+     0
+    ],
+    "the attack cases > tries a pause in a currency no table has": [
      1,
      0
     ],
@@ -372754,7 +372758,7 @@
    }
   },
   "packages/server/test/advertising/context.test.ts": {
-   "tests": 35,
+   "tests": 46,
    "skipped": 0,
    "names": {
     "the context > of an account at google": [
@@ -372846,6 +372850,50 @@
      0
     ],
     "a currency that a wire would refuse > linkedin: no answer is unreadable for its digits": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > google: is the usual one while the currency is taken": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > meta: is the usual one while the currency is taken": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > microsoft: is the usual one while the currency is taken": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > tiktok: is the usual one while the currency is taken": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > linkedin: is the usual one while the currency is taken": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > google: a pause leaves in a currency nobody takes, an amount never": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > meta: a pause leaves in a currency nobody takes, an amount never": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > microsoft: a pause leaves in a currency nobody takes, an amount never": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > tiktok: a pause leaves in a currency nobody takes, an amount never": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > linkedin: a pause leaves in a currency nobody takes, an amount never": [
+     1,
+     0
+    ],
+    "the context of a request that only stops > has no context for an account that is not at the platform": [
      1,
      0
     ],
@@ -373970,7 +374018,7 @@
    }
   },
   "packages/server/test/advertising/named-ids.test.ts": {
-   "tests": 84,
+   "tests": 85,
    "skipped": 0,
    "names": {
     "the members the door reads > have a line each": [
@@ -374301,6 +374349,10 @@
      1,
      0
     ],
+    "an input that hides an id > a part whose members cannot all be seen is refused": [
+     1,
+     0
+    ],
     "an input that hides an id > names nothing with null": [
      1,
      0
@@ -374506,7 +374558,7 @@
    }
   },
   "packages/server/test/advertising/owned.test.ts": {
-   "tests": 99,
+   "tests": 100,
    "skipped": 0,
    "names": {
     "the source of an id > a campaign: yes here; no at another account, at another tenant and as one of ten": [
@@ -374778,6 +374830,10 @@
      0
     ],
     "the kind of an id > what an answer gave counts as what was asked for, but for a task and at its platform": [
+     1,
+     0
+    ],
+    "the kind of an id > A kind that spells another id": [
      1,
      0
     ],
@@ -596274,6 +596330,6 @@
    }
   }
  },
- "tests": 148486,
+ "tests": 148500,
  "skipped": 86
 }

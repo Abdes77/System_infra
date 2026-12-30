@@ -85,6 +85,10 @@ const ONLY_AT: Readonly<Partial<Record<ObjectIdKind, readonly AdsPlatform[]>>> =
 /** One text for a kind and an id: no kind has a blank. */
 const keyOf = ({ kind, id }: ObjectId): string => `${kind} ${id}`;
 
+/** One of the kinds above, whatever a caller's types said: `a b` with the id `c` is no `a` with `b c`. */
+const isKind = (kind: unknown): kind is ObjectIdKind =>
+  typeof kind === 'string' && Object.hasOwn(SOURCES, kind);
+
 /** What PostgreSQL cannot hold: a NUL, and a lone surrogate, which would be looked up as U+FFFD. */
 const UNSTORABLE = /[\0\p{Cs}]/gu;
 
@@ -143,13 +147,15 @@ export async function sourcesOf(
   if (first === undefined) return found(new Set());
   const refused = refusedAt(ids.map((one) => one?.id));
   if (refused !== -1) return { ok: false, id: ids[refused] as ObjectId };
+  const unkind = ids.find(({ kind }) => !isKind(kind));
+  if (unkind !== undefined) return { ok: false, id: unkind };
   const wanted = [...new Map(ids.map((one) => [keyOf(one), one])).values()];
   const stored = isAccountId(accountId) ? await storedIds(db, accountId, wanted) : null;
   // Not an account of this tenant: then `recorded` says nothing either.
   if (stored === null) return { ok: false, id: first };
   const known = new Set([
     ...stored.keys,
-    ...recorded.filter(({ kind }) => kind !== 'task').map(keyOf),
+    ...recorded.filter(({ kind }) => isKind(kind) && kind !== 'task').map(keyOf),
   ]);
   const account = { ...stored, accountId, namedAs };
   const [form, ...moreForms] = wanted.filter(({ kind }) => kind === 'lead_form');

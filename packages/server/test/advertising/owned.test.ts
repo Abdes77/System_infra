@@ -645,6 +645,35 @@ describe('the kind of an id', () => {
     }
   });
 
+  it(attackCase('A2-37').title, async () => {
+    const { id: account } = await putAccount(t1, { routes: false });
+    await store(account, '1 2', ['campaign']);
+    await store(account, '2', ['ad']);
+    expect(await owned(t1, account, [as('1 2'), as('2', 'ad')])).toBe(true);
+    for (const kind of [
+      'campaign 1',
+      'page',
+      'Campaign',
+      '',
+      'constructor',
+      '__proto__',
+      null,
+      7,
+    ]) {
+      const asked = [as('2', kind as ObjectIdKind)];
+      for (const recorded of [[], asked, [as('1 2')]]) {
+        const ask = { accountId: account, ids: [as('1 2'), ...asked], recorded };
+        expect(await sourcesOf(t1, ask), String(kind)).toEqual({ ok: false, id: asked[0] });
+      }
+    }
+    // An answer under such a kind says nothing for the id that its text would spell.
+    const { id: bare } = await putAccount(t1, { routes: false });
+    const spelt = [as('2', 'campaign 1' as ObjectIdKind)];
+    const ask = { accountId: bare, ids: [as('1 2')] };
+    expect(await sourcesOf(t1, { ...ask, recorded: spelt })).toEqual({ ok: false, id: as('1 2') });
+    expect((await sourcesOf(t1, { ...ask, recorded: [as('1 2')] })).ok).toBe(true);
+  });
+
   it('a text that is stored as two kinds is known as each of the two', async () => {
     const id = externalId();
     await store(a1, id, ['campaign', 'image']);
