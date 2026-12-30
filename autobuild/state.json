@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
-  "current": {
-    "id": "TUI01S20",
-    "phase": "review",
-    "attempt": 2,
-    "base": "febcfbb6109cf66815072f3c2efca7734a4822d0",
-    "issued": false,
-    "issued_at": "2026-12-30T14:50:38Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -104,8 +95,12 @@
       "review": "applied"
     },
     "TUI01S20": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T16:02:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI01S21": {
       "status": "todo",
@@ -159,12 +154,5 @@
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
   "taken_over_at": "2026-12-30T08:40:56Z",
-  "last_failure": {
-    "id": "TUI01S20",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages/builder/src/preview/Preview.tsx (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit fc4dbc946637eb3ac33ee6434f9f6e0c273d28d7 (git show fc4dbc946637eb3ac33ee6434f9f6e0c273d28d7:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-30T14:50:38Z"
-  }
+  "reason": "main is merged before the whole run of S13 to S20"
 }

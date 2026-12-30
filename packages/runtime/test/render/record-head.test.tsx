@@ -12,6 +12,7 @@ import {
   resolveConfig,
 } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
+import { act } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { openablePages, PageView, RuntimeShell } from '../../src/index.ts';
@@ -258,6 +259,27 @@ describe('while there is no name to show the page’s own title stands there', (
     expectOwnTitle();
   });
 
+  it('when it may not be read any more, or is gone, while it stands there', async () => {
+    for (const answer of [
+      async () => Promise.reject(new FakeApiError('FORBIDDEN')),
+      async () => Promise.reject(new FakeApiError('NOT_FOUND')),
+    ]) {
+      const fake = await open([BIG]);
+      expect(h1()).toBe('Big deal');
+      fake.get.mockImplementation(answer);
+      // The block reads it again: back in the tab.
+      await act(async () => {
+        window.dispatchEvent(new Event('visibilitychange'));
+      });
+      await settle();
+      expect(fake.get).toHaveBeenCalledTimes(2);
+      expect(document.body.textContent).not.toContain('Big deal');
+      expectOwnTitle();
+      await app?.unmount();
+      app = undefined;
+    }
+  });
+
   it('when the name is hidden from this person, or empty; the status is there all the same', async () => {
     // The server leaves a hidden value out; one that came all the same is not shown either.
     for (const [cfg, values] of [
@@ -394,13 +416,13 @@ it('after a change the head shows the new values without a reload', async () => 
     registry: own,
     children: <PageView />,
   });
-  expect([h1(), badge()]).toEqual(['Big deal', null]);
+  const shown = () => document.querySelector('[data-slot="page-badge"] [data-type]')?.textContent;
+  expect([h1(), shown()]).toEqual(['Big deal', 'Won']);
   const saved = deal({ [NAME]: 'Bigger deal', [STAGE]: 'lost' }, ID, 2);
   fake.update.mockResolvedValue(saved);
   fake.get.mockResolvedValue(saved);
   await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Change it'));
-  expect(h1()).toBe('Bigger deal');
-  expect(document.querySelector('[data-slot="page-badge"] [data-type]')?.textContent).toBe('Lost');
+  expect([h1(), shown()]).toEqual(['Bigger deal', 'Lost']);
 });
 
 it('a runtime without content of its own, the builder’s preview, keeps the page’s title', async () => {
