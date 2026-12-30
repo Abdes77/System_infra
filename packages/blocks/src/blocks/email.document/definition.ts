@@ -6,11 +6,7 @@ import { defineBlock } from '../../contract.ts';
 import type { EmailSettings } from './settings.ts';
 
 export const emailDocumentBlock = defineBlock<EmailSettings>({
-  type: 'email.document',
-  version: emailSettingsDef.version,
+  ...emailSettingsDef,
   feature: 'print.emails',
-  settings: emailSettingsDef.settings,
-  migrate: emailSettingsDef.migrate,
-  slots: emailSettingsDef.slots,
   component: () => import('./Component.tsx'),
 });

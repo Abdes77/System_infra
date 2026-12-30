@@ -2,7 +2,7 @@
 // serializer's allow-list: forbidden tags, attributes and values are dropped, text is escaped.
 import { describe, expect, it } from 'vitest';
 import { type ChartSpec, PRINT_LIMITS, PrintLimitError, type SvgNode } from '../src/index.ts';
-import { barcodeSvg, chartSvg, svgToString } from '../src/svg/index.ts';
+import { barcodeSvg, chartSvg, SVG_ATTRIBUTES, SVG_TAGS, svgToString } from '../src/svg/index.ts';
 
 const KINDS = ['bar', 'stackedBar', 'line', 'pie'] as const;
 
@@ -193,6 +193,177 @@ describe('chartSvg', () => {
         const attrCount = walk(tree).reduce((n, node) => n + Object.keys(node.attrs).length, 0);
         const written = svgToString(tree).match(/ [a-zA-Z0-9-]+="/g) ?? [];
         expect(written).toHaveLength(attrCount);
+      }
+    }
+  });
+});
+
+/** Every member of a drawing that a change of `chartSvg` could move, by name. */
+const PAPER: Record<string, Partial<ChartSpec>> = {
+  'two series with a gap and a negative value': {},
+  'one series': { series: [{ name: 'Sales', values: [10, 20, null, 5] }] },
+  'eight series': {
+    series: Array.from({ length: 8 }, (_, i) => ({
+      name: `Series ${i + 1}`,
+      values: [i, 8 - i, null, -i],
+    })),
+  },
+  'nothing, on a narrow sheet': { categories: [], series: [], widthPx: 320, heightPx: 200 },
+};
+
+describe('the drawing on paper', () => {
+  // The snapshot was written by the code before `ink` and `marks` (TUI10S15).
+  it.each(Object.keys(PAPER))('%s: without `ink` and `marks` it is what it was', (name) => {
+    for (const kind of KINDS) {
+      for (const dir of ['ltr', 'rtl'] as const) {
+        const tree = chartSvg(spec({ ...PAPER[name], kind, dir }));
+        expect(svgToString(tree)).toMatchSnapshot(`${kind} ${dir}`);
+        expect(chartSvg(spec({ ...PAPER[name], kind, dir, marks: false }))).toEqual(tree);
+      }
+    }
+  });
+});
+
+describe('the drawing on a page', () => {
+  const ink = { text: 'var(--a)', grid: 'var(--b)', axis: 'var(--c)' };
+  const many = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ name: `s${i}`, values: [40, 50, 60, 70 + i] }));
+  const page = (over: Partial<ChartSpec> = {}) =>
+    chartSvg(spec({ marks: true, ink, widthPx: 900, heightPx: 400, ...over }));
+  /** The letters of the drawing: those of the legend first. */
+  const letters = (tree: SvgNode) =>
+    walk(tree)
+      .filter((n) => n.tag === 'text' && n.attrs['font-weight'] === 'bold')
+      .map((n) => n.text);
+  const count = (tree: SvgNode, letter: string) => letters(tree).filter((l) => l === letter).length;
+
+  it('with `ink` alone only the colours of texts and lines are others', () => {
+    for (const kind of KINDS) {
+      const paper = svgToString(chartSvg(spec({ kind })));
+      const inked = JSON.stringify(chartSvg(spec({ kind, ink })));
+      expect(inked).not.toMatch(/#374151|#e5e7eb|#9ca3af/);
+      const back = JSON.parse(
+        inked
+          .replaceAll('var(--a)', '#374151')
+          .replaceAll('var(--b)', '#e5e7eb')
+          .replaceAll('var(--c)', '#9ca3af')
+          .replaceAll('var(--card, #ffffff)', '#ffffff'),
+      ) as SvgNode;
+      expect(svgToString(back)).toBe(paper);
+    }
+  });
+
+  it.each(['bar', 'stackedBar', 'line'] as const)(
+    '%s: each of eight series has its letter in the legend and on the drawing',
+    (kind) => {
+      for (const dir of ['ltr', 'rtl'] as const) {
+        const tree = page({ kind, dir, series: many(8) });
+        expect(letters(tree).slice(0, 8)).toEqual([...'ABCDEFGH']);
+        for (const letter of 'ABCDEFGH') expect(count(tree, letter), letter).toBeGreaterThan(1);
+      }
+    },
+  );
+
+  it('a line has a dash of its own, in the legend too', () => {
+    const tree = page({ kind: 'line', series: many(8) });
+    const dashes = walk(tree)
+      .filter((n) => n.tag === 'polyline')
+      .map((n) => n.attrs['stroke-dasharray']);
+    expect(new Set(dashes).size).toBe(8);
+    const legend = tree.children?.[1] as SvgNode;
+    expect(
+      walk(legend).flatMap((n) => (n.tag === 'line' ? [n.attrs['stroke-dasharray']] : [])),
+    ).toEqual(dashes);
+  });
+
+  it('the letters of lines that end at one place do not cover each other', () => {
+    const same = Array.from({ length: 8 }, (_, i) => ({ name: `s${i}`, values: [1, 2, 3, 0] }));
+    const tree = page({ kind: 'line', series: same });
+    const ends = (tree.children?.at(-1)?.children ?? []).map((n) => Number(n.attrs.y));
+    expect(ends).toHaveLength(8);
+    const sorted = [...ends].sort((a, b) => a - b);
+    sorted.slice(1).forEach((y, i) => {
+      expect(y - (sorted[i] ?? 0)).toBeGreaterThanOrEqual(12.99);
+    });
+  });
+
+  it('a slice has its letter, a slice too narrow for it only in the legend', () => {
+    const tree = page({ kind: 'pie', series: [{ name: 'Share', values: [50, 49, 1, null] }] });
+    expect(letters(tree)).toEqual(['A', 'B', 'C', 'A', 'B']);
+  });
+
+  it('a bar too narrow for a letter has none, and the legend has all', () => {
+    const tree = page({ widthPx: 200, series: many(8) });
+    expect(letters(tree)).toEqual([...'ABCDEFGH']);
+  });
+
+  it('one series has neither a legend nor a letter', () => {
+    for (const kind of ['bar', 'stackedBar', 'line'] as const) {
+      expect(letters(page({ kind, series: many(1) }))).toEqual([]);
+    }
+  });
+
+  it('goes on after Z', () => {
+    const categories = Array.from({ length: 28 }, (_, i) => `c${i}`);
+    const tree = page({
+      kind: 'pie',
+      categories,
+      series: [{ name: 'Share', values: categories.map(() => 1) }],
+    });
+    expect(letters(tree).slice(24, 28)).toEqual(['Y', 'Z', 'AA', 'AB']);
+  });
+
+  it('the legend stands under a drawing narrower than 480 px', () => {
+    for (const kind of KINDS) {
+      const [narrow, wide] = [479, 480].map((widthPx) => {
+        const tree = page({ kind, widthPx });
+        const legend = tree.children?.[1] as SvgNode;
+        return Math.min(
+          ...walk(legend).flatMap((n) => (n.tag === 'text' ? [Number(n.attrs.y)] : [])),
+        );
+      });
+      expect(wide, kind).toBeLessThan(40);
+      expect(narrow, kind).toBeGreaterThan(340);
+    }
+  });
+
+  it('only as many categories are named as can be read, in two rows when they are long', () => {
+    const categories = Array.from({ length: 12 }, (_, i) => `Week of Jan ${i + 10}, 2030`);
+    const named = (tree: SvgNode) =>
+      walk(tree).flatMap((n) =>
+        n.tag === 'text' && /Week|2030|Jan/.test(n.text ?? '') ? [n] : [],
+      );
+    const series = [{ name: 'Sales', values: categories.map(() => 1) }];
+    const narrow = named(page({ widthPx: 340, categories, series }));
+    expect(narrow.length).toBeGreaterThanOrEqual(4);
+    expect(narrow.length).toBeLessThan(24);
+    for (const n of narrow) expect(n.text).not.toContain('…');
+    expect(new Set(narrow.map((n) => n.attrs.y)).size).toBe(2);
+    const wide = named(page({ widthPx: 2400, categories, series }));
+    expect(wide.map((n) => n.text)).toEqual(categories);
+  });
+
+  it('an amount in the legend is never cut in the middle', () => {
+    const tree = page({
+      kind: 'pie',
+      widthPx: 340,
+      heightPx: 160,
+      categories: ['A very long name of a category', 'Another long name of one', 'c', 'd'],
+      series: [{ name: 'Share', values: [1234, 5678, 3, 4] }],
+      valueLabel: (n) => `EUR ${n}.00`,
+    });
+    const legend = walk(tree.children?.[1] as SvgNode).flatMap((n) => n.text ?? []);
+    expect(legend.filter((t) => t.includes('…')).length).toBeGreaterThan(0);
+    for (const amount of ['1234', '5678']) {
+      expect(legend.some((t) => t.endsWith(`EUR ${amount}.00`))).toBe(true);
+    }
+  });
+
+  it('every attribute of it is one the drawing may hold', () => {
+    for (const kind of KINDS) {
+      for (const node of walk(page({ kind, series: many(kind === 'pie' ? 1 : 8) }))) {
+        expect(SVG_TAGS.has(node.tag)).toBe(true);
+        for (const name of Object.keys(node.attrs)) expect(SVG_ATTRIBUTES.has(name)).toBe(true);
       }
     }
   });

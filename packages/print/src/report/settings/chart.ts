@@ -1,13 +1,7 @@
 // Settings of `report.chart` (design part 10, 4.3): one measure grouped by a field, optionally in
 // series by a second, drawn as a bar, stacked bar, line or pie chart.
 import { z } from 'zod';
-import {
-  labeller,
-  localizedText,
-  type PrintSettingsDef,
-  parseWith,
-  uuid,
-} from '../../blocks/settings/common.ts';
+import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
 import { groupSchema, REPORT_FEATURE, rangeSchema, reportFilter } from './common.ts';
 import { singleMeasure } from './measure.ts';
 
@@ -39,10 +33,4 @@ export const chartSettings = z.object({
 });
 export type ChartSettings = z.output<typeof chartSettings>;
 
-export const chartSettingsDef = {
-  type: 'report.chart',
-  version: 1,
-  feature: REPORT_FEATURE,
-  settings: chartSettings,
-  migrate: parseWith(chartSettings),
-} satisfies PrintSettingsDef<ChartSettings>;
+export const chartSettingsDef = firstVersion('report.chart', REPORT_FEATURE, chartSettings);

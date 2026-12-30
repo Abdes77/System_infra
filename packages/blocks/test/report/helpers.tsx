@@ -12,6 +12,7 @@ import type {
   BlockRuntime,
   LoadStatus,
   MoneyState,
+  RecordsState,
   TotalsGroupState,
   TotalsQuery,
   TotalsState,
@@ -58,6 +59,8 @@ export interface Names {
 export interface ReportOptions {
   /** The answer to a query: the grouped one, or the foot (without `groupBy`). */
   totals: (query: TotalsQuery) => TotalsState;
+  /** The answer to a list read; without it the block may read none. */
+  records?: (query: Parameters<BlockRuntime['useRecords']>[0]) => RecordsState;
   names?: Names;
   recordTypes?: ResolvedRecordType[];
   scope?: Scope;
@@ -76,6 +79,10 @@ export function reportRuntime(options: ReportOptions) {
   const useTotals = vi.fn((query: Parameters<BlockRuntime['useTotals']>[0]) =>
     useNow().totals(query as TotalsQuery),
   );
+  const useRecords = vi.fn<BlockRuntime['useRecords']>((query) => {
+    const { records } = useNow();
+    return records ? records(query) : unused();
+  });
   const useLabels = vi.fn<BlockRuntime['useLabels']>((typeId, ids) => {
     const { labels = {}, status = 'success' } = useNow().names ?? {};
     const found = ids.flatMap((id) => {
@@ -103,7 +110,7 @@ export function reportRuntime(options: ReportOptions) {
   };
   const runtime: BlockRuntime = {
     features: ['core', 'reports.pages'],
-    useRecords: unused,
+    useRecords,
     useRecord: unused,
     useTotals,
     useLabels,
@@ -124,7 +131,7 @@ export function reportRuntime(options: ReportOptions) {
       for (const listener of [...listeners]) listener();
     });
   };
-  return { runtime, answer, useTotals, useLabels, useNamesState, useMoney };
+  return { runtime, answer, useTotals, useLabels, useNamesState, useMoney, useRecords };
 }
 
 /** Grouped rows and their foot. */

@@ -111,6 +111,39 @@
         }
       },
       {
+        "id": "01a2c5a1-3c20-7d31-8c53-7d8e9f0a1b32",
+        "type": "report.chart",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "groupBy": { "field": "$id:x_due", "period": "week" },
+          "seriesBy": { "field": "$id:x_status" },
+          "measure": { "fn": "sum", "field": "$id:x_price" },
+          "kind": "stackedBar",
+          "title": { "en": "Price by week due and status" }
+        }
+      },
+      {
+        "id": "01a2c5a1-3c20-7d32-9d64-8e9f0a1b2c43",
+        "type": "report.list",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
+          "sort": [{ "field": "$id:x_due", "dir": "asc" }],
+          "columns": [
+            "$id:x_title",
+            "$id:x_status",
+            "$id:x_due",
+            "$id:x_price",
+            "$id:x_parent",
+            "$id:x_owner"
+          ],
+          "limit": 10,
+          "title": { "en": "Items due" }
+        }
+      },
+      {
         "id": "01a2c36f-f85c-753e-9198-c461193c63a5",
         "type": "report.export",
         "v": 1,

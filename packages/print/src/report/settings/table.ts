@@ -4,13 +4,12 @@
 import { z } from 'zod';
 import {
   chars,
+  firstVersion,
   labeller,
   localizedText,
-  type PrintSettingsDef,
-  parseWith,
+  PRINT_FORMULA_MAX,
   uuid,
 } from '../../blocks/settings/common.ts';
-import { PRINT_FORMULA_MAX } from '../../blocks/settings/value.ts';
 import {
   groupSchema,
   MEASURE_KEY_PATTERN,
@@ -113,10 +112,4 @@ export const tableSettings = z
   );
 export type TableSettings = z.output<typeof tableSettings>;
 
-export const tableSettingsDef = {
-  type: 'report.table',
-  version: 1,
-  feature: REPORT_FEATURE,
-  settings: tableSettings,
-  migrate: parseWith(tableSettings),
-} satisfies PrintSettingsDef<TableSettings>;
+export const tableSettingsDef = firstVersion('report.table', REPORT_FEATURE, tableSettings);

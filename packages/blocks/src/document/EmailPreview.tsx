@@ -177,7 +177,7 @@ function Html({ html }: { html: string }) {
     <div className="overflow-hidden rounded-xl border bg-card">
       <div ref={measure} />
       {/* The e-mail is made for a light page, in the dark design too. */}
-      <div className="mx-auto w-fit bg-[Canvas] scheme-light">
+      <div className="mx-auto w-fit scheme-light" style={{ background: 'Canvas' }}>
         <DocumentFrame
           html={html}
           title={t('email.frame')}

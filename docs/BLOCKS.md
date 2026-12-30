@@ -18,8 +18,8 @@ packages/blocks/test/<type>/   unit tests
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `email.document`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`,
-`meetings`, `module_panels`, `print.button`, `print.document`, `report.compare`, `report.export`,
-`report.params`, `report.pivot`, `report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`meetings`, `module_panels`, `print.button`, `print.document`, `report.chart`, `report.compare`, `report.export`,
+`report.list`, `report.params`, `report.pivot`, `report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -91,10 +91,11 @@ date-time type) holding an ISO instant with `Z` or an offset.
   `recordTypes` (the record types the user sees) is optional: callers that have them pass them
   (print does); a block that must type a value by its field (`calendar`) declares nothing
   without them.
-- `lazyData: () => import('./query.ts')` is `data` in a module of its own, for a block whose needs take
-  code that may not be in the first load (the report blocks). The module exports `data` with the same
-  four parameters; the prefetch of a page loads it, asks its needs and waits for them, and asks nothing
-  when somebody else signed in meanwhile. The component asks by the same module, so the keys are equal.
+- `lazyData: () => import('./Component.tsx')` is `data` in a module of its own, for a block whose needs
+  take code that may not be in the first load (the report blocks). The module exports `data` with the
+  same four parameters; the prefetch of a page loads it, asks its needs and waits for them, and asks
+  nothing when somebody else signed in meanwhile. The needs stand in `query.ts`, by which the component
+  asks too, so the keys are equal; the component exports its `data`, so one chunk serves both.
 - `ahead(settings)` is optional: the names of the first reads that are no records (the inbox, the
   meetings), offered by the data layer (HOWTO.md, "Add a block"); nothing is read for a
   name nobody offers.
@@ -197,7 +198,10 @@ so its settings are those of `@erp/print/report/settings` and its cells are the 
   failed no figure shows, also when the hooks still give rows. Error texts: `errors.ts`, by code; the
   field of a `QUERY_LIMIT` is named only while `building`.
 - `ReportTable({ caption, node, problems? })` draws a printed `table` node: caption, headings by
-  `headerColumns`, foot, a head that stays, in a scroll region named by the caption.
+  `headerColumns`, foot, a head that stays, in a scroll region named by the caption. With `rows` the
+  caller draws the rows itself; with `seen={false}` the table is for readers only and no stop of Tab.
+- `Svg({ node })` draws an `SvgNode` as React elements by the two lists of `svgToString`; `ChartDrawing`
+  is `chartSvg` with `ink` (the tokens) and `marks`, for the width it has. Both are hidden from readers.
 - `allVisible` and `filterFields` are the second lock: a type or field the person does not see draws
   nothing at all.
 
@@ -215,6 +219,16 @@ cent. Without both dates it asks to choose a period and reads nothing.
 `report.pivot` (feature `reports.pages`) is one measure by the values of two fields, with row and column
 totals and "Other" past `maxColumns`; an average has no "Other" and no sum. The head and the first column
 stay while it is scrolled (`ReportTable` with `stickFirst`), also right to left.
+
+`report.chart` (feature `reports.pages`) is one measure by one field, in series by a second, as bars,
+stacked bars, lines or a pie. It reads without its colours: each series has a letter in the legend and on
+its bar, segment, slice or line end where it fits, and each line a dash of its own; one series needs
+neither. The table of its figures stands beside it for readers, and for everyone after "Show figures".
+Without `ink` and `marks` `chartSvg` draws as on paper. Money is drawn in one currency, as in the file.
+
+`report.list` (feature `reports.pages`) is the records of one type with the columns of the report, `limit`
+at a time (at most 200, what the store gives at once) with "Load more". Values go through `FieldValue`,
+names of records, people and companies through `valueText`; while a name loads its cell is a skeleton.
 
 `report.params` (feature `reports.pages`) is the bar of one to eight items, each over one page variable
 (a period: two). It sets nothing when it opens: the page starts with its variables and the initial

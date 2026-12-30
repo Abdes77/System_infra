@@ -1403,7 +1403,9 @@
           "table": "Report table",
           "export": "Report export",
           "compare": "Report comparison",
-          "pivot": "Report cross table"
+          "pivot": "Report cross table",
+          "chart": "Report chart",
+          "list": "Report list"
         }
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -3992,6 +3994,7 @@
       "tryAgain": "Try again",
       "caption": "{{type}} by {{group}}",
       "captionTwo": "{{type}} by {{group}} and {{then}}",
+      "showFigures": "Show figures",
       "truncated": "There are more groups than fit here; only the first ones are shown.",
       "error": {
         "general": "The report could not be read. Try again.",

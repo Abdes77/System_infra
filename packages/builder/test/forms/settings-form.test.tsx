@@ -91,6 +91,18 @@ const SAMPLES: Record<string, Settings> = {
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
   module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
+  'report.chart': {
+    typeId: TYPE,
+    groupBy: { field: STATUS },
+    measure: { fn: 'sum', field: PRICE },
+    kind: 'bar',
+  },
+  'report.list': {
+    typeId: TYPE,
+    columns: [TITLE, PRICE],
+    sort: [{ field: TITLE, dir: 'asc' }],
+    limit: 100,
+  },
   'report.compare': {
     typeId: TYPE,
     dateFieldId: QTY,
@@ -206,6 +218,14 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Place'), 'sale');
     return (s) => s.on;
   },
+  'report.chart': async (h) => {
+    await setValue(byLabel(h, 'Chart type'), 'line');
+    return (s) => s.kind;
+  },
+  'report.list': async (h) => {
+    await setValue(byLabel(h, 'Rows per page'), '50');
+    return (s) => s.limit;
+  },
   'report.compare': async (h) => {
     await setValue(byLabel(h, 'Compare with'), 'previousYear');
     return (s) => s.compareWith;
@@ -247,6 +267,8 @@ const EXPECTED: Record<string, unknown> = {
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
   module_panels: 'sale',
+  'report.chart': 'line',
+  'report.list': 50,
   'report.compare': 'previousYear',
   'report.pivot': 5,
   'report.export': 'Letter',

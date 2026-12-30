@@ -114,7 +114,10 @@ function Loaded({ pageId, recordId, actions, print, onRetry }: LoadedProps) {
   return (
     <div role="status" className="rounded-xl border bg-muted p-4 max-sm:p-2">
       <span className="sr-only">{t('preview.loading')}</span>
-      <Skeleton className="mx-auto aspect-[210/297] w-full max-w-198.5" />
+      <Skeleton
+        className="mx-auto w-full"
+        style={{ aspectRatio: '210 / 297', maxWidth: '49.625rem' }}
+      />
     </div>
   );
 }
@@ -212,8 +215,9 @@ function Sheet({
           <div
             dir={doc.dir}
             data-slot="document-sheet"
-            className="relative bg-[Canvas] shadow-md scheme-light"
+            className="relative shadow-md scheme-light"
             style={{
+              background: 'Canvas',
               width,
               height,
               transformOrigin: '0 0',

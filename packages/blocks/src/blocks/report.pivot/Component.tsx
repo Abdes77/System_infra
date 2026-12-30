@@ -24,6 +24,8 @@ import type { PivotSettings } from './settings.ts';
 type Needs = NonNullable<ReturnType<typeof pivotTotals>>;
 type Ctx = ReturnType<typeof reportContext>;
 
+export { data } from './query.ts';
+
 export default function ReportPivotBlock({ id, settings }: BlockProps<PivotSettings>) {
   const page = useReportPage();
   const needs = pivotTotals(settings, page.scope, page);

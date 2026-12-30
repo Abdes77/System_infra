@@ -35,6 +35,8 @@ import type { TableSettings } from './settings.ts';
 type Needs = NonNullable<ReturnType<typeof tableTotals>>;
 type Ctx = ReturnType<typeof reportContext>;
 
+export { data } from './query.ts';
+
 export default function ReportTableBlock({ id, settings }: BlockProps<TableSettings>) {
   const page = useReportPage();
   const needs = tableTotals(settings, page.scope, page);

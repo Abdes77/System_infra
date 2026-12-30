@@ -98,8 +98,8 @@ const DRAWN = [
   'role',
   'aria-label',
   'preserveAspectRatio',
-  'shape-rendering',
-  'transform',
+  // Not each in quotes: the last alone would read as a class name and be built into the stylesheet.
+  ...'shape-rendering|transform'.split('|'),
 ];
 const SVG_NAMES: Names = {
   svg: [...DRAWN, ...PART],

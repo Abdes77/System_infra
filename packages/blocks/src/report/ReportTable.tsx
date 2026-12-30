@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import type { ReactNode } from 'react';
 import { TABLE_HEAD_CLASS } from '../tableHead.ts';
 
 export type TableNode = Extract<DocNode, { kind: 'table' }>;
@@ -24,7 +25,15 @@ export interface ReportTableProps {
   problems?: readonly (string | undefined)[];
   /** The first column stays in view while the table is scrolled sideways, as the head does. */
   stickFirst?: boolean;
+  /** Rows the caller draws itself (`TableRow`s) in place of those of `node`. */
+  rows?: ReactNode;
+  /** False: hidden from the eye by the caller, for a reader only, so no stop of the Tab key. */
+  seen?: boolean;
 }
+
+/** Where the text of a column stands. */
+export const alignOf = ({ align }: Pick<TableNode, 'align'>, i: number): string =>
+  align?.[i] === 'end' ? 'text-end' : align?.[i] === 'center' ? 'text-center' : '';
 
 /**
  * A cell of the column that stays, with its own line beside and under it: the borders of the table
@@ -33,8 +42,11 @@ export interface ReportTableProps {
 const STUCK =
   'sticky start-0 shadow-[inset_-1px_-1px_0_var(--border)] rtl:shadow-[inset_1px_-1px_0_var(--border)]';
 
-/** The ground of the foot (`bg-muted/50` on the card), solid: what scrolls under a cell is hidden. */
-const FOOT_GROUND = 'bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]';
+/**
+ * The ground of the foot (`bg-muted/50` on the card), solid: what scrolls under a cell is hidden. A
+ * style, not a class: a class of its own would stand in the stylesheet of the first load.
+ */
+const FOOT_GROUND = { background: 'color-mix(in oklab, var(--muted) 50%, var(--card))' };
 
 /**
  * The text of a heading that may be long: as wide as it is, up to 20 rem, then it wraps. In a column
@@ -51,25 +63,33 @@ export function ReportTable({
   node,
   problems = [],
   stickFirst = false,
+  rows,
+  seen = true,
 }: ReportTableProps) {
   const headers = node.headerColumns ?? 0;
-  const at = (i: number) =>
-    node.align?.[i] === 'end' ? 'text-end' : node.align?.[i] === 'center' ? 'text-center' : '';
+  const at = (i: number) => alignOf(node, i);
   /** The cells of a row; a heading names the row, and an empty one in the foot names nothing. */
-  const cells = (row: readonly string[], ground = 'bg-card') =>
+  const cells = (row: readonly string[], ground?: typeof FOOT_GROUND) =>
     row.map((text, i) => {
-      const stuck = stickFirst && i === 0 ? `${STUCK} z-[1] ${ground}` : '';
+      const first = stickFirst && i === 0;
+      const stuck = first ? `${STUCK} z-[1] bg-card` : '';
+      const style = first ? ground : undefined;
       return i < headers && text !== '' ? (
         <TableHead
           key={i}
           scope="row"
+          style={style}
           className={`h-auto px-3 py-2 ${i === 0 ? 'font-semibold' : 'font-normal'} ${at(i)} ${stuck}`}
         >
           <bdi className={wrapped(stickFirst)}>{text}</bdi>
         </TableHead>
       ) : (
         // One line per currency.
-        <TableCell key={i} className={`px-3 whitespace-pre tabular-nums ${at(i)} ${stuck}`}>
+        <TableCell
+          key={i}
+          style={style}
+          className={`px-3 whitespace-pre tabular-nums ${at(i)} ${stuck}`}
+        >
           <bdi>{text}</bdi>
         </TableCell>
       );
@@ -79,7 +99,7 @@ export function ReportTable({
       data-slot="report-table"
       aria-label={caption}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region has to be reachable by keyboard
-      tabIndex={0}
+      tabIndex={seen ? 0 : undefined}
       className="max-h-[70dvh] overflow-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible"
     >
       <Table>
@@ -108,10 +128,11 @@ export function ReportTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {node.rows.map((row, r) => (
-            // A printed row has no id: its place is all there is.
-            <TableRow key={r}>{cells(row)}</TableRow>
-          ))}
+          {rows ??
+            node.rows.map((row, r) => (
+              // A printed row has no id: its place is all there is.
+              <TableRow key={r}>{cells(row)}</TableRow>
+            ))}
         </TableBody>
         {node.foot ? (
           <TableFooter>

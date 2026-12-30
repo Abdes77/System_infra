@@ -1,6 +1,6 @@
 // Settings of `print.document`, the root of a print template (design part 10, section 4.2).
 import { z } from 'zod';
-import { labeller, localizedText, type PrintSettingsDef, parseWith, uuid } from './common.ts';
+import { firstVersion, labeller, localizedText, uuid } from './common.ts';
 
 const label = labeller('print.document');
 
@@ -41,10 +41,6 @@ export const documentSettings = z.object({
 export type DocumentSettings = z.output<typeof documentSettings>;
 
 export const documentSettingsDef = {
-  type: 'print.document',
-  version: 1,
-  feature: 'print.templates',
-  settings: documentSettings,
-  migrate: parseWith(documentSettings),
+  ...firstVersion('print.document', 'print.templates', documentSettings),
   slots: ['header', 'body', 'footer'] as const,
-} satisfies PrintSettingsDef<DocumentSettings>;
+};

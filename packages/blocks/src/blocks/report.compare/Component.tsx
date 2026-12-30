@@ -23,6 +23,8 @@ import type { CompareSettings } from './settings.ts';
 type Needs = NonNullable<ReturnType<typeof compareTotals>>;
 type Ctx = ReturnType<typeof reportContext>;
 
+export { data } from './query.ts';
+
 export default function ReportCompareBlock({ id, settings }: BlockProps<CompareSettings>) {
   const page = useReportPage();
   // The type or a field is not the person's: nothing is drawn and nothing is said.
@@ -76,7 +78,10 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
           <p className="text-[13px] text-muted-foreground wrap-anywhere">{model.label}</p>
           {linesOf(settings, ctx, needs, answers).map(({ key, value, sentence, change }) => (
             <div key={key} className="mt-1">
-              <p className="text-[30px] leading-9 font-bold tabular-nums wrap-anywhere">
+              <p
+                className="font-bold tabular-nums wrap-anywhere"
+                style={{ fontSize: 30, lineHeight: '2.25rem' }}
+              >
                 <bdi>{value}</bdi>
               </p>
               <Change change={change} sentence={sentence} />

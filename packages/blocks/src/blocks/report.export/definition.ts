@@ -4,10 +4,7 @@ import { defineBlock } from '../../contract.ts';
 import type { ExportSettings } from './settings.ts';
 
 export const reportExportBlock = defineBlock<ExportSettings>({
-  type: 'report.export',
-  version: exportSettingsDef.version,
+  ...exportSettingsDef,
   feature: 'reports.export',
-  settings: exportSettingsDef.settings,
-  migrate: exportSettingsDef.migrate,
   component: () => import('./Component.tsx'),
 });

@@ -99,6 +99,32 @@ export const shots: Record<string, Shot> = {
       });
     },
   },
+  // The chart with its figures open under it.
+  'report-chart': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showReport(page, host);
+      const block = page.locator('[data-slot="report-chart-block"]');
+      await block.getByRole('button', { name: 'Show figures' }).click();
+      await expect(
+        block.getByRole('region', { name: 'Price by week due and status' }),
+      ).toBeVisible();
+      await block.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    },
+  },
+  // After "Load more": the rows of two pages and the names of the first column's records.
+  'report-list': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showReport(page, host);
+      const block = page.locator('[data-slot="report-list-block"]');
+      await expect(block.locator('tbody tr')).toHaveCount(10);
+      await block.getByRole('button', { name: 'Load more' }).click();
+      await expect(block.locator('tbody tr')).toHaveCount(20);
+      await expect(block.locator('[data-slot="skeleton"]')).toHaveCount(0);
+      await block.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    },
+  },
   'report-empty': {
     user: 'admin@gallery.test',
     open: (page, host) =>

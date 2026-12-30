@@ -2,13 +2,7 @@
 // 1 to 20 columns. `limit` is the screen's page size; a PDF holds at most 1,000 rows and a
 // spreadsheet 10,000.
 import { z } from 'zod';
-import {
-  labeller,
-  localizedText,
-  type PrintSettingsDef,
-  parseWith,
-  uuid,
-} from '../../blocks/settings/common.ts';
+import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
 import { fieldRef, REPORT_FEATURE, rangeSchema, reportFilter } from './common.ts';
 
 const label = labeller('report.list');
@@ -46,10 +40,4 @@ export const listSettings = z.object({
 });
 export type ListSettings = z.output<typeof listSettings>;
 
-export const listSettingsDef = {
-  type: 'report.list',
-  version: 1,
-  feature: REPORT_FEATURE,
-  settings: listSettings,
-  migrate: parseWith(listSettings),
-} satisfies PrintSettingsDef<ListSettings>;
+export const listSettingsDef = firstVersion('report.list', REPORT_FEATURE, listSettings);

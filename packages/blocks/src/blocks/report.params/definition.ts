@@ -5,10 +5,7 @@ import { defineBlock } from '../../contract.ts';
 import type { ParamsSettings } from './settings.ts';
 
 export const reportParamsBlock = defineBlock<ParamsSettings>({
-  type: 'report.params',
-  version: paramsSettingsDef.version,
+  ...paramsSettingsDef,
   feature: 'reports.pages',
-  settings: paramsSettingsDef.settings,
-  migrate: paramsSettingsDef.migrate,
   component: () => import('./Component.tsx'),
 });

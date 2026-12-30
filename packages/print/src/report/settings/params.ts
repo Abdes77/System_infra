@@ -1,13 +1,7 @@
 // Settings of `report.params` (design part 10, 4.3): the parameter bar of a report page, 1 to 8
 // items, each setting one or two page variables. Printed, it shows the values.
 import { z } from 'zod';
-import {
-  labeller,
-  localizedText,
-  type PrintSettingsDef,
-  parseWith,
-  uuid,
-} from '../../blocks/settings/common.ts';
+import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
 import { fieldRef, REPORT_FEATURE, REPORT_PERIODS, varName } from './common.ts';
 
 const label = labeller('report.params');
@@ -51,10 +45,4 @@ export const paramsSettings = z.object({
 });
 export type ParamsSettings = z.output<typeof paramsSettings>;
 
-export const paramsSettingsDef = {
-  type: 'report.params',
-  version: 1,
-  feature: REPORT_FEATURE,
-  settings: paramsSettings,
-  migrate: parseWith(paramsSettings),
-} satisfies PrintSettingsDef<ParamsSettings>;
+export const paramsSettingsDef = firstVersion('report.params', REPORT_FEATURE, paramsSettings);

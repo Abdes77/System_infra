@@ -2,13 +2,7 @@
 // variables give and over the earlier range (the period before, or a year before), with the
 // change between them.
 import { z } from 'zod';
-import {
-  labeller,
-  localizedText,
-  type PrintSettingsDef,
-  parseWith,
-  uuid,
-} from '../../blocks/settings/common.ts';
+import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
 import { fieldRef, REPORT_FEATURE, reportFilter, varName } from './common.ts';
 import { singleMeasure } from './measure.ts';
 
@@ -32,10 +26,4 @@ export const compareSettings = z.object({
 });
 export type CompareSettings = z.output<typeof compareSettings>;
 
-export const compareSettingsDef = {
-  type: 'report.compare',
-  version: 1,
-  feature: REPORT_FEATURE,
-  settings: compareSettings,
-  migrate: parseWith(compareSettings),
-} satisfies PrintSettingsDef<CompareSettings>;
+export const compareSettingsDef = firstVersion('report.compare', REPORT_FEATURE, compareSettings);

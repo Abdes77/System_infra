@@ -5,7 +5,7 @@ import { code128Svg } from './code128.ts';
 import { qrSvg } from './qr.ts';
 
 export { chartSvg } from './chart.ts';
-export { svgToString } from './serialize.ts';
+export { SVG_ATTRIBUTES, SVG_TAGS, svgToString } from './serialize.ts';
 
 /**
  * A barcode as an SVG tree, or null when the value cannot be encoded: empty, for Code 128 a

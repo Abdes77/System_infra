@@ -45,10 +45,14 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
   module_panels: 'content',
   'print.button': 'content',
   'print.document': 'content',
+  // Its drawing and figures, or that there are none.
+  'report.chart': 'content',
   // Its figure, or that there is none.
   'report.compare': 'content',
   // Its buttons; the fields of its items.
   'report.export': 'content',
+  // Its rows, or that there are none.
+  'report.list': 'content',
   'report.params': 'content',
   // Its cells, or that there are none.
   'report.pivot': 'content',

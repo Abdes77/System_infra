@@ -6,11 +6,7 @@ import { defineBlock } from '../../contract.ts';
 import type { DocumentSettings } from './settings.ts';
 
 export const printDocumentBlock = defineBlock<DocumentSettings>({
-  type: 'print.document',
-  version: documentSettingsDef.version,
+  ...documentSettingsDef,
   feature: 'print.templates',
-  settings: documentSettingsDef.settings,
-  migrate: documentSettingsDef.migrate,
-  slots: documentSettingsDef.slots,
   component: () => import('./Component.tsx'),
 });

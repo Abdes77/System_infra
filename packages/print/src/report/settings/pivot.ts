@@ -2,13 +2,7 @@
 // field and columns by another, with row and column totals; columns past `maxColumns` add up in
 // one column "Other".
 import { z } from 'zod';
-import {
-  labeller,
-  localizedText,
-  type PrintSettingsDef,
-  parseWith,
-  uuid,
-} from '../../blocks/settings/common.ts';
+import { firstVersion, labeller, localizedText, uuid } from '../../blocks/settings/common.ts';
 import { groupSchema, REPORT_FEATURE, rangeSchema, reportFilter } from './common.ts';
 import { singleMeasure } from './measure.ts';
 
@@ -39,10 +33,4 @@ export const pivotSettings = z.object({
 });
 export type PivotSettings = z.output<typeof pivotSettings>;
 
-export const pivotSettingsDef = {
-  type: 'report.pivot',
-  version: 1,
-  feature: REPORT_FEATURE,
-  settings: pivotSettings,
-  migrate: parseWith(pivotSettings),
-} satisfies PrintSettingsDef<PivotSettings>;
+export const pivotSettingsDef = firstVersion('report.pivot', REPORT_FEATURE, pivotSettings);

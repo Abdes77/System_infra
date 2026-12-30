@@ -2,7 +2,14 @@
 // same corpus is read by Chromium itself in e2e/print/document-frame.spec.ts, which is the proof:
 // the DOM of these tests parses some forms differently.
 import { describe, expect, it } from 'vitest';
-import { drawable, FRAME_POLICY, frameText, isAllowed } from '../../src/document/allow.ts';
+import { SVG_ATTRIBUTES } from '../../../print/src/svg/serialize.ts';
+import {
+  drawable,
+  FRAME_POLICY,
+  frameText,
+  isAllowed,
+  treeAllowed,
+} from '../../src/document/allow.ts';
 import { built, hostile } from './corpus.ts';
 
 describe('the final text', () => {
@@ -43,6 +50,25 @@ describe('what our builders write', () => {
   it.each(built())('is drawn: %s', (_name, html) => {
     expect(drawable(html)).toBe(frameText(html));
     expect(drawable(html, true)).toBe(frameText(html, true));
+  });
+});
+
+describe('the attributes of a drawing', () => {
+  /** As they stood before two of them were written together (TUI10S15). */
+  const DRAWN =
+    'x y x1 y1 x2 y2 cx cy r rx ry width height stroke-width opacity fill-opacity stroke-opacity font-size fill stroke d points viewBox stroke-dasharray stroke-linecap stroke-linejoin text-anchor dominant-baseline font-weight role aria-label preserveAspectRatio shape-rendering transform'.split(
+      ' ',
+    );
+  const allowed = (name: string) => treeAllowed(`<svg><path ${name}="1"></path></svg>`);
+
+  it('are the same 34 as before, those `svgToString` writes', () => {
+    expect(DRAWN).toHaveLength(34);
+    expect(DRAWN.filter((name) => !allowed(name))).toEqual([]);
+    expect([...SVG_ATTRIBUTES].sort()).toEqual([...DRAWN].sort());
+  });
+
+  it.each(['class', 'style', 'href', 'id', 'onclick', 'filter'])('and no other: %s', (name) => {
+    expect(allowed(name)).toBe(false);
   });
 });
 
