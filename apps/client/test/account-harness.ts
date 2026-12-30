@@ -74,6 +74,8 @@ export const fake = shared('erpAccountFake', () => ({
   called: [] as [string, unknown][],
   /** What `signInAgain` answers. */
   signsInAgain: true,
+  /** Whether asking opens the window; not when the person signed in there a moment ago. */
+  windowOpens: true,
   askedAgain: 0,
 }));
 
@@ -176,6 +178,7 @@ export function reset(): void {
   fake.errorData = {};
   fake.called = [];
   fake.signsInAgain = true;
+  fake.windowOpens = true;
   fake.askedAgain = 0;
   for (const path of Object.keys(script)) delete script[path];
   posted.length = 0;

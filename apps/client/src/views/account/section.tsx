@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@erp/ui';
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { signInAgain } from '../../sign-in-again';
+import { againWindow, signInAgain } from '../../sign-in-again';
 import type { Refusal } from './account-calls';
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -53,7 +53,9 @@ export function Message({ said, id }: { said: Said; id?: string }) {
 
 /**
  * One call at a time. A sign-in that is too old opens the window to sign in again over the page;
- * afterwards the person presses again. `alive`: the page may be another person's by the time an
+ * afterwards the person presses again. Where no window opens (they signed in there a moment ago,
+ * so once more would not help) the page says that it did not work, as it does for a call that
+ * broke off: no press goes unanswered. `alive`: the page may be another person's by the time an
  * answer arrives, and then it is not looked at.
  */
 export function useCall() {
@@ -75,10 +77,17 @@ export function useCall() {
     setSaid(null);
     const live = () => alive.current;
     try {
-      const out = await work(live);
+      // A piece of the page that could not be loaded, or an answer that could not be read.
+      const out = await work(live).catch(() => 'general' as const);
       if (!live()) return;
       if (out === 'old') {
-        if ((await signInAgain()) && live()) setSaid('again');
+        const asking = signInAgain();
+        // Read at once: the window is open as soon as it is asked for, or it will not open.
+        const shown = againWindow() !== null;
+        const done = await asking;
+        if (!live()) return;
+        if (done) setSaid('again');
+        else if (!shown) setSaid('general');
       } else if (out !== 'ok' && out !== 'between') setSaid(out);
     } finally {
       running.current = false;

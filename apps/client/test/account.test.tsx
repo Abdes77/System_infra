@@ -35,6 +35,11 @@ vi.mock('../src/host.ts', async (original) => ({
 }));
 vi.mock('../src/sign-in-again.ts', async (original) => ({
   ...(await original<typeof import('../src/sign-in-again.ts')>()),
+  // Read by the page in the tick in which it asks, as the real one is.
+  againWindow: () =>
+    (globalThis as { erpAccountFake?: { windowOpens: boolean } }).erpAccountFake?.windowOpens
+      ? { reason: 'fresh', methods: undefined, focus: undefined }
+      : null,
   signInAgain: async () => {
     const harness = await import('./account-harness.ts');
     harness.fake.askedAgain += 1;
@@ -287,6 +292,28 @@ describe('the two questions of the authenticator', () => {
     expect(app.dialog()).toBeNull();
     expect(posted.filter((p) => p.path === DISABLE)).toHaveLength(2);
   });
+
+  it.each([
+    // Signed in there a moment ago: no window opens, so the page itself answers the press.
+    [false, T.problem.general],
+    // The person closed the window: they know why nothing was done.
+    [true, null],
+  ])('a sign-in that is too old and not renewed (window opens: %s)', async (opens, said) => {
+    fake.facts.authenticator = true;
+    fake.facts.password = false;
+    fake.signsInAgain = false;
+    fake.windowOpens = opens;
+    const app = await open();
+    script[DISABLE] = [json(403, { code: 'SIGNIN_REQUIRED', reason: 'fresh' })];
+    await app.press(T.authenticator.remove, app.section(T.authenticator.title));
+    await app.press(T.authenticator.remove);
+    expect(fake.askedAgain).toBe(1);
+    // The question stays for the next press, and its button works again.
+    expect(app.dialog()?.textContent).toContain(T.authenticator.removeTitle);
+    expect(app.button(T.authenticator.remove, app.dialog() as HTMLElement)?.disabled).toBe(false);
+    const told = [...(app.dialog()?.querySelectorAll('[role="alert"], [role="status"]') ?? [])];
+    expect(told.map((p) => p.textContent)).toEqual(said ? [said] : []);
+  });
 });
 
 describe('passkeys', () => {
@@ -350,6 +377,37 @@ describe('passkeys', () => {
     expect(posted.map((p) => p.path)).not.toContain(VERIFY_PATH);
   });
 
+  it('says that it did not work when the answer cannot be read, and keeps the name', async () => {
+    const app = await open();
+    await app.press(T.addPasskey);
+    script[OPTIONS_PATH] = [new Response('<html>not what was asked for</html>', { status: 200 })];
+    await app.fill('#account-passkey-name', 'Phone');
+    await app.submit('#account-passkey-name');
+    await until(() => expectText(app, T.problem.general));
+    expect(webauthn.register).not.toHaveBeenCalled();
+    expect(document.querySelector<HTMLInputElement>('#account-passkey-name')?.value).toBe('Phone');
+    expect(app.button(T.passkeys.create)?.disabled).toBe(false);
+  });
+
+  it('says that it did not work when the code for passkeys cannot be loaded', async () => {
+    const app = await open();
+    await app.press(T.addPasskey);
+    await app.fill('#account-passkey-name', 'Phone');
+    // After `open`, which loads the modules afresh: the chunk is asked for on the press.
+    vi.doMock('../src/passkey.ts', () => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    try {
+      await app.submit('#account-passkey-name');
+      await until(() => expectText(app, T.problem.general));
+    } finally {
+      vi.doUnmock('../src/passkey.ts');
+    }
+    expect(posted).toEqual([]);
+    expect(document.querySelector<HTMLInputElement>('#account-passkey-name')?.value).toBe('Phone');
+    expect(app.button(T.passkeys.create)?.disabled).toBe(false);
+  });
+
   it('keeps the typed name through a new sign-in for one that is too old', async () => {
     const app = await open();
     await app.press(T.addPasskey);
@@ -406,6 +464,35 @@ describe('passkeys', () => {
       next: '/p/1',
     });
     expect(assign).toHaveBeenCalled();
+  });
+});
+
+describe('a workspace that still does not open', () => {
+  it('leads from "Continue" to the picker, which says what the workspace accepts', async () => {
+    const app = await open('/account?workspace=acme.ws.localhost&next=%2Fp%2F1');
+    await app.press(T.addPasskey);
+    script[OPTIONS_PATH] = [json(200, { challenge: 'c' })];
+    script[VERIFY_PATH] = [json(200, {})];
+    Object.assign(options, {
+      workspace: { tenantId: 't1', host: 'acme.ws.localhost', name: 'Acme' },
+    });
+    await app.fill('#account-passkey-name', 'Phone');
+    await app.submit('#account-passkey-name');
+    await until(() => expect(app.button('Continue to Acme')).toBeDefined());
+    // The rules changed meanwhile: neither the passkey nor the emailed code is accepted now.
+    fake.errors['tenants.handoff'] = 'SIGNIN_REQUIRED';
+    fake.errorData['tenants.handoff'] = { reason: 'policy', methods: ['password'] };
+    await app.press('Continue to Acme');
+    await until(() => expect(app.router.state.location.pathname).toBe('/'));
+    expectText(app, 'Acme accepts:', en.auth.with.password);
+    expect(app.router.state.location.state.signinRefused).toMatchObject({
+      is: 'methods',
+      host: 'acme.ws.localhost',
+      next: '/p/1',
+      user: 'u1',
+    });
+    // No passkey is accepted there, so the way back here is not offered.
+    expect(app.button(T.addPasskey)).toBeUndefined();
   });
 });
 

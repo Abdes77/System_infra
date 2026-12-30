@@ -15788,3 +15788,5 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI01S15: the view of the backup codes moved to `views/backup-codes.tsx`, which the second-factor page and the account page share.
 - TUI01S15: no seeded workspace takes passkeys only and `basic` is kept for S17, so `account.spec.ts` makes a workspace of its own (`e2e/second-factor/passkeys-workspace.mjs`).
 - TUI01S15: `login-second-factor-calls.ts` exports `call`, `codeOf` and `tooOld`, so that the account page reads refusals as the second-factor page does.
+- TUI01S15 (review): a change that is refused as too old while the window to sign in again does not open (the person signed in there a moment ago) says "That did not work. Try again." on the page; a window the person closed themselves says nothing.
+- TUI01S15 (review): the refusal of a wrong password in a question of the account page is scanned in the light colours only: the red of the pack `compact-dark-topbar` has 4.15:1 as the colour of a text on its dark ground, on every page, which is the pack's to repair (`packages/config`), not a page's.
