@@ -237,8 +237,9 @@ it('exactly these jobs settle in a closed workspace, each with its reason', () =
   expect(
     registeredSchedules()
       .filter((s) => namedAccountOf(s.job) === 'settles')
-      .map((s) => s.name),
-  ).toEqual(expect.arrayContaining(['advertising.funds-closeout', 'payments.daily']));
+      .map((s) => s.name)
+      .sort(),
+  ).toEqual(['advertising.funds-closeout', 'payments.daily']);
 });
 
 describe('jobs for an account that does not pay', () => {

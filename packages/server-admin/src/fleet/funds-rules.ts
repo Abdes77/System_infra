@@ -7,7 +7,9 @@
 // Both read `platform.ads_alarms` under the platform `stripe` (migration 4173), the daily counts that
 // `tellStaff` of `packages/server/src/advertising/funds/tell-staff.ts` writes. A count of today or
 // yesterday (UTC) keeps the alert open: one alert and one mail for a tenant and a cause, however
-// often it happens. The params are the tenant id, the code and the count; no amount and no name.
+// often it happens. A dispute and a refund that failed are told of once a day instead: each case is
+// raised once only, and one of the next day is another case (a dispute has a deadline). The params
+// are the tenant id, the code and the count; no amount and no name.
 import { type AdsFundsAlarmCode, authDb } from '@erp/db';
 import { type AlertCondition, type AlertRule, defineAlertRule } from './alerts.ts';
 
@@ -20,6 +22,8 @@ const CODES: Record<AdsFundsAlarmCode, true> = {
   fee_missing: true,
   share_open: true,
 };
+/** Told of again on each day with a case: another day is another case. */
+const EACH_DAY: ReadonlySet<string> = new Set<AdsFundsAlarmCode>(['refund_failed', 'dispute']);
 /** The tenant id of what leads to no tenant. */
 const NOBODY = '00000000-0000-0000-0000-000000000000';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,8 +33,10 @@ async function countsOf(now: Date, tenantIds: readonly string[] | null) {
     tenant_id: string;
     code: string;
     count: string | number;
+    days: string[];
   }>(
-    `select a.tenant_id::text as tenant_id, a.code, sum(a.count) as count
+    `select a.tenant_id::text as tenant_id, a.code, sum(a.count) as count,
+            array_agg(a.day::text order by a.day) as days
        from platform.ads_alarms a
       where a.platform = 'stripe' and a.day between $1::date - 1 and $1::date
         and ($2::uuid[] is null or a.tenant_id = any($2::uuid[]))
@@ -38,7 +44,12 @@ async function countsOf(now: Date, tenantIds: readonly string[] | null) {
       order by a.tenant_id, a.code`,
     [now.toISOString().slice(0, 10), tenantIds],
   );
-  return rows.map((row) => ({ tenantId: row.tenant_id, code: row.code, count: Number(row.count) }));
+  return rows.map((row) => ({
+    tenantId: row.tenant_id,
+    code: row.code,
+    count: Number(row.count),
+    days: row.days,
+  }));
 }
 
 export const ADS_FUNDS_ALARM_RULE: AlertRule = defineAlertRule({
@@ -52,13 +63,15 @@ export const ADS_FUNDS_ALARM_RULE: AlertRule = defineAlertRule({
     if (only !== null && only.length === 0) return [];
     return (await countsOf(ctx.now, only))
       .filter(({ tenantId }) => tenantId !== NOBODY)
-      .map(
-        ({ tenantId, code, count }): AlertCondition => ({
-          key: `ads_funds_alarm:${tenantId}:${code}`,
+      .flatMap(({ tenantId, code, count, days }): AlertCondition[] => {
+        const key = `ads_funds_alarm:${tenantId}:${code}`;
+        const keys = EACH_DAY.has(code) ? days.map((day) => `${key}:${day}`) : [key];
+        return keys.map((one) => ({
+          key: one,
           subjectId: tenantId,
           params: { tenantId, code, count },
-        }),
-      );
+        }));
+      });
   },
 });
 

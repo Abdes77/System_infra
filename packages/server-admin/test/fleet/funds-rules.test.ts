@@ -48,8 +48,10 @@ const clean = async () => {
   );
 };
 const ofTenants = (now = NOW) => ADS_FUNDS_ALARM_RULE.evaluate({ now, tenantIds: [one, two] });
-const condition = (tenantId: string, code: string, count: number) => ({
-  key: `ads_funds_alarm:${tenantId}:${code}`,
+/** The two that are told of again on each day with a case. */
+const EACH_DAY: readonly string[] = ['refund_failed', 'dispute'];
+const condition = (tenantId: string, code: string, count: number, day: string) => ({
+  key: `ads_funds_alarm:${tenantId}:${code}${EACH_DAY.includes(code) ? `:${day}` : ''}`,
   subjectId: tenantId,
   params: { tenantId, code, count },
 });
@@ -80,8 +82,10 @@ describe('ads_funds_alarm', () => {
   it('counts what the money code writes, for each code; a closed workspace too', async () => {
     for (const code of CODES) await platformApi().ads_alarm_note('stripe', two, code);
     await platformApi().ads_alarm_note('stripe', two, 'dispute');
-    expect(await ofTenants(new Date())).toEqual(
-      [...CODES].sort().map((code) => condition(two, code, code === 'dispute' ? 2 : 1)),
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    expect(await ofTenants(now)).toEqual(
+      [...CODES].sort().map((code) => condition(two, code, code === 'dispute' ? 2 : 1, day)),
     );
   });
 
@@ -91,7 +95,7 @@ describe('ads_funds_alarm', () => {
   });
 
   it('opens one alert and one mail for a tenant and a cause, and resolves it when it is old', async () => {
-    await plant(one, YESTERDAY, 'refund_failed');
+    await plant(one, YESTERDAY, 'invoice_mismatch');
     const since = Date.now();
     const run = (now: Date) =>
       evaluateRules({
@@ -102,7 +106,7 @@ describe('ads_funds_alarm', () => {
       });
     expect(await run(NOW)).toEqual({ opened: 1, updated: 0, resolved: 0, emailed: 1 });
     // Again on the next day: the same alert, no second mail.
-    await plant(one, TODAY, 'refund_failed', 2);
+    await plant(one, TODAY, 'invoice_mismatch', 2);
     expect(await run(NOW)).toEqual({ opened: 0, updated: 1, resolved: 0, emailed: 0 });
     expect(await run(new Date(NOW.getTime() + DAY))).toMatchObject({ updated: 1, emailed: 0 });
     // Another cause is another alert.
@@ -111,6 +115,36 @@ describe('ads_funds_alarm', () => {
     expect(await readFakeInboxSince(MAIL, since)).toHaveLength(2);
     expect(await run(new Date(NOW.getTime() + 2 * DAY))).toMatchObject({ opened: 0, resolved: 2 });
   });
+
+  it.each(EACH_DAY)(
+    'a %s of the next day is another case, with a mail of its own',
+    async (code) => {
+      await plant(one, YESTERDAY, code);
+      const since = Date.now();
+      const run = (now: Date) =>
+        evaluateRules({
+          rules: [ADS_FUNDS_ALARM_RULE],
+          now,
+          tenantIds: [one, two],
+          deps: { env: { ALERT_EMAILS: `${code}-${MAIL}` } },
+        });
+      expect(await run(NOW)).toMatchObject({ opened: 1, emailed: 1 });
+      await plant(one, TODAY, code);
+      expect(await run(NOW)).toMatchObject({ opened: 1, updated: 1, emailed: 1 });
+      // More of the same day: no further mail.
+      await sql(
+        `update platform.ads_alarms set count = 5 where tenant_id = $1::uuid and day = $2::date`,
+        [one, TODAY],
+      );
+      expect(await run(NOW)).toMatchObject({ opened: 0, updated: 2, emailed: 0 });
+      expect(await readFakeInboxSince(`${code}-${MAIL}`, since)).toHaveLength(2);
+      expect(await run(new Date(NOW.getTime() + DAY))).toMatchObject({ updated: 1, resolved: 1 });
+      expect(await run(new Date(NOW.getTime() + 2 * DAY))).toMatchObject({
+        opened: 0,
+        resolved: 1,
+      });
+    },
+  );
 
   it('says what each code means and where to look', () => {
     for (const code of CODES) {

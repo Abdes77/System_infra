@@ -79,7 +79,9 @@ const oldestDay = (now: Date): string => addDays(dayOf(now), -SETTLED_AFTER_DAYS
  */
 export function spendOpen({ stoppedAt, everReceived, lastDays }: SpendFacts, now: Date): boolean {
   if (!everReceived) return false;
-  if (!stoppedAt || now.getTime() - stoppedAt.getTime() < SETTLING_DAYS * DAY_MS) return true;
+  const since = stoppedAt ? now.getTime() - stoppedAt.getTime() : 0;
+  if (!stoppedAt || since < SETTLING_DAYS * DAY_MS) return true;
+  if (since >= SETTLED_AFTER_DAYS * DAY_MS) return false;
   const stopDay = lastDayOfStop(stoppedAt);
   return lastDays.some(({ day }) => day >= oldestDay(now) && day < stopDay);
 }

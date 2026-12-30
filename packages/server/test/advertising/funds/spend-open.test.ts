@@ -93,6 +93,12 @@ describe('spending open', () => {
     expect(spendOpen(stopped(accounts(addDays(dayOf(now), -36))), now)).toBe(false);
   });
 
+  it('is over 35 days after the stop, also with the UTC day of the stop as the last booked one', () => {
+    const facts = stopped(accounts('2026-12-10'));
+    expect(spendOpen(facts, after(35, -1))).toBe(true);
+    expect(spendOpen(facts, after(35))).toBe(false);
+  });
+
   it('never when no money was received', () => {
     for (const stoppedAt of [null, STOP]) {
       const facts = stopped(accounts('2026-12-08'), { stoppedAt, everReceived: false });
