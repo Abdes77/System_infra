@@ -1,4 +1,4 @@
-From f4a1ce733ae3ea3bf63cb26964c3c8ea3a19cb25 Mon Sep 17 00:00:00 2001
+From 8f79ce9f33a7eca8154947e30819d00a119e9189 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 05:59:55 +0000
 Subject: [PATCH 1/6] TPO1S07: build
@@ -92,10 +92,10 @@ index 0000000000..312907bbf3
 +Plan changes needed: TPO2: `registerFeaturesForRemoval` takes `featuresForRemoval`; it is asked again at each renewal, so it must not answer from a cache.
 +Plan changes needed: the step that first shows a `not_sent` reason of this door on a screen gives each reason its text; there is none yet.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index e6286bd29a..99802db8e1 100644
+index 3ce38fa22f..a201bb7cfc 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18352,3 +18352,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17787,6 +17787,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07d (review): a wire gets copies of the row and of the ask, so what it changes there reaches neither our checks, nor the class of price, nor the caller's row.
  - TPO1S07d (repair): at LinkedIn the closed list is that of the things (`share`, `ugcPost`, `activity`, `comment`, `image`, `video`, `document`), no longer that of the accounts. A URN of any other kind or namespace, unknown ones too, counts as somebody's account and is refused, since only an `organization` can be the channel's; so is a URN cut short or standing in the id of another. A new kind of thing is added to the list by the track that needs it.
  - TPO1S07d (review of the repair): at LinkedIn a URN in the name of a member, or in a value that is a list or a composed key, counts against a request when it is another's, and never for it when it is the channel's own: LinkedIn may not read it there. A text with a URN and a `%` left after the one decoding is refused, and so are a thing whose id holds a `:` and `organization:<number>` inside a composed id. In a sentence or a link a URN still names nobody.
@@ -108,6 +108,9 @@ index e6286bd29a..99802db8e1 100644
 +- TPO1S07: an active channel whose connection row is gone (the column has no foreign key) is `sign_in_again` before anything is built.
 +- TPO1S07: nothing is thrown once the request itself has left: an unexpected error then is `lost`. Before that it is one fixed text, and our log gets a code. The read of a Page's token does not count, since it changes nothing.
 +- TPO1S07: what the wire's `errorOf` throws, or answers in a form that cannot be read, is `lost` with the code `unreadable`, for a read too.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/posts-wire-google/src/request.ts b/packages/posts-wire-google/src/request.ts
 index 0e20a31384..a2e28c58ef 100644
 --- a/packages/posts-wire-google/src/request.ts
@@ -2573,7 +2576,7 @@ index 0000000000..0a41ecff82
 2.43.0
 
 
-From 497d58ed398671468a7a00c93e7e652fd7ad6d24 Mon Sep 17 00:00:00 2001
+From 09fe986884709f098f9a8a7adefdb1c7cd64b985 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 06:24:00 +0000
 Subject: [PATCH 2/6] TPO1S07: review
@@ -2644,16 +2647,19 @@ index 0000000000..b112ad3bf7
 +Plan changes needed: TPO1S06, TPO1S09: `error` null of `accounts`, `granted`, `facts`, `look` or `figures` says no more than that the status is good; the reader of the wire has the last word.
 +Plan changes needed: TPO10: a change for an Instagram channel is written at `/<instagram id>/...`; at the Page's address only `POST /<page>/subscribed_apps` passes.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 99802db8e1..970f621b0c 100644
+index a201bb7cfc..ee053df90b 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18361,3 +18361,6 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17796,6 +17796,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07: an active channel whose connection row is gone (the column has no foreign key) is `sign_in_again` before anything is built.
  - TPO1S07: nothing is thrown once the request itself has left: an unexpected error then is `lost`. Before that it is one fixed text, and our log gets a code. The read of a Page's token does not count, since it changes nothing.
  - TPO1S07: what the wire's `errorOf` throws, or answers in a form that cannot be read, is `lost` with the code `unreadable`, for a read too.
 +- TPO1S07: `errorOf` gets the request only for `edit`, `remove`, `comments.hide` and `comments.fields.write`, as the contract of the wires says (packages/posts/src/wire.ts): with it a wire asks for the proof that a change was done, and every good answer to a post or a question would be `unclear`.
 +- TPO1S07: a change for an Instagram channel is made at the address of the account itself; the Page behind it may stand beside, and only its notices are ordered at the Page. The channel's own id in a member of a request at the Page's address proves nothing.
 +- TPO1S07: a channel whose sign-in was removed or switched off during the call is `channel_changed` too: the channel's row names it without a foreign key and stays as it is. From the start such a sign-in keeps its own words, `sign_in_again` and `no_account`.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/src/posts/accounts.ts b/packages/server/src/posts/accounts.ts
 index 00da51d691..1e6a588838 100644
 --- a/packages/server/src/posts/accounts.ts
@@ -2988,7 +2994,7 @@ index 0a41ecff82..6c60772aaa 100644
 2.43.0
 
 
-From a1cc4b4a022e4f6cbd921ea21b85fb5d5fa90799 Mon Sep 17 00:00:00 2001
+From 2c200fc14197fa36aef8da6d832424439669da6b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 04:55:52 +0000
 Subject: [PATCH 3/6] TPO1S07e: build
@@ -3071,10 +3077,10 @@ index 0000000000..e09fc3b690
 +Plan changes needed: TPO10, TPO11 and the tracks of TikTok and YouTube: each confirms its row, or brings it, in `PLACES` of `upload-box.ts` from the network's own page. `/video-upload/` stands only in a sample of `packages/posts`. Until a network has a wire in `wires.ts` and a row, every address of it is refused.
 +Plan changes needed: TPO1S07b: all faults come as an `UploadBoxError` with `code`, or a `TypeError` for a mistake of the caller; nothing is returned as a value. Network, channel and target go in as one object. `namesAddress` finds a bare host too at a network without a row, so a network whose upload host is also in the public addresses of its posts needs a row first.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 970f621b0c..348645877b 100644
+index ee053df90b..2b18d4d2b5 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18364,3 +18364,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17799,6 +17799,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07: `errorOf` gets the request only for `edit`, `remove`, `comments.hide` and `comments.fields.write`, as the contract of the wires says (packages/posts/src/wire.ts): with it a wire asks for the proof that a change was done, and every good answer to a post or a question would be `unclear`.
  - TPO1S07: a change for an Instagram channel is made at the address of the account itself; the Page behind it may stand beside, and only its notices are ordered at the Page. The channel's own id in a member of a request at the Page's address proves nothing.
  - TPO1S07: a channel whose sign-in was removed or switched off during the call is `channel_changed` too: the channel's row names it without a foreign key and stays as it is. From the start such a sign-in keeps its own words, `sign_in_again` and `no_account`.
@@ -3084,6 +3090,9 @@ index 970f621b0c..348645877b 100644
 +- TPO1S07e: ids of a box that are empty or hold a colon are a `TypeError`: with a colon two owners could share one text.
 +- TPO1S07e: `upload` left out of the seam `setPostNetworkForTests` keeps the row of our table, as `accountsIn` does; null takes it away.
 +- TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/src/posts/upload-box.ts b/packages/server/src/posts/upload-box.ts
 new file mode 100644
 index 0000000000..44ccf63230
@@ -4024,7 +4033,7 @@ index 0000000000..a415691bb7
 2.43.0
 
 
-From f367727fc9252e247b10c240bad81265942f40a1 Mon Sep 17 00:00:00 2001
+From 7a78fa8c76e1bcf7481a64e03543357f13bb9b65 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 05:01:08 +0000
 Subject: [PATCH 4/6] TPO1S07e: review
@@ -4087,15 +4096,18 @@ index 0000000000..33d5c58dc3
 +
 +Plan changes needed: the track of TikTok: its row can name the folder (`/video/`) also when the network puts everything that differs into the query; it confirms the form on the network's own page.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 348645877b..b6a3a2a443 100644
+index 2b18d4d2b5..e5b1c24d6c 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18370,3 +18370,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17805,6 +17805,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07e: ids of a box that are empty or hold a colon are a `TypeError`: with a colon two owners could share one text.
  - TPO1S07e: `upload` left out of the seam `setPostNetworkForTests` keeps the row of our table, as `accountsIn` does; null takes it away.
  - TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
 +- TPO1S07e (review): an address that is the start of our row's path and a query passes: a network may hand out one address for all uploads and tell them apart in the query, and its row would else have to be widened to the whole host. Only the bare start, or one with an empty query, is refused.
 +- TPO1S07e (review): a dot, slash or backslash coded more than once in the path (`%252e`) is refused as one coded once is, for a far end that decodes twice.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/src/posts/upload-box.ts b/packages/server/src/posts/upload-box.ts
 index 44ccf63230..5f10ad5665 100644
 --- a/packages/server/src/posts/upload-box.ts
@@ -4160,7 +4172,7 @@ index a415691bb7..06f40cdc01 100644
 2.43.0
 
 
-From fec0e731221d9ae6d6c65cc51063b8b5a873ea0a Mon Sep 17 00:00:00 2001
+From 373ba4f26ee8f619e4194bb1effa27af3df72f59 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 06:09:42 +0000
 Subject: [PATCH 5/6] TPO1S12: build
@@ -4244,10 +4256,10 @@ index 0000000000..11e3c702fa
 +Plan changes needed: TPO2: the bytes of a rendition stand in `files`, which is `restore`: a restore of one company can bring such a file back without its row in `post_renditions`, so the function for `renditions` has to find those too.
 +Plan changes needed: TPO1S12b: the kinds of a process are in `expiryKinds`. With `more` true, `earliest` can be an hour that has passed, so an entry is raised only after `more` was false.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index b6a3a2a443..2d0749d419 100644
+index e5b1c24d6c..591362563f 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18372,3 +18372,10 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17807,6 +17807,13 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
  - TPO1S07e (review): an address that is the start of our row's path and a query passes: a network may hand out one address for all uploads and tell them apart in the query, and its row would else have to be widened to the whole host. Only the bare start, or one with an empty query, is refused.
  - TPO1S07e (review): a dot, slash or backslash coded more than once in the path (`%252e`) is refused as one coded once is, for a far end that decodes twice.
@@ -4258,6 +4270,9 @@ index b6a3a2a443..2d0749d419 100644
 +- TPO1S12: `EXPIRY_TABLES` has no line for a kind before its track adds one, so that the sweep does not report the three kinds as missing until then.
 +- TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
 +- TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/package.json b/packages/server/package.json
 index 2c4e810eb8..a6297222e6 100644
 --- a/packages/server/package.json
@@ -5992,7 +6007,7 @@ index 0000000000..ba32f5644a
 2.43.0
 
 
-From 777ee31628fc207fbc9e70205bcb396a96e81c4f Mon Sep 17 00:00:00 2001
+From 18429d76a9c05b5366e33f0229bf8241eccba6bf Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 06:27:27 +0000
 Subject: [PATCH 6/6] TPO1S12: review
@@ -6054,14 +6069,17 @@ index 0000000000..6408b8f47e
 +For Fable: a row can commit more than five minutes after its put only if the process stands still many times in a row after the last look, each time for less than the limit and 2 s, with the monotonic clock standing. By 32 s a pause (a worker) that takes eight pauses between statements, and a change with one event has five or six there; by 62 s (a limit of 60,000) it takes four. I agree with the builder that this needs no more code.
 +For Fable: when both clocks stand together (a whole machine that is paused, and its wall clock not set right on waking), or the wall clock is set back by about as long as the process stood still, the process cannot see it. If that happens between the put and the start of the transaction, the server does not see it either. The brief accepts the two clocks as the measure.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2d0749d419..d8843793a6 100644
+index 591362563f..da431e8ea3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18379,3 +18379,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17814,6 +17814,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12: `EXPIRY_TABLES` has no line for a kind before its track adds one, so that the sweep does not report the three kinds as missing until then.
  - TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
  - TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
 +- TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/src/posts/expiry.ts b/packages/server/src/posts/expiry.ts
 index 24a8fe51c8..a0a6072c40 100644
 --- a/packages/server/src/posts/expiry.ts

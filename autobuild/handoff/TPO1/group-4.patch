@@ -1,4 +1,4 @@
-From 8c1dcdd995ab3c7d663aee12ed6e49768d1a704b Mon Sep 17 00:00:00 2001
+From 3996a35edda391a2d46675fa6095a0a145bfd22b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:16:51 +0000
 Subject: [PATCH 1/6] TPO1S07b: build
@@ -102,10 +102,10 @@ index 0000000000..38eaa7ebfc
 +Plan changes needed: TPO8, TPO10, TPO11 and the tracks of TikTok, X and YouTube: an address stands in `addresses` and nowhere else, or the answer is `lost`.
 +Plan changes needed: X: its form may name no account; whether its API has such a member (`additional_owners`, from general knowledge, not checked) is to be looked up before its wire is entered.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index d8843793a6..d942554948 100644
+index da431e8ea3..95c000995a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18380,3 +18380,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17815,6 +17815,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S12: the scan of the writers follows names within one file only, so the text, its helpers and the `withExpiry` of a kind stand in one file and are not exported. Free are a delete and an update that sets nothing but null (not the hour alone): rows are emptied that way.
  - TPO1S12: the database tests have a scratch database of their own, since several files compare the catalog of the shared one and a table there would fail them.
  - TPO1S12 (review): the scan asks other files about a table of Drizzle by its name in camel case only, so such a table is declared as an exported constant of that name (`post_comments`: `postComments`); any other way to declare it is a finding.
@@ -118,6 +118,9 @@ index d8843793a6..d942554948 100644
 +- TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
 +- TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
 +- TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/src/posts/accounts.ts b/packages/server/src/posts/accounts.ts
 index 1e6a588838..98f4f7ef02 100644
 --- a/packages/server/src/posts/accounts.ts
@@ -2911,7 +2914,7 @@ index 0000000000..e9f41d12bc
 2.43.0
 
 
-From 8df5676f5c82ebc073fdd55e1284b9839a75a75f Mon Sep 17 00:00:00 2001
+From 34bd5c8c7f7fe7f916e12dc91261e595899dbfce Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:16:51 +0000
 Subject: [PATCH 2/6] TPO1S07b: review
@@ -2993,16 +2996,19 @@ index 0000000000..b4316e7e7d
 +For Fable: the bare id at the end of an address (`file-1`, an `upload_id`) is not found when a wire stores it alone; for a network whose secret is only that id, its track has to seal it.
 +For Fable: an address of the box in another request is looked for as it is written, not coded (`holdsOne`); such a request goes only to the network that gave the address.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index d942554948..0d1260eb39 100644
+index 95c000995a..0dc5e2aa10 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18389,3 +18389,6 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17824,6 +17824,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
  - TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
  - TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
 +- TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
 +- TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
 +- TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
 index 5e15d89eef..fb7eeeffe5 100644
 --- a/packages/server/src/posts/transport.ts
@@ -3125,7 +3131,7 @@ index e9f41d12bc..03c1e22ce7 100644
 2.43.0
 
 
-From 15d8a21b722f8c896e0c97adab3ad873b85bb9a9 Mon Sep 17 00:00:00 2001
+From eaee0f83ab7ce942b94bab3782df3ff30de933f1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:44:30 +0000
 Subject: [PATCH 3/6] TPO1S07c: build
@@ -3302,10 +3308,10 @@ index 0000000000..29753970a2
 +Plan changes needed: TPO1S06c hands the address of `startOAuthFlow` through `pretendedAddress(connector, url)` in the answer of its own `connect`, and nowhere else.
 +Plan changes needed: TPO1S15 opens that address as it is; the pretended Google Business is `google-business.pretended.invalid` in `requestsOf`, while the network is still called `google_business`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 0d1260eb39..e362b406a2 100644
+index 0dc5e2aa10..c43477baa3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18392,3 +18392,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17827,6 +17827,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
  - TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
  - TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
@@ -3317,6 +3323,9 @@ index 0d1260eb39..e362b406a2 100644
 +- TPO1S07c: a person who has lost the last account is still signed in: the list is empty and a question about the account is refused, instead of a dead sign-in.
 +- TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
 +- TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/e2e/README.md b/e2e/README.md
 index e33352eff6..fccc30a2f4 100644
 --- a/e2e/README.md
@@ -6081,7 +6090,7 @@ index b5ddd7f447..c1abe0b19b 100644
 2.43.0
 
 
-From 85e5b6322ef69dab371d5eca3d3ee5eb95be4c0a Mon Sep 17 00:00:00 2001
+From 8e847e87b59c7653c1d67a15cbf14e81438280a7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:44:30 +0000
 Subject: [PATCH 4/6] TPO1S07c: review
@@ -6165,15 +6174,18 @@ index 0000000000..83e662f910
 +For Fable: `isPretending()` is the only guard on a host that sets no `VERCEL_ENV` (the worker's): there `APP_ENV` alone refuses.
 +For Fable: `adapters/egress.ts` now loads `posts/fake` and the stand-in in every server process, the staff one too. Look whether the size of the hosted functions matters.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index e362b406a2..a99f470365 100644
+index c43477baa3..2cd6321540 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18400,3 +18400,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17835,6 +17835,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07c: a person who has lost the last account is still signed in: the list is empty and a question about the account is refused, instead of a dead sign-in.
  - TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
  - TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
 +- TPO1S07c (review): `POSTS_FAKE=1` is also refused where `VERCEL_ENV` names any deployment, a preview too (empty and `development` are allowed), as the local sandbox does it: the brief names `production` alone, but a hosted preview with `APP_ENV=development` is no developer's machine, and could not write the files either.
 +- TPO1S07c (review): the address a pretended network fetches a file of ours from is kept without path and query: it is a signed address, and whoever reads it below `.tmp/` could open the file.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/e2e/data-from-outside.spec.ts b/e2e/data-from-outside.spec.ts
 index c06f516f73..aa45ea953c 100644
 --- a/e2e/data-from-outside.spec.ts
@@ -6558,7 +6570,7 @@ index c776c99105..1052dc1ecc 100644
 2.43.0
 
 
-From fc41290047a404d24083204b7ccba08a677a5a2b Mon Sep 17 00:00:00 2001
+From 732cae609c45fb5fddc6ae8fed52270ac2d0eb33 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:58:19 +0000
 Subject: [PATCH 5/6] TPO1S07f: build
@@ -6695,10 +6707,10 @@ index 0000000000..6f2861d536
 +
 +After the build, by the track session: `'data.0.name'` is out of `accounts.needs` in packages/posts-wire-meta/test/recorded/requests.ts. The brief decided the behaviour (point 16); that this one entry was in `protect` was a mistake of the plan, which is corrected before the step is issued. The recorded answers are unchanged.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index a99f470365..7cc863f35a 100644
+index 2cd6321540..d7a6cb20d8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18402,3 +18402,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -17837,6 +17837,19 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
  - TPO1S07c (review): `POSTS_FAKE=1` is also refused where `VERCEL_ENV` names any deployment, a preview too (empty and `development` are allowed), as the local sandbox does it: the brief names `production` alone, but a hosted preview with `APP_ENV=development` is no developer's machine, and could not write the files either.
  - TPO1S07c (review): the address a pretended network fetches a file of ours from is kept without path and query: it is a signed address, and whoever reads it below `.tmp/` could open the file.
@@ -6715,6 +6727,9 @@ index a99f470365..7cc863f35a 100644
 +- TPO1S07f, for TPO2: Meta fetches our files with `facebookexternalhit/1.1`: who serves them lets it in, in `robots.txt` and in any guard before it.
 +- TPO1S07f, for TPO6: the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, read with the tenant's handle, never from an input.
 +- TPO1S07f, for TPO6: the webhook fields of an Instagram channel are those of its Page. `actsAs` of `posts/wires.ts` gives the wire and the account to read the answer with, `appIdOf` our app's id. There is one list for each Page and app, shared by the Facebook and the Instagram channel and by every company with that Page: write what was read together with your own fields, under a lock of the Page, and nothing after `unclear`.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
 diff --git a/packages/posts-wire-meta/src/accounts.ts b/packages/posts-wire-meta/src/accounts.ts
 index 264a0aefe9..7253db72f0 100644
 --- a/packages/posts-wire-meta/src/accounts.ts
@@ -10035,7 +10050,7 @@ index 03c1e22ce7..7fc7319d5f 100644
        'registerFeaturesForRemoval',
        'sendForChannel',
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
-index 368bb7b446..83ed1d7768 100644
+index a2adf15657..a01196eae0 100644
 --- a/pnpm-lock.yaml
 +++ b/pnpm-lock.yaml
 @@ -1843,6 +1843,9 @@ importers:
@@ -10052,7 +10067,7 @@ index 368bb7b446..83ed1d7768 100644
 2.43.0
 
 
-From 2eb2c8069c52ff585eda08ee58a58b78e02be0fe Mon Sep 17 00:00:00 2001
+From 3c08cf6ae6e37f59c77f7d342a4f63c55f81f9da Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 09:58:19 +0000
 Subject: [PATCH 6/6] TPO1S07f: review
@@ -10119,7 +10134,7 @@ index 0000000000..781551c175
 +For Fable: decide whether the addresses of pictures and videos in a body are held against the plan (second open point).
 +For Fable: read `tokenAfter` in `connectors/send/token.ts` with `refreshConnection` for a Meta token that has an end (fourth open point).
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 00fde0c4a3..7f2bc02b9f 100644
+index 54ffbf8398..53e98ab5e4 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -47,9 +47,9 @@ details of §3–§8 and win over this file where they are more precise.
