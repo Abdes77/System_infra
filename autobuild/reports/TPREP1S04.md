@@ -99,3 +99,14 @@ Skipped: none. The independent review of this access rule is still owed ("Owed o
 - packages/server/test/isolation/portal.test.ts > B's rows of the portal tables never reach A > tenant portal: every member procedure of portalSettings and portalUsers as A, in registry order, answers nothing of B's portal rows
 - packages/server/test/portal/quota.test.ts > limits.status and the ceilings of the portal > lists portal.users with the count and portal.links as not measured, each with its limit
 - packages/server/test/signup/signup-code.test.ts > the network-address hash of signup_mark_trial > is the HMAC under AUTH_SECRET of the first forwarded address, never the address
+
+## After the step: the 43 titles traced (30 December 2026, on the merge of main 44b7b2e62c)
+
+None of the 43 silently does not run. Main renamed, split or replaced every one of them, no title is in main's own newer count baseline any more, and the successors named here are in it (it is written from whole runs):
+
+- `page-data.test.tsx` (13) and `page-data-chunks.test.tsx` (8): one test over all pages became one test for each page; the same titles, followed by the page's name.
+- `overview-refusals.test.tsx` (4): "deletion refused with CONFLICT { reason: … }", one for each reason.
+- `shell.test.tsx` (2): the two titles now also name Billing policies and Trials.
+- `contract.test.ts` of the staff contract, `fair-use.test.ts` (twenty-two keys), `coverage.test.ts` (and the automations), `fleet/permissions.test.ts` (2, three writes), `assistant/screens.test.ts` (six cross-checks), `portal/quota.test.ts`, `signup-code.test.ts` (the address our proxy wrote), `views.test.ts` (both groupings), `webhooks.test.ts` (2): the title changed with what is tested.
+- `board/definition.test.ts`: replaced by "QU05.40: is version 2 and opens what version 1 stored, unchanged". `fields/org-unit.test.tsx` (2): replaced by "FieldValue says that units are switched off …" and "FieldInput is read-only …". `assistant/screens.test.ts`, page variable and tabs: now two tests.
+- `isolation/portal.test.ts`: the member procedures are now one test for each portal table ("B's rows of tenant.portal_… are invisible to A through every portal procedure and the member reads").

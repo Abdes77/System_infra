@@ -542,6 +542,25 @@ export const assistantSwitch = platformSchema.table(
 );
 
 /**
+ * The stop of the personal layer for everyone (track TUP5, migration 4701): one row at most, set by
+ * staff. erp_client reads only its four values, through `platform_api.personal_switch()`.
+ */
+export const personalSwitch = platformSchema.table(
+  'personal_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    layout: boolean('layout').notNull().default(true),
+    fields: boolean('fields').notNull().default(true),
+    pages: boolean('pages').notNull().default(true),
+    share: boolean('share').notNull().default(true),
+    reason: text('reason'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+  },
+  (t) => [check('personal_switch_id_check', sql`${t.id} = 1`)],
+);
+
+/**
  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
  * reached by erp_client only through `platform_api.inbox_route_*`.
  */
@@ -887,6 +906,24 @@ export const scheduleHookRoutes = platformSchema.table(
     ),
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
+);
+
+/**
+ * The advertising fee of a plan in basis points (track TADY, migration 4106); no row, no fee set.
+ * Reached by erp_client only through `platform_api.ads_fee_of`.
+ */
+export const adsFees = platformSchema.table(
+  'ads_fees',
+  {
+    planKey: text('plan_key')
+      .primaryKey()
+      .references(() => plans.key),
+    feeBp: integer('fee_bp').notNull(),
+    setBy: uuid('set_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('ads_fees_fee_bp_check', sql`${t.feeBp} between 0 and 10000`)],
 );
 
 /**
@@ -1266,7 +1303,9 @@ export const adsHolds = platformSchema.table(
 
 /**
  * How often a code happened to a tenant on a day (UTC), the count behind the staff alarm
- * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`.
+ * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`. Under the
+ * platform `stripe` it counts the alarms of prepaid advertising money (migration 4173), with the nil
+ * tenant id for an invoice that leads to no tenant.
  */
 export const adsAlarms = platformSchema.table(
   'ads_alarms',
@@ -1282,8 +1321,17 @@ export const adsAlarms = platformSchema.table(
   (t) => [
     primaryKey({ columns: [t.platform, t.tenantId, t.day, t.code] }),
     index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
-    check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
-    check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
+    check(
+      'ads_alarms_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'stripe')`,
+    ),
+    check(
+      'ads_alarms_code_check',
+      sql`case when ${t.platform} = 'stripe'
+        then ${t.code} in ('invoice_mismatch', 'paid_without_money', 'refund_failed', 'dispute',
+                           'fee_missing', 'share_open')
+        else ${t.code} in ('wrong_account') end`,
+    ),
     check('ads_alarms_count_check', sql`${t.count} >= 1`),
   ],
 );

@@ -21,6 +21,14 @@ export const EXPORT_RULE = 1;
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   activity: 'tenant_id id type_id record_id kind actor_user_id at data',
+  ads_charges:
+    'tenant_id id purpose period through_month budget_minor media_minor fee_minor fee_bp tax_minor currency stripe_invoice_id state tries next_at lease_until synced_at error_code created_at updated_at paid_at',
+  ads_funding:
+    'tenant_id budget_minor wanted_minor currency next_budget_minor next_from renew refund_after stopped_at fee_bp_override agreed_at agreed_by agreed_fee_bp agreed_budget_minor created_at updated_at alarms',
+  ads_funds:
+    'tenant_id id source_key kind media_minor fee_minor tax_minor currency account_id day charge_id created_at updated_at',
+  ads_refunds:
+    'tenant_id id charge_id media_minor fee_minor tax_minor currency cause via refund_minor credit_minor state stripe_credit_note_id stripe_refund_id error_code next_at synced_at created_at updated_at',
   ai_conversations:
     'tenant_id id user_id title access_digest closed_at closed_reason message_count tokens created_at updated_at expires_at',
   ai_messages:
@@ -266,6 +274,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
 
 /** The columns that no archive holds, with the reason. */
 export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason: string }[] = [
+  { table: 'ads_charges', column: 'payment_url', reason: 'who knows it can open the payment page' },
+  { table: 'ads_funds', column: 'note', reason: 'no secret: words of our staff for our own books' },
   { table: 'api_keys', column: 'secret_hash', reason: 'hash of the secret of an API key' },
   { table: 'files', column: 'bytes', reason: 'no secret: the bytes are the entries files/<id>' },
   { table: 'inbox_channels', column: 'secret_box', reason: 'sealed secrets of a channel' },
@@ -296,6 +306,45 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
   { table: 'workflow_hooks', column: 'secret_box', reason: 'sealed secret of an incoming hook' },
 ];
 
+/** The members of `counts` (a jsonb object) whose name does not start with `prefix`. */
+const countsWithout = (counts: string, prefix: string) =>
+  `(select coalesce(jsonb_object_agg(c.key, c.value), '{}'::jsonb)
+      from jsonb_each(${counts}) c where not starts_with(c.key, '${prefix}'))`;
+/** `value` with its member `name`, when that is an object, cut by `cut`. */
+const withMember = (value: string, name: string, cut: (member: string) => string) =>
+  `case when jsonb_typeof(${value}->'${name}') = 'object'
+     then jsonb_build_object('${name}', ${cut(`(${value}->'${name}')`)}) else '{}'::jsonb end`;
+/** An object `outbox` of a restore's row without `reopened` and without the topics `personal.*`. */
+const outboxCut = (outbox: string) =>
+  `(${outbox} - 'reopened'::text)
+     || ${withMember(outbox, 'byTopic', (topics) => countsWithout(topics, 'personal.'))}
+     || case when jsonb_typeof(${outbox}->'byTopic') = 'object'
+          and jsonb_typeof(${outbox}->'setAside') = 'number'
+        then jsonb_build_object('setAside', (${outbox}->>'setAside')::numeric - (
+          select coalesce(sum((c.value #>> '{}')::numeric), 0)
+            from jsonb_each((${outbox}->'byTopic')) c
+           where starts_with(c.key, 'personal.') and jsonb_typeof(c.value) = 'number'))
+        else '{}'::jsonb end`;
+/**
+ * What a restore's row counts, without the members' own things (design part 47, section 9; TUP5S09):
+ * the same cut as the workspace's log makes when it is read (`withoutPersonalCounts` of the server's
+ * `procedures/audit.ts`): no table `personal_*` in `tables` and `versions`, no topic `personal.*`
+ * in `outbox.byTopic`, their number off `outbox.setAside`, and no `outbox.reopened`. `value` is the
+ * jsonb as it would be written, `restore` the condition that the row is a restore's.
+ */
+export const restoreCut = (value: string, restore: string): string =>
+  `case when ${restore} and jsonb_typeof(${value}) = 'object' then (
+     select d.v
+       || ${withMember('d.v', 'tables', (counts) => countsWithout(counts, 'personal_'))}
+       || ${withMember('d.v', 'versions', (counts) => countsWithout(counts, 'personal_'))}
+       || ${withMember('d.v', 'outbox', outboxCut)}
+     from (select ${value} as v) d)
+   else ${value} end`;
+/** A restore's row of the log (`RUN_OBJECT` of `restore/swap.ts`) and its event (`APPLIED_ACTION`). */
+const RESTORE_ROW = `t."object_kind" = 'tenant_restore_run'`;
+const RESTORE_EVENT = `t."topic" = 'tenant.restore.applied'`;
+const EVENT_VALUES = [{ column: 'payload', sql: restoreCut('t."payload"', RESTORE_EVENT) }];
+
 const staffWord = (column: string) => `case when t."${column}" is not null then 'staff' end`;
 /** The id of the staff member who wrote a row, wherever else the row holds it. */
 const AUDIT_VALUES = [
@@ -306,10 +355,14 @@ const AUDIT_VALUES = [
   },
   {
     column: 'detail',
-    sql: `case when t."actor_staff_id" is null then t."detail"
-      else replace(t."detail"::text, t."actor_staff_id"::text, 'staff')::jsonb end`,
+    sql: restoreCut(
+      `(case when t."actor_staff_id" is null then t."detail"
+        else replace(t."detail"::text, t."actor_staff_id"::text, 'staff')::jsonb end)`,
+      RESTORE_ROW,
+    ),
   },
 ];
+
 /** The key of a caller who is a visitor is the hash of the visitor's token. */
 const CALLER_KEY = {
   column: 'caller_key',
@@ -335,6 +388,8 @@ export const REPLACED_VALUES: readonly { table: string; column: string; sql: str
     sql: `case when t."kind" = 'staff.read_tests'
       then regexp_replace(t."dedupe_key", ':[0-9a-f-]{36}:', ':staff:') else t."dedupe_key" end`,
   },
+  ...EVENT_VALUES.map((v) => ({ table: 'outbox', ...v })),
+  ...EVENT_VALUES.map((v) => ({ table: 'outbox_v2', ...v })),
   { table: 'record_versions', column: 'actor_staff_id', sql: staffWord('actor_staff_id') },
   { table: 'schedule_holds', ...CALLER_KEY },
   { table: 'schedule_offers', ...CALLER_KEY },

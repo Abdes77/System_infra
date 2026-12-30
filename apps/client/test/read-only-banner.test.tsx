@@ -5,7 +5,7 @@
 // `billing.status` does not tell (TUI08S12b).
 import { readFileSync } from 'node:fs';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import { toast } from '@erp/ui';
+import { loadMessages, toast } from '@erp/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -15,7 +15,7 @@ import {
 } from '@tanstack/react-router';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient as appQueryClient, emitAppEvent } from '../src/api';
 import { ReadOnlyBanner } from '../src/views/billing/read-only-banner.tsx';
 import { Root as AppRoot, toastPlacement } from '../src/views/root.tsx';
@@ -292,6 +292,12 @@ describe('the reason of the read-only banner', () => {
 });
 
 describe('the toast of a refused change', () => {
+  // The app loads the library of the messages when idle or with the first message. On a busy machine
+  // that takes longer than `settle` waits, and the message is not drawn yet when a case looks.
+  beforeAll(async () => {
+    expect(await loadMessages()).toBe(true);
+  });
+
   afterEach(() => {
     act(() => void toast.dismiss());
   });

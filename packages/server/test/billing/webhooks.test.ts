@@ -1196,13 +1196,11 @@ describe('an event whose work failed or is still running', () => {
     ).toBe(true);
     expect(lists).toBe(3);
     expect(await pastDueOf(tenantId)).toEqual(since);
-    await expect(
-      onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([])),
-    ).rejects.toThrow('stopped before its end');
+    const cut = invoiceEventOf('invoice.paid', sub, 'paid');
+    await expect(onBillingEvent(cut, answering([]))).rejects.toThrow('stopped before its end');
     expect(await pastDueOf(tenantId)).toEqual(since);
-    expect(
-      await onBillingEvent(invoiceEventOf('invoice.paid', sub, 'paid'), answering([false, false])),
-    ).toBe(true);
+    // Stripe sends the same event again, and now the whole list is read.
+    expect(await onBillingEvent(cut, answering([false, false]))).toBe(true);
     expect(await pastDueOf(tenantId)).toBeNull();
   });
 

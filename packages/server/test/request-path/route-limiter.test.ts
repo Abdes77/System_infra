@@ -157,9 +157,20 @@ describe('addressKey', () => {
 describe('OPEN_ROUTE_LIMITS', () => {
   it('lists the open webhook prefixes, the widget calls, single sign-on and the pay addresses, each per minute', () => {
     expect(OPEN_ROUTE_LIMITS).toEqual([
-      { route: '/api/inbox/hooks/*', windowSeconds: 60, max: 600 },
+      {
+        route: '/api/inbox/hooks/*',
+        windowSeconds: 60,
+        max: 600,
+        except: ['POST /api/inbox/hooks/meta'],
+      },
       { route: '/api/schedule/hooks/*', windowSeconds: 60, max: 600 },
-      { route: '/api/hooks/*', windowSeconds: 60, max: 600, keyByHost: true },
+      {
+        route: '/api/hooks/*',
+        windowSeconds: 60,
+        max: 600,
+        keyByHost: true,
+        except: ['POST /api/hooks/payments'],
+      },
       { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
       { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
       { route: '/api/v1/*', windowSeconds: 60, max: 6000, keyByHost: true },

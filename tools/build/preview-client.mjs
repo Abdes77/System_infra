@@ -1,11 +1,13 @@
 // pnpm preview:client [--port 3000] [--api-port 3100] [--no-build]
 // Builds the client app (production mode, service worker included) and serves the build, with
 // `/api` going to the client API, the way the local stack serves the development server. The
-// build id comes from tools/build/build-id.mjs.
+// build id comes from tools/build/build-id.mjs. Every answer carries the Permissions-Policy of the
+// client's vercel.json (tools/build/app-headers.mjs).
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { root } from '../dev/lib.mjs';
+import { permissionsPolicy } from './app-headers.mjs';
 
 const argv = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -23,6 +25,7 @@ if (!argv.includes('--no-build')) await build({ root: appDir, logLevel: 'warn' }
 
 const server = await preview({
   root: appDir,
+  plugins: [permissionsPolicy('client')],
   preview: {
     host: '0.0.0.0',
     port,

@@ -156,10 +156,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 afterAll(async () => {
-  setEgressForTests(null);
-  setPaceScopeForTests(null);
-  vi.unstubAllEnvs();
-  await release?.();
+  try {
+    setEgressForTests(null);
+    setPaceScopeForTests(null);
+    vi.unstubAllEnvs();
+  } finally {
+    await release?.();
+  }
   await world?.close();
 });
 
