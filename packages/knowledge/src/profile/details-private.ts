@@ -29,11 +29,15 @@ const LABEL = new RegExp(
 );
 const MAX_LABELS = 60;
 
-/** "Companies & private: 08-...": whom the business serves. */
-const AND = /(?:[&+/]|(?<!\p{L})(?:och|and|og|eller|or|samt|både|both|و)) ?$/iu;
-/** Where "home" starts something of its own: "Example Care Home" does not. */
+/** "Companies & private: 08-...": whom the business serves; not "08-... / privat 070-...". */
+const AND =
+  /(?<!\d\)? ?)(?:[&+/]|(?<!\p{L})(?:och|and|og|eller|or|samt|både|both|und|u\.|oder|ja|tai|و)) ?$/iu;
+/** The same without an "and": "Företag, privat: 08-...", "Kundservice privat: 08-...". */
+const CUSTOMERS =
+  /(?<!\p{L})(?:(?:företag|bedrift|erhverv|gewerbe|firmen|kassen?|commercial|business)[ ,/–-]{1,3}|(?:kund|kunde|kunden)(?:tjänst|service|center|support|dienst)[ ,–-]{1,3}|customer (?:services?|support)[ ,–-]{1,3}|(?:boka|bokning|support|försäljning|sales|bookings?)[ ,–-]{1,3})$/iu;
+/** Where "home" starts something of its own: "Example Care Home" and "Care at home" do not. */
 const START =
-  /(?:^|[|•·;,:(–—!?.\d-] ?|(?<!\p{L})(?:my|his|her|their|at|min|mitt|hans|hennes) |['’]s? )$/iu;
+  /(?:^|[|•·;,:(–—!?.\d-] ?|(?<!\p{L})(?:my|his|her|their|min|mitt|hans|hennes) |['’]s? |(?:^|[|•·;,:(–—.-] ?|(?<!\p{L})(?:me|him|her|them|hours) )at )$/iu;
 /** Signs, and a name between a label and its number: "Privat mobil till Anna Exempel: 070-...". */
 const TO_VALUE =
   /^[ )\],:.–—-]*(?:(?:till|til|för|to|of|for) )?(?:\p{Lu}[\p{L}\p{M}'’-]{0,30}(?:[ ,:)]{1,3}|$)){0,3}[ :.–—-]*/u;
@@ -71,13 +75,14 @@ export function privateIn(lines: readonly Pick<Line, 'text'>[]): PrivateText {
       // "070-... (privat)", "070-... privat": of the number before it.
       const inside = before.endsWith('(') && rest.startsWith(')');
       if (inside || (!isHome && /^ ?(?:$|[|•·;,.)])/.test(rest))) {
-        const said = lastOf(before.replace(/[ ,(]+$/, ''));
+        const said = lastOf(before.replace(/[ ,(–—-]+$/, ''));
         if (said !== null) {
           out.whole.push(said);
           continue;
         }
       }
-      if (bare !== undefined && AND.test(before)) continue;
+      if ((bare ?? match.groups?.before) !== undefined && AND.test(before)) continue;
+      if (bare !== undefined && home3 === undefined && CUSTOMERS.test(before)) continue;
       // The Arabic word for private is the one for special too: "special offer: 08-...".
       const isEither = isHome || /\p{Script=Arabic}/u.test(bare ?? '');
       if (isEither && !START.test(before)) continue;
