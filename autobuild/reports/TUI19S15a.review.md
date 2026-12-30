@@ -60,3 +60,7 @@ Not held by a test, as the build says itself: `closing.asking` in `useSameStaff(
 ## For the chain session
 
 - For S16, no fault of this step: the runbook says in general to refund every paid invoice, but its query names one invoice for `billing_duplicate`. While that one is `not_cancelled_yet` it can be charged again. The page follows the query; the runbook should say which holds.
+
+The full verify after this review was run by the coordinator on the merge of main c504fa1d67 (commit a0f1752ed7, fresh `erp_test`, 4610 s, 163,002 passed, 0 failed, log `.tmp/TUI19S15a-review-verify.log`):
+
+Verify: exit 0
