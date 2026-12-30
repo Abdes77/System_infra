@@ -1451,8 +1451,9 @@ function MeGate({
   // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
   const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
+  /** What a press asks for: for this user, and for nobody after them. */
+  const ask = useMemo(() => askFor(cache), [cache]);
   const csv = useMemo<CsvTransfer | undefined>(() => {
-    const ask = askFor(cache);
     /** The call for the user who asks, with its refusal in the runtime's words. */
     const own = <T,>(call: () => Promise<T>): Promise<T> =>
       ask(call).catch((error: unknown) => {
@@ -1477,7 +1478,7 @@ function MeGate({
           ...(jobs ? { jobs } : {}),
         }
       : undefined;
-  }, [hasCsv, api, client, cache, tenantId, jobs]);
+  }, [hasCsv, api, client, cache, ask, tenantId, jobs]);
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
   // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
@@ -1540,9 +1541,9 @@ function MeGate({
   const reporter = useMemo(
     () =>
       hasReports && api.reports
-        ? createReportsRuntime(api.reports, { language: () => printLang.current })
+        ? createReportsRuntime(api.reports, { language: () => printLang.current, ask })
         : undefined,
-    [hasReports, api],
+    [hasReports, api, ask],
   );
   const printer = useMemo(
     () =>
@@ -1550,11 +1551,12 @@ function MeGate({
         ? createPrintRuntime(api.print, {
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
+            ask,
             outputs,
             emails,
           })
         : undefined,
-    [hasPrint, outputs, emails, api],
+    [hasPrint, outputs, emails, api, ask],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;

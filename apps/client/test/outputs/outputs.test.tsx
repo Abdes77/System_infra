@@ -461,6 +461,73 @@ describe('reading again while a file is made', () => {
     expect(list.mock.calls.length).toBe(before);
     focusManager.setFocused(undefined);
   });
+
+  it('asks again for who comes back to a tab that was hidden for longer than two minutes', async () => {
+    const { focusManager } = await import('@tanstack/react-query');
+    list.mockImplementation(async () => working());
+    await mount();
+    try {
+      await act(async () => focusManager.setFocused(false));
+      await tick(180_000);
+      expect(rowOf('o1')?.textContent).toContain('Being made');
+      list.mockImplementation(async () => page([file('o1')]));
+      await act(async () => focusManager.setFocused(true));
+      await tick(2_000);
+      expect(rowOf('o1')?.textContent).toContain('Ready');
+      // Who looks on without an end gets two minutes, not more.
+      list.mockImplementation(async () => working());
+      await act(async () => void client.refetchQueries({ queryKey: ['outputs'] }));
+      await tick(121_000);
+      const ended = list.mock.calls.length;
+      await tick(30_000);
+      expect(list.mock.calls.length).toBe(ended);
+    } finally {
+      focusManager.setFocused(undefined);
+    }
+  });
+});
+
+describe('a file whose time ends while the page is open', () => {
+  const inAnHour = () => new Date(Date.now() + 3_600_000).toISOString();
+
+  it('is read again at that moment and is then "Expired", without a button', async () => {
+    const expiresAt = inAnHour();
+    // As the server answers: `expired` from the moment it is.
+    list.mockImplementation(async () =>
+      page([
+        file('o1', { expiresAt, state: Date.parse(expiresAt) <= Date.now() ? 'expired' : 'done' }),
+      ]),
+    );
+    await mount();
+    expect(rowOf('o1')?.textContent).toContain('Ready');
+    const reads = list.mock.calls.length;
+    await tick(3_590_000);
+    expect(rowOf('o1')?.textContent).toContain('Ready');
+    expect(list.mock.calls.length).toBe(reads);
+    await tick(12_000);
+    expect(rowOf('o1')?.textContent).toContain('Expired');
+    expect(rowOf('o1')?.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('asks once when the clock of the server is behind', async () => {
+    const expiresAt = inAnHour();
+    list.mockImplementation(async () => page([file('o1', { expiresAt })]));
+    await mount();
+    const reads = list.mock.calls.length;
+    await tick(3_610_000);
+    expect(list.mock.calls.length).toBe(reads + 1);
+    await tick(60_000);
+    expect(list.mock.calls.length).toBe(reads + 1);
+  });
+
+  it('says of an attached one only that it is with the record', async () => {
+    list.mockImplementation(async () => page([file('o1', { state: 'expired', attached: true })]));
+    await mount();
+    expect(rowOf('o1')?.textContent).toContain(files.attached);
+    expect(rowOf('o1')?.textContent).toContain(files.withRecord);
+    expect(rowOf('o1')?.textContent).not.toContain('Expired');
+    expect(rowOf('o1')?.querySelectorAll('button')).toHaveLength(0);
+  });
 });
 
 describe('download', () => {
@@ -489,8 +556,10 @@ describe('download', () => {
     expect(alerts()).toEqual([words]);
     expect(text()).not.toContain('server words');
     expect(assign).not.toHaveBeenCalled();
-    // A file that is not there for them: the list is read again.
-    expect(list.mock.calls.length > reads).toBe(words === files.notAvailable);
+    // A file that is not there for them, or whose time may have ended: the list is read again.
+    expect(list.mock.calls.length > reads).toBe(
+      [files.notAvailable, en.print.error.print_not_ready].includes(words),
+    );
   });
 });
 

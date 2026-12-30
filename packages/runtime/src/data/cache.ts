@@ -283,7 +283,7 @@ const REFUSALS = new Set([
   'TENANT_LOCKED',
 ]);
 /** True when `error` says that the user may not have what was asked. */
-const refuses = (error: unknown): boolean =>
+export const refuses = (error: unknown): boolean =>
   REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error) && !isOutsideFailure(error);
 
 /** The query of `key` in `client`'s cache. */

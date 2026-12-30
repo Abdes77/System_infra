@@ -219,8 +219,18 @@ describe('the states', () => {
 
   it('stands in regions a reader hears, and names no side of the screen', async () => {
     await open();
-    expect(page.host.querySelectorAll('[role="status"], [role="alert"]')).toHaveLength(2);
+    const regions = () => [...page.host.querySelectorAll('[role="status"], [role="alert"]')];
+    expect(regions()).toHaveLength(2);
+    const [state, alert] = regions();
+    /** `display: none`, also as `empty:hidden`, takes a region away from a reader. */
+    const taken = (region: Element | undefined) =>
+      /(^|[\s:])hidden(\s|$)/.test(region?.className ?? '');
+    expect([taken(state), taken(alert)]).toEqual([false, false]);
     await press(pdf());
+    // The first state is put into the region that was there, empty, before the press.
+    expect(regions()).toEqual([state, alert]);
+    expect(state?.textContent).toBe(say.queued);
+    expect([taken(state), taken(alert)]).toEqual([false, false]);
     await page.answer('o1', { state: 'done' });
     expect(page.host.innerHTML).not.toMatch(/[\s":](?:left|right|ml|mr|pl|pr)-/);
   });

@@ -388,6 +388,8 @@ describe('rows that have no place', () => {
     expect(screen).toEqual(print);
     expect(screen.map((row) => row[0])).toEqual(['Name', 'row 0', 'row 1', 'Total']);
     expect(said()).toBe('First 2 rows');
+    await show(first({ limit: 1 }), { totals: answers(rows(3), [3]) });
+    expect(said()).toBe('First row');
     await show(first({ limit: 3 }), { totals: answers(rows(3), [3]) });
     expect(said()).toBeUndefined();
   });

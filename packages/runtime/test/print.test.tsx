@@ -20,7 +20,7 @@ import {
   usePrint,
 } from '@erp/blocks';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import type { QueryClient } from '@tanstack/react-query';
+import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,11 +34,13 @@ import {
   RuntimeDataProvider,
 } from '../src/index.ts';
 import {
+  deferred,
   FakeApiError,
   fakeApi,
   fakePrintApi,
   flush,
   meOf,
+  previewDoc,
   printOutput,
   tick,
 } from './data/helpers.tsx';
@@ -270,6 +272,63 @@ describe('usePreview', () => {
   });
 });
 
+describe('slow answers and two tabs', () => {
+  const sheet = (id: string) => ({ ...previewDoc(), title: `Sheet of ${id}` });
+
+  it('an answer that arrives after a newer one is not shown: the record chosen last stands', async () => {
+    const { api, preview } = setup(PRINT);
+    type Doc = ReturnType<typeof previewDoc>;
+    const slow = Object.fromEntries(['r1', 'r2'].map((id) => [id, deferred<Doc>()]));
+    preview.mockImplementation(({ recordId }) => slow[recordId]?.promise as Promise<Doc>);
+    let titles: (string | undefined)[] = [];
+    let choose: (id: string | null) => void = () => {};
+    function Chooser() {
+      const [id, setId] = useState<string | null>('r1');
+      choose = setId;
+      titles.push(usePrint()?.usePreview({ pageId: 'sheet', recordId: id }).doc?.title);
+      return null;
+    }
+    await mount(api, <Chooser />);
+    await act(async () => choose('r2'));
+    titles = [];
+    await act(async () => slow.r2?.resolve(sheet('r2')));
+    await flush();
+    await act(async () => slow.r1?.resolve(sheet('r1')));
+    await flush();
+    expect(titles.at(-1)).toBe('Sheet of r2');
+    expect(titles).not.toContain('Sheet of r1');
+    // Nothing chosen: nothing is shown, whatever came.
+    await act(async () => choose(null));
+    expect(titles.at(-1)).toBeUndefined();
+  });
+
+  it('two tabs with different rights share no answer, and leave none in the browser', async () => {
+    const titles: Record<string, string | undefined> = {};
+    function Tab({ name }: { name: string }) {
+      titles[name] = usePrint()?.usePreview({ pageId: 'sheet', recordId: 'r1' }).doc?.title;
+      usePrint()?.useOutput('o1');
+      return null;
+    }
+    const ends: (() => Promise<void>)[] = [];
+    for (const name of ['full', 'narrow']) {
+      const { api, preview } = setup(PRINT);
+      if (name === 'narrow') {
+        preview.mockImplementation(async () => {
+          throw new FakeApiError('NOT_FOUND');
+        });
+      } else preview.mockImplementation(async () => sheet('the full tab'));
+      await mount(api, <Tab name={name} />);
+      if (unmount) ends.push(unmount);
+    }
+    await tick(5_000);
+    expect(titles).toEqual({ full: 'Sheet of the full tab', narrow: undefined });
+    for (const store of [localStorage, sessionStorage]) {
+      expect(JSON.stringify({ ...store })).not.toMatch(/Sheet of|print|o1/);
+    }
+    await ends[0]?.();
+  });
+});
+
 describe('render and download', () => {
   it('render sends the language and the time zone and answers the output id', async () => {
     const { api, render } = setup(PRINT);
@@ -436,6 +495,89 @@ describe('useOutput', () => {
     const after = outputGet.mock.calls.filter(([input]) => input.outputId === 'o1').length;
     expect(after).toBeGreaterThan(before);
   });
+
+  const network = () => new TypeError('Failed to fetch');
+  const fault = () => new FakeApiError('INTERNAL_SERVER_ERROR');
+
+  it.each([
+    ['no network', network],
+    ['a fault of the server', fault],
+  ])('goes on after %s, without a word, and finds the file', async (_name, failure) => {
+    const { api, outputGet } = setup(PRINT);
+    // The first question fails too: nothing is known of the file then.
+    outputGet.mockRejectedValueOnce(failure());
+    outputGet.mockImplementation(async ({ outputId }) => printOutput(outputId, 'running'));
+    await mount(api, <OutputProbe outputId="o1" />);
+    expect(outputSeen).toEqual({ status: 'pending', output: null, error: null });
+    await tick(1_000);
+    expect(outputSeen?.output?.state).toBe('running');
+    outputGet.mockImplementation(async () => {
+      throw failure();
+    });
+    await tick(5_000);
+    expect(outputGet.mock.calls.length).toBeGreaterThanOrEqual(6);
+    expect(outputSeen).toMatchObject({ status: 'success', error: null });
+    expect(outputSeen?.output?.state).toBe('running');
+    outputGet.mockImplementation(async ({ outputId }) => printOutput(outputId, 'done'));
+    await tick(1_000);
+    expect(outputSeen).toMatchObject({ status: 'success', error: null });
+    expect(outputSeen?.output?.state).toBe('done');
+    const calls = outputGet.mock.calls.length;
+    await tick(10_000);
+    expect(outputGet).toHaveBeenCalledTimes(calls);
+  });
+
+  it('gives print_timeout when two minutes of questions fail, and stops', async () => {
+    const { api, outputGet } = setup(PRINT);
+    outputGet.mockImplementation(async () => {
+      throw network();
+    });
+    await mount(api, <OutputProbe outputId="o1" />);
+    await tick(119_000);
+    expect(outputSeen?.error).toBeNull();
+    await tick(1_000);
+    expect(outputSeen?.status).toBe('error');
+    expect(outputSeen?.error?.code).toBe('print_timeout');
+    const calls = outputGet.mock.calls.length;
+    await tick(10_000);
+    expect(outputGet).toHaveBeenCalledTimes(calls);
+  });
+
+  it('asks nothing while the browser is offline and finds the file once it is back', async () => {
+    const { api, outputGet } = setup(PRINT);
+    outputGet.mockImplementation(async ({ outputId }) => printOutput(outputId, 'running'));
+    await mount(api, <OutputProbe outputId="o1" />);
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      const calls = outputGet.mock.calls.length;
+      await tick(30_000);
+      expect(outputGet).toHaveBeenCalledTimes(calls);
+      expect(outputSeen).toMatchObject({ status: 'success', error: null });
+      outputGet.mockImplementation(async ({ outputId }) => printOutput(outputId, 'done'));
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    await tick(1_000);
+    expect(outputSeen?.output?.state).toBe('done');
+  });
+
+  // 402 the workspace is locked, 403 the feature was switched off, 401 the session ended.
+  it.each(['TENANT_LOCKED', 'FORBIDDEN', 'UNAUTHENTICATED'])(
+    'ends at %s in the middle, with nothing left of the file',
+    async (code) => {
+      const { api, outputGet } = setup(PRINT);
+      outputGet.mockImplementation(async ({ outputId }) => printOutput(outputId, 'running'));
+      await mount(api, <OutputProbe outputId="o1" />);
+      outputGet.mockImplementation(async () => {
+        throw new FakeApiError(code);
+      });
+      await tick(1_000);
+      expect(outputSeen).toMatchObject({ status: 'error', output: null, error: { code } });
+      const calls = outputGet.mock.calls.length;
+      await tick(10_000);
+      expect(outputGet).toHaveBeenCalledTimes(calls);
+    },
+  );
 
   it('gives a refusal of outputGet as a BlockDataError and stops polling', async () => {
     const { api, outputGet } = setup(PRINT);

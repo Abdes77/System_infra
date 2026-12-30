@@ -554,7 +554,11 @@ export interface PreviewDoc {
   dir: 'ltr' | 'rtl';
   title: string;
   notices: PrintNotice[];
-  /** The hidden fields a `legal` template uses; empty otherwise. */
+  /**
+   * The fields hidden from the caller that a `legal` template uses, for a caller whose own published
+   * grants hold `config.edit.pages`. For everyone else, and for any other template, it is empty,
+   * which does not mean that nothing is hidden: whether something is, is not said.
+   */
   strictProblems: string[];
 }
 /** One file the user asked for (`PrintOutput` of the API contract). */

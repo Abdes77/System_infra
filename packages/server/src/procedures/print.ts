@@ -14,7 +14,8 @@
 //   `running` outputs (10 at most), creates the row with the caller's `permissionsVersion`, and
 //   queues the job `print.render`, which makes the file as the caller.
 // - outputGet, outputList: the caller's own rows only (`user_id` in every statement), without the
-//   notice of hidden fields a report's row may hold.
+//   notice of hidden fields a report's row may hold; a strict render refused for a hidden field is
+//   `print_not_for_person` to who may not edit the pages, and a file past its time is `expired`.
 // - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2, judged on the
 //   caller's own published access: refused with `print_preview` under an honoured preview header),
 //   `FORBIDDEN` when the caller may no longer export the output's record (design part 12, 2.14),
@@ -168,19 +169,36 @@ function noticesOf(value: Json): { key: string; count: number }[] {
   });
 }
 
+/**
+ * Why a file could not be made, as the person who asked is told: that a field hidden from them
+ * stands in the template (`print_hidden_field` of a strict render) is said only to who may edit
+ * the pages, by their own published grants, as `strictProblems` is; the row keeps the exact code.
+ */
+const errorOf = (ctx: TenantContext, code: string | null): string | null =>
+  code === 'print_hidden_field' && ctx.grants['config.edit.pages'] !== true
+    ? 'print_not_for_person'
+    : code;
+
+/**
+ * The state of a row as the person is told it: a made file past its time is `expired` from that
+ * moment, as the copy rule treats it, and not only once the daily cleanup has been there.
+ */
+const stateOf = (row: OutputRow): OutputRow['state'] =>
+  row.state === 'done' && new Date(row.expiresAt).getTime() <= Date.now() ? 'expired' : row.state;
+
 /** An output as `print.outputGet` answers it. */
-function outputOf(config: ResolvedConfig, row: OutputRow) {
+function outputOf(ctx: TenantContext, row: OutputRow) {
   return {
     id: row.id,
     source: row.source,
     format: row.format,
-    state: row.state,
-    title: titleOf(config, row),
+    state: stateOf(row),
+    title: titleOf(ctx.config, row),
     createdAt: row.createdAt,
     finishedAt: row.finishedAt,
     expiresAt: row.expiresAt,
     size: row.size,
-    error: row.error,
+    error: errorOf(ctx, row.error),
     notices: noticesOf(row.notices),
     attached: row.attachedAt !== null,
   };
@@ -476,7 +494,7 @@ export const print = {
       const ctx = tenantContext(context);
       const row = await readOutput(ctx.db, input.outputId, ctx.user.id);
       if (!row) throw new NotFoundError('unknown output');
-      return outputOf(ctx.config, row);
+      return outputOf(ctx, row);
     }),
   ),
 
@@ -486,7 +504,7 @@ export const print = {
       const after = input?.cursor !== undefined ? decodeCursor(input.cursor) : null;
       const page = await listOutputs(ctx.db, ctx.user.id, { after, limit: input?.limit ?? 20 });
       return {
-        items: page.rows.map((row) => outputOf(ctx.config, row)),
+        items: page.rows.map((row) => outputOf(ctx, row)),
         nextCursor: page.next ? encodeCursor(page.next) : null,
       };
     }),

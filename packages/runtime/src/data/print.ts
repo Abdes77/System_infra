@@ -4,7 +4,9 @@
 // Reads are TanStack queries keyed by tenant (`keys.ts`); `lang` comes from the i18n language and
 // `timeZone` from the browser. Errors reach blocks as `BlockDataError`. After a refusal
 // (`NOT_FOUND`, `FORBIDDEN`) a read gives nothing of its last answer until a read succeeds
-// (`refusal.ts`); after any other failure it keeps it.
+// (`refusal.ts`); after any other failure it keeps it. A file in the making is asked for again after a
+// failure that refuses nothing (no network, a fault of the server): it is being made all the same.
+// What a press asks for goes out for the user who pressed, and for nobody after them (`own.ts`).
 import type { TenantContract } from '@erp/api-contract';
 import type {
   EmailTemplatesRuntime,
@@ -16,9 +18,10 @@ import { useTranslation } from '@erp/i18n';
 import type { ContractRouterClient } from '@orpc/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type MutableRefObject, useEffect, useState } from 'react';
-import { pollEvery } from './cache.ts';
+import { pollEvery, refuses } from './cache.ts';
 import { RuntimeDataError, toDataError } from './errors.ts';
 import { printEmailKey, printOutputKey, printPreviewKey, printTemplatesKey } from './keys.ts';
+import type { Ask } from './own.ts';
 import { isRefusal, readAfterRefusal } from './refusal.ts';
 
 /** The part of `print.*` the runtime calls. */
@@ -40,6 +43,13 @@ const standing = <T>(q: { data: T | undefined; error: unknown }): T | null =>
 
 const isWorking = (output: PrintOutputInfo | undefined): boolean =>
   output?.state === 'queued' || output?.state === 'running';
+
+/**
+ * Whether the file is asked for again: it is not known to be finished, and the last question was not
+ * refused. One that failed otherwise is not told of: the next, a second later, may be answered.
+ */
+const goesOn = ({ data, error }: { data: PrintOutputInfo | undefined; error: unknown }): boolean =>
+  !refuses(error) && (!data || isWorking(data));
 
 /** The browser's IANA time zone, or nothing when it does not say. */
 export function browserTimeZone(): string | undefined {
@@ -111,14 +121,13 @@ export function createOutputsRuntime(
           readAfterRefusal(context, () => print.outputGet({ outputId: outputId as string })),
         enabled: outputId !== null,
         refetchOnWindowFocus: false,
-        refetchInterval: (query) =>
-          !timedOut && query.state.status === 'success' && isWorking(query.state.data)
-            ? pollEvery(client, PRINT_POLL_MS)
-            : false,
+        refetchInterval: ({ state }) =>
+          !timedOut && goesOn(state) ? pollEvery(client, PRINT_POLL_MS) : false,
       });
       if (outputId === null) return { status: 'success', output: null, error: null };
       const output = standing(q);
-      if (timedOut && (output === null || isWorking(output)) && !q.error) {
+      if (goesOn(q)) {
+        if (!timedOut) return { status: output ? 'success' : 'pending', output, error: null };
         return {
           status: 'error',
           output,
@@ -184,6 +193,8 @@ export interface PrintRuntimeOptions {
   useTenantId(): string;
   /** The i18n language last seen, for `render`. */
   language(): string | null;
+  /** Asks for the user of the provider, and for nobody after them (`askFor`). */
+  ask: Ask;
   /** The files (`createOutputsRuntime`), whose two members `print` has too. */
   outputs: OutputsRuntime;
   /** The e-mail previews; absent without `print.emails`. */
@@ -191,7 +202,7 @@ export interface PrintRuntimeOptions {
 }
 
 export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions): PrintRuntime {
-  const { useTenantId, language, outputs, emails } = options;
+  const { useTenantId, language, ask, outputs, emails } = options;
   const runtime: PrintRuntime = {
     useTemplates(typeId) {
       const tenantId = useTenantId();
@@ -222,7 +233,9 @@ export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions
     },
     async render({ pageId, recordId }) {
       try {
-        const answer = await print.render({ pageId, recordId, ...docOptions(language()) });
+        const answer = await ask(() =>
+          print.render({ pageId, recordId, ...docOptions(language()) }),
+        );
         return { outputId: answer.outputId };
       } catch (error) {
         throw toDataError(error);

@@ -582,7 +582,8 @@ describe('the real schema pgboss as erp_dispatch', () => {
       interactive: [8, 2, 0.5],
       automation: [4, 1, 0.5],
       bulk: [2, 1, 2],
-      pdf: [2, 1, 2],
+      // 0.5 s in place of the design's 2: a person waits for the file (TUI10S18, docs/DECISIONS.md).
+      pdf: [2, 1, 0.5],
       webhooks: [8, 1, 0.5],
       staff: [2, 1, 2],
     } as const;

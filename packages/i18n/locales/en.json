@@ -3819,6 +3819,8 @@
       "print_record_missing": "This record is not available.",
       "print_member_missing": "Your access to this workspace has ended.",
       "print_preview": "Documents cannot be made in a preview.",
+      "print_hidden_field": "This document needs a field that is hidden from you, so it is not made. Ask an administrator for access to the fields of the template.",
+      "print_not_for_person": "This document cannot be made for you. Ask an administrator of your workspace.",
       "renderer_failed": "The document could not be made. Try again.",
       "renderer_timeout": "Making the document took too long. Try again.",
       "forbidden": "You may not export this record."
@@ -3954,6 +3956,7 @@
       "version": "Version"
     },
     "firstRows": "First {{count}} rows",
+    "firstRows_one": "First row",
     "chart": {
       "alt": "{{measure}} by {{group}}",
       "altSeries": "{{measure}} by {{group}} and {{series}}",

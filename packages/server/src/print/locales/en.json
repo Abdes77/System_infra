@@ -48,6 +48,7 @@
       "list": "List"
     },
     "firstRows": "First {count} rows",
+    "firstRows_one": "First row",
     "chart": {
       "alt": "{measure} by {group}",
       "altSeries": "{measure} by {group} and {series}",

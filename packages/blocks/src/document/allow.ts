@@ -4,9 +4,11 @@
 // proven against the builders in packages/blocks/test/document/allow.test.ts, and against hostile
 // HTML in Chromium itself in e2e/print/document-frame.spec.ts, which is why this file imports nothing.
 
+/** The policy `buildDocument` writes (`CONTENT_SECURITY_POLICY` of `@erp/print`). */
+const DOCUMENT_POLICY =
+  "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:";
 /** The frame's own policy: put first in the document, so nothing before it can load. */
-export const FRAME_POLICY =
-  "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'";
+export const FRAME_POLICY = `${DOCUMENT_POLICY}; form-action 'none'; base-uri 'none'`;
 
 const DOCTYPE = '<!doctype html>';
 const POLICY_META = `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`;
@@ -46,7 +48,8 @@ const HTML_NAMES: Names = {
   style: [],
   // `tabindex` is written by `frameText` alone.
   body: ['style', 'tabindex'],
-  div: PART,
+  // `lang` and `dir`: the one `<div>` of a header or footer (`marginDocument` of the builder).
+  div: [...PART, 'lang', 'dir'],
   h1: PART,
   h2: PART,
   p: PART,
@@ -122,7 +125,8 @@ const META_NAMES = ['viewport', 'x-apple-disable-message-reformatting', 'color-s
  * They write no escape and no comment, with which `url(` and `@import` can be hidden.
  */
 function plain(css: string, functions: readonly string[]): boolean {
-  if (css.includes('\\') || css.includes('/*')) return false;
+  // Nor an address, in whatever place.
+  if (css.includes('\\') || css.includes('/*') || css.includes('//')) return false;
   // The word before each bracket, read backwards over a few characters: never slow on a long text.
   for (let at = css.indexOf('('); at >= 0; at = css.indexOf('(', at + 1)) {
     const word = /[\w-]*$/.exec(css.slice(Math.max(0, at - 20), at))?.[0] ?? '';
@@ -141,9 +145,14 @@ const namesOf = (names: Names, key: string): readonly string[] | undefined =>
 
 function metaAllowed(el: Element): boolean {
   const equiv = el.getAttribute('http-equiv');
-  if (equiv !== null && equiv.toLowerCase() !== 'content-security-policy') return false;
+  const content = el.getAttribute('content') ?? '';
+  if (equiv !== null) {
+    // A policy only as we write it: another could name an address for its reports.
+    const ours = content === FRAME_POLICY || content === DOCUMENT_POLICY;
+    if (equiv.toLowerCase() !== 'content-security-policy' || !ours) return false;
+  }
   const name = el.getAttribute('name');
-  return name === null || META_NAMES.includes(name);
+  return (name === null || META_NAMES.includes(name)) && !content.includes('//');
 }
 
 function elementAllowed(el: Element): boolean {

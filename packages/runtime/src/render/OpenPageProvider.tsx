@@ -96,16 +96,18 @@ export function OpenPageProvider({
     [userId, stableParams, vars],
   );
 
-  const setVariable = useCallback(
-    (name: string, value: ScopeValue) => {
-      if (!page.vars.some((v) => v.name === name)) {
-        console.warn(`setVariable ignored: page "${page.key}" has no variable "${name}"`);
-        return;
-      }
-      setVars((prev) => (Object.is(prev[name], value) ? prev : { ...prev, [name]: value }));
-    },
-    [page],
-  );
+  // One function for as long as the page is open, also when its configuration changes meanwhile:
+  // blocks keep by it what they know of the open page (the start values of `report.params`).
+  const pageNow = useRef(page);
+  pageNow.current = page;
+  const setVariable = useCallback((name: string, value: ScopeValue) => {
+    const { key, vars: declared } = pageNow.current;
+    if (!declared.some((v) => v.name === name)) {
+      console.warn(`setVariable ignored: page "${key}" has no variable "${name}"`);
+      return;
+    }
+    setVars((prev) => (Object.is(prev[name], value) ? prev : { ...prev, [name]: value }));
+  }, []);
 
   const { api, location, navigate, config } = rt;
   const runner = useMemo(() => {

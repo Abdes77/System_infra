@@ -3,7 +3,13 @@
 // `me.get` names somebody else, nothing the first was given may be held or shown: the document, the
 // e-mail, the template titles, a made file. An answer or a download link that comes late is dropped,
 // and a refusal of the first is not the second's.
-import { useEmailTemplates, useOutputs, usePrint } from '@erp/blocks';
+import {
+  type BlockRuntime,
+  useBlockRuntime,
+  useEmailTemplates,
+  useOutputs,
+  usePrint,
+} from '@erp/blocks';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,11 +29,16 @@ const meAs = (user: string) => ({ ...meOf({ user }), features: FEATURES });
 
 type Print = NonNullable<ReturnType<typeof usePrint>>;
 type Outputs = NonNullable<ReturnType<typeof useOutputs>>;
+type Reports = NonNullable<BlockRuntime['reports']>;
 let shown = '';
+let printer: Print;
+let reports: Reports;
 let codes: (string | undefined)[] = [];
 let outputs: Outputs;
 function Reader() {
   const print = usePrint() as Print;
+  printer = print;
+  reports = useBlockRuntime('Reader').reports as Reports;
   outputs = useOutputs() as Outputs;
   const doc = print.usePreview({ pageId: 'sheet', recordId: 'r1' });
   const mail = useEmailTemplates()?.useEmailPreview({ pageId: 'mail', recordId: 'r1' });
@@ -53,6 +64,7 @@ afterEach(async () => {
 });
 
 const print = fakePrintApi;
+const exported = vi.fn(async (_input: unknown) => ({ outputId: 'r1' }));
 type Fake = ReturnType<typeof print>;
 const READS = ['preview', 'emailPreview', 'templates', 'outputGet'] as const;
 /** What each of the four reads answers `who`. */
@@ -75,7 +87,7 @@ async function mount(fake: Fake, node: ReactNode = <Reader />) {
   const api = {
     ...base.api,
     print: fake.print,
-    reports: { export: vi.fn() },
+    reports: { export: exported },
   } as unknown as RuntimeApi;
   await act(async () => {
     root.render(
@@ -142,9 +154,56 @@ describe('another user on the same browser', () => {
       throw new FakeApiError('INTERNAL_SERVER_ERROR');
     });
     await second();
-    expect(codes).toEqual(Array(3).fill('INTERNAL_SERVER_ERROR'));
+    // A file that may still be in the making is asked for again, so its failed question is not told;
+    // the refusal of the first, which would be, is gone.
+    expect(codes).toEqual(['INTERNAL_SERVER_ERROR', 'INTERNAL_SERVER_ERROR', undefined]);
     expect(shown).toBe('[null,null,[],null]');
   });
+});
+
+describe('a file the first presses for', () => {
+  /** The two presses, as a button the first person's page drew would do them. */
+  const presses = () => {
+    const { render } = printer;
+    const { exportPage } = reports;
+    return {
+      'print.render': () => render({ pageId: 'sheet', recordId: 'r1' }),
+      'reports.export': () => exportPage({ pageId: 'report', vars: {}, format: 'pdf' }),
+    };
+  };
+
+  it.each(['print.render', 'reports.export'] as const)(
+    '%s is not sent in the name of the second, who gets their own',
+    async (name) => {
+      const fake = print();
+      exported.mockClear();
+      const sent = name === 'print.render' ? fake.render : exported;
+      const second = await mount(fake);
+      const old = presses()[name];
+      await second();
+      await expect(old()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+      expect(sent).not.toHaveBeenCalled();
+      await presses()[name]();
+      expect(sent).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['print.render', 'reports.export'] as const)(
+    '%s sent before gives the page of the second no file',
+    async (name) => {
+      const fake = print();
+      const late = deferred<{ outputId: string }>();
+      if (name === 'print.render') fake.render.mockImplementationOnce(() => late.promise);
+      else exported.mockImplementationOnce(() => late.promise);
+      const second = await mount(fake);
+      const ended = presses()
+        [name]()
+        .catch((error: unknown) => error);
+      await second();
+      late.resolve({ outputId: 'of the first' });
+      expect(await ended).toMatchObject({ code: 'UNAUTHENTICATED' });
+    },
+  );
 });
 
 describe('a download of the first', () => {

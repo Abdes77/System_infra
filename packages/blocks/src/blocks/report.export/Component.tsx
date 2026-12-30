@@ -103,6 +103,7 @@ function Export({
 
   const state = ready ? 'done' : output?.state === 'running' ? 'running' : 'queued';
   const alert = problem ?? (refused && refused.outputId === outputId ? refused.key : null);
+  const said = job && problem === null ? t(`reports:export.${state}`) : null;
   const notices = ready ? output.notices : [];
 
   return (
@@ -125,11 +126,12 @@ function Export({
             </Button>
           ))}
         </div>
-        {/* Both regions stay in the page, so a reader hears what is put into them. */}
-        <p role="status" className="text-sm text-muted-foreground empty:hidden">
-          {job && problem === null ? t(`reports:export.${state}`) : null}
+        {/* Both regions are there for a reader also while they are empty (`sr-only`, not hidden),
+            so that the first text put into them is heard too. */}
+        <p role="status" className={said ? 'text-sm text-muted-foreground' : 'sr-only'}>
+          {said}
         </p>
-        <p role="alert" className="text-sm text-destructive empty:hidden">
+        <p role="alert" className={alert ? 'text-sm text-destructive' : 'sr-only'}>
           {alert ? t(alert) : null}
         </p>
         {ready && outputId !== null ? (

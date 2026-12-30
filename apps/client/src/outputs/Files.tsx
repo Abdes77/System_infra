@@ -16,6 +16,7 @@ import {
   TableRow,
 } from '@erp/ui';
 import {
+  focusManager,
   type InfiniteData,
   infiniteQueryOptions,
   useInfiniteQuery,
@@ -32,6 +33,9 @@ export const FILES_PAGE = 20;
 /** How often the list is read again while a file is waiting or being made, and for how long. */
 export const FILES_POLL_MS = 2_000;
 export const FILES_POLL_FOR_MS = 120_000;
+
+/** The longest time `setTimeout` can wait (a longer one would end at once). */
+const LONGEST_WAIT_MS = 2 ** 31 - 1;
 
 type Page = Awaited<ReturnType<typeof api.print.outputList>>;
 export type FileRow = Page['items'][number];
@@ -135,14 +139,42 @@ function FileList({ userId, features }: { userId: string; features: readonly str
   const data = refused ? undefined : list.data;
   const rows = data?.pages.flatMap((page) => page.items) ?? [];
   const working = isWorking(data);
+  // The two minutes are those of a person who looks: a hidden tab asks nothing, so its time does not
+  // count, and who comes back gets them anew.
   useEffect(() => {
     if (!working) {
       setWaitedOut(false);
       return;
     }
-    const timer = setTimeout(() => setWaitedOut(true), FILES_POLL_FOR_MS);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const watch = (seen: boolean) => {
+      clearTimeout(timer);
+      if (!seen) return;
+      setWaitedOut(false);
+      timer = setTimeout(() => setWaitedOut(true), FILES_POLL_FOR_MS);
+    };
+    watch(focusManager.isFocused());
+    const stop = focusManager.subscribe(watch);
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
   }, [working]);
+  // A file whose time ends while the page is open: the list is read again then, and the server says
+  // what is left of it. A moment that is past by this device's clock is not waited for again.
+  const { refetch } = list;
+  const ends = Math.min(
+    ...rows
+      .filter((file) => file.state === 'done')
+      .map((file) => Date.parse(file.expiresAt))
+      .filter((at) => at > Date.now()),
+  );
+  useEffect(() => {
+    const wait = ends - Date.now() + 1_000;
+    if (!Number.isFinite(wait) || wait > LONGEST_WAIT_MS) return;
+    const timer = setTimeout(() => void refetch(), wait);
+    return () => clearTimeout(timer);
+  }, [ends, refetch]);
 
   /** The catalog key of the last failed download. */
   const [problem, setProblem] = useState<string | null>(null);
@@ -171,6 +203,8 @@ function FileList({ userId, features }: { userId: string; features: readonly str
       } else if (code === 'print_stale') setProblem('files.stale');
       else if (['print_not_ready', 'print_unavailable', 'print_preview'].includes(code)) {
         setProblem(`error.${code}`);
+        // Its time may have ended: the list says so.
+        if (code === 'print_not_ready') void list.refetch();
       } else setProblem('files.downloadFailed');
     } finally {
       setBusy(null);
@@ -275,9 +309,12 @@ function FileList({ userId, features }: { userId: string; features: readonly str
                     <TableCell role="cell" className={CELL}>
                       <PhoneName text={name('state')} />
                       <span className="flex flex-col items-start gap-1 max-sm:items-end">
-                        <Badge variant="secondary" className="font-semibold">
-                          {t(`state.${file.state}`)}
-                        </Badge>
+                        {/* The time of an attached file ends here only: it stays with the record. */}
+                        {isAttached && file.state === 'expired' ? null : (
+                          <Badge variant="secondary" className="font-semibold">
+                            {t(`state.${file.state}`)}
+                          </Badge>
+                        )}
                         {isAttached ? (
                           <Badge variant="outline" className="font-semibold">
                             {t('files.attached')}

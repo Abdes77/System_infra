@@ -33,10 +33,9 @@ const px = (mm: number) => Math.round((mm * 96) / 25.4);
 // puts them: 4 mm from the edge of the paper.
 const bodyStyle = (gutterPx: number) =>
   `<style>@media screen { html { background: none; } body { inline-size: auto; min-block-size: 0; margin: 0; padding-block: 0; padding-inline: ${gutterPx}px; background: none; box-shadow: none; } .p-page-break { margin-inline: 0; } }</style>`;
-const HEADER_STYLE =
-  '<style>html { padding-block-start: 4mm; } body { box-sizing: border-box; }</style>';
+const HEADER_STYLE = '<style>html { padding-block-start: 4mm; }</style>';
 const FOOTER_STYLE =
-  '<style>html { box-sizing: border-box; min-block-size: 100vh; display: flex; flex-direction: column; justify-content: flex-end; padding-block-end: 4mm; } body { box-sizing: border-box; }</style>';
+  '<style>html { box-sizing: border-box; min-block-size: 100vh; display: flex; flex-direction: column; justify-content: flex-end; padding-block-end: 4mm; }</style>';
 
 /** The document with `style` last in its head (a text of the record is escaped, so it has none). */
 const styled = (html: string, style: string) => html.replace('</head>', () => `${style}</head>`);
