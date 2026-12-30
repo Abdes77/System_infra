@@ -1,0 +1,6 @@
+# rerun.sh <run>: once no lane pull request waits for a machine, runs the failed jobs of <run> once more and follows them
+cd /home/user/System_infra; R=$1; A=repos/abdes77/system_infra; s=$SECONDS
+while :; do git fetch -q origin claude/coord:refs/remotes/origin/claude/coord 2>/dev/null; L=$(git show origin/claude/coord:state.json | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).lane.map(l=>l.branch).filter(Boolean).join("|")||"none")'); Q=$(gh api "$A/actions/runs?per_page=40" --jq '.workflow_runs[]|select(.status=="queued" or .status=="pending")|.head_branch' 2>/dev/null) && { echo "$Q" | grep -qxE "$L" || break; }; [ $((SECONDS-s)) -gt 4000 ] && { echo "lane still waits; no re-run"; exit 0; }; sleep 60; done
+[ "$(gh api $A/actions/runs/$R --jq .run_attempt)" = 1 ] || { echo "was run again already"; exit 0; }
+gh api -X POST $A/actions/runs/$R/rerun-failed-jobs; echo "re-run after $((SECONDS-s)) s"; sleep 60
+while :; do S=$(gh api $A/actions/runs/$R --jq '[.status,(.conclusion//"-"),.run_attempt]|@tsv' 2>/dev/null); echo "$S" | grep -q ^completed && break; sleep 45; done; echo "$S"; gh api "$A/actions/runs/$R/jobs?per_page=50" --jq '.jobs[]|[.name,(.conclusion//"-"),.started_at,.completed_at]|@tsv'
