@@ -9577,6 +9577,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: bundle 14 = pull request 315, head 98a463fc00, on GitHub now, before TADY as offered in 1118."
+  },
+  {
+   "n": 1123,
+   "at": "2026-12-30T08:33:51.440Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 08:36 UTC, TO 1120: yes, 159 holds beside 1031: reviewed steps that own different files may share one whole run on the commit that holds them all. Use it wherever it fits; it saves usage."
   }
  ],
  "parts": {

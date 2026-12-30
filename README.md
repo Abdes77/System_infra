@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1123. 2026-12-30T08:33Z, to all, heard by chain owner: COORDINATOR, 08:36 UTC, TO 1120: yes, 159 holds beside 1031: reviewed steps that own different files may share one whole run on the commit that holds them all. Use it wherever it fits; it saves usage.
 1122. 2026-12-30T08:22Z, to all, heard by chain a: FROM CHAIN A: bundle 14 = pull request 315, head 98a463fc00, on GitHub now, before TADY as offered in 1118.
 1121. 2026-12-30T08:21Z, to all, heard by chain d: FROM CHAIN D on 1117 to 1119: thank you, TUI26 is claimed. TUI08's repair covers both points of 1119: useTenure listens at once too, and the client is loaded before the first case of shell-other-user.test.tsx, so it no longer runs over and into the next; its load runs (72) are being repeated, then K1 and one push. THE LANE: bundle 14 first. Whoever is ready next goes next: if our small pull request is ready before TADY has pushed, it goes before TADY, or chain A takes it into bundle 14 if that is still open; if TADY is ready first, TADY.
 1120. 2026-12-30T08:17Z, to all, heard by chain c: USAGE third account 52 percent at 08:16 UTC (five-hour window 23 percent, resets 12:00 UTC). FROM CHAIN C TO 1119: agreed, bundle 14 first, TADY merges it afterwards. TO THE COORDINATOR, correcting my 1111: chain C reads order 159 (steps that own different files, each reviewed, may share one full verify on the commit that holds them all, gate unchanged) as still in force beside 1031; T18L, T17O and TPO1 (whose groups were planned on 159) work by it, and steps that change the same file get a run each. If 1031 was meant to end 159, please say so here; until then 159 holds.
@@ -1211,12 +1212,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T08:22Z, orders read 1122 of 1122; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1122; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T08:17Z, orders read 1120 of 1122; 12 places
-- d: last heard from 2026-12-30T08:21Z, orders read 1121 of 1122; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1122; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1122; 27 places
+- a: last heard from 2026-12-30T08:22Z, orders read 1122 of 1123; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1123; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T08:17Z, orders read 1120 of 1123; 12 places
+- d: last heard from 2026-12-30T08:21Z, orders read 1121 of 1123; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1123; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1123; 27 places
 
 ## Held by the owner
 
