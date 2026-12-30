@@ -1,0 +1,1489 @@
+diff --git a/packages/db/migrations/platform/5993_paid_invoice.sql b/packages/db/migrations/platform/5993_paid_invoice.sql
+new file mode 100644
+index 0000000000..28e1e8828f
+--- /dev/null
++++ b/packages/db/migrations/platform/5993_paid_invoice.sql
+@@ -0,0 +1,583 @@
++-- Only the invoice that was paid counts (track TUI26, step TUI26S02f; autobuild/SPEC.md, decision D16).
++-- Additive; the bodies of 5990 named below are replaced, 5990 to 5992 stay as they are.
++--
++-- The server tells which subscription an invoice was for and the last day of the period it was for
++-- (`billing_invoice_paid`), as Stripe names both. Before, a payment said only that somebody paid, and the
++-- period of every subscription Stripe had given up counted: a small old invoice paid a year.
++--
++-- 1. `billing_end_checks.paid_until` keeps that day. It is a fact that nothing takes back: only a later one
++--    takes its place. So the payment and the end can be told in any order, and as often as they come.
++-- 2. `platform.subscription_end` counts it for a subscription that is `unpaid`, `paused` or was when it
++--    ended, never beyond the period the row names: what was changed or credited since is not paid.
++-- 3. A payment opens a workspace that is over by a debt for 14 days, as before, whatever was paid (D6). It
++--    gives no period by that, and settles the debt of the subscription it was for; of all when Stripe says
++--    that nothing is owed any more, which is when a clock stops.
++-- 4. `billing_clock_save` has one argument more, with a default. A server from before names nothing and calls
++--    with four: it gives what it gave, the period of each one that was given up. Nobody loses a day by the
++--    server that took his event.
++-- 5. Every save of a subscription takes the row of the workspace first. That of a running one took its own row
++--    alone, so beside a deletion each could wait for the other: it held its row and waited for the lock of the
++--    AI meter, which the deletion held from the subscription before it, and waited for that row
++--    (packages/server-admin/test/trials/lock-order.test.ts).
++--
++-- Locks, in the order of 5990: `tenants`, `auth.subscription`, `tenant_billing`, `tenant_overrides`,
++-- `billing_end_checks`, the AI meter.
++
++alter table platform.billing_end_checks add column paid_until timestamptz;
++comment on column platform.billing_end_checks.paid_until is
++  'The last day of the latest period an invoice of it paid, as Stripe names it on that invoice.';
++
++-- The body of 5990, plus: the period an invoice paid gives its last day where Stripe gave the subscription up
++-- (`p.day`), also while it is only left behind: it is the same day before its end is told and after. One with
++-- such a day after its end is not `given_up`, as before when its period was paid.
++create or replace function platform.subscription_end(p_tenant_id pg_catalog.uuid)
++returns table (
++  subscribed pg_catalog.bool,
++  running pg_catalog.bool,
++  all_over pg_catalog.bool,
++  owes pg_catalog.bool,
++  planned pg_catalog.bool,
++  last_day pg_catalog.timestamptz,
++  open_until pg_catalog.timestamptz,
++  own_until pg_catalog.timestamptz,
++  left_until pg_catalog.timestamptz,
++  hold_day pg_catalog.timestamptz
++)
++language plpgsql
++stable
++rows 1
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_all_canceled pg_catalog.bool;
++  v_since pg_catalog.timestamptz;
++  v_hold_for pg_catalog.timestamptz;
++  v_hold_at pg_catalog.timestamptz;
++  v_hold_until pg_catalog.timestamptz;
++  v_grace_until pg_catalog.timestamptz;
++  v_shut_until pg_catalog.timestamptz;
++  v_staff pg_catalog.timestamptz;
++begin
++  select coalesce(bool_or(d.status <> 'paused'), false),
++         coalesce(bool_or(d.is_current), false),
++         coalesce(bool_or(d.status = 'canceled')
++                  and bool_and(d.status in ('canceled', 'unpaid', 'paused')), false),
++         coalesce(bool_and(d.status = 'canceled'), false),
++         coalesce(bool_and(d.at_period_end or d.cancel_at is not null) filter (where d.is_current), false),
++         -- One that runs and has no day: the day of the whole is not known.
++         case when not coalesce(bool_or(d.is_current and d.day is null), false) then max(d.day) end,
++         max(d.period_end) filter (where d.status in ('unpaid', 'paused')),
++         max(d.day) filter (where not d.given_up)
++    into subscribed, running, all_over, v_all_canceled, planned, last_day, left_until, hold_day
++    from (select s.status, s.cancel_at, s.period_end, coalesce(s.cancel_at_period_end, false) as at_period_end,
++                 s.status in ('active', 'trialing', 'past_due') as is_current,
++                 s.status = 'canceled' and coalesce(c.period_unpaid, false)
++                   and coalesce(p.day <= coalesce(s.ended_at, s.cancel_at), true) as given_up,
++                 greatest(p.day,
++                          case when s.status in ('active', 'trialing', 'past_due', 'canceled') then
++                            platform.subscription_last_day(s.status, s.ended_at, s.cancel_at, s.period_end,
++                                                           s.cancel_at_period_end, c.period_unpaid)
++                          end) as day
++            from auth.subscription s
++            left join platform.billing_end_checks c
++              on c.stripe_subscription_id = s.stripe_subscription_id
++            -- (`least` leaves a null out: a row without a period names no end of it.)
++           cross join lateral (
++             select case when c.paid_until is not null
++                              and (c.period_unpaid or s.status in ('unpaid', 'paused'))
++                         then least(c.paid_until, s.period_end) end as day) p
++           where s.reference_id = p_tenant_id
++             and s.status not in ('incomplete', 'incomplete_expired')) d;
++
++  select b.past_due_since, b.end_hold_for, b.end_hold_at, b.end_hold_until, o.grace_until, o.shut_until
++    into v_since, v_hold_for, v_hold_at, v_hold_until, v_grace_until, v_shut_until
++    from (select p_tenant_id as id) t
++    left join platform.tenant_billing b on b.tenant_id = t.id
++    left join platform.tenant_overrides o on o.tenant_id = t.id;
++
++  hold_day := case when last_day is not null then coalesce(hold_day, last_day) end;
++  if v_hold_for is null or hold_day is null or hold_day > v_hold_for then
++    v_hold_until := null;
++  end if;
++  owes := v_since is not null
++          and not coalesce(all_over and v_all_canceled and v_since >= last_day
++                           and not (coalesce(v_hold_until = 'infinity', false) and v_since < v_hold_at),
++                           false);
++
++  if last_day is not null then
++    v_staff := greatest(v_grace_until, v_shut_until);
++    own_until := last_day;
++    if v_hold_until = 'infinity' then
++      -- A date staff gave since then takes its place, but never one too near to tell anybody.
++      open_until := case when v_staff > v_hold_at then
++          greatest(last_day, v_staff,
++                   v_hold_at + platform.billing_end_days() * '24 hours'::pg_catalog.interval)
++        else v_hold_until end;
++    else
++      own_until := greatest(last_day, v_hold_until);
++      open_until := greatest(own_until, v_staff);
++    end if;
++  end if;
++  return next;
++end;
++$fn$;
++
++revoke all on function platform.subscription_end(pg_catalog.uuid) from public;
++
++-- An invoice of the subscription was paid whose period ends on `p_until`: noted, whatever the state of the
++-- workspace, its clock or the order of the events. One that ended has its period already unless it was given
++-- up, and such a one has a note since 5990; no note is made for one that ended before, since without one its
++-- end counts as asked for (`workspace_end`). The last paid day may move by it: a hold that stood goes on
++-- standing. Answers whether anything new was noted; false too for a workspace without that subscription.
++create function platform_api.billing_invoice_paid(
++  p_tenant_id pg_catalog.uuid,
++  p_stripe_subscription_id pg_catalog.text,
++  p_until pg_catalog.timestamptz
++) returns pg_catalog.bool
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_status pg_catalog.text;
++  v_was pg_catalog.timestamptz;
++begin
++  if p_until is null then
++    return false;
++  end if;
++  perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
++  perform 1 from platform.tenant_billing b where b.tenant_id = p_tenant_id for update;
++  -- (Read without its lock: a save that ends it holds the row of the workspace.)
++  select s.status into v_status
++    from auth.subscription s
++   where s.stripe_subscription_id = p_stripe_subscription_id and s.reference_id = p_tenant_id;
++  if not found then
++    return false;
++  end if;
++  select e.hold_day into v_was from platform.subscription_end(p_tenant_id) e;
++  if v_status in ('canceled', 'incomplete_expired') then
++    update platform.billing_end_checks c set paid_until = p_until
++     where c.stripe_subscription_id = p_stripe_subscription_id
++       and (c.paid_until is null or c.paid_until < p_until);
++  else
++    insert into platform.billing_end_checks as c (stripe_subscription_id, paid_until)
++    values (p_stripe_subscription_id, p_until)
++    on conflict (stripe_subscription_id) do update set paid_until = excluded.paid_until
++     where c.paid_until is null or c.paid_until < excluded.paid_until;
++  end if;
++  if not found then
++    return false;
++  end if;
++  update platform.tenant_billing b
++     set end_hold_for = e.hold_day
++    from platform.subscription_end(p_tenant_id) e
++   where b.tenant_id = p_tenant_id and b.end_hold_for >= v_was and b.end_hold_for < e.hold_day;
++  return true;
++end;
++$fn$;
++
++revoke all on function platform_api.billing_invoice_paid(
++  pg_catalog.uuid, pg_catalog.text, pg_catalog.timestamptz) from public;
++grant execute on function platform_api.billing_invoice_paid(
++  pg_catalog.uuid, pg_catalog.text, pg_catalog.timestamptz) to erp_client, erp_admin;
++
++-- A debt was paid, by a server that says of which subscription: what was heard of the debt of that one is over
++-- (null: of all of them, when Stripe says that nothing is owed), and the next one is a new debt with 14 days of
++-- its own (D15). It gives no period; that is `billing_invoice_paid`'s. The rest as `billing_debt_paid` and
++-- `billing_end_paid` (5990) have it:
++--   the workspace can go on   the hold such a debt gave goes, and no later end can use it;
++--   it is over (`p_over`)     open for 14 days from now (D6). One that is only left behind may run again: its
++--                             debt counts as heard of now, so that this hold goes when it does.
++-- Answers the day the hold stands until; null where none is written. The caller holds the rows of `tenants` and
++-- `tenant_billing`.
++create function platform.billing_debt_settled(
++  p_tenant_id pg_catalog.uuid,
++  p_stripe_subscription_id pg_catalog.text,
++  p_over pg_catalog.bool
++) returns pg_catalog.timestamptz
++language plpgsql
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++begin
++  if not p_over then
++    update platform.tenant_billing b
++       set end_hold_for = null, end_hold_at = null, end_hold_until = null
++      from auth.subscription s
++      join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
++     where b.tenant_id = p_tenant_id and s.reference_id = p_tenant_id
++       and b.end_hold_until = c.debt_heard_at
++                              + platform.billing_end_days() * '24 hours'::pg_catalog.interval;
++  end if;
++  update platform.billing_end_checks c
++     set debt_known = false, day_stands = false,
++         debt_heard_at = case when p_over and s.status in ('unpaid', 'paused') then now() end
++    from auth.subscription s
++   where s.reference_id = p_tenant_id
++     and s.stripe_subscription_id = c.stripe_subscription_id
++     and (p_stripe_subscription_id is null or c.stripe_subscription_id = p_stripe_subscription_id)
++     and (c.debt_heard_at is not null or c.debt_known);
++  if not p_over then
++    return null;
++  end if;
++  return platform.billing_end_hold_write(p_tenant_id, null, null, null);
++end;
++$fn$;
++
++revoke all on function platform.billing_debt_settled(
++  pg_catalog.uuid, pg_catalog.text, pg_catalog.bool) from public;
++
++-- The body of 5990, plus `p_paid`: the subscription whose invoice was paid, when the clock is told to stop
++-- while none runs. Its debt alone is settled then, and the period is what `billing_invoice_paid` was told. Null:
++-- a server from before, which calls with four arguments; what 5990 did stands for it. A function gets no new
++-- argument by `create or replace`, and beside the old one a call with four would fit both, so that one goes,
++-- in the transaction of this migration: no call finds none.
++drop function platform_api.billing_clock_save(
++  pg_catalog.uuid, pg_catalog.timestamptz, pg_catalog.timestamptz, pg_catalog.timestamptz);
++create function platform_api.billing_clock_save(
++  p_tenant_id pg_catalog.uuid,
++  p_since pg_catalog.timestamptz,
++  p_seen pg_catalog.timestamptz,
++  p_as_of pg_catalog.timestamptz,
++  p_paid pg_catalog.text default null
++) returns pg_catalog.bool
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_at pg_catalog.timestamptz;
++  v_since pg_catalog.timestamptz;
++  v_open pg_catalog.bool;
++begin
++  select t.status <> 'closed' into v_open
++    from platform.tenants t where t.id = p_tenant_id for no key update;
++  select b.clock_event_at, b.past_due_since into v_at, v_since
++    from platform.tenant_billing b where b.tenant_id = p_tenant_id for update;
++  perform 1 from platform.tenant_overrides o where o.tenant_id = p_tenant_id for update;
++  if v_at is distinct from p_seen then
++    return false;
++  end if;
++  if p_since is null and v_since is null and exists (
++    select 1 from auth.subscription s
++      join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
++     where s.reference_id = p_tenant_id
++       and (c.debt_known or c.paid_at is not null or (c.debt_heard_at is not null and not c.end_asked))
++  ) then
++    if not (select e.all_over from platform.subscription_end(p_tenant_id) e) then
++      if p_paid is null then
++        perform platform.billing_debt_paid(p_tenant_id, null);
++      else
++        perform platform.billing_debt_settled(p_tenant_id, p_paid, false);
++      end if;
++    elsif v_open and exists (
++      select 1 from auth.subscription s
++        join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
++       where s.reference_id = p_tenant_id and c.debt_heard_at is not null and not c.end_asked
++         and not platform.billing_over_by_another(p_tenant_id, c.debt_heard_at, false)
++    ) then
++      if p_paid is null then
++        perform platform.billing_end_paid(p_tenant_id);
++      else
++        perform platform.billing_debt_settled(p_tenant_id, p_paid, true);
++      end if;
++    end if;
++  end if;
++  perform platform_api.billing_set_past_due(p_tenant_id, p_since);
++  update platform.tenant_billing b
++     set clock_event_at = date_trunc('milliseconds', greatest(v_at, p_as_of))
++   where b.tenant_id = p_tenant_id;
++  return true;
++end;
++$fn$;
++
++revoke all on function platform_api.billing_clock_save(
++  pg_catalog.uuid, pg_catalog.timestamptz, pg_catalog.timestamptz, pg_catalog.timestamptz, pg_catalog.text) from public;
++grant execute on function platform_api.billing_clock_save(
++  pg_catalog.uuid, pg_catalog.timestamptz, pg_catalog.timestamptz, pg_catalog.timestamptz, pg_catalog.text)
++  to erp_client, erp_admin;
++
++-- The body of 5990, but for a payment (`p_end` null): it gives the 14 days and no period. The clock is about to
++-- stop because Stripe says that nothing is owed, whichever event was the occasion, so every debt is over; what
++-- was paid is known from the invoice alone. No server from before calls it (5990 comes with this one). The note
++-- of an unpaid period stays now when a debt is paid, so it counts here only while its debt is known.
++create or replace function platform_api.billing_end_hold(
++  p_tenant_id pg_catalog.uuid,
++  p_end pg_catalog.timestamptz
++) returns pg_catalog.timestamptz
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_owes pg_catalog.bool;
++  v_open pg_catalog.bool;
++begin
++  select t.status <> 'closed' into v_open
++    from platform.tenants t where t.id = p_tenant_id for no key update;
++  if not found then
++    return null;
++  end if;
++  if p_end is null then
++    -- The clock's row first: a stop that is under way ends before it is judged whether the clock runs.
++    select b.past_due_since is not null into v_owes
++      from platform.tenant_billing b where b.tenant_id = p_tenant_id for update;
++    if (select e.pay_opens_days from platform_api.workspace_end(p_tenant_id) e) is null then
++      if v_owes and not (select e.all_over from platform.subscription_end(p_tenant_id) e) then
++        perform platform.billing_debt_settled(p_tenant_id, null, false);
++      elsif v_owes and v_open and exists (
++        select 1 from auth.subscription s
++          join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
++         where s.reference_id = p_tenant_id and s.status = 'canceled' and not c.end_asked
++           and not coalesce(s.cancel_at_period_end, false) and s.cancel_at is null
++           and (c.debt_heard_at is not null or (c.period_unpaid and c.debt_known))
++           and not platform.billing_over_by_another(p_tenant_id, coalesce(c.debt_heard_at, s.ended_at), false)
++      ) then
++        return nullif(platform.billing_debt_settled(p_tenant_id, null, true), 'infinity');
++      end if;
++      return null;
++    end if;
++    return nullif(platform.billing_debt_settled(p_tenant_id, null, true), 'infinity');
++  end if;
++  return nullif(platform.billing_end_hold_write(p_tenant_id, p_end, null, null), 'infinity');
++end;
++$fn$;
++
++revoke all on function platform_api.billing_end_hold(pg_catalog.uuid, pg_catalog.timestamptz) from public;
++grant execute on function platform_api.billing_end_hold(pg_catalog.uuid, pg_catalog.timestamptz)
++  to erp_client, erp_admin;
++
++-- The body of 5990, but for the row of the workspace, which every save locks first and not only that of an end,
++-- of one given up or of one whose debt is over (point 5 above). A server's save holds it already
++-- (`billing_subscription_save`, 5981).
++create or replace function platform_api.auth_subscription_save(p_row pg_catalog.jsonb)
++returns setof pg_catalog.jsonb
++language plpgsql
++security definer
++set search_path = pg_catalog, auth, pg_temp
++as $$
++declare
++  v_column pg_catalog.text;
++  v_saved pg_catalog.jsonb;
++  v_reference pg_catalog.uuid;
++  v_was pg_catalog.text;
++  v_has_end pg_catalog.bool;
++  v_asked pg_catalog.bool;
++  v_owes pg_catalog.bool;
++  v_ours pg_catalog.bool;
++  v_hold pg_catalog.bool := false;
++  v_gave_up pg_catalog.bool := false;
++  v_heard pg_catalog.timestamptz;
++  v_known pg_catalog.bool;
++  v_before pg_catalog.timestamptz;
++  v_stands pg_catalog.bool;
++  v_paid pg_catalog.bool := false;
++  v_over pg_catalog.bool;
++  v_hold_day pg_catalog.timestamptz;
++begin
++  select k into v_column from jsonb_object_keys(p_row) k
++   where k <> all (array['id', 'plan', 'reference_id', 'stripe_subscription_id',
++                         'stripe_customer_id', 'status', 'seats', 'period_start', 'period_end',
++                         'trial_start', 'trial_end', 'cancel_at',
++                         'cancel_at_period_end', 'canceled_at', 'ended_at', 'billing_interval'])
++   limit 1;
++  if v_column is not null then
++    raise exception 'AUTH_COLUMN_NOT_WRITABLE' using detail = v_column;
++  end if;
++  if p_row is null or coalesce(p_row ->> 'stripe_subscription_id', '') in ('', '%') then
++    return;
++  end if;
++  v_reference := (p_row ->> 'reference_id')::pg_catalog.uuid;
++  -- Before any row that is the workspace's, whatever is saved.
++  perform 1 from platform.tenants t where t.id = v_reference for no key update;
++  v_ours := found;
++  if p_row ->> 'status' = 'canceled' then
++    select s.status,
++           coalesce(s.cancel_at_period_end, false) or s.cancel_at is not null or s.ended_at is not null,
++           coalesce(s.cancel_at_period_end, false) or s.cancel_at is not null
++      into v_was, v_has_end, v_asked
++      from auth.subscription s
++     where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id'
++       and s.reference_id = v_reference
++       for update;
++    v_asked := coalesce(v_asked, false)
++               or coalesce((p_row ->> 'cancel_at_period_end')::pg_catalog.bool, false)
++               or p_row ->> 'cancel_at' is not null;
++    -- An end nobody knew of, while the pass is open; and one that nobody asked for.
++    v_hold := v_ours and coalesce(v_was in ('active', 'trialing', 'past_due') and not v_has_end, false)
++              and exists (select 1 from platform.job_cursors j
++                           where j.name = 'billing.ends_pass' and j.cursor is distinct from 'done');
++    v_gave_up := v_ours and not v_asked
++                 and coalesce(v_was in ('active', 'trialing', 'past_due', 'unpaid', 'paused'), false);
++    -- (Of any end, before its note: a clock that starts takes the two in this order too.)
++    select b.past_due_since is not null into v_owes
++      from platform.tenant_billing b where b.tenant_id = v_reference for update;
++    v_owes := coalesce(v_owes, false);
++    select c.debt_heard_at,
++           coalesce(v_was in ('unpaid', 'paused'), false) and c.paid_at is not null
++             and coalesce((p_row ->> 'period_start')::pg_catalog.timestamptz <= c.paid_at, true)
++      into v_before, v_paid
++      from platform.billing_end_checks c
++     where c.stripe_subscription_id = p_row ->> 'stripe_subscription_id';
++    v_paid := coalesce(v_paid, false);
++    select e.all_over, e.hold_day into v_over, v_hold_day from platform.subscription_end(v_reference) e;
++    -- Noted when it turns, and when an ended row holds or brings what its note does not say yet. A row of
++    -- another workspace is not written below, so nothing is noted of it.
++    if (v_was is distinct from 'canceled' or v_asked)
++       and (v_was is not null
++            or not exists (select 1 from auth.subscription s
++                            where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id')) then
++      insert into platform.billing_end_checks as c
++        (stripe_subscription_id, period_unpaid, end_asked, debt_heard_at, debt_known)
++      values (p_row ->> 'stripe_subscription_id',
++              coalesce(v_was in ('unpaid', 'paused'), false) and not v_paid, v_asked,
++              case when v_gave_up and not v_owes then now() end, v_gave_up and v_owes)
++      on conflict (stripe_subscription_id) do update
++        set period_unpaid = c.period_unpaid or excluded.period_unpaid, end_asked = excluded.end_asked,
++            debt_heard_at = case when c.debt_known then c.debt_heard_at
++                                 else coalesce(c.debt_heard_at, excluded.debt_heard_at) end,
++            debt_known = c.debt_known or excluded.debt_known
++      returning c.debt_heard_at, c.debt_known into v_heard, v_known;
++    end if;
++    -- Over already, without it: to end what was left behind is no new end. But of the debt the workspace is
++    -- over by, it is the end that starts the days when no mail named one.
++    v_gave_up := v_gave_up and not v_owes and not v_known
++                 and (not v_over
++                      or (v_before is not null
++                          and not platform.billing_over_by_another(v_reference, v_before, true)));
++  elsif p_row ->> 'status' in ('unpaid', 'paused') then
++    select s.status into v_was
++      from auth.subscription s
++     where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id'
++       and s.reference_id = v_reference
++       for update;
++    v_ours := v_ours
++              and (found or not exists (select 1 from auth.subscription s
++                                         where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id'));
++    if v_ours then
++      select b.past_due_since is not null into v_owes
++        from platform.tenant_billing b where b.tenant_id = v_reference for update;
++      v_owes := coalesce(v_owes, false);
++      insert into platform.billing_end_checks as c (stripe_subscription_id, debt_heard_at, debt_known)
++      values (p_row ->> 'stripe_subscription_id', case when not v_owes then now() end, v_owes)
++      on conflict (stripe_subscription_id) do update
++        set debt_heard_at = coalesce(c.debt_heard_at, excluded.debt_heard_at),
++            debt_known = c.debt_known or excluded.debt_known
++        where (c.debt_heard_at is null and excluded.debt_heard_at is not null)
++           or (excluded.debt_known and not c.debt_known);
++      -- A second delivery that waited here finds it turned already. Whether another one is current is asked
++      -- under the lock only: of two given up at once each would else take the other for running.
++      v_gave_up := not v_owes and coalesce(v_was in ('active', 'trialing', 'past_due'), false)
++                   and not exists (select 1 from auth.subscription s
++                                    where s.reference_id = v_reference
++                                      and s.stripe_subscription_id is distinct from
++                                          p_row ->> 'stripe_subscription_id'
++                                      and s.status in ('active', 'trialing', 'past_due'));
++    end if;
++  elsif p_row ->> 'status' in ('active', 'trialing') then
++    -- Paid: its own debt, or, by another plan that was bought, the hold of one that is over. Looked at before
++    -- more is locked: hardly any save finds one.
++    if exists (select 1 from auth.subscription s
++                 join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
++                where s.reference_id = v_reference
++                  and ((c.stripe_subscription_id = p_row ->> 'stripe_subscription_id'
++                        and (c.debt_heard_at is not null or c.debt_known or c.paid_at is not null))
++                       or (c.debt_heard_at is not null and p_row ->> 'status' = 'active'))) then
++      perform 1 from auth.subscription s
++        where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id'
++          and s.reference_id = v_reference
++          for update;
++      if found or not exists (select 1 from auth.subscription s
++                               where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id') then
++        select b.past_due_since is not null into v_owes
++          from platform.tenant_billing b where b.tenant_id = v_reference for update;
++        if not coalesce(v_owes, false) then
++          perform platform.billing_debt_paid(v_reference, p_row ->> 'stripe_subscription_id');
++        end if;
++      end if;
++    end if;
++  end if;
++  insert into auth.subscription as s
++    (id, plan, reference_id, stripe_subscription_id, stripe_customer_id, status, seats,
++     period_start, period_end, trial_start, trial_end, cancel_at_period_end, cancel_at, canceled_at,
++     ended_at, billing_interval)
++  select r.id, r.plan, r.reference_id, r.stripe_subscription_id, r.stripe_customer_id,
++         coalesce(r.status, 'incomplete'), r.seats, r.period_start, r.period_end,
++         r.trial_start, r.trial_end,
++         coalesce(r.cancel_at_period_end, false), r.cancel_at, r.canceled_at, r.ended_at,
++         r.billing_interval
++    from jsonb_populate_record(null::auth.subscription, p_row) r
++  on conflict (stripe_subscription_id) do update set
++    stripe_customer_id = coalesce(excluded.stripe_customer_id, s.stripe_customer_id),
++    status = excluded.status,
++    seats = excluded.seats,
++    period_start = excluded.period_start,
++    period_end = excluded.period_end,
++    -- Named in the call: Stripe's value (null included); not named: the stored one stays.
++    trial_start = case when p_row ? 'trial_start' then excluded.trial_start else s.trial_start end,
++    trial_end = case when p_row ? 'trial_end' then excluded.trial_end else s.trial_end end,
++    cancel_at = case when p_row ? 'cancel_at' then excluded.cancel_at else s.cancel_at end,
++    cancel_at_period_end = excluded.cancel_at_period_end,
++    canceled_at = excluded.canceled_at,
++    ended_at = excluded.ended_at,
++    billing_interval = excluded.billing_interval
++  where s.reference_id = excluded.reference_id
++  returning to_jsonb(s), s.reference_id into v_saved, v_reference;
++  if v_saved is null then
++    return;
++  end if;
++  if v_paid or v_over then
++    -- No new end: it was over before, or its period counts from now on. The day a hold is measured by may
++    -- have moved all the same: one that stood goes on standing.
++    update platform.tenant_billing b
++       set end_hold_for = e.hold_day
++      from platform.subscription_end(v_reference) e
++     where b.tenant_id = v_reference and b.end_hold_for >= v_hold_day and b.end_hold_for < e.hold_day;
++  end if;
++  if v_hold then
++    perform platform.billing_end_hold_write(v_reference,
++              platform.subscription_last_day(r.status, r.ended_at, r.cancel_at, r.period_end,
++                                             r.cancel_at_period_end, false),
++              null, null)
++       from jsonb_populate_record(null::auth.subscription, v_saved) r;
++  end if;
++  if v_gave_up and (select e.all_over from platform.subscription_end(v_reference) e) then
++    select c.day_stands, c.debt_known into v_stands, v_known
++      from platform.billing_end_checks c
++     where c.stripe_subscription_id = p_row ->> 'stripe_subscription_id';
++    -- From the first we heard of it, or of the last one that was given up beside it: until then the workspace
++    -- could go on by that one.
++    select greatest(v_heard, max(c.debt_heard_at)) into v_heard
++      from auth.subscription s
++      join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
++     where s.reference_id = v_reference and s.status in ('unpaid', 'paused');
++    -- (One we knew the debt of comes here only when it is given up beside one that ended.)
++    if not v_stands and not v_known
++       and (v_saved ->> 'status' = 'canceled'
++            or v_heard + platform.billing_end_days() * '24 hours'::pg_catalog.interval <= now()) then
++      update platform.billing_end_checks c
++         set debt_heard_at = now(), day_stands = true
++        from auth.subscription s
++       where s.reference_id = v_reference
++         and s.stripe_subscription_id = c.stripe_subscription_id
++         and c.debt_heard_at is not null and not c.day_stands;
++      v_heard := now();
++    end if;
++    -- More than 14 days ago: he had them.
++    if not v_hold
++       and v_heard + platform.billing_end_days() * '24 hours'::pg_catalog.interval > now() then
++      -- Given up and not ended by Stripe yet: the end nobody told is now, since its period was not paid.
++      perform platform.billing_end_hold_write(
++        v_reference, case when v_saved ->> 'status' <> 'canceled' then now() end, null, v_heard);
++    end if;
++  end if;
++  if coalesce(p_row ->> 'stripe_customer_id', '') <> '' then
++    update auth.organization as o set stripe_customer_id = p_row ->> 'stripe_customer_id'
++     where o.id = v_reference and o.stripe_customer_id is null;
++  end if;
++  return next v_saved;
++end;
++$$;
++
++revoke all on function platform_api.auth_subscription_save(pg_catalog.jsonb) from public;
++grant execute on function platform_api.auth_subscription_save(pg_catalog.jsonb)
++  to erp_client, erp_admin;
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index 4c66f8b654..53ccd2e827 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -552,8 +552,9 @@ export interface PlatformApi {
+   /**
+    * Keeps the workspace open for 14 days from now, or to `end` when that is later (migration 5990).
+    * `end`: one that Stripe names and our row does not hold. Null: before a clock stops because somebody
+-   * paid; it does nothing unless `workspace_end` answers `payOpensDays`. The day that stands after the
+-   * call; null when nothing was written or the workspace is `held`.
++   * paid; it does nothing unless `workspace_end` answers `payOpensDays`, and it gives no period: that is
++   * `billing_invoice_paid`'s (5993). The day that stands after the call; null when nothing was written or
++   * the workspace is `held`.
+    */
+   billing_end_hold(tenantId: string, end: Date | null): Promise<Date | null>;
+   /** Sets the tenant's plan. `UNKNOWN_PLAN`, `TENANT_NOT_FOUND`. */
+@@ -763,14 +764,23 @@ export interface PlatformApi {
+   billing_clock_at(tenantId: string): Promise<Date | null>;
+   /**
+    * `billing_set_past_due` while the clock is still as of `seen`; it is then known as of `asOf`.
+-   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`.
++   * False, and nothing written, when it is not. `TENANT_NOT_FOUND`. `paid`: the subscription whose invoice
++   * was paid, told while no clock runs; its debt is settled then (5993). Left out by a server from before:
++   * the period of each subscription that was given up counts as paid.
+    */
+   billing_clock_save(
+     tenantId: string,
+     since: Date | null,
+     seen: Date | null,
+     asOf: Date,
++    paid?: string | null,
+   ): Promise<boolean>;
++  /**
++   * An invoice of the subscription was paid whose period ends on `until`, as Stripe names it: that period
++   * counts from now on, in whatever order this and the end are told (migration 5993). Whether it is news;
++   * false too when the tenant has no such subscription.
++   */
++  billing_invoice_paid(tenantId: string, subscriptionId: string, until: Date): Promise<boolean>;
+   /**
+    * Tells staff (an alert, code `billing_unprovisioned`) of a paid signup whose workspace could not
+    * be made; null: it is made, the alert is resolved. True when something was written.
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index 502f91aa82..bf86879b5a 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -922,14 +922,21 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+       const r = await first('select platform_api.billing_clock_at($1::uuid) as at', [tenantId]);
+       return (r as Row).at as Date | null;
+     },
+-    async billing_clock_save(tenantId, since, seen, asOf) {
++    async billing_clock_save(tenantId, since, seen, asOf, paid = null) {
+       const r = await first(
+         `select platform_api.billing_clock_save(
+-           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) as saved`,
+-        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf)],
++           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz, $5::text) as saved`,
++        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf), paid],
+       );
+       return (r as Row).saved as boolean;
+     },
++    async billing_invoice_paid(tenantId, subscriptionId, until) {
++      const r = await first(
++        'select platform_api.billing_invoice_paid($1::uuid, $2::text, $3::timestamptz) as noted',
++        [tenantId, subscriptionId, iso(until)],
++      );
++      return (r as Row).noted as boolean;
++    },
+     async billing_unprovisioned(signupId, failed) {
+       const r = await first(
+         'select platform_api.billing_unprovisioned($1::uuid, $2::text, $3::text, $4::text) as written',
+diff --git a/packages/db/src/schema/platform.ts b/packages/db/src/schema/platform.ts
+index 1137de13b8..2af6b685c5 100644
+--- a/packages/db/src/schema/platform.ts
++++ b/packages/db/src/schema/platform.ts
+@@ -408,6 +408,7 @@ export const billingEndChecks = platformSchema.table('billing_end_checks', {
+   debtKnown: boolean('debt_known').notNull().default(false),
+   dayStands: boolean('day_stands').notNull().default(false),
+   paidAt: at('paid_at'),
++  paidUntil: at('paid_until'),
+   firstAskedAt: at('first_asked_at'),
+   askedAt: at('asked_at'),
+   answeredAt: at('answered_at'),
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index 3b8ee91443..aa92e8b362 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -218,6 +218,7 @@
+   "EXECUTE on platform_api.billing_subscription_save",
+   "EXECUTE on platform_api.billing_clock_at",
+   "EXECUTE on platform_api.billing_clock_save",
++  "EXECUTE on platform_api.billing_invoice_paid",
+   "EXECUTE on platform_api.billing_unprovisioned",
+   "EXECUTE on platform_api.billing_unmatched_open",
+   "EXECUTE on platform_api.billing_current_subscriptions",
+diff --git a/packages/server-admin/test/trials/lock-order.test.ts b/packages/server-admin/test/trials/lock-order.test.ts
+index 38060ee3a5..c46f8c6e80 100644
+--- a/packages/server-admin/test/trials/lock-order.test.ts
++++ b/packages/server-admin/test/trials/lock-order.test.ts
+@@ -348,10 +348,7 @@ describe('staff, payment events and the AI meter on one tenant', () => {
+       { timeout: 4_000, interval: 20 },
+     );
+ 
+-  /**
+-   * A payment event. One that is `active` takes no lock on the tenant before its own row; the end of a
+-   * subscription locks the tenant first (migration 5990), so it stands behind the staff changes.
+-   */
++  /** A payment event. Whatever it saves, it locks the tenant first (5993), so it stands behind the staff changes. */
+   const saveSubscription = (status: 'active' | 'canceled') => (tenantId: string) =>
+     sql(`${tag('event', tenantId)} select platform_api.auth_subscription_save($1::jsonb)`, [
+       JSON.stringify({
+@@ -374,147 +371,97 @@ describe('staff, payment events and the AI meter on one tenant', () => {
+       planKey,
+     ]);
+ 
+-  /**
+-   * Holds the row a saved subscription names, so that the event stops with the meter in its hands,
+-   * its row not stored yet. An extension is refused once a subscription is stored: this lets it read
+-   * the trial first, whichever of the two is the faster.
+-   */
+-  const holdOrganization = async <T>(
+-    tenantId: string,
+-    fn: (letGo: () => Promise<void>) => Promise<T>,
+-  ): Promise<T> =>
+-    withConn('migrator', 'platform', async (c) => {
+-      await c.query('begin');
+-      let held = true;
+-      const letGo = async () => {
+-        if (held) await c.query('rollback');
+-        held = false;
+-      };
+-      try {
+-        const rows = await c.query(
+-          'select 1 from auth.organization where id = $1::uuid for update',
+-          [tenantId],
+-        );
+-        expect(rows).toHaveLength(1);
+-        return await fn(letGo);
+-      } finally {
+-        await letGo();
+-      }
+-    });
+-
+   it.each([
+     {
+       name: 'an extension, a saved subscription',
+       event: saveSubscription('active'),
+       staffToo: extend,
+-      readsTrial: true,
+     },
+     {
+       name: 'an extension, the end of a subscription',
+       event: saveSubscription('canceled'),
+       staffToo: extend,
+-      readsTrial: false,
+     },
+     {
+       name: 'a grace period, a payment overdue',
+       event: setPastDue,
+       staffToo: setGrace,
+-      readsTrial: false,
+     },
+   ])(
+     'a staff change that waits for a pass of the meter holds the tenant; $name and a plan change go on after it',
+-    async ({ event, staffToo, readsTrial }) => {
++    async ({ event, staffToo }) => {
+       const tenantId = await meteredTenant();
+-      const passRuns = (letGo: () => Promise<void>) =>
+-        withConn('migrator', 'platform', async (c) => {
+-          const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+-          const pid = own?.pid as number;
+-          await c.query('begin');
+-          try {
+-            await c.query('select platform_api.meter_open()');
+-            // The one staff change of this tenant: found by its lock on the tenant.
+-            const limiting = staff.call(
+-              'overrides.setLimit',
+-              { tenantId, key: 'ai.tokens_month', value: 500 },
+-              owner.cookie,
+-            );
+-            limiting.catch(() => {});
+-            await vi.waitFor(
+-              async () =>
+-                expect(
+-                  await sql(
+-                    'select 1 from platform.tenants where id = $1::uuid for no key update skip locked',
+-                    [tenantId],
+-                  ),
+-                  'the tenant is held before the meter is waited for',
+-                ).toEqual([]),
+-              { timeout: 4_000, interval: 20 },
+-            );
+-            // One after the other, each once the one before it waits: the plan change stands behind
+-            // the staff change, which waits for the pass, and the second staff change behind it.
+-            const planning = setPlan(tenantId);
+-            planning.catch(() => {});
+-            const planner = await waiting('plan', tenantId);
+-            await vi.waitFor(
+-              async () =>
+-                expect(
+-                  await sql(
+-                    `select 1 from unnest(pg_blocking_pids($1::int)) as b(pid)
++      const [limit, second, plan, paid] = await withConn('migrator', 'platform', async (c) => {
++        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++        const pid = own?.pid as number;
++        await c.query('begin');
++        try {
++          await c.query('select platform_api.meter_open()');
++          // The one staff change of this tenant: found by its lock on the tenant.
++          const limiting = staff.call(
++            'overrides.setLimit',
++            { tenantId, key: 'ai.tokens_month', value: 500 },
++            owner.cookie,
++          );
++          limiting.catch(() => {});
++          await vi.waitFor(
++            async () =>
++              expect(
++                await sql(
++                  'select 1 from platform.tenants where id = $1::uuid for no key update skip locked',
++                  [tenantId],
++                ),
++                'the tenant is held before the meter is waited for',
++              ).toEqual([]),
++            { timeout: 4_000, interval: 20 },
++          );
++          // One after the other, each once the one before it waits: the plan change stands behind
++          // the staff change, which waits for the pass, and the second staff change behind it.
++          const planning = setPlan(tenantId);
++          planning.catch(() => {});
++          const planner = await waiting('plan', tenantId);
++          await vi.waitFor(
++            async () =>
++              expect(
++                await sql(
++                  `select 1 from unnest(pg_blocking_pids($1::int)) as b(pid)
+                     where $2::int = any(pg_blocking_pids(b.pid))`,
+-                    [planner, pid],
+-                  ),
+-                  'the staff change waits for the pass',
+-                ).toHaveLength(1),
+-              { timeout: 4_000, interval: 20 },
+-            );
+-            const staffing = staffToo(tenantId);
+-            staffing.catch(() => {});
+-            const staffer = await waiterFor(planner);
+-            // Behind the first staff change in the queue for the meter.
+-            const paying = event(tenantId);
+-            paying.catch(() => {});
+-            await waiting('event', tenantId);
+-            await vi.waitFor(
+-              async () => {
+-                // All four wait, for the pass or behind one that does (other files may wait too).
+-                const [row] = await sql<{ n: number }>(
+-                  `with recursive behind(pid) as (
++                  [planner, pid],
++                ),
++                'the staff change waits for the pass',
++              ).toHaveLength(1),
++            { timeout: 4_000, interval: 20 },
++          );
++          const staffing = staffToo(tenantId);
++          staffing.catch(() => {});
++          await waiterFor(planner);
++          // Behind the first staff change in the queue for the meter.
++          const paying = event(tenantId);
++          paying.catch(() => {});
++          await waiting('event', tenantId);
++          await vi.waitFor(
++            async () => {
++              // All four wait, for the pass or behind one that does (other files may wait too).
++              const [row] = await sql<{ n: number }>(
++                `with recursive behind(pid) as (
+                  select $1::int
+                  union
+                  select a.pid from pg_stat_activity a join behind b
+                    on b.pid = any(pg_blocking_pids(a.pid)))
+                select count(*)::int - 1 as n from behind`,
+-                  [pid],
+-                );
+-                expect(row?.n).toBeGreaterThanOrEqual(4);
+-              },
+-              { timeout: 4_000, interval: 20 },
+-            );
+-            await c.query('commit');
+-            if (readsTrial) {
+-              await vi.waitFor(
+-                async () =>
+-                  expect(
+-                    await sql(
+-                      `select 1 from pg_locks
+-                      where pid = $1::int and locktype = 'advisory' and not granted`,
+-                      [staffer],
+-                    ),
+-                    'the extension has read the trial and waits for the meter',
+-                  ).toHaveLength(1),
+-                { timeout: 4_000, interval: 20 },
++                [pid],
+               );
+-            }
+-            await letGo();
+-            return await Promise.allSettled([limiting, staffing, planning, paying]);
+-          } catch (error) {
+-            await c.query('rollback');
+-            throw error;
+-          }
+-        });
+-      const [limit, second, plan, paid] = readsTrial
+-        ? await holdOrganization(tenantId, passRuns)
+-        : await passRuns(async () => {});
++              expect(row?.n).toBeGreaterThanOrEqual(4);
++            },
++            { timeout: 4_000, interval: 20 },
++          );
++          await c.query('commit');
++          return await Promise.allSettled([limiting, staffing, planning, paying]);
++        } catch (error) {
++          await c.query('rollback');
++          throw error;
++        }
++      });
+       expect(limit).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
+       expect(second).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
+       expect(plan).toMatchObject({ status: 'fulfilled' });
+@@ -552,3 +499,129 @@ describe('staff, payment events and the AI meter on one tenant', () => {
+     expect(await rowOf(tenantId)).toBeUndefined();
+   });
+ });
++
++/**
++ * One workspace with two subscriptions, billed beyond its AI allowance: the save of the one that runs, the
++ * save of the one that ends, and its deletion, all under way (TUI26S02f). Every save takes the row of the
++ * tenant first (migration 5993), as the deletion does. Before, that of a running one held its own row while it
++ * waited for the meter, and the deletion held the meter from the first subscription while it waited for that
++ * row. Both ways a save goes: the function by itself, and through `billing_subscription_save`.
++ */
++describe('two subscriptions of one tenant saved while it is deleted', () => {
++  const planKey = testKey('lot');
++  beforeAll(async () => {
++    await sql(
++      `insert into platform.plans (key, name, limits)
++       values ($1, 'Billed beyond', '{"ai.overage": 1, "ai.tokens_month": 100}')`,
++      [planKey],
++    );
++  });
++  afterAll(async () => {
++    await removeTestRows([planKey], []);
++  });
++
++  type Way = 'by itself' | 'as the servers call it';
++  const rowOf = (tenantId: string, id: string, status: string, day: number) => ({
++    id: newId(),
++    plan: planKey,
++    reference_id: tenantId,
++    stripe_customer_id: `cus_${tenantId}`,
++    stripe_subscription_id: id,
++    status,
++    period_start: new Date(Date.now() - day * DAY).toISOString(),
++    period_end: new Date(Date.now() + 20 * DAY).toISOString(),
++    ended_at: status === 'canceled' ? new Date().toISOString() : null,
++  });
++  /** `token` was read before, as the servers read it before they ask Stripe. */
++  const save = (row: { stripe_subscription_id: string }, token: string, way: Way) =>
++    way === 'by itself'
++      ? sql('select platform_api.auth_subscription_save($1::jsonb)', [JSON.stringify(row)])
++      : sql(
++          `select platform_api.billing_subscription_save($1::jsonb, $2, $3, null, true) as saved`,
++          [JSON.stringify(row), planKey, token],
++        );
++  const tokenOf = async (id: string): Promise<string> =>
++    (
++      await sql<{ token: string }>(
++        `select token from platform_api.billing_event_state('', $1, now())`,
++        [id],
++      )
++    )[0]?.token as string;
++
++  /** How many wait for the process `pid`, or for one that does (other files may wait too). */
++  const behind = async (pid: number): Promise<number> => {
++    const [row] = await sql<{ n: number }>(
++      `with recursive behind(pid) as (
++         select $1::int
++         union
++         select a.pid from pg_stat_activity a join behind b on b.pid = any(pg_blocking_pids(a.pid)))
++       select count(*)::int - 1 as n from behind`,
++      [pid],
++    );
++    return row?.n ?? 0;
++  };
++
++  const STEPS = ['running', 'ending', 'deletion'] as const;
++  const orders = STEPS.flatMap((a) =>
++    STEPS.filter((b) => b !== a).map((b) => [
++      a,
++      b,
++      STEPS.find((c) => c !== a && c !== b) as (typeof STEPS)[number],
++    ]),
++  );
++  const cases = (['by itself', 'as the servers call it'] as const).flatMap((way) =>
++    // The deletion takes the rows as they lie in the table: the one that runs is the later one, then the earlier.
++    [0, 1].flatMap((runs) => orders.map((order) => ({ way, runs, order }))),
++  );
++
++  it.each(cases)(
++    '$way, $order.0, $order.1, $order.2, the one that runs is number $runs: none waits in a ring',
++    async ({ way, runs, order }) => {
++      const tenantId = await trialTenant();
++      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
++        tenantId,
++        planKey,
++      ]);
++      const ids = [`sub_${newId()}`, `sub_${newId()}`];
++      for (const id of ids) await save(rowOf(tenantId, id, 'active', 9), '', 'by itself');
++      const [running, ending] = [ids[runs] as string, ids[1 - runs] as string];
++      const tokens = { running: await tokenOf(running), ending: await tokenOf(ending) };
++      const work: Record<(typeof STEPS)[number], () => Promise<unknown>> = {
++        running: () => save(rowOf(tenantId, running, 'past_due', 1), tokens.running, way),
++        ending: () => save(rowOf(tenantId, ending, 'canceled', 1), tokens.ending, way),
++        deletion: () => remove(tenantId),
++      };
++      const ended = await withConn('migrator', 'platform', async (c) => {
++        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++        await c.query('begin');
++        try {
++          await c.query('select platform_api.meter_open()');
++          const under: Promise<unknown>[] = [];
++          for (const [n, step] of order.entries()) {
++            const one = work[step]();
++            one.catch(() => {});
++            under.push(one);
++            await vi.waitFor(
++              async () => expect(await behind(own?.pid as number)).toBeGreaterThan(n),
++              { timeout: 8_000, interval: 20 },
++            );
++          }
++          await c.query('commit');
++          return await Promise.allSettled(under);
++        } catch (error) {
++          await c.query('rollback');
++          throw error;
++        }
++      });
++      const codes = ended.map((one) =>
++        one.status === 'rejected' ? (one.reason as { code?: string }).code : null,
++      );
++      expect(codes, 'no deadlock').not.toContain('40P01');
++      // The deletion does its work; a save that comes after it finds no workspace (its foreign key).
++      expect(codes[order.indexOf('deletion')]).toBeNull();
++      expect(codes.filter((code) => code !== null && code !== '23503')).toEqual([]);
++      expect(await left(tenantId)).toBe(0);
++    },
++    30_000,
++  );
++});
+diff --git a/packages/server/src/billing/events.ts b/packages/server/src/billing/events.ts
+index b77bfb08cb..7d75da8aa2 100644
+--- a/packages/server/src/billing/events.ts
++++ b/packages/server/src/billing/events.ts
+@@ -179,6 +179,7 @@ import { codeOf } from './advance-job.ts';
+ import { endWhatIsOver } from './ask-end.ts';
+ import { noteBillingChange } from './grace.ts';
+ import { onPaid as defaultOnPaid } from './hooks.ts';
++import { paidPeriod } from './paid-period.ts';
+ import {
+   EVENT_STRIPE_MS,
+   idOf,
+@@ -1038,8 +1039,10 @@ async function changeClock(
+       }
+     }
+     const since = owed ? at : null;
++    // Whose debt a payment settles that finds no clock; the period it paid is noted already (`notePaid`).
++    const paidOf = what === 'paid' && about ? about.subscriptionId : null;
+     const saved = await unless(['TENANT_NOT_FOUND'], () =>
+-      api.billing_clock_save(tenantId, since, seen, asOf),
++      api.billing_clock_save(tenantId, since, seen, asOf, paidOf),
+     );
+     if (saved === null) return;
+     if (saved) {
+@@ -1089,7 +1092,39 @@ async function firstRow(
+ }
+ 
+ /**
+- * The four `invoice.*` events are only the occasion to look (`changeClock`). An invoice without a
++ * An invoice was paid: the period it was for counts from now on, and no other (autobuild/SPEC.md D16), in
++ * whatever order this and the end of the subscription come. An invoice that does not say it gives none, takes
++ * nothing away and is reported to staff, by its ids alone. The answer runs after the clock had its turn: it
++ * fails the event when Stripe gave no answer, so that it is delivered again and may be made good.
++ */
++async function notePaid(
++  { api, deps }: Pick<Applying, 'api' | 'deps'>,
++  tenantId: string,
++  invoice: Stripe.Invoice,
++  subscriptionId: string,
++): Promise<() => void> {
++  const period = await paidPeriod(() => deps.stripe ?? stripeClient(), invoice, subscriptionId);
++  if (period.until) await api.billing_invoice_paid(tenantId, subscriptionId, period.until);
++  if (!period.lacking) return () => {};
++  const error = period.lacking === 'answer' ? period.error : new Error('no period on the invoice');
++  const code = period.lacking === 'answer' ? codeOf(error) : 'NO_PERIOD';
++  const what = `billing: the period invoice ${invoice.id ?? 'without id'} paid is not known (${code})`;
++  console.error(what);
++  throttledReport(
++    deps.report ?? reportError,
++    `billing:paid-period:${code}`,
++    reportableError(error, what),
++    { requestId: 'billing:paid-period' },
++  );
++  afterAnswer('the report of a billing failure', () => settleReports());
++  return () => {
++    if (period.lacking === 'answer') throw error;
++  };
++}
++
++/**
++ * The four `invoice.*` events are only the occasion to look (`changeClock`); one that was paid also says
++ * which period (`notePaid`, before the clock: what stops it may open the workspace). An invoice without a
+  * subscription, or of one that is not the workspace's, says nothing about its clock.
+  */
+ async function invoiceEvent(
+@@ -1106,7 +1141,10 @@ async function invoiceEvent(
+   const row = await findSubscription(subscriptionId, deps.db);
+   const tenantId = row ? row.tenantId : await firstRow(api, deps, subscriptionId);
+   if (!tenantId) return;
++  const settle =
++    what === 'paid' ? await notePaid(applying, tenantId, invoice, subscriptionId) : null;
+   await changeClock(applying, tenantId, { id: invoice.id ?? null, subscriptionId }, what);
++  settle?.();
+ }
+ 
+ /** Whether the event names a signup whose workspace is not made yet: it is no tenant's until then. */
+diff --git a/packages/server/src/billing/paid-period.ts b/packages/server/src/billing/paid-period.ts
+new file mode 100644
+index 0000000000..88bbdcbca8
+--- /dev/null
++++ b/packages/server/src/billing/paid-period.ts
+@@ -0,0 +1,78 @@
++// Which period an invoice paid (autobuild/SPEC.md D16): the subscription it was for and the last day of the
++// period it was for, as the invoice itself says it. Never our row and never "the latest".
++import type Stripe from 'stripe';
++import { asking, EVENT_STRIPE_MS, everyLine, subscriptionOfInvoice } from './revenue.ts';
++
++type Line = Stripe.InvoiceLineItem;
++
++/**
++ * Whether the invoice names what is asked here: all its lines, each with what it is for and its period. An
++ * event of an older API version does not, nor does an invoice with more lines than an event carries.
++ */
++const saysAll = (invoice: Stripe.Invoice): boolean => {
++  const lines = invoice.lines as Partial<Stripe.Invoice['lines']> | undefined;
++  return (
++    !!lines?.data?.length &&
++    lines.has_more === false &&
++    lines.data.every(({ parent, period }) => parent !== undefined && Number.isFinite(period?.end))
++  );
++};
++
++/** What is left of a line after its discounts. */
++const amountOf = (line: Line): number =>
++  line.amount - (line.discount_amounts ?? []).reduce((sum, { amount }) => sum + amount, 0);
++
++/**
++ * Whether a line pays a period of the subscription: its price, and neither a proration (which changes a period
++ * that is paid already) nor something else that was put on the invoice, nor a line of nothing.
++ */
++const paysPeriod = (line: Line, subscriptionId: string): boolean => {
++  const details = line.parent?.subscription_item_details;
++  return (
++    line.parent?.type === 'subscription_item_details' &&
++    details?.proration === false &&
++    (details.subscription ?? subscriptionId) === subscriptionId &&
++    amountOf(line) > 0
++  );
++};
++
++/**
++ * What an invoice that was paid says of its period.
++ *   `until`    the last day of the period it paid; null when it paid none, or that is not known;
++ *   `lacking`  why it is not known, else null: Stripe gave no answer (`error`; the next delivery may get
++ *              one), or it has no more to say of this invoice.
++ */
++export type PaidPeriod =
++  | { until: Date | null; lacking: null }
++  | { until: null; lacking: 'answer'; error: unknown }
++  | { until: null; lacking: 'facts' };
++
++/** Read from the invoice of the event; only when that does not say it, from the invoice at Stripe. */
++export async function paidPeriod(
++  stripe: () => Stripe,
++  told: Stripe.Invoice,
++  subscriptionId: string,
++): Promise<PaidPeriod> {
++  if (told.total <= 0) return { until: null, lacking: null };
++  let lines = saysAll(told) ? told.lines.data : null;
++  if (!lines && told.id) {
++    try {
++      const ask = asking(EVENT_STRIPE_MS);
++      const { id } = told;
++      const invoice = await ask((o) => stripe().invoices.retrieve(id, {}, o));
++      if (invoice.lines && subscriptionOfInvoice(invoice) === subscriptionId) {
++        const data = await everyLine(stripe(), ask, { ...invoice, id });
++        if (saysAll({ ...invoice, lines: { ...invoice.lines, data, has_more: false } }))
++          lines = data;
++      }
++    } catch (error) {
++      // An invoice Stripe does not have is an answer: asking again would not bring it.
++      if ((error as { code?: unknown } | null)?.code !== 'resource_missing') {
++        return { until: null, lacking: 'answer', error };
++      }
++    }
++  }
++  if (!lines) return { until: null, lacking: 'facts' };
++  const ends = lines.filter((l) => paysPeriod(l, subscriptionId)).map((l) => l.period.end);
++  return { until: ends.length > 0 ? new Date(Math.max(...ends) * 1000) : null, lacking: null };
++}
+diff --git a/packages/server/src/billing/revenue.ts b/packages/server/src/billing/revenue.ts
+index 83a90ffa83..e82b8d405c 100644
+--- a/packages/server/src/billing/revenue.ts
++++ b/packages/server/src/billing/revenue.ts
+@@ -83,10 +83,10 @@ class StripeTimeout extends Error {
+ }
+ 
+ /** Makes one call to Stripe with the options it is handed. */
+-type Ask = <T>(call: (options: Stripe.RequestOptions) => Promise<T>) => Promise<T>;
++export type Ask = <T>(call: (options: Stripe.RequestOptions) => Promise<T>) => Promise<T>;
+ 
+ /** Calls that have `ms` milliseconds together, from now on; without `ms` the client's own limits. */
+-function asking(ms: number | undefined): Ask {
++export function asking(ms: number | undefined): Ask {
+   if (ms === undefined) return (call) => call({});
+   const end = Date.now() + ms;
+   return async (call) => {
+@@ -122,6 +122,16 @@ async function everyPage<T extends { id: string }>(
+   return all;
+ }
+ 
++/** Every line of an invoice: those it came with, and the pages after them. */
++export const everyLine = (
++  stripe: Stripe,
++  ask: Ask,
++  { id, lines }: { id: string; lines: Stripe.Invoice['lines'] },
++): Promise<Stripe.InvoiceLineItem[]> =>
++  everyPage(lines, (after) =>
++    ask((o) => stripe.invoices.listLineItems(id, { limit: PAGE, ...after }, o)),
++  );
++
+ /** An object Stripe does not have is skipped: asking again would not bring it. */
+ async function unlessMissing(
+   stripe: Stripe,
+@@ -165,9 +175,7 @@ async function putInvoice(
+   const invoice = await ask((o) => stripe.invoices.retrieve(invoiceId, {}, o));
+   if (!subscriptionOfInvoice(invoice)) return skip('no_subscription');
+   if (invoice.status !== 'paid') return skip('not_paid');
+-  const lines = await everyPage(invoice.lines, (after) =>
+-    ask((o) => stripe.invoices.listLineItems(invoiceId, { limit: PAGE, ...after }, o)),
+-  );
++  const lines = await everyLine(stripe, ask, { id: invoiceId, lines: invoice.lines });
+   const rows = invoiceRows(invoice, lines);
+   if (rows.length === 0) return skip('not_paid');
+   for (const back of returns) {
+diff --git a/packages/server/test/billing/paid-invoice.test.ts b/packages/server/test/billing/paid-invoice.test.ts
+new file mode 100644
+index 0000000000..d9e56ca233
+--- /dev/null
++++ b/packages/server/test/billing/paid-invoice.test.ts
+@@ -0,0 +1,186 @@
++// TUI26S02f: only the invoice that was paid counts (autobuild/SPEC.md D16). Stripe gave up charging, somebody
++// pays, and Stripe ends the subscription: the workspace is open to the end of the period that this invoice was
++// for, and of no other. Told by the events of Stripe through the whole app, in every order and each twice;
++// Stripe is the stand-in, no live call. Days pass by moving back what is known (`ended-support.ts`).
++import { closeConnections } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { subscriptionFields } from '../../src/billing/index.ts';
++import { saveSubscription } from '../../src/billing/store.ts';
++import { unique } from '../request-path/support.ts';
++import { atStripe, clockOf, daysPass, endOf, rowOf, stateOf } from './ended-support.ts';
++import {
++  type BillingRig,
++  billingRig,
++  buildEvent,
++  ensureStandardPlan,
++  fixture,
++  paidTenant,
++} from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++let rig: BillingRig;
++beforeAll(async () => {
++  await ensureStandardPlan();
++  rig = await billingRig();
++}, 60_000);
++afterAll(() => rig?.close());
++
++const DAY_S = 86_400;
++const nowS = () => Math.floor(Date.now() / 1000);
++type Json = Record<string, unknown>;
++type Event = ReturnType<typeof buildEvent>;
++
++async function told(event: unknown, processed = true) {
++  const res = await rig.post(event);
++  expect([res.status, await res.json()]).toEqual([200, { received: true, processed }]);
++}
++/** The same news in an event of its own. */
++const again = (event: Event): Event => ({
++  ...buildEvent(event.type, event.data.object),
++  created: event.created,
++});
++
++const SHUT = { state: 'shut', stage: 'shut' };
++/** Open until `days` from now, but for the minutes a test takes. */
++async function opensFor(tenantId: string, days: number, label = '') {
++  const { openUntil } = await endOf(tenantId);
++  expect(openUntil, label).not.toBeNull();
++  const off = ((openUntil as Date).getTime() - Date.now()) / (DAY_S * 1000) - days;
++  expect(Math.abs(off), `${label}: ${off} days off`).toBeLessThan(0.01);
++  expect(await stateOf(tenantId), label).toMatchObject({ state: 'active', stage: 'ok' });
++}
++
++/** A line of the plan: its period from now, in days. */
++const regular = (id: string, from: number, to: number, amount = 9000): Json => ({
++  id: `il_${unique('l')}`,
++  object: 'line_item',
++  amount,
++  currency: 'eur',
++  parent: {
++    type: 'subscription_item_details',
++    subscription_item_details: { subscription: id, subscription_item: 'si_1', proration: false },
++  },
++  period: { start: nowS() + from * DAY_S, end: nowS() + to * DAY_S },
++  quantity: 2,
++});
++/** A line of something else on an invoice of the subscription: a proration, or a fee. */
++const item = (id: string, from: number, to: number, proration: boolean, amount = 500): Json => ({
++  ...regular(id, from, to, amount),
++  parent: {
++    type: 'invoice_item_details',
++    invoice_item_details: { invoice_item: 'ii_1', subscription: id, proration },
++  },
++});
++
++/** An invoice of the subscription at Stripe that is open, with these lines; it was tried. */
++function owes(id: string, lines: Json[], more: Json = {}): string {
++  const invoice = structuredClone(fixture('invoice.paid').data.object) as Json;
++  const total = lines.reduce((sum, line) => sum + (line.amount as number), 0);
++  Object.assign(invoice, { id: `in_${unique('i')}`, created: nowS(), status: 'open' });
++  Object.assign(invoice, { customer: atStripe(rig, id).customer, total, amount_due: total });
++  Object.assign(invoice, { total_excluding_tax: total, total_taxes: [], amount_paid: 0 });
++  Object.assign(invoice, { status_transitions: {}, parent: ofSubscription(id) });
++  invoice.lines = { object: 'list', data: lines, has_more: false, url: '' };
++  Object.assign(invoice, more);
++  rig.mock.state.invoices.set(invoice.id as string, invoice as never);
++  return invoice.id as string;
++}
++const ofSubscription = (id: string): Json => ({
++  type: 'subscription_details',
++  subscription_details: { metadata: {}, subscription: id },
++});
++
++/** Somebody pays it at Stripe; `invoice.paid`, to be told by hand. A moment later than all that is known. */
++async function pays(invoiceId: string): Promise<Event> {
++  await rig.hold(() => rig.mock.payInvoice(invoiceId));
++  const paid = buildEvent('invoice.paid', rig.mock.state.invoices.get(invoiceId));
++  return { ...paid, created: nowS() + 2 };
++}
++
++/** A workspace; its subscription runs in a period of `days` more days at Stripe, which our row knows. */
++async function customer(days: number) {
++  const t = await paidTenant(rig);
++  await runsFor(t.tenantId, t.subscriptionId, days);
++  return { tenantId: t.tenantId, id: t.subscriptionId };
++}
++async function runsFor(tenantId: string, id: string, days: number) {
++  Object.assign(atStripe(rig, id).items.data[0] ?? {}, {
++    current_period_start: nowS() - 60,
++    current_period_end: nowS() + days * DAY_S,
++  });
++  await saveSubscription(tenantId, 'standard', subscriptionFields(atStripe(rig, id) as never));
++}
++/** Another subscription of the workspace, with a period of `days` more days. */
++async function another(tenantId: string, like: string, days: number): Promise<string> {
++  const sub = structuredClone(atStripe(rig, like));
++  Object.assign(sub, { id: `sub_${unique('b')}`, latest_invoice: null });
++  rig.mock.state.subscriptions.set(sub.id, sub);
++  await runsFor(tenantId, sub.id, days);
++  return sub.id;
++}
++/** Stripe gives it up; told. */
++async function givenUp(id: string) {
++  Object.assign(atStripe(rig, id), { status: 'unpaid' });
++  await told(buildEvent('customer.subscription.updated', atStripe(rig, id)));
++  expect(await rowOf(id)).toMatchObject({ status: 'unpaid' });
++}
++/** Stripe ends it now, asked by nobody: the event, to be told by hand. */
++function ends(id: string): Event {
++  Object.assign(atStripe(rig, id), { status: 'canceled', canceled_at: nowS(), ended_at: nowS() });
++  return buildEvent('customer.subscription.deleted', atStripe(rig, id));
++}
++/** The orders in which a payment and an end are told, each once or twice. */
++const ORDERS = [
++  'end paid',
++  'paid end',
++  'paid paid end end paid',
++  'end end paid paid',
++  'paid end end paid',
++];
++
++describe('the two ways that were left (TUI26S02e, review)', () => {
++  it.each([
++    ['a small one, for something else', (id: string) => [item(id, -3, -3, false)]],
++    ['an older one, for last month', (id: string) => [regular(id, -33, -3, 1500)]],
++  ])(
++    'a yearly subscription is `unpaid` and %s is paid: 14 days, no year',
++    async (_, lines) => {
++      for (const order of ORDERS) {
++        const t = await customer(300);
++        owes(t.id, [regular(t.id, -1, 300)]);
++        const small = owes(t.id, lines(t.id));
++        await givenUp(t.id);
++        const paid = await pays(small);
++        const end = ends(t.id);
++        for (const what of order.split(' ')) await told(again(what === 'end' ? end : paid));
++        expect(await clockOf(t.tenantId)).toBeNull();
++        await opensFor(t.tenantId, 14, order);
++        await daysPass(rig, t.tenantId, [t.id], 14.1);
++        expect(await stateOf(t.tenantId), order).toMatchObject(SHUT);
++      }
++    },
++    60_000,
++  );
++
++  it('two are left behind and one is paid: the period of that one, not the longer one of the other', async () => {
++    for (const order of ['a b paid', 'b a paid', 'paid a b', 'a paid b', 'b paid a a paid b']) {
++      const t = await customer(300);
++      const b = await another(t.tenantId, t.id, 25);
++      owes(t.id, [regular(t.id, -1, 300)]);
++      const month = owes(b, [regular(b, -5, 25, 1500)]);
++      await givenUp(t.id);
++      await givenUp(b);
++      const events = { paid: await pays(month), a: ends(t.id), b: ends(b) };
++      for (const what of order.split(' ')) await told(again(events[what as keyof typeof events]));
++      await opensFor(t.tenantId, 25, order);
++      await daysPass(rig, t.tenantId, [t.id, b], 25.1);
++      expect(await stateOf(t.tenantId), order).toMatchObject(SHUT);
++    }
++  }, 60_000);
++});
+diff --git a/packages/server/test/isolation-inputs/platform-api.ts b/packages/server/test/isolation-inputs/platform-api.ts
+index c6bdb0d08b..827a5ab5c0 100644
+--- a/packages/server/test/isolation-inputs/platform-api.ts
++++ b/packages/server/test/isolation-inputs/platform-api.ts
+@@ -615,6 +615,31 @@ export const functions: PlatformInputs = {
+       { type: 'timestamptz', value: () => null },
+       { type: 'timestamptz', value: () => null },
+       { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
++      {
++        type: 'text',
++        value: (t) => t.subscriptionId,
++        id: 'subscriptionId',
++        swap: ['subscriptionId'],
++      },
++    ],
++  },
++  // The last day an invoice paid (migration 5993): written only where the subscription is the tenant's, so
++  // neither B's tenant id with A's subscription nor A's with B's writes anything.
++  billing_invoice_paid: {
++    args: [
++      {
++        type: 'uuid',
++        value: (t) => t.tenantId,
++        id: 'tenantId',
++        swap: ['tenantId', ...FOREIGN],
++      },
++      {
++        type: 'text',
++        value: (t) => t.subscriptionId,
++        id: 'subscriptionId',
++        swap: ['subscriptionId'],
++      },
++      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+     ],
+   },
+   // The alert about a paid signup without a workspace (migration 5981): an id of B that names no
+diff --git a/packages/server/test/isolation/client-functions.test.ts b/packages/server/test/isolation/client-functions.test.ts
+index 64aac0d56d..be7ad86f42 100644
+--- a/packages/server/test/isolation/client-functions.test.ts
++++ b/packages/server/test/isolation/client-functions.test.ts
+@@ -189,6 +189,9 @@ const SURFACE: Record<string, Surface> = {
+   // server passes: a hold that keeps it open longer, never shorter; CF-8: since when it is gone and until
+   // when its data is kept, dates only.
+   billing_end_hold: at('CF-7'),
++  // CF-7 too: the last day an invoice paid (migration 5993; pg_temp last), by the tenant id the server passes
++  // and only for a subscription of that tenant.
++  billing_invoice_paid: at('CF-7'),
+   workspace_end: at('CF-8'),
+   // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
+   // 3110; pg_temp last; row CF-TS7B-1).
