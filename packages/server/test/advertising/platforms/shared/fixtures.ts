@@ -16,6 +16,11 @@ export interface RecordedFixture {
   operation: string;
   /** '<operation>/<file>.json' */
   name: string;
+  /**
+   * By the file's name. What is read says `error`, not the kind: an operation that always refuses has
+   * its refusal in `answer.json`, and an `error*` file may hold a value (each entry of `sendResults`
+   * with an error of its own, or null for an object that is gone).
+   */
   kind: 'build' | 'answer' | 'error';
   /** Whole: what the file leaves out comes from the platform's base. */
   ctx: WireContext;
@@ -25,9 +30,9 @@ export interface RecordedFixture {
   request: WireRequest | null;
   /** answer, error: else null. */
   response: WireResponse | null;
-  /** answer: what the wire reads. */
+  /** answer, error: what the wire reads, where `error` is null. Else null. */
   value: unknown;
-  /** error: as much of the WireError as the file has (message, field, outcome and wait too); at least the class and the code. */
+  /** The error the wire reads, or null: as much of the WireError as the file has (message, field, outcome and wait too); at least the class and the code. */
   error: Partial<WireError> | null;
   confirmed: boolean;
 }
@@ -149,6 +154,18 @@ function jsonText(body: unknown): string {
     return `${mark}${digits.length - 1}`;
   });
   return text.replace(/"\\u0000int(\d+)"/g, (_all, at: string) => digits[Number(at)] as string);
+}
+
+/** The library types do not know the reviver's third argument. */
+type Reviver = Parameters<typeof JSON.parse>[1];
+
+/** The value of a file's text. A whole number that JSON would change without a word is refused. */
+function readJson(text: string): unknown {
+  const exact = (_key: string, value: unknown, context: { source?: string }): unknown =>
+    Number.isInteger(value) && !Number.isSafeInteger(value) && String(value) !== context.source
+      ? fail(`JSON changes the number ${context.source}: write it as text or by $int`)
+      : value;
+  return JSON.parse(text, exact as Reviver);
 }
 
 // ---------- the parts of a file ----------
@@ -330,7 +347,7 @@ export function readFixtures(source: FixtureSource): RecordedFixture[] {
         const kind = (FILE.exec(file)?.[1] ??
           fail(`${folder}/${file}: not named <build|answer|error>[-case].json`)) as Kind;
         try {
-          const data: unknown = JSON.parse(readFileSync(new URL(file, path), 'utf8'));
+          const data = readJson(readFileSync(new URL(file, path), 'utf8'));
           const read = readFile(data, kind, folder, source);
           return { operation, name: `${operation}/${file}`, kind, ...read };
         } catch (error) {

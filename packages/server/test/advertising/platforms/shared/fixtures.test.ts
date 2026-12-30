@@ -31,6 +31,18 @@ import type { AnyOperation } from './kit.ts';
 /** Fixtures that cannot hold, each with its reason; at most five in all. */
 const NOT_HELD: Readonly<Record<string, string>> = {};
 
+const NEGATIVE = {
+  field: 'ad_group_criterion.negative',
+  reason: 'the wire reads it to leave negative keywords out; the file was written without it',
+};
+/** Fixtures that hold but for one field the wire reads beside those of the file. They count as not held. */
+const ONE_FIELD_MORE: Readonly<Record<string, { field: string; reason: string }>> = {
+  'google: getObject/build-keyword.json': NEGATIVE,
+  'google: listObjects/build-keyword-next.json': NEGATIVE,
+  'google: listObjects/build-keyword-one-ad_group.json': NEGATIVE,
+  'google: listObjects/build-keyword.json': NEGATIVE,
+};
+
 type Operations = Map<string, (fixture: RecordedFixture) => [AnyOperation, unknown]>;
 
 const table = (...groups: (readonly [string, object | null])[]): Operations =>
@@ -130,27 +142,23 @@ function bodyOf(wanted: WireRequest['body'], got: WireRequest['body']): [unknown
 }
 
 /**
- * Google's query is compared by its parts, as its own tests do: the order of fields and conditions
- * is free, and it may read more fields, but no other segment.
+ * Google's query is compared by its parts: only the order of its fields and conditions is free.
+ * `more` is the one field a fixture of ONE_FIELD_MORE lacks.
  */
-function queryHolds(wanted: string, got: string): boolean {
-  const want = readQuery(wanted);
-  const have = readQuery(got);
-  const conditions = ({ where }: typeof want) => [...new Set(where.map(({ text }) => text))].sort();
-  const segments = ({ select }: typeof want) =>
-    [...new Set(select.filter((field) => field.startsWith('segments.')))].sort();
-  return (
-    isDeepStrictEqual(
-      [have.from, conditions(have), have.orderBy, have.limit, segments(have)],
-      [want.from, conditions(want), want.orderBy, want.limit, segments(want)],
-    ) && want.select.every((field) => have.select.includes(field))
-  );
+function queryHolds(wanted: string, got: string, more?: string): boolean {
+  const parts = (query: string, fields: readonly string[] = []) => {
+    const { from, where, orderBy, limit, select } = readQuery(query);
+    const conditions = where.map(({ text }) => text).sort();
+    return { from, conditions, orderBy, limit, select: [...select, ...fields].sort() };
+  };
+  return isDeepStrictEqual(parts(got), parts(wanted, more === undefined ? [] : [more]));
 }
 
 function requestProblems(
   platform: BuiltAdsPlatform,
   wanted: WireRequest,
   got: WireRequest,
+  more?: string,
 ): string[] {
   const form = ({ body: _, secrets, ...rest }: WireRequest) => ({
     ...rest,
@@ -160,7 +168,7 @@ function requestProblems(
   if (platform === 'google') {
     const [a, b] = [want, have] as ({ query?: unknown } | undefined)[];
     if (typeof a?.query === 'string' && typeof b?.query === 'string') {
-      if (queryHolds(a.query, b.query)) {
+      if (queryHolds(a.query, b.query, more)) {
         [want, have] = [
           { ...a, query: '' },
           { ...b, query: '' },
@@ -212,7 +220,8 @@ function problemsOf(platform: BuiltAdsPlatform, fixture: RecordedFixture): strin
   const [operation, input] = found(fixture);
   const { ctx } = fixture;
   if (fixture.request) {
-    return requestProblems(platform, fixture.request, operation.build(ctx, input));
+    const more = ONE_FIELD_MORE[`${platform}: ${fixture.name}`]?.field;
+    return requestProblems(platform, fixture.request, operation.build(ctx, input), more);
   }
   if (!fixture.response) return ['neither a request nor a response'];
   const answer = operation.parse(ctx, input, fixture.response);
@@ -263,11 +272,12 @@ describe.each(PLATFORM_NAMES)('the fixtures of %s', (platform) => {
 });
 
 it('at most five fixtures do not hold, and each of them is one that is read', () => {
-  expect(Object.keys(NOT_HELD).length).toBeLessThanOrEqual(5);
+  const notHeld = [...Object.keys(NOT_HELD), ...Object.keys(ONE_FIELD_MORE)];
+  expect(notHeld.length).toBeLessThanOrEqual(5);
   const names = PLATFORM_NAMES.flatMap((platform) =>
     readFixtures(sourceOf(platform)).map((f) => `${platform}: ${f.name}`),
   );
-  for (const name of Object.keys(NOT_HELD)) expect(names).toContain(name);
+  for (const name of notHeld) expect(names).toContain(name);
 });
 
 // ---------- broken files ----------
@@ -328,10 +338,30 @@ describe('a broken file', () => {
     expect(() => readFixtures(source)).toThrow(`listThings/${kind}-bad.json: `);
   });
 
+  it('with a number that JSON would change is refused with its name', () => {
+    const source = folderWith({ 'listThings/answer.json': GOOD.answer });
+    const text = JSON.stringify(GOOD.answer).replace('"value":1', '"value":12345678901234567');
+    writeFileSync(new URL('listThings/answer.json', source.folder), text);
+    expect(() => readFixtures(source)).toThrow(
+      'listThings/answer.json: JSON changes the number 12345678901234567',
+    );
+  });
+
   it('is refused for its own name', () => {
     const source = folderWith({ 'listThings/other.json': {} });
     expect(() => readFixtures(source)).toThrow('listThings/other.json');
   });
+});
+
+it('what is read is told by `error`, whatever the name of the file', () => {
+  const [answer, failed] = readFixtures(
+    folderWith({
+      'listThings/answer.json': { ...head, response, expected: { ok: false, error } },
+      'listThings/error.json': { ...head, response, expected: { ok: true, value: null } },
+    }),
+  );
+  expect(answer).toMatchObject({ kind: 'answer', value: null, error });
+  expect(failed).toMatchObject({ kind: 'error', value: null, error: null });
 });
 
 describe('a folder', () => {
