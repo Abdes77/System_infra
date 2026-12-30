@@ -69,3 +69,7 @@ A fresh reader held the answers against the code of c97788557a: 17 held. Each of
 ## Rescue of TIMPSCS01 (30 December 2026)
 
 No check, test or requirement of the step was changed. Its four attempts ended red outside its code: (1) `revenue/deletion.test.ts` and `restore/imports.test.ts` (repaired in main by pull request 292), (2) `ads-wire-google/test/media.test.ts` (repaired by d4d0c906cd), (3) `intake/collect.test.ts` at its 5 s limit, as slow without the step (repaired by e6d97a1a13), (4) the gate's guard, before any run was judged: the session had committed the merge of main b7b7de539b and six repairs of tests while the step was open, and two of those files are protected for it. The step is issued again under its own name on the branch that holds them. From now on the session merges and picks only between two steps.
+
+## After the review of TIMPSCS02 (30 December 2026)
+
+Its notes 1 and 2 are in the briefs of S06a and S07. Its note 3 (case 6 of `packages/server/test/isolation/intake-cases/suggest.ts` says which answer it expects; the exact change is in `autobuild/reports/TIMPSCS02.review.md`, line "For S04 or S10") fits no later step, whose guard protects that file: it is made at the closing, before the last whole run, by a repair agent.

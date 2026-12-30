@@ -42,6 +42,8 @@ What goes is named in `takesOut`, never silently; `isSettled` is true when the p
 - *sure*: `matchHeaders` reason `key`, `label`, `concept`; *likely*: `similar`, `kind`, or any other. Word and reason, never a number.
 Also here, pure: `openOf(answer)`, the open places in the order of the tables: columns by `open` without what is settled; **tables without a type by `tables` (`target === null` and no settled `(table, null)`)**, not by `open`, because a file read later adds nothing there; and `fieldsOfColumn(plan, table, column)`, every field that reads it, each with the columns it is read together with.
 
+- **From the review of S02** (`autobuild/reports/TIMPSCS02.review.md`, notes 1 and 2): `plan.suggest` can answer `cannot: not_readable` for a column that already has a field in the plan, because the rules give "Email", "Website" and "Phone" their field by the header alone. A change on such a column is judged by the plan, never by the assumption that `suggest` gives its field again.
+
 ## Done when
 
 - `pnpm install --offline --frozen-lockfile`, then `pnpm test apps/client/test/data-imports-changes.test.ts apps/client/test/data-imports-sureness.test.ts` passes: each case above; for case 9: two tables share a text field and one makes it a number, then the other is a number too, read as one; the same without a field for the other, then the changed one has its own key and the other is untouched
