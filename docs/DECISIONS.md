@@ -16105,6 +16105,10 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS01 review: the 1,048,576 bytes of the wishes are counted as the text of their `jsonb` column (a space after each `:` and `,`), since the check of the table (TIMPCS02) counts that text; many small options would else pass here and be refused at saving.
 - TIMPCS02 (track TIMPC): the audit entry of `project.delete` does not count the row of `intake_setup`: the row always goes in the commit that deletes the project, so `projects: 1` says it, and the counts of the entry stay as they are for the tracks that change the same sweep.
 - TIMPCS02 (track TIMPC): `intake_setup` has 3 rows a page in a restore, a page of about 16.5 MiB at the very worst (a row is at most 5.5: `wishes` 1, `items` and `made` 2 each, `plan_before` 0.5). The other intake tables stay near 10; a row that is full in all four columns needs 500 long items in two rounds.
+- TIMPCS03: case 57 is compared across two workspaces with the same ids, one of which has the hidden field, field with options and record type besides: the whole view must be equal once ids made for it are numbered, so a count or a note tells nothing either. "A hidden option" is an option of a choice field the person does not see: the configuration hides fields and record types, never a single option.
+- TIMPCS03: case 57 at `save` also asks for a read-only record type and for a hidden field of a type that would not fit, both answered as an unknown id (D33); a refused save with good choices beside the hidden one keeps none of them.
+- TIMPCS03: case 53 runs over the first 20 set-ups of `gen.ts` on the CRM template that can be published (its small template stands in no database) and give operations; the character NUL is taken out of their names, which no `jsonb` takes and the import removes. It also asks that every role with `customize` gets the rule.
+- TIMPCS03: case 56 expects in `fields` exactly the items that are not live, sorted; an option that is published in another field is a missing one; the operations in an open draft do not count as published.
 
 ## Final build, track T15D
 

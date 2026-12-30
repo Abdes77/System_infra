@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIMPCS03",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "20cc5c4af068f12f7d7f320a2e61bfe88366ca76",
     "issued": false,
-    "issued_at": "2026-12-30T04:23:51Z"
+    "issued_at": "2026-12-30T04:24:38Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPCS01": {
@@ -92,7 +94,7 @@
     "TIMPCS08",
     "TIMPCS09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01GMj2dGKbaWUKkcwg8hSepx",
   "runner_started_at": "2026-12-29T22:05:56Z",
   "taken_over_at": "2026-12-30T04:24:35Z"
 }
