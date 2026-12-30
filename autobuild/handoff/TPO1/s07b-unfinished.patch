@@ -1,0 +1,2903 @@
+From 16bfc25d518350d83f28f223f2b7328187b6cf31 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 07:24:26 +0000
+Subject: [PATCH] TPO1S07b: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S07b.md                 |   72 +
+ docs/DECISIONS.md                             |    9 +
+ packages/server/src/posts/accounts.ts         |    2 +
+ packages/server/src/posts/requests.ts         |   11 +-
+ packages/server/src/posts/seams.ts            |    2 +-
+ packages/server/src/posts/transport.ts        |  250 ++-
+ packages/server/src/posts/uploads.ts          |  360 ++++
+ .../test/adapters/max-request-bytes.test.ts   |   17 +-
+ packages/server/test/posts/support.ts         |   35 +-
+ packages/server/test/posts/transport.test.ts  |   52 +-
+ packages/server/test/posts/uploads.test.ts    | 1587 +++++++++++++++++
+ 11 files changed, 2327 insertions(+), 70 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S07b.md
+ create mode 100644 packages/server/src/posts/uploads.ts
+ create mode 100644 packages/server/test/posts/uploads.test.ts
+
+diff --git a/autobuild/reports/TPO1S07b.md b/autobuild/reports/TPO1S07b.md
+new file mode 100644
+index 0000000000..e1fd9f5838
+--- /dev/null
++++ b/autobuild/reports/TPO1S07b.md
+@@ -0,0 +1,72 @@
++STATUS: BLOCKED
++
++Waiting for the database
++
++Verify: shared, not run by the builder
++
++The code and the tests are written. BLOCKED only because no test has run against the database yet: the step's own commands are owed (see "Not yet run"). Nothing below counts as proof of a "Done when" item until they have passed.
++
++Built: `packages/server/src/posts/uploads.ts` (`boundsOf`, `takeBytes`, `readStep`), the branch for `upload` and `uploadOf` in `transport.ts`, and `packages/server/test/posts/uploads.test.ts` (74 cases).
++
++## An incident in this half: my run reached the local dev database
++
++I was told to touch no database. One dry run did, once, at about 06:38 UTC. To try `transport.test.ts` against stand-ins I ran it with a config that set no database URL. Without one `commandEnv` (packages/db/src/env.ts) falls back to the target `dev`, and helpers I had not replaced connected to it. By the code that is the local `erp_dev`, not the `erp_test` of the running verify; both are on the same PostgreSQL server.
++
++- Read from the code, not looked up in the database. Written for certain: one row of `platform.post_switches` for a made-up company, which the same test deletes again.
++- Possible: keys of `posts.*` and `connectors.*` in `platform.features` (`on conflict do nothing`), and rows under made-up company ids from the advertising cases.
++- Not cleaned up and not inspected, since that needs the database. To decide by the session: look at `erp_dev`, or make it anew.
++- Since then every config of mine names a dead port for every database URL, and that run was not repeated.
++
++## Commands run, without a database
++
++All with `nice -n 19`, one worker, configs outside the repository.
++
++- `uploads.test.ts` against stand-ins: `Tests 74 passed (74)`, every database URL dead. **This is a dry run, not the real one.** Stand-ins replace the reads of channel and connection, the renewal, the slots, the staff switch, the features and the alarm count. The gate, the sockets, the sender, the box, the wires and the door are the real ones.
++- `requests`, `accounts`, `answers`, `upload-box`, both `importers.test.ts`, `max-request-bytes.test.ts`, `tools/test/vitest-projects.test.ts`: `Tests 1 failed | 1123 passed | 1 skipped (1125)`. The failure is the `jsonb` case of `upload-box`, the skip one group of `max-request-bytes`; both ended at the dead port. The source scan with the three new offenders passed. `vitest-projects` ran before the last case was added to `uploads.test.ts`.
++- `tsc --noEmit` in `packages/server`: exit 0. The test files with a private tsconfig: no error in a file of this step; two in `packages/server/test/procedures/support.ts`, which this step does not touch (it imports an `.mjs` without types).
++- `biome check` on the touched code and test files: clean. `no-crm-code`, `imports`, `literal-text`: ok.
++- Do the tests catch a fault? 39 were planted one at a time in `uploads.ts` and `transport.ts`, through a transform, not in the files. 37 were caught at once. One showed a gap (a reader that takes a refusal for a success); a case was added and catches it. One survives on purpose: the second comparison of the address, on the copy that is sent, repeats the first. Two earlier rounds were thrown away: vitest's module cache replayed old code. That cache (`node_modules/.vitest-cache` of this worktree, all of it from these runs) was deleted.
++
++## Not yet run
++
++- `packages/server/test/posts/uploads.test.ts` against the database.
++- `packages/server/test/posts/transport.test.ts`, changed here. In the dry run 89 of 118 passed; the 29 others failed where stand-ins and database did not fit together, as far as the messages say. Not proven: the real run decides.
++- `upload-box.test.ts`, "opens after a round through a `jsonb` column"; `max-request-bytes.test.ts`, "a connector operation whose build asks for a larger body"; `switches.test.ts`; `packages/server/test/connectors/send` but its `importers.test.ts`.
++- `pg_ctlcluster 16 main start`, then `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/adapters/max-request-bytes.test.ts`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, `pnpm test tools/test/vitest-projects.test.ts`.
++
++## Done when
++
++Where each item is tested, all in `uploads.test.ts` unless named. Passed in the dry run only.
++
++- **Whole ways**: "with the pretended networks, from the plan to the post" (LinkedIn's video in parts with `wait` and `look`, TikTok's last part that publishes, three pictures) and "the wire of Google, a post with a picture". Each answer is searched for an address, whole and as path; `done` and box go through JSON between two calls.
++- **`lost`**: "an answer that came and cannot be used": half a body, readers that throw or answer nothing usable, bad addresses, sealing without keys, an address in `values`, `draftId`, `keptUntil`, `location` or a published post; the old `done` and box go through again.
++- **Boxes**: "a box that is not the one of this preparation": mixed, emptied, C1 with C2 (active and paused), B's box in A's call.
++- **Mistakes of the caller and bytes**: "a mistake of the caller is a TypeError, and nothing is sent" and "the bytes of a file".
++- **Reel, X's form, LinkedIn and Google with bytes on an API host**: "a Reel, which Facebook fetches itself" and "a form in parts" (22 names of members, before and after the file).
++- **Addresses**: "an upload goes to an address of the opened box, sign for sign", with the 302.
++- **Size**: "how much leaves in one request"; the offenders in `max-request-bytes.test.ts`.
++- **401 and missing keys**: "a 401 to an upload"; "the keys are missing: later, and nobody is accused".
++- **Errors of the gate**: "an error of the gate", all 17 codes with a marked path.
++
++## Changed files
++
++- No file of the `protect` list and no frozen contract was changed.
++- `packages/server/test/adapters/max-request-bytes.test.ts` names one more file, `posts/uploads.ts`. **This is no weakening**: the test is there so that no code raises the gate's limit that does not check whose request it is. It allows one file by its full name, behind the door's checks, no folder and no pattern. Its planted cases stay, and `posts/transport.ts`, `posts/uploads/other.ts` and `posts/fake/wire.ts` join them as offenders.
++- Neither `uploads.ts` nor `transport.ts` re-exports the upload box; the last case of `uploads.test.ts` and `importers.test.ts` hold it.
++
++Existing code (rule 14): no search outside, since these are the platform's own rules. No dependency added.
++
++Deviations:
++- `packages/server/test/posts/support.ts` and `transport.test.ts`, outside "Owns", were changed. The door now reads the answers to `prepare` and `publish` itself, so the pretended wires need readers for them, and the cases that expected the raw response of a `publish` expect `published`. In "the request goes to `errorOf` for what has no reader" these two moved to the readers' side.
++- `accounts.ts` exports the names of members that say whose a request is, `requests.ts` its `isWritten`: used by `uploads.ts` and `transport.ts` instead of a second copy.
++
++Skipped: none
++
++Open points: the refused names of the query (`REFUSED_NAMES`, TPO1S07d) hold for upload addresses too; a network whose address has, say, `key` in its query would be refused. To check at each new network.
++Open points: `erp_dev` may hold rows of the incident above.
++For Fable: the strict pattern of a form's text (`MEMBER` in `uploads.ts`): is there a head of a member that it passes and a server reads in another way?
++For Fable: `namesAddress` over the whole value of the wire is what keeps an address out of `done`; look for a coding of an address that it does not find.
++For the live check: X's form in parts, LinkedIn's parts and the Reel have run against stand-ins and local servers only.
++Plan changes needed: TPO2: commit the claim (`sending`) before `publish` is called, which this step cannot see to; `address_gone` begins that file anew; `lost` at `publish` is `unsure`; `status` is for `post_attempts` (5814); `prepare` always gets `upload`; `prepared_mixed` begins anew.
++Plan changes needed: TPO8, TPO10, TPO11 and the tracks of TikTok, X and YouTube: an address stands in `addresses` and nowhere else, or the answer is `lost`.
++Plan changes needed: X: its form may name no account; whether its API has such a member (`additional_owners`, from general knowledge, not checked) is to be looked up before its wire is entered.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index abcf08d78d..46c1afc7dc 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -17205,3 +17205,12 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S07e: `namesAddress` reads names of members too, and texts coded in percent signs or in JSON, and takes capitals, a port, a user and a trailing dot for the same host. Without a row the bare name of such a host counts as well. It finds too much rather than too little.
+ - TPO1S07e (review): an address that is the start of our row's path and a query passes: a network may hand out one address for all uploads and tell them apart in the query, and its row would else have to be widened to the whole host. Only the bare start, or one with an empty query, is refused.
+ - TPO1S07e (review): a dot, slash or backslash coded more than once in the path (`%252e`) is refused as one coded once is, for a far end that decodes twice.
++- TPO1S07b: `max-request-bytes.test.ts` allows one more file, `posts/uploads.ts`, by its full name. This is no weakening: the test is there so that no code raises the gate's limit that does not check whose request it is, and this file does so only for a request with `bodyOf`, behind the door's checks and at most to 6,291,456. Its planted cases stay and three offenders join them.
++- TPO1S07b: a file that holds the boundary of its form is `wrong_account`, with the alarm, as the brief asks for a refusal and names no word: a boundary of a wire does not stand in a file by chance. A file that holds `{{secret:` is `bad_text`, without the alarm: it is the customer's file, and the sender would blame the wire.
++- TPO1S07b: bytes that do not come, or are not as many as asked for, are `not_available`: nothing left, nobody is accused, and the same step can be asked again. The log line names our ids, never the error of `bytesOf`.
++- TPO1S07b: an upload is POST or PUT only, and `before` or `after` beside `uploadOf` is refused: at an address handed out nobody reads a text around the bytes, and no wire writes one.
++- TPO1S07b: the text around the bytes of a form is read by one strict pattern: ASCII, whole line ends, names of letters, digits and `[0]`, no `name*=`, no URN of LinkedIn, no value that begins like JSON. What a server may read in another way than we do is refused, not guessed.
++- TPO1S07b: an address of the opened box may stand in the `url` of an upload only. In a header, in a body, or in the `url` of a request that is not marked as an upload it is `wrong_account`.
++- TPO1S07b: `prepare` without `upload` for a plan without a file is `ready` when the wire has nothing to send, and a `TypeError` when it has: what is prepared belongs to a target, and without one it could not be sealed.
++- TPO1S07b: from an answer only the members of the contract go on (`Prepared`, `WireWait`, `PublishAnswer`); a value of another form is `lost`. What a wire adds would be stored without anybody having looked at it.
++- TPO1S07b: a reader that takes an answer of 400 or more for a success is `lost`, by the rule of `answers.ts` for `errorOf`.
+diff --git a/packages/server/src/posts/accounts.ts b/packages/server/src/posts/accounts.ts
+index 1e6a588838..98f4f7ef02 100644
+--- a/packages/server/src/posts/accounts.ts
++++ b/packages/server/src/posts/accounts.ts
+@@ -303,6 +303,8 @@ const NO_WORD = /^[^\p{L}\p{N}]+/u;
+ const STARTS_WITH_URN = /^(?:\w{1,40}[:(,]+)*urn:/i;
+ /** Where a thing in the path is acted on in the name of the `actor`, whoever's the thing is. */
+ const LINKEDIN_BY_ACTOR: ReadonlySet<string> = new Set(['socialActions', 'socialMetadata']);
++/** The names of members that say for whom a call acts, at any network, for who reads a form (`uploads.ts`). */
++export const ACCOUNT_MEMBERS: ReadonlySet<string> = new Set([...META_MEMBERS, ...LINKEDIN_WHO]);
+ const isOrganization = (value: unknown): boolean =>
+   typeof value === 'string' && /^urn:li:organization:\d+$/.test(value);
+ 
+diff --git a/packages/server/src/posts/requests.ts b/packages/server/src/posts/requests.ts
+index 7a5edfc52d..822a2b8eff 100644
+--- a/packages/server/src/posts/requests.ts
++++ b/packages/server/src/posts/requests.ts
+@@ -45,10 +45,11 @@ export type Built =
+   /** `prepare` has nothing left to do. */
+   | { kind: 'ready' }
+   /**
+-   * `request`: checked, and it names the account. The other two are NOT, and are never sent as they are:
++   * `request`: checked, and it names the account. The other two are NOT, and are never sent before
++   * `boundsOf` of `uploads.ts` has passed them:
+    * - `upload` goes to an address the network handed out and names no account: the address has to be
+-   *   that of the opened box (TPO1S07b);
+-   * - `parts`: a form in parts whose text nobody has read (TPO1S07b).
++   *   that of the opened box;
++   * - `parts`: a form in parts whose text nobody has read.
+    * `price` null: this operation has no class, so at a network with a price it is not sent.
+    */
+   | { kind: 'request' | 'upload' | 'parts'; request: WireRequest; price: PriceClass | null }
+@@ -231,7 +232,7 @@ function faultOf(
+     if (method !== (other?.method ?? 'GET')) return 'method';
+     if (bodyOf !== undefined || (method === 'GET' && body !== undefined)) return 'shape';
+   }
+-  // Where an upload may go is the door's table (TPO1S07e).
++  // Where an upload may go is the box's table (`upload-box.ts`).
+   if (!isUpload && !(hostsOf(network).includes(at.host) && wire.hosts.includes(at.host))) {
+     return 'host';
+   }
+@@ -265,7 +266,7 @@ const holdsPlaceholder = (body: WireRequest['body']): boolean =>
+   (bodyText(body) ?? '').includes(PLACEHOLDER_START);
+ 
+ /** Whether a text of the ask holds a placeholder; `done` holds what networks and wires wrote, no person. */
+-function isWritten(ask: Ask): boolean {
++export function isWritten(ask: Ask): boolean {
+   const { done: _notWritten, ...rest } = ask as Ask & { done?: Prepared };
+   const holds = (value: unknown): boolean => {
+     if (typeof value === 'string') return value.includes(PLACEHOLDER_START);
+diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
+index b968d9526c..d7e4ab9b10 100644
+--- a/packages/server/src/posts/seams.ts
++++ b/packages/server/src/posts/seams.ts
+@@ -23,7 +23,7 @@ export interface PostNetworkSeam {
+   accountsIn?: AccountReader;
+   /** Its place for uploads, as in the table of TPO1S07e; read there. */
+   upload?: { host: string; path: string; token: boolean } | null;
+-  /** Whether a form in parts may go to its API host; read by TPO1S07b. */
++  /** Whether a form in parts may go to its API host; left out: as in the table of `uploads.ts`. */
+   form?: boolean;
+ }
+ 
+diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
+index 06db80047b..5e15d89eef 100644
+--- a/packages/server/src/posts/transport.ts
++++ b/packages/server/src/posts/transport.ts
+@@ -3,10 +3,12 @@
+ // no request, no wire, no host, no time and no list of features: the network, its feature, its switch, its
+ // hosts and its vendor are those of the channel's row, the account and the sign-in too.
+ //
+-// The order, all of it before a slot is taken or a box is opened: the channel; whether its network can be
++// The order, all of it before a slot is taken or the token is read: the channel; whether its network can be
+ // used at all, and that the wire is that network's; features, the switch, the channel's status, the seal
+ // of the vendor; the request, built and checked (`requests.ts`, then `checkRequest` of the sender); whose
+-// token it goes with. Then `connectors/send/` sends it, and minutes can pass there: a renewal, a slot, a
++// token it goes with. For `prepare` and `publish` the box of upload addresses is opened before the request
++// is built, and the bytes of a file are read right before it is sent: `uploads.ts` has the rules of both and
++// reads their answers. Then `connectors/send/` sends it, and minutes can pass there: a renewal, a slot, a
+ // 401 and its repeat. So what can change is asked again right before every request that leaves, the read of
+ // a Page's token and the renewal of a token included, and the switch last of all: nothing is waited for
+ // between its answer and the gate, or its ten seconds (`switches.ts`) would not hold.
+@@ -16,17 +18,21 @@
+ //
+ // Never call it inside a database transaction (`connectors/send/send.ts` says why). What a network or a
+ // person wrote is in no log line and no error of this file, nor is an `EgressError`, which holds an address.
++// Nor does an address for uploads leave it: it goes into the box, and `upload-box.ts` is not exported here.
+ import { type Actor, platformApi, type TenantDb } from '@erp/db';
+ import {
+   type Network,
+   NO_ACCOUNT_FACTS,
++  NOTHING_PREPARED,
+   type PostWire,
++  type Prepared,
+   type WireAccount,
+   type WireError,
+   type WireRequest,
+   type WireResponse,
+ } from '@erp/posts';
+ import { getConnector, oauthClient, oauthFlowUsable, readConnection } from '../connectors/index.ts';
++import type { SecretBox } from '../connectors/secret-box.ts';
+ import {
+   type AttemptPurpose,
+   addressParts,
+@@ -50,9 +56,19 @@ import { copyOfRequest, type Operation } from './accounts.ts';
+ import { errorIn, pageRefusal } from './answers.ts';
+ import { connectorsOf, networkOf, networkState, type PostNetwork } from './channels/networks.ts';
+ import { type PostChannelStatus, PostNotFoundError, readChannel } from './channels/read.ts';
+-import { type Ask, type Fault, operationOf, requestOf } from './requests.ts';
++import { type Ask, type Fault, isWritten, operationOf, requestOf } from './requests.ts';
+ import { postSeams } from './seams.ts';
+ import { isPostingOff } from './switches.ts';
++import { openPrepared, type PreparedOwner, UploadBoxError } from './upload-box.ts';
++import {
++  type Bounds,
++  type BytesOf,
++  boundsOf,
++  readStep,
++  type StepSaid,
++  takeBytes,
++  type UploadFault,
++} from './uploads.ts';
+ import { wireOf } from './wires.ts';
+ 
+ // ---------------------------------------------------------------------------------------------
+@@ -63,6 +79,18 @@ import { wireOf } from './wires.ts';
+ export type SignInAsk = Extract<Ask, { op: 'accounts' | 'granted' }>;
+ /** Asked for a channel. */
+ export type ChannelAsk = Exclude<Ask, SignInAsk>;
++/** What makes a post: its answer is read here, by the wire's own reader. */
++export type StepAsk = Extract<Ask, { op: 'prepare' | 'publish' }>;
++
++/** What `prepare` and `publish` need beside the ask, for any plan with a file. */
++export interface StepUpload {
++  /** Whose preparation it is: the box opens for this target of this channel alone. */
++  targetId: string;
++  /** Stored with `ask.done` as one value; null goes with `NOTHING_PREPARED` alone. */
++  box: SecretBox | null;
++  /** Asked at most once a call, and only when bytes of a file go out. */
++  bytesOf: BytesOf;
++}
+ 
+ /**
+  * Whose features count. `removal`: those before the read-only policy of a company that has not paid
+@@ -91,13 +119,30 @@ export type PostNotSentReason =
+   | 'not_buildable'
+   | 'bad_text'
+   | 'wrong_account'
+-  /** Later: a slot, a stop of the network, a passing failure; or a check of ours did not come to an end. */
++  /** The box belongs to another `done`: begin anew. */
++  | 'prepared_mixed'
++  /**
++   * Later: a slot, a stop of the network, a passing failure; or a check of ours did not come to an end,
++   * the keys of the box are missing, or `bytesOf` did not bring the bytes.
++   */
+   | 'paced'
+   | 'not_available';
+ 
+-export type PostAnswer =
++/** The answer to `prepare` and `publish`, and to every other ask. */
++export type PostAnswer = StepAnswer | PlainAnswer;
++export type AnswerTo<A extends Ask> = A extends StepAsk ? StepAnswer : PlainAnswer;
++
++export type StepAnswer =
+   /** `prepare` has nothing left to do; nothing was sent. */
+   | { kind: 'ready' }
++  /**
++   * One of `prepared`, `wait`, `published` and `error`. Neither headers nor body: an address for uploads may
++   * stand there. `status` is for the attempt's row, `tokenSince` as below.
++   */
++  | ({ kind: 'answered'; status: number; tokenSince: Date | null } & StepSaid)
++  | Unanswered;
++
++export type PlainAnswer =
+   | {
+       kind: 'answered';
+       response: WireResponse;
+@@ -112,6 +157,9 @@ export type PostAnswer =
+        */
+       tokenSince: Date | null;
+     }
++  | Unanswered;
++
++export type Unanswered =
+   | {
+       kind: 'not_sent';
+       reason: PostNotSentReason;
+@@ -124,11 +172,14 @@ export type PostAnswer =
+   /** It may have arrived. */
+   | { kind: 'lost'; code: string };
+ 
+-export interface SendForChannel {
++export interface SendForChannel<A extends ChannelAsk = ChannelAsk> {
+   actor: Actor;
+   channelId: string;
+-  ask: ChannelAsk;
++  /** `done` as it is stored, without an address. */
++  ask: A;
+   features: FeaturesOf;
++  /** For `prepare` and `publish` only; left out: a plan without a file that has nothing to prepare. */
++  upload?: StepUpload;
+ }
+ export interface SendForSignIn {
+   actor: Actor;
+@@ -167,8 +218,6 @@ const WITHOUT_READER: ReadonlySet<Operation> = new Set<Operation>([
+ 
+ /** How long the checks before a renewal or a request may take in all. */
+ const CHECK_MS = 2_000;
+-/** The most bytes of a body; a larger one belongs to uploads (TPO1S07b). */
+-const BODY_LIMIT = 262_144;
+ 
+ // ---------------------------------------------------------------------------------------------
+ // The features of the company
+@@ -263,15 +312,38 @@ async function signInOf(db: TenantDb, connectionId: string, network: Network): P
+ // The two doors
+ // ---------------------------------------------------------------------------------------------
+ 
+-/** The ask as it was handed in: what the caller does to it later changes nothing. */
+-function taken<A extends Ask>(ask: A): A {
++/** The ask, or the box, as it was handed in: what the caller does to it later changes nothing. */
++function taken<A>(plain: A): A {
+   try {
+-    return structuredClone(ask);
++    return structuredClone(plain);
+   } catch {
+     throw new TypeError('posts: the ask is no plain data');
+   }
+ }
+ 
++const isStep = (ask: Ask): ask is StepAsk => ask.op === 'prepare' || ask.op === 'publish';
++
++/** A mistake of the caller that shows only once the channel is read: `guarded` lets it through. */
++class CallerMistake extends TypeError {}
++
++/** What goes with the ask, or null; a `TypeError` for what does not fit it. */
++function uploadFor(ask: Ask, upload: StepUpload | undefined): StepUpload | null {
++  if ((isStep(ask) || ask.op === 'look') && Object.keys(ask.done.addresses).length > 0) {
++    throw new TypeError('posts: a stored preparation holds no address');
++  }
++  if (upload === undefined) {
++    // The wire would begin the file anew.
++    if (isStep(ask) && ask.plan.media.length > 0) {
++      throw new TypeError('posts: a post with a file needs its box and its bytes');
++    }
++    return null;
++  }
++  if (!isStep(ask)) throw new TypeError('posts: an upload is for `prepare` and `publish`');
++  const { targetId, box, bytesOf } = upload;
++  if (typeof bytesOf !== 'function') throw new TypeError('posts: nobody reads the bytes');
++  return { targetId, box: taken(box), bytesOf };
++}
++
+ const isForSignIn = (operation: Operation): boolean =>
+   operation === 'accounts' || operation === 'granted';
+ 
+@@ -279,18 +351,28 @@ const isForSignIn = (operation: Operation): boolean =>
+  * Sends one request for a channel of the tenant of `db` and says what became of it. A channel this
+  * company does not have is a `PostNotFoundError`. `accounts` and `granted` are a `TypeError`, as is
+  * `features: 'removal'` with anything but `remove` and `look`: a company in `restricted` would post.
++ *
++ * `prepare` and `publish` of a plan with a file need `upload`; no other ask takes it, a `look` for such a
++ * post neither. What an answer gives as `prepared` is stored whole, `done` and box in one `commitChange`,
++ * and handed in again as `ask.done` and `upload.box`. After `lost` the old two stay valid.
+  */
+-export async function sendForChannel(db: TenantDb, input: SendForChannel): Promise<PostAnswer> {
++export async function sendForChannel<A extends ChannelAsk>(
++  db: TenantDb,
++  input: SendForChannel<A>,
++): Promise<AnswerTo<A>> {
+   const { actor, channelId, features } = input;
+-  const ask = taken(input.ask);
++  const ask: Ask = taken(input.ask);
+   const operation = operationOf(ask);
+   if (isForSignIn(operation)) throw new TypeError('posts: this is asked of a sign-in');
+   if (features !== 'now' && features !== 'removal') throw new TypeError('posts: whose features');
+   if (features === 'removal' && operation !== 'remove' && operation !== 'look')
+     throw new TypeError('posts: these features are for a removal only');
+-  return guarded(db, operation, async () =>
+-    new Sending(db, actor, await channelOf(db, channelId), ask, features).run(),
++  const upload = uploadFor(ask, input.upload);
++  const answer = await guarded(db, operation, async () =>
++    new Sending(db, actor, await channelOf(db, channelId), ask, features, upload).run(),
+   );
++  // `run` answers a step as a step and every other ask as one of those.
++  return answer as AnswerTo<A>;
+ }
+ 
+ /**
+@@ -298,16 +380,17 @@ export async function sendForChannel(db: TenantDb, input: SendForChannel): Promi
+  * `TypeError`. A connection this company does not have is a `PostNotFoundError`, and one whose connector
+  * is none of the network's is `wrong_account`.
+  */
+-export async function sendForSignIn(db: TenantDb, input: SendForSignIn): Promise<PostAnswer> {
++export async function sendForSignIn(db: TenantDb, input: SendForSignIn): Promise<PlainAnswer> {
+   const { actor, connectionId, network } = input;
+   const ask = taken(input.ask);
+   const operation = operationOf(ask);
+   if (!isForSignIn(operation)) throw new TypeError('posts: this is asked for a channel');
+   // A `TypeError` for a word that is no network.
+   networkOf(network);
+-  return guarded(db, operation, async () =>
+-    new Sending(db, actor, await signInOf(db, connectionId, network), ask, 'now').run(),
++  const answer = await guarded(db, operation, async () =>
++    new Sending(db, actor, await signInOf(db, connectionId, network), ask, 'now', null).run(),
+   );
++  return answer as PlainAnswer;
+ }
+ 
+ /** A short code safe to log, such as one of the database or the gate. */
+@@ -328,7 +411,7 @@ async function guarded(
+   try {
+     return await work();
+   } catch (error) {
+-    if (error instanceof PostNotFoundError) throw error;
++    if (error instanceof PostNotFoundError || error instanceof CallerMistake) throw error;
+     noteFailed(db, operation, error);
+     throw new Error('posts transport: failed before the request was sent');
+   }
+@@ -362,6 +445,7 @@ const REASONS: Readonly<Record<PostNotSentReason, true>> = {
+   not_buildable: true,
+   bad_text: true,
+   wrong_account: true,
++  prepared_mixed: true,
+   paced: true,
+   not_available: true,
+ };
+@@ -371,7 +455,7 @@ function ofOurs(answer: NotSent): Refused {
+ }
+ 
+ /** What was wrong, for our log: a word of ours. */
+-type Wrong = Fault | 'connector' | 'wire' | 'upload' | 'parts' | 'rules' | 'page_token' | 'page';
++type Wrong = Fault | UploadFault | 'connector' | 'wire' | 'box' | 'rules' | 'page_token' | 'page';
+ 
+ /** Where a request of a channel goes with the token of its Page, and where that token is read. */
+ const META_HOSTS: ReadonlySet<string> = new Set(['graph.facebook.com', 'rupload.facebook.com']);
+@@ -429,6 +513,7 @@ class Sending {
+     private readonly of: Subject,
+     private readonly ask: Ask,
+     private readonly features: FeaturesOf,
++    private readonly upload: StepUpload | null,
+   ) {
+     this.table = networkOf(of.network);
+     // The networks whose vendor has no rate are not built; the sender refuses any other word.
+@@ -458,17 +543,36 @@ class Sending {
+     const { account, connectionId } = of;
+     if (connectionId === null || connector === null) return no('sign_in_again');
+     const nobody = { externalId: '', parentExternalId: null, facts: NO_ACCOUNT_FACTS };
+-    const built = requestOf(wire, account ?? nobody, this.ask);
++    // The wire chooses its next step by the addresses, so the box comes before the request.
++    const ask = this.opened();
++    if (typeof ask === 'string') return ask === 'wrong_account' ? this.wrong('box') : no(ask);
++    const built = requestOf(wire, account ?? nobody, ask);
+     if (built.kind === 'ready') return { kind: 'ready' };
+     if (built.kind === 'refused')
+       return built.reason === 'wrong_account' ? this.wrong(built.fault) : no(built.reason);
+-    // Neither names an account that was checked; TPO1S07b builds what lets them out.
+-    if (built.kind !== 'request') return this.wrong(built.kind);
++    if (ask.op === 'prepare' && this.upload === null) {
++      throw new CallerMistake('posts: what is prepared belongs to a target');
++    }
+ 
+-    const checked = this.checked(built.request);
++    const { request } = built;
++    const { done, media } = isStep(ask)
++      ? { done: ask.done, media: ask.plan.media }
++      : { done: NOTHING_PREPARED, media: [] };
++    const bounds = boundsOf(network, built, done, media);
++    if (typeof bounds === 'string') return this.wrongForm(ask, request, bounds);
++    let checked = this.checked(forSender(request), bounds);
+     if ('wrong' in checked) return this.wrong(checked.wrong);
++    if (bounds.part !== null) {
++      // All that can be seen without the bytes was looked at first: a wrong request reads no file.
++      const { bytesOf } = this.upload ?? {};
++      if (bytesOf === undefined) return this.wrong('media');
++      const bytes = await takeBytes(bounds.part, bounds.boundary, bytesOf);
++      if ('refused' in bytes) return this.withoutBytes(bytes.refused);
++      checked = this.checked({ ...checked.request, body: bytes.body }, bounds);
++      if ('wrong' in checked) return this.wrong(checked.wrong);
++    }
+     const { pageId } = checked;
+-    const call = this.callOf(checked, connector);
++    const call = this.callOf(checked, connector, bounds);
+     const source = connectionSource({
+       db: this.db,
+       actor: this.actor,
+@@ -489,7 +593,60 @@ class Sending {
+       noteFailed(this.db, operationOf(this.ask), error);
+       return { kind: 'lost', code: 'unexpected' };
+     }
+-    return this.answerOf(outcome, wire, built.request);
++    return this.answerOf(outcome, wire, ask, request);
++  }
++
++  // ---------- the box and the bytes ----------
++
++  /** Whose preparation it is, by the channel's row: the box of another channel does not open. */
++  private owner(): (PreparedOwner & { tenantId: string }) | null {
++    const { of, upload, db } = this;
++    if (upload === null || !('channelId' in of.id)) return null;
++    const { network, id } = of;
++    const { targetId } = upload;
++    return { tenantId: db.tenantId, network, channelId: id.channelId, targetId };
++  }
++
++  /** The ask with the addresses of the opened box in its `done`, or what the box says. */
++  private opened(): Ask | UploadBoxError['code'] {
++    const { ask, upload } = this;
++    const owner = this.owner();
++    if (upload === null || owner === null || !isStep(ask)) return ask;
++    let done: Prepared;
++    try {
++      done = openPrepared(owner.tenantId, owner, ask.done, upload.box);
++    } catch (error) {
++      if (error instanceof UploadBoxError) return error.code;
++      throw new CallerMistake('posts: no preparation of a target with its box');
++    }
++    return { ...ask, done };
++  }
++
++  /** A form whose text holds a placeholder that a person wrote accuses nobody. */
++  private wrongForm(ask: Ask, { bodyOf }: WireRequest, fault: UploadFault): Promise<PostAnswer> {
++    const holds = `${bodyOf?.before ?? ''}${bodyOf?.after ?? ''}`.includes('{{secret:');
++    return fault === 'form' && holds && isWritten(ask)
++      ? Promise.resolve(no('bad_text'))
++      : this.wrong(fault);
++  }
++
++  private withoutBytes(why: 'bad_text' | 'not_available' | UploadFault): Promise<PostAnswer> {
++    if (why !== 'bad_text' && why !== 'not_available') return this.wrong(why);
++    if (why === 'not_available') this.note('posts.bytes_failed');
++    return Promise.resolve(no(why));
++  }
++
++  /** One line with ids and words of ours alone. */
++  private note(line: string, more: Record<string, string> = {}): void {
++    const { db, of, upload } = this;
++    const target = upload === null ? {} : { targetId: upload.targetId };
++    console.error(line, {
++      tenantId: db.tenantId,
++      ...of.id,
++      ...target,
++      network: of.network,
++      ...more,
++    });
+   }
+ 
+   // ---------- what is asked, and again ----------
+@@ -534,20 +691,23 @@ class Sending {
+ 
+   // ---------- the request ----------
+ 
+-  private checked(built: WireRequest): Checked | { wrong: Wrong } {
++  private checked(request: SendRequest, bounds: Bounds): Checked | { wrong: Wrong } {
+     const { vendor, of } = this;
+-    const request = forSender(built);
++    const { place, address, bodyLimit } = bounds;
+     const at = addressParts(request.url);
+     if (at === null) return { wrong: 'address' };
++    // Once more, on the copy that is sent.
++    if (address !== null && request.url !== address) return { wrong: 'upload' };
+     try {
+       checkRequest(
+         {
+           vendor,
+-          table: this.table.hosts,
++          // The host of an upload is none of the API: it stands in the table of the box alone.
++          table: place === null ? this.table.hosts : [...this.table.hosts, place.host],
+           hosts: [at.host],
+           secrets: this.secrets(),
+-          upload: null,
+-          bodyLimit: () => BODY_LIMIT,
++          upload: place,
++          bodyLimit: () => bodyLimit,
+           name: NAME,
+         },
+         request,
+@@ -569,7 +729,11 @@ class Sending {
+     return this.vendor === 'meta' ? ['oauthAccessToken', 'appSecretProof'] : ['oauthAccessToken'];
+   }
+ 
+-  private callOf({ request, host, pageId }: Checked, connector: string): PageCall {
++  private callOf(
++    { request, host, pageId }: Checked,
++    connector: string,
++    { bodyPolicy }: Bounds,
++  ): PageCall {
+     return {
+       tenantId: this.db.tenantId,
+       vendor: this.vendor,
+@@ -577,6 +741,7 @@ class Sending {
+       // The read of the Page's token goes out with the same hosts.
+       hosts: pageId === null ? [host] : [...new Set([host, PAGE_TOKEN_HOST])],
+       request,
++      ...(bodyPolicy === undefined ? {} : { bodyPolicy }),
+       connector,
+       secrets: this.secrets(),
+       timeoutMs: timeOf(operationOf(this.ask)),
+@@ -595,7 +760,12 @@ class Sending {
+ 
+   // ---------- the answer ----------
+ 
+-  private async answerOf(outcome: Outcome, wire: PostWire, sent: WireRequest): Promise<PostAnswer> {
++  private async answerOf(
++    outcome: Outcome,
++    wire: PostWire,
++    ask: Ask,
++    sent: WireRequest,
++  ): Promise<PostAnswer> {
+     if (outcome.kind === 'lost') return outcome;
+     if (outcome.kind === 'not_sent') {
+       const { reason, retryAfterMs } = ofOurs(outcome);
+@@ -606,15 +776,23 @@ class Sending {
+       return { kind: 'not_sent', reason, retryAfterMs, ...why };
+     }
+     const { response } = outcome;
++    const tokenSince = this.since.request;
++    if (isStep(ask)) {
++      const said = readStep({ wire, owner: this.owner() }, ask, response, carriesToken(sent));
++      if (!('lost' in said))
++        return { kind: 'answered', status: response.status, tokenSince, ...said };
++      if (said.fault !== null) this.note('posts.answer_unusable', { fault: said.fault });
++      return { kind: 'lost', code: said.lost };
++    }
+     const { headers, body } = response;
+     try {
+       // Copies: what the wire does to them changes neither what is judged nor what is given on.
+       const copy = { ...response, headers: { ...headers }, body: new Uint8Array(body) };
+-      const said = WITHOUT_READER.has(operationOf(this.ask))
++      const said = WITHOUT_READER.has(operationOf(ask))
+         ? wire.errorOf(copy, copyOfRequest(sent))
+         : wire.errorOf(copy);
+       const error = errorIn(this.of.network, response, said, carriesToken(sent));
+-      return { kind: 'answered', response, error, tokenSince: this.since.request };
++      return { kind: 'answered', response, error, tokenSince };
+     } catch {
+       return { kind: 'lost', code: 'unreadable' };
+     }
+diff --git a/packages/server/src/posts/uploads.ts b/packages/server/src/posts/uploads.ts
+new file mode 100644
+index 0000000000..9992fbb700
+--- /dev/null
++++ b/packages/server/src/posts/uploads.ts
+@@ -0,0 +1,360 @@
++// The bytes of a file on their way to a network (TPO1S07b, design part 58, 7.2, "An upload to an address the
++// network returned" and "Size and time"): what the door (`transport.ts`) asks of an upload and of a form in
++// parts before anything leaves, and how it reads the answer to `prepare` and `publish`. An address for
++// uploads lets anybody upload, so the door opens its box and nobody gets one: not a caller, a log or an error.
++//
++// The server decides that a request is an upload, never the wire: its address is, sign for sign, one of the
++// opened box. That is the whole proof whose it is, for an upload names no account. A form in parts goes to
++// the network's API and has no `body`, so no reader of `accounts.ts` sees into it; hence the closed table
++// and the strict reading below.
++//
++// Only this file reads how large a body a wire asks for, and only for the bytes of a file: that is why
++// `test/adapters/max-request-bytes.test.ts` names it. Neither this file nor the door hands the box on. Pure,
++// but for the caller's `bytesOf`: no database, no gate, no clock.
++import type {
++  MediaPart,
++  Network,
++  PostWire,
++  Prepared,
++  PublishAnswer,
++  SendMedia,
++  WireError,
++  WireRequest,
++  WireResponse,
++  WireWait,
++} from '@erp/posts';
++import type { Call, UploadPlace } from '../connectors/send/index.ts';
++import {
++  addressParts,
++  bodyText,
++  isUpload,
++  memberName,
++  sizeOk,
++} from '../connectors/send/request.ts';
++import { ACCOUNT_MEMBERS } from './accounts.ts';
++import { errorIn } from './answers.ts';
++import type { Ask, Built } from './requests.ts';
++import { postNetworkSeam } from './seams.ts';
++import {
++  namesAddress,
++  type PreparedOwner,
++  sealPrepared,
++  UploadBoxError,
++  uploadPlaceOf,
++} from './upload-box.ts';
++
++/** Reads a piece of a stored file by the tenant's own handle: exactly the bytes from `from` up to `to`. */
++export type BytesOf = (part: { mediaId: string; from: number; to: number }) => Promise<Uint8Array>;
++
++/** The most bytes of a body that is not the bytes of a file. */
++const BODY_LIMIT = 262_144;
++/** The most the gate lets out at all, the text around the bytes counted. */
++const BYTES_LIMIT = 6_291_456;
++const PLACEHOLDER_START = '{{secret:';
++
++// ---------------------------------------------------------------------------------------------
++// Before it leaves
++// ---------------------------------------------------------------------------------------------
++
++/** What is wrong with a request that carries a file: a word of ours for our log. */
++export type UploadFault = 'upload' | 'parts' | 'form' | 'media' | 'size';
++
++/** What the door lets a request be, beside what it asks of every one. */
++export interface Bounds {
++  /** What `checkRequest` gets as its place for uploads; null: a request to the API like any other. */
++  place: UploadPlace | null;
++  /** The one address it may go to, sign for sign; null: it is no upload. */
++  address: string | null;
++  bodyLimit: number;
++  bodyPolicy?: NonNullable<Call['bodyPolicy']>;
++  /** The piece of a file that `bytesOf` is asked for; null: nobody is asked. */
++  part: MediaPart | null;
++  /** What the bytes may not hold; null: they stand alone. */
++  boundary: string | null;
++}
++
++/** The networks whose API takes a file as a form in parts. X alone; a test adds one with `form`. */
++const FORMS: ReadonlySet<Network> = new Set<Network>(['x']);
++const takesForm = (network: Network): boolean =>
++  postNetworkSeam(network)?.form ?? FORMS.has(network);
++
++const SENDING: ReadonlySet<string> = new Set(['POST', 'PUT']);
++
++/**
++ * What a request of `requestOf` may be, or what is wrong with it. `done` is that of the opened box, `media`
++ * the files of the plan. Nothing has been read yet.
++ */
++export function boundsOf(
++  network: Network,
++  { kind, request }: Extract<Built, { request: WireRequest }>,
++  done: Prepared,
++  media: readonly SendMedia[],
++): Bounds | UploadFault {
++  const { url, bodyOf } = request;
++  const isToAddress = kind === 'upload';
++  if (holdsOne(Object.values(done.addresses), request, isToAddress)) return 'upload';
++  const place = isToAddress ? placeFor(network, request, done) : null;
++  if (isToAddress && place === null) return 'upload';
++  const plain = { place, address: isToAddress ? url : null, bodyLimit: BODY_LIMIT };
++  if (bodyOf === undefined) return { ...plain, part: null, boundary: null };
++
++  const form = isToAddress ? null : formOf(network, request, bodyOf);
++  if (typeof form === 'string') return form;
++  // Bytes go to an address alone: what stands around them there would be read by nobody.
++  if (isToAddress && (bodyOf.before !== undefined || bodyOf.after !== undefined)) return 'upload';
++  if (!isOfPlan(bodyOf, media)) return 'media';
++  const most = request.maxRequestBytes ?? BODY_LIMIT;
++  const { before = '', after = '', from, to } = bodyOf;
++  if (!sizeOk(most, BYTES_LIMIT) || before.length + to - from + after.length > most) return 'size';
++  return {
++    ...plain,
++    ...form,
++    bodyLimit: most,
++    bodyPolicy: { maxRequestBytes: most },
++    part: bodyOf,
++    boundary: form?.boundary ?? null,
++  };
++}
++
++/** The place of an upload to an address of the opened box; null: it is none, or carries what it may not. */
++function placeFor(
++  network: Network,
++  { method, url, uploadOf: key = '', secrets }: WireRequest,
++  { addresses }: Prepared,
++): UploadPlace | null {
++  const place = uploadPlaceOf(network);
++  const at = addressParts(url);
++  if (place === null || at === null || !isUpload(place, at) || !SENDING.has(method)) return null;
++  if (!Object.hasOwn(addresses, key) || addresses[key] !== url) return null;
++  if (!place.token && secrets.length > 0) return null;
++  return { host: place.host, path: place.path };
++}
++
++/** Whether an address of the box stands where it must not: anywhere but in the `url` of an upload. */
++function holdsOne(
++  addresses: readonly string[],
++  { url, headers, body }: WireRequest,
++  isToAddress: boolean,
++): boolean {
++  const texts = [isToAddress ? '' : url, ...Object.values(headers), bodyText(body) ?? ''];
++  return texts.some((text) => addresses.some((address) => String(text).includes(address)));
++}
++
++/** A piece of a file of this plan: a wrong wire could send another file of the same company. */
++function isOfPlan({ mediaId, from, to }: MediaPart, media: readonly SendMedia[]): boolean {
++  const areWhole = Number.isSafeInteger(from) && Number.isSafeInteger(to);
++  return (
++    areWhole &&
++    from >= 0 &&
++    from < to &&
++    media.some((file) => file.mediaId === mediaId && to <= file.bytes)
++  );
++}
++
++/** Asks the caller for the bytes and puts them between their texts. The body is a copy of our own. */
++export async function takeBytes(
++  { mediaId, from, to, before = '', after = '' }: MediaPart,
++  boundary: string | null,
++  bytesOf: BytesOf,
++): Promise<{ body: Uint8Array } | { refused: 'bad_text' | 'not_available' | UploadFault }> {
++  let bytes: unknown;
++  try {
++    bytes = await bytesOf({ mediaId, from, to });
++  } catch {
++    // Without its words: they may name a file of a customer.
++    return { refused: 'not_available' };
++  }
++  if (!(bytes instanceof Uint8Array) || bytes.length !== to - from) {
++    return { refused: 'not_available' };
++  }
++  const body = Buffer.concat([Buffer.from(before), bytes, Buffer.from(after)]);
++  const file = body.subarray(before.length, before.length + bytes.length);
++  // A wire is pure, so its boundary can be guessed: a file made for it would add members to the form.
++  if (boundary !== null && file.includes(`--${boundary}`)) return { refused: 'form' };
++  // The sender refuses it too, and would blame the wire for what stands in a customer's file.
++  return file.includes(PLACEHOLDER_START) ? { refused: 'bad_text' } : { body };
++}
++
++// ---------------------------------------------------------------------------------------------
++// A form in parts
++// ---------------------------------------------------------------------------------------------
++
++/** The names of members no form may have: whom it acts for, another credential, another method. */
++const REFUSED_MEMBERS: ReadonlySet<string> = new Set([
++  ...ACCOUNT_MEMBERS,
++  'access_token',
++  'method',
++  'batch',
++]);
++
++const FORM_TYPE = /^multipart\/form-data; ?boundary=([\w'+.-]{1,70})$/i;
++/**
++ * The head of a member as our wires write it, and its value. Any other form is refused, `name*=` too: what
++ * is read here in one way a server may read in another. A name has letters, digits and `[0]` alone.
++ */
++const MEMBER =
++  /^\r\nContent-Disposition: form-data; name=(?:"(\w+(?:\[\d*\])?)"|(\w+(?:\[\d*\])?))(?:; filename="[^"\\\r\n]*")?(?:\r\nContent-Type: [\w.+-]+\/[\w.+-]+)?\r\n\r\n([\s\S]*)$/i;
++/** A URN of LinkedIn, its colons as such or coded: whoever's it is, no form names one. */
++const URN = /urn(?::|%(?:25)*3a)li(?::|%(?:25)*3a)/i;
++/** Text that is JSON, or begins like it, could hold any member of the list above. */
++const LIKE_JSON = /^[^\p{L}\p{N}]*[[{]/u;
++/** Stands for the bytes while the texts around them are read; no text may hold it. */
++const BYTES = '\0';
++
++/** The place and the boundary of a form in parts, or what is wrong with it. */
++function formOf(
++  network: Network,
++  { method, url, headers }: WireRequest,
++  { before, after }: MediaPart,
++): { place: UploadPlace; boundary: string } | UploadFault {
++  const at = addressParts(url);
++  if (!takesForm(network) || at === null) return 'parts';
++  const types = Object.entries(headers).filter(([name]) => name.toLowerCase() === 'content-type');
++  const boundary = types.length === 1 ? FORM_TYPE.exec(String(types[0]?.[1]))?.[1] : undefined;
++  if (method !== 'POST' || boundary === undefined) return 'form';
++  if (typeof before !== 'string' || typeof after !== 'string') return 'form';
++  if (!isFormFine(before, after, boundary)) return 'form';
++  // `checkRequest` takes JSON only, but for its place for uploads: here this very address.
++  return { place: { host: at.host, path: at.path }, boundary };
++}
++
++function isFormFine(before: string, after: string, boundary: string): boolean {
++  const around = `${before}${after}`;
++  if (around.includes(PLACEHOLDER_START)) return false;
++  if (/[^\t\r\n\x20-\x7e]/.test(around) || /\r(?!\n)|(?<!\r)\n/.test(around)) return false;
++  const start = `--${boundary}`;
++  const [first, ...pieces] = `\r\n${before}${BYTES}${after}`.split(`\r\n${start}`);
++  const last = pieces.pop() ?? '';
++  if (first !== '' || !/^--(?:\r\n)?$/.test(last)) return false;
++  const values = pieces.map((piece) => {
++    const [, quoted, bare, value = ''] = MEMBER.exec(piece) ?? [];
++    const name = memberName(quoted ?? bare ?? '%');
++    const isFine =
++      name !== null &&
++      !REFUSED_MEMBERS.has(name) &&
++      !piece.includes(start) &&
++      !URN.test(piece) &&
++      !LIKE_JSON.test(value);
++    return isFine ? value : null;
++  });
++  // The bytes are the whole value of one member.
++  return !values.includes(null) && values.filter((value) => value === BYTES).length === 1;
++}
++
++// ---------------------------------------------------------------------------------------------
++// The answer
++// ---------------------------------------------------------------------------------------------
++
++/** What is stored of a preparation, both in one `commitChange`: `done` without its addresses, and their box. */
++export type Kept = ReturnType<typeof sealPrepared>;
++
++/** What an answer to `prepare` or `publish` says: exactly one of these. */
++export type StepSaid =
++  | { prepared: Kept }
++  /** Ask again after `ms`, at most `most` times in a row; `done` and box stay as they are. */
++  | { wait: Pick<WireWait, 'ms' | 'most'> }
++  | { published: PublishAnswer }
++  /** Never `unclear`: that is `lost`. */
++  | { error: WireError };
++
++export interface Lost {
++  lost: string;
++  /** For our log: why an answer that came cannot be used; null: the wire said so. */
++  fault: string | null;
++}
++
++const lost = (code: string, fault: string | null = null): Lost => ({ lost: code, fault });
++const UNREADABLE = lost('unreadable', 'reader');
++
++/**
++ * Reads the answer to a request of `ask`, whose `done` is that of the opened box, and seals what has to be
++ * stored. Never throws: the request has left, so whatever goes wrong now is `lost`, and the old `done` and
++ * box stay valid. Nothing it answers holds an address, nor a header or the body of the network.
++ */
++export function readStep(
++  { wire, owner }: { wire: PostWire; owner: (PreparedOwner & { tenantId: string }) | null },
++  ask: Extract<Ask, { op: 'prepare' | 'publish' }>,
++  response: WireResponse,
++  withToken: boolean,
++): StepSaid | Lost {
++  const { network } = wire;
++  const { op, plan, done } = ask;
++  const judged = (said: WireError | null) => errorIn(network, response, said, withToken);
++  try {
++    // The address has run out, whatever the wire says; and nobody knows what a last part has done.
++    if (!withToken && response.status === 401) {
++      const error = judged(null);
++      return op === 'publish' || error === null ? lost('address_gone') : { error };
++    }
++    // Copies: what the wire does to them changes neither what is judged nor what is stored.
++    const { status, headers, body } = response;
++    const answer = { status, headers: { ...headers }, body: new Uint8Array(body) };
++    const said =
++      op === 'publish'
++        ? wire.readPublish(answer, structuredClone(plan), structuredClone(done))
++        : wire.readPrepare(answer, structuredClone(plan), structuredClone(done));
++    if (said?.ok !== true && said?.ok !== false) return UNREADABLE;
++    const error = judged(said.ok ? null : said.error);
++    if (error !== null) return error.class === 'unclear' ? lost(error.code) : { error };
++    if (!said.ok) return UNREADABLE;
++
++    const value: unknown = structuredClone(said.value);
++    if (typeof value !== 'object' || value === null) return UNREADABLE;
++    const fresh = (value as Partial<Prepared>).addresses;
++    // One key may stand for an old and a new address, so both sets are told apart.
++    const known = Object.fromEntries(
++      [done.addresses, fresh ?? {}].flatMap((some, i) =>
++        Object.entries(some).map(([key, address]) => [`${i}:${key}`, String(address)]),
++      ),
++    );
++    if (namesAddress(network, known, { ...value, addresses: {} })) {
++      return lost('unreadable', 'address');
++    }
++    if (op === 'publish') {
++      const published = publishedOf(value);
++      return published === null ? UNREADABLE : { published };
++    }
++    const wait = waitOf(value);
++    if (wait !== null) return { wait };
++    const next = preparedOf(value);
++    if (next === null || owner === null) return UNREADABLE;
++    return { prepared: sealPrepared(owner.tenantId, owner, next) };
++  } catch (error) {
++    return error instanceof UploadBoxError ? lost('unreadable', error.code) : UNREADABLE;
++  }
++}
++
++const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
++const isTextOrNull = (value: unknown): value is string | null =>
++  value === null || typeof value === 'string';
++const areTexts = (value: unknown): value is Record<string, string> =>
++  typeof value === 'object' &&
++  value !== null &&
++  !Array.isArray(value) &&
++  Object.values(value).every((one) => typeof one === 'string');
++
++// Only the members of the contract go on: a wire that adds one would have it stored unseen.
++
++function waitOf(value: object): Pick<WireWait, 'ms' | 'most'> | null {
++  const { kind, ms, most } = value as Partial<WireWait>;
++  const areCounts = [ms, most].every((n) => Number.isSafeInteger(n) && Number(n) > 0);
++  return kind === 'wait' && areCounts ? { ms: Number(ms), most: Number(most) } : null;
++}
++
++function preparedOf(value: object): Prepared | null {
++  const { kind, values, draftId, addresses, keptUntil } = value as Partial<Prepared>;
++  if (kind !== 'prepared' || !areTexts(values) || !areTexts(addresses)) return null;
++  if (!isTextOrNull(draftId) || !isTextOrNull(keptUntil)) return null;
++  return { kind, values, draftId, addresses, keptUntil };
++}
++
++function publishedOf(value: object): PublishAnswer | null {
++  const { state, externalId, url, otherIds } = value as Record<string, unknown>;
++  const others = otherIds === undefined ? {} : { otherIds: otherIds as readonly string[] };
++  if (otherIds !== undefined && !(Array.isArray(otherIds) && otherIds.every(isText))) return null;
++  if (state === 'published' && isText(externalId) && isTextOrNull(url)) {
++    return { state, externalId, url, ...others };
++  }
++  const isNamed = externalId === null || isText(externalId);
++  return state === 'accepted' && isNamed ? { state, externalId, ...others } : null;
++}
+diff --git a/packages/server/test/adapters/max-request-bytes.test.ts b/packages/server/test/adapters/max-request-bytes.test.ts
+index e128f700db..ec5ba2c58f 100644
+--- a/packages/server/test/adapters/max-request-bytes.test.ts
++++ b/packages/server/test/adapters/max-request-bytes.test.ts
+@@ -1,7 +1,8 @@
+ // The policy member `maxRequestBytes` on the server side (autobuild/SPEC.md Q41.414, step
+ // TADHS11): the file stand-in of the gate follows it like the gate; no connector, OAuth or
+-// revocation policy carries it; and only the advertising transport and the stand-in may name it,
+-// which a test reads from the sources. The gate is packages/egress/test/max-request-bytes.test.ts.
++// revocation policy carries it; and only the advertising transport, the uploads of posting and the
++// stand-in may name it, which a test reads from the sources. Whoever names it checks whose request it is
++// before a large one leaves: `posts/uploads.ts` (TPO1S07b) gives the size to the door of posting alone. The gate is packages/egress/test/max-request-bytes.test.ts.
+ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { dirname, join } from 'node:path';
+@@ -237,11 +238,12 @@ describe('a connector operation whose build asks for a larger body', () => {
+   });
+ });
+ 
+-// ---------- only the advertising transport may name the member ----------
++// ---------- only the advertising transport and the uploads of posting may name the member ----------
+ 
+ const MEMBER = 'maxRequestBytes';
+ const SRC = fileURLToPath(new URL('../../src', import.meta.url));
+-const mayName = (file: string) => file.startsWith('advertising/') || file === 'adapters/egress.ts';
++const mayName = (file: string) =>
++  file.startsWith('advertising/') || file === 'adapters/egress.ts' || file === 'posts/uploads.ts';
+ 
+ const SOURCE = /\.[cm]?[jt]sx?$/;
+ 
+@@ -256,13 +258,14 @@ function scan(root: string): { files: string[]; naming: string[]; offenders: str
+ }
+ 
+ describe('the sources of packages/server', () => {
+-  it('name maxRequestBytes only under advertising/ and in adapters/egress.ts', () => {
++  it('name maxRequestBytes only under advertising/, in adapters/egress.ts and in posts/uploads.ts', () => {
+     const { files, naming, offenders } = scan(SRC);
+     expect(files.length).toBeGreaterThan(200);
+     expect(files).toContain('connectors/call.ts');
+     expect(files.some((file) => file.endsWith('.tsx'))).toBe(true);
+     // The search finds the member where it is allowed to be.
+     expect(naming).toContain('adapters/egress.ts');
++    expect(naming).toContain('posts/uploads.ts');
+     expect(offenders).toEqual([]);
+   });
+ 
+@@ -278,12 +281,16 @@ describe('the sources of packages/server', () => {
+         'app.ts',
+         'connectors/advertising/nested.ts',
+         'connectors/types/meta-ads.ts',
++        'posts/fake/wire.ts',
++        'posts/transport.ts',
++        'posts/uploads/other.ts',
+         'print/page.tsx',
+         'routes/advertising.ts',
+       ];
+       for (const file of planted) write(file, `export const p = { ${MEMBER}: 1 };\n`);
+       write('advertising/transport/wire.ts', `export const p = { ${MEMBER}: 1 };\n`);
+       write('adapters/egress.ts', `// ${MEMBER}\n`);
++      write('posts/uploads.ts', `export const p = { ${MEMBER}: 1 };\n`);
+       write('connectors/clean.ts', 'export const p = {};\n');
+       expect(scan(root).offenders).toEqual(planted);
+     } finally {
+diff --git a/packages/server/test/posts/support.ts b/packages/server/test/posts/support.ts
+index e3e717c1aa..f4a2a6a42a 100644
+--- a/packages/server/test/posts/support.ts
++++ b/packages/server/test/posts/support.ts
+@@ -17,9 +17,12 @@ import {
+ import {
+   type Network,
+   NO_ACCOUNT_FACTS,
++  NOTHING_PREPARED,
+   type PostWire,
++  type WireAnswer,
+   type WireError,
+   type WireRequest,
++  type WireResponse,
+ } from '@erp/posts';
+ import { vi } from 'vitest';
+ import { createConnection, readConnection } from '../../src/connectors/index.ts';
+@@ -90,7 +93,9 @@ const fine: TestHandler = (req) => (isPageRead(req) ? pageReply(req) : reply(200
+ export const renewed = () =>
+   reply(200, { access_token: markPlain('renewed'), token_type: 'Bearer', expires_in: 3600 });
+ 
+-export async function startNetworks(): Promise<Networks> {
++/** `more`: further hosts of a test file that lead to the server too. */
++export async function startNetworks(more: readonly string[] = []): Promise<Networks> {
++  const hosts = [...HOSTS, ...more];
+   const server = await startTestServer((req) => {
+     if (TOKEN_ENDPOINTS.includes(`https://${req.headers.host}${req.path}`)) {
+       world.tokens.push(req);
+@@ -107,10 +112,10 @@ export async function startNetworks(): Promise<Networks> {
+     reached: () => [world.api.length, world.tokens.length],
+     gate: () =>
+       createTestEgress({
+-        resolve: Object.fromEntries(HOSTS.map((host) => [host, ['127.0.0.1']])),
++        resolve: Object.fromEntries(hosts.map((host) => [host, ['127.0.0.1']])),
+         allowAddresses: ['127.0.0.1'],
+         connect: Object.fromEntries(
+-          HOSTS.map((host) => [host, { address: '127.0.0.1', port: server.port }]),
++          hosts.map((host) => [host, { address: '127.0.0.1', port: server.port }]),
+         ),
+       }),
+     reset() {
+@@ -289,6 +294,20 @@ const unread = (): never => {
+   throw new Error('the door reads no answer with it');
+ };
+ 
++/** By the status alone: 401, 429, and any other from 400 on. */
++function errorBy({ status }: WireResponse): WireError | null {
++  if (status < 400) return null;
++  if (status === 401) return wireError('sign_in', 'signed_out');
++  return status === 429 ? wireError('later', 'rate') : wireError('refused', 'invalid');
++}
++/** A reader that says `value` of every good answer. */
++const says =
++  <T>(value: T) =>
++  (r: WireResponse): WireAnswer<T> => {
++    const error = errorBy(r);
++    return error === null ? { ok: true, value } : { ok: false, error };
++  };
++
+ /** Facebook's or Instagram's, in short: every operation the cases need. `change` is what lies in it. */
+ export function graphWire(network: Network, change: Partial<PostWire> = {}): PostWire {
+   return {
+@@ -302,9 +321,9 @@ export function graphWire(network: Network, change: Partial<PostWire> = {}): Pos
+     facts: ({ externalId }) => graph('GET', `/${externalId}?fields=id%2Cname`),
+     readFacts: unread,
+     prepare: () => null,
+-    readPrepare: unread,
++    readPrepare: says(NOTHING_PREPARED),
+     publish: ({ account, text }) => graph('POST', `/${account.externalId}/feed`, { message: text }),
+-    readPublish: unread,
++    readPublish: says({ state: 'published', externalId: 'post-1', url: null }),
+     look: ({ account }) => graph('GET', `/${account.externalId}/feed?fields=id%2Cmessage`),
+     readLook: unread,
+     edit: ({ externalId }, id, text) => graph('POST', `/${externalId}_${id}`, { message: text }),
+@@ -315,11 +334,7 @@ export function graphWire(network: Network, change: Partial<PostWire> = {}): Pos
+       read: unread,
+     },
+     accountOf: ({ url }) => /^\/v27\.0\/(\d+)/.exec(new URL(url).pathname)?.[1] ?? null,
+-    errorOf({ status }) {
+-      if (status < 400) return null;
+-      if (status === 401) return wireError('sign_in', 'signed_out');
+-      return status === 429 ? wireError('later', 'rate') : wireError('refused', 'invalid');
+-    },
++    errorOf: errorBy,
+     ...change,
+   };
+ }
+diff --git a/packages/server/test/posts/transport.test.ts b/packages/server/test/posts/transport.test.ts
+index 6c60772aaa..20f3ad50e5 100644
+--- a/packages/server/test/posts/transport.test.ts
++++ b/packages/server/test/posts/transport.test.ts
+@@ -180,8 +180,21 @@ const send = (
+   channelId: string,
+   ask: ChannelAsk = FACTS,
+   features: SendForChannel['features'] = 'now',
++  upload?: SendForChannel['upload'],
+ ): Promise<PostAnswer> =>
+-  sendForChannel(tenant.db, { actor: tenant.actor, channelId, ask, features });
++  sendForChannel(tenant.db, {
++    actor: tenant.actor,
++    channelId,
++    ask,
++    features,
++    ...(upload === undefined ? {} : { upload }),
++  });
++/** What a step with a file or an answer to keep needs; no case here sends bytes (`uploads.test.ts`). */
++const newUpload = (): NonNullable<SendForChannel['upload']> => ({
++  targetId: newId(),
++  box: null,
++  bytesOf: () => Promise.reject(new Error('nobody asks for bytes')),
++});
+ const ask = (
+   tenant: AdsTenant,
+   connectionId: string,
+@@ -295,8 +308,6 @@ describe('the wire of Google and its recorded answers', () => {
+     media: [mediaOf({ url: 'https://files.example/bread.jpg?signature=s' })],
+   };
+   const read = {
+-    'post.standard': (r: WireResponse) =>
+-      google.readPublish(r, plan(PLACE, STANDARD), NOTHING_PREPARED),
+     'look.one': (r: WireResponse) =>
+       google.readLook(r, plan(PLACE, { externalId: POST }), NOTHING_PREPARED, null),
+     place: (r: WireResponse) => google.readFacts?.(r, accountOf(PLACE)),
+@@ -305,11 +316,11 @@ describe('the wire of Google and its recorded answers', () => {
+   const CASES: [
+     key: string,
+     ask: ChannelAsk | typeof ACCOUNTS,
+-    reader: keyof typeof read | null,
++    reader: keyof typeof read | 'by the door' | null,
+   ][] = [
+     ['accounts', ACCOUNTS, 'accounts'],
+     ['place', FACTS, 'place'],
+-    ['post.standard', publish(PLACE, STANDARD), 'post.standard'],
++    ['post.standard', publish(PLACE, STANDARD), 'by the door'],
+     ['look.one', look(PLACE, { externalId: POST }), 'look.one'],
+     ['edit', { op: 'edit', externalId: POST, text: 'New words.' }, null],
+     ['remove', { op: 'remove', externalId: POST }, null],
+@@ -321,7 +332,7 @@ describe('the wire of Google and its recorded answers', () => {
+     world.onApi = answerOf(`${key}/answer`);
+     const answer = await (what.op === 'accounts'
+       ? ask(a, connectionId, 'google_business')
+-      : send(a, channelId, what));
++      : send(a, channelId, what, 'now', key === 'post.standard' ? newUpload() : undefined));
+ 
+     const { request } = recorded(`${key}/request`);
+     const { value, answer: said } = recorded(`${key}/answer`);
+@@ -340,9 +351,14 @@ describe('the wire of Google and its recorded answers', () => {
+     });
+     expect(JSON.stringify([sent?.url, sent?.body])).not.toContain(MARKED);
+ 
++    const tokenSince = await sinceOf(a, connectionId);
++    if (reader === 'by the door') {
++      expect(answer).toEqual({ kind: 'answered', status: 200, tokenSince, published: value });
++      return;
++    }
+     expect(answer).toMatchObject({ kind: 'answered', error: null, response: { status: 200 } });
+-    if (answer.kind !== 'answered') return;
+-    expect(answer.tokenSince).toEqual(await sinceOf(a, connectionId));
++    if (answer.kind !== 'answered' || !('response' in answer)) return;
++    expect(answer.tokenSince).toEqual(tokenSince);
+     expect(JSON.parse(Buffer.from(answer.response.body).toString())).toEqual(said.body);
+     if (reader !== null) expect(read[reader](answer.response)).toEqual({ ok: true, value });
+   });
+@@ -382,7 +398,7 @@ describe('whose token a request at Meta goes with', () => {
+     const { channelId, access } = await channel(a, account, 'meta_social');
+     expect(await send(a, channelId, publish(account))).toMatchObject({
+       kind: 'answered',
+-      error: null,
++      published: { externalId: 'post-1' },
+     });
+     const [first, second] = world.api;
+     expect(world.reached()).toEqual([2, 0]);
+@@ -414,9 +430,10 @@ describe('whose token a request at Meta goes with', () => {
+     });
+     const { channelId, connectionId, access } = await page(a);
+     expect(await ask(a, connectionId)).toMatchObject({ kind: 'answered', error: null });
++    world.onApi = () => reply(201, { state: 'public', id: 'post-1', url: null });
+     expect(await send(a, channelId, publish(PAGE))).toMatchObject({
+       kind: 'answered',
+-      error: null,
++      published: { externalId: 'post-1' },
+     });
+     expect(world.api.map((req) => `${req.method} ${req.path}`)).toEqual([
+       'GET /accounts',
+@@ -1261,7 +1278,7 @@ describe('the word of the wire on an answer', () => {
+     const answer = await send(a, channelId, { op: 'remove', externalId: '1' });
+     expect(answer).toMatchObject({ response: { status: 404 }, error: { class: 'unclear' } });
+     expect(sent?.url).toContain(`/${PAGE.externalId}_1?`);
+-    if (answer.kind === 'answered')
++    if (answer.kind === 'answered' && 'response' in answer)
+       expect(Buffer.from(answer.response.body).toString()).toBe('{"gone":true}');
+   });
+ });
+@@ -1285,10 +1302,13 @@ describe('what a good answer is held against', () => {
+       write: build('POST', '/subscribed_apps', { subscribed_fields: 'feed' }),
+     },
+   } as unknown as NonNullable<PostWire['comments']>;
++  /** Read by the door with the wire's own readers, which ask `errorOf` themselves. */
++  const STEPS: ChannelAsk[] = [
++    { op: 'prepare', plan: plan(PAGE), done: NOTHING_PREPARED },
++    publish(PAGE),
++  ];
+   const ASKS: [ask: ChannelAsk, hasReader: boolean][] = [
+     [FACTS, true],
+-    [{ op: 'prepare', plan: plan(PAGE), done: NOTHING_PREPARED }, true],
+-    [publish(PAGE), true],
+     [look(PAGE), true],
+     [{ op: 'figures', ids: ['1'] }, true],
+     [{ op: 'comments', part: 'list', post: '1', under: null, page: null }, true],
+@@ -1320,6 +1340,12 @@ describe('what a good answer is held against', () => {
+       });
+     }
+     expect(handed).toEqual(ASKS.map(([, hasReader]) => !hasReader));
++    for (const what of STEPS) {
++      newScope();
++      const answer = await send(a, channelId, what, 'now', newUpload());
++      expect(answer, what.op).toMatchObject({ kind: 'answered', status: 200 });
++    }
++    expect(handed).toHaveLength(ASKS.length);
+     for (const what of [ACCOUNTS, GRANTED])
+       expect(await ask(a, connectionId, 'facebook', what)).toMatchObject({ error: null });
+   }, 20_000);
+diff --git a/packages/server/test/posts/uploads.test.ts b/packages/server/test/posts/uploads.test.ts
+new file mode 100644
+index 0000000000..6432094653
+--- /dev/null
++++ b/packages/server/test/posts/uploads.test.ts
+@@ -0,0 +1,1587 @@
++// Uploads through the door (TPO1S07b, autobuild/SPEC.md Q58.106, design part 58, 7.2 and section 6, points 2
++// to 5): the bytes of a file go to the address a network handed out for exactly this target, and nobody else
++// ever sees one. The database, the gate and its sockets are real; the networks are ours: the pretended ones
++// of `@erp/posts/stand-in` behind a local HTTPS server, or a few lines that answer what a case needs. "Not
++// sent" always means that nothing arrived, that no slot was taken, and whether a file was read.
++//
++// The files hold plain letters, so what arrives can be compared as text. Cases that send bytes use the
++// vendor `linkedin`: at `meta` the sender reads every body as JSON, and no wire of Meta sends bytes.
++import { readFileSync } from 'node:fs';
++import { inspect } from 'node:util';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import { EgressError, type EgressErrorCode } from '@erp/egress';
++import type { TestHandler, TestReply } from '@erp/egress/testing';
++import {
++  NETWORKS,
++  type Network,
++  NOTHING_PREPARED,
++  type PostWire,
++  type Prepared,
++  type PublishAnswer,
++  rulesOf,
++  type SendMedia,
++  type SendPlan,
++  type WireAnswer,
++  type WireRequest,
++} from '@erp/posts';
++import {
++  createPretendedNetwork,
++  type PretendedNetwork,
++  type PretendedOptions,
++  pretendedWire,
++} from '@erp/posts/stand-in';
++import { google } from '@erp/posts-wire-google';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { linkedin as linkedinSample } from '../../../posts/test/walk/linkedin.ts';
++import { facebook as facebookSample } from '../../../posts/test/walk/meta.ts';
++import { x as xSample } from '../../../posts/test/walk/others.ts';
++import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import type { SecretBox } from '../../src/connectors/secret-box.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { type PostNetworkSeam, setPostNetworkForTests } from '../../src/posts/seams.ts';
++import * as door from '../../src/posts/transport.ts';
++import * as box from '../../src/posts/upload-box.ts';
++import * as uploads from '../../src/posts/uploads.ts';
++import { type AdsTenant, alarmsOf, MARKED, reply } from '../advertising/transport/support.ts';
++import {
++  type Account,
++  accountOf,
++  changeChannel,
++  EVIL_HOST,
++  graphWire,
++  HOUR,
++  isPageRead,
++  metaSeam,
++  type Networks,
++  PAGE,
++  PAGE_TOKEN,
++  PLACE,
++  pageReply,
++  plantChannel,
++  postTenant,
++  signInTo,
++  sinceOf,
++  startNetworks,
++  stubPosts,
++  TOKEN_HEADERS,
++  wireError,
++} from './support.ts';
++
++const { sendForChannel } = door;
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const LONG = 60_000;
++const apiOf = (network: Network) => `${network}.pretended.invalid`;
++const uploadsOf = (network: Network) => `upload.${network}.pretended.invalid`;
++const PRETENDED: Network[] = ['linkedin', 'tiktok'];
++const X_API = 'api.x.com';
++const REEL_HOST = 'rupload.facebook.com';
++
++let world: Networks;
++let a: AdsTenant;
++let b: AdsTenant;
++let scope = '';
++let log: ReturnType<typeof vi.spyOn>;
++/** What time it is at the networks. */
++let now = '';
++
++beforeAll(async () => {
++  world = await startNetworks([...PRETENDED.flatMap((one) => [apiOf(one), uploadsOf(one)]), X_API]);
++  [a, b] = await Promise.all([
++    postTenant({ 'posts.tiktok': true }),
++    postTenant({ 'posts.tiktok': true }),
++  ]);
++}, LONG);
++
++/** What an address of an upload holds, whole or as its path; `file-1` alone is the id of a file. */
++const TRACES = ['upload.', '/files/', REEL_HOST, '/video-upload/', EVIL_HOST];
++const holdsNone = (value: unknown, name = ''): void => {
++  const text = typeof value === 'string' ? value : JSON.stringify(value);
++  for (const trace of TRACES) expect(text, name).not.toContain(trace);
++};
++
++beforeEach(() => {
++  world.reset();
++  stubPosts();
++  setEgressForTests(world.gate());
++  newScope();
++  now = '2027-01-04T08:00:00.000Z';
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++
++afterEach(() => {
++  // Whatever a case did: no address, no credential and no name of a file stands in a log.
++  const lines = JSON.stringify(log.mock.calls);
++  holdsNone(lines);
++  for (const secret of [MARKED, 'https://']) expect(lines).not.toContain(secret);
++  for (const network of NETWORKS) setPostNetworkForTests(network, null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++
++afterAll(async () => {
++  setEgressForTests(null);
++  setPaceScopeForTests(null);
++  await world?.close();
++});
++
++/** Pacing knows nothing of what came before. */
++const newScope = (): void => {
++  scope = `${newId()}:`;
++  setPaceScopeForTests(scope);
++};
++const paceRows = () =>
++  withConn('migrator', 'platform', (con) =>
++    con.query('select bucket from platform.ads_pace where starts_with(bucket, $1)', [scope]),
++  );
++
++// ---------- files and plans ----------
++
++const MB = 1_000_000;
++const contents = new Map<number, string>();
++/** The whole of a file: letters that differ from place to place. */
++function fileOf(bytes: number): string {
++  const kept = contents.get(bytes);
++  if (kept !== undefined) return kept;
++  const made = Buffer.alloc(bytes, 'abcdefghijklmnopqrstuvwxyz0123456789-').toString('latin1');
++  contents.set(bytes, made);
++  return made;
++}
++const picture = (mediaId: string, bytes: number): SendMedia =>
++  mediaOf({ mediaId, bytes, url: null });
++const video = (mediaId: string, bytes: number): SendMedia =>
++  mediaOf({ mediaId, bytes, url: null, kind: 'video', format: 'mp4', seconds: 10 });
++
++/** Reads the files of a plan and writes down what it was asked for. */
++function readerOf(plan: SendPlan) {
++  const asked: { mediaId: string; from: number; to: number }[] = [];
++  const bytesOf: uploads.BytesOf = async (part) => {
++    asked.push(part);
++    const file = plan.media.find((one) => one.mediaId === part.mediaId);
++    if (file === undefined) throw new Error('no such file');
++    return Buffer.from(fileOf(file.bytes).slice(part.from, part.to), 'latin1');
++  };
++  return { asked, bytesOf };
++}
++
++// ---------- channels ----------
++
++type StepAsk = door.StepAsk;
++interface Kept {
++  done: Prepared;
++  box: SecretBox | null;
++}
++const FIRST: Kept = { done: NOTHING_PREPARED, box: null };
++/** As it lies in the database between two calls. */
++const stored = (kept: Kept): Kept => JSON.parse(JSON.stringify(kept)) as Kept;
++
++interface Stage {
++  tenant: AdsTenant;
++  network: Network;
++  channelId: string;
++  connectionId: string;
++  access: string;
++  targetId: string;
++  plan: SendPlan;
++  bytesOf: uploads.BytesOf;
++  asked: ReturnType<typeof readerOf>['asked'];
++}
++let accounts = 7_000;
++/** A channel on a sign-in of its own. A token without an end is not renewed after a 401. */
++async function stageOf(
++  network: Network,
++  media: SendMedia[],
++  {
++    account = { network, externalId: `${accounts++}`, parentExternalId: null },
++    tenant = a,
++    connector = 'meta_social',
++    endsInMs = null,
++    more = {},
++  }: {
++    account?: Account;
++    tenant?: AdsTenant;
++    connector?: string;
++    endsInMs?: number | null;
++    more?: Partial<SendPlan>;
++  } = {},
++): Promise<Stage> {
++  const { connectionId, access } = await signInTo(tenant, connector, endsInMs);
++  const channelId = await plantChannel(tenant, account, connectionId);
++  const plan = planOf(account.externalId, { account: accountOf(account), media, now, ...more });
++  const targetId = newId();
++  return { tenant, network, channelId, connectionId, access, targetId, plan, ...readerOf(plan) };
++}
++
++const useWire = (
++  network: Network,
++  change: Partial<PostWire> = {},
++  seam: Partial<PostNetworkSeam> = {},
++): PostWire => {
++  const wire = { ...pretendedWire(network), ...change };
++  setPostNetworkForTests(network, {
++    connector: 'meta_social',
++    wire,
++    hosts: [apiOf(network)],
++    price: null,
++    vendor: 'linkedin',
++    accountsIn: ({ url }) => new URL(url).searchParams.getAll('account'),
++    upload: { host: uploadsOf(network), path: '/files/', token: false },
++    ...seam,
++  });
++  return wire;
++};
++
++/** Hands what arrives to a pretended network, as its transport would. */
++const relay =
++  (net: PretendedNetwork): TestHandler =>
++  ({ method, headers, url, body }): TestReply => {
++    const host = headers.host ?? '';
++    const request: WireRequest = {
++      method: method as WireRequest['method'],
++      url: `https://${host}${url}`,
++      headers,
++      secrets: [],
++      ...(body === '' ? {} : { body }),
++      ...(host.startsWith('upload.') ? { uploadOf: 'any' } : {}),
++    };
++    const token = headers.authorization?.replace(/^Bearer /, '') ?? null;
++    const [answer] = net.handle(request, { now, token });
++    return answer === undefined ? { hang: true } : answer.response;
++  };
++/** The pretended network of a stage, behind the server, with the wire that goes with it. */
++function open(stage: Stage, options: PretendedOptions = {}, change: Partial<PostWire> = {}) {
++  const { network, plan, access: token } = stage;
++  const { externalId, parentExternalId, facts } = plan.account;
++  const net = createPretendedNetwork(rulesOf(network), {
++    accounts: [{ externalId, parentExternalId, name: 'Ours', token, facts }],
++    ...options,
++  });
++  world.onApi = relay(net);
++  return { net, wire: useWire(network, change) };
++}
++
++// ---------- calls ----------
++
++const no = (reason: string) => ({ kind: 'not_sent', reason, retryAfterMs: null });
++
++async function ask(
++  { tenant, channelId, targetId, plan, bytesOf }: Stage,
++  op: 'prepare' | 'publish',
++  { done, box: sealed }: Kept = FIRST,
++  change: Partial<door.StepUpload> = {},
++): Promise<door.StepAnswer> {
++  newScope();
++  const what: StepAsk =
++    op === 'prepare' ? { op, plan, done } : { op, plan, done, key: 'attempt-1' };
++  const { actor, db } = tenant;
++  const upload = { targetId, box: sealed, bytesOf, ...change };
++  const answer = await sendForChannel(db, { actor, channelId, ask: what, features: 'now', upload });
++  holdsNone(answer);
++  return answer;
++}
++/** What the answer gives to store; a test that expects one and gets another answer fails here. */
++function keptIn(answer: door.StepAnswer): Kept {
++  if (answer.kind !== 'answered' || !('prepared' in answer))
++    throw new Error(`nothing prepared: ${JSON.stringify(answer)}`);
++  expect(answer.prepared.done.addresses).toEqual({});
++  expect(Object.keys(answer).sort()).toEqual(['kind', 'prepared', 'status', 'tokenSince']);
++  return stored(answer.prepared);
++}
++/** `steps` calls of `prepare`, each from what the last one gave. */
++async function prepared(stage: Stage, steps = 1, from: Kept = FIRST): Promise<Kept> {
++  let kept = from;
++  for (let i = 0; i < steps; i += 1) kept = keptIn(await ask(stage, 'prepare', kept));
++  return kept;
++}
++async function untilReady(stage: Stage, from: Kept = FIRST): Promise<Kept> {
++  let kept = from;
++  for (let i = 0; i < 20; i += 1) {
++    const answer = await ask(stage, 'prepare', kept);
++    if (answer.kind === 'ready') return kept;
++    kept = keptIn(answer);
++  }
++  throw new Error('never ready');
++}
++
++const calls = () => world.api.map((req) => `${req.method} ${req.path}`);
++const forget = (): void => {
++  world.api.length = 0;
++  world.tokens.length = 0;
++};
++const lineNames = () => log.mock.calls.map(([line]: unknown[]) => line);
++
++/** Nothing arrived, no slot was taken, and the alarm rang once more, or not at all. */
++async function isRefused(
++  { tenant, asked }: Pick<Stage, 'tenant' | 'asked'>,
++  reason: string,
++  call: () => Promise<unknown>,
++  { reads = 0, fault, name = reason }: { reads?: number; fault?: string; name?: string } = {},
++): Promise<void> {
++  const total = async () =>
++    Object.values(await alarmsOf(tenant.tenantId)).reduce((sum, n) => sum + n, 0);
++  const before = await total();
++  forget();
++  asked.length = 0;
++  log.mockClear();
++  expect(await call(), name).toEqual(no(reason));
++  expect(world.reached(), name).toEqual([0, 0]);
++  expect(await paceRows(), name).toEqual([]);
++  expect(asked, name).toHaveLength(reads);
++  const isAlarm = reason === 'wrong_account';
++  expect((await total()) - before, name).toBe(isAlarm ? 1 : 0);
++  expect(
++    lineNames().filter((line: unknown) => line === 'posts.wrong_account'),
++    name,
++  ).toHaveLength(isAlarm ? 1 : 0);
++  if (fault !== undefined) expect(log.mock.calls.at(-1)?.[1], name).toMatchObject({ fault });
++}
++
++/** The channel as its row says it: an answer about an address turns none. */
++const isActive = async ({ tenant, channelId }: Stage): Promise<boolean> => {
++  const [row] = await withConn('migrator', 'tenant', async (con) => {
++    await con.query('begin');
++    await con.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
++    const rows = await con.query<{ status: string }>(
++      'select status from tenant.post_channels where id = $1::uuid',
++      [channelId],
++    );
++    await con.query('commit');
++    return rows;
++  });
++  return row?.status === 'active';
++};
++
++// ---------- whole ways ----------
++
++describe('with the pretended networks, from the plan to the post', () => {
++  it('a video in several parts: begun once, `wait` keeps the box, and a look is answered', async () => {
++    const stage = await stageOf('linkedin', [video('m1', 5 * MB)]);
++    open(stage, { worksForMs: 60_000 });
++    const started = await prepared(stage);
++    const address = `/files/${started.done.values['file.0']}`;
++    const sent = await prepared(stage, 2, started);
++    expect(stage.asked).toEqual([
++      { mediaId: 'm1', from: 0, to: 4_194_304 },
++      { mediaId: 'm1', from: 4_194_304, to: 5 * MB },
++    ]);
++
++    const waits = await ask(stage, 'prepare', sent);
++    const tokenSince = await sinceOf(a, stage.connectionId);
++    expect(waits).toEqual({
++      kind: 'answered',
++      status: 200,
++      tokenSince,
++      wait: { ms: 60_000, most: 30 },
++    });
++    now = '2027-01-04T08:02:00.000Z';
++    const ready = await untilReady(stage, sent);
++    const answer = await ask(stage, 'publish', ready);
++    // LinkedIn takes a video first and shows it later.
++    expect(answer).toMatchObject({ status: 202, tokenSince, published: { state: 'accepted' } });
++
++    expect(calls()).toEqual([
++      'POST /files',
++      `PUT ${address}`,
++      `PUT ${address}`,
++      `GET ${address}/ready`,
++      `GET ${address}/ready`,
++      'POST /posts',
++    ]);
++    const parts = world.api.filter((req) => req.headers.host === uploadsOf('linkedin'));
++    expect(parts.map((req) => req.body).join('') === fileOf(5 * MB)).toBe(true);
++    for (const req of parts) expect(req.headers).not.toHaveProperty('authorization');
++
++    // The question for it takes the plan with its video, and no upload.
++    newScope();
++    const { tenant, channelId, plan } = stage;
++    const look = await sendForChannel(tenant.db, {
++      actor: tenant.actor,
++      channelId,
++      ask: { op: 'look', plan: { ...plan, sentAt: now }, done: ready.done, step: null },
++      features: 'now',
++    });
++    expect(look).toMatchObject({ kind: 'answered', error: null, response: { status: 200 } });
++  }, 20_000);
++
++  it('a network whose last part publishes', async () => {
++    const options = {
++      visibility: 'everyone',
++      comment: 'on',
++      duet: 'on',
++      stitch: 'on',
++      advertising: 'none',
++      music_declared: 'yes',
++    };
++    const stage = await stageOf('tiktok', [video('m1', 12 * MB)], { more: { options } });
++    const { net } = open(stage);
++    const ready = await untilReady(stage);
++    expect(net.standing(now)).toEqual([]);
++    expect(await ask(stage, 'publish', ready)).toEqual({
++      kind: 'answered',
++      status: 202,
++      tokenSince: null,
++      published: { state: 'accepted', externalId: null },
++    });
++    expect(net.standing(now)).toHaveLength(1);
++    expect(calls().map((one) => one.replace(/file-\d+/, '*'))).toEqual([
++      'POST /drafts',
++      'PUT /files/*',
++      'PUT /files/*',
++    ]);
++    const sent = world.api
++      .slice(1)
++      .map((req) => req.body)
++      .join('');
++    expect(sent === fileOf(12 * MB)).toBe(true);
++    // The part that published is the only one that `publish` asked for.
++    expect(stage.asked).toHaveLength(2);
++    expect(stage.asked[1]?.to).toBe(12 * MB);
++  }, 20_000);
++
++  it('pictures one after the other', async () => {
++    const media = [picture('m1', 40_000), picture('m2', 300_000), picture('m3', 1)];
++    const stage = await stageOf('linkedin', media);
++    const { net } = open(stage);
++    const ready = await untilReady(stage);
++    expect(await ask(stage, 'publish', ready)).toMatchObject({
++      status: 201,
++      published: { state: 'published', externalId: expect.any(String) },
++    });
++    expect(calls().map((one) => one.split(' ')[0])).toEqual([
++      ...['POST', 'PUT', 'POST', 'PUT', 'POST', 'PUT'],
++      'POST',
++    ]);
++    expect(stage.asked.map((one) => [one.mediaId, one.to])).toEqual([
++      ['m1', 40_000],
++      ['m2', 300_000],
++      ['m3', 1],
++    ]);
++    expect(net.standing(now)[0]?.media.map((one) => one.mediaId)).toEqual(['m1', 'm2', 'm3']);
++  }, 20_000);
++});
++
++describe('the wire of Google, a post with a picture', () => {
++  const recorded = JSON.parse(
++    readFileSync(
++      new URL(
++        '../../../posts-wire-google/test/recorded/post.standard/answer.json',
++        import.meta.url,
++      ),
++      'utf8',
++    ),
++  ) as { answer: { status: number; body: unknown }; value: PublishAnswer };
++
++  it('has nothing to prepare, publishes, and says what a refusal means', async () => {
++    const media = [mediaOf({ url: 'https://files.example/bread.jpg?signature=s' })];
++    const stage = await stageOf('google_business', media, {
++      account: PLACE,
++      connector: 'google_social',
++    });
++    expect(await ask(stage, 'prepare')).toEqual({ kind: 'ready' });
++    expect(world.reached()).toEqual([0, 0]);
++
++    const tokenSince = await sinceOf(a, stage.connectionId);
++    world.onApi = () => reply(recorded.answer.status, recorded.answer.body);
++    const good = { kind: 'answered', status: 200, tokenSince, published: recorded.value };
++    expect(await ask(stage, 'publish')).toEqual(good);
++    world.onApi = () => reply(404, { error: { code: 404, status: 'NOT_FOUND' } });
++    const error = wireError('refused', 'place_gone');
++    expect(await ask(stage, 'publish')).toEqual({
++      kind: 'answered',
++      status: 404,
++      tokenSince,
++      error,
++    });
++    world.onApi = () => reply(503, { error: { code: 503, status: 'UNAVAILABLE' } });
++    expect(await ask(stage, 'publish')).toMatchObject({ kind: 'lost' });
++    expect(stage.asked).toEqual([]);
++  });
++});
++
++describe('a Reel, which Facebook fetches itself', () => {
++  const url = `https://${REEL_HOST}/video-upload/v27.0/4711`;
++
++  it('goes to its address with the token of the Page and no bytes', async () => {
++    const media = [
++      mediaOf({ kind: 'video', format: 'mp4', seconds: 10, url: 'https://files.example/reel?s=1' }),
++    ];
++    const stage = await stageOf('facebook', media, { account: PAGE });
++    setPostNetworkForTests('facebook', metaSeam({ ...graphWire('facebook'), ...facebookSample }));
++    world.onApi = (req) => {
++      if (isPageRead(req)) return pageReply(req);
++      if (req.headers.host === REEL_HOST) return reply(200, { success: true });
++      return reply(200, { video_id: '4711', upload_url: url });
++    };
++    const started = await prepared(stage);
++    const ready = await prepared(stage, 1, started);
++    expect(await ask(stage, 'prepare', ready)).toEqual({ kind: 'ready' });
++
++    const [start, upload] = world.api.filter((req) => !isPageRead(req));
++    expect(start).toMatchObject({ method: 'POST', path: `/v27.0/${PAGE.externalId}/video_reels` });
++    expect(upload).toMatchObject({ method: 'POST', path: '/video-upload/v27.0/4711', body: '{}' });
++    expect(upload?.headers).toMatchObject({
++      host: REEL_HOST,
++      authorization: `OAuth ${PAGE_TOKEN}`,
++      file_url: 'https://files.example/reel?s=1',
++    });
++    expect(stage.asked).toEqual([]);
++  });
++});
++
++// ---------- lost ----------
++
++/** What a wire answers with an address in a place that is not `addresses`. */
++type Read = PostWire['readPrepare'];
++const instead =
++  (wire: PostWire, change: (done: Prepared, address: string) => object): Read =>
++  (r, t, done) => {
++    const said = wire.readPrepare(r, t, done) as WireAnswer<Prepared>;
++    if (!said.ok) return said;
++    const [address = ''] = Object.values(said.value.addresses);
++    return { ok: true, value: { ...said.value, ...change(said.value, address) } as Prepared };
++  };
++
++describe('an answer that came and cannot be used', () => {
++  const LOST = { kind: 'lost', code: 'unreadable' };
++  const unusable = ({ tenant, channelId, targetId, network }: Stage, fault: string) => [
++    ['posts.answer_unusable', { tenantId: tenant.tenantId, channelId, targetId, network, fault }],
++  ];
++
++  it('half a body, at each step and at the post: the old `done` and box go through again', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    const { net } = open(stage);
++    let kept = FIRST;
++    for (let step = 0; step < 2; step += 1) {
++      net.fault({ kind: 'unreadable_after' });
++      expect(await ask(stage, 'prepare', kept)).toMatchObject({ kind: 'lost' });
++      kept = await prepared(stage, 1, kept);
++    }
++    net.fault({ kind: 'unreadable_after' });
++    expect(await ask(stage, 'publish', kept)).toMatchObject({ kind: 'lost' });
++    expect(await ask(stage, 'publish', kept)).toMatchObject({ published: {} });
++  });
++
++  const READERS: Record<string, () => never> = {
++    throws: () => {
++      throw Object.assign(new Error(`words of ${uploadsOf('linkedin')}/files/file-1`), {
++        code: 'file-1',
++      });
++    },
++    'answers nothing': () => undefined as never,
++    'answers later': () => Promise.resolve({ ok: true, value: {} }) as never,
++    'answers no value': () => ({ ok: true, value: null }) as never,
++    'answers another thing': () => ({ ok: true, value: { kind: 'prepared' } }) as never,
++    'names no error': () => ({ ok: false }) as never,
++    'answers what cannot be read': () =>
++      new Proxy({} as never, {
++        get() {
++          throw new Error('/files/file-1');
++        },
++      }),
++  };
++  it('a reader that throws or answers what is none, at both', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    const { net } = open(stage);
++    const ready = await untilReady(stage);
++    for (const [name, reads] of Object.entries(READERS)) {
++      useWire('linkedin', { readPrepare: reads, readPublish: reads });
++      const first = await ask(stage, 'prepare');
++      expect(first.kind, name).toBe('lost');
++      expect((await ask(stage, 'publish', ready)).kind, name).toBe('lost');
++    }
++    expect(net.standing(now).length).toBe(Object.keys(READERS).length);
++    useWire('linkedin');
++    expect(await ask(stage, 'publish', ready)).toMatchObject({ published: {} });
++  });
++
++  it('a reader that takes a refusal for a success, at both', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const ready = await untilReady(stage);
++    const post: PublishAnswer = { state: 'published', externalId: '1', url: null };
++    useWire('linkedin', {
++      readPrepare: () => ({ ok: true, value: NOTHING_PREPARED }),
++      readPublish: () => ({ ok: true, value: post }),
++    });
++    for (const status of [400, 401, 404, 429, 500, 503]) {
++      world.onApi = () => reply(status, { refused: 'signed_out' });
++      const name = `${status}`;
++      expect((await ask(stage, 'prepare')).kind, name).toBe('lost');
++      expect((await ask(stage, 'publish', ready)).kind, name).toBe('lost');
++    }
++  });
++
++  const BAD: Record<string, string> = {
++    'a host of nobody': `https://${EVIL_HOST}/files/file-1`,
++    'another path': `https://${uploadsOf('linkedin')}/other/file-1`,
++    'the API itself': `https://${apiOf('linkedin')}/files/file-1`,
++    'out of the folder': `https://${uploadsOf('linkedin')}/files/%2e%2e/file-1`,
++    'no https': `http://${uploadsOf('linkedin')}/files/file-1`,
++  };
++  it('an address that is not good, which is no accusation', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const before = await alarmsOf(a.tenantId);
++    for (const [name, address] of Object.entries(BAD)) {
++      const kept = { id: 'file-1', address, kept_until: '2027-01-05T08:00:00.000Z' };
++      world.onApi = () => reply(201, kept);
++      log.mockClear();
++      expect(await ask(stage, 'prepare'), name).toEqual(LOST);
++      expect(log.mock.calls, name).toEqual(unusable(stage, 'wrong_account'));
++    }
++    expect(await alarmsOf(a.tenantId)).toEqual(before);
++    open(stage);
++    await prepared(stage);
++  });
++
++  it('a box that cannot be sealed: the keys go while the network answers', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const answers = world.onApi;
++    const keys = process.env.TENANT_SECRETS_KEYS ?? '';
++    world.onApi = (req) => {
++      vi.stubEnv('TENANT_SECRETS_KEYS', '');
++      return answers(req);
++    };
++    expect(await ask(stage, 'prepare')).toEqual(LOST);
++    expect(log.mock.calls).toEqual(unusable(stage, 'not_available'));
++    vi.stubEnv('TENANT_SECRETS_KEYS', keys);
++    world.onApi = answers;
++    await prepared(stage);
++  });
++
++  const path = (address: string) => new URL(address).pathname;
++  const LEAKS: Record<string, (done: Prepared, address: string) => object> = {
++    'in `values`': ({ values }, address) => ({ values: { ...values, at: address } }),
++    'its path, in `values`': ({ values }, address) => ({
++      values: { ...values, at: path(address) },
++    }),
++    'in the name of a value': ({ values }, address) => ({ values: { ...values, [address]: '1' } }),
++    'in `draftId`': (_, address) => ({ draftId: address }),
++    'in `draftId` alone': (_, address) => ({ draftId: address, addresses: {} }),
++    'in `values` alone': (_, address) => ({ values: { at: address }, addresses: {} }),
++    'in `keptUntil`': (_, address) => ({ keptUntil: address }),
++    'in `location`': (_, address) => ({ location: address }),
++    'in `location` alone': (_, address) => ({ location: address, addresses: {} }),
++    'coded, in `values`': (_, address) => ({ values: { at: encodeURIComponent(address) } }),
++  };
++  it.each(Object.entries(LEAKS))('a wire that keeps the address %s', async (_, change) => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    const { wire } = open(stage);
++    useWire('linkedin', { readPrepare: instead(wire, change) });
++    expect(await ask(stage, 'prepare')).toEqual(LOST);
++    expect(log.mock.calls).toEqual(unusable(stage, 'address'));
++    // The one of the opened box, too: the wire has it before it reads the next answer.
++    useWire('linkedin');
++    const kept = await prepared(stage);
++    useWire('linkedin', { readPrepare: instead(wire, change) });
++    expect(await ask(stage, 'prepare', kept)).toEqual(LOST);
++    useWire('linkedin');
++    await prepared(stage, 1, kept);
++  });
++
++  it('an address that comes in the header `location` is sealed, and refused anywhere else', async () => {
++    const address = `https://${uploadsOf('linkedin')}/files/file-1`;
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    const reads =
++      (isRight: boolean): Read =>
++      ({ headers }) => {
++        const { location = '' } = headers;
++        const done = isRight ? { addresses: { 'file.0': location } } : { values: { location } };
++        return { ok: true, value: { ...NOTHING_PREPARED, ...done } };
++      };
++    world.onApi = () => reply(200, {}, { location: address });
++    useWire('linkedin', { readPrepare: reads(true) });
++    expect((await prepared(stage)).done).toEqual(NOTHING_PREPARED);
++    useWire('linkedin', { readPrepare: reads(false) });
++    expect(await ask(stage, 'prepare')).toEqual(LOST);
++  });
++
++  const POSTS: Record<string, (address: string) => object> = {
++    'as the id': (address) => ({ state: 'published', externalId: address, url: null }),
++    'as the address of the post': (url) => ({ state: 'published', externalId: '1', url }),
++    'among the other ids': (address) => ({
++      state: 'accepted',
++      externalId: null,
++      otherIds: ['1', path(address)],
++    }),
++    'as a member of its own': (location) => ({ state: 'accepted', externalId: '1', location }),
++  };
++  it.each(Object.entries(POSTS))('a published post names it %s', async (_, value) => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const ready = await untilReady(stage);
++    const readPublish: PostWire['readPublish'] = (_r, _t, { addresses }) =>
++      ({ ok: true, value: value(addresses['file.0'] ?? '') }) as WireAnswer<PublishAnswer>;
++    useWire('linkedin', { readPublish });
++    log.mockClear();
++    expect(await ask(stage, 'publish', ready)).toEqual(LOST);
++    expect(log.mock.calls).toEqual(unusable(stage, 'address'));
++  });
++
++  it('a wire that writes over what it is given changes neither what is judged nor what is kept', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    const { wire } = open(stage);
++    const kept = await prepared(stage);
++    useWire('linkedin', {
++      readPrepare(r, t, done) {
++        const said = wire.readPrepare(r, t, done);
++        Object.assign(done.addresses, { 'file.0': 'gone' });
++        Object.assign(t, { media: [] });
++        r.body.fill(32);
++        return said;
++      },
++    });
++    const next = await prepared(stage, 1, kept);
++    useWire('linkedin');
++    expect(await ask(stage, 'prepare', next)).toEqual({ kind: 'ready' });
++  });
++});
++
++// ---------- the box ----------
++
++describe('a box that is not the one of this preparation', () => {
++  it('two answers mixed: begin anew, and nobody is accused', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000), picture('m2', 1_000)]);
++    open(stage);
++    const first = await prepared(stage);
++    const second = await prepared(stage, 1, first);
++    for (const mixed of [
++      { done: first.done, box: second.box },
++      { done: second.done, box: first.box },
++    ])
++      for (const op of ['prepare', 'publish'] as const)
++        await isRefused(stage, 'prepared_mixed', () => ask(stage, op, mixed));
++  });
++
++  it('an emptied one, one of another target, channel or company: the alarm', async () => {
++    const media = [picture('m1', 1_000)];
++    const c1 = await stageOf('linkedin', media);
++    const c2 = await stageOf('linkedin', media);
++    open(c1);
++    const kept = await prepared(c1);
++    const empty = { ...kept, box: { ...(kept.box as SecretBox), data: '' } };
++    await isRefused(c1, 'wrong_account', () => ask(c1, 'prepare', empty), { fault: 'box' });
++    await isRefused(c1, 'wrong_account', () => ask({ ...c1, targetId: newId() }, 'prepare', kept), {
++      fault: 'box',
++    });
++
++    // The target of C1, asked for with the id of C2.
++    const swapped = { ...c2, targetId: c1.targetId };
++    for (const status of ['active', 'paused']) {
++      await changeChannel(a, c1.channelId, `status = '${status}'`);
++      for (const op of ['prepare', 'publish'] as const)
++        await isRefused(c1, 'wrong_account', () => ask(swapped, op, kept), { fault: 'box' });
++    }
++
++    const theirs = await stageOf('linkedin', media, { tenant: b });
++    open(theirs);
++    const foreign = await prepared(theirs);
++    const asOurs = { ...c2, targetId: theirs.targetId };
++    await isRefused(c1, 'wrong_account', () => ask(asOurs, 'prepare', foreign), { fault: 'box' });
++  });
++
++  it('the keys are missing: later, and nobody is accused', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const kept = await prepared(stage);
++    vi.stubEnv('TENANT_SECRETS_KEYS', '');
++    for (const one of [FIRST, kept])
++      await isRefused(stage, 'not_available', () => ask(stage, 'prepare', one));
++  });
++});
++
++describe('a mistake of the caller is a TypeError, and nothing is sent', () => {
++  it('a file without `upload`, `upload` where it does not belong, a `done` that is not as stored', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const kept = await prepared(stage);
++    forget();
++    const { tenant, channelId, plan, targetId, bytesOf } = stage;
++    const { done } = kept;
++    const upload = { targetId, box: kept.box, bytesOf };
++    const text = { ...plan, media: [] };
++    const full = { ...done, addresses: { 'file.0': `https://${uploadsOf('linkedin')}/files/1` } };
++    const step = null;
++    const key = 'k';
++    const LOOK = { op: 'look', plan, done, step } as const;
++    const WRONG: Record<string, [door.ChannelAsk, door.StepUpload?]> = {
++      'prepare without': [{ op: 'prepare', plan, done: NOTHING_PREPARED }],
++      'publish without': [{ op: 'publish', plan, done, key }],
++      'something to prepare for no target': [{ op: 'prepare', plan: text, done: NOTHING_PREPARED }],
++      'look with': [LOOK, upload],
++      'remove with': [{ op: 'remove', externalId: '1' }, upload],
++      'an address in `done`, prepare': [{ op: 'prepare', plan, done: full }, upload],
++      'an address in `done`, look': [{ ...LOOK, done: full }],
++      'a preparation without its box': [
++        { op: 'prepare', plan, done },
++        { ...upload, box: null },
++      ],
++      'nobody who reads': [
++        { op: 'prepare', plan, done },
++        { ...upload, bytesOf: null as never },
++      ],
++      'no target': [
++        { op: 'prepare', plan, done },
++        { ...upload, targetId: '' },
++      ],
++    };
++    // A network that has something to prepare for a text alone.
++    const { prepare } = pretendedWire('linkedin');
++    useWire('linkedin', {
++      prepare: (t, had) => prepare({ ...t, media: t.media.length > 0 ? t.media : plan.media }, had),
++    });
++    for (const [name, [what, more]] of Object.entries(WRONG)) {
++      const call = sendForChannel(tenant.db, {
++        actor: tenant.actor,
++        channelId,
++        ask: what,
++        features: 'now',
++        ...(more === undefined ? {} : { upload: more }),
++      });
++      const error = await call.then(
++        () => null,
++        (e: unknown) => e,
++      );
++      expect(error, name).toBeInstanceOf(TypeError);
++      holdsNone(inspect(error, { showHidden: true, depth: 9 }), name);
++    }
++    expect(world.reached()).toEqual([0, 0]);
++    expect(stage.asked).toEqual([]);
++  });
++
++  it('a text alone needs none of it', async () => {
++    const stage = await stageOf('linkedin', []);
++    open(stage);
++    const { tenant, channelId, plan } = stage;
++    const send = (what: StepAsk) => {
++      newScope();
++      return sendForChannel(tenant.db, {
++        actor: tenant.actor,
++        channelId,
++        ask: what,
++        features: 'now',
++      });
++    };
++    const done = NOTHING_PREPARED;
++    expect(await send({ op: 'prepare', plan, done })).toEqual({ kind: 'ready' });
++    expect(await send({ op: 'publish', plan, done, key: 'k' })).toMatchObject({
++      published: { state: 'published' },
++    });
++  });
++});
++
++// ---------- the bytes ----------
++
++/** The wire of the pretended network whose next part is changed; the address stays. */
++const partly = (change: Partial<WireRequest> | ((r: WireRequest) => Partial<WireRequest>)) => {
++  const { prepare } = pretendedWire('linkedin');
++  useWire('linkedin', {
++    prepare(t, done) {
++      const r = prepare(t, done);
++      if (r?.uploadOf === undefined) return r;
++      return { ...r, ...(typeof change === 'function' ? change(r) : change) };
++    },
++  });
++};
++
++describe('the bytes of a file', () => {
++  it('that do not come, or are not as many as asked for: not sent, and nobody is accused', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const kept = await prepared(stage);
++    const CASES: Record<string, uploads.BytesOf> = {
++      throws: async () => {
++        throw Object.assign(new Error('/files/file-1'), { code: 'file-1' });
++      },
++      'one byte less': async () => new Uint8Array(999),
++      'one byte more': async () => new Uint8Array(1_001),
++      'no bytes': async () => 'x'.repeat(1_000) as never,
++      nothing: async () => undefined as never,
++    };
++    for (const [name, reads] of Object.entries(CASES)) {
++      const bytesOf: uploads.BytesOf = (part) => {
++        stage.asked.push(part);
++        return reads(part);
++      };
++      await isRefused(stage, 'not_available', () => ask(stage, 'prepare', kept, { bytesOf }), {
++        reads: 1,
++        name,
++      });
++      expect(lineNames(), name).toEqual(['posts.bytes_failed']);
++    }
++    await prepared(stage, 1, kept);
++  });
++
++  it('a piece outside the plan or the file: the alarm, and nothing is read', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const kept = await prepared(stage);
++    const whole = { mediaId: 'm1', from: 0, to: 1_000 };
++    const PIECES: Record<string, object> = {
++      'a file that is not in the plan': { ...whole, mediaId: 'm2' },
++      'no byte': { ...whole, from: 1_000 },
++      backwards: { ...whole, from: 1_000, to: 0 },
++      'over the size': { ...whole, to: 1_001 },
++      'half a byte': { ...whole, from: 0.5 },
++      'up to half a byte': { ...whole, to: 0.5 },
++      'before the first': { ...whole, from: -1 },
++      'no number': { ...whole, to: Number.NaN },
++      'a text for a number': { ...whole, to: '1000' },
++    };
++    for (const [name, bodyOf] of Object.entries(PIECES)) {
++      partly({ bodyOf: bodyOf as never });
++      await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare', kept), {
++        fault: 'media',
++        name,
++      });
++    }
++    partly({ bodyOf: { ...whole, before: '--x\r\n', after: '\r\n--x--' } });
++    await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare', kept), {
++      fault: 'upload',
++    });
++  });
++
++  it('with a placeholder of ours in them do not leave, and nobody is accused', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 30)]);
++    open(stage);
++    const kept = await prepared(stage);
++    const bytesOf: uploads.BytesOf = async (part) => {
++      stage.asked.push(part);
++      return Buffer.from('{{secret:oauthAccessToken}}...');
++    };
++    await isRefused(stage, 'bad_text', () => ask(stage, 'prepare', kept, { bytesOf }), {
++      reads: 1,
++    });
++  });
++
++  it('are asked once a call, after all other checks, and changed by nobody afterwards', async () => {
++    // A token that is renewed after a 401: the request goes out twice.
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)], {
++      connector: 'google_social',
++      endsInMs: HOUR,
++    });
++    open(stage);
++    const place = { host: uploadsOf('linkedin'), path: '/files/', token: true };
++    useWire('linkedin', {}, { connector: 'google_social' });
++    const kept = await prepared(stage);
++    const { prepare } = pretendedWire('linkedin');
++    useWire(
++      'linkedin',
++      {
++        prepare: (t, done) => ({
++          ...(prepare(t, done) as WireRequest),
++          headers: { ...TOKEN_HEADERS, 'content-range': 'bytes 0-999/1000' },
++          secrets: ['oauthAccessToken'],
++        }),
++      },
++      { connector: 'google_social', upload: place },
++    );
++    const mine = Buffer.from(fileOf(1_000), 'latin1');
++    const bytesOf: uploads.BytesOf = async (part) => {
++      stage.asked.push(part);
++      return mine;
++    };
++    const [before] = [await sinceOf(a, stage.connectionId)];
++    const answers = world.onApi;
++    let isFirst = true;
++    world.onApi = (req) => {
++      if (!isFirst) return answers(req);
++      isFirst = false;
++      mine.fill(0);
++      return reply(401, { refused: 'signed_out' });
++    };
++    forget();
++    stage.asked.length = 0;
++    const answer = await ask(stage, 'prepare', kept, { bytesOf });
++    keptIn(answer);
++    expect(stage.asked).toHaveLength(1);
++    expect(world.reached()).toEqual([2, 1]);
++    for (const req of world.api) expect(req.body === fileOf(1_000)).toBe(true);
++    // That of the token that went out at last.
++    const after = await sinceOf(a, stage.connectionId);
++    expect(after.getTime()).toBeGreaterThan(before.getTime());
++    expect(answer).toMatchObject({ tokenSince: after });
++  });
++});
++
++describe('how much leaves in one request', () => {
++  const MOST = 6_291_456;
++  const DEFAULT = 262_144;
++
++  it('6,291,456 bytes of a file, not one more, and only when the wire asks for it', async () => {
++    const stage = await stageOf('linkedin', [video('m1', 7 * MB)]);
++    open(stage);
++    const kept = await prepared(stage);
++    const piece = (to: number, maxRequestBytes: number | undefined) =>
++      partly(({ headers }) => ({
++        headers,
++        bodyOf: { mediaId: 'm1', from: 0, to },
++        maxRequestBytes,
++      }));
++    const REFUSED: [to: number, asks: number | undefined][] = [
++      [MOST + 1, MOST],
++      [MOST + 1, MOST + 1],
++      [10, MOST + 1],
++      [10, 0.5],
++      [10, 0],
++      [11, 10],
++      [DEFAULT + 1, undefined],
++    ];
++    for (const [to, asks] of REFUSED) {
++      piece(to, asks);
++      const name = `${to} of ${asks}`;
++      await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare', kept), {
++        fault: 'size',
++        name,
++      });
++    }
++    world.onApi = () => reply(200, { received: 7 * MB });
++    for (const [to, asks] of [
++      [MOST, MOST],
++      [DEFAULT, undefined],
++    ] as const) {
++      piece(to, asks);
++      forget();
++      await prepared(stage, 1, kept);
++      expect(world.api[0]?.body.length).toBe(to);
++    }
++  }, 20_000);
++
++  it('without a file the gate’s own 262,144, whatever the wire asks for', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const kept = await prepared(stage);
++    const text = (size: number) =>
++      partly({ bodyOf: undefined, body: 'x'.repeat(size), maxRequestBytes: MOST } as never);
++    text(DEFAULT + 1);
++    await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare', kept), { fault: 'rules' });
++    world.onApi = () => reply(200, { received: 1_000 });
++    text(DEFAULT);
++    forget();
++    await prepared(stage, 1, kept);
++    expect(world.api[0]?.body.length).toBe(DEFAULT);
++    expect(stage.asked).toEqual([]);
++
++    // A post is no upload, and a text of a customer is no file.
++    const { publish } = pretendedWire('linkedin');
++    useWire('linkedin', {
++      publish: (t, done, key) => ({
++        ...publish(t, done, key),
++        body: JSON.stringify({ text: 'x'.repeat(DEFAULT) }),
++      }),
++    });
++    await isRefused(stage, 'wrong_account', () => ask(stage, 'publish', kept), { fault: 'rules' });
++  });
++});
++
++// ---------- where it goes ----------
++
++describe('an upload goes to an address of the opened box, sign for sign', () => {
++  const host = uploadsOf('linkedin');
++
++  it('and to no other, whatever the wire builds', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000), picture('m2', 1_000)]);
++    open(stage);
++    // Both files are begun: the box holds two addresses, and the second is the next.
++    const kept = await prepared(stage, 3);
++    expect(Object.keys(kept.done.values)).toEqual(
++      expect.arrayContaining(['file.0', 'sent.0', 'file.1']),
++    );
++    const api = `https://${apiOf('linkedin')}/files?account=${stage.plan.account.externalId}`;
++    const first = `https://${host}/files/${kept.done.values['file.0']}`;
++    const LIES: Record<string, (r: WireRequest) => Partial<WireRequest>> = {
++      'one sign more': ({ url }) => ({ url: `${url}0` }),
++      'one sign less': ({ url }) => ({ url: url.slice(0, -1) }),
++      'other letters': ({ url }) => ({ url: url.replace('/file-', '/File-') }),
++      'a query': ({ url }) => ({ url: `${url}?a=1` }),
++      'a host in capitals': ({ url }) => ({ url: url.replace(host, host.toUpperCase()) }),
++      'the host of nobody': ({ url }) => ({ url: url.replace(host, EVIL_HOST) }),
++      'the key of another file': () => ({ uploadOf: 'file.0' }),
++      'the address of another file': () => ({ url: first }),
++      'a key of nothing': () => ({ uploadOf: 'file.7' }),
++      'a key every object has': () => ({ uploadOf: 'constructor' }),
++      'no key at all': () => ({ uploadOf: undefined }),
++      'the API': () => ({ url: api }),
++      'a secret where none goes along': () => ({
++        headers: TOKEN_HEADERS,
++        secrets: ['oauthAccessToken'],
++      }),
++      'the address of another file in a header': () => ({ headers: { 'x-from': first } }),
++      'to read it': () => ({ method: 'GET', bodyOf: undefined, body: undefined }) as never,
++      'to remove it': () => ({ method: 'DELETE' }),
++      'another method in a header': () => ({ headers: { 'x-http-method-override': 'DELETE' } }),
++      'another account': () => ({ account: '9009' }),
++    };
++    for (const [name, change] of Object.entries(LIES)) {
++      partly(change);
++      await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare', kept), { name });
++    }
++    partly({});
++    await prepared(stage, 1, kept);
++  }, 20_000);
++
++  it('without a box there is none, and an API request goes to no such host', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const { prepare } = pretendedWire('linkedin');
++    const url = `https://${host}/files/file-1`;
++    const LIES: Record<string, Partial<WireRequest>> = {
++      'an upload before one was begun': { url, uploadOf: 'file.0' },
++      'a request to the host of the uploads': {
++        url: `${url}?account=${stage.plan.account.externalId}`,
++      },
++    };
++    for (const [name, lie] of Object.entries(LIES)) {
++      useWire('linkedin', {
++        prepare: (t, done) => ({ ...(prepare(t, done) as WireRequest), ...lie }),
++      });
++      await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare'), { name });
++    }
++  });
++
++  it('an address of the box is none for a request that is not marked as an upload', async () => {
++    // A network that takes its uploads at its API, as YouTube does.
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const both = apiOf('linkedin');
++    const place = { host: both, path: '/files/', token: true };
++    const account = stage.plan.account.externalId;
++    const address = `https://${both}/files/file-1?account=${account}`;
++    const kept_until = '2027-01-05T08:00:00.000Z';
++    const seam = { upload: place };
++    const change = { uploadHosts: [both] };
++    world.onApi = () => reply(201, { id: 'file-1', address, kept_until });
++    useWire('linkedin', change, seam);
++    const { access } = stage;
++    const answer = await sendForChannel(a.db, {
++      actor: a.actor,
++      channelId: stage.channelId,
++      ask: { op: 'prepare', plan: stage.plan, done: NOTHING_PREPARED },
++      features: 'now',
++      upload: { targetId: stage.targetId, box: null, bytesOf: stage.bytesOf },
++    });
++    expect(JSON.stringify(answer)).not.toContain(address);
++    const kept = keptIn(answer);
++    const sends = (r: Partial<WireRequest>): void => {
++      const request = { method: 'POST', url: address, headers: TOKEN_HEADERS, ...r } as WireRequest;
++      const secrets = ['oauthAccessToken'] as const;
++      useWire('linkedin', { ...change, prepare: () => ({ ...request, secrets }) }, seam);
++    };
++    sends({ account });
++    await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare', kept), {
++      fault: 'upload',
++    });
++    sends({ uploadOf: 'file.0', bodyOf: { mediaId: 'm1', from: 0, to: 1_000 } });
++    world.onApi = () => reply(200, { received: 1_000 });
++    await prepared(stage, 1, kept);
++    expect(world.api.at(-1)?.headers.authorization).toBe(`Bearer ${access}`);
++  });
++
++  it('a redirect is an answer, and nobody follows it', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const kept = await prepared(stage);
++    for (const location of ['https://127.0.0.1/files/file-1', `https://${EVIL_HOST}/files/1`]) {
++      world.onApi = () => reply(302, { moved: true }, { location });
++      forget();
++      useWire('linkedin');
++      expect(await ask(stage, 'prepare', kept)).toMatchObject({ kind: 'lost' });
++      const error = wireError('refused', 'invalid');
++      useWire('linkedin', { readPrepare: () => ({ ok: false, error }) });
++      expect(await ask(stage, 'prepare', kept)).toEqual({
++        kind: 'answered',
++        status: 302,
++        tokenSince: null,
++        error,
++      });
++      expect(world.api.map((req) => req.headers.host)).toEqual([host, host]);
++    }
++  });
++});
++
++// ---------- a form in parts ----------
++
++describe('a form in parts', () => {
++  const account: Account = { network: 'x', externalId: '55', parentExternalId: null };
++  const useX = (change: Partial<PostWire> = {}, seam: Partial<PostNetworkSeam> = {}) =>
++    setPostNetworkForTests('x', {
++      connector: 'meta_social',
++      wire: { ...pretendedWire('x'), ...xSample, ...change },
++      hosts: [X_API],
++      price: null,
++      vendor: 'linkedin',
++      accountsIn: ({ account: named }) => (named === undefined ? 'unknown' : [named]),
++      ...seam,
++    });
++  const head = (rest: string) => `--part\r\nContent-Disposition: form-data; ${rest}\r\n\r\n`;
++  const FILE_HEAD = head('name="media"; filename="p"');
++  const field = (name: string, value = '1') => `${head(name)}${value}\r\n`;
++  /** The sample's request with other text around the bytes. */
++  const useForm = (before: string, after = '\r\n--part--\r\n', more: Partial<WireRequest> = {}) =>
++    useX({
++      prepare(t, done) {
++        const r = xSample.prepare(t, done) as WireRequest;
++        return { ...r, bodyOf: { ...(r.bodyOf as object), before, after } as never, ...more };
++      },
++    });
++  let stage: Stage;
++  beforeAll(async () => {
++    stubPosts();
++    now = '2027-01-04T08:00:00.000Z';
++    stage = await stageOf('x', [picture('m1', 300_000)], { account });
++  }, LONG);
++
++  it('that of X arrives byte for byte, with the token', async () => {
++    useX();
++    world.onApi = () => reply(200, { data: { id: '9' } });
++    const answer = await ask(stage, 'prepare');
++    expect(keptIn(answer).done.values).toEqual({ 'media.0': '9' });
++    expect(answer).toMatchObject({ tokenSince: await sinceOf(a, stage.connectionId) });
++    const [sent] = world.api;
++    expect(sent).toMatchObject({ method: 'POST', path: '/2/media/upload' });
++    expect(sent?.headers).toMatchObject({
++      host: X_API,
++      authorization: `Bearer ${stage.access}`,
++      'content-type': 'multipart/form-data; boundary=part',
++    });
++    expect(sent?.body === `${FILE_HEAD}${fileOf(300_000)}\r\n--part--\r\n`).toBe(true);
++  });
++
++  it('may have other members, before and after the file', async () => {
++    world.onApi = () => reply(200, { data: { id: '9' } });
++    const typed =
++      '--part\r\nContent-Disposition: form-data; name=media\r\nContent-Type: image/jpeg';
++    for (const [before, after] of [
++      [`${field('name="media_category"', 'tweet_image')}${FILE_HEAD}`, '\r\n--part--'],
++      [`${typed}\r\n\r\n`, `\r\n${field('name=shared', 'false')}--part--\r\n`],
++    ] as const) {
++      useForm(before, after);
++      forget();
++      keptIn(await ask(stage, 'prepare'));
++      expect(world.api[0]?.body === `${before}${fileOf(300_000)}${after}`).toBe(true);
++    }
++  });
++
++  const MEMBERS = [
++    'name=access_token',
++    'name="access_token"',
++    'name="ACCESS_TOKEN[0]"',
++    "name*=utf-8''access%5Ftoken",
++    `name="ok"; name*=utf-8''access%5Ftoken`,
++    'name="access%5Ftoken"',
++    'name="access token"',
++    'name=" access_token"',
++    'name="access_token[x]"',
++    'name="a[access_token]"',
++    "name='access_token'",
++    'name="method"',
++    'name=batch',
++    'name="page_id"',
++    'name=PAGE_ID',
++    'name="from"',
++    'name="target_id"',
++    'name="ids[]"',
++    'name="owner"',
++    'name="ok"; filename="a\\"; name=\\"page_id"',
++    'name="ok"\r\nX-Other: 1',
++    'filename="p"',
++  ];
++  it.each(MEMBERS)('with a member %s is refused, before the file and after it', async (name) => {
++    for (const [before, after] of [
++      [`${field(name)}${FILE_HEAD}`, '\r\n--part--\r\n'],
++      [FILE_HEAD, `\r\n${field(name)}--part--\r\n`],
++      // The file itself is that member.
++      [head(name), '\r\n--part--\r\n'],
++    ] as const) {
++      useForm(before, after);
++      await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare'), { fault: 'form' });
++    }
++  });
++
++  it('with an account, JSON or a second form in a text, or a form that is none, is refused', async () => {
++    const TEXTS: Record<string, [before: string, after?: string, more?: Partial<WireRequest>]> = {
++      'a URN': [`${field('name="note"', 'by urn:li:organization:4712')}${FILE_HEAD}`],
++      'a coded URN': [`${field('name="note"', 'urn%253Ali%3aorganization%3A4712')}${FILE_HEAD}`],
++      'a URN as the name of the file': [head('name="media"; filename="urn:li:organization:4712"')],
++      JSON: [`${field('name="note"', '{"page_id":"4712"}')}${FILE_HEAD}`],
++      'a list': [`${field('name="note"', ' [{"page_id":"4712"}]')}${FILE_HEAD}`],
++      'a lone line feed': [`${field('name="note"', 'a\nb')}${FILE_HEAD}`],
++      'a sign that is no ASCII': [`${field('name="note"', 'é')}${FILE_HEAD}`],
++      'the boundary inside a text': [`${field('name="note"', 'a--part')}${FILE_HEAD}`],
++      'text before the first member': [`x\r\n${FILE_HEAD}`],
++      'text after the end': [FILE_HEAD, `\r\n--part--\r\n${field('name="page_id"')}`],
++      'no end': [FILE_HEAD, '\r\n--part'],
++      'no head of the file': ['', '\r\n--part--\r\n'],
++      'another boundary': [FILE_HEAD.replaceAll('--part', '--other')],
++      'a placeholder of the wire': [
++        `${field('name="note"', '{{secret:oauthAccessToken}}')}${FILE_HEAD}`,
++      ],
++      'the type of JSON': [
++        FILE_HEAD,
++        undefined,
++        { headers: { ...TOKEN_HEADERS, 'content-type': 'application/json' } },
++      ],
++      'no type': [FILE_HEAD, undefined, { headers: TOKEN_HEADERS }],
++      'two boundaries': [
++        FILE_HEAD,
++        undefined,
++        {
++          headers: {
++            ...TOKEN_HEADERS,
++            'content-type': 'multipart/form-data; boundary=part; boundary=other',
++          },
++        },
++      ],
++      'another method': [FILE_HEAD, undefined, { method: 'PUT' }],
++    };
++    for (const [name, [before, after, more]] of Object.entries(TEXTS)) {
++      useForm(before, after, more);
++      await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare'), { fault: 'form', name });
++    }
++  });
++
++  it('with a placeholder that a person wrote is `bad_text`', async () => {
++    const words = 'Our key is {{secret:oauthAccessToken}}';
++    useForm(`${field('name="note"', words)}${FILE_HEAD}`);
++    const written = { ...stage, plan: { ...stage.plan, text: words } };
++    await isRefused(stage, 'bad_text', () => ask(written, 'prepare'));
++  });
++
++  it('does not take a file that holds its boundary', async () => {
++    useX();
++    const trap = `\r\n${field('name="page_id"', '4712')}`;
++    const bytesOf: uploads.BytesOf = async (part) => {
++      stage.asked.push(part);
++      return Buffer.from(trap.padEnd(300_000, 'x'));
++    };
++    const call = () => ask(stage, 'prepare', FIRST, { bytesOf });
++    await isRefused(stage, 'wrong_account', call, { reads: 1, fault: 'form' });
++  });
++
++  it('goes to a network of the closed table alone', async () => {
++    const bodyOf = { mediaId: 'm1', from: 0, to: 1_000 };
++    const other = field('name="organization"', 'urn:li:organization:4712');
++    const form = { before: `${other}${FILE_HEAD}`, after: '\r\n--part--\r\n' };
++    const type = { 'content-type': 'multipart/form-data; boundary=part' };
++    const post = (url: string, isForm: boolean, more: Partial<WireRequest> = {}): WireRequest => ({
++      method: 'POST',
++      url,
++      headers: { ...TOKEN_HEADERS, ...(isForm ? type : { 'content-type': 'application/json' }) },
++      bodyOf: isForm ? { ...bodyOf, ...form } : { ...bodyOf, before: form.before },
++      secrets: ['oauthAccessToken'],
++      maxRequestBytes: 6_291_456,
++      ...more,
++    });
++    const media = [picture('m1', 1_000)];
++
++    const ofLinkedin = await stageOf('linkedin', media);
++    const { externalId } = ofLinkedin.plan.account;
++    const own = encodeURIComponent(`urn:li:organization:${externalId}`);
++    const place = await stageOf('google_business', media, {
++      account: PLACE,
++      connector: 'google_social',
++    });
++    for (const isForm of [true, false]) {
++      const wire = { ...pretendedWire('linkedin'), ...linkedinSample };
++      const request = post(`https://api.linkedin.com/rest/images?owner=${own}`, isForm);
++      setPostNetworkForTests('linkedin', {
++        connector: 'meta_social',
++        // Its own word is that all of it is the channel's.
++        wire: { ...wire, prepare: () => request, accountOf: () => externalId },
++        hosts: wire.hosts,
++        price: null,
++        vendor: 'linkedin',
++      });
++      await isRefused(ofLinkedin, 'wrong_account', () => ask(ofLinkedin, 'prepare'), {
++        fault: 'parts',
++      });
++
++      const posts = `https://mybusiness.googleapis.com/v4/accounts/1001/locations/2002/localPosts`;
++      setPostNetworkForTests('google_business', {
++        connector: 'google_social',
++        wire: { ...google, publish: () => post(posts, isForm) },
++        hosts: google.hosts,
++        price: null,
++        vendor: 'google_business',
++      });
++      await isRefused(place, 'wrong_account', () => ask(place, 'publish'), { fault: 'parts' });
++    }
++
++    useX({}, { form: false });
++    await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare'), { fault: 'parts' });
++  });
++
++  it('keeps its price and every other check', async () => {
++    useX({}, { price: rulesOf('x').price });
++    expect(await ask(stage, 'prepare')).toEqual(no('cost_unknown'));
++    expect(world.reached()).toEqual([0, 0]);
++    useX({ hosts: [EVIL_HOST] });
++    await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare'), { fault: 'host' });
++    useForm(FILE_HEAD, undefined, { account: '9009' });
++    await isRefused(stage, 'wrong_account', () => ask(stage, 'prepare'), { fault: 'account' });
++  });
++});
++
++// ---------- 401 ----------
++
++describe('a 401 to an upload', () => {
++  const visible = { visibility: 'everyone', comment: 'on', duet: 'on', stitch: 'on' };
++  const options = { ...visible, advertising: 'none', music_declared: 'yes' };
++  /** A network whose last part publishes, so that both calls are uploads. */
++  async function atUploads(token: boolean) {
++    const stage = await stageOf('tiktok', [video('m1', 12 * MB)], { more: { options } });
++    const { wire } = open(stage);
++    const begun = await prepared(stage);
++    const ready = await untilReady(stage, begun);
++    const signed = (r: WireRequest | null): WireRequest =>
++      ({
++        ...(r as WireRequest),
++        ...(token
++          ? { headers: { ...r?.headers, ...TOKEN_HEADERS }, secrets: ['oauthAccessToken'] }
++          : {}),
++      }) as WireRequest;
++    const change: Partial<PostWire> = {
++      prepare: (t, done) => signed(wire.prepare(t, done)),
++      publish: (t, done, key) => signed(wire.publish(t, done, key)),
++    };
++    const upload = { host: uploadsOf('tiktok'), path: '/files/', token };
++    useWire('tiktok', change, { upload });
++    forget();
++    return { stage, begun, ready, change, upload };
++  }
++
++  it('without a token speaks of the address, by its status alone', async () => {
++    const { stage, begun, ready, change, upload } = await atUploads(false);
++    const unclear = () => ({ ok: false, error: wireError('unclear', 'unreadable') }) as const;
++    const gone = {
++      kind: 'answered',
++      status: 401,
++      tokenSince: null,
++      error: wireError('refused', 'address_gone'),
++    };
++    for (const body of [{ refused: 'signed_out' }, '<html>', ''])
++      for (const readers of [{}, { readPrepare: unclear, readPublish: unclear }]) {
++        useWire('tiktok', { ...change, ...readers }, { upload });
++        world.onApi = () => reply(401, body);
++        expect(await ask(stage, 'prepare', begun)).toEqual(gone);
++        expect(await ask(stage, 'publish', ready)).toEqual({ kind: 'lost', code: 'address_gone' });
++      }
++    expect(world.tokens).toEqual([]);
++    expect(await isActive(stage)).toBe(true);
++  }, 30_000);
++
++  it('with the token speaks of the sign-in it was sent with, at both', async () => {
++    const { stage, begun, ready } = await atUploads(true);
++    world.onApi = () => reply(401, { refused: 'signed_out' });
++    const tokenSince = await sinceOf(a, stage.connectionId);
++    const error = wireError('sign_in', 'signed_out');
++    const dead = { kind: 'answered', status: 401, tokenSince, error };
++    expect(await ask(stage, 'prepare', begun)).toEqual(dead);
++    expect(await ask(stage, 'publish', ready)).toEqual(dead);
++    for (const req of world.api)
++      expect(req.headers).toMatchObject({
++        host: uploadsOf('tiktok'),
++        authorization: `Bearer ${stage.access}`,
++      });
++  }, 20_000);
++});
++
++// ---------- what gets out ----------
++
++describe('an error of the gate', () => {
++  const CODES: Record<EgressErrorCode, true> = {
++    scheme: true,
++    credentials_in_url: true,
++    ip_literal: true,
++    port: true,
++    host_not_allowed: true,
++    host_blocked: true,
++    self_host: true,
++    dns_failed: true,
++    address_not_public: true,
++    header_not_allowed: true,
++    secret_unknown: true,
++    body_too_large: true,
++    response_too_large: true,
++    timeout: true,
++    connect_failed: true,
++    tls: true,
++    too_many_redirects: true,
++  };
++
++  it('holds the path of the address: none of it is in an answer, an error or a log', async () => {
++    const stage = await stageOf('linkedin', [picture('m1', 1_000)]);
++    open(stage);
++    const kept = await prepared(stage);
++    const mark = 'marked-path-of-the-gate';
++    const written: unknown[] = [];
++    for (const channel of ['log', 'info', 'warn', 'debug'] as const)
++      vi.spyOn(console, channel).mockImplementation((...line) => void written.push(line));
++    for (const stream of [process.stdout, process.stderr])
++      vi.spyOn(stream, 'write').mockImplementation((text) => {
++        written.push(String(text));
++        return true;
++      });
++    const ends: string[] = [];
++    try {
++      for (const code of Object.keys(CODES) as EgressErrorCode[]) {
++        const real = world.gate();
++        let asked = 0;
++        setEgressForTests({
++          check: (url, policy) => real.check(url, policy),
++          request: async ({ url }) => {
++            asked += 1;
++            expect(url).toContain('/files/');
++            const call = { method: 'PUT', host: uploadsOf('linkedin'), path: `/${mark}` } as const;
++            throw new EgressError(code, call, `refused /${mark}`);
++          },
++        });
++        const end = await ask(stage, 'prepare', kept).catch((error: unknown) => error);
++        expect(asked, code).toBe(1);
++        const { cause } = end as Error;
++        written.push(inspect([end, cause], { showHidden: true, depth: 20 }));
++        ends.push(`${code} ${end instanceof Error ? 'throws' : (end as door.PostAnswer).kind}`);
++      }
++    } finally {
++      vi.mocked(process.stdout.write).mockRestore();
++      vi.mocked(process.stderr.write).mockRestore();
++    }
++    const all = inspect([written, log.mock.calls], { showHidden: true, depth: 20 });
++    expect(all).not.toContain(mark);
++    holdsNone(all);
++    // What may have arrived is lost and never thrown.
++    for (const code of ['response_too_large', 'timeout', 'connect_failed', 'too_many_redirects'])
++      expect(ends).toContain(`${code} lost`);
++  }, 30_000);
++});
++
++describe('the box of upload addresses', () => {
++  it('is handed on by neither door', () => {
++    expect(Object.keys(uploads).sort()).toEqual(['boundsOf', 'readStep', 'takeBytes']);
++    expect(Object.keys(door).sort()).toEqual([
++      'registerFeaturesForRemoval',
++      'sendForChannel',
++      'sendForSignIn',
++      'timeOf',
++    ]);
++    const functions = new Set<unknown>(Object.values(box));
++    for (const handed of [...Object.values(uploads), ...Object.values(door)])
++      expect(functions.has(handed)).toBe(false);
++    for (const file of ['uploads.ts', 'transport.ts']) {
++      const text = readFileSync(new URL(`../../src/posts/${file}`, import.meta.url), 'utf8');
++      expect(text, file).toContain(`from './upload-box.ts'`);
++      expect(text, file).not.toMatch(/export[^;]*from\s*['"][^'"]*upload-box/);
++    }
++  });
++});
+-- 
+2.43.0
+
