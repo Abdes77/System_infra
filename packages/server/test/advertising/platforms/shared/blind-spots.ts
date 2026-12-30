@@ -13,10 +13,12 @@
 //
 // Two things it cannot see: a `findByMarker` that no longer compares (the marker does not leave: the fault
 // `marker_not_compared` of TADRS07b), and whose object an exchanged id is (a world with two tenants:
-// TADRS06b and KAD27). A body that is neither JSON, a form nor CSV (a file of bytes) is not spoiled.
+// TADRS06b and KAD27). A body that is neither JSON, a form nor CSV (a file of bytes) is not spoiled. A next
+// page the answer tells by a count alone (page 2 of 3) has no cursor to drop: there the renames count.
 import { parse } from 'csv-parse/sync';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type {
+  WireContext,
   WireError,
   WireRequest,
   WireResponse,
@@ -39,7 +41,15 @@ export interface BlindSpotReport {
   tried: ReadonlyMap<string, number>;
 }
 
-type Kind = 'renamed' | 'times 10' | 'times 100' | 'next page dropped' | 'id exchanged';
+type Kind =
+  | 'renamed'
+  | 'times 10'
+  | 'times 100'
+  | 'next page dropped'
+  | 'id exchanged'
+  /** The second id of one text (`customers/1/campaigns/2`), and so on. */
+  | `id ${number} exchanged`
+  | 'id in the name exchanged';
 
 /** What the texts of one exchange are compared with. */
 interface Refs {
@@ -59,25 +69,75 @@ const numbersIn = (value: unknown): number[] => {
   return typeof value === 'number' && value !== 0 ? [value] : [];
 };
 
-function refsOf(digits: number, ...of: unknown[]): Refs {
+const hasDigit = (text: string): boolean => /\d/.test(text);
+
+/** The ids of a text one by one: `customers/1/campaigns/2` has two, an instant or an address is one whole. */
+function idsOf(text: string): string[] {
+  const parts = /^\d{4}-\d\d-\d\dT/.test(text) ? [] : wholesOf(text).slice(1).filter(hasDigit);
+  return parts.length > 0 ? parts : [text];
+}
+
+/** What of a cursor may be the platform's own: our wires wrap it (`manual:2`), Google's in base64. */
+function partsOfCursor(cursor: string): string[] {
+  const inside = Buffer.from(cursor, 'base64url').toString();
+  return [cursor, ...(/^[ -~]+$/.test(inside) ? [inside] : [])]
+    .flatMap((text) => [
+      ...text.split(/[^A-Za-z0-9-]+/),
+      ...[...text.matchAll(/[.:]/g)].map(({ index }) => text.slice(index + 1)),
+    ])
+    .filter(hasDigit);
+}
+
+function refsOf({ currencyDigits, ...ctx }: WireContext, ...of: unknown[]): Refs {
   const amounts = new Set<string>();
   for (const number of numbersIn(of)) {
     for (const form of formsOf(String(number), { timeZone: 'UTC' })) amounts.add(form);
     // Millionths of the unit, as some platforms write money.
-    amounts.add(String(number * 10 ** (6 - digits)));
+    amounts.add(String(number * 10 ** (6 - currencyDigits)));
   }
-  const ids = new Set(
-    textsOf(of)
-      .flatMap(wholesOf)
-      .filter((one) => /\d/.test(one) && !/\s/.test(one)),
+  const cursorsOf = (one: unknown): string[] =>
+    isObject(one)
+      ? [one.cursor, one.nextCursor].filter((x): x is string => typeof x === 'string')
+      : [];
+  const whole = of.flatMap(cursorsOf);
+  const others = of.map((one) =>
+    isObject(one) ? { ...one, cursor: null, nextCursor: null } : one,
   );
-  const cursors = new Set(
-    of.flatMap((one) => {
-      if (!isObject(one)) return [];
-      return [one.cursor, one.nextCursor].filter((x): x is string => typeof x === 'string');
-    }),
-  );
-  return { amounts, ids, cursors };
+  // A part that is also something else (the account whose turn it is) says nothing of the page.
+  const elsewhere = new Set(textsOf([...others, ctx]).flatMap(wholesOf));
+  const parts = whole.flatMap(partsOfCursor).filter((part) => !elsewhere.has(part));
+  const ids = [...textsOf([...of, ctx]).flatMap(idsOf), ...parts];
+  return {
+    amounts,
+    ids: new Set(ids.filter((one) => hasDigit(one) && !/\s/.test(one))),
+    cursors: new Set([...whole, ...parts]),
+  };
+}
+
+/**
+ * Every id that stands in a text, the longest at each place, also between words (`act_1`, Google's
+ * queries); there one or two characters are no evidence.
+ */
+function idsIn(text: string, ids: ReadonlySet<string>): { at: number; id: string }[] {
+  if (ids.has(text)) return [{ at: 0, id: text }];
+  const wholes = new Set(wholesOf(text));
+  const words = [...text.matchAll(/[A-Za-z0-9]+/g)].map((word) => ({
+    at: word.index,
+    end: word.index + word[0].length,
+  }));
+  const found: { at: number; id: string }[] = [];
+  let free = 0;
+  for (const [first, { at }] of words.entries()) {
+    if (at < free) continue;
+    const id = words
+      .slice(first, first + 8)
+      .map(({ end }) => text.slice(at, end))
+      .findLast((one) => ids.has(one) && (one.length > 2 || wholes.has(one)));
+    if (id === undefined) continue;
+    found.push({ at, id });
+    free = at + id.length;
+  }
+  return found;
 }
 
 /** Another id of the same form: each digit one further, and none becomes a leading zero. */
@@ -99,16 +159,16 @@ function leaf(value: unknown, path: string, refs: Refs, spoil: Spoil): unknown {
   if (refs.amounts.has(text) && Number.isFinite(Number(text)) && Number(text) !== 0) {
     for (const factor of [10, 100] as const) {
       if (!spoil(path, `times ${factor}`)) continue;
-      out = typeof value === 'number' ? value * factor : times(text, factor);
+      if (typeof value === 'number') out = value * factor;
+      else out = raw ? rawJSON(times(text, factor)) : times(text, factor);
     }
   }
-  const id = wholesOf(text).find((one) => refs.ids.has(one));
   // A number that is an amount is not also taken for an id.
-  if (id !== undefined && !(typeof value === 'number' && refs.amounts.has(text))) {
-    if (spoil(path, 'id exchanged')) {
-      const next = text.replace(id, () => otherId(id));
-      out = raw ? rawJSON(next) : typeof value === 'number' ? Number(next) : next;
-    }
+  if (typeof value === 'number' && refs.amounts.has(text)) return out;
+  for (const [nth, { at, id }] of idsIn(text, refs.ids).entries()) {
+    if (!spoil(path, nth === 0 ? 'id exchanged' : `id ${nth + 1} exchanged`)) continue;
+    const next = `${text.slice(0, at)}${otherId(id)}${text.slice(at + id.length)}`;
+    out = raw ? rawJSON(next) : typeof value === 'number' ? Number(next) : next;
   }
   return out;
 }
@@ -126,11 +186,41 @@ function inJson(value: unknown, path: string, refs: Refs, spoil: Spoil): unknown
     Object.entries(value).map(([name, part]) => {
       // A name that holds data (an id as a member) counts as one member.
       const here = `${path}.${/^\d+$|^act_\d+$|^urn:/.test(name) ? '<id>' : name}`;
-      const renamed = spoil(here, 'renamed');
+      let newName = spoil(here, 'renamed') ? `${name}${SUFFIX}` : name;
+      const [named] = idsIn(name, refs.ids);
+      if (named && spoil(here, 'id in the name exchanged')) {
+        newName = name.replace(named.id, () => otherId(named.id));
+      }
       const out = inJson(part, here, refs, spoil);
-      return [renamed ? `${name}${SUFFIX}` : name, out === GONE ? null : out];
+      return [newName, out === GONE ? null : out];
     }),
   );
+}
+
+/** A text in place of another in an address: encoded where that one was, or where it must be. */
+function asWritten(text: string, before: string): string {
+  if (text === decodeURIComponent(before)) return before;
+  return before.includes('%') || /[^\w.,:~-]/.test(text) ? encodeURIComponent(text) : text;
+}
+
+const RECORD = /^(List)?\(/;
+/**
+ * LinkedIn's records, (year:2026,month:1,day:5) and List(a,b), as they are written: their signs stand bare
+ * and what is between them is encoded, so a record that was encoded whole would be refused for that alone.
+ */
+function inRecord(written: string, path: string, refs: Refs, spoil: Spoil): string {
+  let here = path;
+  return written.replace(/([^(),:]+)(:?)/g, (all, atom: string, colon: string) => {
+    if (colon) {
+      here = `${path}.${atom}`;
+      return spoil(here, 'renamed') ? `${atom}${SUFFIX}:` : all;
+    }
+    if (atom === 'List') return all;
+    const text = decodeURIComponent(atom);
+    const out = leaf(text, here, refs, spoil);
+    if (out === GONE) return '';
+    return asWritten(String(out), atom);
+  });
 }
 
 /** A query or a form body: names, texts, and the JSON and records that stand in a text. */
@@ -139,7 +229,8 @@ function inQuery(query: string, place: string, refs: Refs, spoil: Spoil): string
     .split('&')
     .flatMap((part) => {
       const [name = ''] = part.split('=', 1);
-      const value = decodeURIComponent(part.slice(name.length + 1).replaceAll('+', ' '));
+      const written = part.slice(name.length + 1);
+      const value = decodeURIComponent(written.replaceAll('+', ' '));
       const here = `${place}.${decodeURIComponent(name)}`;
       let changed = false;
       const marked: Spoil = (path, kind) => {
@@ -147,21 +238,15 @@ function inQuery(query: string, place: string, refs: Refs, spoil: Spoil): string
         changed ||= make;
         return make;
       };
-      const renamed = marked(here, 'renamed');
-      let out: unknown = value;
+      const newName = marked(here, 'renamed') ? `${name}${SUFFIX}` : name;
+      if (RECORD.test(written)) return [`${newName}=${inRecord(written, here, refs, marked)}`];
       const inner = /^[[{]/.test(value) ? parsed(value, rawJSON) : undefined;
-      if (inner !== undefined) out = JSON.stringify(inJson(inner, here, refs, marked));
-      else if (/^(List)?\(/.test(value)) {
-        // LinkedIn's records: (year:2026,month:1,day:5).
-        out = value.replace(/(\w+)(:)(?=[^,()]*[,)(])/g, (all, key: string) =>
-          marked(`${here}.${key}`, 'renamed') ? `${key}${SUFFIX}:` : all,
-        );
-        out = leaf(out, here, refs, marked);
-      } else out = leaf(value, here, refs, marked);
+      const out =
+        inner === undefined
+          ? leaf(value, here, refs, marked)
+          : JSON.stringify(inJson(inner, here, refs, marked));
       if (out === GONE) return [];
-      if (!changed) return [part];
-      const newName = renamed ? `${name}${SUFFIX}` : name;
-      return [`${newName}=${encodeURIComponent(String(out))}`];
+      return changed ? [`${newName}=${asWritten(String(out), written)}`] : [part];
     })
     .join('&');
 }
@@ -172,8 +257,9 @@ function inRequest(request: WireRequest, refs: Refs, spoil: Spoil): WireRequest 
   const parts = path.split('/').map((part, at) => {
     const here = `path.${at}`;
     if (spoil(here, 'renamed')) return `${part}${SUFFIX}`;
+    if (RECORD.test(part)) return inRecord(part, here, refs, spoil);
     const out = leaf(decodeURIComponent(part), here, refs, spoil);
-    return out === GONE ? '' : out === decodeURIComponent(part) ? part : String(out);
+    return out === GONE ? '' : asWritten(String(out), part);
   });
   const query = rest.length > 0 ? inQuery(rest.join('?'), 'query', refs, spoil) : '';
   const headers = Object.fromEntries(
@@ -286,14 +372,18 @@ const errorKey = ({
   retryAfterMs,
 }: Partial<WireError>): string => JSON.stringify([code, kind, outcome, field, retryAfterMs]);
 
-function wrongError(error: WireError, member: ErrorMember): WireError {
+const isError = (x: unknown): boolean => isObject(x) && 'class' in x && 'outcome' in x;
+
+/** `isTheirs`: the message is the platform's; one of the wire's own may be any text, but not none. */
+function wrongError(error: WireError, member: ErrorMember, isTheirs: boolean): WireError {
   if (member === 'class') {
     return { ...error, class: error.class === 'invalid' ? 'unknown' : 'invalid' };
   }
   if (member === 'outcome') {
     return { ...error, outcome: error.outcome === 'unknown' ? 'not_applied' : 'unknown' };
   }
-  if (member === 'message') return { ...error, message: '' };
+  if (member === 'message')
+    return { ...error, message: isTheirs ? `${error.message}${SUFFIX}` : '' };
   if (member === 'field') return { ...error, field: `${error.field}${SUFFIX}` };
   return { ...error, retryAfterMs: (error.retryAfterMs ?? 0) * 10 };
 }
@@ -343,6 +433,9 @@ export function subjectOf<Subject extends SayingSubject>(
     given: subject.given.filter(({ operation }) => names.has(operation)),
     lost: ofKeys(subject.lost),
     errors: subject.errors.filter(({ operation }) => names.has(operation)),
+    ...('unread' in subject
+      ? { unread: ofKeys((subject as unknown as BlindSpotSubject).unread) }
+      : {}),
   };
 }
 
@@ -382,9 +475,14 @@ function between(
     build(ctx, input) {
       const request = good.build(ctx, input);
       const given = asJson(input) as Branch;
-      const about = { operation, name: '', ctx };
-      const { wanted } = expectedOf(about, given, subject);
-      const refs = refsOf(ctx.currencyDigits, given, wanted, ctx);
+      // Which fixture this is nobody says here, so rules for one fixture alone count for each.
+      const names = Object.keys(subject.lists.changed).filter((key) =>
+        key.startsWith(`${operation}/`),
+      );
+      const wanted = ['', ...names].map(
+        (name) => expectedOf({ operation, name, ctx }, given, subject).wanted,
+      );
+      const refs = refsOf(ctx, given, ...wanted);
       let changed = false;
       const spoil = spoilAt(operation, 'request');
       const out = inRequest(request, refs, (path, kind) => {
@@ -398,7 +496,7 @@ function between(
     parse(ctx, input, response) {
       let answer = response;
       if (said.has(response) && response.status < 400) {
-        const refs = refsOf(ctx.currencyDigits, asJson(input), asJson(said.get(response)), ctx);
+        const refs = refsOf(ctx, asJson(input), asJson(said.get(response)));
         answer = inAnswer(response, refs, spoilAt(operation, 'answer'));
       }
       const result = good.parse(ctx, input, answer);
@@ -409,18 +507,20 @@ function between(
           mistake?.where === 'error' &&
           mistake.operation === operation &&
           mistake.error === errorKey(error);
-        return isIt ? wrongError(error, mistake.kind as ErrorMember) : error;
+        if (!isIt) return error;
+        const words = JSON.stringify(error.message).slice(1, -1);
+        const isTheirs = new TextDecoder().decode(response.body).includes(words);
+        return wrongError(error, mistake.kind as ErrorMember, isTheirs);
       };
       if (!result.ok) return { ok: false, error: misread(result.error) };
-      if (errorsIn(result.value).length === 0) return result;
-      const entries = result.value as readonly Branch[];
-      return {
-        ok: true,
-        value: entries.map((one) => ({
-          ...one,
-          error: misread(one.error as unknown as WireError),
-        })),
-      };
+      // A batch has an error for each entry that failed, be it one or all.
+      if (!Array.isArray(result.value)) return result;
+      const entries = result.value.map((one: unknown) =>
+        isObject(one) && isError(one.error)
+          ? { ...one, error: misread(one.error as unknown as WireError) }
+          : one,
+      );
+      return { ok: true, value: entries };
     },
   });
   return {
@@ -508,7 +608,7 @@ function* members(value: unknown, path: string): Generator<[path: string, held: 
   if (path !== '' || value !== null) yield [path, isHeld(value)];
   if (Array.isArray(value)) {
     for (const part of value) yield* members(part, `${path}[]`);
-  } else if (isObject(value) && !('class' in value && 'outcome' in value)) {
+  } else if (isObject(value) && !isError(value)) {
     for (const [name, part] of Object.entries(value)) {
       yield* members(part, [path, name].filter(Boolean).join('.'));
     }
@@ -520,6 +620,8 @@ function* unprobed(subject: SayingSubject): Generator<string> {
     const values = [
       ...subject.fixtures
         .filter((one) => one.operation === operation && one.response && !isRefusal(one))
+        // Nobody compares what is not held.
+        .filter(({ name }) => !Object.hasOwn(subject.notHeld, name))
         .map(({ value }) => value),
       ...subject.given
         .filter((one) => one.operation === operation)
