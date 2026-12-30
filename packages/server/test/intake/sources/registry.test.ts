@@ -12,6 +12,9 @@ const KEYS = [
   'monday',
   'notion',
   'jobber',
+  'google_sheets',
+  'google_contacts',
+  'microsoft_contacts',
 ];
 
 describe('registry', () => {

@@ -50,7 +50,8 @@ vi.mock('@erp/server', async (importOriginal) => ({
 useFakeInbox();
 
 const DAY = 86_400_000;
-const T0 = Date.now() + 400 * DAY;
+/** At noon: a notice sent in the last minutes of a day names the next one, and `DUE` is then too early. */
+const T0 = (Math.floor(Date.now() / DAY) + 400.5) * DAY;
 /** When the automatic deletions of this file are due. */
 const DUE = T0 + 7 * DAY;
 const PAID = new Date('2026-12-01T10:00:00.000Z');
