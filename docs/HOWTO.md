@@ -2829,6 +2829,29 @@ A failed `start` leaves the status `idle`, or `refused`.
 
 **8. When a contract test goes red** (`pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts`), the server and the client differ. Decide which is meant. If the server's change is meant, change in this order: the case (`src/testing/contract-cases.ts`), the fake (`src/testing/fake-server.ts`), the client (`src/`), and write a `contract drift:` line in `docs/DECISIONS.md`. Never loosen a case to get a pass.
 
+**9. Look without a session, and require a name** (TUI18S13). Both are optional; without them nothing above changes.
+
+- `chat.hasStoredSession()` says whether this visitor was here before; it makes no call. `await chat.peek()` makes at most one `GET` and never a session, and answers `{ alive, unread }`. It never rejects: a refusal and being offline both answer `false` for both. During a conversation it answers from memory. Call it for an unread mark before the chat is opened.
+- What counts as read is what was listed while the client was visible. A client starts visible, so call `setVisible(false)` while the chat is closed.
+- `createClient({ baseUrl, key, nameRequired: true })`: where a new session would begin without a name, the status becomes `profile` (a `start` then resolves with `resumed: false`). Nothing is sent, listed or timed until `start({ name, ... })`; then the waiting messages go out in order. `start` without a name is `invalid_input`, field `name`. Such a pair costs two of the 10 new sessions an hour.
+- Code with a bundler takes this `createClient` from `@erp/inbox-widget-client/browser`.
+
+**10. Send a file** (TUI18S14).
+
+```js
+const file = input.files[0];
+await chat.sendFile({ name: file.name, type: file.type, size: file.size, bytes: async () => new Uint8Array(await file.arrayBuffer()) }, text);
+```
+
+- The text is optional; a blank one is none. The promise is fulfilled once the message is sent. Files go one after another, and texts go on beside them. A message with a file has `file: { name, size }` until the page is loaded again; the server tells the visitor nothing of files.
+- Before anything is called the file is checked as the server does. `invalid_input` with the field `file` has `problem`: `type`, `size`, `empty` or `name`. Without `problem` the file could not be read or has changed, or the page cannot send files (it is not secure, so there is no `crypto.subtle`). `FILE_TYPES` (each type with its extensions) and `MAX_FILE_BYTES` are exported from the entry `.` for an `accept` attribute and a hint.
+- An empty `type` is taken from the extension. Some browsers name another type than the server takes (`application/x-zip-compressed`, `application/vnd.ms-excel` for a CSV file, `text/markdown`); passing `type: ''` lets the extension decide.
+- `chat.cancelFile(id)` stops a file on its way; it is then `failed` and can be sent with `retry` or removed with `discard`. Once its message is under way it does nothing.
+- The state `unknown`: the message with the file got no readable answer. It may have arrived, and the list cannot tell. `retry` refuses it; only `discard` ends it. On a customer's site a refused message ends so too, because a refusal cannot be read there.
+- `too_many_files`: three files of this session were begun and not sent. Sending one of them (`retry`) frees a place, `discard` does not. `expired`: the session was replaced while the file was on its way; `retry` uploads it anew.
+- The bytes go straight from the browser to the object store. The bucket needs a CORS rule that allows `PUT` from the site with the headers `content-type`, `if-none-match` and `x-amz-checksum-sha256`. The local store of a development machine answers without CORS headers, so a page on another origin cannot send files to it.
+- `createWidgetClient` takes the ports as `upload: { put, sha256 }`; without them `sendFile` rejects and nothing is called.
+
 **Known limits.**
 
 - While one message is stuck on its way the server repeats the ones after it; the client drops the repeats, but more than 100 newer messages do not show until it is settled.
@@ -2838,6 +2861,20 @@ A failed `start` leaves the status `idle`, or `refused`.
 - An e-mail address or phone number typed in is **unproven**: it is never a sign-in and is never shown as verified.
 - A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
 - The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
+
+**11. The chat itself** (TUI18S15). A page gets it with one tag; it needs no code of the page:
+
+```html
+<script async src="https://<app host>/widget/v1/chat.js" data-key="wpk_..." data-title="Acme" data-color="#1c3d63"></script>
+```
+
+- `data-title` is at most 60 characters, else "Chat"; `data-color` is `#rrggbb`, else the design's own. The API is where the script came from.
+- To change it: `packages/inbox-widget-chat`. A colour is written as `var(--name)` with a name of the design pack, a text goes into `locales/en.json` (`pnpm check` refuses both written out), a length is in `px`. In `setAttribute('aria-...', ...)` an id or a state is given without a literal: `panel.id`, `String(open)`.
+- `pnpm build:widget` prints its size as `KW3`; the limit is not raised.
+- It is served by the client app (`tools/build/chat-plugin.mjs`), in `pnpm dev:stack` too, where a change of its sources shows at the next load. Browsers keep it for an hour. The `v1` in its address stays unless a page that embeds it would break. A new source outside the folders of `CHAT_SOURCES` (`tools/build/widget.mjs`) is named there and in `apps/client/turbo.json`.
+- To test it (TUI18S16): `openChat(createWorld())` in `packages/inbox-widget-chat/test/world.ts` gives a page with the chat on the fake server, whose time moves only with `world.advance`. `chat.calls` holds every call, `chat.wire.via` stands in the way of one.
+- Keyboard, screen reader and phone (TUI18S17): `openChat(world, { phone: true })` is a screen narrower than 480 px; `chat.pressKey`, `chat.log()` and `chat.said()` give a key and what is told. The script's budget of this track is tight: run `pnpm build:widget` after every change.
+- A name in `SHORT_NAMES` (`tools/build/widget.mjs`) gets a short one in the chat's script. Add only a member of an own object that is always there; `tools/build/test/widget.test.ts` ("short names") refuses a name of a call, an answer, the stored entry, the catalog or the browser. To read an error of the built script, look at esbuild's result: leave out `shrink` and `mangleProps` in `bundleChat()` for the moment.
 
 ## Add a header to the intake dictionary
 
@@ -4386,3 +4423,40 @@ or add `--no-write` when nothing shall be written.
    `--list` for all).
 3. The reading is stored as `<track>-KIP<n>` in `autobuild/kpi.json` with a row of `docs/KPI_LOG.md`. Whoever widens
    a figure adds to `figures` and keeps the file's `id` and `track`.
+
+## Put the website chat on a company's site (track TUI18)
+
+**Put it there.** The workspace needs `inbox.core` and `inbox.widget`; the person needs `customize`.
+
+1. Open `/settings/channels`. If the panel at the top says so, press "Connect the inbox".
+2. "Add a channel", the website chat. Enter the sites it stands on as exact `https://` addresses, at most 10.
+   `https://example.com` does not cover `https://www.example.com`: add both. A greeting is optional.
+3. Save, set the title and the colour beside the line, copy the line and paste it into the site's pages, before
+   `</body>`. The title and the colour live in the line, not on the server.
+4. Messages arrive in the Inbox. Whether the AI answers or drafts is the channel's mode on `/settings/ai-replies`.
+   That page needs `inbox.ai.reply`; while its main switch is off, the AI does neither.
+
+**A site with a content policy of its own** needs the workspace's address under `script-src` and `connect-src`.
+When visitors send files it also needs the **file store's address** under `connect-src`; the address is named
+here once the bucket exists (`docs/HUMAN_TODO.md` 2.11).
+
+**Look at it locally.** `pnpm dev:stack` serves the script at `http://acme.ws.localhost:3000/widget/v1/chat.js`.
+The line the page shows names `https://` without a port and does not load on a local stack, and an `http://`
+site cannot be listed outside the tests. To see the chat on a page of another site, run
+`pnpm test:e2e e2e/website-chat.spec.ts`: it puts the built script, with the local address in place of the
+registered one, on a page that Playwright answers. An upload from another site does not work by hand locally:
+the local file store signs relative addresses. The chat alone, on a stand-in server:
+`openChat(createWorld())` of `packages/inbox-widget-chat/test/world.ts`.
+
+**Change its texts, colours and limits.**
+
+- Texts: `packages/inbox-widget-chat/locales/en.json`.
+- Colour of one site: `data-color` in its line. Colours of all: the design pack `vanyre`, named as
+  `var(--name)` in `packages/inbox-widget-chat/src/chat.css`.
+  The build takes the light values from the pack; the dark ones stand as numbers in `src/color.ts` beside it
+  (`color.test.ts` compares them with the pack).
+- Limits of the server: `packages/server/src/inbox/widget/limits.ts` (new sessions, messages),
+  `connection.ts` and `origins.ts` beside it (greeting, sites), `service.ts` (unfinished files), and
+  `packages/server/src/middleware/route-limiter.ts` (session calls a minute). The client's copies are in
+  `packages/inbox-widget-client/src/wire.ts`; `client-contract.test.ts` compares the two.
+- The size of the script is checked by `pnpm build:widget`; its limit is not raised.

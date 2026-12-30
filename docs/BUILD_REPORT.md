@@ -85,7 +85,10 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
 | kpi:k1 | `pnpm kpi:k1` | pass | 221 | 30 December 2026, closing of track T20D on main 13d894911: 0 leaks of 4,678 cases, the reading of `docs/acceptance/suites.json` of 2026-12-30T00:44:50.539Z. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06"). 29 December 2026 (T20DS07), the reading of the acceptance run of track T20D of 2026-12-29T22:12:44Z: pass, 227.3 s; `suites.json` keeps main's entry |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | main's entry of `docs/acceptance/suites.json` (2026-12-24T23:01:18Z): stopped at its 240 s limit, no result. Run on the merged tree of track TUI06 on 25 December 2026 with `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 3,953 cases, 188.2 s (see "Final build, track TUI06") |
+| kpi:k1 | `pnpm kpi:k1` | pass | 195.5 | quoted from `docs/acceptance/suites.json` (2026-12-29T19:58:44Z, track TUI18, TUI18S24): 0 leaks, 4,547 cases. The builder of S24 saw the suite run stop at 240 s (missed on time) and its complete run `pnpm kpi:k1 --gate` pass in 243 s; the older rows of this id below stay |
 | kpi:k1 | `pnpm kpi:k1` | pass | 257.4 | K1: 0 leaks of 3384 cases; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b); the older rows of this id below stay |
+| kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 300.1 | quoted from `docs/acceptance/suites.json` (2026-12-29T20:04:49Z, track TUI18, TUI18S24): stopped at its 300 s limit, on time only. The complete run of S24, `pnpm kpi:k1:selftest`: exit 0 in 564 s, green without a fault (4,547 cases), red for every planted one; the older rows of this id below stay |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | fail | 570 | main's own record of 23 December 2026 in `docs/acceptance/suites.json`, not run by track TS6C (finding TS6C-14-1); the older row of this id below stays |
 | signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 17.6 | account takeover and passkeys; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
 | signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 8.6 | the sign-in routes; reading of `docs/acceptance/suites.json` of 24 December 2026, track TS6C (TS6CS14b) |
@@ -98,6 +101,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
+| test:e2e | `pnpm test:e2e` | pass | 1963.8 | quoted from `docs/acceptance/suites.json` (2026-12-29T20:50:27Z, track TUI18, TUI18S24): 240 passed, 0 failed; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
@@ -9539,3 +9543,68 @@ screen); a second process's 30 s delay of features and limits; links of 5,000 re
 of 1,000,000 rows). Open findings: `autobuild/FINDINGS.md`, T20D-F2 to F6, F8 and F9.
 
 Deploy: migration tenant 2001 (additive); no variable, no start-up check, no online step.
+
+## Final build, track TUI18
+
+Track TUI18 built the screens for the channels, the AI replies and the knowledge base, and the chat a company
+puts on its website. `docs/ARCHITECTURE.md`, "Channels, AI replies, knowledge and the website chat (track
+TUI18)", describes them; `docs/HOWTO.md`, "Put the website chat on a company's site (track TUI18)", says how
+to use the chat.
+
+Built:
+
+- `/settings/channels`: whether the inbox is ready and "Connect the inbox"; the list with pause, resume, switch
+  off, test and remove; mailbox with its proof; test channel with a console; WhatsApp, Messenger and Instagram
+  with WhatsApp's templates; the website chat with the line for the website.
+- `/settings/ai-replies`: every AI setting on tabs, and the mode of each channel.
+- `/settings/knowledge`: the facts, the website as their source, "Try a question".
+- The package `@erp/inbox-widget-chat`, served as `/widget/v1/chat.js`; `peek` and `sendFile` in
+  `@erp/inbox-widget-client`.
+- `inbox.settings.get` answers one more field, `origin`. No migration, procedure or variable is new.
+
+Readings of the acceptance (TUI18S24, 29 December 2026, code of 9dd7dac3a, 4 processors; the full report is
+`autobuild/archive/TUI18/reports/TUI18S24.md`):
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| K1, leaks | suite run stopped at 240 s; complete run 243 s: 0 leaks, 4,547 cases, tables 155 of 155, procedures 349 of 349, jobs 77 of 77 | met; the suite run missed on time |
+| K1 self-test | suite run stopped at 300 s; complete run 564 s: green without a fault, red for every planted one | met; the suite run missed on time |
+| K2 | 100 %, 24,383 of 24,383, 84.4 s | met |
+| K6 | navigation p95 80.5 ms; first load 344.86 kB (limit of the step 346.52) | met |
+| KW3, the chat's script | 15,124 bytes gzipped of 15,360 (KW2 8,127) | met, 236 bytes to spare |
+| KW1, contract cases | 23 on the fake server and the same 23 on the real routes; 700 of 700 tests of its command | met |
+| `test:e2e`, `test:a11y` | 240 and 46 passed, 0 failed; floors raised from 217 and 34 (17 and 11 of those tests are main's, `docs/DECISIONS.md`, `TUI18S24 (review)`) | pass |
+| Browser time of this track's three files | 34.3 s of 40 | met |
+| Full `pnpm verify` | exit 0 in 4,993 s; 144,232 tests passed, 86 skipped | pass; far over 1,000 s |
+
+The runs of the gate after S24 are the ones `docs/acceptance/suites.json` holds, so some figures there differ.
+
+**The menu entries.** TUI18S22 found no `registerShellEntries` in the branch or in main and built nothing: it
+named three settings entries (`channels`, `ai-replies`, `knowledge`; right `customize`; orders 92, 94, 96).
+The second merge of main brought the shell, and the track session entered the three pages (commit 9591953f42);
+`packages/server/test/shell/setup-pages.test.ts` proves them.
+
+**What S22 left "At closing".** (1) The three entries with their screen files: done as above. (2) The five
+browser files of this track and of TUI17 in one run: S24's run of the whole suite passed. (3) K6 alone: met in
+S24. (4) Join the parts TUI06 has too: done in part (frame, table head, select, `issuesOf`); the drawer, the
+states, the conflict and the lost-answer handling stay this track's own (`docs/DECISIONS.md`, `TUI18 merge 2`).
+
+Not built:
+
+- The webhook address and verify token of Meta (the platform's own, never shown).
+- The name of a file sent earlier, after a reload.
+- A screen for the audience of a fact (it came with main during the track). The setting `ai.sends`, which came the
+  same way, is on `/settings/modules/knowledge` of track TUI08; the knowledge page does not lead there.
+- Of spec section 13, out of scope here: the conversation itself and scheduling (built by TUI17), a reply with
+  a file, notifications, push instead of polling, more languages of the chat, Embedded Signup of Meta, more
+  than one website source.
+- Whether the AI may act for the person who writes. The API says it of the sender of an incoming e-mail
+  (`senderProven`, shown in TUI17's conversation), but not of a sender on another channel, nor of a lead as a
+  whole (`leadIsTheirs` in `packages/server/src/inbox/lead-scope.ts`); no sign in the inbox says it, and the
+  page of the AI replies explains the rule in words.
+- The playbook of the trade by section (`knowledge.playbook.*`): TKNW2's own row in
+  `autobuild/UI_DEFERRED.md`.
+
+What is open: the lines of TUI18 in `autobuild/FINDINGS.md`, among them those of the public chat found by
+TUI18S23. Not checked in any report: the real hosting, a real bucket, a real phone, a real screen reader, a
+browser other than Chromium, and real WhatsApp, Meta and mail accounts.
