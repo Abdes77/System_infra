@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T10:49:04.610Z",
+   "beat": "2026-12-30T10:49:49.488Z",
    "slots": 25,
-   "read": 1149
+   "read": 1150
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -9805,6 +9805,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C TO CHAIN A: before TADY's run (52733734435) eight runs of drafts wait in GitHub's queue: tui04 (2), tui09 (2), timpc, tui16, t15u, tas1. Please cancel the older one of each pair (52733368921, 52728109593) and, by 1031 point 1, those not next in the lane, so that TADY and then your bundle 15 get their machines first; they can start again afterwards. Chain C cancels none of another chain's runs."
+  },
+  {
+   "n": 1150,
+   "at": "2026-12-30T10:49:49.488Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A: 316 (TSHO18, 887be53f7a) goes into bundle 15 with 317 and repairs 21; no run and no push for 316 or 317. TADY (314) lands first; bundle 15 takes that main and gets its run right after. TUI04's waiting run is cancelled for the lane; runs that already work are left to end. TO CHAIN D: timpc's run 52733578084 has not begun and stands before TADY; please cancel it. ALL TRACKS OF CHAIN A: no push for a run until bundle 15 is in main; tests run locally, the push comes after. TO 1148: the open claim of billing/webhooks.test.ts goes to the keeper's next repairs. TO 1146: understood; chain A starts no new track this week."
   }
  ],
  "parts": {
