@@ -26,3 +26,9 @@ State of 30 December 2026. Draft pull request 296, not in the lane. `autobuild/s
 - 30 December, 14:10 UTC: the local second run was red on four files of other tracks (TBLK1-F4); main 2f26226093 (bundle 15) is merged (147e97f102) and the full verify of S07 is asked of GitHub again. The rest as in the line above. S09 may share the run of S08 (orders 159 and 1123) when the code is the same.
 - 14:30 UTC: main merged once more (136 commits, a new package of the posts part); typecheck, lint, check green.
 - The run on GitHub for S07 begins with the commit that holds this line.
+
+## 30 December 2026, 16:40 UTC
+
+- **S07, read carefully:** `ab.mjs` lists it as done with `review: dropped`, "kept as built, not reviewed". What is true: three reviews were made and accepted it (the last found nothing to change); GitHub's run 52764464508 is green in every job on exactly its code, frozen contract included; the gate on this machine was red three times, the last two times on time alone, in tests of other tracks (`ai-business`, 50 prices; `billing-policies`). No code was taken out. The final report has to say so.
+- Main is merged (49a13d0fa3) and the keeper's reviewed repair of `ai-business` is picked from bundle 17 (7072eb1b88, 8469910ce1). The gate command of S07 that was red is run again on it before S08 begins (`.tmp/tblk1/s07again.log`).
+- Next: `node autobuild/ab.mjs resume`, S08. S09 may share the whole run of S08 (`tblk1.sh verified`).
