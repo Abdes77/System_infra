@@ -704,8 +704,8 @@ export interface FilesState {
 export interface RecordFilesAccess {
   /**
    * A hook: the files of one field, whose value is `ids`. Asked again only when the ids change, at
-   * `refetch`, or when a field with an unchecked file is opened again. Suspends while its code is
-   * loaded; a failed load throws a `BlockChunkError`.
+   * `refetch`, or when a field with an unchecked or a missing file is opened again. Suspends while
+   * its code is loaded; a failed load throws a `BlockChunkError`.
    */
   useFiles(typeId: string, recordId: string, fieldId: string, ids: readonly string[]): FilesState;
   /**

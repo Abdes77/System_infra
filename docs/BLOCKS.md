@@ -147,7 +147,7 @@ blocked as harmful, could not be checked (`uncheckable`), could not be stored, o
 There is no setting for it. An empty field shows the dash and asks nothing. The data comes from `useRecordFiles()`, which a
 runtime offers with the feature `files.attachments` and a client that has `files` (`packages/runtime/src/data/files.ts`,
 loaded when the first field with a file is drawn); without it the field says "2 files", never an id. The list is asked
-for once and again only when the ids change, at "Try again", or when a record with an unchecked file is opened again;
+for once and again only when the ids change, at "Try again", or when a record with an unchecked or a missing file is opened again;
 `NOT_FOUND` says "Files are not available here" and offers no other try. "Download" opens the tab in the press and asks for
 the address then: it is kept nowhere, and a refusal closes the tab and says why. Lists, forms and print show no files.
 

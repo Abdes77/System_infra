@@ -207,6 +207,21 @@ describe('the list', () => {
     expect(info).toHaveBeenCalledTimes(2);
   });
 
+  it('that lacked a file of the field is read again when the record is opened again', async () => {
+    const files = [file('a')];
+    const { api, info } = apiWith(files, ['a', 'b']);
+    await show(api);
+    expect(items().map(words)).toEqual(['a.pdf12 kBDownload', 'This file is not there anymore.']);
+    await tick(65_000);
+    expect(info).toHaveBeenCalledTimes(1);
+    const client = (mounted as MountedBlock).client;
+    await mounted?.unmount();
+    files.push(file('b'));
+    await show(api, { client });
+    expect(items().map(words)).toEqual(['a.pdf12 kBDownload', 'b.pdf12 kBDownload']);
+    expect(info).toHaveBeenCalledTimes(2);
+  });
+
   it('shows that it is read, and the record beside it', async () => {
     const { api, info } = apiWith([file('a')]);
     const answer = deferred<{ files: RecordFile[] }>();

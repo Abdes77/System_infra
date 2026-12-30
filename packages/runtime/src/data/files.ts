@@ -35,8 +35,12 @@ export function createRecordFiles(
         refetchInterval: false,
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
-        // Kept while the app is open; a list with an unchecked file is read at each opening.
-        staleTime: ({ state }) => (state.data?.every(isSettled) ? Number.POSITIVE_INFINITY : 0),
+        // Kept while the app is open. Read at each opening: a list with an unchecked file, and one
+        // that lacks a file of the field, for the record may have been read before the list or after.
+        staleTime: ({ state: { data: read } }) =>
+          read?.every(isSettled) && ids.every((id) => read.some((file) => file.id === id))
+            ? Number.POSITIVE_INFINITY
+            : 0,
       });
       return {
         // A repeat that failed keeps what is shown.
