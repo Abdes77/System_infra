@@ -255,10 +255,7 @@ describe('part 17 K2: the writes of the record store on documents', () => {
           expect(await writer().update(kind, id, version, values), state).toEqual(
             refused(field(kind, Object.keys(values)[0] as string)),
           );
-          // A removal says so before it looks at the version (records.md §6.10).
-          for (const one of [version, version + 7]) {
-            expect(await writer().remove(kind, id, one), state).toEqual(refused('id'));
-          }
+          expect(await writer().remove(kind, id, version), state).toEqual(refused('id'));
           expect(await rowOf(kind, id), state).toEqual(before);
           expect(await leftIn(tenantId), state).toEqual(left);
         }

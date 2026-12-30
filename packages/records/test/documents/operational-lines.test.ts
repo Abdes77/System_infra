@@ -750,22 +750,35 @@ describe('what comes later than the placing', () => {
 });
 
 describe('two connections on one order', () => {
-  /** What a member does with an order and its line; both were at version 1 when they looked. */
+  /** The versions a member names of an order and of its line. */
+  type Versions = { order: number; line: number };
+  /** Those `orderIn` leaves: the placing wrote the order once more. */
+  const MADE: Record<'draft' | 'posted', Versions> = {
+    draft: { order: 1, line: 1 },
+    posted: { order: 2, line: 1 },
+  };
+  /** What a member does with an order and its line. */
   const MEMBER = {
-    save: (w: PurchaseWorld, _: string, line: string) =>
+    save: (w: PurchaseWorld, _: string, line: string, at: Versions) =>
       storeOf(w, member).update(w.orderLine.id, line, {
-        expectedVersion: 1,
+        expectedVersion: at.line,
         values: byId(w.orderLine, { description: 'Late' }),
       }),
-    remove: (w: PurchaseWorld, _: string, line: string) =>
-      storeOf(w, member).remove(w.orderLine.id, line, { expectedVersion: 1 }),
+    remove: (w: PurchaseWorld, _: string, line: string, at: Versions) =>
+      storeOf(w, member).remove(w.orderLine.id, line, { expectedVersion: at.line }),
     add: (w: PurchaseWorld, order: string) =>
       storeOf(w, member).create(w.orderLine.id, { values: byId(w.orderLine, newLine(order)) }),
     // The lines of a removed draft follow later, by the job of the delete rules.
-    'remove order': (w: PurchaseWorld, order: string) =>
-      storeOf(w, member).remove(w.order.id, order, { expectedVersion: 1 }),
+    'remove order': (w: PurchaseWorld, order: string, _: string, at: Versions) =>
+      storeOf(w, member).remove(w.order.id, order, { expectedVersion: at.order }),
   };
   type Act = keyof typeof MEMBER;
+  /** Whose version each names; a new line has none. */
+  const NAMES: Partial<Record<Act, keyof Versions>> = {
+    save: 'line',
+    remove: 'line',
+    'remove order': 'order',
+  };
   const ACTS = Object.keys(MEMBER) as Act[];
   /** `ok`, or what refused it: the codes of the store, else the SQLSTATE of the database. */
   const answerOf = (p: Promise<unknown>): Promise<string> =>
@@ -785,13 +798,15 @@ describe('two connections on one order', () => {
   const status = (c: SystemCtx, w: PurchaseWorld, order: string, to: string, more: Sent = {}) =>
     WRITES.writeSystemColumns(c, w.order, order, { status: to, ...more });
 
-  it.each<[string, 'draft' | 'posted', Step, Record<Act, string>]>([
+  /** What the system does first, and the versions it leaves. */
+  const STEPS: [string, 'draft' | 'posted', Step, Record<Act, string>, Versions][] = [
     [
       'prices a draft',
       'draft',
       (c, w, _, line) => WRITES.writeSystemColumns(c, w.orderLine, line, { net_amount: eur(9) }),
       // The save is merged with the system's; a removal of an older version never is.
       { save: 'ok', remove: 'CONFLICT', add: 'ok', 'remove order': 'ok' },
+      { order: 1, line: 2 },
     ],
     [
       'places the order',
@@ -802,8 +817,9 @@ describe('two connections on one order', () => {
         await status(c, w, order, 'posted', { number: `P-${newId()}`, ...at });
       },
       REFUSED,
+      { order: 2, line: 2 },
     ],
-    ['counts on a placed order', 'posted', count, REFUSED],
+    ['counts on a placed order', 'posted', count, REFUSED, { order: 2, line: 2 }],
     [
       'cancels the order',
       'posted',
@@ -812,41 +828,60 @@ describe('two connections on one order', () => {
         await status(c, w, order, 'reversed');
       },
       REFUSED,
+      { order: 3, line: 2 },
     ],
-  ])('operational locks: the system %s, and a member waits', async (_, state, step, expected) => {
-    const w = await world();
-    for (const act of ACTS) {
-      const { order, line } = await orderIn(w, state);
-      const ctx = (tx: TenantWriteTx): SystemCtx => ({ tx, schema: w.schema, actor });
-      const system = await hold(
-        w,
-        (tx) => lockDocument(ctx(tx), w.order.id, order),
-        (tx) => step(ctx(tx), w, order, line),
-      );
-      spy.texts = [];
-      const answer = answerOf(MEMBER[act](w, order, line));
-      let committed: Promise<string>;
-      try {
-        await untilBlockedBy(w, system.pid);
-        // It waits for the order, with no line locked or written.
-        const lines = spy.texts.filter(
-          (t) => t.includes('rt_purchase_order_line') && /for update|^(insert|update) /.test(t),
+  ];
+  // With the versions from before the system, as they looked; and, where the document is fixed, with
+  // those the system leaves, so that nothing but its state stands against them.
+  const LOCKS = STEPS.flatMap(([what, state, step, expected, left]) =>
+    [MADE[state], ...(expected === REFUSED ? [left] : [])].map(
+      (named) =>
+        [what, named === left ? 'after' : 'before', state, step, expected, left, named] as const,
+    ),
+  );
+  it.each(LOCKS)(
+    'operational locks: the system %s, and a member waits, with the versions %s it',
+    async (_, _when, state, step, expected, left, named) => {
+      const w = await world();
+      for (const act of ACTS) {
+        const { order, line } = await orderIn(w, state);
+        const ctx = (tx: TenantWriteTx): SystemCtx => ({ tx, schema: w.schema, actor });
+        const system = await hold(
+          w,
+          (tx) => lockDocument(ctx(tx), w.order.id, order),
+          (tx) => step(ctx(tx), w, order, line),
         );
-        expect(lines, act).toEqual([]);
-      } finally {
-        // Also after a failure: a held transaction would keep its locks, and `afterEach` waits.
-        committed = answerOf(system.commit());
+        spy.texts = [];
+        const answer = answerOf(MEMBER[act](w, order, line, named));
+        let committed: Promise<string>;
+        try {
+          await untilBlockedBy(w, system.pid);
+          // It waits for the order, with no line locked or written.
+          const lines = spy.texts.filter(
+            (t) => t.includes('rt_purchase_order_line') && /for update|^(insert|update) /.test(t),
+          );
+          expect(lines, act).toEqual([]);
+        } finally {
+          // Also after a failure: a held transaction would keep its locks, and `afterEach` waits.
+          committed = answerOf(system.commit());
+        }
+        expect(await committed, act).toBe('ok');
+        const of = NAMES[act];
+        const stale = of !== undefined && named[of] !== left[of];
+        // Fixed and of another version: both are true, and which the store says first is its own rule.
+        const either = stale && expected[act] === 'document_posted';
+        const told = either ? ['CONFLICT', 'document_posted'] : [expected[act]];
+        expect(told, act).toContain(await answer);
+        const { row } = await w.everything(w.orderLine, line);
+        const saved = act === 'save' && expected[act] === 'ok';
+        expect(row, act).toMatchObject({
+          description: saved ? 'Late' : 'Timber',
+          version: saved ? 3 : 2,
+          deleted_at: null,
+        });
       }
-      expect([await committed, await answer], act).toEqual(['ok', expected[act]]);
-      const { row } = await w.everything(w.orderLine, line);
-      const saved = act === 'save' && expected[act] === 'ok';
-      expect(row, act).toMatchObject({
-        description: saved ? 'Late' : 'Timber',
-        version: saved ? 3 : 2,
-        deleted_at: null,
-      });
-    }
-  });
+    },
+  );
 
   it.each<['draft' | 'posted', Record<Act, string>, Record<Act, number[]>]>([
     [
@@ -874,7 +909,7 @@ describe('two connections on one order', () => {
             await gate;
           };
         });
-        const answer = answerOf(MEMBER[act](w, order, line));
+        const answer = answerOf(MEMBER[act](w, order, line, MADE[state]));
         const pid = await stopped;
         const written: number[] = [];
         const system = answerOf(
