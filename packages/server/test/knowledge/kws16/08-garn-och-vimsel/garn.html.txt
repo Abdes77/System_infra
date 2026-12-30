@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="sv-SE">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Garn - Garn &amp; Vimsel</title>
+<meta property="og:site_name" content="Garn &amp; Vimsel i Majgården" />
+<link rel="stylesheet" href="/wp-content/plugins/cookie-notis/css/banner.css?ver=2.1" />
+<link rel="stylesheet" href="/wp-content/themes/varuhylla/style.css?ver=6.4" />
+
+</head>
+<body class="theme-varuhylla page">
+<div id="cn-banner" class="cn-banner cn-bottom" role="dialog"><p>Vi bakar kakor!</p><a class="cn-btn cn-accept" href="#">OK, gärna</a><a class="cn-btn cn-more" href="/kopvillkor/#kakor">Läs mer</a></div>
+<div class="notisrad">Fri frakt över 799 kr &#9733; Butiken har midsommarstängt 21–23 juni, extraöppet söndag 30 juni kl 11–15</div>
+<header class="site-header"><div class="col-full">
+<div class="site-branding"><a href="/" class="custom-logo-link" rel="home"><img width="260" height="104" src="/wp-content/uploads/2021/02/garn-vimsel-logo.webp" class="custom-logo" alt="Garn &amp; Vimsel" /></a></div>
+<ul class="handheld-nav"><li><a href="/garn/">Garn</a></li><li><a href="/om-oss/">Om oss</a></li><li><a href="/butiken/">Butiken</a></li><li><a href="/kundservice/">Kundservice</a></li><li class="cart"><a href="/varukorg/">0,00&nbsp;kr <span class="count">0 artiklar</span></a></li></ul>
+</div></header>
+<div id="content" class="site-content"><div class="col-full">
+<h1>Garn</h1><p class="result-count">Visar alla 2 resultat</p><ul class="products"><li><a href="/produkt/farhult-lamm/">Fårhult Lamm</a> 89 kr <li><a href="/produkt/farhult-lin/">Fårhult Lin</a> 74 kr <del>92 kr</del></ul>
+</div></div>
+<footer class="site-footer"><div class="col-full"><div class="f1"><h4>Handla</h4><a href="/garn/">Garn</a><br><a href="/kopvillkor/">Köpvillkor</a></div><div class="f2"><h4>Betala tryggt</h4><img src="/wp-content/uploads/2021/02/betalsatt.png" alt="Kort och faktura" width="300" height="38"></div>
+<div class="f3"><h4>Nyhetsbrev</h4><form><input type="email" placeholder="din@epost.example.com"><button>Anmäl mig</button></form></div>
+<div class="site-info">&copy; Garn &amp; Vimsel 2024</div></div></footer>
+</body></html>

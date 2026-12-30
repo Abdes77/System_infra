@@ -1,0 +1,2 @@
+ul,li{margin:0;padding:0}img{border:0;max-width:100%}.paragraph{margin:12px 0}input,textarea{border:1px solid #ccc;padding:6px;display:block}
+.wsite-image{text-align:center}.clear{clear:both}

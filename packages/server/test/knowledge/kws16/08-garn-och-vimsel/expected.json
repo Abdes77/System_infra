@@ -1,0 +1,68 @@
+{
+  "name": ["Garn & Vimsel", "Garn och Vimsel", "Garn & Vimsel i Majgården"],
+  "address": {
+    "street": ["Majgårdstorget 6"],
+    "postalCode": "414 58",
+    "city": "Göteborg"
+  },
+  "phone": "+46313900614",
+  "email": "kundservice@garnochvimsel.example.com",
+  "hours": {
+    "monday": [],
+    "tuesday": ["11:00-18:00"],
+    "wednesday": ["11:00-18:00"],
+    "thursday": ["11:00-18:00"],
+    "friday": ["11:00-18:00"],
+    "saturday": ["10:00-15:00"],
+    "sunday": []
+  },
+  "mainColor": "#6b3fa0",
+  "logo": [520, 208],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+46701740619",
+      "reason": "a customer in a review"
+    },
+    {
+      "field": "address",
+      "value": "Terminalslingan 22, 504 62 Borås",
+      "reason": "where returns go"
+    },
+    {
+      "field": "hours",
+      "value": "09:00-11:00 on weekdays",
+      "reason": "when the phone is answered"
+    },
+    {
+      "field": "hours",
+      "value": "11:00-15:00 on Sunday",
+      "reason": "one Sunday in June"
+    },
+    {
+      "field": "mainColor",
+      "value": "#32a852",
+      "reason": "the cookie banner"
+    },
+    {
+      "field": "mainColor",
+      "value": "#ffd400",
+      "reason": "a button of the cookie banner"
+    },
+    {
+      "field": "logo",
+      "value": [600, 76],
+      "reason": "the ways to pay"
+    },
+    {
+      "field": "name",
+      "value": "Fårhultens Spinneri",
+      "reason": "a brand it sells"
+    },
+    {
+      "field": "email",
+      "value": "din@epost.example.com",
+      "reason": "the example in a form"
+    }
+  ]
+}

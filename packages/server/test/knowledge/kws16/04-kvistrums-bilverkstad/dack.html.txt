@@ -1,0 +1,31 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<HTML>
+<HEAD>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=utf-8">
+<META NAME="GENERATOR" CONTENT="Sidmakaren 4.0">
+<TITLE>Däckhotell - Kvistrums Bilverkstad</TITLE>
+<LINK REL=stylesheet TYPE="text/css" HREF="mall.css">
+</HEAD>
+<BODY BGCOLOR="#FFFFFF" TEXT="#000000" LINK="#003366" VLINK="#663399" TOPMARGIN=0 LEFTMARGIN=0>
+<TABLE WIDTH="780" BORDER="0" CELLSPACING="0" CELLPADDING="0" ALIGN="center">
+<TR><TD COLSPAN=2 BGCOLOR="#003366"><A HREF="index.htm"><IMG SRC="grafik/logga.gif" WIDTH=468 HEIGHT=60 BORDER=0 ALT="Kvistrums Bilverkstad"></A></TD></TR>
+<TR><TD WIDTH="150" VALIGN="top" BGCOLOR="#DDE6EF" CLASS="meny">
+<FONT FACE="Verdana" SIZE="2">
+<A HREF="index.htm">Startsida</A><BR>
+<A HREF="service.htm">Service</A><BR>
+<A HREF="priser.htm">Priser</A><BR>
+<A HREF="dack.htm">D&auml;ckhotell</A><BR>
+<A HREF="kontakt.htm">Kontakt</A><BR><BR>
+<IMG SRC="grafik/kort.gif" WIDTH=110 HEIGHT=34 ALT="Vi tar kort">
+</FONT></TD>
+<TD VALIGN="top"><TABLE CELLPADDING=12><TR><TD><FONT FACE="Verdana" SIZE="2">
+<H2>D&auml;ckhotell</H2>
+<P>Vi tv&auml;ttar, m&auml;ter m&ouml;nsterdjup och f&ouml;rvarar dina hjul &ouml;ver s&auml;songen. <B>1 295:-</B> per s&auml;song med skifte.
+<P><IMG SRC="grafik/dack.jpg" WIDTH=320 HEIGHT=240>
+<P>D&auml;cken l&auml;mnar vi in hos Skaraslättens Gummi, Ventilv&auml;gen 2, 532 40 Skara, om de beh&ouml;ver lagas.
+</FONT></TD></TR></TABLE>
+</TD></TR>
+<TR><TD COLSPAN=2 BGCOLOR="#003366" ALIGN="center"><FONT COLOR="#FFFFFF" SIZE="1" FACE="Verdana">Senast uppdaterad 2019-03-11 &nbsp; Sidan g&ouml;rs b&auml;st i 1024x768</FONT></TD></TR>
+</TABLE>
+</BODY>
+</HTML>

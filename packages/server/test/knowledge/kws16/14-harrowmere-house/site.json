@@ -1,0 +1,10 @@
+{
+  "host": "www.harrowmere.example.com",
+  "trade": "hotel",
+  "pictures": {
+    "/images/brand/harrowmere.svg": [440, 250, "#5a1f33"],
+    "/images/slides/house-front.jpg": [1600, 700, "#8d9a78"],
+    "/images/slides/library.jpg": [1600, 760, "#5d4433"],
+    "/images/marquee.jpg": [1000, 667, "#b7c39b"]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "host": "salonglockvimmel.example.org",
+  "trade": "hairdresser",
+  "pictures": {
+    "/static/img/salong.jpg": [1400, 780, "#d8b9ae"],
+    "/static/img/mirja.jpg": [500, 620, "#a7856f"],
+    "/static/img/oskari.jpg": [500, 480, "#8f9a8a"]
+  }
+}

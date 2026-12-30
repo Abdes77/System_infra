@@ -1,0 +1,8 @@
+{
+  "host": "tolvernemotors.example.org",
+  "trade": "garage",
+  "pictures": {
+    "/images/stories/tolverne-logo.jpg": [390, 100, "#2e6b4f"],
+    "/images/stories/workshop.jpg": [450, 337, "#6f746d"]
+  }
+}

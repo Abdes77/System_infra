@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"/><meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+<title>Integritet - Salong Lockvimmel</title><meta name="description" content="Frisör i Kiruna. Klipp, färg och skägg."/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<link href="/static/css/site.css" rel="stylesheet" type="text/css"/>
+<style>#cookie-ruta{position:fixed;bottom:0;left:0;right:0;background:#1a73e8;color:#fff;padding:18px;z-index:9999}#cookie-ruta button{background:#fff;color:#1a73e8;border:none;padding:8px 20px}</style>
+</head><body><div id="cookie-ruta"><span>Vi använder kakor för att sidan ska fungera och för att räkna besökare.</span> <button>Godkänn alla</button> <button>Bara nödvändiga</button></div>
+<div class="wrap"><div class="top"><a href="/" class="ordmarke">salong <i>Lockvimmel</i></a><div class="lankar"><a href="/#priser">priser</a> <a href="/#vi">vi</a> <a href="/boka">boka</a></div></div>
+<div class="ruta"><h1>Så hanterar vi dina uppgifter</h1><p>Vi sparar namn, telefonnummer och vad vi gjort i håret, så att vi kan blanda samma färg nästa gång. Uppgifterna tas bort två år efter ditt senaste besök.</p><p>Vill du veta vad vi har sparat? Fråga i salongen.</p></div>
+<div class="fot"><div class="fot-kol"><b>Salong Lockvimmel</b><br/>Hyvelspånsgränd 3<br/>981 32 Kiruna</div><div class="fot-kol">Tel 0980-319 255<br/>Drop-in i mån av tid</div><div class="fot-kol">Mån-tors 10-19 &middot; Fre 9-18 &middot; Lör 10-15 &middot; Sön stängt</div><div style="clear:both"></div>
+<div class="fot-sist"><a href="/integritet">integritet</a> | <a href="https://www.instagram.com/salonglockvimmel.example/">instagram</a> | <a href="https://www.tiktok.com/@salonglockvimmel.example">tiktok</a></div></div></div></body></html>

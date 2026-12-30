@@ -1,0 +1,17 @@
+*{box-sizing:border-box}
+body{background:#FFF7F5;color:#3b2b30;font-family:"Poppins",Arial,sans-serif;margin:0}
+.wrap{max-width:1040px;margin:0 auto}
+.top{padding:24px 0;overflow:hidden}
+.ordmarke{font-size:34px;color:#B8476B;text-decoration:none;float:left}
+.ordmarke i{font-family:"Playfair Display",serif}
+.lankar{float:right;padding-top:14px}.lankar a{color:#3b2b30;margin-left:22px}
+.btn{background:#B8476B;color:#fff;border:0;border-radius:30px;padding:14px 34px;text-decoration:none;display:inline-block}
+.btn:hover{background:#9c3657}
+h1,h2{color:#B8476B;font-family:"Playfair Display",serif}
+.stor img{width:100%}.stor{text-align:center}
+.ruta{padding:50px 0}.pris{float:right}
+.person{float:left;width:50%;padding-right:30px}.person img{width:100%}
+.citat{font-size:24px;text-align:center}
+.fot{background:#B8476B;color:#fff;padding:40px 30px}.fot a{color:#fff}
+.fot-kol{float:left;width:33%}.fot-sist{margin-top:30px;font-size:13px}
+@media(max-width:600px){.person,.fot-kol{float:none;width:100%}}

@@ -1,0 +1,16 @@
+<html>
+<head>
+<title>Värmepumpar - Skärblånga Rör &amp; Värme</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://skarblangaror.example.net/files/theme/base.css" type="text/css">
+<link rel="stylesheet" href="https://skarblangaror.example.net/files/theme/main_style.css?1622" type="text/css">
+</head>
+<body class="page-has-banner">
+<div id="wrapper"><div id="header"><div id="logo"><img src="/uploads/1/3/9/rorlogga.png" alt="Skärblånga Rör" /></div>
+<ul class="menu"><li><a href="/">Hem</a><li><a href="/varmepumpar.html">Värmepumpar</a><li><a href="/badrum.html">Badrum</a><li><a href="/kontakta-oss.html">Kontakta oss</a></ul></div>
+<div id="content">
+<h2>Värmepumpar</h2><div class="paragraph">En luft/vatten-pump betalar sig ofta på sju till tio år i ett äldre hus med oljepanna. Vi räknar på ditt hus gratis.<br /><br />Vi köper våra pumpar av <strong>Värmegrossen Nordanö</strong>, Ventilatorvägen 40, 602 23 Norrköping, telefon 08-465 004 86. Där kan du också titta på dem i utställningen, vardagar 8-17.</div>
+<img src="/uploads/1/3/9/luftvatten.jpg" alt="Luft/vatten-värmepump" />
+</div>
+<div id="footer">Skärblånga Rör &amp; Värme - vi finns nära dig</div></div>
+</body></html>

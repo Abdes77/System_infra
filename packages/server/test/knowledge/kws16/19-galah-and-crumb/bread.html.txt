@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"/>
+<title>Bread / Galah &amp; Crumb</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="stylesheet" href="/theme/mono.css"/>
+</head>
+<body>
+<div class="head"><a href="/"><img class="stamp" src="/theme/img/g-and-c-stamp.png" alt="Galah &amp; Crumb"/></a>
+<p class="nav"><a href="/bread">Bread</a> / <a href="/cakes">Cakes</a> / <a href="/find-us">Find us</a></p></div>
+<h1>Bread</h1><table><tr><td>Country sourdough</td><td>$9.5</td></tr><tr><td>Seeded rye</td><td>$10.5</td></tr><tr><td>Fruit loaf (Sat + Sun)</td><td>$12</td></tr><tr><td>Baguette</td><td>$5</td></tr></table><p>Order by 2pm the day before and we'll put your name on it.</p>
+<div class="foot">Galah &amp; Crumb Bakehouse &mdash; ABN 47 998 204 417<br/>We bake on Awabakal and Worimi land and pay our respects to Elders past and present.</div>
+</body>
+</html>

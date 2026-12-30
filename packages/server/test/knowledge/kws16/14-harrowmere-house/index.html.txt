@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<title>Harrowmere House Hotel | Country House Hotel in Durham</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" type="text/css" href="/css/hotel.css">
+<link rel="stylesheet" type="text/css" href="https://booking.stayloft.example.net/widget/v2/widget.css">
+<script type="application/ld+json">
+{ "@context": "https://schema.org", "@type": "Hotel", "name": "Harrowmere House Hotel", "url": "https://www.harrowmere.example.com", "logo": "https://www.harrowmere.example.com/images/brand/harrowmere.svg",
+  "telephone": "0191 498 0260", "checkinTime": "15:00", "checkoutTime": "11:00", "starRating": {"@type":"Rating","ratingValue":"4"},
+  "address": { "@type": "PostalAddress", "streetAddress": "Harrowmere House, Tup Lane", "addressLocality": "Durham", "addressRegion": "County Durham", "postalCode": "DH1 9TT", "addressCountry": "GB" } }
+</script>
+</head>
+<body>
+<div class="topline"><div class="shell"><span class="left"><a href="mailto:stay@harrowmere.example.com">stay@harrowmere.example.com</a></span><span class="right">Reservations <a href="tel:+441914980260">0191 498 0260</a></span></div></div>
+<div class="masthead"><a href="/"><object type="image/svg+xml" data="/images/brand/harrowmere.svg" class="crest"><img src="/images/brand/harrowmere.svg" alt="Harrowmere House Hotel"></object></a>
+<ul class="mainnav"><li><a href="/rooms">Rooms</a></li><li><a href="/dining">Dining</a></li><li><a href="/weddings">Weddings</a></li><li><a href="/location">Finding Us</a></li><li><a href="/offers">Offers</a></li></ul>
+<a class="booknow" href="https://booking.stayloft.example.net/harrowmere">Book Now</a></div>
+<div class="slides"><img src="/images/slides/house-front.jpg" alt="The house from the drive"><img src="/images/slides/library.jpg" alt="The library bar"></div>
+<div class="shell"><h1>A house with twenty-three bedrooms and one very old cedar</h1><p>Harrowmere was built in 1794 for a wool merchant with nine daughters. Every one of them has a room named after her.</p><p>Fires are lit from October. Dogs are welcome all year.</p></div>
+<div class="footer"><div class="shell">
+<div class="fcol"><h5>Harrowmere House Hotel</h5>Tup Lane, Durham<br>DH1 9TT</div>
+<div class="fcol"><h5>Our sister hotel</h5><a href="https://www.saltgarthinn.example.com">The Saltgarth Inn</a><br>14 Kittiwake Row, Whitby YO21 9TT<br>0191 498 0275</div>
+<div class="fcol"><h5>Follow</h5><a href="https://www.facebook.com/harrowmerehouse.example">Facebook</a> <a href="https://x.com/harrowmere_example">X</a></div>
+</div><div class="shell small">Harrowmere Hotels Ltd. Registered in England 99174206. VAT no. GB 997 4206 74</div></div>
+</body>
+</html>

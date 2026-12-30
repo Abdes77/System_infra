@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!--[if IE 8]> <html class="ie8" lang="sv"> <![endif]-->
+<!--[if !IE]><!--> <html lang="sv"> <!--<![endif]-->
+<head>
+  <meta charset="utf-8">
+  <title>Kontakt – Advokatfirman Ekelöv Stenhag</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="/dist/main.4f2a91.css">
+  <link rel="shortcut icon" href="/favicon.ico">
+</head>
+<body>
+  <div class="page">
+    <header class="page__header">
+      <div class="page__inner">
+        <a class="logo" href="/"><img class="logo__img" src="/media/1021/ekeloev-stenhag-logo-neg.png" alt="Logotyp"></a>
+        <nav class="nav" aria-label="Huvudmeny">
+          <a class="nav__item" href="/verksamhetsomraden">Verksamhetsområden</a>
+          <a class="nav__item" href="/medarbetare">Medarbetare</a>
+          <a class="nav__item" href="/om-byran">Om byrån</a>
+          <a class="nav__item" href="/karriar">Karriär</a>
+          <a class="nav__item" href="/kontakt">Kontakt</a>
+        </nav>
+      </div>
+    </header>
+    <main class="page__main">
+      <h1>Kontakt</h1>
+      <div class="offices">
+        <div class="office"><h2>Stockholm (huvudkontor)</h2><p>Advokatfirman Ekelöv Stenhag<br>Sidenvävargatan 18, 4 tr<br>114 33 Stockholm</p><p>Växel: 08-465 004 30<br>E-post: <a href="mailto:info@ekelovstenhag.example.com">info@ekelovstenhag.example.com</a></p></div>
+        <div class="office"><h2>Göteborg</h2><p>Kungsladugården 2<br>411 09 Göteborg</p><p>Växel: 031-390 06 70<br>E-post: <a href="mailto:goteborg@ekelovstenhag.example.com">goteborg@ekelovstenhag.example.com</a></p></div>
+      </div>
+      <p class="small">Fakturor skickas till <a href="mailto:faktura@ekelovstenhag.example.com">faktura@ekelovstenhag.example.com</a>.</p>
+    </main>
+    <footer class="page__footer"><div class="page__inner">
+      <p>Advokatfirman Ekelöv Stenhag är ledamot av Sveriges advokatsamfund.</p>
+      <p><a href="/integritetspolicy">Integritetspolicy</a> <a href="https://www.linkedin.com/company/ekelov-stenhag.example">LinkedIn</a></p>
+    </div></footer>
+  </div>
+</body>
+</html>

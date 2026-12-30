@@ -1,0 +1,73 @@
+{
+  "name": ["Halverstrom & Pike, PLLC", "Halverstrom & Pike", "Halverstrom and Pike"],
+  "address": {
+    "street": ["1250 Tannery Bluff Drive, Suite 900", "1250 Tannery Bluff Drive"],
+    "postalCode": "27603",
+    "city": "Raleigh"
+  },
+  "phone": "+19195550104",
+  "email": null,
+  "hours": {
+    "monday": ["08:30-17:30"],
+    "tuesday": ["08:30-17:30"],
+    "wednesday": ["08:30-17:30"],
+    "thursday": ["08:30-17:30"],
+    "friday": ["08:30-16:00"],
+    "saturday": [],
+    "sunday": []
+  },
+  "mainColor": null,
+  "logo": null,
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+19195550105",
+      "reason": "the fax"
+    },
+    {
+      "field": "phone",
+      "value": "+19845550150",
+      "reason": "the second office"
+    },
+    {
+      "field": "phone",
+      "value": "+19195550112",
+      "reason": "the direct number of a person"
+    },
+    {
+      "field": "phone",
+      "value": "+19195550186",
+      "reason": "the mobile of a member of staff"
+    },
+    {
+      "field": "address",
+      "value": "31 Loomfixer Street, Durham, NC 27701",
+      "reason": "the second office"
+    },
+    {
+      "field": "email",
+      "value": "ihalverstrom@halverstrompike.example.org",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "email",
+      "value": "dpike@halverstrompike.example.org",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "email",
+      "value": "rquackenbos@halverstrompike.example.org",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "hours",
+      "value": "10:00-15:00 on Tuesday and Thursday",
+      "reason": "the second office"
+    },
+    {
+      "field": "logo",
+      "value": [640, 720],
+      "reason": "the portrait of a person"
+    }
+  ]
+}

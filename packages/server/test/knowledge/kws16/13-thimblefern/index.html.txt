@@ -1,0 +1,26 @@
+<!doctype html>
+<html class="no-js" lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="">
+    <title>Tiny houseplants, shipped alive &ndash; Thimblefern</title>
+    <meta property="og:site_name" content="Thimblefern">
+    <style data-shop>
+      :root{--color-base-text:18,18,18;--color-base-background-1:255,255,255;--color-base-accent-1:47,107,62;--color-base-accent-2:51,79,180;--color-base-solid-button-labels:255,255,255;--gradient-base-accent-1:#2F6B3E}
+    </style>
+    <link href="/cdn/shop/t/3/assets/base.css?v=88290808517547527771" rel="stylesheet" type="text/css" media="all" />
+    <link rel="stylesheet" href="/cdn/shop/t/3/assets/component-card.css" media="print" onload="this.media='all'">
+
+  </head>
+  <body class="template-index">
+    <div id="shop-section-announcement-bar" class="shop-section"><div class="announcement-bar" role="region"><p class="announcement-bar__message h5">Nursery closed Thanksgiving Day &middot; Black Friday 10am&ndash;2pm only</p></div></div>
+    <sticky-header class="header-wrapper"><header class="header header--middle-left page-width"><details-disclosure><summary class="header__icon">Menu</summary></details-disclosure><h1 class="header__heading"><a href="/" class="header__heading-link"><img src="//www.thimblefern.example.com/cdn/shop/files/Thimblefern_Wordmark_Green.png?v=1613&width=500" alt="Thimblefern Plant Co." class="header__heading-logo" width="180"></a></h1>
+    <nav class="header__inline-menu"><ul class="list-menu"><li><a href="/collections/all">Shop</a></li><li><a href="/pages/care">Plant Care</a></li><li><a href="/pages/visit">Visit</a></li><li><a href="/pages/faq">FAQ</a></li></ul></nav><a href="/cart" class="header__icon--cart">Cart</a></header></sticky-header>
+    <main id="MainContent" class="content-for-layout" role="main" tabindex="-1">
+      <div class="banner"><div class="banner__media"><img srcset="/cdn/shop/files/greenhouse.jpg?width=375 375w, /cdn/shop/files/greenhouse.jpg?width=1500 1500w" src="/cdn/shop/files/greenhouse.jpg?width=1500" alt="" loading="lazy"></div><div class="banner__content"><h2 class="banner__heading h0">Tiny houseplants, shipped alive</h2><a href="/collections/all" class="button button--primary">Shop all</a></div></div>
+      <div class="collection page-width"><ul class="grid product-grid"><li class="grid__item"><div class="card"><a href="/products/button-fern">Button Fern, 2&quot; pot</a><span class="price">$9.00 USD</span><span class="badge badge--sale">Sale</span></div></li></ul></div>
+    </main>
+    <footer class="footer color-background-1"><div class="footer__content-top page-width"><div class="footer-block"><h2 class="footer-block__heading">Quick links</h2><ul><li><a href="/policies/shipping-policy">Shipping policy</a></li><li><a href="/pages/visit">Visit</a></li></ul></div><div class="footer-block"><h2 class="footer-block__heading">Our mission</h2><p>Small plants for people with small windows.</p></div></div><div class="footer__content-bottom"><small class="copyright__content">&copy; 2024, <a href="/" title="">Thimblefern Plant Co.</a></small> <small>Powered by Stallkeeper</small></div></footer>
+  </body>
+</html>

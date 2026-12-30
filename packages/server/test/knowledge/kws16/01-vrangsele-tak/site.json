@@ -1,0 +1,12 @@
+{
+  "host": "www.vrangseletak.example.com",
+  "trade": "roofer",
+  "pictures": {
+    "/wp-content/uploads/2022/09/VTP-logga-liggande.png": [420, 118, "#b4451f"],
+    "/wp-content/uploads/2023/05/taklaggning-villa.jpg": [1024, 683, "#7a8896"],
+    "/wp-content/uploads/2023/05/platverkstad.jpg": [900, 640, "#8d8a80"],
+    "/wp-content/uploads/2023/06/falsat-plattak.jpg": [1000, 560, "#59626b"],
+    "/wp-content/uploads/2023/08/lador-svappavaara.jpg": [1100, 600, "#8c3b2a"],
+    "/wp-content/uploads/2022/11/laget-utanfor-verkstan.jpg": [960, 720, "#6d7a5e"]
+  }
+}

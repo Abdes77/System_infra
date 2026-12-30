@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <base href="">
+  <title>Our Story &mdash; Tamsin&rsquo;s Griddle</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="//tamsinsgriddle.example.com/static/vta/base.css" />
+  <link rel="stylesheet" href="//tamsinsgriddle.example.com/static/site.css" />
+</head>
+<body id="collection-5a1" class="header-overlay tweak-blog">
+<div id="siteWrapper" class="clearfix site-wrapper">
+<header data-test="header" class="Header"><div class="header-inner"><div class="header-title-logo"><a href="/" data-animation-role="header-element"><img elementtiming="nbf-header-logo-desktop" src="//tamsinsgriddle.example.com/s/files/griddle-badge.jpg?format=1500w" alt="Tamsin&rsquo;s Griddle" fetchpriority="high" /></a></div>
+<div class="header-nav"><a href="/menu">Menu</a><a href="/our-story">Our Story</a><a href="/catering">Catering</a></div></div></header>
+<main id="page" class="container">
+<section class="page-section"><h1>Our Story</h1><p>Tamsin Overcashier bought the griddle before she had a building to put it in. That was 1999. The building came a year later, a net shed with a view, and her daughter Bea runs the floor now.</p><img data-src="/s/files/net-shed.jpg" alt="The net shed in 2000"></section>
+</main>
+<footer class="sections" id="footer-sections"><section class="page-section"><div class="fluid-engine"><div class="sqs-block html-block"><div class="sqs-html-content"><h4 style="white-space:pre-wrap;">Tamsin&rsquo;s Griddle</h4><p style="white-space:pre-wrap;">618 Copperkettle St<br>Astoria, OR 97103</p><p>503.555.0128</p></div></div><div class="sqs-block html-block"><div class="sqs-html-content"><p>Open daily 6am&ndash;2pm<br>Closed Tuesdays</p></div></div><div class="sqs-block socials"><a href="https://www.instagram.com/tamsinsgriddle.example" aria-label="Instagram"></a></div></div></section></footer>
+</div>
+</body>
+</html>

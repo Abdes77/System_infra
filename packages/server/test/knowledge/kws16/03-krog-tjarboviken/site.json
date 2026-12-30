@@ -1,0 +1,9 @@
+{
+  "host": "krogtjarboviken.example",
+  "trade": "restaurant",
+  "pictures": {
+    "/bilder/tjarboviken.svg": [300, 64, "#fbf8f1"],
+    "/bilder/matsal.jpg": [1600, 900, "#3b2c20"],
+    "/bilder/brygga.jpg": [1280, 854, "#6f8aa0"]
+  }
+}

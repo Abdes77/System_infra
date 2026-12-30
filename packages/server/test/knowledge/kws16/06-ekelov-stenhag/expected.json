@@ -1,0 +1,70 @@
+{
+  "name": [
+    "Advokatfirman Ekelöv Stenhag",
+    "Ekelöv Stenhag",
+    "Ekelöv & Stenhag",
+    "Ekelöv Stenhag Advokat AB"
+  ],
+  "address": {
+    "street": ["Sidenvävargatan 18", "Sidenvävargatan 18, 4 tr"],
+    "postalCode": "114 33",
+    "city": "Stockholm"
+  },
+  "phone": "+46846500430",
+  "email": "info@ekelovstenhag.example.com",
+  "hours": null,
+  "mainColor": "#1c2b4a",
+  "logo": [560, 112],
+  "mustNot": [
+    {
+      "field": "address",
+      "value": "Kungsladugården 2, 411 09 Göteborg",
+      "reason": "the second office"
+    },
+    {
+      "field": "address",
+      "value": "Box 990 14, 104 35 Stockholm",
+      "reason": "the board for disputes"
+    },
+    {
+      "field": "phone",
+      "value": "+46313900670",
+      "reason": "the second office"
+    },
+    {
+      "field": "phone",
+      "value": "+46846500431",
+      "reason": "the direct number of a person"
+    },
+    {
+      "field": "phone",
+      "value": "+46701740677",
+      "reason": "the mobile of a member of staff"
+    },
+    {
+      "field": "email",
+      "value": "johanna.ekelov@ekelovstenhag.example.com",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "email",
+      "value": "viktor.stenhag@ekelovstenhag.example.com",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "email",
+      "value": "leyla.brandas@ekelovstenhag.example.com",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "email",
+      "value": "goteborg@ekelovstenhag.example.com",
+      "reason": "the second office"
+    },
+    {
+      "field": "email",
+      "value": "faktura@ekelovstenhag.example.com",
+      "reason": "for invoices only"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "name": ["Tolverne Motor Works", "Tolverne Motorworks", "Tolverne Motorworks Limited"],
+  "address": {
+    "street": ["Unit 7, Cooperage Sidings"],
+    "postalCode": "BS3 9XZ",
+    "city": "Bristol"
+  },
+  "phone": "+441174960188",
+  "email": "workshop@tolvernemotors.example.org",
+  "hours": {
+    "monday": ["08:00-17:30"],
+    "tuesday": ["08:00-17:30"],
+    "wednesday": ["08:00-17:30"],
+    "thursday": ["08:00-17:30"],
+    "friday": ["08:00-17:00"],
+    "saturday": ["08:30-12:30"],
+    "sunday": []
+  },
+  "mainColor": "#2e6b4f",
+  "logo": [390, 100],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+441174960189",
+      "reason": "the fax"
+    },
+    {
+      "field": "phone",
+      "value": "+441174960144",
+      "reason": "the second branch"
+    },
+    {
+      "field": "phone",
+      "value": "+447700900714",
+      "reason": "a recovery partner"
+    },
+    {
+      "field": "address",
+      "value": "3 Pulteney Sidings, Bath BA2 9XZ",
+      "reason": "the second branch"
+    },
+    {
+      "field": "address",
+      "value": "2 Gasferry Mews, Bristol BS1 9XZ",
+      "reason": "the web agency"
+    },
+    {
+      "field": "hours",
+      "value": "09:00-11:00 on Saturday",
+      "reason": "the Saturday of Easter"
+    },
+    {
+      "field": "hours",
+      "value": "09:00-16:00 on weekdays",
+      "reason": "the test bay"
+    },
+    {
+      "field": "hours",
+      "value": "08:30-17:00 on weekdays",
+      "reason": "the second branch"
+    },
+    {
+      "field": "mainColor",
+      "value": "#fff3a0",
+      "reason": "the notice of the holidays"
+    }
+  ]
+}

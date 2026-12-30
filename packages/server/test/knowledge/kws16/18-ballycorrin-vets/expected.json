@@ -1,0 +1,57 @@
+{
+  "name": [
+    "Ballycorrin Veterinary Clinic",
+    "Ballycorrin Vets",
+    "Ballycorrin Veterinary Clinic Ltd"
+  ],
+  "address": {
+    "street": ["Curragh Lane"],
+    "postalCode": "V95 X0Z9",
+    "city": "Ballycorrin"
+  },
+  "phone": "+353209155501",
+  "email": "reception@ballycorrinvets.example.com",
+  "hours": {
+    "monday": ["09:00-18:00"],
+    "tuesday": ["09:00-18:00"],
+    "wednesday": ["09:00-18:00"],
+    "thursday": ["09:00-18:00"],
+    "friday": ["09:00-18:00"],
+    "saturday": ["10:00-13:00"],
+    "sunday": []
+  },
+  "mainColor": "#157f8c",
+  "logo": [520, 150],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+353209155512",
+      "reason": "the vet on call, out of hours"
+    },
+    {
+      "field": "phone",
+      "value": "+353209155560",
+      "reason": "an animal shelter"
+    },
+    {
+      "field": "address",
+      "value": "Quarry Road, Ennis",
+      "reason": "an animal shelter"
+    },
+    {
+      "field": "email",
+      "value": "cathal@ballycorrinvets.example.com",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "mainColor",
+      "value": "#6d28d9",
+      "reason": "the cookie banner"
+    },
+    {
+      "field": "mainColor",
+      "value": "#d7263d",
+      "reason": "the line for emergencies"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "name": ["Lyftsågen", "Lyftsågen Fjällmossa"],
+  "address": {
+    "street": ["Gamla Sågvägen 41"],
+    "postalCode": "136 51",
+    "city": "Haninge"
+  },
+  "phone": "+46846500445",
+  "email": "traning@lyftsagen.example.net",
+  "hours": {
+    "monday": ["05:00-23:00"],
+    "tuesday": ["05:00-23:00"],
+    "wednesday": ["05:00-23:00"],
+    "thursday": ["05:00-23:00"],
+    "friday": ["05:00-23:00"],
+    "saturday": ["07:00-21:00"],
+    "sunday": ["07:00-21:00"]
+  },
+  "mainColor": "#ea580c",
+  "logo": null,
+  "mustNot": [
+    {
+      "field": "hours",
+      "value": "15:00-20:00 Monday to Thursday",
+      "reason": "when the reception is staffed"
+    },
+    {
+      "field": "hours",
+      "value": "18:00-19:00 on Monday",
+      "reason": "a class"
+    },
+    {
+      "field": "logo",
+      "value": [1600, 760],
+      "reason": "a photo; the site has its name as text"
+    }
+  ]
+}

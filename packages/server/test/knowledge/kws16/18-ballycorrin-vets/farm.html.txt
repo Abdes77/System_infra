@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+    <meta charset="UTF-8">
+    <title>Farm | Ballycorrin Vets</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/css/site.css">
+    <link rel="stylesheet" href="/css/cookie.css">
+</head>
+<body>
+    <div class="cookie-overlay"><h3>This website uses cookies</h3><p>We use cookies to personalise content and to analyse our traffic.</p><button class="cc-allow">Allow all</button><button class="cc-deny">Deny</button></div>
+    <header>
+        <div class="emergency">Emergency out of hours? <a href="tel:+353209155512">020 915 5512</a> (on-call vet)</div>
+        <div class="bar"><a href="/"><img class="brand-img" src="/img/ballycorrin-vets.png" alt="Ballycorrin Veterinary Clinic"></a>
+        <nav><a href="/pets">Pets</a> <a href="/farm">Farm</a> <a href="/team">Team</a> <a href="/contact-us">Contact us</a></nav></div>
+    </header>
+    <section class="copy"><h1>Farm</h1><p>We cover farms from Kilkee to Corofin. Herd visits are booked a week ahead, calvings are not booked at all.</p><ul><li>Fertility scanning<li>TB and brucellosis testing<li>Lameness</ul></section>
+    <footer>
+        <p>Ballycorrin Vets, Curragh Lane, Ballycorrin, Co. Clare. Phone <a href="tel:+353209155501">020 915 5501</a></p>
+        <p>Registered with the Veterinary Council. &copy; Ballycorrin Veterinary Clinic Ltd</p>
+    </footer>
+</body>
+</html>

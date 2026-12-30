@@ -1,0 +1,8 @@
+{
+  "host": "www.ballycorrinvets.example.com",
+  "trade": "vet",
+  "pictures": {
+    "/img/ballycorrin-vets.png": [520, 150, "#157f8c"],
+    "/img/spaniel.jpg": [880, 660, "#a97c50"]
+  }
+}

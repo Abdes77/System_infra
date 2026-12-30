@@ -1,0 +1,1 @@
+.card{position:relative;text-decoration:none}.card .price{color:#121212}.card:hover{outline:2px solid rgb(var(--color-base-accent-1))}

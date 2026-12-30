@@ -1,0 +1,21 @@
+/*
+Theme Name: Varuhylla
+Author: Hyllverket
+Version: 4.5.2
+*/
+body{font-family:"Work Sans",sans-serif;color:#434343;margin:0;background:#fff}
+.notisrad{background:#F3E3D3;color:#5a4636;text-align:center;font-size:14px;padding:8px}
+.site-header{border-bottom:1px solid #eee;padding:1.6em 0}
+.site-branding{float:left;width:260px}
+.handheld-nav{float:right;list-style:none}.handheld-nav li{float:left;margin-left:1.6em}
+.handheld-nav a{color:#6B3FA0}
+.col-full{max-width:1160px;margin:0 auto;overflow:hidden}
+h1,h2,h3{color:#3a2a4d}
+.button,button,input[type=submit]{background-color:#6B3FA0;border-color:#6B3FA0;color:#ffffff;padding:.8em 1.4em;border:0}
+.button.alt,button.alt{background-color:#6B3FA0}
+.button:hover{background-color:#55318a}
+.price,.woocommerce-info{color:#6B3FA0}
+.hero-band{background:#6B3FA0;color:#fff;padding:5em 2em;text-align:center}.hero-band h1{color:#fff}
+.in-stock{color:#0f834d}.out-of-stock{color:#e2401c}
+ul.products li{float:left;width:30%;list-style:none;margin-right:3%}
+.site-footer{background:#f0ebf5;clear:both;padding:3em 0}.f1,.f2,.f3{float:left;width:33%}

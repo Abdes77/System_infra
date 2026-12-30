@@ -1,0 +1,26 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN">
+<html lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>Tolverne Motor Works - Garage and MOT in Bristol</title>
+<meta name="keywords" content="mot bristol, car repair bristol, garage bedminster, tolverne" />
+<link rel="stylesheet" type="text/css" href="/templates/tolverne/css/template.css" />
+<script type="text/javascript" src="/media/system/js/mootools-core.js"></script>
+</head>
+<body>
+<div id="wrap">
+<div id="top"><div class="logo"><a href="/"><img src="/images/stories/tolverne-logo.jpg" alt="Tolverne Motor Works" border="0" /></a></div>
+<div class="notice">Easter opening: Good Friday &amp; Easter Monday closed, Saturday 9am - 11am</div></div>
+<div id="nav"><ul class="menu"><li class="item-101"><a href="/index.php">Home</a></li><li class="item-102"><a href="/mot.php">MOT</a></li><li class="item-103"><a href="/repairs.php">Repairs</a></li><li class="item-104"><a href="/bath.php">Bath branch</a></li><li class="item-105"><a href="/about.php">About</a></li></ul></div>
+<div id="main"><div class="item-page">
+<h2>Honest garage, south of the river</h2><p>We have looked after Bristol's cars, vans and the occasional hearse since 1962. Four ramps, five mechanics and a kettle.</p><p><img src="/images/stories/workshop.jpg" alt="Workshop" class="fltrt" />Ring before 10am and we can usually see you the same day.</p>
+</div></div>
+<div id="foot">
+<table width="100%"><tr><td valign="top"><b>Tolverne Motor Works</b><br />Unit 7, Cooperage Sidings<br />Bristol BS3 9XZ</td>
+<td valign="top">Tel: 0117 496 0188<br />Fax: 0117 496 0189<br />Email: workshop@tolvernemotors.example.org</td>
+<td valign="top"><table class="hours"><tr><td>Mon</td><td>8:00 - 17:30</td></tr><tr><td>Tue</td><td>8:00 - 17:30</td></tr><tr><td>Wed</td><td>8:00 - 17:30</td></tr><tr><td>Thu</td><td>8:00 - 17:30</td></tr><tr><td>Fri</td><td>8:00 - 17:00</td></tr><tr><td>Sat</td><td>8:30 - 12:30</td></tr><tr><td>Sun</td><td>Closed</td></tr></table></td></tr></table>
+<p class="legal">Tolverne Motorworks Limited. Company No. 99823341. VAT Reg No. GB 998 1423 75. Site by Clifton Wireframe, 2 Gasferry Mews, Bristol BS1 9XZ</p>
+</div>
+</div>
+</body>
+</html>

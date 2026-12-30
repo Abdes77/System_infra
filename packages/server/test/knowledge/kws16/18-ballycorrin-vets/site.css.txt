@@ -1,0 +1,13 @@
+body { margin:0; font:17px/1.6 "Mulish", sans-serif; color:#2b2f36 }
+header .emergency { background:#D7263D; color:#fff; text-align:center; padding:6px }
+header .emergency a { color:#fff; font-weight:bold }
+.bar { overflow:hidden; padding:18px 5% }
+.bar a { color:#157F8C }
+.bar nav { float:right; padding-top:18px }
+.bar nav a { background:#157F8C; color:#fff; border-radius:6px; padding:10px 18px; text-decoration:none; margin-left:6px }
+.brand-img { height:70px; float:left }
+.splash { background:#157F8C; color:#fff; padding:100px 5% }
+.cards { padding:40px 5% } .card { float:left; width:30%; margin-right:3%; border-top:4px solid #157F8C }
+h1, h2 { color:#157F8C } .splash h1 { color:#fff }
+.copy { max-width:760px; margin:50px auto }
+footer { background:#0f5f69; color:#e0f1f3; padding:40px 5%; clear:both } footer a { color:#fff }

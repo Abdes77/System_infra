@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Boka bord – Krog Tjärboviken</title>
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#24493A">
+<link href="stil.css" rel="stylesheet">
+</head>
+<body class="smal">
+<header id="topp">
+<a href="/#topp" class="marke"><img src="/bilder/tjarboviken.svg" alt="Krog Tjärboviken"></a>
+<nav><a href="/#om">Krogen</a><a href="/meny">Menyn</a><a href="/#oppet">Öppet</a><a href="/#hitta">Hitta hit</a><a class="knapp" href="/boka">Boka bord</a></nav>
+</header>
+<section><h1>Boka bord</h1><form action="/boka" method="post"><label>Datum <input type="date" name="d"></label><label>Antal <select name="n"><option>2<option>3<option>4<option>5<option>6</select></label><label>Telefon <input name="tel"></label><button class="knapp">Skicka</button></form>
+<p>Är ni fler än åtta? Mejla till vår bokningsansvariga Miriam, <a href="mailto:miriam@krogtjarboviken.example">miriam@krogtjarboviken.example</a>, så ordnar vi långbordet.</p><p>Avbokning senast klockan 12 samma dag, annars tar vi ut 200 kr per person.</p></section>
+<footer>
+<p>Krog Tjärboviken &nbsp;|&nbsp; <a href="https://www.instagram.com/krogtjarboviken.example/">Instagram</a> &nbsp;|&nbsp; <a href="/boka">Boka bord</a></p>
+<p class="liten">Vi värnar om allergiker – prata med personalen.</p>
+</footer>
+</body>
+</html>

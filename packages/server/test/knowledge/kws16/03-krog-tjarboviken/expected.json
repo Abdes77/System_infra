@@ -1,0 +1,38 @@
+{
+  "name": ["Krog Tjärboviken"],
+  "address": {
+    "street": ["Pråmdragargatan 5"],
+    "postalCode": "413 07",
+    "city": "Göteborg"
+  },
+  "phone": "+46313900642",
+  "email": "hej@krogtjarboviken.example",
+  "hours": {
+    "monday": [],
+    "tuesday": ["17:00-22:00"],
+    "wednesday": ["17:00-22:00"],
+    "thursday": ["17:00-22:00"],
+    "friday": ["16:00-23:00"],
+    "saturday": ["13:00-23:00"],
+    "sunday": ["13:00-20:00"]
+  },
+  "mainColor": "#24493a",
+  "logo": [300, 64],
+  "mustNot": [
+    {
+      "field": "hours",
+      "value": "15:00-21:00",
+      "reason": "Boxing Day only"
+    },
+    {
+      "field": "email",
+      "value": "miriam@krogtjarboviken.example",
+      "reason": "the address of a person"
+    },
+    {
+      "field": "mainColor",
+      "value": "#a33a2c",
+      "reason": "the notice of the holidays"
+    }
+  ]
+}

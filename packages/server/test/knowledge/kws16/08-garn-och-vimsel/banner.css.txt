@@ -1,0 +1,2 @@
+.cn-banner{background-color:#32a852;color:#fff;position:fixed;z-index:100000;left:0;width:100%;padding:12px}
+.cn-btn{background-color:#ffd400;color:#000;border-radius:3px;padding:6px 14px;margin:0 6px}

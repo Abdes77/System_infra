@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<title>Prices | Studio Quillfeather</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="Prices | Studio Quillfeather"><meta property="og:site_name" content="Studio Quillfeather">
+<link rel="preconnect" href="https://fonts.example.net" crossorigin>
+<link rel="stylesheet" href="https://studioquillfeather.example/assets/app-D3kf0a.css">
+</head>
+<body>
+<div class="shell"><aside class="side"><a href="/" aria-label="Studio Quillfeather"><picture><source srcset="/img/quillfeather-mark.webp" type="image/webp"><img src="/img/quillfeather-mark.png" alt="Studio Quillfeather logo" width="140"></picture></a>
+<nav><a href="/schedule">Schedule</a><a href="/prices">Prices</a><a href="/teachers">Teachers</a><a href="/fr">Français</a><a href="/contact">Contact</a></nav></aside>
+<main>
+<h1>Prices</h1><p>Drop-in $19 &middot; Ten classes $160 &middot; Monthly $125. HST included.</p><p>Can&rsquo;t afford it right now? Pay what you can on Wednesdays, no questions.</p>
+</main></div>
+<footer><p>Studio Quillfeather Yoga is on unceded Mi&rsquo;kma&rsquo;ki.</p><p><a href="https://www.instagram.com/studioquillfeather.example">@studioquillfeather.example</a></p></footer>
+</body>
+</html>

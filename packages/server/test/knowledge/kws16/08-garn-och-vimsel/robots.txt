@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /varukorg/
+Disallow: /kassa/
+Disallow: /mitt-konto/
+
+Sitemap: https://garnochvimsel.example.com/sitemap.xml

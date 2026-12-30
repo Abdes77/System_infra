@@ -1,0 +1,12 @@
+# we use Stallkeeper as our ecommerce platform
+User-agent: *
+Disallow: /a/downloads/-/*
+Disallow: /admin
+Disallow: /cart
+Disallow: /orders
+Disallow: /checkouts/
+Disallow: /*?*oseid=*
+Sitemap: https://www.thimblefern.example.com/sitemap.xml
+
+User-agent: Pinbot
+Crawl-delay: 1

@@ -1,0 +1,40 @@
+{
+  "name": ["Studio Quillfeather", "Studio Quillfeather Yoga"],
+  "address": {
+    "street": ["1684 Ropewalk Street, 2nd floor", "1684 Ropewalk Street"],
+    "postalCode": "B3J 0Z9",
+    "city": "Halifax"
+  },
+  "phone": "+19025550177",
+  "email": "hello@studioquillfeather.example",
+  "hours": null,
+  "mainColor": "#7a2e6e",
+  "logo": [420, 460],
+  "mustNot": [
+    {
+      "field": "hours",
+      "value": "10:00-18:00 Monday to Saturday",
+      "reason": "the bike shop downstairs"
+    },
+    {
+      "field": "hours",
+      "value": "06:30-07:30 on Monday",
+      "reason": "a class; the site gives no hours of its own"
+    },
+    {
+      "field": "phone",
+      "value": "+17825550163",
+      "reason": "the number of a teacher"
+    },
+    {
+      "field": "phone",
+      "value": "+19025550120",
+      "reason": "the bike shop downstairs"
+    },
+    {
+      "field": "email",
+      "value": "benoit@larivieretams.example.net",
+      "reason": "the address of a person"
+    }
+  ]
+}

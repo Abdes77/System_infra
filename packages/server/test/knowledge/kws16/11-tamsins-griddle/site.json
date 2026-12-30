@@ -1,0 +1,9 @@
+{
+  "host": "tamsinsgriddle.example.com",
+  "trade": "diner",
+  "pictures": {
+    "/s/files/griddle-badge.jpg": [700, 540, "#e3a00e"],
+    "/s/files/pancake-stack.jpg": [1500, 1000, "#c79a5b"],
+    "/s/files/net-shed.jpg": [1200, 740, "#8a8f90"]
+  }
+}

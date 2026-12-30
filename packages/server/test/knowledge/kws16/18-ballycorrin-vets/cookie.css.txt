@@ -1,0 +1,4 @@
+.cookie-overlay{position:fixed;bottom:0;left:0;width:100%;background:#141414;color:#fff;border-top:6px solid #6D28D9;padding:30px;z-index:2147483645}
+.cc-allow{background:#6D28D9;color:#fff;border:2px solid #6D28D9;padding:12px 40px}
+.cc-deny{background:transparent;color:#fff;border:2px solid #6D28D9;padding:12px 40px}
+.cookie-overlay h3{color:#6D28D9}.cookie-overlay a{color:#6D28D9}

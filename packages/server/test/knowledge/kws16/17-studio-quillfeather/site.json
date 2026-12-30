@@ -1,0 +1,9 @@
+{
+  "host": "studioquillfeather.example",
+  "trade": "yoga studio",
+  "pictures": {
+    "/img/quillfeather-mark.webp": [420, 460, "#faf5ef"],
+    "/img/quillfeather-mark.png": [420, 460, "#faf5ef"],
+    "/img/studio-morning.jpg": [1400, 933, "#d9c9b8"]
+  }
+}

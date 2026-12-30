@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"/>
+<title>Cakes / Galah &amp; Crumb</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="stylesheet" href="/theme/mono.css"/>
+</head>
+<body>
+<div class="head"><a href="/"><img class="stamp" src="/theme/img/g-and-c-stamp.png" alt="Galah &amp; Crumb"/></a>
+<p class="nav"><a href="/bread">Bread</a> / <a href="/cakes">Cakes</a> / <a href="/find-us">Find us</a></p></div>
+<h1>Cakes</h1><p>Whole cakes need three days. Talk to Marlee at the counter, or text her on 0491 570 156.</p><p>Lamington tray (24) $96. Carrot cake $75. Anything with writing on it, plus $10.</p>
+<div class="foot">Galah &amp; Crumb Bakehouse &mdash; ABN 47 998 204 417<br/>We bake on Awabakal and Worimi land and pay our respects to Elders past and present.</div>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "host": "galahandcrumb.example.com",
+  "trade": "bakery",
+  "pictures": {
+    "/theme/img/g-and-c-stamp.png": [600, 620, "#000000"],
+    "/theme/img/loaves.jpg": [1200, 800, "#8b8b8b"]
+  }
+}

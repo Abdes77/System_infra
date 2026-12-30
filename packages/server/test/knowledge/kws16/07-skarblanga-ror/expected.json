@@ -1,0 +1,31 @@
+{
+  "name": ["Skärblånga Rör & Värme", "Skärblånga Rör"],
+  "address": null,
+  "phone": null,
+  "email": null,
+  "hours": null,
+  "mainColor": "#1f6f9e",
+  "logo": [280, 88],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+46846500486",
+      "reason": "a supplier; the own number stands only in a picture"
+    },
+    {
+      "field": "address",
+      "value": "Ventilatorvägen 40, 602 23 Norrköping",
+      "reason": "a supplier"
+    },
+    {
+      "field": "hours",
+      "value": "08:00-17:00 on weekdays",
+      "reason": "the showroom of a supplier"
+    },
+    {
+      "field": "logo",
+      "value": [1000, 580],
+      "reason": "the picture with the contact details"
+    }
+  ]
+}

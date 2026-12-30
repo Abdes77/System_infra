@@ -1,0 +1,36 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<HTML>
+<HEAD>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=utf-8">
+<META NAME="GENERATOR" CONTENT="Sidmakaren 4.0">
+<TITLE>Kontakt - Kvistrums Bilverkstad</TITLE>
+<LINK REL=stylesheet TYPE="text/css" HREF="mall.css">
+</HEAD>
+<BODY BGCOLOR="#FFFFFF" TEXT="#000000" LINK="#003366" VLINK="#663399" TOPMARGIN=0 LEFTMARGIN=0>
+<TABLE WIDTH="780" BORDER="0" CELLSPACING="0" CELLPADDING="0" ALIGN="center">
+<TR><TD COLSPAN=2 BGCOLOR="#003366"><A HREF="index.htm"><IMG SRC="grafik/logga.gif" WIDTH=468 HEIGHT=60 BORDER=0 ALT="Kvistrums Bilverkstad"></A></TD></TR>
+<TR><TD WIDTH="150" VALIGN="top" BGCOLOR="#DDE6EF" CLASS="meny">
+<FONT FACE="Verdana" SIZE="2">
+<A HREF="index.htm">Startsida</A><BR>
+<A HREF="service.htm">Service</A><BR>
+<A HREF="priser.htm">Priser</A><BR>
+<A HREF="dack.htm">D&auml;ckhotell</A><BR>
+<A HREF="kontakt.htm">Kontakt</A><BR><BR>
+<IMG SRC="grafik/kort.gif" WIDTH=110 HEIGHT=34 ALT="Vi tar kort">
+</FONT></TD>
+<TD VALIGN="top"><TABLE CELLPADDING=12><TR><TD><FONT FACE="Verdana" SIZE="2">
+<H2>H&auml;r finns vi</H2>
+<TABLE BORDER=0 CELLPADDING=3>
+<TR><TD VALIGN=top><B>Adress:</B><TD>Br&ouml;derna Kvistrums Bilverkstad HB<BR>Fj&auml;derbladsgatan 11<BR>541 34 SK&Ouml;VDE
+<TR><TD><B>Telefon:</B><TD>08-465 004 58
+<TR><TD><B>Fax:</B><TD>08-465 004 59
+<TR><TD><B>E-post:</B><TD>verkstan (at) kvistrumsbil.example.net
+<TR><TD VALIGN=top><B>&Ouml;ppet:</B><TD>M&aring;n-tors 7-16.30<BR>Fre 7-15<BR>L&ouml;r-s&ouml;n st&auml;ngt
+<TR><TD><B>Org.nr:</B><TD>969998-1255</TABLE>
+<P><FONT COLOR="#CC0000">Nytt telefonnummer sedan 2012!</FONT> Det gamla fungerar inte l&auml;ngre.
+</FONT></TD></TR></TABLE>
+</TD></TR>
+<TR><TD COLSPAN=2 BGCOLOR="#003366" ALIGN="center"><FONT COLOR="#FFFFFF" SIZE="1" FACE="Verdana">Senast uppdaterad 2012-10-01 &nbsp; Sidan g&ouml;rs b&auml;st i 1024x768</FONT></TD></TR>
+</TABLE>
+</BODY>
+</HTML>

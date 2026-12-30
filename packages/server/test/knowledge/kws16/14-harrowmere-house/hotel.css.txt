@@ -1,0 +1,16 @@
+body { margin: 0; font-family: "Cormorant Garamond", Garamond, serif; font-size: 19px; color: #3c3a36; background: #ffffff; }
+.shell { width: 1100px; margin: 0 auto; }
+.topline { background: #5A1F33; color: #f3e9dc; font-size: 15px; height: 36px; line-height: 36px; }
+.topline a { color: #f3e9dc; }
+.left { float: left; } .right { float: right; }
+.masthead { text-align: center; padding: 30px 0; border-bottom: 1px solid #e5ded2; }
+.crest { width: 220px; }
+.mainnav { list-style: none; padding: 0; } .mainnav li { display: inline-block; padding: 0 18px; }
+.mainnav a { color: #5A1F33; text-transform: uppercase; letter-spacing: .12em; font-size: 15px; text-decoration: none; }
+.booknow { background: #5A1F33; color: #fff; padding: 12px 34px; text-decoration: none; }
+.booknow:hover { background: #7b2d47; }
+h1, h3 { color: #5A1F33; font-weight: 500; }
+.rates th { background: #f3e9dc; text-align: left; }
+.fcol { float: left; width: 33%; }
+.footer { background: #5A1F33; color: #f3e9dc; padding: 50px 0; overflow: hidden; clear: both; }
+.footer a { color: #fff; } .small { clear: both; font-size: 13px; padding-top: 20px; }

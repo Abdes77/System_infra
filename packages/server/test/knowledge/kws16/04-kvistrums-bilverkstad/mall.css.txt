@@ -1,0 +1,5 @@
+A:hover { color: #CC0000 }
+TD.meny A { text-decoration: none; line-height: 22px }
+H2 { font-family: Verdana, Arial; font-size: 18px; color: #003366 }
+IMG { border: 0 }
+.hoger { float: right }

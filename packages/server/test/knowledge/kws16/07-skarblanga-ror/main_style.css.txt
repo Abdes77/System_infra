@@ -1,0 +1,10 @@
+body{font-family:'Lato',Helvetica,sans-serif;font-size:15px;color:#555;background:#e9eef2}
+#wrapper{width:960px;margin:0 auto;background:#ffffff}
+#header{height:110px;border-bottom:5px solid #1F6F9E}
+#logo{float:left;padding:18px}
+ul.menu{float:right;list-style:none;margin-top:60px}ul.menu li{float:left}
+ul.menu a{display:block;padding:14px 20px;color:#1F6F9E;text-decoration:none}
+ul.menu a:hover{background:#1F6F9E;color:#fff}
+h2{color:#1F6F9E;font-weight:300;font-size:30px}
+input[type=submit]{background:#1F6F9E;color:#fff;border:0}
+#content{padding:30px}#footer{background:#1F6F9E;color:#cfe3ee;padding:20px;text-align:center}

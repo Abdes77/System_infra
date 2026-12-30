@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <title>Halverstrom &amp; Pike | Raleigh Injury Lawyers</title>
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <link href="/css/normalize.css" rel="stylesheet" type="text/css">
+    <link href="/css/halverstrom.css" rel="stylesheet" type="text/css">
+    <script type="application/ld+json">[{"@context":"http://schema.org","@type":"LegalService","name":"Halverstrom & Pike, PLLC","openingHours":["Mo-Th 08:30-17:30","Fr 08:30-16:00"],"telephone":"(919) 555-0104","areaServed":["Raleigh","Durham","Cary"]}]</script>
+  </head>
+  <body>
+    <div class="nav-wrap"><div class="w-nav"><a href="/index.html" class="brand w-nav-brand"><span class="brand-text">HALVERSTROM &amp; PIKE<sub>PLLC</sub></span></a><nav role="navigation" class="w-nav-menu"><a href="/practice-areas.html" class="nav-link">Practice Areas</a><a href="/attorneys.html" class="nav-link">Attorneys</a><a href="/results.html" class="nav-link">Results</a><a href="/offices.html" class="nav-link">Offices</a></nav></div></div>
+    <div class="section hero"><h1>Hurt at work or on the road?</h1><p>You pay nothing unless we win. Talk to a lawyer, not a call center.</p><a href="/offices.html" class="button w-button">Free case review</a></div>
+    <div class="section"><div class="row"><div class="col"><h3>Car &amp; truck wrecks</h3><p>We deal with the insurer while you heal.</p></div><div class="col"><h3>Workers&#x27; compensation</h3><p>Denied claims are half of what we do.</p></div><div class="col"><h3>Nursing home neglect</h3><p>Families call us when nobody else explains.</p></div></div></div>
+    <div class="footer"><div class="footer-grid">
+      <div><div class="footer-title">Main office</div>1250 Tannery Bluff Drive, Suite 900<br/>Raleigh, NC 27603<br/>T 919-555-0104<br/>F 919-555-0105</div>
+      <div><div class="footer-title">Durham</div>31 Loomfixer Street<br/>Durham, NC 27701<br/>T 984-555-0150</div>
+      <div class="fine-print">Attorney advertising. Prior results do not guarantee a similar outcome. Contacting us does not create an attorney-client relationship. <a href="/disclaimer.html">Disclaimer</a></div>
+    </div></div>
+  </body>
+</html>

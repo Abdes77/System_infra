@@ -1,0 +1,58 @@
+{
+  "name": ["Brackenfork Roofing & Siding", "Brackenfork Roofing"],
+  "address": {
+    "street": ["2917 Quill Hollow Rd, Suite 4", "2917 Quill Hollow Rd"],
+    "postalCode": "83709",
+    "city": "Boise"
+  },
+  "phone": "+12085550142",
+  "email": "office@brackenforkroofing.example.com",
+  "hours": {
+    "monday": ["07:00-17:30"],
+    "tuesday": ["07:00-17:30"],
+    "wednesday": ["07:00-17:30"],
+    "thursday": ["07:00-17:30"],
+    "friday": ["07:00-17:30"],
+    "saturday": ["08:00-12:00"],
+    "sunday": []
+  },
+  "mainColor": "#c62828",
+  "logo": [600, 330],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+12085550143",
+      "reason": "the fax"
+    },
+    {
+      "field": "phone",
+      "value": "+12085550177",
+      "reason": "a customer in a review"
+    },
+    {
+      "field": "phone",
+      "value": "+15125550110",
+      "reason": "the web agency"
+    },
+    {
+      "field": "phone",
+      "value": "+18005550199",
+      "reason": "an insurer"
+    },
+    {
+      "field": "address",
+      "value": "400 Marquetry Ave, Austin, TX 78702",
+      "reason": "the web agency"
+    },
+    {
+      "field": "logo",
+      "value": [540, 180],
+      "reason": "the logo of a partner"
+    },
+    {
+      "field": "mainColor",
+      "value": "#00d084",
+      "reason": "a palette colour of the editor"
+    }
+  ]
+}

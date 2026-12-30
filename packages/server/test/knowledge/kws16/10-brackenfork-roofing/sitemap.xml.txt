@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://brackenforkroofing.example.com/</loc><lastmod>2023-11-05</lastmod></url>
+  <url><loc>https://brackenforkroofing.example.com/roof-replacement/</loc><lastmod>2023-11-05</lastmod></url>
+  <url><loc>https://brackenforkroofing.example.com/siding/</loc><lastmod>2023-11-05</lastmod></url>
+  <url><loc>https://brackenforkroofing.example.com/storm-damage/</loc><lastmod>2023-11-05</lastmod></url>
+  <url><loc>https://brackenforkroofing.example.com/reviews/</loc><lastmod>2023-11-05</lastmod></url>
+  <url><loc>https://brackenforkroofing.example.com/contact/</loc><lastmod>2023-11-05</lastmod></url>
+</urlset>

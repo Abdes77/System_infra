@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+    <meta charset="UTF-8">
+    <title>Team | Ballycorrin Vets</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/css/site.css">
+    <link rel="stylesheet" href="/css/cookie.css">
+</head>
+<body>
+    <div class="cookie-overlay"><h3>This website uses cookies</h3><p>We use cookies to personalise content and to analyse our traffic.</p><button class="cc-allow">Allow all</button><button class="cc-deny">Deny</button></div>
+    <header>
+        <div class="emergency">Emergency out of hours? <a href="tel:+353209155512">020 915 5512</a> (on-call vet)</div>
+        <div class="bar"><a href="/"><img class="brand-img" src="/img/ballycorrin-vets.png" alt="Ballycorrin Veterinary Clinic"></a>
+        <nav><a href="/pets">Pets</a> <a href="/farm">Farm</a> <a href="/team">Team</a> <a href="/contact-us">Contact us</a></nav></div>
+    </header>
+    <section class="copy"><h1>Our team</h1><h2>Fiadh Ní Mhaolchatha MVB</h2><p>Partner. Farm animals and one bad-tempered donkey.</p><h2>Cathal O'Droighneáin MVB</h2><p>Partner. Surgery. <a href="mailto:cathal@ballycorrinvets.example.com">cathal@ballycorrinvets.example.com</a></p><h2>Breda</h2><p>Reception. Knows every dog by name and most of the owners.</p></section>
+    <footer>
+        <p>Ballycorrin Vets, Curragh Lane, Ballycorrin, Co. Clare. Phone <a href="tel:+353209155501">020 915 5501</a></p>
+        <p>Registered with the Veterinary Council. &copy; Ballycorrin Veterinary Clinic Ltd</p>
+    </footer>
+</body>
+</html>

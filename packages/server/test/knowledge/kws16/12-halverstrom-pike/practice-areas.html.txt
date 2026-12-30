@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <title>Practice Areas | Halverstrom &amp; Pike</title>
+    <meta content="width=device-width, initial-scale=1" name="viewport">
+    <link href="/css/normalize.css" rel="stylesheet" type="text/css">
+    <link href="/css/halverstrom.css" rel="stylesheet" type="text/css">
+  </head>
+  <body>
+    <div class="nav-wrap"><div class="w-nav"><a href="/index.html" class="brand w-nav-brand"><span class="brand-text">HALVERSTROM &amp; PIKE<sub>PLLC</sub></span></a><nav role="navigation" class="w-nav-menu"><a href="/practice-areas.html" class="nav-link">Practice Areas</a><a href="/attorneys.html" class="nav-link">Attorneys</a><a href="/results.html" class="nav-link">Results</a><a href="/offices.html" class="nav-link">Offices</a></nav></div></div>
+    <div class="section"><h1>Practice Areas</h1><h3>Personal injury</h3><p>North Carolina follows contributory negligence, one of the harshest rules in the country. What you say in the first week matters.</p><h3>Workers&#x27; compensation</h3><p>You have 30 days to give written notice to your employer and two years to file Form 18.</p><h3>Wrongful death</h3><p>The personal representative of the estate brings the claim.</p></div>
+    <div class="footer"><div class="footer-grid">
+      <div><div class="footer-title">Main office</div>1250 Tannery Bluff Drive, Suite 900<br/>Raleigh, NC 27603<br/>T 919-555-0104<br/>F 919-555-0105</div>
+      <div><div class="footer-title">Durham</div>31 Loomfixer Street<br/>Durham, NC 27701<br/>T 984-555-0150</div>
+      <div class="fine-print">Attorney advertising. Prior results do not guarantee a similar outcome. Contacting us does not create an attorney-client relationship. <a href="/disclaimer.html">Disclaimer</a></div>
+    </div></div>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "host": "kvistrumsbil.example.net",
+  "trade": "garage",
+  "pictures": {
+    "/grafik/logga.gif": [468, 60, "#003366"],
+    "/grafik/kort.gif": [110, 34, "#888888"],
+    "/grafik/verkstan.jpg": [400, 266, "#767f86"],
+    "/grafik/dack.jpg": [320, 240, "#333333"]
+  }
+}

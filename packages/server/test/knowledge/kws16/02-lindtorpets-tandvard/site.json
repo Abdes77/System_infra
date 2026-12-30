@@ -1,0 +1,12 @@
+{
+  "host": "lindtorpetstandvard.example.org",
+  "trade": "dentist",
+  "pictures": {
+    "/assets/img/favicon-192.png": [192, 192, "#0f7a6c"],
+    "/assets/img/lindtorpet-logotyp.webp": [360, 96, "#0f7a6c"],
+    "/assets/img/vantrum.jpg": [1280, 800, "#cfc6b4"],
+    "/assets/img/behandlingsrum.jpg": [800, 1100, "#dfe7e6"],
+    "/assets/img/personal-hanna.jpg": [600, 520, "#b9a08c"],
+    "/assets/img/karta.png": [900, 420, "#e4e0d4"]
+  }
+}

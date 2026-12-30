@@ -1,0 +1,20 @@
+@import url(fontawesome-all.min.css);
+/* Landing by a mate */
+html, body, div, span, h1, h2, p, a, img, ul, li { margin: 0; padding: 0; border: 0; }
+body { background: #ffffff; color: #474747; font-family: "Roboto", Helvetica, sans-serif; font-size: 15pt; }
+a { color: #0B5FA5; }
+#header { background: #0B5FA5; color: #fff; height: 3.5em; line-height: 3.5em; position: fixed; left: 0; top: 0; width: 100%; }
+#header h1 { float: left; padding-left: 1.25em; }
+#header nav { float: right; }
+#header nav ul li { display: inline-block; margin-left: 1em; }
+#header a { color: #fff; }
+input[type="submit"].primary, .button.primary { background-color: #F2B705; color: #1c1c1c !important; }
+.button { border-radius: 4px; padding: 0 1.5em; }
+#banner { background: #0B5FA5; color: #fff; min-height: 80vh; padding-top: 6em; }
+.wrapper { padding: 5em 10%; }
+.wrapper.style1 { background: #f3f6f9; }
+.wrapper.style2 { background: #0B5FA5; color: #ffffff; }
+.wrapper.style2 a { color: #ffffff; }
+.features { list-style: none; }
+.features li { float: left; width: 33%; }
+#footer { background: #222; color: #aaa; clear: both; padding: 3em; text-align: center; }

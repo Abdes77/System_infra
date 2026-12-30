@@ -1,0 +1,48 @@
+{
+  "name": ["Vrångsele Tak & Plåt", "Vrångsele Tak & Plåt AB"],
+  "address": {
+    "street": ["Slipskivevägen 9"],
+    "postalCode": "981 38",
+    "city": "Kiruna"
+  },
+  "phone": "+46980319214",
+  "email": "info@vrangseletak.example.com",
+  "hours": {
+    "monday": ["07:00-16:00"],
+    "tuesday": ["07:00-16:00"],
+    "wednesday": ["07:00-16:00"],
+    "thursday": ["07:00-16:00"],
+    "friday": ["07:00-16:00"],
+    "saturday": [],
+    "sunday": []
+  },
+  "mainColor": "#b4451f",
+  "logo": [420, 118],
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+46701740631",
+      "reason": "a customer in a review"
+    },
+    {
+      "field": "phone",
+      "value": "+46846500471",
+      "reason": "the web agency in the footer"
+    },
+    {
+      "field": "address",
+      "value": "Björkhällsgatan 14, 114 28 Stockholm",
+      "reason": "the web agency in the footer"
+    },
+    {
+      "field": "mainColor",
+      "value": "#cf2e2e",
+      "reason": "a palette colour every page of the builder carries, used nowhere"
+    },
+    {
+      "field": "name",
+      "value": "Pixelkojan Webbyrå",
+      "reason": "the web agency"
+    }
+  ]
+}

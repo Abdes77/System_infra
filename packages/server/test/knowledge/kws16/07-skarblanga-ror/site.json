@@ -1,0 +1,10 @@
+{
+  "host": "skarblangaror.example.net",
+  "trade": "plumber",
+  "pictures": {
+    "/uploads/1/3/9/rorlogga.png": [280, 88, "#1f6f9e"],
+    "/uploads/1/3/9/banner-rorjobb.jpg": [1100, 420, "#7b99aa"],
+    "/uploads/1/3/9/luftvatten.jpg": [720, 560, "#d5dadd"],
+    "/uploads/1/3/9/visitkort.jpg": [1000, 580, "#ffffff"]
+  }
+}

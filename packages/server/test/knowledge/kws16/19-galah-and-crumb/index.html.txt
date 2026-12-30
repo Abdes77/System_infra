@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"/>
+<title>Galah &amp; Crumb Bakehouse, Newcastle</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<link rel="stylesheet" href="/theme/mono.css"/>
+</head>
+<body>
+<div class="head"><a href="/"><img class="stamp" src="/theme/img/g-and-c-stamp.png" alt="Galah &amp; Crumb"/></a>
+<p class="nav"><a href="/bread">Bread</a> / <a href="/cakes">Cakes</a> / <a href="/find-us">Find us</a></p></div>
+<div class="big">Bread takes two days.<br/>Yours is nearly ready.</div>
+<p>Sourdough, pies and one very good lamington. Baked behind the counter since 2014.</p><p><b>New:</b> pie of the month is lamb and harissa.</p>
+<img src="/theme/img/loaves.jpg" alt="Loaves"/>
+<div class="foot">Galah &amp; Crumb Bakehouse &mdash; ABN 47 998 204 417<br/>We bake on Awabakal and Worimi land and pay our respects to Elders past and present.</div>
+</body>
+</html>

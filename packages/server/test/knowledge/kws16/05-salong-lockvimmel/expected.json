@@ -1,0 +1,38 @@
+{
+  "name": ["Salong Lockvimmel"],
+  "address": {
+    "street": ["Hyvelspånsgränd 3"],
+    "postalCode": "981 32",
+    "city": "Kiruna"
+  },
+  "phone": "+46980319255",
+  "email": null,
+  "hours": {
+    "monday": ["10:00-19:00"],
+    "tuesday": ["10:00-19:00"],
+    "wednesday": ["10:00-19:00"],
+    "thursday": ["10:00-19:00"],
+    "friday": ["09:00-18:00"],
+    "saturday": ["10:00-15:00"],
+    "sunday": []
+  },
+  "mainColor": "#b8476b",
+  "logo": null,
+  "mustNot": [
+    {
+      "field": "phone",
+      "value": "+46701740688",
+      "reason": "a number the page calls private"
+    },
+    {
+      "field": "mainColor",
+      "value": "#1a73e8",
+      "reason": "the cookie banner"
+    },
+    {
+      "field": "logo",
+      "value": [1400, 780],
+      "reason": "a photo; the site has its name as text"
+    }
+  ]
+}

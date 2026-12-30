@@ -1,0 +1,38 @@
+{
+  "name": ["Tamsin's Griddle"],
+  "address": {
+    "street": ["618 Copperkettle St"],
+    "postalCode": "97103",
+    "city": "Astoria"
+  },
+  "phone": "+15035550128",
+  "email": null,
+  "hours": {
+    "monday": ["06:00-14:00"],
+    "tuesday": [],
+    "wednesday": ["06:00-14:00"],
+    "thursday": ["06:00-14:00"],
+    "friday": ["06:00-14:00"],
+    "saturday": ["06:00-14:00"],
+    "sunday": ["06:00-14:00"]
+  },
+  "mainColor": "#e3a00e",
+  "logo": [700, 540],
+  "mustNot": [
+    {
+      "field": "address",
+      "value": "88 Lanternfish Way, Seaside, OR 97138",
+      "reason": "a second branch that is not open yet"
+    },
+    {
+      "field": "phone",
+      "value": "+15035550191",
+      "reason": "the mobile of a member of staff"
+    },
+    {
+      "field": "hours",
+      "value": "08:00-12:00 on Saturday and Sunday",
+      "reason": "the weekend specials"
+    }
+  ]
+}

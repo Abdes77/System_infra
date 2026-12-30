@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Krog Tjärboviken – kvarterskrog vid kanalen i Göteborg</title>
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#24493A">
+<link href="stil.css" rel="stylesheet">
+</head>
+<body>
+<header id="topp">
+<a href="/#topp" class="marke"><img src="/bilder/tjarboviken.svg" alt="Krog Tjärboviken"></a>
+<nav><a href="/#om">Krogen</a><a href="/meny">Menyn</a><a href="/#oppet">Öppet</a><a href="/#hitta">Hitta hit</a><a class="knapp" href="/boka">Boka bord</a></nav>
+</header>
+<div class="hjalte" style="background-image:url('/bilder/matsal.jpg')"><h1>Mat över öppen eld</h1><p>Kvarterskrogen vid kanalen, sedan 2011.</p><a class="knapp" href="/boka">Boka bord</a></div>
+<div class="nyhet"><h3>Jul &amp; nyår</h3><p>Julafton och juldagen: stängt. Annandagen 15–21. Nyårsafton 18–00.30, femrättersmeny, förbokas.</p></div>
+<section id="om"><h2>Krogen</h2><p>Vi lagar det som fiskarna och bönderna har den veckan och grillar det mesta över björkved. Fyrtio platser inne, tjugo på bryggan när vädret tillåter.<p>I köket står Petronella Almgrensdotter, i matsalen Dag och Miriam.
+<img src="/bilder/brygga.jpg" width="640" alt="Bryggan en kväll i juni"></section>
+<section id="oppet"><h2>Öppet</h2>
+<dl><dt>Måndag</dt><dd>Stängt</dd><dt>Tisdag – torsdag</dt><dd>17–22</dd><dt>Fredag</dt><dd>16–23</dd><dt>Lördag</dt><dd>13–23</dd><dt>Söndag</dt><dd>13–20</dd></dl>
+<p>Köket stänger en timme före krogen.</p></section>
+<section id="hitta"><h2>Hitta hit</h2><p>Krog Tjärboviken<br>Pråmdragargatan 5<br>413 07 Göteborg</p><p>Hållplats Pråmdragaren, spårvagn 3.</p>
+<p>Ring <a href="tel:031-3900642">031-390 06 42</a> efter klockan 14 eller skriv till <a href="mailto:hej@krogtjarboviken.example">hej@krogtjarboviken.example</a>.</p></section>
+<footer>
+<p>Krog Tjärboviken &nbsp;|&nbsp; <a href="https://www.instagram.com/krogtjarboviken.example/">Instagram</a> &nbsp;|&nbsp; <a href="/boka">Boka bord</a></p>
+<p class="liten">Vi värnar om allergiker – prata med personalen.</p>
+</footer>
+</body>
+</html>
