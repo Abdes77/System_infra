@@ -1142,6 +1142,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 314, TADY, chain c. Deploy: tenant migrations 4105, 4107, 4108, 4109 and platform 4106, 4172, 4173, additive, before the release; no variable, no start-up check; key advertising.funds stays off
+2. Pull request 315, bundle 14 (webhook limits, repairs 20), chain a. Deploy: nothing
 
 ## Who builds what
 
@@ -1209,7 +1210,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T08:12Z, orders read 1119 of 1121; 25 places
+- a: last heard from 2026-12-30T08:22Z, orders read 1119 of 1121; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1121; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T08:17Z, orders read 1120 of 1121; 12 places
 - d: last heard from 2026-12-30T08:21Z, orders read 1121 of 1121; 14 places

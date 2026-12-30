@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T08:12:23.770Z",
+   "beat": "2026-12-30T08:22:55.156Z",
    "slots": 25,
    "read": 1119
   },
@@ -589,6 +589,15 @@
    "chain": "c",
    "deploy": "tenant migrations 4105, 4107, 4108, 4109 and platform 4106, 4172, 4173, additive, before the release; no variable, no start-up check; key advertising.funds stays off",
    "at": "2026-12-30T07:07:29.303Z"
+  },
+  {
+   "pr": 315,
+   "what": "bundle 14 (webhook limits, repairs 20)",
+   "branch": "claude/final-build-bundle-14-a",
+   "chain": "a",
+   "deploy": "nothing",
+   "at": "2026-12-30T08:22:55.156Z",
+   "repair": true
   }
  ],
  "laneHeadSince": "2026-12-30T08:04:38.091Z",
