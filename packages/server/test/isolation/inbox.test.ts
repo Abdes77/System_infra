@@ -143,6 +143,7 @@ import {
   shapeOf,
   widgetApp,
 } from '../inbox/widget/http-support.ts';
+import { withoutChance } from '../without-ids.ts';
 import {
   APP_DOMAIN,
   APP_HOST,
@@ -3008,8 +3009,9 @@ describe('the AI replies of the inbox across tenants and leads (TINB3, QINB.51)'
       'Zed',
     ];
     for (const text of [...stored, ...events]) {
-      for (const value of found)
-        expect(text.toLowerCase(), value).not.toContain(value.toLowerCase());
+      // The ids beside them are random hex and hold a sum such as `43861` now and then.
+      const said = withoutChance(text).toLowerCase();
+      for (const value of found) expect(said, value).not.toContain(value.toLowerCase());
     }
   });
 

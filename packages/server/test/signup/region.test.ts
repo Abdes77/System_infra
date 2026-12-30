@@ -60,7 +60,7 @@ beforeAll(async () => {
     [CARDLESS, false],
     [WITH_CARD, true],
   ] as const) {
-    await db.sql('insert into platform.plans (key, name) values ($1, $1)', [plan]);
+    await db.sql('insert into platform.plans (key, name, public) values ($1, $1, true)', [plan]);
     await db.sql(
       `insert into platform.plan_features (plan_key, feature_key)
        select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,
