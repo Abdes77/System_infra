@@ -1,13 +1,13 @@
-# TADM: hand-over (last change 30 December 2026, 00:20 UTC)
+# TADM: hand-over (last change 30 December 2026, 02:15 UTC)
 
 Chain C builds on the copy `claude/final-build-tadm-e-c`. 29 of 79 steps are closed, the last TADMS18d. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
 | TADMS20d | issued by `ab.mjs`; built, money review under way | lane 7, `TADMS20d.patch` |
-| TADMS06b with 23c and 24a in it (one step, one run) | built and reviewed, full run started 00:20 | lane 2, `TADMS06b.patch` |
+| TADMS06b with 23c and 24a in it (one step, one run) | built and reviewed, full run green (record in the patch) | lane 2, `TADMS06b.patch` |
 | TADMS26b | built and reviewed, waits for its full run and join | lane 6, `TADMS26b.patch` |
-| TADMS11b | built, under review | lane 5, `TADMS11b.patch` |
+| TADMS11b | built and reviewed, waits for its full run and join | lane 5, `TADMS11b.patch` |
 | TADMS18e and 25a (side by side), 25b, 26c, 06c | not begun, in this order | |
 
 - `tools/`: `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.

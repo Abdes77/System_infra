@@ -791,10 +791,10 @@ index 1dcdbbd008..25ea6b8809 100644
      [tx.tenantId, depositId],
 diff --git a/packages/server/test/advertising/managed/deposit-settle.test.ts b/packages/server/test/advertising/managed/deposit-settle.test.ts
 new file mode 100644
-index 0000000000..5edd09a172
+index 0000000000..6d2184cb50
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/deposit-settle.test.ts
-@@ -0,0 +1,1440 @@
+@@ -0,0 +1,1672 @@
 +// The list of TikTok, the word of staff and the losses (step TADMS20d), on the real tables. Amounts are
 +// hundredths; "100.00" in a name is 10_000. Day 1 is a day after `NOW`. The six timelines of the money cases are
 +// played here once more, with the store in the place of the model.
@@ -1534,6 +1534,158 @@ index 0000000000..5edd09a172
 +    // Of an unclear type: it has not come back.
 +    await a.list(3 * DAY + 13, [entry('t6', 2 * DAY, -100, -100, false)]);
 +    expect(await a.figures()).toMatchObject({ out: 0 });
++    // Money in by hand lowers nothing.
++    await a.list(3 * DAY + 14, [entry('t7', 2 * DAY, 700)]);
++    expect(await a.figures()).toMatchObject({ out: 0 });
++  });
++
++  it('tax inside a deposit that was silent lowers no figure of the month: it never counted there', async () => {
++    const a = new Account();
++    const lost = await a.silent(0, 10_000);
++    await a.read(DAY + 1, 9_000);
++    expect(await a.figures()).toMatchObject({ out: 0 });
++    expect((await a.list(DAY + 2, [entry('t1', 5, 9_000, 10_000)])).done).toEqual([lost.id]);
++    expect(await a.row(lost.id)).toMatchObject({ state: 'done', netMinor: 9_000 });
++    expect(await a.figures()).toMatchObject({ out: 0 });
++  });
++
++  it('a return that counted twice counts once when its entry is given: no figure of the month falls', async () => {
++    const a = new Account();
++    await a.sent(0, 10_000);
++    const list = [entry('t0', 0, 10_000), entry('t1', DAY - 5, -2_000)];
++    const { outside } = await a.list(DAY - 2, list);
++    const back = await a.sent(DAY, -2_000);
++    await a.read(DAY + 1, 8_000);
++    expect(await a.figures()).toMatchObject({ out: 0 });
++    expect(await a.say(DAY + 2, back, 'done', outside[0])).toEqual(said);
++    expect(await a.row(back.id)).toMatchObject({ state: 'done', transactionId: 't1' });
++    expect(await a.figures()).toMatchObject({ out: 0 });
++    expect(await a.putIn(DAY + 2)).toBe(8_000);
++  });
++
++  it('less that arrived is proven only once the deposits this very list ties to it are listed too', () => {
++    // 14.00 silent, 16.00 and 18.00 done. One list brings "14.00 arrived, 16.00 taken" and "16.00 arrived,
++    // 18.00 taken". The 18.00 were sent on day 4: until day 14 their own entry may be missing, and then the
++    // second entry is the one of the 16.00, which moved whole.
++    const rows = [
++      fact('d', 0, { deltaMinor: 1_400, ...SILENT }),
++      fact('e', 1, { deltaMinor: 1_600 }),
++      fact('f', 4 * DAY, { deltaMinor: 1_800 }),
++    ];
++    const entries = [entry('t1', DAY, 1_400, 1_600), entry('t2', 5 * DAY, 1_600, 1_800)];
++    const nets = (at: number, long = true) =>
++      planTransfers(EXTERNAL, rows, { entries, askedAt: later(at), long }).pairs.map(
++        (pair) => `${pair.row.id} ${pair.netMinor}`,
++      );
++    expect(nets(14 * DAY - SECOND)).toEqual(['e null', 'f null']);
++    expect(nets(14 * DAY, false)).toEqual(['e null', 'f null']);
++    expect(nets(14 * DAY)).toEqual(['e 1400', 'f 1600']);
++  });
++
++  it('an entry that took another amount than was asked for proves nothing, however long it is listed', () => {
++    const held = { transactionId: 't1', movedMinor: 1_800, netMinor: null };
++    const rows = [fact('x', 0, { deltaMinor: 1_800, ...held })];
++    const list = { askedAt: later(40 * DAY), long: true };
++    const other = [entry('t1', 1, 1_600, 1_700)];
++    expect(planTransfers(EXTERNAL, rows, { ...list, entries: other })).toEqual({
++      pairs: [],
++      outside: [],
++    });
++    // It took what was asked for, and nobody asked for 16.00: they arrived.
++    const own = [entry('t1', 1, 1_600, 1_800)];
++    expect(planTransfers(EXTERNAL, rows, { ...list, entries: own }).pairs).toMatchObject([
++      { netMinor: 1_600 },
++    ]);
++  });
++
++  it('a list counts from the instant its read began, not from the one it is written at', async () => {
++    const a = new Account();
++    const lost = await a.silent(0, 5_000);
++    const readFrom = (askedAt: number, now: number) =>
++      a.run((tx) =>
++        applyTransfers(tx, {
++          accountId: a.id,
++          externalId: EXTERNAL,
++          currency: 'EUR',
++          timeZone: 'UTC',
++          entries: [],
++          spentMinor: 0,
++          askedAt: later(askedAt),
++          long: true,
++          now: later(now),
++        }),
++      );
++    // It began a minute before every entry of the deposit had to be listed, and took an hour.
++    await readFrom(10 * DAY - 1, 10 * DAY + HOUR);
++    const began = later(10 * DAY - 1);
++    expect((await a.stored()).balance).toMatchObject({
++      transfersReadAt: began,
++      transfersLongReadAt: began,
++    });
++    expect(await a.say(10 * DAY + HOUR, lost, 'failed')).toEqual(twin(10 * DAY));
++    await readFrom(10 * DAY, 10 * DAY + HOUR);
++    expect(await a.say(10 * DAY + HOUR, lost, 'failed')).toEqual(said);
++  });
++
++  it("money that moved counts in the month of the account's zone, by the list and by the word of staff", async () => {
++    // NOW is 1 March 2027, 10:00 UTC. 22:00 UTC on 31 March is midnight of 1 April in Berlin.
++    const timeZone = 'Europe/Berlin';
++    const night = 30 * DAY + 12 * HOUR;
++    const a = new Account();
++    await a.sent(0, 10_000);
++    await a.read(20 * DAY, 10_000);
++    const transfers = (at: number, entries: TransferEntry[]) =>
++      a.run((tx) =>
++        applyTransfers(tx, {
++          accountId: a.id,
++          externalId: EXTERNAL,
++          currency: 'EUR',
++          timeZone,
++          entries,
++          spentMinor: 0,
++          askedAt: later(at),
++          long: true,
++          now: later(at),
++        }),
++      );
++    const unclear = entry('t1', night + 30, -1_000, -1_000, false);
++    const { outside } = await transfers(night + 40, [unclear]);
++    // The first reading of April there, while it is still March in UTC.
++    const askedAt = later(night + 45);
++    const reading = { balanceMinor: 9_000, minInMinor: null, maxBackMinor: null, spentMinor: 0 };
++    const april = { timeZone, day: '2027-04-01', month: '2027-04', askedAt, now: askedAt };
++    await a.run((tx) =>
++      applyReading(tx, { accountId: a.id, ...reading, ...april, suspended: false }),
++    );
++    expect(await a.figures()).toEqual({ out: 1_000, base: 0 });
++    // Staff: it was a transfer. It moved in April, so the base of April, which is March's last word, stays.
++    const word = { depositId: outside[0] ?? '', was: 'done', entryOf: null } as const;
++    const settled = await a.run((tx) =>
++      settleDeposit(tx, { word, spentMinor: 0, timeZone, note: 'a transfer', now: later(night + 50) }),
++    );
++    expect(settled).toEqual(said);
++    expect(await a.figures()).toEqual({ out: 0, base: 0 });
++    // Money back by hand of the same night, found by the list.
++    await transfers(night + 55, [unclear, entry('t2', night + 35, -500)]);
++    expect(await a.figures()).toEqual({ out: -500, base: 0 });
++  });
++
++  it('1.00 that is listed late, taxed, twice and under the id of another account counts once', async () => {
++    const a = new Account();
++    const row = await a.end(1, await a.claim(0, 100), 'unknown');
++    // It moved on day 4 and is listed on day 9, with 0.19 of tax on top.
++    const own = entry('t1', 4 * DAY, 100, 119);
++    expect(await a.list(8 * DAY, [])).toMatchObject({ done: [], outside: [] });
++    const foreign = { ...own, id: 't2', accountId: '7222222222222222222' };
++    await expect(a.list(9 * DAY, [own, foreign])).rejects.toBeInstanceOf(ForeignEntry);
++    expect(await a.row(row.id)).toMatchObject({ state: 'unknown', transactionId: null });
++    const once = { done: [row.id], outside: [], ourCostMinor: 19 };
++    expect(await a.list(9 * DAY, [own, { ...own }])).toMatchObject(once);
++    const again = { done: [], outside: [], ourCostMinor: 19 };
++    expect(await a.list(10 * DAY, [{ ...own }, own], false)).toMatchObject(again);
++    expect(await a.rows()).toHaveLength(1);
++    expect(await a.row(row.id)).toMatchObject({ state: 'done', movedMinor: 119, netMinor: 100 });
++    expect(await a.putIn(10 * DAY)).toBe(100);
 +  });
 +});
 +
@@ -1799,6 +1951,18 @@ index 0000000000..5edd09a172
 +    expect(await a.putIn(11 * DAY)).toBe(10_000);
 +  });
 +
++  it('a reading of the instant of the one that stands is stored, an older one is not', async () => {
++    const a = new Account();
++    await a.sent(0, 10_000);
++    expect(await a.read(DAY, 9_000)).toEqual({ written: true, reversedMinor: 0 });
++    expect(await a.read(DAY, 8_000)).toEqual({ written: true, reversedMinor: 0 });
++    expect(await a.read(DAY - SECOND, 7_000)).toEqual({ written: false, reversedMinor: 0 });
++    expect((await a.stored()).balance).toMatchObject({
++      balanceMinor: 8_000,
++      balanceReadAt: later(DAY),
++    });
++  });
++
 +  it('found again by a reading that was asked for before more money went in', async () => {
 +    const a = await fortyWrittenOff();
 +    await a.sent(10 * DAY + 1, 5_000);
@@ -1853,7 +2017,8 @@ index 0000000000..5edd09a172
 +    // The tax of 10.00 is not proven yet: an entry says so only when it can be no other deposit's.
 +    await a.loss(DAY, -1_000);
 +    const list = [entry('t1', 1, 9_000, 10_000)];
-+    expect(await a.list(2 * DAY, list)).toMatchObject({ reversedMinor: 0 });
++    // The loss that stands is our cost; then the tax is, and the loss is taken back.
++    expect(await a.list(2 * DAY, list)).toMatchObject({ reversedMinor: 0, ourCostMinor: 1_000 });
 +    expect(await a.list(10 * DAY, list)).toMatchObject({
 +      reversedMinor: 1_000,
 +      ourCostMinor: 1_000,
@@ -1873,7 +2038,8 @@ index 0000000000..5edd09a172
 +    const own = [entry('t1', DAY + 5, -2_000)];
 +    expect(await back.list(DAY + 9, own)).toMatchObject({ reversedMinor: 0 });
 +    // By hand, before that balance: it was not in it.
-+    const byHand = [...own, entry('t2', DAY - 5, -500)];
++    // And an entry of an unclear type that moved since has not come back: it makes no room for the loss.
++    const byHand = [...own, entry('t2', DAY - 5, -500), entry('t3', DAY + 6, -700, -700, false)];
 +    expect(await back.list(DAY + 10, byHand)).toMatchObject({ reversedMinor: 2_500 });
 +    // Money in that moved since the last balance is found: what it brings is no loss that came back.
 +    const a = await fortyWrittenOff();
@@ -1882,6 +2048,24 @@ index 0000000000..5edd09a172
 +    const late = [entry('t1', 13 * DAY, 1_000)];
 +    expect(await a.list(14 * DAY, late)).toMatchObject({ done: [lost.id], reversedMinor: 0 });
 +    expect(await a.losses()).toEqual([-4_000]);
++  });
++
++  it('an unclear entry that staff call a transfer: the loss stands only where the last balance had that money', async () => {
++    const play = async (movedAt: number) => {
++      const a = new Account();
++      await a.sent(0, 10_000);
++      a.spent = 5_000;
++      await a.loss(1, -3_000);
++      expect(await a.read(DAY, 2_000)).toMatchObject({ reversedMinor: 0 });
++      const unclear = entry('t1', movedAt, -2_000, -2_000, false);
++      const { outside, reversedMinor } = await a.list(DAY + 9, [unclear]);
++      expect(reversedMinor).toBe(0);
++      return a.say(DAY + 10, { id: outside[0] ?? '' }, 'done');
++    };
++    // It moved after the balance was asked for, which still had it.
++    expect(await play(DAY + 5)).toEqual(said);
++    // It moved before: the balance lacked it already, so 20.00 of the loss lie there again.
++    expect(await play(DAY - 5)).toEqual({ ok: true, reversedMinor: 2_000 });
 +  });
 +
 +  it('written off blind: the first reading that succeeds takes back all of it', async () => {
@@ -2123,6 +2307,15 @@ index 0000000000..5edd09a172
 +    expect(await a.off(R + 8 * DAY, 'staff')).toEqual(written(4));
 +  });
 +
++  it('a loss that was taken back no longer counts against what the job may bear', async () => {
++    const before = async (one: Account) => {
++      await one.loss(-2 * DAY, -8);
++      await one.loss(-DAY, 8);
++    };
++    const a = await setUp({ spent: 90, balance: 1, before });
++    expect(await a.off(R + 8 * DAY, 'job')).toEqual(written(9));
++  });
++
 +  it('said done, still on its way: nothing once the balance has it again', async () => {
 +    const play = async (there: number) => {
 +      const a = new Account();
@@ -2137,6 +2330,45 @@ index 0000000000..5edd09a172
 +    expect(await play(10_000)).toEqual(written(5_000));
 +    expect(await play(15_000)).toEqual(written(0));
 +    expect(await play(12_000)).toEqual(written(3_000));
++  });
++
++  it('on every day of a month with figures a day late: never more than TikTok took, in the end all of it', async () => {
++    // 1,000.00 in. On each of 30 evenings 30.00 are spent and 3.00 of tax leave the balance. A reading at ten
++    // in the morning of day d has d evenings in it; the figures of that morning end the day before yesterday.
++    const EACH = 3_000;
++    const TAX = 300;
++    const evenings = (day: number) => Math.min(Math.max(day, 0), 30);
++    const a = new Account();
++    await a.sent(0, 100_000);
++    const list = [entry('t0', 0, 100_000)];
++    let off = 0;
++    for (let day = 1; day <= 40; day += 1) {
++      const now = day * DAY;
++      a.spent = EACH * evenings(day - 1);
++      const read = await a.read(now, 100_000 - (EACH + TAX) * evenings(day));
++      expect(read).toEqual({ written: true, reversedMinor: 0 });
++      await a.list(now + 1, list, day % 7 === 0);
++      for (const by of ['job', 'staff'] as const) {
++        const how = { by, timeZone: 'UTC', now: later(now + 2) };
++        const reading = writeOffReading(await a.stored(), how);
++        if (reading === null) {
++          const through = { day: later(now).slice(0, 10), minor: a.spent };
++          expect(await a.offBy(now + 2, by, null, through)).toEqual(tooEarly);
++          continue;
++        }
++        const its = (Date.parse(reading.askedAt) - Date.parse(NOW)) / (DAY * 60_000);
++        // Settled: the whole day of that reading, with its evening.
++        const through = { day: reading.day, minor: EACH * evenings(its + 1) };
++        const done = await a.offBy(now + 2, by, null, through);
++        if (!done.ok) throw new Error(`day ${day}: ${done.why}`);
++        off += done.writtenMinor;
++        // Spending that no figure shows yet is never a loss: at most what TikTok had taken by that reading.
++        expect(off, `day ${day}`).toBeLessThanOrEqual(TAX * evenings(its));
++      }
++    }
++    expect(off).toBe(TAX * 30);
++    expect(await a.putIn(41 * DAY)).toBe(100_000 - TAX * 30);
++    expect(await a.figures()).toMatchObject({ out: 100_000 - TAX * 30 - 1_000 });
 +  });
 +});
 +

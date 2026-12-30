@@ -1,9 +1,9 @@
 diff --git a/autobuild/reports/TADMS06b.md b/autobuild/reports/TADMS06b.md
 new file mode 100644
-index 0000000000..8657736383
+index 0000000000..1dceb587ec
 --- /dev/null
 +++ b/autobuild/reports/TADMS06b.md
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,151 @@
 +STATUS: DONE
 +
 +This step holds three small ones of one package, built and reviewed apart and closed with one full run (order 1031, point 2): TADMS06b, TADMS23c, TADMS24a.
@@ -153,6 +153,8 @@ index 0000000000..8657736383
 +- TADMS24a: a slot without zone and closing instant reads no figures in the look that learns the zone.
 +
 +Lines for autobuild/FINDINGS.md: none
++
++Verify: exit 0 in 2678 s (2564 test files, 113193 tests)
 diff --git a/autobuild/reports/TADMS06b.review.md b/autobuild/reports/TADMS06b.review.md
 new file mode 100644
 index 0000000000..53688a22d5
@@ -453,24 +455,23 @@ index 0000000000..53688a22d5
 +- the cron route in `packages/server-admin/src/app.ts`; the places that call it or the tick in the test files named above
 diff --git a/autobuild/reports/TADMS06b.verify.json b/autobuild/reports/TADMS06b.verify.json
 new file mode 100644
-index 0000000000..68ddcc1ac8
+index 0000000000..e9d5bc74bf
 --- /dev/null
 +++ b/autobuild/reports/TADMS06b.verify.json
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,25 @@
 +{
 + "step": "TADMS06b",
-+ "at": "2026-12-30T00:19:45.053Z",
-+ "exit": 1,
-+ "seconds": 2843,
++ "at": "2026-12-30T01:26:02.153Z",
++ "exit": 0,
++ "seconds": 2678,
 + "files": 2564,
 + "tests": 113193,
-+ "failedTests": 2,
-+ "failedFiles": [
-+  "packages/server-admin/test/export-delete/ads-lifecycle.test.ts",
-+  "packages/blocks/test/chat/markup.test.ts"
-+ ],
-+ "hash": "8592523c666e531de8ac349b92a77e0beb4ffcf0dc37c50960f1361c98c6ba67",
++ "failedTests": 0,
++ "failedFiles": [],
++ "hash": "4430deba6ff55b64853528d7ff69bb43e7bf12951c64de12f4566e07437abb3d",
 + "code": {
++  "packages/server-admin/test/cron/parts.test.ts": "dbdd4426390b8992884fbf1ed4ad0b1a48d2b004c20f08f8112238dfbb467218",
++  "packages/server-admin/test/export-delete/ads-lifecycle.test.ts": "bd7f155cacbb3c03aeeabacbc2a3ecd0c6e92926ef898b346455e1cfeba1c523",
 +  "packages/server/src/advertising/managed/extras.ts": "90f83d5b29630bafc7ef1dfc48ca76a7d2925146e1d9fcac9368c671f6b27fbf",
 +  "packages/server/src/advertising/managed/leave-rules.ts": "6bd047b24260e8929a923b0ae845ef2c60ae91b18fce17b0400829124e6b3fa3",
 +  "packages/server/src/advertising/managed/look-times.ts": "c4b91f60159fb4e281bfe5b38e09085c0e56874ba2c1782f1a107a45a40dce4b",
