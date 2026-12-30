@@ -18746,6 +18746,7 @@ Choices of the step:
 - TADS, merge of main 37dc321c4c (TADY): `advertising/share-port.ts` is TADY's file with one optional member more, `look?`, for display only; ours is gone, and `test/advertising/funds/share-port.test.ts` (not frozen) holds the same lines, so it asks for more than before and for nothing less. `funds-port.ts` is TADY's; the interface was the same word for word.
 - TADS, merge of main 37dc321c4c (TADY): 176 tenant tables, 93 of them `keep`, counted from `TENANT_TABLES`; the two titles of `tenant-tables.test.ts` say so. Four titles in the count baseline are renamed (those two, the nine feature keys, the groups of the staff contract); no entry was lost.
 - TADS, merge of main 37dc321c4c (TADY): a day of a platform's fee (`ads_platform_fee_days`, TADSS22d) is written anew by an upsert, with 0 for a country that is gone, and never by a delete: `core/keep.ts` stays the only file that deletes from our tables, and TADY's ledger books a day anew in the same way.
+- TADS, review of the merge of main 37dc321c4c: a day never costs the customer more than the rate it was first charged at. So the rate (`customer_rate_ppm`) stays in the row of a country that is gone, with `customer_minor` 0, and is never set back to null (TADSS22d, 22e); the checks of 4116 allow it, so there is no new column. Null means never charged; 0 with a rate means that nothing is taken now.
 
 ## TADY-F8: the Stripe webhook leaves the sign-in limits (30 December 2026)
 
