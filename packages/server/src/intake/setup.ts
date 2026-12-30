@@ -62,8 +62,9 @@ import { readOnlyPreview } from '../procedures/preview-guard.ts';
 import { publishedConfig } from '../role-access.ts';
 import { checkPlan, needsOf } from './plan.ts';
 import {
+  type Hold,
+  holdOf,
   idsOf,
-  isStanding,
   type LoadRun,
   madeBy,
   notPublished,
@@ -122,8 +123,8 @@ const readSetup = async (db: TenantDb, projectId: string): Promise<StoredSetup |
   return row ?? null;
 };
 
-/** Whether a load of the project stands (`isStanding`). */
-async function hasLoad(tx: TenantReadTx | TenantWriteTx, projectId: string): Promise<boolean> {
+/** Whether a load of the project stands, and as what (`holdOf`). */
+async function holdOn(tx: TenantReadTx | TenantWriteTx, projectId: string): Promise<Hold | null> {
   const runs = await tx.query<LoadRun & Record<string, unknown>>(
     `select r.state in ('done', 'failed', 'cancelled') as "isOver",
             r.batch_import_id is not null as "hasBatch", r.counts->'objects' as objects,
@@ -135,7 +136,7 @@ async function hasLoad(tx: TenantReadTx | TenantWriteTx, projectId: string): Pro
       where r.tenant_id = $1::uuid and r.project_id = $2::uuid and r.kind in ('load', 'changes')`,
     [tx.tenantId, projectId],
   );
-  return runs.some(isStanding);
+  return holdOf(runs);
 }
 
 /** What a connected source said of its fields and pipelines, as long as it is kept. */
@@ -856,7 +857,7 @@ async function viewOf(
     undo: undoOf(round, {
       live: now.whole,
       version: now.at?.version ?? null,
-      hasLoad: round !== null && (await t.db.read((tx) => hasLoad(tx, projectId))),
+      hold: round && (await t.db.read((tx) => holdOn(tx, projectId))),
     }),
   };
 }
@@ -1180,7 +1181,8 @@ async function revert(
   if (was.revision !== expectedRevision) throw new IntakeConflictError('version');
   if (hasActiveRun) throw new IntakeConflictError('run_active');
   const refuseLoad = async (tx: TenantReadTx | TenantWriteTx): Promise<void> => {
-    if (await hasLoad(tx, project.id)) throw new IntakeConflictError('records_stand');
+    const hold = await holdOn(tx, project.id);
+    if (hold !== null) throw new IntakeConflictError(hold);
   };
   await t.db.read(refuseLoad);
   const { whole, hints } = await publishedOf(t);

@@ -96,14 +96,17 @@ export const intakeSetupViewSchema = z.object({
    * Whether the last settled round can be taken back, whatever `state` says, and by which step next:
    * `rollback`: `builder.rollback` with `toVersion`; `revert`: `intake.setup.revert`, as nothing the round
    * made is published any more, whoever took it away. `reason` says why not: `records_stand` while
-   * records of a load of this project may be there, `later_version` when something else was published
+   * records of a load of this project may be there: undo the load first. `records_kept` when the load was
+   * undone, but that undo kept records: it stays so, also once somebody deletes them, for nothing here asks
+   * whether they are still there. A person can then delete them by hand, remove in the builder what the
+   * set-up made, and begin again with a new project. `later_version` when something else was published
    * since, or with the round. No reason: no round is settled.
    */
   undo: z.object({
     possible: z.boolean(),
     toVersion: count.nullable(),
     next: z.enum(['rollback', 'revert']).nullable(),
-    reason: z.enum(['later_version', 'records_stand']).optional(),
+    reason: z.enum(['later_version', 'records_stand', 'records_kept']).optional(),
   }),
 });
 
@@ -262,8 +265,9 @@ export const setup = {
    * is to be shown. So a repeat that is answered `nothing_settled` is finished too.
    *
    * `CONFLICT`, in this order: `nothing_settled` when no settled round is left; `project_closed`,
-   * `project_removing`; `version` when the set-up has another revision; `run_active`; `records_stand`;
-   * `still_published` with the keys of the items in `fields` of which something is published. `VALIDATION`
+   * `project_removing`; `version` when the set-up has another revision; `run_active`; `records_stand`
+   * or `records_kept`, as in `undo`; `still_published` with the keys of the items in `fields` of which
+   * something is published. `VALIDATION`
    * with the issues of the plan of before when it does not hold any more, for example because a file was
    * removed or read again: nothing changes then; save a new plan with `intake.plan.save`, and `propose`
    * begins a new round from it.

@@ -500,6 +500,17 @@ const keptSome = (kept: unknown): boolean =>
 export const isStanding = (run: LoadRun): boolean =>
   run.isUndone ? keptSome(run.kept) : !wroteNothing(run);
 
+/**
+ * Why the loads of a project do not let a round be taken back: `records_stand` while one stands that no
+ * undo took back; `records_kept` when all that is left is what an undo kept. Null: none stands.
+ */
+export type Hold = 'records_stand' | 'records_kept';
+export function holdOf(runs: readonly LoadRun[]): Hold | null {
+  const standing = runs.filter(isStanding);
+  if (standing.length === 0) return null;
+  return standing.every(({ isUndone }) => isUndone) ? 'records_kept' : 'records_stand';
+}
+
 /** What the last settled round left in the row of a set-up. */
 export interface Round {
   made: Made[];
@@ -510,16 +521,16 @@ export interface Round {
 /** Whether a round can be taken back, and by which step next (D32); null: none was settled. */
 export function undoOf(
   round: Round | null,
-  now: { live: LiveObject[]; version: number | null; hasLoad: boolean },
+  now: { live: LiveObject[]; version: number | null; hold: Hold | null },
 ): {
   possible: boolean;
   toVersion: number | null;
   next: 'rollback' | 'revert' | null;
-  reason?: 'later_version' | 'records_stand';
+  reason?: 'later_version' | Hold;
 } {
   const no = { possible: false, toVersion: null, next: null };
   if (round === null) return no;
-  if (now.hasLoad) return { ...no, reason: 'records_stand' };
+  if (now.hold !== null) return { ...no, reason: now.hold };
   // Whoever rolled back, and also when the client was cut off after it: the number is a new one then.
   if (stillLive(round.made, now.live).length === 0) {
     return { possible: true, toVersion: null, next: 'revert' };

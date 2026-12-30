@@ -17159,6 +17159,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS06a: options that a round added to fields that existed already stay out of `made` when the person proposed again between publishing and settling, and so does the look. `base_version` against `published_version` tells that an option came with that version, not whose it is: a proposal takes over the id of an option a person added by hand under the same name. The contract's comment says so.
 - TIMPCS06a: `revert` answers `project_closed` and `project_removing` after `nothing_settled` and before `version`; the brief's order names neither. Of two at once the second is told `nothing_settled`, as a repeat is.
 - TIMPCS06a: a choice to use a thing that was taken back is dropped, and the item is matched again; one that uses what another item makes anew follows that item's fresh id.
+- TIMPCS06a review: a load whose undo kept records is refused as before, but as `records_kept`, not `records_stand`, in `undo` and in `revert`, so that a screen can say that no further undo helps and what to do by hand. Whether the kept records still exist is not asked: `counts.undo.kept` holds numbers by reason and no ids, and the ledger that names them is swept after 30 days. With another load that was not undone it is `records_stand`.
 
 ## Final build, track T15D
 

@@ -8,7 +8,7 @@ import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import type { IntakePlan } from '@erp/intake';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { isStanding, type LoadRun } from '../../src/intake/setup-settle.ts';
+import { holdOf, isStanding, type LoadRun } from '../../src/intake/setup-settle.ts';
 import { addSourceInfo } from '../../src/intake/stage.ts';
 import type { RunKind, RunState } from '../../src/intake/store.ts';
 import type { SetupItem } from '../../src/intake-setup/index.ts';
@@ -126,6 +126,7 @@ interface Ready {
 const NONE: Undo = { possible: false, toVersion: null, next: null };
 const LATER: Undo = { ...NONE, reason: 'later_version' };
 const STANDS: Undo = { ...NONE, reason: 'records_stand' };
+const KEPT: Undo = { ...NONE, reason: 'records_kept' };
 const REVERT: Undo = { possible: true, toVersion: null, next: 'revert' };
 const rollbackTo = (toVersion: number): Undo => ({ possible: true, toVersion, next: 'rollback' });
 
@@ -501,7 +502,12 @@ describe('a load', () => {
     expect(await undone(id, 'done')).toEqual(rollbackTo(before));
     expect(await undone(id, 'done', kept({}))).toEqual(rollbackTo(before));
     expect(await undone(id, 'done', kept({ gone: 2, changed: 0 }))).toEqual(rollbackTo(before));
-    expect(await undone(id, 'done', kept({ gone: 1, changed: 1 }))).toEqual(STANDS);
+    expect(await undone(id, 'done', kept({ gone: 1, changed: 1 }))).toEqual(KEPT);
+    expect(refusalOf(await p.refused())).toBe('CONFLICT records_kept');
+    // With a load that was not undone, that is what is to be done first.
+    await p.run('load', 'done', wrote(1));
+    expect(await p.undo()).toEqual(STANDS);
+    expect(refusalOf(await p.refused())).toBe('CONFLICT records_stand');
   });
 
   it('load stands: when its undo failed, or is of another project', async () => {
@@ -517,8 +523,22 @@ describe('a load', () => {
     expect((await withLoad(wrote(0), { state: 'running' })).undo).toEqual(STANDS);
     const cut = { state: 'failed', what: 'batch_import_id = gen_random_uuid()' };
     expect((await withLoad(wrote(0), cut)).undo).toEqual(STANDS);
-    expect((await withLoad(wrote(0), { state: 'failed' })).undo).toEqual(rollbackTo(before));
   });
+
+  it.each(['failed', 'cancelled'])(
+    'load stands: one that is %s does not with counts of 0 and no batch, but with its batch or a record',
+    async (state) => {
+      expect((await withLoad(wrote(0), { state })).undo).toEqual(rollbackTo(before));
+      const what = 'batch_import_id = gen_random_uuid()';
+      expect((await withLoad(wrote(0), { state, what })).undo).toEqual(STANDS);
+      expect(refusalOf(await p.refused())).toBe('CONFLICT records_stand');
+      expect((await withLoad(wrote(1), { state })).undo).toEqual(STANDS);
+      expect(refusalOf(await p.refused())).toBe('CONFLICT records_stand');
+      // Once it is said to have written nothing, the whole way back is open.
+      await withLoad(wrote(0), { state });
+      expect(refusalOf(await p.refused())).toBe('CONFLICT still_published');
+    },
+  );
 
   it('load stands: one of two is enough', () => {
     const run: LoadRun = {
@@ -530,7 +550,15 @@ describe('a load', () => {
     };
     const runs = [run, { ...run, objects: wrote(1).objects }];
     expect(runs.map(isStanding)).toEqual([false, true]);
-    expect(isStanding({ ...run, isUndone: true, kept: 'all' })).toBe(true);
+    const kept = { ...run, isUndone: true, kept: 'all' };
+    expect(isStanding(kept)).toBe(true);
+    // An undo leaves the load its batch.
+    expect(isStanding({ ...run, isUndone: true, hasBatch: true })).toBe(false);
+    expect([[run], [run, kept], [...runs, kept]].map(holdOf)).toEqual([
+      null,
+      'records_kept',
+      'records_stand',
+    ]);
   });
 
   it('load stands: also after the sweep deleted its ledger, before and after a rollback', async () => {
