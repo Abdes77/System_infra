@@ -195,7 +195,11 @@ export const press = step(async (key: string, init: KeyboardEventInit = {}) => {
 export const tabTo = step(async (el: HTMLElement) => {
   for (let i = 0; i < 200; i++) {
     // Nothing is waited for between two Tabs, as nobody does: a long form has a hundred of them.
-    if (document.activeElement === el) return settle();
+    if (document.activeElement === el) {
+      await settle();
+      // Still there: a page may move the focus on late.
+      if (document.activeElement === el) return;
+    }
     if (stopping) throw new Error('this case is over: it ran into its time limit');
     await strike('Tab');
   }
