@@ -9,7 +9,10 @@
 // CRON_SECRET 200, the session route below 500; and for the admin once more with
 // TENANT_SECRETS_KEYS set, `/api/health` 503. An app without crons (the portal, T20AS05) is
 // asked for the cron route too and must not answer 200 (404). The portal's metafile inputs must
-// hold no file of the sign-in library or of the member path (design part 20, 5.4). Fixtures pass a folder as the first argument.
+// hold no file of the sign-in library or of the member path (design part 20, 5.4). The staff
+// workspace (apps/workspace, docs/design/part-19.md 2.35) is started with its two names: `/api/health`
+// is 200 at its own host and 404 at any other, and its metafile inputs hold no file of the four
+// staff packages. Fixtures pass a folder as the first argument.
 // The functions reach a scratch database of their own (`erp_deploy_build_<pid>_<hex>`), created
 // as the local superuser, migrated with the repository's migrator and dropped at the end of the
 // run: the check never depends on the state of erp_test (docs/DECISIONS.md, TDEP closing).
@@ -71,6 +74,17 @@ const ALLOWED_WARNINGS = Object.freeze([]);
  */
 export const PORTAL_FORBIDDEN_INPUT =
   /(^|\/)node_modules\/(\.pnpm\/[^/]*\/node_modules\/)?(better-auth(\/|$)|@better-auth\/)|(^|\/)packages\/server\/src\/(auth|billing|procedures)\//;
+/**
+ * Files the function of the staff workspace must never bundle (CLAUDE.md, the four staff packages):
+ * it is the client API at an address of its own, and its blocks are browser code.
+ */
+export const WORKSPACE_FORBIDDEN_INPUT =
+  /^(packages\/(blocks-staff|api-contract-admin|server-admin)|apps\/admin)\//;
+/** What an app's bundle may not hold: the files, and what the finding calls them. */
+const FORBIDDEN_INPUTS = Object.freeze({
+  portal: [PORTAL_FORBIDDEN_INPUT, 'the sign-in library or the member path'],
+  workspace: [WORKSPACE_FORBIDDEN_INPUT, 'a staff package'],
+});
 const TS_SPECIFIER = /\.(ts|tsx|mts|cts)(\?.*)?$/;
 
 // `<runtime>` is esbuild's own helper module, always inlined into the bundle.
@@ -110,14 +124,11 @@ function scan(app, out) {
       add(`external outside the allowed list: ${i.path}`);
     }
   }
-  if (app === 'portal') {
+  const [forbidden, named] = FORBIDDEN_INPUTS[app] ?? [];
+  if (forbidden) {
     // Reported once per file: the first is enough to name the import chain's entry.
-    const file = Object.keys(out.metafile.inputs).find((f) => PORTAL_FORBIDDEN_INPUT.test(f));
-    if (file) {
-      problems.push(
-        `apps/${app}: the bundle holds a file of the sign-in library or the member path: ${file}`,
-      );
-    }
+    const file = Object.keys(out.metafile.inputs).find((f) => forbidden.test(f));
+    if (file) problems.push(`apps/${app}: the bundle holds a file of ${named}: ${file}`);
   }
   for (const w of out.warnings) {
     const bundling = BUNDLE_WARNING_IDS.has(w.id) || BUNDLE_WARNING_TEXT.test(w.text);
@@ -428,7 +439,11 @@ try {
       };
       delete env.DISPATCH_TENANT_DATABASE_URL;
       if (app === 'admin') delete env.TENANT_SECRETS_KEYS;
-      const host = `${app === 'admin' ? 'admin' : 'app'}.${domain}`;
+      const host = `${{ admin: 'admin', workspace: 'work' }[app] ?? 'app'}.${domain}`;
+      if (app === 'workspace') {
+        env.WORKSPACE_HOST = host;
+        env.WORKSPACE_TENANT_HOST = `acme.${env.TENANT_DOMAIN || domain}`;
+      }
 
       const t0 = Date.now();
       errors.push(
@@ -451,6 +466,20 @@ try {
                 stderr,
               ),
             );
+            if (app === 'workspace') {
+              // The workspace it stands for has its own address, and this function never answers there.
+              for (const other of [env.WORKSPACE_TENANT_HOST, `app.${domain}`]) {
+                found.push(
+                  ...expectCall(
+                    app,
+                    `GET /api/health at another host (${other})`,
+                    await call(port, '/api/health', { host: other }),
+                    (r) => r.status === 404,
+                    stderr,
+                  ),
+                );
+              }
+            }
             const cron = await call(port, '/api/internal/cron', {
               host,
               authorization: `Bearer ${cronSecret}`,

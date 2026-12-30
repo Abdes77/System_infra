@@ -9,6 +9,7 @@ import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
+  RouterContextProvider,
   RouterProvider,
 } from '@tanstack/react-router';
 import { act, type ReactNode } from 'react';
@@ -142,7 +143,16 @@ describe('upgrades of several tenants', () => {
       }
       throw new Error(`no answer for ${path}`);
     };
-    const page = await mount(<UpgradesPage />);
+    // The tabs above the page are links, so it stands in a router.
+    const router = createRouter({
+      routeTree: createRootRoute(),
+      history: createMemoryHistory({ initialEntries: ['/upgrades'] }),
+    });
+    const page = await mount(
+      <RouterContextProvider router={router as never}>
+        <UpgradesPage />
+      </RouterContextProvider>,
+    );
     done = page.unmount;
     const template = page.host.querySelector('select') as HTMLSelectElement;
     await act(async () => {
