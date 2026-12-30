@@ -67,6 +67,7 @@ const KEYS = [
   'api.keys',
   'changes.feed',
   'portal',
+  'portal.links',
   'portal.domains',
   'ai.route_eu',
   'workflows.ai',
