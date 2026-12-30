@@ -4,6 +4,17 @@
 
 Nine tables hold templates, checklists, answers, photos, history, reports of the moment and what was erased. The database itself refuses a change of a published version and of a locked checklist, and a tenant restore and the deletion of a company still go through.
 
+## Begin here: the code is written, nothing of it was ever run
+
+Another agent wrote this step ahead in a second work copy, by reading only: `git apply --exclude='autobuild/*' autobuild/failed/TPREP1S02-ahead.patch`. It is a draft, not a finished step: read it against this brief, repair it, run everything. What it still owes:
+
+- `pnpm db:migrate` twice (the second changes nothing), then every test of "Done when".
+- Also `packages/db/test/contract/sql-isolation.test.ts`, `packages/db/test/contract/client-role.test.ts`, `packages/server/test/isolation/client-role.test.ts`, `packages/server/test/isolation/lifecycle.test.ts`, `packages/db/test/lifecycle/purge.test.ts`, `packages/db/test/restore/functions.test.ts`, `packages/db/test/tenant/base-tables.test.ts`, `packages/server-admin/test/export-delete`.
+- `--only check` reads the migrations with squawk for the first time. The count baseline: two titles changed, two test files are new.
+- Look closely at the cases "a lock and a save at once" (about 12 connections at once) and at the one that switches `app.tenant_id` inside a statement.
+- Its decisions, to be judged and written as `Decision:` lines: refusals `P0001` `CHECKLIST_VERSION_PUBLISHED` and `CHECKLIST_LOCKED`, `23503` `CHECKLIST_MISSING`, `42501` for a change of tenant; the guard locks the checklist row `for no key update`; the mark `erp.checklist_removal` = `on` lets rows be deleted, never updated, and never a published version; no foreign key cascades; `checklist_reports.checklist_version` (not null) added, because a report is reused only for the checklist's present version.
+- Name in your report what later steps must respect: take the checklist row before answers, photos or history; `state`, `locked_*`, `completed_*` and `report_file_id` rules of the triggers.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` section 4 (rows 5000 to 5007 and "Restore and deletion of a company"); `autobuild/SPEC.md` Q50.102

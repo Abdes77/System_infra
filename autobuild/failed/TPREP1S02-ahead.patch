@@ -1,0 +1,2409 @@
+diff --git a/packages/db/migrations/tenant/5000_checklist_templates.sql b/packages/db/migrations/tenant/5000_checklist_templates.sql
+new file mode 100644
+index 0000000000..b0e4bea87d
+--- /dev/null
++++ b/packages/db/migrations/tenant/5000_checklist_templates.sql
+@@ -0,0 +1,31 @@
++-- The templates of checklists (docs/design/part-50.md section 4, track TPREP1): one row per
++-- checklist a company can start, written by its own admins or taken over from an origin of ours.
++-- The content stands in the versions (5001). `origin_key` is null for a template of the company's
++-- own, else `neutral.<key>`, `pack.<pack>.<key>` or `<module>.<key>`: unique per tenant, so of
++-- several that write the same origin at once one row stays. `type_ids`: the record types it is
++-- offered for (none: everywhere). `changed_at`: when the company first published a version of its
++-- own; from then on no newer version of the origin replaces it.
++-- `live_version_id` has no foreign key: the versions refer to their template, and two tables that
++-- refer to each other could not be emptied one after the other (tenant_fn.purge_order).
++create table tenant.checklist_templates (
++  tenant_id uuid not null,
++  id uuid not null,
++  name jsonb not null,
++  type_ids uuid[] not null default '{}',
++  class_keys text[] not null default '{}',
++  live_version_id uuid,
++  origin_key text,
++  origin_sha256 text,
++  changed_at timestamptz,
++  archived_at timestamptz,
++  version int not null default 1,
++  primary key (tenant_id, id),
++  constraint checklist_templates_name_object check (jsonb_typeof(name) = 'object'),
++  constraint checklist_templates_name_size check (octet_length(name::text) <= 65536),
++  constraint checklist_templates_origin_key_len check (char_length(origin_key) between 1 and 200),
++  constraint checklist_templates_origin_sha256_check check (origin_sha256 ~ '^[0-9a-f]{64}$'),
++  constraint checklist_templates_version_min check (version >= 1)
++);
++create unique index checklist_templates_origin_key on tenant.checklist_templates (tenant_id, origin_key)
++  where origin_key is not null;
++select tenant_fn.protect('tenant.checklist_templates');
+diff --git a/packages/db/migrations/tenant/5001_checklist_template_versions.sql b/packages/db/migrations/tenant/5001_checklist_template_versions.sql
+new file mode 100644
+index 0000000000..9f6ce33fa4
+--- /dev/null
++++ b/packages/db/migrations/tenant/5001_checklist_template_versions.sql
+@@ -0,0 +1,68 @@
++-- The versions of a checklist template (docs/design/part-50.md section 4, track TPREP1). A row
++-- without `published_at` is the one draft of its template; publishing gives it a number, the
++-- SHA-256 of its document and the time, all at once. A checklist pins the version it was started
++-- from, so a published version never changes and never goes: the trigger below refuses it.
++-- `doc` is at most 200 kB in its canonical text (packages/preparation); the text of a `jsonb` has a
++-- space more after each colon and comma, so the check here allows twice as much.
++create table tenant.checklist_template_versions (
++  tenant_id uuid not null,
++  id uuid not null,
++  template_id uuid not null,
++  number int,
++  doc jsonb not null,
++  sha256 text,
++  published_at timestamptz,
++  published_by uuid,
++  primary key (tenant_id, id),
++  constraint checklist_template_versions_template_fkey
++    foreign key (tenant_id, template_id) references tenant.checklist_templates (tenant_id, id),
++  constraint checklist_template_versions_number_min check (number >= 1),
++  constraint checklist_template_versions_doc_object check (jsonb_typeof(doc) = 'object'),
++  constraint checklist_template_versions_doc_size check (octet_length(doc::text) <= 409600),
++  constraint checklist_template_versions_sha256_check check (sha256 ~ '^[0-9a-f]{64}$'),
++  -- `published_by` may be null on a published one: written by the code of a module.
++  constraint checklist_template_versions_published_check check (
++    (published_at is null) = (number is null) and (published_at is null) = (sha256 is null)
++    and (published_by is null or published_at is not null))
++);
++create unique index checklist_template_versions_number_key
++  on tenant.checklist_template_versions (tenant_id, template_id, number);
++create unique index checklist_template_versions_draft_key
++  on tenant.checklist_template_versions (tenant_id, template_id) where published_at is null;
++select tenant_fn.protect('tenant.checklist_template_versions');
++
++-- The guard of a published version: no change and no removal, by either app role, under no setting.
++-- `security invoker`, so `current_user` is the role that writes. The owner (`erp_migrator`) passes:
++-- tenant_fn.restore_swap and tenant_fn.purge_tenant write and delete these rows as every other
++-- table's. The queries behind `on delete cascade` and `set null` of a foreign key run as the owner
++-- too and would pass, so no foreign key of these tables has either (1510 says the same).
++-- A refusal is SQLSTATE P0001 with the code as the whole message, here and in 5002 and 5004. An
++-- update that gives a row another tenant is 42501, the code of row security: it compares the two rows
++-- only, because the statement itself can change the setting `app.tenant_id` (1515).
++create function tenant_fn.checklist_version_guard() returns pg_catalog.trigger
++language plpgsql
++security invoker
++set search_path = pg_catalog, pg_temp
++as $fn$
++begin
++  if current_user = 'erp_migrator' then
++    if tg_op = 'DELETE' then
++      return old;
++    end if;
++    return new;
++  end if;
++  if tg_op = 'UPDATE' and new.tenant_id is distinct from old.tenant_id then
++    raise exception 'a row of % stays with its tenant', tg_table_name using errcode = '42501';
++  end if;
++  if old.published_at is not null then
++    raise exception 'CHECKLIST_VERSION_PUBLISHED';
++  end if;
++  if tg_op = 'DELETE' then
++    return old;
++  end if;
++  return new;
++end
++$fn$;
++create trigger checklist_template_versions_guard
++  before update or delete on tenant.checklist_template_versions
++  for each row execute function tenant_fn.checklist_version_guard();
+diff --git a/packages/db/migrations/tenant/5002_checklists.sql b/packages/db/migrations/tenant/5002_checklists.sql
+new file mode 100644
+index 0000000000..386c722c86
+--- /dev/null
++++ b/packages/db/migrations/tenant/5002_checklists.sql
+@@ -0,0 +1,95 @@
++-- The checklists themselves (docs/design/part-50.md section 4, track TPREP1): one row per checklist
++-- that was started, with the template version it is made of. On which records it hangs is 5003, the
++-- answers are 5004 to 5006. No answer, note or name of a record stands here.
++--
++-- `version` is the one counter of a checklist: every save that changes anything raises it by one,
++-- and an answer that is new or changed takes that number as its own `version` (5004). A tenant
++-- restore gives it a number above all the company ever had here (packages/server-admin/src/restore/
++-- versions.ts), so an answer given after the restore never gets a number an old device can hold.
++create table tenant.checklists (
++  tenant_id uuid not null,
++  id uuid not null,
++  template_version_id uuid not null,
++  title text not null,
++  state text not null default 'draft',
++  filler_id uuid,
++  completed_by uuid,
++  completed_at timestamptz,
++  locked_at timestamptz,
++  locked_by_type uuid,
++  locked_by_id uuid,
++  report_file_id uuid,
++  version int not null default 1,
++  created_by uuid,
++  created_at timestamptz not null default now(),
++  primary key (tenant_id, id),
++  constraint checklists_template_version_fkey foreign key (tenant_id, template_version_id)
++    references tenant.checklist_template_versions (tenant_id, id),
++  constraint checklists_title_len check (char_length(title) between 1 and 200),
++  constraint checklists_state_check check (state in ('draft', 'complete')),
++  -- `completed_by` may be null on a complete one: completed through a link.
++  constraint checklists_completed_check check (
++    (state = 'complete') = (completed_at is not null)
++    and (completed_by is null or completed_at is not null)),
++  constraint checklists_locked_check check (
++    (locked_at is null) = (locked_by_type is null) and (locked_at is null) = (locked_by_id is null)
++    and (locked_at is null or state = 'complete')),
++  -- The stored report is that of a locked checklist; the others are rows of 5008.
++  constraint checklists_report_check check (report_file_id is null or locked_at is not null),
++  constraint checklists_version_min check (version >= 1)
++);
++create index checklists_template_version_idx on tenant.checklists (tenant_id, template_version_id);
++select tenant_fn.protect('tenant.checklists');
++
++-- The guard of a locked checklist. Of such a row nothing changes and it does not go, but for:
++--   - the owner (`erp_migrator`): tenant_fn.restore_swap and tenant_fn.purge_tenant (see 5001);
++--   - a removal: `erp.checklist_removal` = `on`, set with set_config(..., true) for its transaction
++--     by packages/server/src/checklists/erase.ts alone. It lets a row go and never lets one change;
++--   - `report_file_id`, once from null to a value, and nothing else with it;
++--   - the version raise of a tenant restore, which comes after the swap as `erp_admin`: `version`
++--     goes up, and nothing else with it.
++-- The rows are compared as text of their JSON, so 1.0 written as 1.00 is a change too.
++create function tenant_fn.checklist_lock_guard() returns pg_catalog.trigger
++language plpgsql
++security invoker
++set search_path = pg_catalog, pg_temp
++as $fn$
++declare
++  v_old pg_catalog.jsonb;
++  v_new pg_catalog.jsonb;
++begin
++  if current_user = 'erp_migrator' then
++    if tg_op = 'DELETE' then
++      return old;
++    end if;
++    return new;
++  end if;
++  if tg_op = 'DELETE' then
++    if old.locked_at is not null
++       and coalesce(current_setting('erp.checklist_removal', true), '') <> 'on' then
++      raise exception 'CHECKLIST_LOCKED';
++    end if;
++    return old;
++  end if;
++  if new.tenant_id is distinct from old.tenant_id then
++    raise exception 'a row of % stays with its tenant', tg_table_name using errcode = '42501';
++  end if;
++  if old.locked_at is null then
++    return new;
++  end if;
++  v_old := to_jsonb(old);
++  v_new := to_jsonb(new);
++  if old.report_file_id is null and new.report_file_id is not null
++     and (v_new - 'report_file_id')::pg_catalog.text
++         = (v_old - 'report_file_id')::pg_catalog.text then
++    return new;
++  end if;
++  if current_user = 'erp_admin' and new.version > old.version
++     and (v_new - 'version')::pg_catalog.text = (v_old - 'version')::pg_catalog.text then
++    return new;
++  end if;
++  raise exception 'CHECKLIST_LOCKED';
++end
++$fn$;
++create trigger checklists_guard before update or delete on tenant.checklists
++  for each row execute function tenant_fn.checklist_lock_guard();
+diff --git a/packages/db/migrations/tenant/5003_checklist_subjects.sql b/packages/db/migrations/tenant/5003_checklist_subjects.sql
+new file mode 100644
+index 0000000000..228e129b2b
+--- /dev/null
++++ b/packages/db/migrations/tenant/5003_checklist_subjects.sql
+@@ -0,0 +1,18 @@
++-- The records a checklist hangs on (docs/design/part-50.md section 4, track TPREP1): at most ten,
++-- which the code counts. Who may read one of them may read the checklist. The key answers "the
++-- checklists of a record", the index "the records of a checklist". A record is named by type and id
++-- and has no foreign key, as with comments: what hangs on it outlives its removal for 30 days.
++-- The lock of a checklist does not concern this table: `lockChecklist` itself attaches a record.
++create table tenant.checklist_subjects (
++  tenant_id uuid not null,
++  type_id uuid not null,
++  record_id uuid not null,
++  checklist_id uuid not null,
++  attached_at timestamptz not null default now(),
++  attached_by uuid,
++  primary key (tenant_id, type_id, record_id, checklist_id),
++  constraint checklist_subjects_checklist_fkey
++    foreign key (tenant_id, checklist_id) references tenant.checklists (tenant_id, id)
++);
++create index checklist_subjects_checklist_idx on tenant.checklist_subjects (tenant_id, checklist_id);
++select tenant_fn.protect('tenant.checklist_subjects');
+diff --git a/packages/db/migrations/tenant/5004_checklist_answers.sql b/packages/db/migrations/tenant/5004_checklist_answers.sql
+new file mode 100644
+index 0000000000..4be6de4d71
+--- /dev/null
++++ b/packages/db/migrations/tenant/5004_checklist_answers.sql
+@@ -0,0 +1,138 @@
++-- The answers of a checklist (docs/design/part-50.md sections 4 and 6.2, track TPREP1): one row per
++-- item that has one. `state` is that of a check, or `not_applicable`; every other kind has a value.
++-- `rival` is the other answer while two people disagree, with who and when. An answer is given by a
++-- person or through a link, never both.
++--
++-- `version` is no counter of its own: a save raises `checklists.version`, and an answer that is new
++-- or changed takes that number. A restore raises `checklists.version` above every number the company
++-- ever had there, so an answer given after the restore never gets a number an old device can hold,
++-- also where the answer's row is gone. For that reason the column has no default: whoever writes an
++-- answer names the number of its checklist, and a 1 of nobody's making would be an old number again.
++create table tenant.checklist_answers (
++  tenant_id uuid not null,
++  checklist_id uuid not null,
++  item_key text not null,
++  state text,
++  value jsonb,
++  note text,
++  answered_by uuid,
++  link_id uuid,
++  answered_at timestamptz not null,
++  rival jsonb,
++  version int not null,
++  primary key (tenant_id, checklist_id, item_key),
++  constraint checklist_answers_checklist_fkey
++    foreign key (tenant_id, checklist_id) references tenant.checklists (tenant_id, id),
++  constraint checklist_answers_item_key_check check (item_key ~ '^[a-z][a-z0-9_]{0,39}$'),
++  constraint checklist_answers_state_check
++    check (state in ('ok', 'remark', 'fail', 'not_applicable')),
++  -- No JSON null: a restore reads it back as no value.
++  constraint checklist_answers_value_check check (jsonb_typeof(value) <> 'null'),
++  constraint checklist_answers_value_size check (octet_length(value::text) <= 32768),
++  constraint checklist_answers_note_len check (char_length(note) <= 2000),
++  constraint checklist_answers_by_check check (answered_by is null or link_id is null),
++  constraint checklist_answers_rival_object check (jsonb_typeof(rival) = 'object'),
++  constraint checklist_answers_rival_size check (octet_length(rival::text) <= 65536),
++  constraint checklist_answers_version_min check (version >= 1)
++);
++select tenant_fn.protect('tenant.checklist_answers');
++
++-- The guard of what belongs to a checklist: its answers, its photos (5005) and its earlier answers
++-- (5006). While the checklist is locked no such row is added, changed or removed, but for:
++--   - the owner (`erp_migrator`), as in 5001;
++--   - a removal (`erp.checklist_removal` = `on`, see 5002): it lets rows go, nothing else;
++--   - `small_file_id` of a photo, once from null to a value, and nothing else with it;
++--   - the version raise of a tenant restore, as `erp_admin`: `version` goes up, nothing else with it.
++--
++-- The lock, and why it holds for two transactions at once. The trigger reads the checklist's row
++-- `for no key update`. That is the lock an update of `locked_at` takes itself, so the two wait for
++-- each other: either the save commits first and the lock closes over its answer, or the lock commits
++-- first and the waiting save reads the row anew, finds `locked_at` and is refused. Under REPEATABLE
++-- READ the waiting save fails instead, which is as good. Not `for key share`, which an update of
++-- `locked_at` does not wait for (it is what the foreign key takes), and not `for share`: two saves
++-- would both get it and then wait for each other when each raises `checklists.version`.
++-- Whoever writes takes the checklist's row before its answers, photos and history (`for update`, or
++-- the raise of its version); the trigger then waits for nobody. The app roles hold no USAGE on
++-- schema tenant_fn, so nothing here can be a helper function.
++create function tenant_fn.checklist_part_guard() returns pg_catalog.trigger
++language plpgsql
++security invoker
++set search_path = pg_catalog, pg_temp
++as $fn$
++declare
++  v_tenant pg_catalog.uuid;
++  v_parents pg_catalog.uuid[];
++  v_old pg_catalog.jsonb;
++  v_new pg_catalog.jsonb;
++  v_locked_at pg_catalog.timestamptz;
++  v_found pg_catalog.int4 := 0;
++  v_locked pg_catalog.bool := false;
++begin
++  if current_user = 'erp_migrator' then
++    if tg_op = 'DELETE' then
++      return old;
++    end if;
++    return new;
++  end if;
++  if tg_op = 'INSERT' then
++    -- A row of another tenant than the current one: row security refuses it after the trigger.
++    if new.tenant_id is distinct from
++       nullif(current_setting('app.tenant_id', true), '')::pg_catalog.uuid then
++      return new;
++    end if;
++    v_tenant := new.tenant_id;
++    v_parents := array[new.checklist_id];
++  elsif tg_op = 'DELETE' then
++    if coalesce(current_setting('erp.checklist_removal', true), '') = 'on' then
++      return old;
++    end if;
++    v_tenant := old.tenant_id;
++    v_parents := array[old.checklist_id];
++  else
++    if new.tenant_id is distinct from old.tenant_id then
++      raise exception 'a row of % stays with its tenant', tg_table_name using errcode = '42501';
++    end if;
++    -- A column the table does not have is SQL null here, and the condition does not hold.
++    v_old := to_jsonb(old);
++    v_new := to_jsonb(new);
++    if v_old -> 'small_file_id' = 'null' and v_new -> 'small_file_id' <> 'null'
++       and (v_new - 'small_file_id')::pg_catalog.text
++           = (v_old - 'small_file_id')::pg_catalog.text then
++      return new;
++    end if;
++    if current_user = 'erp_admin' and v_new -> 'version' > v_old -> 'version'
++       and (v_new - 'version')::pg_catalog.text = (v_old - 'version')::pg_catalog.text then
++      return new;
++    end if;
++    v_tenant := old.tenant_id;
++    v_parents := array[old.checklist_id];
++    if new.checklist_id <> old.checklist_id then
++      v_parents := v_parents || new.checklist_id;
++    end if;
++  end if;
++  for v_locked_at in
++    select c.locked_at from tenant.checklists c
++     where c.tenant_id = v_tenant and c.id = any (v_parents)
++     order by c.id
++       for no key update
++  loop
++    v_found := v_found + 1;
++    v_locked := v_locked or v_locked_at is not null;
++  end loop;
++  -- A checklist that is not found is refused too: a statement that changes the setting
++  -- `app.tenant_id` while it runs hides the checklist from this query.
++  if v_found <> cardinality(v_parents) then
++    raise exception 'CHECKLIST_MISSING' using errcode = '23503';
++  end if;
++  if v_locked then
++    raise exception 'CHECKLIST_LOCKED';
++  end if;
++  if tg_op = 'DELETE' then
++    return old;
++  end if;
++  return new;
++end
++$fn$;
++create trigger checklist_answers_guard
++  before insert or update or delete on tenant.checklist_answers
++  for each row execute function tenant_fn.checklist_part_guard();
+diff --git a/packages/db/migrations/tenant/5005_checklist_photos.sql b/packages/db/migrations/tenant/5005_checklist_photos.sql
+new file mode 100644
+index 0000000000..0709f44871
+--- /dev/null
++++ b/packages/db/migrations/tenant/5005_checklist_photos.sql
+@@ -0,0 +1,40 @@
++-- The photos of a checklist (docs/design/part-50.md section 4, track TPREP1): one row per photo of an
++-- item, added by a person or through a link. `file_id` is the row of tenant.file_objects with the
++-- picture as it was taken, which belongs to this one photo. `small_file_id` is the small picture the
++-- report prints: null while it is not made yet, then set once, also on a locked checklist. Neither
++-- has a foreign key, as no file id in this schema has one. A photo is never replaced: staff set it
++-- aside with a reason, and it stays.
++create table tenant.checklist_photos (
++  tenant_id uuid not null,
++  id uuid not null,
++  checklist_id uuid not null,
++  item_key text not null,
++  file_id uuid not null,
++  small_file_id uuid,
++  position int not null,
++  taken_at timestamptz,
++  added_at timestamptz not null default now(),
++  added_by uuid,
++  link_id uuid,
++  set_aside_by uuid,
++  set_aside_at timestamptz,
++  set_aside_reason text,
++  primary key (tenant_id, id),
++  constraint checklist_photos_checklist_fkey
++    foreign key (tenant_id, checklist_id) references tenant.checklists (tenant_id, id),
++  constraint checklist_photos_item_key_check check (item_key ~ '^[a-z][a-z0-9_]{0,39}$'),
++  constraint checklist_photos_position_min check (position >= 0),
++  constraint checklist_photos_by_check check (added_by is null or link_id is null),
++  constraint checklist_photos_set_aside_check check (
++    (set_aside_at is null) = (set_aside_reason is null)
++    and (set_aside_by is null or set_aside_at is not null)),
++  constraint checklist_photos_set_aside_reason_len
++    check (char_length(set_aside_reason) between 1 and 2000)
++);
++create unique index checklist_photos_file_key on tenant.checklist_photos (tenant_id, file_id);
++create index checklist_photos_checklist_idx
++  on tenant.checklist_photos (tenant_id, checklist_id, position, id);
++select tenant_fn.protect('tenant.checklist_photos');
++create trigger checklist_photos_guard
++  before insert or update or delete on tenant.checklist_photos
++  for each row execute function tenant_fn.checklist_part_guard();
+diff --git a/packages/db/migrations/tenant/5006_checklist_answer_history.sql b/packages/db/migrations/tenant/5006_checklist_answer_history.sql
+new file mode 100644
+index 0000000000..9d58804b1b
+--- /dev/null
++++ b/packages/db/migrations/tenant/5006_checklist_answer_history.sql
+@@ -0,0 +1,41 @@
++-- Earlier and other answers of a checklist (docs/design/part-50.md sections 4 and 6.2, track TPREP1):
++-- one row per answer that is not the present one, so that nothing anybody typed is lost. `why`:
++-- `replaced` by a later one, `not_chosen` of two, or a `third` beside two that already disagree.
++-- Rows are only added and go with their checklist, so neither app role may update one.
++-- The number the answer had is `answer_version`, never `version`: a restore raises every whole-number
++-- column `version` outside a primary key, and would give the whole history one number.
++create table tenant.checklist_answer_history (
++  tenant_id uuid not null,
++  id uuid not null,
++  checklist_id uuid not null,
++  item_key text not null,
++  answer_version int not null,
++  state text,
++  value jsonb,
++  note text,
++  answered_by uuid,
++  link_id uuid,
++  answered_at timestamptz not null,
++  why text not null,
++  at timestamptz not null default now(),
++  primary key (tenant_id, id),
++  constraint checklist_answer_history_checklist_fkey
++    foreign key (tenant_id, checklist_id) references tenant.checklists (tenant_id, id),
++  constraint checklist_answer_history_item_key_check check (item_key ~ '^[a-z][a-z0-9_]{0,39}$'),
++  constraint checklist_answer_history_answer_version_min check (answer_version >= 1),
++  constraint checklist_answer_history_state_check
++    check (state in ('ok', 'remark', 'fail', 'not_applicable')),
++  constraint checklist_answer_history_value_check check (jsonb_typeof(value) <> 'null'),
++  constraint checklist_answer_history_value_size check (octet_length(value::text) <= 32768),
++  constraint checklist_answer_history_note_len check (char_length(note) <= 2000),
++  constraint checklist_answer_history_by_check check (answered_by is null or link_id is null),
++  constraint checklist_answer_history_why_check
++    check (why in ('replaced', 'not_chosen', 'third'))
++);
++create index checklist_answer_history_item_idx
++  on tenant.checklist_answer_history (tenant_id, checklist_id, item_key, at, id);
++select tenant_fn.protect('tenant.checklist_answer_history');
++revoke update on tenant.checklist_answer_history from erp_client, erp_admin;
++create trigger checklist_answer_history_guard
++  before insert or update or delete on tenant.checklist_answer_history
++  for each row execute function tenant_fn.checklist_part_guard();
+diff --git a/packages/db/migrations/tenant/5007_preparation_erasures.sql b/packages/db/migrations/tenant/5007_preparation_erasures.sql
+new file mode 100644
+index 0000000000..aaa64cc512
+--- /dev/null
++++ b/packages/db/migrations/tenant/5007_preparation_erasures.sql
+@@ -0,0 +1,19 @@
++-- What was erased for good (docs/design/part-50.md section 4, track TPREP1), so that a tenant restore
++-- does not bring it back: kept by a restore, which erases again what is named here. `key` is the id of
++-- a checklist, a card (`run`), a place or a partner, or for `address` a keyed hash of an e-mail
++-- address with the name of its key in front, never the address. `at` is part of the key: an address
++-- that was erased, entered again and erased again has both times. The app roles add and read rows;
++-- they change and delete none, and the table goes with the company only.
++create table tenant.preparation_erasures (
++  tenant_id uuid not null,
++  kind text not null,
++  key text not null,
++  at timestamptz not null default now(),
++  by uuid,
++  primary key (tenant_id, kind, key, at),
++  constraint preparation_erasures_kind_check
++    check (kind in ('checklist', 'run', 'place', 'partner', 'address')),
++  constraint preparation_erasures_key_len check (char_length(key) between 1 and 200)
++);
++select tenant_fn.protect('tenant.preparation_erasures');
++revoke update, delete on tenant.preparation_erasures from erp_client, erp_admin;
+diff --git a/packages/db/migrations/tenant/5008_checklist_reports.sql b/packages/db/migrations/tenant/5008_checklist_reports.sql
+new file mode 100644
+index 0000000000..15fb36e43c
+--- /dev/null
++++ b/packages/db/migrations/tenant/5008_checklist_reports.sql
+@@ -0,0 +1,35 @@
++-- The reports (PDF) of checklists that are not locked (track TPREP1, step S11): each is of the person
++-- who asked for it, for some days. The one of a locked checklist is `checklists.report_file_id`.
++-- Rows of their own and not tenant.print_outputs: that table asks for a page, shows its rows in the
++-- list of prints and lets their file be attached to a record, where it would outlive an erasure.
++-- No title and no record in the row, and no answer. `checklist_version` is the number the checklist
++-- had when the report was asked for: one that has changed since is made anew. It is not called
++-- `version`, which a restore raises (see 5006).
++-- The app adds, changes and deletes rows; the lock of a checklist does not concern this table.
++create table tenant.checklist_reports (
++  tenant_id uuid not null,
++  id uuid not null,
++  checklist_id uuid not null,
++  checklist_version int not null,
++  user_id uuid not null,
++  perm_version int not null,
++  lang text not null,
++  state text not null default 'making',
++  error text,
++  file_id uuid,
++  size bigint,
++  created_at timestamptz not null default now(),
++  finished_at timestamptz,
++  expires_at timestamptz not null,
++  primary key (tenant_id, id),
++  constraint checklist_reports_checklist_fkey
++    foreign key (tenant_id, checklist_id) references tenant.checklists (tenant_id, id),
++  constraint checklist_reports_checklist_version_min check (checklist_version >= 1),
++  constraint checklist_reports_lang_len check (char_length(lang) between 1 and 35),
++  constraint checklist_reports_state_check check (state in ('making', 'done', 'failed')),
++  constraint checklist_reports_error_len check (char_length(error) <= 60),
++  constraint checklist_reports_size_min check (size >= 0)
++);
++create index checklist_reports_checklist_idx on tenant.checklist_reports (tenant_id, checklist_id);
++create index checklist_reports_expiry_idx on tenant.checklist_reports (tenant_id, expires_at);
++select tenant_fn.protect('tenant.checklist_reports');
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index b36444b76b..1b5542d874 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -4215,3 +4215,339 @@ export const sharedScreenOpens = tenantSchema.table(
+   },
+   (t) => [primaryKey({ columns: [t.tenantId, t.shareId, t.userId, t.openedOn] })],
+ );
++
++/**
++ * The templates of checklists (track TPREP1, migration 5000). `originKey` is null for a template
++ * of the company's own; `liveVersionId` has no foreign key, because the versions refer to it.
++ */
++export const checklistTemplates = tenantSchema.table(
++  'checklist_templates',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    name: jsonb('name').notNull(),
++    typeIds: uuid('type_ids').array().notNull().default(sql`'{}'::uuid[]`),
++    classKeys: text('class_keys').array().notNull().default(sql`'{}'::text[]`),
++    liveVersionId: uuid('live_version_id'),
++    originKey: text('origin_key'),
++    originSha256: text('origin_sha256'),
++    changedAt: at('changed_at'),
++    archivedAt: at('archived_at'),
++    version: integer('version').notNull().default(1),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    check('checklist_templates_name_object', sql`jsonb_typeof(${t.name}) = 'object'`),
++    check('checklist_templates_name_size', sql`octet_length(${t.name}::text) <= 65536`),
++    check('checklist_templates_origin_key_len', sql`char_length(${t.originKey}) between 1 and 200`),
++    check('checklist_templates_origin_sha256_check', sql`${t.originSha256} ~ '^[0-9a-f]{64}$'`),
++    check('checklist_templates_version_min', sql`${t.version} >= 1`),
++    uniqueIndex('checklist_templates_origin_key')
++      .on(t.tenantId, t.originKey)
++      .where(sql`${t.originKey} is not null`),
++  ],
++);
++
++/**
++ * The versions of a checklist template (migration 5001): the one draft, and the published ones,
++ * which the database never lets an app role change or delete.
++ */
++export const checklistTemplateVersions = tenantSchema.table(
++  'checklist_template_versions',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    templateId: uuid('template_id').notNull(),
++    number: integer('number'),
++    doc: jsonb('doc').notNull(),
++    sha256: text('sha256'),
++    publishedAt: at('published_at'),
++    publishedBy: uuid('published_by'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    foreignKey({
++      name: 'checklist_template_versions_template_fkey',
++      columns: [t.tenantId, t.templateId],
++      foreignColumns: [checklistTemplates.tenantId, checklistTemplates.id],
++    }),
++    check('checklist_template_versions_number_min', sql`${t.number} >= 1`),
++    check('checklist_template_versions_doc_object', sql`jsonb_typeof(${t.doc}) = 'object'`),
++    check('checklist_template_versions_doc_size', sql`octet_length(${t.doc}::text) <= 409600`),
++    check('checklist_template_versions_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
++    check(
++      'checklist_template_versions_published_check',
++      sql`(${t.publishedAt} is null) = (${t.number} is null)
++        and (${t.publishedAt} is null) = (${t.sha256} is null)
++        and (${t.publishedBy} is null or ${t.publishedAt} is not null)`,
++    ),
++    uniqueIndex('checklist_template_versions_number_key').on(t.tenantId, t.templateId, t.number),
++    uniqueIndex('checklist_template_versions_draft_key')
++      .on(t.tenantId, t.templateId)
++      .where(sql`${t.publishedAt} is null`),
++  ],
++);
++
++/**
++ * The checklists (migration 5002). `version` is their one counter: a save that changes anything
++ * raises it, and the answers it stores take that number. Once `lockedAt` is set the database lets
++ * an app role change nothing but `reportFileId`, once.
++ */
++export const checklists = tenantSchema.table(
++  'checklists',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    templateVersionId: uuid('template_version_id').notNull(),
++    title: text('title').notNull(),
++    state: text('state').notNull().default('draft'),
++    fillerId: uuid('filler_id'),
++    completedBy: uuid('completed_by'),
++    completedAt: at('completed_at'),
++    lockedAt: at('locked_at'),
++    lockedByType: uuid('locked_by_type'),
++    lockedById: uuid('locked_by_id'),
++    reportFileId: uuid('report_file_id'),
++    version: integer('version').notNull().default(1),
++    createdBy: uuid('created_by'),
++    createdAt: at('created_at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    foreignKey({
++      name: 'checklists_template_version_fkey',
++      columns: [t.tenantId, t.templateVersionId],
++      foreignColumns: [checklistTemplateVersions.tenantId, checklistTemplateVersions.id],
++    }),
++    check('checklists_title_len', sql`char_length(${t.title}) between 1 and 200`),
++    check('checklists_state_check', sql`${t.state} in ('draft', 'complete')`),
++    check(
++      'checklists_completed_check',
++      sql`(${t.state} = 'complete') = (${t.completedAt} is not null)
++        and (${t.completedBy} is null or ${t.completedAt} is not null)`,
++    ),
++    check(
++      'checklists_locked_check',
++      sql`(${t.lockedAt} is null) = (${t.lockedByType} is null)
++        and (${t.lockedAt} is null) = (${t.lockedById} is null)
++        and (${t.lockedAt} is null or ${t.state} = 'complete')`,
++    ),
++    check('checklists_report_check', sql`${t.reportFileId} is null or ${t.lockedAt} is not null`),
++    check('checklists_version_min', sql`${t.version} >= 1`),
++    index('checklists_template_version_idx').on(t.tenantId, t.templateVersionId),
++  ],
++);
++
++/** The records a checklist hangs on (migration 5003). */
++export const checklistSubjects = tenantSchema.table(
++  'checklist_subjects',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    typeId: uuid('type_id').notNull(),
++    recordId: uuid('record_id').notNull(),
++    checklistId: uuid('checklist_id').notNull(),
++    attachedAt: at('attached_at').notNull().defaultNow(),
++    attachedBy: uuid('attached_by'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.typeId, t.recordId, t.checklistId] }),
++    foreignKey({
++      name: 'checklist_subjects_checklist_fkey',
++      columns: [t.tenantId, t.checklistId],
++      foreignColumns: [checklists.tenantId, checklists.id],
++    }),
++    index('checklist_subjects_checklist_idx').on(t.tenantId, t.checklistId),
++  ],
++);
++
++/**
++ * The present answer of each item (migration 5004). `version` is the number its checklist had
++ * after the save, so it has no default; `rival` is the other answer while two people disagree.
++ */
++export const checklistAnswers = tenantSchema.table(
++  'checklist_answers',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    checklistId: uuid('checklist_id').notNull(),
++    itemKey: text('item_key').notNull(),
++    state: text('state'),
++    value: jsonb('value'),
++    note: text('note'),
++    answeredBy: uuid('answered_by'),
++    linkId: uuid('link_id'),
++    answeredAt: at('answered_at').notNull(),
++    rival: jsonb('rival'),
++    version: integer('version').notNull(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.checklistId, t.itemKey] }),
++    foreignKey({
++      name: 'checklist_answers_checklist_fkey',
++      columns: [t.tenantId, t.checklistId],
++      foreignColumns: [checklists.tenantId, checklists.id],
++    }),
++    check('checklist_answers_item_key_check', sql`${t.itemKey} ~ '^[a-z][a-z0-9_]{0,39}$'`),
++    check(
++      'checklist_answers_state_check',
++      sql`${t.state} in ('ok', 'remark', 'fail', 'not_applicable')`,
++    ),
++    check('checklist_answers_value_check', sql`jsonb_typeof(${t.value}) <> 'null'`),
++    check('checklist_answers_value_size', sql`octet_length(${t.value}::text) <= 32768`),
++    check('checklist_answers_note_len', sql`char_length(${t.note}) <= 2000`),
++    check('checklist_answers_by_check', sql`${t.answeredBy} is null or ${t.linkId} is null`),
++    check('checklist_answers_rival_object', sql`jsonb_typeof(${t.rival}) = 'object'`),
++    check('checklist_answers_rival_size', sql`octet_length(${t.rival}::text) <= 65536`),
++    check('checklist_answers_version_min', sql`${t.version} >= 1`),
++  ],
++);
++
++/**
++ * The photos of a checklist (migration 5005). `smallFileId` is the small picture the report
++ * prints: null until it is made, then set once, also on a locked checklist.
++ */
++export const checklistPhotos = tenantSchema.table(
++  'checklist_photos',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    checklistId: uuid('checklist_id').notNull(),
++    itemKey: text('item_key').notNull(),
++    fileId: uuid('file_id').notNull(),
++    smallFileId: uuid('small_file_id'),
++    position: integer('position').notNull(),
++    takenAt: at('taken_at'),
++    addedAt: at('added_at').notNull().defaultNow(),
++    addedBy: uuid('added_by'),
++    linkId: uuid('link_id'),
++    setAsideBy: uuid('set_aside_by'),
++    setAsideAt: at('set_aside_at'),
++    setAsideReason: text('set_aside_reason'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    foreignKey({
++      name: 'checklist_photos_checklist_fkey',
++      columns: [t.tenantId, t.checklistId],
++      foreignColumns: [checklists.tenantId, checklists.id],
++    }),
++    check('checklist_photos_item_key_check', sql`${t.itemKey} ~ '^[a-z][a-z0-9_]{0,39}$'`),
++    check('checklist_photos_position_min', sql`${t.position} >= 0`),
++    check('checklist_photos_by_check', sql`${t.addedBy} is null or ${t.linkId} is null`),
++    check(
++      'checklist_photos_set_aside_check',
++      sql`(${t.setAsideAt} is null) = (${t.setAsideReason} is null)
++        and (${t.setAsideBy} is null or ${t.setAsideAt} is not null)`,
++    ),
++    check(
++      'checklist_photos_set_aside_reason_len',
++      sql`char_length(${t.setAsideReason}) between 1 and 2000`,
++    ),
++    uniqueIndex('checklist_photos_file_key').on(t.tenantId, t.fileId),
++    index('checklist_photos_checklist_idx').on(t.tenantId, t.checklistId, t.position, t.id),
++  ],
++);
++
++/**
++ * Earlier and other answers of a checklist (migration 5006), only ever added. `answerVersion` is
++ * the number the answer had; it is not called `version`, which a restore raises.
++ */
++export const checklistAnswerHistory = tenantSchema.table(
++  'checklist_answer_history',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    checklistId: uuid('checklist_id').notNull(),
++    itemKey: text('item_key').notNull(),
++    answerVersion: integer('answer_version').notNull(),
++    state: text('state'),
++    value: jsonb('value'),
++    note: text('note'),
++    answeredBy: uuid('answered_by'),
++    linkId: uuid('link_id'),
++    answeredAt: at('answered_at').notNull(),
++    why: text('why').notNull(),
++    at: at('at').notNull().defaultNow(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    foreignKey({
++      name: 'checklist_answer_history_checklist_fkey',
++      columns: [t.tenantId, t.checklistId],
++      foreignColumns: [checklists.tenantId, checklists.id],
++    }),
++    check('checklist_answer_history_item_key_check', sql`${t.itemKey} ~ '^[a-z][a-z0-9_]{0,39}$'`),
++    check('checklist_answer_history_answer_version_min', sql`${t.answerVersion} >= 1`),
++    check(
++      'checklist_answer_history_state_check',
++      sql`${t.state} in ('ok', 'remark', 'fail', 'not_applicable')`,
++    ),
++    check('checklist_answer_history_value_check', sql`jsonb_typeof(${t.value}) <> 'null'`),
++    check('checklist_answer_history_value_size', sql`octet_length(${t.value}::text) <= 32768`),
++    check('checklist_answer_history_note_len', sql`char_length(${t.note}) <= 2000`),
++    check('checklist_answer_history_by_check', sql`${t.answeredBy} is null or ${t.linkId} is null`),
++    check(
++      'checklist_answer_history_why_check',
++      sql`${t.why} in ('replaced', 'not_chosen', 'third')`,
++    ),
++    index('checklist_answer_history_item_idx').on(t.tenantId, t.checklistId, t.itemKey, t.at, t.id),
++  ],
++);
++
++/**
++ * What was erased for good (migration 5007): ids, and keyed hashes of e-mail addresses. A tenant
++ * restore keeps the rows and erases again what they name.
++ */
++export const preparationErasures = tenantSchema.table(
++  'preparation_erasures',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    kind: text('kind').notNull(),
++    key: text('key').notNull(),
++    at: at('at').notNull().defaultNow(),
++    by: uuid('by'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.kind, t.key, t.at] }),
++    check(
++      'preparation_erasures_kind_check',
++      sql`${t.kind} in ('checklist', 'run', 'place', 'partner', 'address')`,
++    ),
++    check('preparation_erasures_key_len', sql`char_length(${t.key}) between 1 and 200`),
++  ],
++);
++
++/** The reports of checklists that are not locked (migration 5008), each of one person. */
++export const checklistReports = tenantSchema.table(
++  'checklist_reports',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    id: uuid('id').notNull(),
++    checklistId: uuid('checklist_id').notNull(),
++    checklistVersion: integer('checklist_version').notNull(),
++    userId: uuid('user_id').notNull(),
++    permVersion: integer('perm_version').notNull(),
++    lang: text('lang').notNull(),
++    state: text('state').notNull().default('making'),
++    error: text('error'),
++    fileId: uuid('file_id'),
++    size: bigint('size', { mode: 'number' }),
++    createdAt: at('created_at').notNull().defaultNow(),
++    finishedAt: at('finished_at'),
++    expiresAt: at('expires_at').notNull(),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.id] }),
++    foreignKey({
++      name: 'checklist_reports_checklist_fkey',
++      columns: [t.tenantId, t.checklistId],
++      foreignColumns: [checklists.tenantId, checklists.id],
++    }),
++    check('checklist_reports_checklist_version_min', sql`${t.checklistVersion} >= 1`),
++    check('checklist_reports_lang_len', sql`char_length(${t.lang}) between 1 and 35`),
++    check('checklist_reports_state_check', sql`${t.state} in ('making', 'done', 'failed')`),
++    check('checklist_reports_error_len', sql`char_length(${t.error}) <= 60`),
++    check('checklist_reports_size_min', sql`${t.size} >= 0`),
++    index('checklist_reports_checklist_idx').on(t.tenantId, t.checklistId),
++    index('checklist_reports_expiry_idx').on(t.tenantId, t.expiresAt),
++  ],
++);
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index 2def3ced50..26cd311bf4 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -115,6 +115,17 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   // T15K: the tax setup and the tax registrations go back with the entities they describe.
+   tax_entity_settings: { restore: 'restore' },
+   tax_registrations: { restore: 'restore' },
++  // TPREP1: checklists, their templates, answers and photos go back with the records they hang on.
++  // What was erased meanwhile is erased again (`preparation_erasures`). Pages of at most about
++  // 10 MB: a version's document is at most 400 kB, an answer with its rival about 100 kB.
++  checklist_templates: { restore: 'restore', pageRows: 100 },
++  checklist_template_versions: { restore: 'restore', pageRows: 25 },
++  checklists: { restore: 'restore' },
++  checklist_subjects: { restore: 'restore' },
++  checklist_answers: { restore: 'restore', pageRows: 100 },
++  checklist_photos: { restore: 'restore' },
++  checklist_answer_history: { restore: 'restore', pageRows: 200 },
++  checklist_reports: { restore: 'restore' },
+   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
+   // security settings.
+   audit_log: { restore: 'keep' },
+@@ -236,6 +247,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
+   shared_screens: { restore: 'keep' },
+   shared_screen_opens: { restore: 'keep' },
++  // TPREP1: what was erased for good must not come back with a restore.
++  preparation_erasures: { restore: 'keep' },
+   imports: { restore: 'restore' },
+   import_chunks: { restore: 'restore' },
+   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back
+diff --git a/packages/db/test/checklists-tables.test.ts b/packages/db/test/checklists-tables.test.ts
+new file mode 100644
+index 0000000000..72024ac083
+--- /dev/null
++++ b/packages/db/test/checklists-tables.test.ts
+@@ -0,0 +1,972 @@
++// The tables of checklists (TPREP1S02, migrations 5000 to 5008; docs/design/part-50.md section 4),
++// written by plain SQL as the two app roles inside a tenant context. The checks refuse a bad value;
++// the triggers refuse every change of a published version and of a locked checklist with its answers,
++// photos and earlier answers, but for the removal, the two file ids that are set once and the
++// version raise of a restore; a lock and a save at once never leave an answer written after the
++// lock. A refusal of a trigger is its code; every other one is its SQLSTATE. The swap of a restore
++// with the raise behind it is packages/server-admin/test/restore/checklists.test.ts.
++import { describe, expect, it } from 'vitest';
++import type { DbTarget, JsonObject, SqlRunner } from '../src/contract.ts';
++import { newId } from '../src/id.ts';
++import { newTenantId, pollUntil, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
++import { DENIED, insertSql, inTenant } from './contract/support.ts';
++import { must, OK, outcome, put, setTenant } from './documents/support.ts';
++import { tenantRows } from './tenant-rows.ts';
++
++const CHECK = '23514';
++const UNIQUE = '23505';
++const NOT_NULL = '23502';
++const FOREIGN = '23503';
++const LOCKED = 'CHECKLIST_LOCKED';
++const PUBLISHED = 'CHECKLIST_VERSION_PUBLISHED';
++const AT = '2026-12-30T09:00:00Z';
++const HASH = 'a1'.repeat(32);
++/** Children before what they refer to: the order in which the app has to delete them. */
++const TABLES = [
++  'checklist_subjects',
++  'checklist_answers',
++  'checklist_answer_history',
++  'checklist_photos',
++  'checklist_reports',
++  'checklists',
++  'checklist_template_versions',
++  'checklist_templates',
++  'preparation_erasures',
++];
++const APP_ROLES = ['client', 'admin'] as const;
++type AppRole = (typeof APP_ROLES)[number];
++
++/** Runs `fn` with a new tenant set, in every tenant database; rolled back. */
++async function everywhere(
++  role: AppRole,
++  fn: (c: SqlRunner, tenant: string) => Promise<void>,
++): Promise<void> {
++  for (const { target } of tenantDatabases()) {
++    const tenant = newTenantId();
++    await inTenant(role, target, tenant, (c) => fn(c, tenant));
++  }
++}
++
++/** For cases that need committed rows: what `fn` commits for the tenant is purged afterwards. */
++async function committed(fn: (tenant: string, target: DbTarget) => Promise<void>): Promise<void> {
++  for (const { target } of tenantDatabases()) {
++    const tenant = newTenantId();
++    try {
++      await fn(tenant, target);
++    } finally {
++      await purgeTenant(tenant);
++    }
++  }
++}
++
++/** The factory's row of `table` with `over` set on it, after the rows it depends on. */
++async function withParents(
++  c: SqlRunner,
++  table: string,
++  tenant: string,
++  over: JsonObject = {},
++): Promise<JsonObject> {
++  const make = tenantRows[table];
++  if (make === undefined) throw new Error(`no row factory for ${table}`);
++  const { row, parents = [] } = make(tenant);
++  for (const p of parents) await put(c, p.table, p.row);
++  return { ...row, ...over };
++}
++const tryPut = (c: SqlRunner, table: string, row: JsonObject): Promise<string> => {
++  const { text, params } = insertSql(table, row);
++  return outcome(c, text, params);
++};
++
++interface Seeded {
++  template: string;
++  version: string;
++  checklist: string;
++  photo: string;
++  earlier: string;
++}
++const LOCK = `update tenant.checklists
++   set state = 'complete', completed_at = now(), locked_at = now(),
++       locked_by_type = gen_random_uuid(), locked_by_id = gen_random_uuid(), version = version + 1
++ where id = $1::uuid`;
++
++const answerRow = (
++  tenant: string,
++  checklist: string,
++  item: string,
++  over: JsonObject = {},
++): JsonObject => ({
++  tenant_id: tenant,
++  checklist_id: checklist,
++  item_key: item,
++  state: 'ok',
++  answered_by: newId(),
++  answered_at: AT,
++  version: 2,
++  ...over,
++});
++const photoRow = (tenant: string, checklist: string): JsonObject => ({
++  tenant_id: tenant,
++  id: newId(),
++  checklist_id: checklist,
++  item_key: 'front',
++  file_id: newId(),
++  position: 0,
++  added_by: newId(),
++});
++const earlierRow = (tenant: string, checklist: string): JsonObject => ({
++  tenant_id: tenant,
++  id: newId(),
++  checklist_id: checklist,
++  item_key: 'tyres',
++  answer_version: 2,
++  value: 'three millimetres',
++  answered_by: newId(),
++  answered_at: AT,
++  why: 'replaced',
++});
++
++/**
++ * A published version and a checklist of it, version 4, with two answers, an earlier answer, a photo,
++ * a subject and a report. It is locked afterwards unless `open`.
++ */
++async function seed(c: SqlRunner, tenant: string, open = false): Promise<Seeded> {
++  const template = newId();
++  const version = newId();
++  const checklist = newId();
++  await put(c, 'checklist_templates', {
++    tenant_id: tenant,
++    id: template,
++    name: { en: 'Arrival check' },
++    live_version_id: version,
++  });
++  await put(c, 'checklist_template_versions', {
++    tenant_id: tenant,
++    id: version,
++    template_id: template,
++    number: 1,
++    doc: { format: 1, sections: [] },
++    sha256: HASH,
++    published_at: AT,
++    published_by: newId(),
++  });
++  await put(c, 'checklists', {
++    tenant_id: tenant,
++    id: checklist,
++    template_version_id: version,
++    title: 'Arrival check',
++    version: 4,
++  });
++  await put(c, 'checklist_answers', answerRow(tenant, checklist, 'tyres', { version: 3 }));
++  await put(
++    c,
++    'checklist_answers',
++    answerRow(tenant, checklist, 'keys', {
++      state: null,
++      value: 'two',
++      note: 'One is a spare',
++      rival: { value: 'one' },
++      version: 4,
++    }),
++  );
++  const photo = photoRow(tenant, checklist);
++  await put(c, 'checklist_photos', photo);
++  const earlier = earlierRow(tenant, checklist);
++  await put(c, 'checklist_answer_history', earlier);
++  await put(c, 'checklist_subjects', {
++    tenant_id: tenant,
++    type_id: newId(),
++    record_id: newId(),
++    checklist_id: checklist,
++  });
++  await put(c, 'checklist_reports', {
++    tenant_id: tenant,
++    id: newId(),
++    checklist_id: checklist,
++    checklist_version: 4,
++    user_id: newId(),
++    perm_version: 1,
++    lang: 'en',
++    expires_at: '2030-01-01T00:00:00Z',
++  });
++  if (!open) await must(c, LOCK, [checklist]);
++  return { template, version, checklist, photo: String(photo.id), earlier: String(earlier.id) };
++}
++
++/** The setting of a removal, for the rest of the transaction. */
++const removal = (c: SqlRunner, value = 'on') =>
++  c.query(`select set_config('erp.checklist_removal', $1, true)`, [value]);
++
++/** The tenant's rows per table, as text without the order. */
++async function contents(c: SqlRunner): Promise<Record<string, string[]>> {
++  const out: Record<string, string[]> = {};
++  for (const table of TABLES) {
++    const rows = await c.query<{ row: string }>(
++      `select to_jsonb(t)::text as row from tenant.${table} t order by 1`,
++    );
++    out[table] = rows.map((r) => r.row);
++  }
++  return out;
++}
++
++type Statement = [what: string, text: string, params: unknown[]];
++const inserting = (what: string, table: string, row: JsonObject): Statement => {
++  const { text, params } = insertSql(table, row);
++  return [what, text, params];
++};
++/** What nobody may do to what belongs to a locked checklist, an update of the history aside. */
++function partWrites(tenant: string, s: Seeded): Statement[] {
++  const answers = 'tenant.checklist_answers';
++  const again = insertSql('checklist_answers', answerRow(tenant, s.checklist, 'tyres'));
++  return [
++    inserting('a new answer', 'checklist_answers', answerRow(tenant, s.checklist, 'lights')),
++    [
++      'an answer by upsert',
++      `${again.text} on conflict (tenant_id, checklist_id, item_key) do update set note = 'x'`,
++      again.params,
++    ],
++    ['a note', `update ${answers} set note = 'x' where checklist_id = $1`, [s.checklist]],
++    ['a value', `update ${answers} set value = '"x"' where checklist_id = $1`, [s.checklist]],
++    ['no change', `update ${answers} set note = note where checklist_id = $1`, [s.checklist]],
++    ['an answer gone', `delete from ${answers} where checklist_id = $1`, [s.checklist]],
++    inserting('a new photo', 'checklist_photos', photoRow(tenant, s.checklist)),
++    [
++      'a photo set aside',
++      `update tenant.checklist_photos set set_aside_at = now(), set_aside_reason = 'blurred'
++        where id = $1`,
++      [s.photo],
++    ],
++    [
++      'another file',
++      'update tenant.checklist_photos set file_id = gen_random_uuid() where id = $1',
++      [s.photo],
++    ],
++    ['a photo gone', 'delete from tenant.checklist_photos where id = $1', [s.photo]],
++    inserting(
++      'an earlier answer added',
++      'checklist_answer_history',
++      earlierRow(tenant, s.checklist),
++    ),
++    [
++      'an earlier answer gone',
++      'delete from tenant.checklist_answer_history where id = $1',
++      [s.earlier],
++    ],
++  ];
++}
++
++describe('the rows of the checklist tables', () => {
++  it.each(APP_ROLES)('take the row of each factory, as %s', async (role) => {
++    await everywhere(role, async (c, tenant) => {
++      for (const table of TABLES) {
++        expect(await tryPut(c, table, await withParents(c, table, tenant)), table).toBe(OK);
++      }
++    });
++  });
++
++  const complete = { state: 'complete', completed_at: AT };
++  const by = { locked_by_type: newId(), locked_by_id: newId() };
++  const published = { number: 1, sha256: HASH, published_at: AT };
++  // `{"a": "..."}` is 9 bytes around the text, `"..."` is 2.
++  const sized = (bytes: number): JsonObject => ({ a: 'x'.repeat(bytes - 9) });
++  const text = (bytes: number) => 'x'.repeat(bytes - 2);
++  const bad: [table: string, constraint: string, over: JsonObject][] = [
++    ['checklist_templates', 'name_object', { name: 'Arrival check' }],
++    ['checklist_templates', 'name_size', { name: sized(65_537) }],
++    ['checklist_templates', 'origin_key_len', { origin_key: '' }],
++    ['checklist_templates', 'origin_key_len', { origin_key: 'k'.repeat(201) }],
++    ['checklist_templates', 'origin_sha256_check', { origin_sha256: 'A'.repeat(64) }],
++    ['checklist_templates', 'version_min', { version: 0 }],
++    ['checklist_template_versions', 'number_min', { ...published, number: 0 }],
++    ['checklist_template_versions', 'doc_object', { doc: [] }],
++    ['checklist_template_versions', 'doc_size', { doc: sized(409_601) }],
++    ['checklist_template_versions', 'sha256_check', { ...published, sha256: HASH.slice(1) }],
++    ['checklist_template_versions', 'published_check', { number: 1 }],
++    ['checklist_template_versions', 'published_check', { sha256: HASH }],
++    ['checklist_template_versions', 'published_check', { published_at: AT }],
++    ['checklist_template_versions', 'published_check', { published_by: newId() }],
++    ['checklists', 'title_len', { title: '' }],
++    ['checklists', 'title_len', { title: 't'.repeat(201) }],
++    ['checklists', 'state_check', { state: 'open' }],
++    ['checklists', 'completed_check', { state: 'complete' }],
++    ['checklists', 'completed_check', { completed_at: AT }],
++    ['checklists', 'completed_check', { completed_by: newId() }],
++    ['checklists', 'locked_check', { ...complete, locked_at: AT }],
++    ['checklists', 'locked_check', { ...complete, ...by }],
++    ['checklists', 'locked_check', { ...by, locked_at: AT }],
++    ['checklists', 'report_check', { report_file_id: newId() }],
++    ['checklists', 'version_min', { version: 0 }],
++    ['checklist_answers', 'item_key_check', { item_key: 'Tyres' }],
++    ['checklist_answers', 'item_key_check', { item_key: 'k'.repeat(41) }],
++    ['checklist_answers', 'state_check', { state: 'good' }],
++    ['checklist_answers', 'value_size', { value: text(32_769) }],
++    ['checklist_answers', 'note_len', { note: 'n'.repeat(2001) }],
++    ['checklist_answers', 'by_check', { link_id: newId() }],
++    ['checklist_answers', 'rival_object', { rival: 'ok' }],
++    ['checklist_answers', 'rival_size', { rival: sized(65_537) }],
++    ['checklist_answers', 'version_min', { version: 0 }],
++    ['checklist_photos', 'item_key_check', { item_key: '' }],
++    ['checklist_photos', 'position_min', { position: -1 }],
++    ['checklist_photos', 'by_check', { link_id: newId() }],
++    ['checklist_photos', 'set_aside_check', { set_aside_at: AT }],
++    ['checklist_photos', 'set_aside_check', { set_aside_reason: 'blurred' }],
++    ['checklist_photos', 'set_aside_check', { set_aside_by: newId() }],
++    ['checklist_photos', 'set_aside_reason_len', { set_aside_at: AT, set_aside_reason: '' }],
++    ['checklist_answer_history', 'item_key_check', { item_key: '1st' }],
++    ['checklist_answer_history', 'answer_version_min', { answer_version: 0 }],
++    ['checklist_answer_history', 'state_check', { state: 'good' }],
++    ['checklist_answer_history', 'value_size', { value: text(32_769) }],
++    ['checklist_answer_history', 'note_len', { note: 'n'.repeat(2001) }],
++    ['checklist_answer_history', 'by_check', { link_id: newId() }],
++    ['checklist_answer_history', 'why_check', { why: 'other' }],
++    ['checklist_reports', 'checklist_version_min', { checklist_version: 0 }],
++    ['checklist_reports', 'lang_len', { lang: '' }],
++    ['checklist_reports', 'state_check', { state: 'queued' }],
++    ['checklist_reports', 'error_len', { error: 'e'.repeat(61) }],
++    ['checklist_reports', 'size_min', { size: -1 }],
++    ['preparation_erasures', 'kind_check', { kind: 'unit' }],
++    ['preparation_erasures', 'key_len', { key: '' }],
++  ];
++  it('refuse every bad value, each by its own check', async () => {
++    await everywhere('client', async (c, tenant) => {
++      for (const [table, constraint, over] of bad) {
++        const row = await withParents(c, table, tenant, over);
++        const { text: statement, params } = insertSql(table, row);
++        await c.query('savepoint bad');
++        const got = await c.query(statement, params).then(
++          () => 'stored',
++          (e: unknown) => {
++            const { code, constraint_name } = e as { code?: string; constraint_name?: string };
++            return { code, constraint_name };
++          },
++        );
++        await c.query('rollback to savepoint bad');
++        expect(got, `${table} ${constraint}`).toEqual({
++          code: CHECK,
++          constraint_name: `${table}_${constraint}`,
++        });
++      }
++    });
++  });
++
++  it('take every state, kind and reason, and each size at its limit', async () => {
++    const answers = ['ok', 'remark', 'fail', 'not_applicable', null];
++    const erased = ['checklist', 'run', 'place', 'partner', 'address'];
++    const good: [table: string, over: JsonObject][] = [
++      ['checklist_templates', { name: sized(65_536), origin_key: 'k'.repeat(200) }],
++      ['checklist_templates', { origin_key: 'neutral.arrival', origin_sha256: HASH }],
++      ['checklist_template_versions', { ...published, doc: sized(409_600) }],
++      ['checklists', { title: 't'.repeat(200) }],
++      ['checklists', complete],
++      ['checklists', { ...complete, completed_by: newId(), ...by, locked_at: AT }],
++      ['checklists', { ...complete, ...by, locked_at: AT, report_file_id: newId() }],
++      ...answers.map((state): [string, JsonObject] => ['checklist_answers', { state }]),
++      ['checklist_answers', { item_key: 'k'.repeat(40), value: text(32_768) }],
++      ['checklist_answers', { note: 'é'.repeat(2000), rival: sized(65_536) }],
++      ['checklist_answers', { answered_by: null, link_id: newId() }],
++      ['checklist_photos', { set_aside_at: AT, set_aside_reason: 'r'.repeat(2000) }],
++      ['checklist_photos', { added_by: null, link_id: newId(), small_file_id: newId() }],
++      ...['replaced', 'not_chosen', 'third'].map((why): [string, JsonObject] => [
++        'checklist_answer_history',
++        { why },
++      ]),
++      ...['making', 'done', 'failed'].map((state): [string, JsonObject] => [
++        'checklist_reports',
++        { state, error: 'e'.repeat(60), size: 0 },
++      ]),
++      ...erased.map((kind): [string, JsonObject] => ['preparation_erasures', { kind }]),
++    ];
++    await everywhere('client', async (c, tenant) => {
++      for (const [table, over] of good) {
++        const row = await withParents(c, table, tenant, over);
++        expect(await tryPut(c, table, row), `${table} ${Object.keys(over)}`).toBe(OK);
++      }
++    });
++  });
++
++  it('take no JSON null as a value, and no answer without the number of its checklist', async () => {
++    await everywhere('client', async (c, tenant) => {
++      const s = await seed(c, tenant, true);
++      const ids = [tenant, s.checklist];
++      const answer = `insert into tenant.checklist_answers
++          (tenant_id, checklist_id, item_key, value, answered_at, version)
++        values ($1::uuid, $2::uuid, 'lights', 'null'::jsonb, now(), 2)`;
++      expect(await outcome(c, answer, ids)).toBe(CHECK);
++      const earlier = `insert into tenant.checklist_answer_history
++          (tenant_id, id, checklist_id, item_key, answer_version, value, answered_at, why)
++        values ($1::uuid, $3::uuid, $2::uuid, 'lights', 2, 'null'::jsonb, now(), 'replaced')`;
++      expect(await outcome(c, earlier, [...ids, newId()])).toBe(CHECK);
++      const { version: _, ...without } = answerRow(tenant, s.checklist, 'lights');
++      expect(await tryPut(c, 'checklist_answers', without)).toBe(NOT_NULL);
++    });
++  });
++
++  it('are unique: an origin, a number and a draft per template, a file per photo; in one tenant only', async () => {
++    await everywhere('client', async (c, tenant) => {
++      const s = await seed(c, tenant, true);
++      const origin = { origin_key: 'neutral.arrival' };
++      const template = () => withParents(c, 'checklist_templates', tenant, origin);
++      expect(await tryPut(c, 'checklist_templates', await template())).toBe(OK);
++      expect(await tryPut(c, 'checklist_templates', await template())).toBe(UNIQUE);
++      const version = (over: JsonObject = {}): JsonObject => ({
++        tenant_id: tenant,
++        id: newId(),
++        template_id: s.template,
++        doc: { format: 1, sections: [] },
++        ...over,
++      });
++      expect(await tryPut(c, 'checklist_template_versions', version(published))).toBe(UNIQUE);
++      const second = version({ ...published, number: 2 });
++      expect(await tryPut(c, 'checklist_template_versions', second)).toBe(OK);
++      expect(await tryPut(c, 'checklist_template_versions', version())).toBe(OK);
++      expect(await tryPut(c, 'checklist_template_versions', version())).toBe(UNIQUE);
++      const photo = photoRow(tenant, s.checklist);
++      expect(await tryPut(c, 'checklist_photos', photo)).toBe(OK);
++      expect(await tryPut(c, 'checklist_photos', { ...photo, id: newId() })).toBe(UNIQUE);
++      // Another tenant may have the same origin and the same file id.
++      const other = newTenantId();
++      await setTenant(c, other);
++      const theirs = await seed(c, other, true);
++      const same = await withParents(c, 'checklist_templates', other, origin);
++      expect(await tryPut(c, 'checklist_templates', same)).toBe(OK);
++      const theirPhoto = { ...photoRow(other, theirs.checklist), file_id: photo.file_id as string };
++      expect(await tryPut(c, 'checklist_photos', theirPhoto)).toBe(OK);
++    });
++  });
++
++  it('belong to a checklist that is there', async () => {
++    await everywhere('client', async (c, tenant) => {
++      for (const table of TABLES.slice(0, 5)) {
++        const row = await withParents(c, table, tenant, { checklist_id: newId() });
++        expect(await tryPut(c, table, row), table).toBe(FOREIGN);
++      }
++      const s = await seed(c, tenant, true);
++      expect(await outcome(c, 'delete from tenant.checklists where id = $1', [s.checklist])).toBe(
++        FOREIGN,
++      );
++    });
++  });
++});
++
++describe('the catalog of the checklist tables', () => {
++  it('no foreign key acts by itself: it would run as the owner, past the triggers', async () => {
++    for (const { id, target } of tenantDatabases()) {
++      const keys = await withConn('migrator', target, (c) =>
++        c.query<{ name: string; on_delete: string; on_update: string }>(
++          `select k.conname::text as name, k.confdeltype::text as on_delete,
++                  k.confupdtype::text as on_update
++             from pg_constraint k join pg_class c on c.oid = k.conrelid
++            where k.contype = 'f' and c.relnamespace = 'tenant'::regnamespace
++              and c.relname::text = any($1::text[])
++            order by k.conname::text collate "C"`,
++          [TABLES],
++        ),
++      );
++      expect(keys, id).toEqual(
++        [
++          'checklist_answer_history_checklist_fkey',
++          'checklist_answers_checklist_fkey',
++          'checklist_photos_checklist_fkey',
++          'checklist_reports_checklist_fkey',
++          'checklist_subjects_checklist_fkey',
++          'checklist_template_versions_template_fkey',
++          'checklists_template_version_fkey',
++        ].map((name) => ({ name, on_delete: 'a', on_update: 'a' })),
++      );
++    }
++  });
++
++  it('has the indexes the reads need', async () => {
++    for (const { id, target } of tenantDatabases()) {
++      const rows = await withConn('migrator', target, (c) =>
++        c.query<{ name: string; def: string }>(
++          `select indexname::text as name, indexdef::text as def from pg_indexes
++            where schemaname = 'tenant' and tablename::text = any($1::text[])`,
++          [TABLES],
++        ),
++      );
++      const defs = Object.fromEntries(rows.map((r) => [r.name, r.def.replace(/^.* USING /, '')]));
++      expect(defs, id).toEqual({
++        checklist_templates_pkey: 'btree (tenant_id, id)',
++        checklist_templates_origin_key:
++          'btree (tenant_id, origin_key) WHERE (origin_key IS NOT NULL)',
++        checklist_template_versions_pkey: 'btree (tenant_id, id)',
++        checklist_template_versions_number_key: 'btree (tenant_id, template_id, number)',
++        checklist_template_versions_draft_key:
++          'btree (tenant_id, template_id) WHERE (published_at IS NULL)',
++        checklists_pkey: 'btree (tenant_id, id)',
++        checklists_template_version_idx: 'btree (tenant_id, template_version_id)',
++        checklist_subjects_pkey: 'btree (tenant_id, type_id, record_id, checklist_id)',
++        checklist_subjects_checklist_idx: 'btree (tenant_id, checklist_id)',
++        checklist_answers_pkey: 'btree (tenant_id, checklist_id, item_key)',
++        checklist_photos_pkey: 'btree (tenant_id, id)',
++        checklist_photos_file_key: 'btree (tenant_id, file_id)',
++        checklist_photos_checklist_idx: 'btree (tenant_id, checklist_id, "position", id)',
++        checklist_answer_history_pkey: 'btree (tenant_id, id)',
++        checklist_answer_history_item_idx: 'btree (tenant_id, checklist_id, item_key, at, id)',
++        checklist_reports_pkey: 'btree (tenant_id, id)',
++        checklist_reports_checklist_idx: 'btree (tenant_id, checklist_id)',
++        checklist_reports_expiry_idx: 'btree (tenant_id, expires_at)',
++        preparation_erasures_pkey: 'btree (tenant_id, kind, key, at)',
++      });
++    }
++  });
++});
++
++describe.each(APP_ROLES)('a published version, as %s', (role) => {
++  it('is not changed, not taken back and not deleted, not even by a removal', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const s = await seed(c, tenant);
++      const where = `where id = '${s.version}'`;
++      const table = 'tenant.checklist_template_versions';
++      const before = await contents(c);
++      for (const mark of ['off', 'on']) {
++        await removal(c, mark);
++        for (const statement of [
++          `update ${table} set doc = '{"format": 1}' ${where}`,
++          `update ${table} set number = 2 ${where}`,
++          `update ${table} set doc = doc ${where}`,
++          `update ${table} set published_at = null, published_by = null, number = null,
++                  sha256 = null ${where}`,
++          `delete from ${table} ${where}`,
++        ]) {
++          expect(await outcome(c, statement), `${mark}: ${statement}`).toBe(PUBLISHED);
++        }
++      }
++      expect(await contents(c)).toEqual(before);
++    });
++  });
++
++  it('comes from a draft, which is changed, published or deleted', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const table = 'checklist_template_versions';
++      const draft = await withParents(c, table, tenant);
++      await put(c, table, draft);
++      await must(c, `update tenant.${table} set doc = '{"format": 1}' where id = $1`, [draft.id]);
++      const publish = `update tenant.${table} set number = 1, sha256 = $2, published_at = now()
++                        where id = $1`;
++      await must(c, publish, [draft.id, HASH]);
++      expect(await outcome(c, publish, [draft.id, HASH])).toBe(PUBLISHED);
++      const other = await withParents(c, table, tenant);
++      await put(c, table, other);
++      await must(c, `delete from tenant.${table} where id = $1`, [other.id]);
++    });
++  });
++});
++
++describe.each(APP_ROLES)('a locked checklist, as %s', (role) => {
++  it('does not change and does not go', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const s = await seed(c, tenant);
++      const before = await contents(c);
++      for (const set of [
++        `title = 'x'`,
++        'title = title',
++        `state = 'draft', completed_at = null, locked_at = null, locked_by_type = null,
++         locked_by_id = null`,
++        `locked_at = now() + interval '1 day'`,
++        'filler_id = gen_random_uuid()',
++        'version = version - 1',
++        `version = version + 1, title = 'x'`,
++        `report_file_id = gen_random_uuid(), title = 'x'`,
++        'report_file_id = gen_random_uuid(), version = version + 1',
++      ]) {
++        const text = `update tenant.checklists set ${set} where id = $1`;
++        expect(await outcome(c, text, [s.checklist]), set).toBe(LOCKED);
++      }
++      const gone = 'delete from tenant.checklists where id = $1';
++      expect(await outcome(c, gone, [s.checklist])).toBe(LOCKED);
++      expect(await contents(c)).toEqual(before);
++    });
++  });
++
++  it('keeps its answers, photos and earlier answers as they are', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const s = await seed(c, tenant);
++      const before = await contents(c);
++      for (const [what, text, params] of partWrites(tenant, s)) {
++        expect(await outcome(c, text, params), what).toBe(LOCKED);
++      }
++      expect(await contents(c)).toEqual(before);
++    });
++  });
++
++  it('while it is open, all of that is done', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const s = await seed(c, tenant, true);
++      for (const [what, text, params] of partWrites(tenant, s)) {
++        expect(await outcome(c, text, params), what).toBe(OK);
++      }
++      await must(c, `update tenant.checklists set title = 'x' where id = $1`, [s.checklist]);
++    });
++  });
++
++  it('an answer or a photo moves neither to it nor from it', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const locked = await seed(c, tenant);
++      const open = await seed(c, tenant, true);
++      for (const [from, to] of [
++        [locked, open],
++        [open, locked],
++      ] as const) {
++        for (const table of ['checklist_answers', 'checklist_photos']) {
++          const text = `update tenant.${table} set checklist_id = $2 where checklist_id = $1`;
++          expect(await outcome(c, text, [from.checklist, to.checklist]), table).toBe(LOCKED);
++        }
++      }
++    });
++  });
++
++  it('a statement that changes the tenant while it runs gets past no trigger', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const s = await seed(c, tenant);
++      const other = newTenantId();
++      const before = await contents(c);
++      const switched = `set_config('app.tenant_id', $2, true)`;
++      const answers = 'tenant.checklist_answers';
++      const cases: [text: string, code: string][] = [
++        [`update ${answers} set note = ${switched} where checklist_id = $1`, FOREIGN],
++        [`delete from ${answers} where checklist_id = $1 and ${switched} is not null`, FOREIGN],
++        [
++          `update ${answers} set tenant_id = $3::uuid, note = ${switched} where checklist_id = $1`,
++          DENIED,
++        ],
++        [
++          `update tenant.checklists set tenant_id = $3::uuid, title = ${switched} where id = $1`,
++          DENIED,
++        ],
++        [`delete from tenant.checklists where id = $1 and ${switched} is not null`, LOCKED],
++      ];
++      for (const [text, code] of cases) {
++        const params = text.includes('$3') ? [s.checklist, other, other] : [s.checklist, other];
++        expect(await outcome(c, text, params), text).toBe(code);
++      }
++      expect(await contents(c)).toEqual(before);
++    });
++  });
++
++  it('gets its report and the small picture of a photo, each once and alone', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const s = await seed(c, tenant);
++      for (const [table, column, more, id] of [
++        ['checklists', 'report_file_id', `title = 'x'`, s.checklist],
++        ['checklist_photos', 'small_file_id', 'position = 9', s.photo],
++      ] as const) {
++        const set = (what: string) =>
++          outcome(c, `update tenant.${table} set ${what} where id = $1`, [id]);
++        expect(await set(`${column} = null`), column).toBe(LOCKED);
++        expect(await set(`${column} = gen_random_uuid(), ${more}`), column).toBe(LOCKED);
++        await must(c, `update tenant.${table} set ${column} = $2::uuid where id = $1`, [
++          id,
++          newId(),
++        ]);
++        expect(await set(`${column} = gen_random_uuid()`), column).toBe(LOCKED);
++        expect(await set(`${column} = null`), column).toBe(LOCKED);
++      }
++    });
++  });
++
++  it('goes with all that belongs to it once the removal is marked, and changes under no mark', async () => {
++    await everywhere(role, async (c, tenant) => {
++      const s = await seed(c, tenant);
++      const gone = 'delete from tenant.checklist_answers where checklist_id = $1';
++      for (const value of ['', 'off', 'ON', 'true', '1']) {
++        await removal(c, value);
++        expect(await outcome(c, gone, [s.checklist]), value).toBe(LOCKED);
++      }
++      await removal(c);
++      for (const [what, text, params] of partWrites(tenant, s)) {
++        if (text.startsWith('delete')) continue;
++        expect(await outcome(c, text, params), what).toBe(LOCKED);
++      }
++      const title = `update tenant.checklists set title = 'x' where id = $1`;
++      expect(await outcome(c, title, [s.checklist])).toBe(LOCKED);
++      for (const table of TABLES.slice(0, 5)) {
++        await must(c, `delete from tenant.${table} where checklist_id = $1`, [s.checklist]);
++      }
++      await must(c, 'delete from tenant.checklists where id = $1', [s.checklist]);
++    });
++  });
++
++  it('the mark of a removal ends with its transaction', async () => {
++    await committed(async (tenant, target) => {
++      const s = await inTenant(role, target, tenant, (c) => seed(c, tenant), true);
++      const got = await withConn(role, target, async (c) => {
++        await c.query('begin');
++        await setTenant(c, tenant);
++        await removal(c);
++        await c.query('commit');
++        await c.query('begin');
++        await setTenant(c, tenant);
++        const text = 'delete from tenant.checklist_answers where checklist_id = $1';
++        const out = await outcome(c, text, [s.checklist]);
++        await c.query('rollback');
++        return out;
++      });
++      expect(got).toBe(LOCKED);
++    });
++  });
++});
++
++describe('the version raise of a restore on a locked checklist', () => {
++  const RAISED = ['checklists', 'checklist_answers'];
++  it('is done by the staff role, upwards and alone', async () => {
++    await everywhere('admin', async (c, tenant) => {
++      await seed(c, tenant);
++      const set = (table: string, what: string) =>
++        outcome(c, `update tenant.${table} set ${what} where tenant_id = $1`, [tenant]);
++      const other = { checklists: `title = 'x'`, checklist_answers: `note = 'x'` };
++      for (const table of RAISED) {
++        const before = await contents(c);
++        // The statement of `raiseVersions` (packages/server-admin/src/restore/versions.ts).
++        expect(await set(table, 'version = 12'), table).toBe(OK);
++        const raised = (before[table] ?? []).map((row) => ({ ...JSON.parse(row), version: 12 }));
++        const after = await contents(c);
++        const rows = (after[table] ?? []).map((row) => JSON.parse(row) as JsonObject);
++        expect(rows, table).toHaveLength(raised.length);
++        expect(rows, table).toEqual(expect.arrayContaining(raised));
++        expect({ ...after, [table]: [] }).toEqual({ ...before, [table]: [] });
++        expect(await set(table, 'version = 12'), table).toBe(LOCKED);
++        expect(await set(table, 'version = 11'), table).toBe(LOCKED);
++        const more = other[table as keyof typeof other];
++        expect(await set(table, `version = 13, ${more}`), table).toBe(LOCKED);
++      }
++    });
++  });
++
++  it('is refused for the app', async () => {
++    await everywhere('client', async (c, tenant) => {
++      await seed(c, tenant);
++      for (const table of RAISED) {
++        const text = `update tenant.${table} set version = 12 where tenant_id = $1`;
++        expect(await outcome(c, text, [tenant]), table).toBe(LOCKED);
++      }
++    });
++  });
++});
++
++describe('a lock and a save at once', () => {
++  /** Waits until each of the sessions waits for a lock. */
++  const waiting = (target: DbTarget, pids: readonly number[], count: number) =>
++    withConn('migrator', target, (c) =>
++      pollUntil(async () => {
++        if (pids.length < count) return undefined;
++        const [row] = await c.query<{ blocked: boolean }>(
++          `select bool_and(cardinality(pg_blocking_pids(p::int)) > 0) as blocked
++             from unnest($1::text[]) p`,
++          [pids.map(String)],
++        );
++        return row?.blocked;
++      }),
++    );
++  const pidOf = async (c: SqlRunner): Promise<number> =>
++    Number((await c.query('select pg_backend_pid() as pid'))[0]?.pid);
++
++  /**
++   * The checklist is being locked while the writes of `partWrites` come in, each in a session of its
++   * own; the lock ends with `end`. Answers what each write got. The upsert stays out: it takes the
++   * checklist before the answer and the plain updates here the other way round, so once a lock is
++   * given up the two could wait for each other (the app locks the checklist first, always).
++   */
++  async function savesDuring(end: 'commit' | 'rollback', tenant: string, target: DbTarget) {
++    const s = await inTenant('client', target, tenant, (c) => seed(c, tenant, true), true);
++    const writes = partWrites(tenant, s).filter(([, text]) => !text.includes('on conflict'));
++    const pids: number[] = [];
++    return withConn('client', target, async (locker) => {
++      await locker.query('begin');
++      await setTenant(locker, tenant);
++      await must(locker, LOCK, [s.checklist]);
++      const saves = writes.map(([what, text, params]) =>
++        withConn('client', target, async (c) => {
++          await c.query('begin');
++          await setTenant(c, tenant);
++          pids.push(await pidOf(c));
++          const got = await outcome(c, text, params);
++          await c.query('rollback');
++          return [what, got];
++        }),
++      );
++      try {
++        await waiting(target, pids, writes.length);
++      } finally {
++        await locker.query(end);
++        await Promise.allSettled(saves);
++      }
++      return Promise.all(saves);
++    });
++  }
++
++  it('the lock first: every save waits for it and is refused, no answer after the lock', async () => {
++    await committed(async (tenant, target) => {
++      const got = await savesDuring('commit', tenant, target);
++      expect(got).toEqual(got.map(([what]) => [what, LOCKED]));
++      expect(got.length).toBeGreaterThan(10);
++    });
++  });
++
++  it('a lock that is given up lets the saves through', async () => {
++    await committed(async (tenant, target) => {
++      const got = await savesDuring('rollback', tenant, target);
++      expect(got).toEqual(got.map(([what]) => [what, OK]));
++    });
++  });
++
++  it('the save first: the lock waits for it and closes over its answer', async () => {
++    await committed(async (tenant, target) => {
++      const s = await inTenant('client', target, tenant, (c) => seed(c, tenant, true), true);
++      const pids: number[] = [];
++      const locked = await withConn('client', target, async (c) => {
++        await c.query('begin');
++        await setTenant(c, tenant);
++        await put(c, 'checklist_answers', answerRow(tenant, s.checklist, 'lights'));
++        const lock = inTenant(
++          'client',
++          target,
++          tenant,
++          async (locker) => {
++            pids.push(await pidOf(locker));
++            const [row] = await locker.query<{ answers: number }>(
++              `with l as (${LOCK} returning id)
++               select count(*)::int as answers from l`,
++              [s.checklist],
++            );
++            const [seen] = await locker.query<{ n: number }>(
++              `select count(*)::int as n from tenant.checklist_answers where checklist_id = $1`,
++              [s.checklist],
++            );
++            return { locked: row?.answers, answers: seen?.n };
++          },
++          true,
++        );
++        try {
++          await waiting(target, pids, 1);
++        } finally {
++          await c.query('commit');
++          await Promise.allSettled([lock]);
++        }
++        return lock;
++      });
++      // The two of the seed and the one that was under way.
++      expect(locked).toEqual({ locked: 1, answers: 3 });
++      const late = await inTenant('client', target, tenant, (c) =>
++        tryPut(c, 'checklist_answers', answerRow(tenant, s.checklist, 'radio')),
++      );
++      expect(late).toBe(LOCKED);
++    });
++  });
++
++  it('two saves that write their answer before the number follow each other', async () => {
++    await committed(async (tenant, target) => {
++      const s = await inTenant('client', target, tenant, (c) => seed(c, tenant, true), true);
++      const raise = 'update tenant.checklists set version = version + 1 where id = $1';
++      const pids: number[] = [];
++      const second = await withConn('client', target, async (c) => {
++        await c.query('begin');
++        await setTenant(c, tenant);
++        await put(c, 'checklist_answers', answerRow(tenant, s.checklist, 'lights'));
++        const other = inTenant(
++          'client',
++          target,
++          tenant,
++          async (d) => {
++            pids.push(await pidOf(d));
++            await put(d, 'checklist_answers', answerRow(tenant, s.checklist, 'radio'));
++            return outcome(d, raise, [s.checklist]);
++          },
++          true,
++        );
++        try {
++          await waiting(target, pids, 1);
++          // With a shared lock on the checklist each would wait for the other here.
++          await must(c, raise, [s.checklist]);
++        } finally {
++          await c.query('commit');
++          await Promise.allSettled([other]);
++        }
++        return other;
++      });
++      expect(second).toBe(OK);
++      const [row] = await inTenant('client', target, tenant, (c) =>
++        c.query('select version from tenant.checklists where id = $1', [s.checklist]),
++      );
++      expect(row).toEqual({ version: 6 });
++    });
++  });
++});
++
++describe('what the app roles may do', () => {
++  it.each(APP_ROLES)(
++    'only add and read what was erased and earlier answers, as %s',
++    async (role) => {
++      await everywhere(role, async (c, tenant) => {
++        const s = await seed(c, tenant, true);
++        const history = `update tenant.checklist_answer_history set note = 'x' where id = $1`;
++        expect(await outcome(c, history, [s.earlier])).toBe(DENIED);
++        const table = 'preparation_erasures';
++        const key = `k1:${HASH}`;
++        const row = { tenant_id: tenant, kind: 'address', key, at: AT, by: newId() };
++        expect(await tryPut(c, table, row)).toBe(OK);
++        expect(await tryPut(c, table, row)).toBe(UNIQUE);
++        // Erased, entered again and erased again: both times stay.
++        expect(await tryPut(c, table, { ...row, at: '2026-12-31T09:00:00Z' })).toBe(OK);
++        const [read] = await c.query(
++          `select count(*)::int as n from tenant.${table} where key = $1`,
++          [key],
++        );
++        expect(read).toEqual({ n: 2 });
++        expect(await outcome(c, `update tenant.${table} set by = null`)).toBe(DENIED);
++        await removal(c);
++        expect(await outcome(c, `delete from tenant.${table}`)).toBe(DENIED);
++      });
++    },
++  );
++
++  it('a report is written, changed and deleted, also of a locked checklist', async () => {
++    await everywhere('client', async (c, tenant) => {
++      const s = await seed(c, tenant);
++      await must(
++        c,
++        `update tenant.checklist_reports set state = 'done', finished_at = now(),
++                file_id = gen_random_uuid(), size = 12 where checklist_id = $1`,
++        [s.checklist],
++      );
++      await must(c, 'delete from tenant.checklist_reports where checklist_id = $1', [s.checklist]);
++    });
++  });
++});
++
++describe('the deletion of a company', () => {
++  it('purge_tenant takes a published version and a locked checklist with all that belongs to it', async () => {
++    for (const { id, target } of tenantDatabases()) {
++      const [tenant, other] = [newTenantId(), newTenantId()];
++      try {
++        for (const t of [tenant, other]) {
++          await inTenant(
++            'client',
++            target,
++            t,
++            async (c) => {
++              await seed(c, t);
++              await put(c, 'preparation_erasures', {
++                tenant_id: t,
++                kind: 'checklist',
++                key: newId(),
++                at: AT,
++              });
++            },
++            true,
++          );
++        }
++        const rows = (t: string) => inTenant('migrator', target, t, contents);
++        const kept = await rows(other);
++        for (const table of TABLES) {
++          expect((await rows(tenant))[table]?.length, `${id}: ${table}`).toBeGreaterThan(0);
++        }
++        await purgeTenant(tenant);
++        expect(await rows(tenant), id).toEqual(Object.fromEntries(TABLES.map((t) => [t, []])));
++        expect(await rows(other), id).toEqual(kept);
++      } finally {
++        for (const t of [tenant, other]) await purgeTenant(t);
++      }
++    }
++  });
++});
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index 8bd28b0aa3..db4b1c8bf4 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -271,5 +271,14 @@
+   "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
+   "SELECT, INSERT on tenant.document_renders",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screens",
+-  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens"
++  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_templates",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_template_versions",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.checklists",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_subjects",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_answers",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_photos",
++  "SELECT, INSERT, DELETE on tenant.checklist_answer_history",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.checklist_reports",
++  "SELECT, INSERT on tenant.preparation_erasures"
+ ]
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index 7fd5365a43..e834e7bb04 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -90,6 +90,37 @@ function ofDraftInvoice(tenantId: string): TenantRows {
+   };
+ }
+ 
++/** A checklist (TPREP1, migrations 5000 to 5002) with its template and the version it is made of. */
++function checklistRows(tenantId: string) {
++  const template = { tenant_id: tenantId, id: newId(), name: { en: 'Arrival check' } };
++  const version = {
++    tenant_id: tenantId,
++    id: newId(),
++    template_id: template.id,
++    doc: { format: 1, sections: [] },
++  };
++  const checklist = {
++    tenant_id: tenantId,
++    id: newId(),
++    template_version_id: version.id,
++    title: 'Arrival check',
++  };
++  return { template, version, checklist };
++}
++
++/** A row of a table whose rows belong to a checklist, with that checklist and its template. */
++function ofChecklist(tenantId: string, own: JsonObject): TenantRows {
++  const { template, version, checklist } = checklistRows(tenantId);
++  return {
++    row: { tenant_id: tenantId, checklist_id: checklist.id, ...own },
++    parents: [
++      { table: 'checklist_templates', row: template },
++      { table: 'checklist_template_versions', row: version },
++      { table: 'checklists', row: checklist },
++    ],
++  };
++}
++
+ export const tenantRows: Record<string, TenantRowFactory> = {
+   audit_log: (tenantId) => ({
+     row: {
+@@ -1314,4 +1345,60 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+       expires_at: '2030-01-01T00:00:00Z',
+     },
+   }),
++  // Checklists on any record (TPREP1, migrations 5000 to 5008): a draft version, an open checklist.
++  checklist_templates: (tenantId) => ({ row: checklistRows(tenantId).template }),
++  checklist_template_versions: (tenantId) => {
++    const { template, version } = checklistRows(tenantId);
++    return { row: version, parents: [{ table: 'checklist_templates', row: template }] };
++  },
++  checklists: (tenantId) => {
++    const { template, version, checklist } = checklistRows(tenantId);
++    return {
++      row: checklist,
++      parents: [
++        { table: 'checklist_templates', row: template },
++        { table: 'checklist_template_versions', row: version },
++      ],
++    };
++  },
++  checklist_subjects: (tenantId) => ofChecklist(tenantId, { type_id: newId(), record_id: newId() }),
++  checklist_answers: (tenantId) =>
++    ofChecklist(tenantId, {
++      item_key: 'tyres',
++      state: 'ok',
++      answered_by: newId(),
++      answered_at: '2026-12-30T09:00:00Z',
++      version: 1,
++    }),
++  checklist_photos: (tenantId) =>
++    ofChecklist(tenantId, {
++      id: newId(),
++      item_key: 'front',
++      file_id: newId(),
++      position: 0,
++      added_by: newId(),
++    }),
++  checklist_answer_history: (tenantId) =>
++    ofChecklist(tenantId, {
++      id: newId(),
++      item_key: 'tyres',
++      answer_version: 1,
++      state: 'remark',
++      note: 'Worn',
++      answered_by: newId(),
++      answered_at: '2026-12-30T09:00:00Z',
++      why: 'replaced',
++    }),
++  checklist_reports: (tenantId) =>
++    ofChecklist(tenantId, {
++      id: newId(),
++      checklist_version: 1,
++      user_id: newId(),
++      perm_version: 1,
++      lang: 'en',
++      expires_at: '2030-01-01T00:00:00Z',
++    }),
++  preparation_erasures: (tenantId) => ({
++    row: { tenant_id: tenantId, kind: 'checklist', key: newId(), at: '2026-12-30T09:00:00Z' },
++  }),
+ };
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index ccd3239907..14c17508bd 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -143,6 +143,9 @@ describe('the kinds of design part 38, 2.4', () => {
+   // guard, one transient.
+   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
+   // rows and members are `transient` (derived, rebuilt from the restored records).
++  // TPREP1S02 adds eight `restore` tables of checklists (templates with their versions, checklists,
++  // subjects, answers, photos, earlier answers, reports) and `preparation_erasures` as `keep`: what
++  // was erased for good must not come back.
+   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+   // TWS9S02b: money that moved at the provider is never rewound.
+   const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
+@@ -152,16 +155,16 @@ describe('the kinds of design part 38, 2.4', () => {
+     );
+   });
+ 
+-  it('keeps the change log and the feed epoch, 74 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5)', () => {
++  it('keeps the change log and the feed epoch, 75 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TPREP1)', () => {
+     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
+-    expect(of('keep')).toHaveLength(74);
++    expect(of('keep')).toHaveLength(75);
+   });
+ 
+-  it('has 65 restore, 69 keep, two counters, nine transient and seven guard', () => {
+-    expect(of('restore')).toHaveLength(65);
++  it('has 73 restore, 70 keep, two counters, nine transient and seven guard', () => {
++    expect(of('restore')).toHaveLength(73);
+     // T06A's two tables and TWS9's three are counted by the cases before this one.
+     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
+-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(69);
++    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(70);
+     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
+     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
+     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
+@@ -198,6 +201,20 @@ describe('the kinds of design part 38, 2.4', () => {
+     expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');
+     expect(TENANT_TABLES.webhook_endpoints?.restore).toBe('keep');
+     expect(TENANT_TABLES.webhook_deliveries?.restore).toBe('keep');
++    // A checklist with all that belongs to it goes back with the records it hangs on.
++    expect(
++      [
++        'checklist_templates',
++        'checklist_template_versions',
++        'checklists',
++        'checklist_subjects',
++        'checklist_answers',
++        'checklist_photos',
++        'checklist_answer_history',
++        'checklist_reports',
++      ].map((t) => TENANT_TABLES[t]?.restore),
++    ).toEqual(Array(8).fill('restore'));
++    expect(TENANT_TABLES.preparation_erasures?.restore).toBe('keep');
+     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
+     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
+     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
+diff --git a/packages/server-admin/src/lifecycle/export-columns.ts b/packages/server-admin/src/lifecycle/export-columns.ts
+index 70cb0f33fa..97342413fe 100644
+--- a/packages/server-admin/src/lifecycle/export-columns.ts
++++ b/packages/server-admin/src/lifecycle/export-columns.ts
+@@ -38,6 +38,21 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
+     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
+   change_feed_epoch: 'tenant_id epoch bumped_at',
+   change_log: 'tenant_id slot id txid type_id record_id subject user_id kind version at',
++  checklist_answer_history:
++    'tenant_id id checklist_id item_key answer_version state value note answered_by link_id answered_at why at',
++  checklist_answers:
++    'tenant_id checklist_id item_key state value note answered_by link_id answered_at rival version',
++  checklist_photos:
++    'tenant_id id checklist_id item_key file_id small_file_id position taken_at added_at added_by link_id set_aside_by set_aside_at set_aside_reason',
++  checklist_reports:
++    'tenant_id id checklist_id checklist_version user_id perm_version lang state error file_id size created_at finished_at expires_at',
++  checklist_subjects: 'tenant_id type_id record_id checklist_id attached_at attached_by',
++  checklist_template_versions:
++    'tenant_id id template_id number doc sha256 published_at published_by',
++  checklist_templates:
++    'tenant_id id name type_ids class_keys live_version_id origin_key origin_sha256 changed_at archived_at version',
++  checklists:
++    'tenant_id id template_version_id title state filler_id completed_by completed_at locked_at locked_by_type locked_by_id report_file_id version created_by created_at',
+   command_log:
+     'tenant_id command_id actor_user_id actor_staff_id action object_kind object_id result created_at actor_principal',
+   comments:
+@@ -161,6 +176,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
+     'tenant_id enabled title session_hours remember_days version updated_at updated_by',
+   portal_users:
+     'tenant_id id email name status record_type_id record_id role_ids invited_by invited_at activated_at last_signin_at version updated_at',
++  preparation_erasures: 'tenant_id kind key at by',
+   print_outputs:
+     'tenant_id id user_id source format page_id type_id record_id lang time_zone vars perm_version state error file_id size notices created_at started_at finished_at expires_at attached_at',
+   push_subscriptions: 'tenant_id id user_id created_at last_ok_at failures user_agent',
+diff --git a/packages/server-admin/src/restore/versions.ts b/packages/server-admin/src/restore/versions.ts
+index 3076bd2ca0..1ffbe64d2e 100644
+--- a/packages/server-admin/src/restore/versions.ts
++++ b/packages/server-admin/src/restore/versions.ts
+@@ -66,6 +66,8 @@ export const EMPTY_FORMS: Readonly<
+  * there: no save carries a person's content over one it did not see.
+  */
+ export const HARMLESS_KEYS: Readonly<Record<string, string>> = {
++  checklist_answers:
++    "an answer takes its version from its checklist's counter, which the restore raises, so a base read before never fits an answer given after it",
+   country_pack_entities:
+     'an apply sends no content: it installs the shipped pack of the country, whatever was read',
+   knowledge_playbook_overrides: 'a save sends no version: the last one stands, by design',
+diff --git a/packages/server-admin/test/restore/checklists.test.ts b/packages/server-admin/test/restore/checklists.test.ts
+new file mode 100644
+index 0000000000..320ddb38b9
+--- /dev/null
++++ b/packages/server-admin/test/restore/checklists.test.ts
+@@ -0,0 +1,270 @@
++// Checklists in a tenant restore and in the deletion of a company (TPREP1S02; docs/design/part-50.md
++// section 4, "Restore and deletion of a company"). The database refuses every change of a published
++// version and of a locked checklist, so the two that replace or delete whole tables must get past:
++// `tenant_fn.restore_swap` with the version raise behind it, in one change of the admin role as the
++// swap makes it, and `tenant_fn.purge_tenant`. The rows are staged as the engine stages them.
++
++import type { JsonObject } from '@erp/db';
++import {
++  commitChange,
++  getTenantDb,
++  RESTORE_SWAP_SQL,
++  restoreStagePut,
++  TENANT_TABLES,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { insertSql } from '../../../db/test/contract/support.ts';
++import { liveVersions, raiseVersions, versionedTables } from '../../src/restore/versions.ts';
++import { onTenant, type Query } from './swap-support.ts';
++
++const AT = '2026-12-30T09:00:00Z';
++const LOCKED = 'CHECKLIST_LOCKED';
++const APPLIED = { kind: 'tenant_restore_run', action: 'tenant.restore.applied' };
++/** Our tables that a restore replaces, by name as the engine names them. */
++const REPLACED = [
++  'checklist_answer_history',
++  'checklist_answers',
++  'checklist_photos',
++  'checklist_reports',
++  'checklist_subjects',
++  'checklist_template_versions',
++  'checklist_templates',
++  'checklists',
++];
++const KEPT = 'preparation_erasures';
++const RAISED = ['checklist_answers', 'checklist_templates', 'checklists'];
++
++let t: Awaited<ReturnType<typeof createTestTenant>>;
++beforeAll(async () => {
++  t = await createTestTenant();
++});
++afterAll(async () => {
++  if (t) await purgeTenant(t.tenantId);
++  await closeConnections();
++});
++
++const put = async (q: Query, table: string, row: JsonObject): Promise<void> => {
++  const { text, params } = insertSql(table, { tenant_id: t.tenantId, ...row });
++  await q(text, params);
++};
++/** An answer of a person to an item. */
++const answer = (checklist: string, item: string, value: string, version: number): JsonObject => ({
++  checklist_id: checklist,
++  item_key: item,
++  value,
++  answered_by: newId(),
++  answered_at: AT,
++  version,
++});
++
++/** A checklist of the version, locked with a report and a small picture, or open. */
++async function checklist(
++  q: Query,
++  templateVersion: string,
++  version: number,
++  locked: boolean,
++): Promise<string> {
++  const id = newId();
++  await put(q, 'checklists', {
++    id,
++    template_version_id: templateVersion,
++    title: 'Arrival check',
++    version,
++    ...(locked && {
++      state: 'complete',
++      completed_at: AT,
++      locked_at: AT,
++      locked_by_type: newId(),
++      locked_by_id: newId(),
++      report_file_id: newId(),
++    }),
++  });
++  await put(q, 'checklist_answers', answer(id, 'keys', 'two', version - 1));
++  await put(q, 'checklist_answers', answer(id, 'tyres', 'four millimetres', version));
++  await put(q, 'checklist_answer_history', {
++    id: newId(),
++    checklist_id: id,
++    item_key: 'tyres',
++    answer_version: version - 1,
++    value: 'three millimetres',
++    answered_by: newId(),
++    answered_at: AT,
++    why: 'replaced',
++  });
++  await put(q, 'checklist_photos', {
++    id: newId(),
++    checklist_id: id,
++    item_key: 'front',
++    file_id: newId(),
++    small_file_id: locked ? newId() : null,
++    position: 0,
++    added_by: newId(),
++  });
++  await put(q, 'checklist_subjects', { type_id: newId(), record_id: newId(), checklist_id: id });
++  await put(q, 'checklist_reports', {
++    id: newId(),
++    checklist_id: id,
++    checklist_version: version,
++    user_id: newId(),
++    perm_version: 1,
++    lang: 'en',
++    expires_at: '2030-01-01T00:00:00Z',
++  });
++  return id;
++}
++
++/** The tenant's rows of each table, each as its JSON, in the order of their text. */
++async function rowsOf(tables: readonly string[]): Promise<Record<string, JsonObject[]>> {
++  return onTenant(t.tenantId, async (q) => {
++    const out: Record<string, JsonObject[]> = {};
++    for (const table of tables) {
++      const rows = await q(
++        `select to_jsonb(x) as row from tenant.${table} x
++          where x.tenant_id = $1::uuid order by (to_jsonb(x) - 'version')::text`,
++        [t.tenantId],
++      );
++      out[table] = rows.map((r) => r.row as JsonObject);
++    }
++    return out;
++  });
++}
++
++/** What the app gets for a statement on the tenant's rows: the refusal, or `ok`; never kept. */
++async function asApp(text: string, params: unknown[]): Promise<string> {
++  const failed = new Error('undo');
++  try {
++    await commitChange(getTenantDb(t.tenantId), {
++      actor: { userId: newId(), staffId: null, requestId: newId() },
++      action: 'test.checklist',
++      object: { kind: 'test', id: newId() },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        await tx.query(text, params);
++        throw failed;
++      },
++      audit: () => ({}),
++      events: () => [{ topic: 'test.checklist', payload: {} }],
++    });
++  } catch (error) {
++    return error === failed ? 'ok' : (error as Error).message;
++  }
++  throw new Error('the change was kept');
++}
++
++describe('a published version and a locked checklist', () => {
++  let published = '';
++  let locked = '';
++  let open = '';
++
++  it('a restore puts them back past their triggers, with a version above all there were', async () => {
++    const template = newId();
++    published = newId();
++    await onTenant(t.tenantId, async (q) => {
++      await put(q, 'checklist_templates', {
++        id: template,
++        name: { en: 'Arrival check' },
++        live_version_id: published,
++      });
++      await put(q, 'checklist_template_versions', {
++        id: published,
++        template_id: template,
++        number: 1,
++        doc: { format: 1, sections: [] },
++        sha256: 'a1'.repeat(32),
++        published_at: AT,
++      });
++      locked = await checklist(q, published, 5, true);
++      open = await checklist(q, published, 3, false);
++    });
++    const point = await rowsOf(REPLACED);
++
++    // Since the point: an answer more on the open one, whose number is the greatest of the company;
++    // another checklist, locked too; a draft of the template; an erasure.
++    await onTenant(t.tenantId, async (q) => {
++      await q('update tenant.checklists set version = 9 where id = $1::uuid', [open]);
++      await put(q, 'checklist_answers', answer(open, 'lights', 'both', 9));
++      await checklist(q, published, 7, true);
++      await put(q, 'checklist_template_versions', {
++        id: newId(),
++        template_id: template,
++        doc: { format: 1, sections: [] },
++      });
++      await put(q, KEPT, { kind: 'checklist', key: newId(), at: AT });
++    });
++    const kept = await rowsOf([KEPT]);
++
++    const runId = newId();
++    for (const table of REPLACED) {
++      const rows = point[table] ?? [];
++      const columns = Object.keys(rows[0] ?? {});
++      await restoreStagePut(t.tenantId, runId, table, 0, columns, JSON.stringify(rows));
++    }
++    // As `swapChange` does it: the versions in force, the rows, then the raise, all as staff.
++    const { counts, versions } = await commitChange(getTenantDb(t.tenantId, 'admin'), {
++      actor: { userId: null, staffId: newId(), requestId: runId },
++      action: 'test.restore',
++      object: { kind: 'test', id: runId },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        const q: Query = (text, params) => tx.query(text, params ?? []);
++        const versioned = await versionedTables(q, REPLACED, tx.storage.records);
++        expect(versioned).toEqual(RAISED);
++        const live = await liveVersions(q, tx.tenantId, versioned, APPLIED);
++        const [swapped] = await q(RESTORE_SWAP_SQL, [tx.tenantId, runId, REPLACED, '{}']);
++        return {
++          counts: swapped?.result as Record<string, { deleted: number; inserted: number }>,
++          versions: await raiseVersions(q, tx.tenantId, live),
++        };
++      },
++      audit: () => ({}),
++      events: () => [{ topic: 'test.restore', payload: {} }],
++    });
++
++    expect(counts.checklists).toEqual({ deleted: 3, inserted: 2 });
++    expect(counts.checklist_answers).toEqual({ deleted: 7, inserted: 4 });
++    expect(counts.checklist_template_versions).toEqual({ deleted: 2, inserted: 1 });
++    // One above the greatest live before the swap, also where that row is gone.
++    expect(versions).toEqual({ checklist_answers: 10, checklist_templates: 2, checklists: 10 });
++    const after = await rowsOf(REPLACED);
++    for (const table of REPLACED) {
++      const given = versions[table];
++      const expected = (point[table] ?? []).map((row) =>
++        given === undefined ? row : { ...row, version: given },
++      );
++      expect([table, after[table]]).toEqual([table, expected]);
++    }
++    // The history keeps the numbers its answers had, and what was erased stays on record.
++    expect(after.checklist_answer_history?.map((r) => r.answer_version).sort()).toEqual([2, 4]);
++    expect(await rowsOf([KEPT])).toEqual(kept);
++  });
++
++  it('are as closed after it as before', async () => {
++    const answers = 'update tenant.checklist_answers set note = $2 where checklist_id = $1::uuid';
++    expect(await asApp(answers, [locked, 'x'])).toBe(LOCKED);
++    expect(await asApp('delete from tenant.checklists where id = $1::uuid', [locked])).toBe(LOCKED);
++    expect(
++      await asApp('delete from tenant.checklist_template_versions where id = $1::uuid', [
++        published,
++      ]),
++    ).toBe('CHECKLIST_VERSION_PUBLISHED');
++    expect(await asApp(answers, [open, 'x'])).toBe('ok');
++  });
++
++  it('go with the company, and nothing of it is left', async () => {
++    const ours = [...REPLACED, KEPT];
++    // Every table of ours is looked at.
++    expect(
++      Object.keys(TENANT_TABLES)
++        .filter((name) => /^(checklist|preparation)/.test(name))
++        .sort(),
++    ).toEqual([...ours].sort());
++    const before = await rowsOf(ours);
++    for (const table of ours) expect(before[table]?.length, table).toBeGreaterThan(0);
++    await purgeTenant(t.tenantId);
++    expect(await rowsOf(ours)).toEqual(Object.fromEntries(ours.map((name) => [name, []])));
++  });
++});
+diff --git a/packages/server-admin/test/restore/swap-support.ts b/packages/server-admin/test/restore/swap-support.ts
+index 8c881b33bf..25586444f7 100644
+--- a/packages/server-admin/test/restore/swap-support.ts
++++ b/packages/server-admin/test/restore/swap-support.ts
+@@ -365,6 +365,9 @@ export async function appliedEntries(tenantId: string, runId: string): Promise<u
+  * Named here, not read from the catalog, so a table that drops out of the step is seen.
+  */
+ export const VERSIONED = [
++  'checklist_answers',
++  'checklist_templates',
++  'checklists',
+   'country_pack_entities',
+   'import_schedules',
+   'inbox_settings',
