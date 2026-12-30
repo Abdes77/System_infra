@@ -4,7 +4,8 @@
 // a text or a list of 1,000,000 and 10,000 members in all its objects together; more is for the
 // limit on a request's size.
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { WorkCounter } from '../../../tools/test/work.ts';
 import {
   type Parsed,
   parseDealTerms,
@@ -14,6 +15,7 @@ import {
 } from '../src/index.ts';
 import { type Chance, chance } from './chance.ts';
 import { dealTerms, listingDoc, marketProfile, wantedDoc } from './documents.ts';
+import { cpuGrowth, msOf, workOver, workTold } from './measure.ts';
 
 type Members = Record<PropertyKey, unknown>;
 type Kind = { parse: (input: unknown) => Parsed<object>; make: (seed: number) => object };
@@ -26,7 +28,10 @@ const KINDS: Record<string, Kind> = {
 };
 
 const VALUES = 20_000;
-const BLOCK = 1_000;
+/** The values of one test, few enough for its time on a busy machine. */
+const BLOCK = 250;
+/** The values that share what `fast-check` made. */
+const SAMPLE = 1_000;
 const MOST_MS = 5;
 const MOST_UNITS = 1_000_000;
 const MOST_ENTRIES = 1_000_000;
@@ -52,6 +57,18 @@ function textOf(unit: string, length: number): string {
   const text = unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
   if (length >= 1_000) made.set(key, text);
   return text;
+}
+
+const nameLists = new Map<string, PropertyKey[]>();
+/** The first `size` names of a kind, at least; each is made once. */
+function namesOf(kind: number, long: string, size: number): PropertyKey[] {
+  const key = kind > 1 ? long : `${kind}`;
+  const names = nameLists.get(key) ?? [];
+  nameLists.set(key, names);
+  for (let i = names.length; i < size; i += 1) {
+    names.push(kind === 0 ? Symbol(`s${i}`) : kind === 1 ? `${i}` : `${long}${i}`);
+  }
+  return names;
 }
 
 const HUGE = { dense: new Array(MOST_ENTRIES).fill('x'), sparse: new Array(MOST_ENTRIES) };
@@ -105,11 +122,8 @@ function maker(c: Chance, anything: readonly unknown[]) {
     const size = take('members', c.pick([1, 50, 101, 2_000, 4_900, 5_001, MOST_MEMBERS]));
     const value: Members = c.next() < 0.5 ? {} : Object.create(null);
     const kind = c.int(0, 3);
-    const long = 'n'.repeat(c.pick([1, 1, 41, 200]));
-    for (let i = 0; i < size; i += 1) {
-      const name = kind === 0 ? Symbol(`s${i}`) : kind === 1 ? `${i}` : `${long}${i}`;
-      value[name] = i % 7 === 0 ? 'a value' : i;
-    }
+    const names = namesOf(kind, 'n'.repeat(c.pick([1, 1, 41, 200])), size);
+    for (let i = 0; i < size; i += 1) value[names[i] as PropertyKey] = i % 7 === 0 ? 'a value' : i;
     return value;
   };
 
@@ -333,49 +347,60 @@ describe('any value at all', () => {
     Array.from({ length: VALUES / BLOCK }, (_, i) => ({ kind, from: i * BLOCK })),
   );
 
+  const sampled = new Map<number, unknown[]>();
+  /** What `fast-check` makes for the thousand values of which `from` is one, for every parser once. */
+  async function anythingFor(from: number): Promise<unknown[]> {
+    const first = from - (from % SAMPLE);
+    const known = sampled.get(first);
+    if (known !== undefined) return known;
+    const values = await fc.sample(
+      fc.oneof(
+        fc.anything({
+          withBigInt: true,
+          withBoxedValues: true,
+          withDate: true,
+          withMap: true,
+          withNullPrototype: true,
+          withObjectString: true,
+          withSet: true,
+          withSparseArray: true,
+          withTypedArray: true,
+        }),
+        fc.string({ unit: 'binary' }),
+      ),
+      { seed: first + 1, numRuns: 500 },
+    );
+    sampled.set(first, values);
+    return values;
+  }
+
   it.each(blocks)(
-    'is answered by the parser of a $kind, 1,000 from $from',
+    `is answered by the parser of a $kind, ${BLOCK} from $from`,
     async ({ kind, from }) => {
       const { parse, make } = KINDS[kind] as Kind;
-      const anything = await fc.sample(
-        fc.oneof(
-          fc.anything({
-            withBigInt: true,
-            withBoxedValues: true,
-            withDate: true,
-            withMap: true,
-            withNullPrototype: true,
-            withObjectString: true,
-            withSet: true,
-            withSparseArray: true,
-            withTypedArray: true,
-          }),
-          fc.string({ unit: 'binary' }),
-        ),
-        { seed: from + 1, numRuns: 500 },
-      );
+      const anything = await anythingFor(from);
       const wrong: string[] = [];
-      for (let i = from; i < from + BLOCK; i += 1) {
+      let slow = 0;
+      // Three slow values say enough: each is read many times.
+      for (let i = from; i < from + BLOCK && slow < 3; i += 1) {
         const c = chance(i);
         const [name, shape] = SHAPES[i % SHAPES.length] as (typeof SHAPES)[number];
         const value = shape(c, maker(c, anything), structuredClone(make(i)), kind);
         const what = `value ${i}, ${name}`;
         let answer: Parsed<object> | undefined;
         const read = () => {
-          const start = performance.now();
           answer = parse(value);
-          return performance.now() - start;
         };
         seen.calls += 1;
         seen.shapes.set(name, (seen.shapes.get(name) ?? 0) + 1);
         try {
-          let ms = read();
-          // A pause of the machine is not the parser's: the best of up to thirty more readings counts.
-          // The slowest value takes 2.3 ms on a free machine; on a busy one five readings were not enough.
-          if (ms > MOST_MS) seen.again += 1;
-          for (let more = 30; more > 0 && ms > MOST_MS; more -= 1) ms = Math.min(ms, read());
+          const { ms, again } = msOf(read, MOST_MS);
+          if (again) seen.again += 1;
           seen.slowest = Math.max(seen.slowest, ms);
-          if (ms > MOST_MS) wrong.push(`${what}: ${ms.toFixed(1)} ms`);
+          if (ms > MOST_MS) {
+            slow += 1;
+            wrong.push(`${what}: ${ms.toFixed(1)} ms`);
+          }
         } catch {
           seen.threw += 1;
           wrong.push(`${what}: threw`);
@@ -399,25 +424,7 @@ describe('any value at all', () => {
 });
 
 describe('ten times the size', () => {
-  /** Microseconds of CPU time of `times` calls. */
-  const cpu = (call: () => unknown, times: number) => {
-    const start = process.cpuUsage();
-    for (let i = 0; i < times; i += 1) call();
-    const used = process.cpuUsage(start);
-    return used.user + used.system;
-  };
-  /** The best CPU time of one call, each of 7 readings long enough to last over 1 ms. */
-  const best = (call: () => unknown) => {
-    let times = 1;
-    while (cpu(call, times) <= 1_000) times *= 2;
-    const readings: number[] = [];
-    while (readings.length < 7) {
-      const used = cpu(call, times);
-      if (used > 1_000) readings.push(used / times);
-      else times *= 2;
-    }
-    return Math.min(...readings);
-  };
+  const MOST_TIMES = 20;
 
   const members = (size: number, name: (i: number) => PropertyKey) => {
     const value: Members = {};
@@ -469,20 +476,48 @@ describe('ten times the size', () => {
   }
 
   it.each(cases)(
-    'of $name costs a $kind at most 20 times',
+    'of $name costs a $kind at most 20 times the CPU time',
     ({ kind, name, small, make, parse }) => {
-      const [one, ten] = [make(small), make(10 * small)];
-      let a = best(() => parse(one));
-      let b = best(() => parse(ten));
-      // The rule compares the best times. Near the limit seven readings do not find them for sure, so
-      // both are read up to five times more. Work that grows with the square stays far over it.
-      for (let more = 5; more > 0 && b / a > 15; more -= 1) {
-        const [again, tenAgain] = [best(() => parse(one)), best(() => parse(ten))];
-        a = Math.min(a, again);
-        b = Math.min(b, tenAgain);
-      }
-      console.log(`${kind}, ${name}: ${a.toFixed(1)} to ${b.toFixed(1)} us, ${(b / a).toFixed(1)}`);
-      expect(b / a, `${a.toFixed(1)} and ${b.toFixed(1)} microseconds`).toBeLessThanOrEqual(20);
+      const ten = make(10 * small);
+      const { times, told } = cpuGrowth(
+        Array.from({ length: 10 }, () => make(small)).map((one) => () => parse(one)),
+        () => parse(ten),
+        MOST_TIMES,
+      );
+      console.log(`${kind}, ${name}: ${told}, ${times.toFixed(1)}`);
+      expect(times, told).toBeLessThanOrEqual(MOST_TIMES);
     },
   );
+
+  describe('counted', () => {
+    const counter = new WorkCounter();
+    const counted: Record<string, Kind['parse']> = {};
+    beforeAll(async () => {
+      counter.start();
+      vi.resetModules();
+      const market = await import('../src/index.ts');
+      counted.listing = market.parseListing;
+      counted.wanted = market.parseWanted;
+      counted.profile = market.parseProfile;
+      counted.terms = market.parseDealTerms;
+    });
+    afterAll(() => counter.stop());
+
+    it.each(cases)(
+      'of $name costs a $kind at most 20 times the work',
+      ({ kind, name, small, make }) => {
+        const parse = counted[kind] as Kind['parse'];
+        const [value, tenfold] = [make(small), make(10 * small)];
+        for (const input of [value, tenfold]) parse(input);
+        const { over, one, more } = workOver(
+          counter,
+          () => parse(value),
+          () => parse(tenfold),
+          MOST_TIMES,
+        );
+        console.log(`${kind}, ${name}: ${workTold(one)} to ${workTold(more)}`);
+        expect(over).toEqual({});
+      },
+    );
+  });
 });
