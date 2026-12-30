@@ -18262,6 +18262,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPVWS01: `keepSince` counts the whole `since` (time, mark and account) as bytes of JSON, and a refusal also drops an earlier `since` of that object: the next read of it is whole, as the notice says.
 - TIMPVWS01: `Asking` is declared in `connected/state.ts`, which stores it, and exported by `ask.ts` too, so that the two files do not import each other.
 - TIMPVWS01: `askPage` answers a place whose times lie further ahead than any wait (a day and an hour) with `cursor_expired`, as `readSlice` does with a state it cannot have written; otherwise a damaged time would hold a list up for ever.
+- TIMPVWS02: a connection that changed while the vendor was asked for its account (edited, or signed in again) refuses `choose` with `connection_busy`, not with a code of its own: nothing is saved and asking again helps. One that went away meanwhile is `connection_off`.
+- TIMPVWS02: `connection_unusable` stands for a source whose key is off too; `unknown_source` only for a key no source has.
+- TIMPVWS02: `sources.objects` is refused as `run_active` by every active run of the project, a paused one too, as `choose` is: what it lists is there to be chosen.
+- TIMPVWS02: `sources.get` answers a run whose saved state is damaged with its state and code and no parts, so that the page of the import still opens; the run itself fails on it.
+- TIMPVWS02: `reading.lists` is a list of `{ list, state, items, code, notices }`, as `objects` is; `waitsUntil` is told only of a run that is queued or running.
+- TIMPVWS02: the cases of `every-procedure.ts` expect `FORBIDDEN` for a member without rights at a procedure with a grant, for the owner's ids and for unknown ones alike: the request path asks for the grant before any handler looks at the project.
 
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 

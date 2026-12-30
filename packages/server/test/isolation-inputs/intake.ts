@@ -5,6 +5,10 @@
 // as it was seeded, since the valid `remove` leaves it `removing`. The attack cases inside one
 // workspace (`isolation/intake-cases`) call these entries too, as the owner and as colleagues.
 import { newId } from '@erp/db/id';
+import { createTestEgress, startTestServer } from '@erp/egress/testing';
+import { onTestFinished } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
+import { PIPEDRIVE_TOKEN, pipedriveFake } from '../intake/sources/fakes/pipedrive.ts';
 import { asTableOwner, seedIntake } from '../isolation/world.ts';
 import type { IdKind, PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -26,6 +30,37 @@ const sent = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   }
 };
 
+/** The Pipedrive connection made for a workspace, by its ordinary one (B's stays the ordinary one). */
+const pipedriveOf = new Map<string, string>();
+/** As seeded, but the project reads a Pipedrive connection, whose vendor answers during the test. */
+const connected = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await asSeeded(call, t);
+  const vendor = pipedriveFake.world();
+  const server = await startTestServer((req) => vendor.answer(req, new Set([PIPEDRIVE_TOKEN])));
+  onTestFinished(async () => {
+    setEgressForTests(null);
+    await server.close();
+  });
+  const [host = ''] = pipedriveFake.hosts;
+  const near = ['127.0.0.1'];
+  const connect = { [host]: { address: '127.0.0.1', port: server.port } };
+  setEgressForTests(createTestEgress({ resolve: { [host]: near }, allowAddresses: near, connect }));
+  // Made once: the second time it is refused as taken.
+  const id = pipedriveOf.get(t.connectionId) ?? newId();
+  const own = { key: 'x_import', name: 'Import', connector: 'pipedrive', settings: {} };
+  await call('connections.create', { id, ...own, secrets: { token: PIPEDRIVE_TOKEN } });
+  pipedriveOf.set(t.connectionId, id);
+  // With the account the vendor names: the seeded project has a staged row and a link.
+  const { account } = pipedriveFake;
+  const config = { source: 'pipedrive', params: {}, objects: ['persons'], account };
+  await asTableOwner(
+    t.tenantId,
+    `update tenant.intake_projects set source_kind = 'connector', connection_id = $2::uuid,
+        source_config = $3::jsonb where id = $1::uuid`,
+    [t.intakeProjectId, id, JSON.stringify(config)],
+  );
+};
+
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
 
@@ -35,6 +70,8 @@ const entry = (
 ): ProcedureEntry => ({ input, swap, prepare: asSeeded });
 
 const SOURCE = { ...PROJECT, intakeSourceId: 'intakeSourceId' } as const;
+const byProject = (t: TenantIds) => ({ projectId: t.intakeProjectId });
+const byChoice = (t: TenantIds) => ({ ...byProject(t), objects: ['persons', 'deals'] });
 const bySource = (t: TenantIds) => ({ projectId: t.intakeProjectId, sourceId: t.intakeSourceId });
 const byRun = (t: TenantIds) => ({ projectId: t.intakeProjectId, runId: t.intakeRunId });
 
@@ -103,6 +140,19 @@ export const procedures: ProcedureInputs = {
     }),
     PROJECT,
   ),
+  'intake.sources.list': { input: () => undefined, swap: {}, prepare: connected },
+  'intake.sources.create': {
+    input: (t) => ({
+      name: `${t.subdomain} connected`,
+      source: 'pipedrive',
+      connectionId: pipedriveOf.get(t.connectionId) ?? t.connectionId,
+    }),
+    swap: { connectionId: 'connectionId' },
+    prepare: connected,
+  },
+  'intake.sources.objects': { ...entry(byProject, PROJECT), prepare: connected },
+  'intake.sources.choose': { ...entry(byChoice, PROJECT), prepare: connected },
+  'intake.sources.get': { ...entry(byProject, PROJECT), prepare: connected },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

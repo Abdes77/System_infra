@@ -12,6 +12,7 @@
 //   staging.ts           11, what is never read into staging; 1 at a staged table
 //   plan.ts              3, a plan that names something hidden
 //   answers.ts           15, who has an account here
+//   connected.ts         1 at a project that reads a connection (TIMPVWS02)
 //
 // Every test makes the owner's own valid call (or the import's own quiet write) first, since a
 // procedure that does not work refuses a colleague just as well.
@@ -26,6 +27,7 @@ import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { useLocalStore } from '../files/support.ts';
 import { cases as answers } from './intake-cases/answers.ts';
 import { cases as collect } from './intake-cases/collect.ts';
+import { cases as connected } from './intake-cases/connected.ts';
 import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
 import { cases as mark } from './intake-cases/mark.ts';
 import { cases as plan } from './intake-cases/plan.ts';
@@ -92,6 +94,7 @@ const CASES: Record<string, Cases> = {
   staging,
   plan,
   answers,
+  connected,
 };
 
 let world: IntakeWorld;

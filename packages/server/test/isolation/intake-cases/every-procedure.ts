@@ -26,7 +26,9 @@ import {
 
 const intake = tenantProcedures.filter((p) => p.path.startsWith('intake.'));
 /** The procedures that take no id of a project: nothing of another member can be named to them. */
-const WITHOUT_ID = ['intake.projects.create', 'intake.projects.list'];
+const WITHOUT_ID = ['projects.create', 'projects.list', 'sources.create', 'sources.list'].map(
+  (name) => `intake.${name}`,
+);
 
 const entry = (path: string): ProcedureEntry => {
   const found = entryOf(path);
@@ -87,6 +89,12 @@ export function cases(at: At): void {
           }
           const before = await rowsOf(s.w.a);
           for (const [who, session] of colleagues(s)) {
+            if (meta.grant !== undefined && session === s.plain) {
+              // The request path asks for the grant before any project is looked for.
+              forbidden(await call(s, session, path, input(unknown)), who);
+              forbidden(await call(s, session, path, input(ids)), who);
+              continue;
+            }
             await expectAsUnknown(s, session, path, input(ids), input(unknown), who);
           }
           expect(changed(before, await rowsOf(s.w.a)), 'what of A changed').toEqual([]);

@@ -4663,6 +4663,22 @@
     "linkedin_ads": {
       "name": "LinkedIn Ads"
     },
+    "importErrors": {
+      "signed_out": "The other service no longer accepts this connection. Sign in again or give it a new key, then go on.",
+      "not_allowed": "The connected account is not allowed to read this. Ask the administrator of that account.",
+      "not_found": "There is nothing to read here for the connected account. Check that it still exists on the other service.",
+      "rate_limited": "Too many questions were asked in a short time. An import at work goes on by itself; otherwise try again later.",
+      "quota_spent": "The other service allows no more reading for now. A paused import keeps its place, so go on with it later.",
+      "unavailable": "The other service does not answer. An import at work tries again by itself; a paused one keeps its place, so go on with it later.",
+      "cursor_expired": "The place in the list was lost, so this has to be read again from its start. Nothing you imported is lost.",
+      "too_large": "One answer of the other service is larger than we can read, so this cannot be imported. Tell support.",
+      "too_many_rows": "There are more rows here than one import can take. Bring in fewer rows, or use files.",
+      "too_many_bytes": "There is more data here than one import can take. Bring in less data, or use files.",
+      "too_many_items": "This list has more entries than we can read, so it was not read to its end.",
+      "bad_answer": "The other service sent an answer we cannot read. Try again once, then tell support.",
+      "refused": "The other service refused our question. Check what you entered and try again once, then tell support.",
+      "connection_off": "This connection cannot be used: it is switched off, or it leads to another account than before. Check it, or ask an administrator."
+    },
     "importNotices": {
       "boards_left_out": "Boards of another kind, such as documents, were not listed: {{count}}. Only boards with items can be imported.",
       "calls_needed": "Reading this board takes about {{count}} requests to monday.com, which count against your account's daily limit. Check the limit of your plan before you start.",

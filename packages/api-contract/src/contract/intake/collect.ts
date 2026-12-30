@@ -10,7 +10,8 @@ export const collect = {
    * Starts a run that reads the source, or lets a paused one go on: that answers the id of the
    * same run. `CONFLICT`: `run_active` while any other run of the project is queued, running or
    * paused, `nothing_to_collect` when a project of files has none that is uploaded and not read
-   * yet, `project_closed`, `project_removing`.
+   * yet, `project_closed`, `project_removing`. `FORBIDDEN` for a project of a connection without the
+   * grant `config.edit.workflows`.
    */
   start: procedure({ ...member, effect: 'change' })
     .input(z.object({ projectId: z.string() }))

@@ -4,7 +4,16 @@
   "started_at": "2026-12-30T11:05:59Z",
   "runner": "01Mqro985C4dLXpKpVfBjo52",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVWS02",
+    "phase": "review",
+    "attempt": 2,
+    "base": "de801fec10626b9633ed7c5d14b8f1f6f1131f7b",
+    "issued": false,
+    "issued_at": "2026-12-30T12:35:22Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPVWS01": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TIMPVWS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPVWS03": {
       "status": "todo",
@@ -89,5 +98,13 @@
     "TIMPVWS08"
   ],
   "watchdog": "trig_01LW1pg1qJXqeQMwAccKWZBY",
-  "runner_started_at": "2026-12-30T11:06:13Z"
+  "runner_started_at": "2026-12-30T11:06:13Z",
+  "last_failure": {
+    "id": "TIMPVWS02",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/timpvw-gate.mjs green A TIMPVWS02\" exited with code 1 (twice in a row). Last output:\ntimpvw-gate green failed:\n  /tmp/timpvw-A-verify.log has no last line \"exit <n>\": the run has not ended, or was killed",
+    "log": "autobuild/logs/TIMPVWS02.build.1.log",
+    "at": "2026-12-30T12:35:22Z"
+  }
 }
