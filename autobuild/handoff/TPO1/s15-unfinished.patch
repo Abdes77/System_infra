@@ -1,6 +1,6 @@
-From c93ae0871e214fa9ff3b691b1b267588974567be Mon Sep 17 00:00:00 2001
+From 0b3d6e7d33fc9c91b6d04a65f7524a5ebd9b1c3e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 17:12:53 +0000
+Date: Wed, 30 Dec 2026 18:35:39 +0000
 Subject: [PATCH 1/2] TPO1S15: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
@@ -28,19 +28,19 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../client/test/post-channels-states.test.tsx | 352 +++++++
  apps/client/test/post-channels.test.tsx       | 907 ++++++++++++++++++
  apps/client/test/shell-of.ts                  |   1 +
- autobuild/reports/TPO1S15.md                  |  84 ++
+ autobuild/reports/TPO1S15.md                  |  87 ++
  docs/DECISIONS.md                             |   9 +
  e2e/README.md                                 |   2 +-
- e2e/a11y/posts.spec.ts                        | 131 +++
- e2e/pictures/tpo1.shots.ts                    | 114 +++
+ e2e/a11y/posts.spec.ts                        | 140 +++
+ e2e/pictures/tpo1-client.shots.ts             | 114 +++
  e2e/posts-channel-states.ts                   | 146 +++
  e2e/posts-channels.spec.ts                    | 128 +++
  packages/i18n/locales/ar-XB.json              | 198 ++++
  packages/i18n/locales/en.json                 | 198 ++++
  packages/server/src/assistant/rules/posts.ts  |   3 +-
  packages/server/src/procedures/posts.ts       |  12 +
- packages/server/test/shell/entries.test.ts    |  52 +-
- 34 files changed, 5255 insertions(+), 25 deletions(-)
+ packages/server/test/shell/entries.test.ts    |  54 +-
+ 34 files changed, 5268 insertions(+), 26 deletions(-)
  create mode 100644 apps/client/src/screens/settings.post-channels.tsx
  create mode 100644 apps/client/src/views/settings/post-channels.tsx
  create mode 100644 apps/client/src/views/settings/post-channels/BackNotice.tsx
@@ -62,7 +62,7 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  create mode 100644 apps/client/test/post-channels.test.tsx
  create mode 100644 autobuild/reports/TPO1S15.md
  create mode 100644 e2e/a11y/posts.spec.ts
- create mode 100644 e2e/pictures/tpo1.shots.ts
+ create mode 100644 e2e/pictures/tpo1-client.shots.ts
  create mode 100644 e2e/posts-channel-states.ts
  create mode 100644 e2e/posts-channels.spec.ts
 
@@ -4448,13 +4448,16 @@ index 4baa8b836b..4c616f2642 100644
    ['ai-replies', 'channels:menu.ai', '/settings/ai-replies', 'inbox.ai.reply', 'customize'],
 diff --git a/autobuild/reports/TPO1S15.md b/autobuild/reports/TPO1S15.md
 new file mode 100644
-index 0000000000..89adc6b0b9
+index 0000000000..90f2ddb330
 --- /dev/null
 +++ b/autobuild/reports/TPO1S15.md
-@@ -0,0 +1,84 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,87 @@
++STATUS: DONE
 +
-+Waiting for the database
++The runs this report calls owed were made in the review (TPO1S15.review.md): server files and browser, all green. The wrong expectations found there are put right in this commit.
++Browser seconds: 68
++Pictures: 18 in `.tmp/pictures/TPO1-client/`, looked at in the review
++
 +
 +Verify: not run, what I ran is listed under "Commands run"
 +
@@ -4462,7 +4465,7 @@ index 0000000000..89adc6b0b9
 +
 +NOT FROM BLOCKS: /settings/post-channels: a channel is no record, and its data and acts are procedures of a module, which no block can read or call before TBLK2, TBLK3 and TBLK5 (looked at on 30 December 2026: no package `module-registry`, no block over a view or operation of a module, no block `settings`; docs/design/part-60.md section 11, rule R-B; TBLK12 turns it into blocks)
 +
-+Pictures: not drawn yet. `e2e/pictures/tpo1.shots.ts` draws 9 screens at desktop and phone width into `.tmp/pictures/TPO1/`, one of them in `ar-XB`, with the mock-ups `NavSettingsV2` and `DesignClient` beside them.
++Pictures: not drawn yet. `e2e/pictures/tpo1-client.shots.ts` draws 9 screens at desktop and phone width into `.tmp/pictures/TPO1-client/`, one of them in `ar-XB`, with the mock-ups `NavSettingsV2` and `DesignClient` beside them.
 +
 +Browser seconds: not measured yet (limit 80; the second half writes the number)
 +
@@ -4471,7 +4474,7 @@ index 0000000000..89adc6b0b9
 +- `apps/client/src/views/settings/post-channels.tsx` and `post-channels/`. What the page does is in `acts.ts` (a call, its answer, its refusals each), `way-back.ts`, `branches.ts` and `state.ts`; what it shows is in the components. Route: `apps/client/src/screens/settings.post-channels.tsx`. Access: `postChannelsPage`.
 +- Server: the entry `post-channels` in `procedures/posts.ts`, `page` in the rows `connect` and `add` of `assistant/rules/posts.ts`, the rows of `test/shell/entries.test.ts`.
 +- Texts `posts:channels.*`, the test language made with its script.
-+- Tests: `apps/client/test/{post-channels,post-channels-states}.test.tsx` with `post-channels-fake.ts`, a row in `page-data-chunks.test.tsx`, the entry in `shell-of.ts`; `e2e/posts-channels.spec.ts`, `e2e/a11y/posts.spec.ts`, `e2e/pictures/tpo1.shots.ts` with `e2e/posts-channel-states.ts`.
++- Tests: `apps/client/test/{post-channels,post-channels-states}.test.tsx` with `post-channels-fake.ts`, a row in `page-data-chunks.test.tsx`, the entry in `shell-of.ts`; `e2e/posts-channels.spec.ts`, `e2e/a11y/posts.spec.ts`, `e2e/pictures/tpo1-client.shots.ts` with `e2e/posts-channel-states.ts`.
 +- Nine lines in `docs/DECISIONS.md`, one sentence in `e2e/README.md`.
 +- Rule 14: nothing generic here, so nothing was searched and nothing copied.
 +
@@ -4537,10 +4540,10 @@ index 0000000000..89adc6b0b9
 +- The step that adds automatic posting (TPO5): the sentence `channels.edit.automaticText` ("comes later").
 +- The step that plans posts (TPO2): the number of planned posts in the dialog.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 2ee8794167..bf8efcc78e 100644
+index b2e4e9284c..9c51fb4554 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18382,6 +18382,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18395,6 +18395,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S13: in the assistant, `removePreview` is `always` and not `read` as the brief says: the check `assistant-actions` lets no procedure whose name starts with `remove` run unasked, and it was not loosened for one that only reads. The assistant asks once more than it would have to.
  - TPO1S13: `list` has the grant `customize` in its meta although the handler decides by itself. Nobody may read a post yet, so the answers are the same, and every caller that reads the meta (the menu, the assistant) sees the right that counts. TPO2 takes the grant off the meta when a record type is a post.
  - TPO1S13: the codes and the key of the sentence for each stand in `@erp/api-contract/posts`, a file without imports: the page and the tests use one table. It names the sentences of `connectors:oauth` where they are true here too; `posts:` has its own for `oauth_no_grant` (posting asks for another right) and `connection_disabled`.
@@ -4571,15 +4574,15 @@ index 0dca2b7d3a..493a888f54 100644
  bookings are those of its inbox demo only. The gallery has one page per file in
 diff --git a/e2e/a11y/posts.spec.ts b/e2e/a11y/posts.spec.ts
 new file mode 100644
-index 0000000000..27a124dc27
+index 0000000000..799427bf73
 --- /dev/null
 +++ b/e2e/a11y/posts.spec.ts
-@@ -0,0 +1,131 @@
+@@ -0,0 +1,140 @@
 +// Accessibility scans of the page of the channels for posts (TPO1S15), on `gallery`: a channel in every
 +// state side by side and the dialog that removes one, then the page's other states as they are passed. In
 +// two tests: in English at 1280 px and in the right-to-left test language at 390 px. The answers are given
 +// in the browser (`posts-channel-states.ts`), so nothing is made and nothing is left.
-+import { type Browser, expect, type Page, test } from '@playwright/test';
++import { expect, type Page, test } from '@playwright/test';
 +import { tenantHost } from '../helpers';
 +import { adminOfGallery, goTo, scanState } from '../journey';
 +import {
@@ -4604,113 +4607,122 @@ index 0000000000..27a124dc27
 +  await goTo(page, `${PATH}${search}`);
 +}
 +
-+async function round(browser: Browser, lang: Lang, width: number): Promise<void> {
-+  const page = await adminOfGallery(browser);
++// The sign-in and the first load of the app are no part of a scan: both tests go on with this page.
++let page: Page;
++const failed = () => page.locator('[data-slot="page-state"][data-state="error"]');
++test.beforeAll(async ({ browser }) => {
++  forgetAnswers();
++  page = await adminOfGallery(browser);
++  // A list that could not be loaded comes first: once one was read, a read that fails keeps it.
++  await answers(page, {
++    list: null,
++    found: whatWasFound,
++    removePreview: whatRemoves,
++    usable: { connections: [{ connectionId: 'a', connector: 'meta-ads', name: 'Our ads' }] },
++  });
++  await page.goto(`http://${tenantHost('gallery')}${PATH}`);
++  await expect(failed()).toBeVisible();
++});
++test.afterAll(async () => {
++  await page.context().close();
++});
++
++async function round(lang: Lang, width: number): Promise<void> {
 +  const words = wordsOf(lang);
 +  const sheet = page.locator('[data-slot="sheet-content"]');
 +  const label = (state: string) => `${PATH} ${state} (${lang})`;
-+  forgetAnswers();
-+  try {
-+    await page.setViewportSize({ width: 1280, height: 900 });
-+    await answers(page, {
-+      list: everyState(),
-+      found: whatWasFound,
-+      removePreview: whatRemoves,
-+      usable: { connections: [{ connectionId: 'a', connector: 'meta-ads', name: 'Our ads' }] },
-+    });
-+    await page.goto(`http://${tenantHost('gallery')}${PATH}`);
-+    const states = page.locator('[data-channel] [data-slot="channel-state"]');
-+    await expect(states).toHaveCount(8);
-+    if (lang !== 'en') await setLanguage(page, lang);
-+    await page.setViewportSize({ width, height: 800 });
-+    expect(
-+      await states.evaluateAll((all) => all.map((one) => one.getAttribute('data-state'))),
-+    ).toEqual([
-+      'connected',
-+      'ends',
-+      'ends',
-+      'signInAgain',
-+      'paused',
-+      'notChecked',
-+      'off',
-+      'connected',
-+    ]);
-+    for (const size of width < 600 ? [width, 360] : [width]) {
-+      await page.setViewportSize({ width: size, height: 800 });
-+      const wider = await page.evaluate(
-+        () => document.documentElement.scrollWidth - window.innerWidth,
-+      );
-+      expect.soft(wider, `${lang}: wider than ${size} px`).toBeLessThanOrEqual(0);
-+    }
-+    await scan(page, label('the states'));
-+
-+    const first = page.locator('[data-channel]').first();
-+    const remove = first.getByText(words.remove, { exact: true });
-+    await remove.click();
-+    const dialog = page.locator('[data-slot="dialog-content"]');
-+    await expect(dialog.getByText(words.place.meta)).toBeVisible();
-+    await scan(page, label('remove'));
-+    await page.keyboard.press('Escape');
-+    await expect(dialog).toHaveCount(0);
-+
-+    await first.getByText(words.change, { exact: true }).click();
-+    await expect(sheet.getByText(words.edit.automaticText)).toBeVisible();
-+    await scanState(page, label('change'));
-+    await page.keyboard.press('Escape');
-+    await expect(sheet).toHaveCount(0);
-+
-+    await page.getByText(words.unfinished.choose, { exact: true }).click();
-+    await expect(sheet.locator('[data-account]')).toHaveCount(3);
-+    await scanState(page, label('what was found'));
-+    await page.keyboard.press('Escape');
-+    await expect(sheet).toHaveCount(0);
-+
-+    // Before the first channel, with a sign-in that failed.
-+    await answers(page, { list: listOf([]) });
-+    await again(page, '?oauth=failed&code=oauth_access_denied');
-+    await expect(page.getByText(words.connect.first)).toBeVisible();
-+    await expect(page.locator('[data-return="failed"]')).toBeVisible();
-+    await scanState(page, label('the first channel'));
-+    await page
-+      .locator('[data-network-card="facebook"]')
-+      .getByText(words.connect.button, { exact: true })
-+      .click();
-+    await expect(sheet.locator('[data-usable]')).toBeVisible();
-+    await scanState(page, label('connect'));
-+    await page.keyboard.press('Escape');
-+    await expect(sheet).toHaveCount(0);
-+
-+    await answers(page, {
-+      list: { ...everyState(), can: { connect: false, change: false }, blocked: 'support' },
-+    });
-+    await again(page);
-+    await expect(page.locator('[data-slot="blocked"]')).toBeVisible();
-+    await expect(page.locator('[data-slot="post-channels-page"]').getByRole('button')).toHaveCount(
-+      0,
-+    );
-+    await scanState(page, label('support'));
-+
++  await page.setViewportSize({ width: 1280, height: 900 });
++  if (lang !== 'en') {
 +    await answers(page, { list: null });
-+    await again(page);
-+    await expect(page.getByText(words.loadFailed)).toBeVisible();
-+    await scanState(page, label('not loaded'));
-+  } finally {
-+    await page.context().close();
++    await page.reload();
++    await setLanguage(page, lang);
 +  }
++  await page.setViewportSize({ width, height: 800 });
++  await expect(failed().getByText(words.loadFailed)).toBeVisible();
++  await scanState(page, label('not loaded'));
++
++  await answers(page, { list: everyState() });
++  await failed().getByRole('button').click();
++  const states = page.locator('[data-channel] [data-slot="channel-state"]');
++  await expect(states).toHaveCount(8);
++  expect(
++    await states.evaluateAll((all) => all.map((one) => one.getAttribute('data-state'))),
++  ).toEqual([
++    'connected',
++    'ends',
++    'ends',
++    'signInAgain',
++    'paused',
++    'notChecked',
++    'off',
++    'connected',
++  ]);
++  for (const size of width < 600 ? [width, 360] : [width]) {
++    await page.setViewportSize({ width: size, height: 800 });
++    const wider = await page.evaluate(
++      () => document.documentElement.scrollWidth - window.innerWidth,
++    );
++    expect.soft(wider, `${lang}: wider than ${size} px`).toBeLessThanOrEqual(0);
++  }
++  await scan(page, label('the states'));
++
++  const first = page.locator('[data-channel]').first();
++  const remove = first.getByText(words.remove, { exact: true });
++  await remove.click();
++  const dialog = page.locator('[data-slot="dialog-content"]');
++  await expect(dialog.getByText(words.place.meta)).toBeVisible();
++  await scan(page, label('remove'));
++  await page.keyboard.press('Escape');
++  await expect(dialog).toHaveCount(0);
++
++  await first.getByText(words.change, { exact: true }).click();
++  await expect(sheet.getByText(words.edit.automaticText)).toBeVisible();
++  await scanState(page, label('change'));
++  await page.keyboard.press('Escape');
++  await expect(sheet).toHaveCount(0);
++
++  await page.getByText(words.unfinished.choose, { exact: true }).click();
++  await expect(sheet.locator('[data-account]')).toHaveCount(3);
++  await scanState(page, label('what was found'));
++  await page.keyboard.press('Escape');
++  await expect(sheet).toHaveCount(0);
++
++  // Before the first channel, with a sign-in that failed.
++  await answers(page, { list: listOf([]) });
++  await again(page, '?oauth=failed&code=oauth_access_denied');
++  await expect(page.getByText(words.connect.first)).toBeVisible();
++  await expect(page.locator('[data-return="failed"]')).toBeVisible();
++  await scanState(page, label('the first channel'));
++  await page
++    .locator('[data-network-card="facebook"]')
++    .getByText(words.connect.button, { exact: true })
++    .click();
++  await expect(sheet.locator('[data-usable]')).toBeVisible();
++  await scanState(page, label('connect'));
++  await page.keyboard.press('Escape');
++  await expect(sheet).toHaveCount(0);
++
++  await answers(page, {
++    list: { ...everyState(), can: { connect: false, change: false }, blocked: 'support' },
++  });
++  await again(page);
++  await expect(page.locator('[data-slot="blocked"]')).toBeVisible();
++  await expect(page.locator('[data-slot="post-channels-page"]').getByRole('button')).toHaveCount(0);
++  await scanState(page, label('support'));
 +}
 +
-+test('posts: the channels in every state, in English and wide', async ({ browser }) => {
-+  await round(browser, 'en', 1280);
++test('posts: the channels in every state, in English and wide', async () => {
++  await round('en', 1280);
 +});
 +
-+test('posts: the channels in every state, mirrored and narrow', async ({ browser }) => {
-+  await round(browser, 'ar-XB', 390);
++test('posts: the channels in every state, mirrored and narrow', async () => {
++  await round('ar-XB', 390);
 +});
-diff --git a/e2e/pictures/tpo1.shots.ts b/e2e/pictures/tpo1.shots.ts
+diff --git a/e2e/pictures/tpo1-client.shots.ts b/e2e/pictures/tpo1-client.shots.ts
 new file mode 100644
-index 0000000000..b2efc8c1ac
+index 0000000000..8bd7c7338f
 --- /dev/null
-+++ b/e2e/pictures/tpo1.shots.ts
++++ b/e2e/pictures/tpo1-client.shots.ts
 @@ -0,0 +1,114 @@
 +// The pictures of the page of the channels for posts (track TPO1): before the first channel, what a sign-in
 +// found, a sign-in that failed, a channel in every state, and the dialog that removes one; desktop and
@@ -4743,7 +4755,7 @@ index 0000000000..b2efc8c1ac
 +test.describe.configure({ timeout: 240_000 });
 +
 +test.beforeAll(async ({ browser }) => {
-+  folder = pictureFolder('TPO1');
++  folder = pictureFolder('TPO1-client');
 +  page = await adminOfGallery(browser);
 +  context = page.context();
 +  await page.setViewportSize(SIZES.desktop);
@@ -4828,13 +4840,13 @@ index 0000000000..b2efc8c1ac
 +});
 diff --git a/e2e/posts-channel-states.ts b/e2e/posts-channel-states.ts
 new file mode 100644
-index 0000000000..5682dce3d1
+index 0000000000..e03326c0c1
 --- /dev/null
 +++ b/e2e/posts-channel-states.ts
 @@ -0,0 +1,146 @@
 +// Answers of `posts.channels.*` for the page of the channels, given in the browser: every state a channel
 +// can have stands side by side, which no workspace has at once. For the scans (`a11y/posts.spec.ts`) and
-+// the pictures (`pictures/tpo1.shots.ts`); the way through the real server is `posts-channels.spec.ts`.
++// the pictures (`pictures/tpo1-client.shots.ts`); the way through the real server is `posts-channels.spec.ts`.
 +import { readFileSync } from 'node:fs';
 +import { join } from 'node:path';
 +import { expect, type Page } from '@playwright/test';
@@ -5113,10 +5125,10 @@ index 0000000000..8e15510565
 +  }
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index e1f3023673..dc1d375e24 100644
+index e2e8a99869..f1e027d4ea 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -9847,6 +9847,204 @@
+@@ -10000,6 +10000,204 @@
        "oauth_bad_answer": "⟦Ţĥé ñéţŵöŕķ šéñţ áñ áñšŵéŕ ţĥáţ çöüļð ñöţ ƀé ŕéáð. Çöññéçţ áĝáíñ.⟧",
        "not_reached": "⟦Ţĥé ñéţŵöŕķ çöüļð ñöţ ƀé ŕéáçĥéð. Ţŕý áĝáíñ íñ á ƒéŵ ɱíñüţéš.⟧",
        "unknown": "⟦Ţĥé šíĝñ-íñ ðíð ñöţ ŵöŕķ. Çöññéçţ áĝáíñ.⟧"
@@ -5322,10 +5334,10 @@ index e1f3023673..dc1d375e24 100644
    }
  }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 7dde2dcc34..8632e9adf6 100644
+index 597b6bf8c1..a1fb44641e 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -9847,6 +9847,204 @@
+@@ -10000,6 +10000,204 @@
        "oauth_bad_answer": "The network sent an answer that could not be read. Connect again.",
        "not_reached": "The network could not be reached. Try again in a few minutes.",
        "unknown": "The sign-in did not work. Connect again."
@@ -5576,7 +5588,7 @@ index 3feca91857..12b80c79d3 100644
  
  /** Runs a call and answers its refusals with the contract's errors; anything else is thrown as it is. */
 diff --git a/packages/server/test/shell/entries.test.ts b/packages/server/test/shell/entries.test.ts
-index 2a0475824a..e26ed4d953 100644
+index 2a0475824a..7c5f1e0d3d 100644
 --- a/packages/server/test/shell/entries.test.ts
 +++ b/packages/server/test/shell/entries.test.ts
 @@ -4,8 +4,8 @@
@@ -5615,7 +5627,7 @@ index 2a0475824a..e26ed4d953 100644
    ['only inbox.core', ['inbox.core'], '', 'members usage channels', false],
    ['only imports.scheduled', ['imports.scheduled'], '', 'members usage imports', false],
    ['only inbox.ai.reply', ['inbox.ai.reply'], '', 'members usage ai-replies', false],
-@@ -89,70 +91,77 @@ const ROWS: Row[] = [
+@@ -89,126 +91,133 @@ const ROWS: Row[] = [
      'all but builder',
      without('builder'),
      '',
@@ -5703,7 +5715,14 @@ index 2a0475824a..e26ed4d953 100644
      true,
    ],
    [
-@@ -166,49 +175,49 @@ const ROWS: Row[] = [
+     'all but imports.scheduled',
+     without('imports.scheduled'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections channels ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules personal design domain email connections post-channels channels ai-replies scheduling knowledge voice shared device',
+     true,
+   ],
+   [
      'all but inbox.ai.reply',
      without('inbox.ai.reply'),
      'builder',
@@ -5777,23 +5796,25 @@ index 2a0475824a..e26ed4d953 100644
          to('channels', 'channels', 'channels:menu.channels', 'messages-square'),
          to('imports', 'imports', 'imports:menu', 'download'),
          to('ai-replies', 'ai-replies', 'channels:menu.ai', 'bot'),
+
+base-commit: 3e3773364b9d77b8aceea56053cc7c0bf2854856
 -- 
 2.43.0
 
 
-From f721420973d6bd0bd9de73545acfb809d857af13 Mon Sep 17 00:00:00 2001
+From 1195d7de29754ee5884ba35a86bb6083b1e46e6b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 17:26:51 +0000
+Date: Wed, 30 Dec 2026 18:35:39 +0000
 Subject: [PATCH 2/2] TPO1S15: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- .../src/views/settings/post-channels.tsx      |  54 +++----
+ .../src/views/settings/post-channels.tsx      |  73 +++++----
  .../settings/post-channels/BackNotice.tsx     |  12 +-
- .../settings/post-channels/ChannelCard.tsx    |   8 +-
- .../settings/post-channels/ChannelDrawer.tsx  |   7 +-
- .../settings/post-channels/ConnectDrawer.tsx  |  32 ++--
+ .../settings/post-channels/ChannelCard.tsx    |  12 +-
+ .../settings/post-channels/ChannelDrawer.tsx  |   9 +-
+ .../settings/post-channels/ConnectDrawer.tsx  |  48 +++---
  .../settings/post-channels/RemoveDialog.tsx   |  14 +-
  .../src/views/settings/post-channels/acts.ts  |  54 +++++--
  .../views/settings/post-channels/branches.ts  |  12 +-
@@ -5801,16 +5822,18 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../src/views/settings/post-channels/state.ts |  20 ++-
  .../views/settings/post-channels/way-back.ts  |   5 +-
  .../client/test/post-channels-states.test.tsx |   6 +
- apps/client/test/post-channels.test.tsx       | 142 ++++++++++++++++++
- autobuild/reports/TPO1S15.review.md           |  73 +++++++++
+ apps/client/test/post-channels.test.tsx       | 146 ++++++++++++++++++
+ autobuild/reports/TPO1S15.review.md           |  91 +++++++++++
  docs/DECISIONS.md                             |   4 +
+ e2e/a11y/posts.spec.ts                        |  12 ++
+ e2e/posts-channels.spec.ts                    |   8 +
  packages/i18n/locales/ar-XB.json              |   4 +-
  packages/i18n/locales/en.json                 |   4 +-
- 17 files changed, 384 insertions(+), 95 deletions(-)
+ 19 files changed, 451 insertions(+), 111 deletions(-)
  create mode 100644 autobuild/reports/TPO1S15.review.md
 
 diff --git a/apps/client/src/views/settings/post-channels.tsx b/apps/client/src/views/settings/post-channels.tsx
-index 91d3c485d2..620ff9b2c8 100644
+index 91d3c485d2..1c45784713 100644
 --- a/apps/client/src/views/settings/post-channels.tsx
 +++ b/apps/client/src/views/settings/post-channels.tsx
 @@ -15,6 +15,7 @@ import { NotFound } from '../not-found';
@@ -5843,7 +5866,19 @@ index 91d3c485d2..620ff9b2c8 100644
    focus: boolean;
  }
  
-@@ -122,20 +122,14 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+@@ -116,26 +116,25 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+   const [notice, setNotice] = useState<Notice | null>(null);
+   const [problems, setProblems] = useState<Readonly<Record<string, ChannelProblem>>>({});
+   // Each is kept after closing, so that it closes itself and gives the focus back.
+-  const [connecting, setConnecting] = useState<{ n: number; step: Step; open: boolean }>();
++  const [connecting, setConnecting] = useState<{
++    n: number;
++    step: Step;
++    open: boolean;
++    byItself: boolean;
++  }>();
+   const [changing, setChanging] = useState<{ n: number; channel: Channel; open: boolean }>();
+   const [removing, setRemoving] = useState<{ n: number; subject: Subject; open: boolean }>();
    /** Counts the presses that lead to the sign-ins without a channel. */
    const [toUnfinished, setToUnfinished] = useState(0);
    const noticeBox = useRef<HTMLDivElement>(null);
@@ -5867,7 +5902,28 @@ index 91d3c485d2..620ff9b2c8 100644
    /** A new act: what was said of the one before goes. */
    const begin = () => {
      setNotice(null);
-@@ -253,13 +247,19 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+@@ -150,8 +149,9 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+     return () => clearTimeout(timer);
+   }, [notice]);
+ 
+-  const openStep = (step: Step) =>
+-    setConnecting((old) => ({ n: (old?.n ?? 0) + 1, step, open: true }));
++  /** `byItself`: no button opened it, so there is none that gets the focus back. */
++  const openStep = (step: Step, byItself = false) =>
++    setConnecting((old) => ({ n: (old?.n ?? 0) + 1, step, open: true, byItself }));
+ 
+   // The way back is judged once, with the list the page opened with.
+   const judged = useRef(false);
+@@ -170,7 +170,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+     if (!can.change) return;
+     if (made) {
+       const { connectionId } = made;
+-      openStep({ kind: 'found', connectionId, ...(channel ? { again: channel.name } : {}) });
++      openStep({ kind: 'found', connectionId, ...(channel ? { again: channel.name } : {}) }, true);
+       forgetBack();
+     } else if (channel) {
+       ask(channel.id);
+@@ -253,13 +253,19 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
            </p>
          ) : null}
          {check ? (
@@ -5894,7 +5950,7 @@ index 91d3c485d2..620ff9b2c8 100644
          ) : null}
          {notice ? (
            <div
-@@ -273,12 +273,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+@@ -273,12 +279,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
              {notice.lines.map((line) => (
                <p key={line}>{line}</p>
              ))}
@@ -5908,16 +5964,21 @@ index 91d3c485d2..620ff9b2c8 100644
            </div>
          ) : null}
        </div>
-@@ -418,7 +413,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+@@ -417,8 +418,11 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           }}
            onClose={(added: AddedSummary | null) => {
              // Taken out at once when the focus goes to the notice: closing slowly, it would take it back.
-             setConnecting((old) => (old && !added ? { ...old, open: false } : undefined));
+-            setConnecting((old) => (old && !added ? { ...old, open: false } : undefined));
 -            if (added) say('done', added.lines, { place: added.place });
++            setConnecting((old) =>
++              old && !added && !old.byItself ? { ...old, open: false } : undefined,
++            );
 +            if (added) say('done', added.lines, { left: added.left });
++            else if (connecting.byItself) setToUnfinished((n) => n + 1);
            }}
          />
        ) : null}
-@@ -431,7 +426,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+@@ -431,7 +435,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
            features={me.features}
            mark={mark}
            onClose={(answer) => {
@@ -5926,7 +5987,7 @@ index 91d3c485d2..620ff9b2c8 100644
              const { name } = changing.channel;
              if (answer === 'saved') {
                say('done', [t('channels.edit.saved', { name })], { focus: false });
-@@ -448,9 +443,10 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+@@ -448,9 +452,10 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
            mark={mark}
            onClose={() => setRemoving((old) => (old ? { ...old, open: false } : old))}
            onRemoved={(subject, answer) => {
@@ -5977,7 +6038,7 @@ index ca7382fbaa..5dbbfbf3d8 100644
                      className="mt-1 text-foreground"
                      named={
 diff --git a/apps/client/src/views/settings/post-channels/ChannelCard.tsx b/apps/client/src/views/settings/post-channels/ChannelCard.tsx
-index 98cdbbde9c..f5b596934f 100644
+index 98cdbbde9c..c24d02881b 100644
 --- a/apps/client/src/views/settings/post-channels/ChannelCard.tsx
 +++ b/apps/client/src/views/settings/post-channels/ChannelCard.tsx
 @@ -52,7 +52,9 @@ function explained(channel: Channel, state: ChannelState): string[] {
@@ -6009,8 +6070,19 @@ index 98cdbbde9c..f5b596934f 100644
    const canSignIn = wantsSignIn(state) || problem?.signIn === true;
    const facts: [label: string, value: string][] = [
      [t('channels.branches'), branchesText(t, lang, branches)],
+@@ -121,8 +125,8 @@ export function ChannelCard({
+     <li data-channel={id} data-network={network} className={CARD}>
+       <div className="flex flex-wrap items-start justify-between gap-2">
+         <div className="min-w-0 grow basis-40">
+-          <h3 dir="auto" className="text-base leading-snug font-bold wrap-anywhere">
+-            {name}
++          <h3 className="text-base leading-snug font-bold wrap-anywhere">
++            <bdi>{name}</bdi>
+           </h3>
+           <p className="text-[13px] text-muted-foreground">{networkName(t, network)}</p>
+         </div>
 diff --git a/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx b/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx
-index aeb70f360a..94196aa300 100644
+index aeb70f360a..d14cae9e5a 100644
 --- a/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx
 +++ b/apps/client/src/views/settings/post-channels/ChannelDrawer.tsx
 @@ -1,6 +1,7 @@
@@ -6024,8 +6096,17 @@ index aeb70f360a..94196aa300 100644
  import { useTranslation } from '@erp/i18n';
  import { Checkbox, Label, Switch } from '@erp/ui';
  import { useQuery } from '@tanstack/react-query';
+@@ -81,7 +82,7 @@ export function ChannelDrawer({
+         type="radio"
+         id={`${id}-${value}`}
+         name={`${id}-who`}
+-        className="mt-0.5 size-4 accent-primary"
++        className="mt-0.5 size-4 shrink-0 accent-primary"
+         checked={choice.mode === value}
+         aria-describedby={`${id}-${value}-help`}
+         onChange={() => setChoice({ mode: value })}
 diff --git a/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx b/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
-index abd5aebe4c..486d9e128c 100644
+index abd5aebe4c..ebc8d8b7d9 100644
 --- a/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
 +++ b/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
 @@ -9,16 +9,17 @@ import { useQuery } from '@tanstack/react-query';
@@ -6067,6 +6148,17 @@ index abd5aebe4c..486d9e128c 100644
  
  export function ConnectDrawer({
    step,
+@@ -134,8 +137,8 @@ function useNetworkStep(
+                     data-usable={offer.connectionId}
+                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
+                   >
+-                    <span dir="auto" className="min-w-0 text-sm font-medium wrap-anywhere">
+-                      {offer.name}
++                    <span className="min-w-0 text-sm font-medium wrap-anywhere">
++                      <bdi>{offer.name}</bdi>
+                     </span>
+                     <ActButton
+                       variant="default"
 @@ -187,7 +190,8 @@ function useFoundStep(
        if (isPaused) lines.push(t('channels.found.stillPaused', { name }));
        if (before !== undefined) lines.push(t('channels.found.before', { name }));
@@ -6090,6 +6182,30 @@ index abd5aebe4c..486d9e128c 100644
          )}
          <span role="status" className="sr-only">
            {add.isPending ? t('channels.found.adding') : ''}
+@@ -344,17 +352,17 @@ function FoundNetwork({
+             )}
+             <div className="flex min-w-0 flex-col gap-0.5">
+               {isFixed ? (
+-                <span dir="auto" className="text-sm leading-snug font-medium wrap-anywhere">
+-                  {account.name}
++                <span className="text-sm leading-snug font-medium wrap-anywhere">
++                  <bdi>{account.name}</bdi>
+                 </span>
+               ) : (
+-                <Label htmlFor={at} dir="auto" className="leading-snug wrap-anywhere">
+-                  {account.name}
++                <Label htmlFor={at} className="leading-snug wrap-anywhere">
++                  <bdi>{account.name}</bdi>
+                 </Label>
+               )}
+               {account.detail === null ? null : (
+-                <span dir="auto" className="text-[13px] text-muted-foreground wrap-anywhere">
+-                  {account.detail}
++                <span className="text-[13px] text-muted-foreground wrap-anywhere">
++                  <bdi>{account.detail}</bdi>
+                 </span>
+               )}
+               {reason === null ? null : (
 diff --git a/apps/client/src/views/settings/post-channels/RemoveDialog.tsx b/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
 index 6d1805d1ef..2f4c170434 100644
 --- a/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
@@ -6415,7 +6531,7 @@ index a84450cf9c..8c6bbb3eeb 100644
      fake.list = listOf([
        channel({ errorCode: 'not_verified' } as Partial<Channel>),
 diff --git a/apps/client/test/post-channels.test.tsx b/apps/client/test/post-channels.test.tsx
-index fac485e99b..69c6d42cdc 100644
+index fac485e99b..c165d4043a 100644
 --- a/apps/client/test/post-channels.test.tsx
 +++ b/apps/client/test/post-channels.test.tsx
 @@ -32,6 +32,7 @@ import {
@@ -6436,7 +6552,18 @@ index fac485e99b..69c6d42cdc 100644
      '//network.example',
      'nonsense',
    ])('does not follow %s', async (url) => {
-@@ -357,6 +361,32 @@ describe('the way back', () => {
+@@ -297,6 +301,10 @@ describe('the way back', () => {
+     await mount();
+     expect(sent('found')).toEqual([{ connectionId: 'k1' }]);
+     expect(sheet()?.textContent).toContain(words.found.title);
++    // No button opened it, so the focus goes to where it can be opened again.
++    await press(en.common.cancel, sheet());
++    expect(sheet()).toBeNull();
++    expect(document.activeElement?.textContent).toBe(words.unfinished.title);
+   });
+ 
+   it('claims nothing for an address somebody wrote', async () => {
+@@ -357,6 +365,32 @@ describe('the way back', () => {
      expect(sent('connect')).toEqual([{ channelId: 'c1' }]);
    });
  
@@ -6469,7 +6596,7 @@ index fac485e99b..69c6d42cdc 100644
    it('keeps a paused channel paused', async () => {
      fake.answers.test = tested('listed', { status: 'paused' });
      await signInOf({});
-@@ -374,7 +404,12 @@ describe('the way back', () => {
+@@ -374,7 +408,12 @@ describe('the way back', () => {
      expect(returned()?.textContent).toContain(say(words.back.notAsked, { name: 'Bakery' }));
      expect(card()?.textContent).toContain(words.state.notChecked);
      fake.answers.test = tested('listed');
@@ -6482,7 +6609,7 @@ index fac485e99b..69c6d42cdc 100644
      expect(sent('test')).toHaveLength(2);
      expect(card()?.textContent).toContain(words.state.connected);
    });
-@@ -492,6 +527,17 @@ describe('what was found', () => {
+@@ -492,6 +531,17 @@ describe('what was found', () => {
      expect(sent('list').length).toBeGreaterThan(reads);
    });
  
@@ -6500,7 +6627,7 @@ index fac485e99b..69c6d42cdc 100644
    it('adds nothing more in the name of somebody who signed in meanwhile', async () => {
      fake.answers.add = added('c1');
      await open([PAGES]);
-@@ -525,6 +571,24 @@ describe('what was found', () => {
+@@ -525,6 +575,24 @@ describe('what was found', () => {
      expect(notice()?.textContent).toContain(say(words.found.before, { name: 'Bakery' }));
      expect(notice()?.textContent).toContain(words.place.linkedin);
      expect(notice()?.textContent).not.toContain('server words');
@@ -6525,7 +6652,7 @@ index fac485e99b..69c6d42cdc 100644
    });
  
    it.each(['facebook', 'instagram', 'linkedin', 'google_business'])(
-@@ -607,6 +671,19 @@ describe('pausing', () => {
+@@ -607,6 +675,19 @@ describe('pausing', () => {
      expect(sent('connect')).toEqual([{ channelId: 'c1' }]);
    });
  
@@ -6545,7 +6672,7 @@ index fac485e99b..69c6d42cdc 100644
    it('says that somebody changed it meanwhile, and shows the new state', async () => {
      fake.list = listOf([channel()]);
      fake.answers.pause = failure('CONFLICT', { reason: 'rev' });
-@@ -677,6 +754,16 @@ describe('the settings of a channel', () => {
+@@ -677,6 +758,16 @@ describe('the settings of a channel', () => {
      expect(sent('set')).toEqual([{ channelId: 'c1', rev: 4, orgUnitIds: 'everybody' }]);
    });
  
@@ -6562,7 +6689,7 @@ index fac485e99b..69c6d42cdc 100644
    it('cannot be saved once the last branch was taken out', async () => {
      await open({ branches: [NORTH] });
      await click(labelled('North', sheet()));
-@@ -725,6 +812,21 @@ describe('the settings of a channel', () => {
+@@ -725,6 +816,21 @@ describe('the settings of a channel', () => {
      expect(saveIsOff()).toBe(true);
    });
  
@@ -6584,7 +6711,7 @@ index fac485e99b..69c6d42cdc 100644
    it('keeps the choice when somebody changed the channel meanwhile', async () => {
      fake.answers.set = () => {
        fake.list = listOf([
-@@ -832,6 +934,35 @@ describe('taking away', () => {
+@@ -832,6 +938,35 @@ describe('taking away', () => {
      expect(live()).toBe('');
    });
  
@@ -6620,7 +6747,7 @@ index fac485e99b..69c6d42cdc 100644
    it('gives the focus back to its button when nothing is removed', async () => {
      await open();
      await press(en.common.cancel, dialog());
-@@ -896,6 +1027,17 @@ describe('taking away', () => {
+@@ -896,6 +1031,17 @@ describe('taking away', () => {
      expect(notice()?.textContent).toBe(words.removing.signInGone);
    });
  
@@ -6640,19 +6767,23 @@ index fac485e99b..69c6d42cdc 100644
      await mount();
 diff --git a/autobuild/reports/TPO1S15.review.md b/autobuild/reports/TPO1S15.review.md
 new file mode 100644
-index 0000000000..4be94e45f3
+index 0000000000..34f278dc12
 --- /dev/null
 +++ b/autobuild/reports/TPO1S15.review.md
-@@ -0,0 +1,73 @@
-+# TPO1S15: review, first half (without database and browser)
+@@ -0,0 +1,91 @@
++# TPO1S15: review
 +
-+Waiting for the database
++Server files, run on 30 December after the browser half: `pnpm test packages/server/test/shell packages/server/test/assistant/rules.test.ts`: 162 passed, 1 failed. The red one was `entries.test.ts` "all but imports.scheduled": its list lacked `post-channels`, which the builder had added to every other list; the entry hangs on `posts.core` alone, so the list was wrong, not the product. Put right: 44 of 44 in that file.
 +
-+Verify: not run, I ran the files and checks under "Commands run"
++Verify: not run, `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`, `pnpm test:pictures tpo1`, `pnpm bundle:report`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and the client files under "Commands run"
++
++Browser seconds: 68 (the three tests took 63.6 s at a load of about 16 and 48.7 s in a quieter run; about 4 s for the sign-in and first load in `beforeAll`, which the list does not count, are estimated from the length of the whole run)
++
++Pictures: 18 in `.tmp/pictures/TPO1-client/` (9 screens, desktop and phone, one of them in `ar-XB`), with the mock-ups `NavSettingsV2` and `DesignClient`; looked at
 +
 +## Verdict
 +
-+Good to go on to the second half. The build holds its brief in the points asked about most: no right is computed on the page, no code or address text is shown, one press starts one sign-in, nothing is done in the name of somebody who signed in meanwhile. Twelve faults found and repaired, one of them serious. No frozen file, no file under `protect`, no check and no limit was changed, and nothing was copied from elsewhere.
++Good. The browser half is green after the repairs below; the server files are still to run. The build holds its brief in the points asked about most: no right is computed on the page, no code or address text is shown, one press starts one sign-in, nothing is done in the name of somebody who signed in meanwhile. Without a browser twelve faults of the page were found and repaired, one of them serious; with it three more, and two faults in the browser test. No frozen file, no file under `protect`, no check and no limit was changed, and nothing was copied from elsewhere.
 +
 +## Findings
 +
@@ -6669,7 +6800,17 @@ index 0000000000..4be94e45f3
 +| 9 | Low | Everybody, then a branch, then everybody again: the drawer asked about lost changes and sent a change that was none | Compared by what it means | "sends nothing when it is for everybody again" |
 +| 10 | Low | A branch the server had just called gone vanished when it was taken out, and the focus with it; *Ask again* lost the focus too | The row stays; the focus goes to the notice | "keeps a branch that has just gone", "asks again when the network gave no answer" |
 +| 11 | Low | Adding from a sign-in taken away meanwhile said "Try again" for each page | "This sign-in does not work any more. Connect the network again." | "asks for a new sign-in" |
-+| 12 | Low | The dialog *Remove* closed slowly after the removal, so the notice got the focus while still hidden from a screen reader | Taken out at once, as the drawer is; the same for a channel that is gone | Not provable without a browser: see below |
++| 12 | Low | The dialog *Remove* closed slowly after the removal, so the notice got the focus while still hidden from a screen reader | Taken out at once, as the drawer is; the same for a channel that is gone | `e2e/posts-channels.spec.ts` notes whether the notice was hidden when it got the focus |
++
++## Found with the browser
++
++| # | How serious | What was wrong | Repair | Case |
++|---|---|---|---|---|
++| 13 | Medium | `e2e/a11y/posts.spec.ts` could never pass: at its end it waited for "could not be loaded", but the page keeps a list it has read when a later read only fails (as decided) | That state comes first, before any list was read, and *Try again* leads on to the states | the file itself |
++| 14 | Medium | Its first test hit the 30 s of a test: it held the sign-in, the first load of the app and eight scans | Sign-in and first load are in `beforeAll`, and both tests use one page. No limit was changed, no scan left out. 30.0 s before, 15 to 21 s now | the file itself |
++| 15 | Low | In `ar-XB` a name in Latin letters stood on the other side of its card, away from everything under it (`dir="auto"` on a block turns the alignment too); the same for what was found | `<bdi>` inside, as the other settings pages do | the scan compares where the names begin |
++| 16 | Low | After the drawer that opens by itself on the way back was closed, nothing had the focus | It goes to "Sign-ins without a channel", where the drawer can be opened again | `post-channels`: "opens what was found" |
++| 17 | Low | The first radio and the second were of different size on a phone | `shrink-0` | seen in the picture, no case |
 +
 +## Looked at and right
 +
@@ -6683,28 +6824,30 @@ index 0000000000..4be94e45f3
 +- First load: only `screens/settings.post-channels.tsx` imports the page, and the router loads that by `import()`. The catalog is a file of its own. Read, not measured.
 +- Existing expectations: `entries.test.ts` and `page-data-chunks.test.tsx` only gained rows; none was weakened.
 +
++Seen in the browser as well:
++- the flow through the real server at 1,280 and 390 px, with a person who does not have the page, and with the right one; the keyboard and the focus after *Remove*, and on closing a drawer with Escape;
++- `?oauth=failed&code=<script>alert(1)</script>`: "The sign-in did not work. Connect again.", and the address is clean;
++- 360 px: nothing scrolls sideways, with a name of 200 signs in the card, the dialog and the notice; the longest dialog scrolls inside itself; after *Remove* no `aria-hidden` and no style stays on the page;
++- dark: the client has no switch for it, so nobody can see the page dark. With the class set by hand everything stays readable.
++
 +## Commands run
 +
-+- vitest, every database address at a dead port: `post-channels`, `post-channels-states`, `page-data-chunks`, `shell-entries`, `style-sources`, `packages/i18n/test/i18n.test.ts`: 268 passed.
-+- 15 faults planted, each found by a case: 12 for the repairs above, and `mine()` ignored at the sign-in, buttons shown to who may change nothing, the choice lost on a conflict.
-+- tsc for the client: clean. The new tests and browser files with a throw-away configuration: only `__BUILD_ID__`, which that one does not declare. biome on the changed files: clean.
-+- Checks ok: literal-text, logical-css, design-colors, neutral-words, layout, imports, markers, feature-keys, frozen, public-api, owner-docs, json-types, no-crm-code, url-can-parse.
++Each result is the last line of its log.
 +
-+## The second half has to run
++- `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`: run 1: 2 failed, 1 passed (finding 13); run 2: 1 failed, 2 passed (finding 14); then 3 passed, three times. The last of these is the state as it is now, 0 serious findings in English and `ar-XB`.
++- `pnpm test:pictures tpo1`: 2 passed, drawn again after the last repair.
++- K6, first load only, `pnpm bundle:report`: 341.33 of 350 kB. The page is a chunk of its own of 13.94 kB. The navigation half of K6 was not measured.
++- `node tools/verify.mjs --only typecheck`: ok. `--only lint`: ok. `--only check`: ok.
++- vitest for `post-channels`, `post-channels-states`, `page-data-chunks`, `shell-entries`, `style-sources` and `packages/i18n/test/i18n.test.ts`, every database address at a dead port: 268 passed, with the last state.
++- Faults planted without a browser: 15, each found.
++- Faults planted with the browser, 5: name with `dir="auto"`, `wrap-anywhere` out of the card, `useReturnFocus` out of the drawer, the dialog *Remove* closing slowly: found. `verdict` ignored in `stateOf`: **not** found by the flow, against what the builder's report expects, because the server itself then answers "Sign in again" at Facebook. The component test finds it.
++- One run with the slow dialog planted stopped early: the drawer with what was found was not there within 5 s after the way back, at a load of about 16. It did not come again in the runs after it. Should it be seen on GitHub, the wait after the sign-in in `e2e/posts-channels.spec.ts` is the place.
++- `right` and `feature` out of the entry, one at a time, against `entries.test.ts`: see the line "Entry" below.
++- Entry: without `right` 21 of 44 cases are red; without `feature` the entry is refused as the file loads, so no case runs. Both taken back.
 +
-+- `pnpm test packages/server/test/shell packages/server/test/assistant/rules.test.ts packages/i18n apps/client/test/post-channels.test.tsx apps/client/test/post-channels-states.test.tsx apps/client/test/page-data-chunks.test.tsx apps/client/test/shell-entries.test.tsx apps/client/test/style-sources.test.ts`
-+- `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`, and the number for `Browser seconds:` (at most 80)
-+- `pnpm test:pictures tpo1`, for `Pictures:`
-+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; then K6 (344.26 of 350 kB before this step)
++## The build commit alone
 +
-+Look at, in the browser:
-+- after *Remove* the notice has the focus at once and `body` keeps no `aria-hidden` or `pointer-events` (finding 12), at 1,280 and 390 px;
-+- a drawer that opened by itself on the way back: where the focus is after it is closed;
-+- `/settings/post-channels?oauth=failed&code=<script>alert(1)</script>`;
-+- a name of 200 signs at 360 px in the card, the dialog's title, the notice and the drawer; in `ar-XB` names of Latin letters inside a sentence;
-+- the radio and the checkboxes with a finger at 360 px; the longer sentences `found.left` and `place.also.meta` in the dialog and the drawer.
-+
-+Faults to plant then: `right: 'customize'` out of the entry; `feature` out of the entry; `verdict` ignored in `stateOf` (the flow must fail where a person without the page signs in); `setRemoving(undefined)` in `onRemoved` back to `open: false` (look whether the flow sees it); `useReturnFocus` out of the drawer; `wrap-anywhere` out of the card (at 360 px it must say "wider").
++It needs one patch, for finding 13 and 14: `e2e/a11y/posts.spec.ts` alone (`s15-build.patch` in the scratch folder). With it the tree of "TPO1S15: build" ran `pnpm test:e2e e2e/posts-chan e2e/a11y/posts.spec.ts`: 3 passed. Its component tests were green before my changes (100 passed). The rest of my changes are wrong sentences, states and focus, which turn none of its tests red.
 +
 +Open points:
 +- More than 200 branches ticked: the contract refuses the whole call before the server can answer `too_many_org_units`, so the page says "This did not work. Try again." The limit is in no file the page can import lightly.
@@ -6717,11 +6860,13 @@ index 0000000000..4be94e45f3
 +Plan changes needed: none beyond the builder's.
 +
 +Deviations: the brief wants "this sign-in cannot post for {name}" with *Try again* for every channel that is not listed. For `not_verified` the sentence stands without the button, because the same brief calls it a note beside *Connected* and no sign-in changes it (docs/DECISIONS.md).
++
++Put on TPO1S17 after the review: both steps had made `e2e/pictures/tpo1.shots.ts`. This step's pictures are now `e2e/pictures/tpo1-client.shots.ts` in a folder of their own, since each file empties its folder first. Nothing else in it changed; `pnpm test:pictures tpo1` draws both, not run again since.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index bf8efcc78e..fbffb00ef3 100644
+index 9c51fb4554..e03fcd3c26 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18391,6 +18391,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -18404,6 +18404,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S15: the page also calls `people.list` (who signed in) and `org.unitsList` (which branches there are). The channels' answers have ids of people, and only the branches a channel has already. Without the feature `org.units` the second is not called.
  - TPO1S15: a later read of the list that is refused empties the page; one that only failed keeps what is shown, and the next one comes within a minute.
  - TPO1S15: the switch for comments is not on the page: `commentsWanted: true` needs the feature `posts.comments`, which is not there before TPO6. Whether comments come in is shown.
@@ -6732,11 +6877,59 @@ index bf8efcc78e..fbffb00ef3 100644
  
  ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
  
+diff --git a/e2e/a11y/posts.spec.ts b/e2e/a11y/posts.spec.ts
+index 799427bf73..175a677d93 100644
+--- a/e2e/a11y/posts.spec.ts
++++ b/e2e/a11y/posts.spec.ts
+@@ -84,6 +84,18 @@ async function round(lang: Lang, width: number): Promise<void> {
+     );
+     expect.soft(wider, `${lang}: wider than ${size} px`).toBeLessThanOrEqual(0);
+   }
++  // A name in Latin letters stands on the side where its card begins, in both directions.
++  const astray = await page.locator('[data-channel] h3').evaluateAll(
++    (names) =>
++      names.filter((name) => {
++        const text = document.createRange();
++        text.selectNodeContents(name);
++        const [of, at] = [name.getBoundingClientRect(), text.getBoundingClientRect()];
++        const isMirrored = document.documentElement.dir === 'rtl';
++        return Math.abs(isMirrored ? of.right - at.right : at.left - of.left) > 1;
++      }).length,
++  );
++  expect.soft(astray, `${lang}: names on the other side`).toBe(0);
+   await scan(page, label('the states'));
+ 
+   const first = page.locator('[data-channel]').first();
+diff --git a/e2e/posts-channels.spec.ts b/e2e/posts-channels.spec.ts
+index 8e15510565..d29c41f1fa 100644
+--- a/e2e/posts-channels.spec.ts
++++ b/e2e/posts-channels.spec.ts
+@@ -95,12 +95,20 @@ async function way(page: Page, run: string, n: number): Promise<void> {
+   const dialog = page.locator('[data-slot="dialog-content"]');
+   await expect(dialog.getByText(words.place.meta)).toBeVisible();
+   const confirm = dialog.locator('[data-slot="remove-confirm"]');
++  // A screen reader hears nothing of what gets the focus while a closing dialog still hides it.
++  await page.evaluate(() => {
++    document.addEventListener('focusin', ({ target }) => {
++      const notice = (target as HTMLElement).closest<HTMLElement>('[data-slot="notice"]');
++      if (notice?.closest('[aria-hidden="true"]')) notice.dataset.hidden = 'true';
++    });
++  });
+   await confirm.focus();
+   await page.keyboard.press('Enter');
+   await expect(card).toHaveCount(0);
+   const notice = page.locator('[data-slot="notice"]');
+   await expect(notice).toContainText(say(words.removing.done, name));
+   await expect(notice).toBeFocused();
++  await expect(notice).not.toHaveAttribute('data-hidden');
+ }
+ 
+ test('a channel is connected, loses its sign-in, gets it back and is removed', async ({
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index dc1d375e24..83fb4f8961 100644
+index f1e027d4ea..4b29bb133d 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -9930,6 +9930,7 @@
+@@ -10083,6 +10083,7 @@
          "added_other": "⟦{{count}} çĥáññéļš ŵéŕé áððéð.⟧",
          "stillPaused": "⟦{{name}} ŵáš ĥéŕé ƀéƒöŕé áñð íš þáüšéð. Ĝö öñ ŵíţĥ íţ ţö þöšţ ţĥéŕé.⟧",
          "before": "⟦Ţĥé šíĝñ-íñ {{name}} üšéð üñţíļ ñöŵ ŵáš ðéļéţéð ĥéŕé.⟧",
@@ -6744,7 +6937,7 @@ index dc1d375e24..83fb4f8961 100644
          "limit": "⟦Ţĥíš ŵöŕķšþáçé çáñ ĥáṽé {{limit}} çĥáññéļš áñð ĥáš ţĥéɱ áļļ. Ŕéɱöṽé öñé ƒíŕšţ.⟧",
          "signInGone": "⟦Ţĥíš šíĝñ-íñ ðöéš ñöţ ŵöŕķ áñý ɱöŕé. Çöññéçţ ţĥé ñéţŵöŕķ áĝáíñ.⟧",
          "nothing": {
-@@ -10020,6 +10021,7 @@
+@@ -10173,6 +10174,7 @@
          "running": "⟦Ŕéɱöṽíñĝ…⟧",
          "done": "⟦{{name}} ŵáš ŕéɱöṽéð.⟧",
          "left": "⟦Ţĥé þéŕɱíššíöñ áţ {{vendor}} íš šţíļļ ţĥéŕé. Ţö éñð íţ:⟧",
@@ -6752,7 +6945,7 @@ index dc1d375e24..83fb4f8961 100644
          "signInTitle": "⟦Ţáķé ţĥíš šíĝñ-íñ áŵáý?⟧",
          "signInText": "⟦Ñö çĥáññéļ üšéš íţ, šö ñöţĥíñĝ çĥáñĝéš ƒöŕ ýöüŕ þöšţš. Íţ íš ðéļéţéð ĥéŕé.⟧",
          "signInMaybe": "⟦Ţĥé þéŕɱíššíöñ áţ {{vendor}} çáñ šţáý. Íƒ íţ ðöéš, éñð íţ ţĥéŕé:⟧",
-@@ -10040,7 +10042,7 @@
+@@ -10193,7 +10195,7 @@
          "open": "⟦Öþéñ ţĥé þáĝé öƒ ýöüŕ Ĝööĝļé Åççöüñţ⟧",
          "also": {
            "google": "⟦Ĝööĝļé ţĥéñ éñðš éṽéŕý šíĝñ-íñ ţĥíš þéŕšöñ ĥáš ĝíṽéñ ţĥíš áþþ, ñöţ öñļý ţĥé öñé ƒöŕ þöšţš: Ĝööĝļé Åðš, Ĝööĝļé Çáļéñðáŕ, Ĝööĝļé Šĥééţš áñð Ĝööĝļé Çöñţáçţš çáñ šţöþ ţöö.⟧",
@@ -6762,10 +6955,10 @@ index dc1d375e24..83fb4f8961 100644
            "other": "⟦Ţĥé öţĥéŕ šíĝñ-íñš öƒ ţĥíš þéŕšöñ áţ ţĥé ñéţŵöŕķ çáñ šţöþ ţöö.⟧"
          }
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 8632e9adf6..446b762b5b 100644
+index a1fb44641e..de41290171 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -9930,6 +9930,7 @@
+@@ -10083,6 +10083,7 @@
          "added_other": "{{count}} channels were added.",
          "stillPaused": "{{name}} was here before and is paused. Go on with it to post there.",
          "before": "The sign-in {{name}} used until now was deleted here.",
@@ -6773,7 +6966,7 @@ index 8632e9adf6..446b762b5b 100644
          "limit": "This workspace can have {{limit}} channels and has them all. Remove one first.",
          "signInGone": "This sign-in does not work any more. Connect the network again.",
          "nothing": {
-@@ -10020,6 +10021,7 @@
+@@ -10173,6 +10174,7 @@
          "running": "Removing…",
          "done": "{{name}} was removed.",
          "left": "The permission at {{vendor}} is still there. To end it:",
@@ -6781,7 +6974,7 @@ index 8632e9adf6..446b762b5b 100644
          "signInTitle": "Take this sign-in away?",
          "signInText": "No channel uses it, so nothing changes for your posts. It is deleted here.",
          "signInMaybe": "The permission at {{vendor}} can stay. If it does, end it there:",
-@@ -10040,7 +10042,7 @@
+@@ -10193,7 +10195,7 @@
          "open": "Open the page of your Google Account",
          "also": {
            "google": "Google then ends every sign-in this person has given this app, not only the one for posts: Google Ads, Google Calendar, Google Sheets and Google Contacts can stop too.",

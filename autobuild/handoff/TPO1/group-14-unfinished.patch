@@ -1,7 +1,7 @@
 From 0d5d9b5851c790e526555814eadbbf5f93e2feb1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 17:51:56 +0000
-Subject: [PATCH 1/4] TPO1S09d: build
+Subject: [PATCH 1/6] TPO1S09d: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -3107,7 +3107,7 @@ base-commit: 00e2932c23e7beb59d34be63b483f18397e2d23b
 From dc49ce9240dbea28db9b5d3c3eecb953b34a47d7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 17:51:56 +0000
-Subject: [PATCH 2/4] TPO1S09d: review
+Subject: [PATCH 2/6] TPO1S09d: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -3377,7 +3377,7 @@ index 2011323629..896b73c80a 100644
 From 1b2e783c407c2ac05375ef26c91fa83596a1c677 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:03:14 +0000
-Subject: [PATCH 3/4] TPO1S11: build
+Subject: [PATCH 3/6] TPO1S11: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -5828,7 +5828,7 @@ index 8abacbcbee..afd6366c29 100644
 From d5ba435b47ee637b47117e106e4a6a4919570470 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:12:42 +0000
-Subject: [PATCH 4/4] TPO1S11: review
+Subject: [PATCH 4/6] TPO1S11: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6078,6 +6078,3156 @@ index e4befb0f05..264ac7c1b8 100644
    it('a list of three pages is three of them, and ends where the ceiling is', async () => {
      await setCeiling(15_000);
      world.onApi = ({ query }) => {
+-- 
+2.43.0
+
+
+From 8c29afb9aa0e5be611ce2011e397fc87e017b4b0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 18:33:19 +0000
+Subject: [PATCH 5/6] TPO1S13: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ .../client/src/views/settings/connections.tsx |   2 +-
+ apps/client/test/connections.test.tsx         | 103 ++-
+ apps/client/test/import-editor.test.tsx       |   1 +
+ apps/client/test/oauth-accounts.test.tsx      |   1 +
+ apps/client/test/page-data-chunks.test.tsx    |   4 +-
+ autobuild/reports/TPO1S13.md                  |  81 +++
+ docs/ARCHITECTURE.md                          |   1 +
+ docs/DECISIONS.md                             |   9 +
+ packages/api-contract/package.json            |   3 +-
+ .../api-contract/src/contract/connections.ts  |   9 +-
+ packages/api-contract/src/contract/index.ts   |   2 +
+ packages/api-contract/src/contract/posts.ts   | 301 +++++++++
+ packages/api-contract/src/schemas/posts.ts    | 164 +++++
+ .../test/datasource-editor/helpers.tsx        |   2 +
+ packages/i18n/locales/ar-XB.json              |  78 ++-
+ packages/i18n/locales/en.json                 |  78 ++-
+ packages/i18n/src/init.ts                     |   1 +
+ packages/i18n/test/i18n.test.ts               |   1 +
+ .../permissions/test/matrix/part-58.test.ts   | 156 +++++
+ packages/server/src/assistant/locales/en.json |  32 +-
+ packages/server/src/assistant/names.ts        |  14 +
+ packages/server/src/assistant/rules/index.ts  |   1 +
+ packages/server/src/assistant/rules/posts.ts  |  86 +++
+ packages/server/src/assistant/rules/types.ts  |   2 +
+ packages/server/src/procedures/connections.ts |  36 +-
+ packages/server/src/procedures/index.ts       |   2 +
+ packages/server/src/procedures/posts.ts       | 144 +++++
+ .../server/test/assistant/grounds.test.ts     |  20 +
+ .../server/test/billing-stage/matrix.test.ts  |   1 +
+ .../server/test/isolation-inputs/posts.ts     |  41 ++
+ .../server/test/isolation-inputs/types.ts     |  10 +
+ packages/server/test/isolation/world.ts       |  55 +-
+ .../test/procedures/posts-channels.test.ts    | 587 ++++++++++++++++++
+ .../test/procedures/posts-connections.test.ts | 165 +++++
+ 34 files changed, 2170 insertions(+), 23 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S13.md
+ create mode 100644 packages/api-contract/src/contract/posts.ts
+ create mode 100644 packages/api-contract/src/schemas/posts.ts
+ create mode 100644 packages/permissions/test/matrix/part-58.test.ts
+ create mode 100644 packages/server/src/assistant/rules/posts.ts
+ create mode 100644 packages/server/src/procedures/posts.ts
+ create mode 100644 packages/server/test/isolation-inputs/posts.ts
+ create mode 100644 packages/server/test/procedures/posts-channels.test.ts
+ create mode 100644 packages/server/test/procedures/posts-connections.test.ts
+
+diff --git a/apps/client/src/views/settings/connections.tsx b/apps/client/src/views/settings/connections.tsx
+index cb51b77384..b9c5cfea41 100644
+--- a/apps/client/src/views/settings/connections.tsx
++++ b/apps/client/src/views/settings/connections.tsx
+@@ -912,7 +912,7 @@ export function ConnectionsPage() {
+   const editing = editTarget(items, editingId);
+   const types = typesQuery.data?.types ?? [];
+   const typeOf = (key: string) => types.find((x) => x.key === key);
+-  const available = types.filter((x) => x.enabled);
++  const available = types.filter((x) => x.enabled && x.offered);
+ 
+   return (
+     <section
+diff --git a/apps/client/test/connections.test.tsx b/apps/client/test/connections.test.tsx
+index 46bdc84d84..d16301e51a 100644
+--- a/apps/client/test/connections.test.tsx
++++ b/apps/client/test/connections.test.tsx
+@@ -1,9 +1,15 @@
+-// The pure helpers of the Connections page (step T08AS09): field kinds, the settings object of a
+-// form, the secrets of an update, the issues of a refusal and the display of a call row.
++// The Connections page. Its pure helpers (step T08AS09): field kinds, the settings object of a form, the
++// secrets of an update, the issues of a refusal and the display of a call row. And the kinds of connection
++// that *Add* lists (step TPO1S13), on the page itself against a fake API.
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
+ import { MutationObserver, QueryClient } from '@tanstack/react-query';
+-import { describe, expect, it } from 'vitest';
++import { act, createElement } from 'react';
++import { createRoot } from 'react-dom/client';
++import { describe, expect, it, vi } from 'vitest';
+ import {
+   buildUpdate,
++  ConnectionsPage,
+   callRow,
+   editTarget,
+   emptyValues,
+@@ -19,6 +25,22 @@ import {
+   settingsFromForm,
+ } from '../src/views/settings/connections.tsx';
+ 
++/** What the API answers, by the name of the procedure. */
++const answers = vi.hoisted((): Record<string, unknown> => ({}));
++vi.mock('@orpc/client', () => {
++  const at = (path: string[]): unknown =>
++    new Proxy(() => {}, {
++      apply: async () => {
++        const answer = answers[path.join('.')];
++        if (answer === undefined) throw new Error(`no fake for ${path.join('.')}`);
++        return structuredClone(answer);
++      },
++      get: (_t, key) =>
++        typeof key === 'string' && key !== 'then' ? at([...path, key]) : undefined,
++    });
++  return { createORPCClient: () => at([]) };
++});
++
+ const fields = [
+   { name: 'baseUrl', type: 'url', labelKey: 'connectors:http.settings.baseUrl', required: true },
+   { name: 'auth', type: 'choice', labelKey: 'x', options: ['none', 'bearer', 'header'] },
+@@ -248,3 +270,78 @@ describe('editTarget', () => {
+     expect(editTarget(undefined, 'c1')).toBeUndefined();
+   });
+ });
++
++describe('the kinds of connection that Add lists', () => {
++  const en = JSON.parse(readFileSync(join(process.cwd(), 'packages/i18n/locales/en.json'), 'utf8'));
++  const words = en.connectors;
++  const type = (key: string, enabled: boolean, offered: boolean) => ({
++    ...{ key, enabled, offered, nameKey: `connectors:${key}.name` },
++    ...{ hosts: { fixed: [] }, settings: [], secrets: [], operations: [] },
++  });
++  const settle = async () => {
++    for (let i = 0; i < 10; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
++  };
++
++  it('are those the company has and the page offers; one of posting only shows its name', async () => {
++    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++    const { I18nextProvider, initI18n } = await import('@erp/i18n');
++    const { QueryClientProvider } = await import('@tanstack/react-query');
++    const { meQuery, queryClient } = await import('../src/api');
++    const me = {
++      ...{ user: { id: 'u1', email: 'a@b.c', name: 'A' }, roles: [], billingAlert: null },
++      ...{ tenant: { id: 't1', name: 'Acme', subdomain: 'acme' }, locked: false, support: null },
++      ...{ features: ['core', 'connectors.core'], grants: { 'config.edit.workflows': true } },
++      ...{ permissionsVersion: 1, configVersion: 1 },
++    };
++    const connection = {
++      ...{ id: 'c1', key: 'post_1', name: 'Sign-in', connector: 'google_social', version: 1 },
++      ...{ status: 'active', host: 'example.test', secrets: [], lastTest: null },
++    };
++    Object.assign(answers, {
++      'me.get': me,
++      'connections.list': { items: [connection] },
++      'connections.types': {
++        types: [
++          type('http', true, true),
++          type('slack', false, true),
++          type('google_social', true, false),
++        ],
++      },
++    });
++    const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++    queryClient.setQueryData(meQuery().queryKey, me as never);
++    const host = document.body.appendChild(document.createElement('div'));
++    const root = createRoot(host);
++    try {
++      await act(async () =>
++        root.render(
++          createElement(
++            I18nextProvider,
++            { i18n },
++            createElement(
++              QueryClientProvider,
++              { client: new QueryClient() },
++              createElement(ConnectionsPage),
++            ),
++          ),
++        ),
++      );
++      await settle();
++      const row = host.querySelector('[data-connection="post_1"]');
++      expect(row?.textContent).toContain(words.google_social.name);
++      const add = [...host.querySelectorAll('button')].find((b) => b.textContent === words.add);
++      await act(async () => add?.click());
++      await settle();
++      const offered = [...document.querySelectorAll('[role="dialog"] option')].map(
++        (option) => option.textContent,
++      );
++      expect(offered).toContain(words.http.name);
++      expect(offered).not.toContain(words.google_social.name);
++      expect(offered).not.toContain(words.slack.name);
++    } finally {
++      await act(async () => root.unmount());
++      host.remove();
++      queryClient.clear();
++    }
++  });
++});
+diff --git a/apps/client/test/import-editor.test.tsx b/apps/client/test/import-editor.test.tsx
+index ec358e9fe5..eb7b6f986d 100644
+--- a/apps/client/test/import-editor.test.tsx
++++ b/apps/client/test/import-editor.test.tsx
+@@ -203,6 +203,7 @@ const types = () => ({
+       key: 'http',
+       nameKey: 'connectors:http.name',
+       enabled: true,
++      offered: true,
+       hosts: { fromSetting: 'baseUrl' },
+       settings: [],
+       secrets: [],
+diff --git a/apps/client/test/oauth-accounts.test.tsx b/apps/client/test/oauth-accounts.test.tsx
+index f84c005a51..75484809e5 100644
+--- a/apps/client/test/oauth-accounts.test.tsx
++++ b/apps/client/test/oauth-accounts.test.tsx
+@@ -43,6 +43,7 @@ vi.mock('@orpc/client', () => {
+               key: 'http',
+               nameKey: 'connectors:http.name',
+               enabled: true,
++              offered: true,
+               hosts: { fromSetting: 'baseUrl' },
+               settings: [],
+               secrets: [],
+diff --git a/apps/client/test/page-data-chunks.test.tsx b/apps/client/test/page-data-chunks.test.tsx
+index 0006cfcbc8..1386db72b2 100644
+--- a/apps/client/test/page-data-chunks.test.tsx
++++ b/apps/client/test/page-data-chunks.test.tsx
+@@ -146,7 +146,9 @@ const ANSWERS: Record<string, unknown> = {
+     limit: 5,
+   },
+   'connections.types': {
+-    types: [{ key: 'http', nameKey: 'connectors:http.name', enabled: true, settings: [] }],
++    types: [
++      { key: 'http', nameKey: 'connectors:http.name', enabled: true, offered: true, settings: [] },
++    ],
+   },
+   'settings.module.list': { modules: [{ module: 'shell', settings: 1, editable: 1 }] },
+   'settings.module.get': { module: 'shell', hash: 'h', settings: [SETTING], issues: [] },
+diff --git a/autobuild/reports/TPO1S13.md b/autobuild/reports/TPO1S13.md
+new file mode 100644
+index 0000000000..129c35129a
+--- /dev/null
++++ b/autobuild/reports/TPO1S13.md
+@@ -0,0 +1,81 @@
++STATUS: DONE
++
++The database runs this report calls owed were made in the review (TPO1S13.review.md): all green. The wrong expectations found there are put right in this commit.
++
++
++Verify: not run, what I ran is listed under "Commands run"
++
++First half: the code and all tests are written, and what needs no database has run. No case with a database has run yet, so no answer of the ten procedures has been seen through the API. BLOCKED means only that. No frozen file, no manifest of frozen files, no path under `protect` and no check was changed.
++
++## What was built
++
++- `packages/api-contract/src/contract/posts.ts`: the ten procedures, every input and answer strict. `packages/api-contract/src/schemas/posts.ts` (`@erp/api-contract/posts`): networks, codes, and the key of the sentence for each code.
++- `packages/server/src/procedures/posts.ts`: the handlers. `connect`, `add` and `test` ask `mustChange` first; `set`, `pause` and `remove` ask it themselves. `connect` asks for the network's own feature.
++- `packages/server/src/procedures/connections.ts`: the question for `customize` in `create`, `update`, `remove`, `oauth.start`, and `offered` in `types`. *Add* on `/settings/connections` lists what is enabled and offered.
++- Texts `posts:` (networks, codes, ways back), the name of `google_social`, `posts` in `NAMESPACES`, the test language.
++- The assistant: `rules/posts.ts`, the kind `postChannel` (name, network and branches now), titles and labels in both catalogs.
++- `docs/ARCHITECTURE.md` section 10: the row `posts.channels`, which the contract test compares. Nine lines in `docs/DECISIONS.md`.
++- Rule 14: nothing generic here, so nothing was searched and nothing copied.
++
++## Done when
++
++| Item | Proof | State |
++|---|---|---|
++| Ten procedures with ids of another company, in capitals, and no ids | `posts-channels.test.ts`, "a channel or a sign-in of another company"; isolation inputs | written, waits |
++| Matrix without a difference, compared with `can` and `blocked` | `part-58.test.ts`: 5 roles, 3 stages, 4 kinds of session | written, waits |
++| The side door: `FORBIDDEN` without `customize`, everything else as today | `posts-connections.test.ts` | written, waits |
++| `offered` in `connections.types`; *Add* does not list the three, the table shows the name | `apps/client/test/connections.test.tsx` passes (16), red without `offered`; the API case waits | half |
++| Network's feature off: stopping works with 0 requests, the rest says `feature_off` | `posts-channels.test.ts`, "with the network off" | written, waits |
++| The walk with the pretended networks, by a person who holds `customize` alone (so finishing works by what it implies) | `posts-channels.test.ts`, "goes the whole way" | written, waits |
++| A member's answer has five members, a planted one is refused | `posts-channels.test.ts`, passes | done |
++| Every code has its sentence | `posts-channels.test.ts`, "the sentences", passes; codes are read from the output schemas and from the gate's own list | done |
++| `node tools/checks/assistant-actions.mjs` | ok, 356 procedures have a row | done |
++| `pnpm test packages/server/test/assistant` | `texts` and `rules` pass; the others need the database | half |
++| The cards of `remove` and `set` | `posts-channels.test.ts`, "the cards of the assistant" | written, waits |
++
++## Commands run
++
++- vitest, file by file, with every database address at a dead port: `packages/server/test/procedures/posts-channels.test.ts` (8 passed, 5 with a database not run), `packages/server/test/assistant/{texts,rules}.test.ts` (32), `packages/api-contract/test/{contract,json}.test.ts` (24) and `{access-rules,body-members,portal-contract,public}.test.ts`, `packages/i18n/test/i18n.test.ts` (12), `apps/client/test/{connections,oauth-accounts,import-editor,page-data-chunks}.test.tsx`, `packages/builder/test/datasource-editor/editor.test.tsx`, `tools/test/vitest-projects.test.ts` (93).
++- tsc: server `src`, api-contract, client: clean. The new test files have no error; they are in no tsconfig of the repository, so I looked with a throw-away one.
++- biome on the changed files: clean.
++- 31 single checks of `tools/checks`, all ok, `no-crm-code` after a word was changed.
++- Faults planted and found: an empty list of branches let through; the member's channel not strict; the sentence of the other page for `oauth_no_grant`; a refusal without a sentence; *Add* without `offered`.
++
++## The second half, with the database
++
++- `packages/server/test/procedures/{posts-channels,posts-connections,connections,connections-oauth}.test.ts`
++- `packages/permissions/test/matrix/part-58.test.ts`
++- `packages/server/test/billing-stage/matrix.test.ts`
++- `packages/server/test/isolation` (whole; the world has a sign-in and two channels more in each company)
++- `packages/server/test/assistant` (whole; `card.test.ts` and `parity.test.ts` take the new rows)
++- `packages/server/test/posts/{connect,channels,channels-people,remove,reuse,fake}.test.ts`, `packages/server/test/connectors/social-connectors.test.ts`
++- then `pnpm verify`
++
++Faults to plant there: `mustChange` out of `add` or `test` (matrix: support and preview); the feature question out of `connectWith` (network off); `mayTouch` always true, or without `isUnderChannel` (side door); `mayTouch` after the write; `toLowerCase`-style repair of a foreign id into a found one; `isPostingConnector` out of `create`; `postChannel` reading the table instead of `posts.channels.list` (card of another company); `setCard` without `used`.
++
++Deviations:
++- `removePreview` is `always` in the assistant, not `read` as the brief says. The brief also asks that the check `assistant-actions` passes, and that check refuses `read` for any name that starts with `remove`. I kept the check. Cost: the assistant asks before it shows a preview.
++- `list` has `customize` in its meta, not only in the handler. The answers are the same today.
++- `posts` stands after `channels` in `NAMESPACES`, which is last there now, not after `sharing`. In the contract it stands before `billing`, which a test wants last.
++- The table of codes is a file of its own beside the contract, exported as `@erp/api-contract/posts`, so the page of TPO1S15 can use it.
++- Additional files: `packages/server/test/isolation/world.ts` and `isolation-inputs/types.ts` (ids for the inputs), `offered` in three fixtures of other tests, `docs/ARCHITECTURE.md`.
++
++Open points:
++- A sign-in that two live addresses lead to: both can finish within the ten minutes a state lives, and the later one counts. As built in TPO1S08.
++- `found`, `add` and `test` can take most of a minute for 200 pages. I did not measure it, nor look at the time limit of the host.
++- `test` in the assistant is `once`; the others that save are `safe`.
++
++For Fable:
++- Between the question of `mayTouch` and the write, a channel can take the connection. Then somebody without `customize` changes a connection that a channel uses, once, within milliseconds. Closing it needs the question inside the store's transaction, which is under `protect`.
++- A support sign-in of somebody with `customize` is refused every change in `posts.channels.*`, but `connections.*` lets it change, sign in and remove a connection of posting, as it does for every connection. The brief asks only for the right there.
++- Is `always` for `removePreview` right, or should the check get a reviewed exception for names that end in `Preview`?
++- The sentences are mine; a native reader has not seen them.
++
++For the live check:
++- `not_verified` at Google and `not_available` at LinkedIn: whether the sentence fits what a person sees there.
++
++Plan changes needed:
++- TPO1S15: the sentences come from `postCodeTextKey`, `postReturnTextKey` and `postNetworkNameKey` of `@erp/api-contract/posts`; `connectors:oauth.failed.oauth_not_configured` takes `product`. Answers are wrapped: `found` gives `{ networks }`, `usable` `{ connections }`, `test` `{ channels }`. `channels.menu` is not in the catalog yet. After `sign_in_again` from `add` the sign-in can be gone, so the page reads the list anew. `add` can answer `before`, the end of the sign-in the channel used until then.
++- TPO2: when a record type is a post, take `grant` off `posts.channels.list` in the contract; `list()` then decides, and the matrix file gets the member's case.
++
++Skipped: nothing. No live check belongs to this step.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 3f5a09ab5f..509ec4b422 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3214,6 +3214,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
+ | `limits` (grant `manageMembers`) | `status` |
+ | `shell` (feature `core`, no grant) | `module` (`packages/server/src/procedures/shell.ts`: a module that `me.shell` shows locked: what it does, the public plans with it and their prices, whether the caller may buy, else whom to ask; anything else is `NOT_FOUND`) |
++| `posts.channels` (feature `posts.core`, grant `customize`) | `list`, `found`, `usable`, `removePreview`, `connect`, `add`, `test`, `set`, `pause`, `remove` (track TPO1, design part 58 section 8, `packages/server/src/procedures/posts.ts`: the channels a company posts on; the first four are read; `connect`, `found`, `add`, `test` and going on after a pause need the network's own feature besides and answer `feature_off`; stopping and taking away ask no network; a support session and a preview change nothing; the codes and their sentences are `@erp/api-contract/posts`) |
+ | `payments.account` (feature `payments.tenant`, grant `customize`) | `get`, `connect`, `disconnect` (track TWS9: the tenant's own Stripe account; `get` answers `{ configured, testMode, state, updatedAt }`, also to a support session, and never an account id; `connect` with `{ country }` answers `{ state, url }`, the address of Stripe's page, and needs a sign-in of the last 15 minutes: `CONFLICT` `payments_connected`, `VALIDATION` path `account`; `disconnect` answers as `get`; both are `FORBIDDEN` for a support session) |
+ | `payments` (feature `core`, grant `customize`, lock-exempt) | `refund` (track TWS9: `{ paymentId, amountMinor, commandId }` gives a payment of the tenant's customer back, wholly or in part, in the currency that came in, and answers `{ paymentId, state, dispute, amountMinor, currency, receivedMinor, receivedCurrency, refundedMinor }`, where `refundedMinor` is Stripe's own total, whoever gave the money back; needs a sign-in of the last 15 minutes and is `FORBIDDEN` for a support session; the same command is the same refund; `VALIDATION` path `payment`, `amountMinor` or `commandId`; `core` and lock-exempt, so that it works while `payments.tenant` is off and while the workspace is read-only or shut: a tenant's customer may still be owed money) |
+ | `publicApi` (feature `api.keys`) | `self`, `schema` (T09AS07, design part 9 2.13: for an API key at `/api/v1` only, a session gets `NOT_FOUND`; no grant, no input; `self` answers `{ key: { id, name, expiresAt }, role: { id, name }, tenant: { id, name } }`; `schema` answers `{ recordTypes }`, what the key's role may see of the published configuration, in the shape of `config.resolved`) |
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index b36ad4928d..3bc5cc9fe8 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18385,6 +18385,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S07g, for TPO6: at LinkedIn the ids of the comment calls (`post`, `under`, `comment`, `to`) come from a row of this very channel, never from an input; nothing else guards.
+ - TPO1S07g, for TPO6: LinkedIn answers the first page of comments of a post that has none with a 404. The wire's reader has the last word and says "none"; of the `error` the door puts beside that answer (`unclear`) only `sign_in` counts.
+ - TPO1S07g: review: three ways past the reader of LinkedIn are closed. Below a resource whose name begins with `organization` every segment has to be the channel's own organization, so a thing or a composed key there is refused also with our page beside it; a member that stands twice in a query is refused, for nobody knows which one counts; a URN in a header is refused, whoever's it is. No request of the package loses by it.
++- TPO1S13: `pause({ paused: true })`, `remove` and `removePreview` need `posts.core` alone, not the network's own feature, and ask no network. This departs from the table of design part 58, section 8. Else a company whose network was switched off could not stop or take away what is still connected.
++- TPO1S13: `posts.channels.usable` is an addition to the design: the sign-ins of advertising that could post for a network as they are, for the page to offer. It is an offer alone; `add` asks the network again.
++- TPO1S13: `connections.update`, `.remove` and `.oauth.start` on a connection of a posting connector or on any connection a channel names, and `connections.create` for a posting connector, ask for `customize` besides `config.edit.workflows`, before anything is written or revoked. They are a side door: removing or changing that connection stops channels, and a new sign-in puts another person under them. Every other connection is as before. The callback of a sign-in that was started before a channel took the connection does not ask again.
++- TPO1S13: the name of the connector `google_social` is "Google Business Profile (posts)", for advertising will have a connector of the same product on the same page. The page of the channels says the bare name, from `posts:networks`.
++- TPO1S13: `connections.types` has the member `offered`, false for the three connectors of posting; *Add* lists what is enabled and offered. The types stay in the answer, so an existing one keeps its name in the table. `connections.create` for one stays possible with `customize`, and what is made that way counts among the unfinished sign-ins.
++- TPO1S13: in the assistant, `connect` and `add` are `never`: the answer of the first is a link that works by itself, and the id of an account at a network tells the person who confirms nothing. Their `page` comes with TPO1S15, which builds it. `pause`, `set`, `test` and `remove` are `always`.
++- TPO1S13: in the assistant, `removePreview` is `always` and not `read` as the brief says: the check `assistant-actions` lets no procedure whose name starts with `remove` run unasked, and it was not loosened for one that only reads. The assistant asks once more than it would have to.
++- TPO1S13: `list` has the grant `customize` in its meta although the handler decides by itself. Nobody may read a post yet, so the answers are the same, and every caller that reads the meta (the menu, the assistant) sees the right that counts. TPO2 takes the grant off the meta when a record type is a post.
++- TPO1S13: the codes and the key of the sentence for each stand in `@erp/api-contract/posts`, a file without imports: the page and the tests use one table. It names the sentences of `connectors:oauth` where they are true here too; `posts:` has its own for `oauth_no_grant` (posting asks for another right) and `connection_disabled`.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/packages/api-contract/package.json b/packages/api-contract/package.json
+index 797811e5d8..b297485aa4 100644
+--- a/packages/api-contract/package.json
++++ b/packages/api-contract/package.json
+@@ -7,7 +7,8 @@
+     ".": "./src/index.ts",
+     "./screen": "./src/schemas/screen.ts",
+     "./openapi/v1.json": "./openapi/v1.json",
+-    "./schedule": "./src/schemas/schedule.ts"
++    "./schedule": "./src/schemas/schedule.ts",
++    "./posts": "./src/schemas/posts.ts"
+   },
+   "scripts": {
+     "typecheck": "tsc --noEmit"
+diff --git a/packages/api-contract/src/contract/connections.ts b/packages/api-contract/src/contract/connections.ts
+index 87329376b0..c91953272a 100644
+--- a/packages/api-contract/src/contract/connections.ts
++++ b/packages/api-contract/src/contract/connections.ts
+@@ -3,7 +3,9 @@
+ // connections and reads their recent calls. Secrets are write-only: no procedure returns a
+ // value, `list` only says which names are set. Needs the feature `connectors.core` and the
+ // grant `config.edit.workflows` (design 2.16: the grant that edits workflows; `customize`
+-// implies it), so who may make the platform call outside sits in one grant.
++// implies it), so who may make the platform call outside sits in one grant. A sign-in of posting, and any
++// connection a channel of posting names, asks for `customize` besides before it is made, changed, signed
++// in or removed (`FORBIDDEN`): it stops channels, or puts another person under them.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import { jsonObjectSchema } from '../schemas/config.ts';
+@@ -40,6 +42,11 @@ export const connectorTypeSchema = z.object({
+   nameKey: z.string(),
+   /** Whether the connector's own feature key is on for the tenant. */
+   enabled: z.boolean(),
++  /**
++   * Whether a new connection of this type is added on the page of the connections. False for the sign-ins
++   * of posting: `posts.channels.connect` makes them, for a channel.
++   */
++  offered: z.boolean(),
+   hosts: z.union([
+     z.object({ fixed: z.array(z.string()) }),
+     z.object({ fromSetting: z.literal('baseUrl') }),
+diff --git a/packages/api-contract/src/contract/index.ts b/packages/api-contract/src/contract/index.ts
+index 2940a9c267..eba53aa6c5 100644
+--- a/packages/api-contract/src/contract/index.ts
++++ b/packages/api-contract/src/contract/index.ts
+@@ -40,6 +40,7 @@ import { people } from './people.ts';
+ import { portalDomains } from './portal-domains.ts';
+ import { portalLinks } from './portal-links.ts';
+ import { portalSettings, portalUsers } from './portal-users.ts';
++import { posts } from './posts.ts';
+ import { print } from './print.ts';
+ import { publicApi } from './public-api.ts';
+ import { push } from './push.ts';
+@@ -121,6 +122,7 @@ export const contract = {
+   portalLinks,
+   portalDomains,
+   voice,
++  posts,
+   billing,
+ };
+ export type TenantContract = typeof contract;
+diff --git a/packages/api-contract/src/contract/posts.ts b/packages/api-contract/src/contract/posts.ts
+new file mode 100644
+index 0000000000..a1e140c1af
+--- /dev/null
++++ b/packages/api-contract/src/contract/posts.ts
+@@ -0,0 +1,301 @@
++// `posts.channels`: the channels a company posts on (docs/design/part-58.md section 8; autobuild/SPEC.md
++// Q58.104). All need the feature `posts.core` and the grant `customize`. What asks a network needs the
++// network's own feature besides, which is known only once the network is: its answer then says
++// `feature_off`. Stopping and taking away asks no network, so `pause({ paused: true })`, `remove` and
++// `removePreview` work while the network is off.
++//
++// An input holds ids and choices alone: no address, no name, no way back. An id this company does not have
++// answers `NOT_FOUND`, an old `rev` `CONFLICT`. What a network or a rule of ours refuses is an answer with
++// `kind: 'refused'` and a code; the sentences are in `../schemas/posts.ts`. Every shape is strict: a member
++// nobody named here is refused, in an answer too.
++
++import { z } from 'zod';
++import { procedure } from '../meta.ts';
++import {
++  POST_ACCOUNT_REFUSALS,
++  POST_BRANCH_REFUSALS,
++  POST_CHANNEL_REASONS,
++  POST_CHANNEL_TROUBLES,
++  POST_CONNECT_REFUSALS,
++  POST_NETWORK_STATES,
++  POST_NETWORKS,
++  POST_NO_ANSWERS,
++  POST_SET_REFUSALS,
++} from '../schemas/posts.ts';
++import { ORG_MEMBERSHIP_ITEMS_MAX } from './org.ts';
++
++const manage = { feature: 'posts.core', scope: 'tenant', grant: 'customize' } as const;
++
++const network = z.enum(POST_NETWORKS);
++/** A code of ours whose list is open: `POST_ACCOUNT_CODES`, and what a later network adds. */
++const openCode = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/);
++const channelId = z.string();
++const connectionId = z.string();
++/** The `rev` of the channel as it was shown. */
++const rev = z.number().int();
++const refused = <R extends z.ZodType>(reason: R) =>
++  z.strictObject({ kind: z.literal('refused'), reason });
++
++// ---------- the list ----------
++
++/** All that somebody without `customize` may ever learn of a channel. */
++export const postMemberChannelSchema = z.strictObject({
++  id: channelId,
++  network,
++  /** As the network named it: text of a stranger. */
++  name: z.string(),
++  /** Whether the caller could post there now. */
++  usable: z.boolean(),
++  /** null: usable. */
++  reason: z.enum(POST_CHANNEL_REASONS).nullable(),
++});
++/** For who may read a post but does not hold `customize`: nobody before a record type is a post (TPO2). */
++export const postMemberListSchema = z.strictObject({ channels: z.array(postMemberChannelSchema) });
++
++export const postAdminChannelSchema = z.strictObject({
++  ...postMemberChannelSchema.shape,
++  /** What is wrong with the channel itself, also where `reason` is `not_yours`. */
++  trouble: z.enum(POST_CHANNEL_TROUBLES).nullable(),
++  status: z.enum(['active', 'paused', 'sign_in_again']),
++  /** For `set`, `pause` and `remove`. */
++  rev,
++  /** Who may use it. `name` null: the unit is gone. */
++  branches: z.union([
++    z.literal('everybody'),
++    z.array(
++      z.strictObject({
++        id: z.string(),
++        state: z.enum(['active', 'archived', 'gone']),
++        name: z.record(z.string(), z.string()).nullable(),
++      }),
++    ),
++  ]),
++  /** The id of the member who signed in; null: that sign-in is gone. */
++  connectedBy: z.string().nullable(),
++  /** When somebody has to sign in again at the latest; null: no end is known. */
++  signInEndsAt: z.string().nullable(),
++  checkedAt: z.string().nullable(),
++  /** A note of the last look, beside the state and no state of its own. */
++  errorCode: openCode.nullable(),
++  automatic: z.boolean(),
++  comments: z.boolean(),
++  commentsWanted: z.boolean(),
++});
++export const postAdminListSchema = z.strictObject({
++  channels: z.array(postAdminChannelSchema),
++  /** Every network there is. */
++  networks: z.array(z.strictObject({ network, state: z.enum(POST_NETWORK_STATES) })),
++  /** Sign-ins that no channel uses yet: choose accounts with `found`, or `remove({ connectionId })`. */
++  unfinished: z.array(
++    z.strictObject({ connectionId, networks: z.array(network), since: z.string() }),
++  ),
++  /** What the procedures would answer now: the right, the bill and the kind of session together. */
++  can: z.strictObject({ connect: z.boolean(), change: z.boolean() }),
++  blocked: z.enum(['support', 'stage']).nullable(),
++});
++
++// ---------- the end of a sign-in ----------
++
++/** Where a person ends our access at the network, in words; `url` only where its pages name one. */
++const endPlaceSchema = z.strictObject({
++  vendor: z.enum(['google', 'meta', 'linkedin', 'other']),
++  url: z.string().nullable(),
++  words: z.string(),
++  /** The connectors of the company's other sign-ins there, which can end with it. */
++  alsoEnds: z.array(z.string()),
++  /** That they do, in words; null: there are none. */
++  warning: z.string().nullable(),
++});
++const signInGone = {
++  signIn: z.literal('gone'),
++  /** What became of our access: `ok` alone says that it ended. */
++  revoke: openCode,
++  /** null: nothing is left there. */
++  place: endPlaceSchema.nullable(),
++};
++
++// ---------- what an account may do ----------
++
++const accountRefusals = [
++  refused(z.enum(POST_ACCOUNT_REFUSALS)),
++  /** The network lists the account and lets this sign-in not post there; `code` says why. */
++  z.strictObject({ kind: z.literal('refused'), reason: z.literal('blocked'), code: openCode }),
++] as const;
++
++const branchesInput = z.union([
++  z.literal('everybody'),
++  // An empty list is what a page sends that lost its last branch by mistake.
++  z.array(z.string()).min(1).max(ORG_MEMBERSHIP_ITEMS_MAX),
++]);
++
++export const posts = {
++  channels: {
++    /**
++     * The channels of the company but the removed ones, the oldest first. Who holds `customize` gets the
++     * first form. The second is for who may read a post: when a record type is one, the grant leaves this
++     * meta and the handler decides, as it does already.
++     */
++    list: procedure({ ...manage, effect: 'read' }).output(
++      z.union([postAdminListSchema, postMemberListSchema]),
++    ),
++    /**
++     * What a sign-in may post for, by network; asks the network and stores nothing. `why` null: the list is
++     * whole; else what came until then is there all the same. A long list can take most of a minute.
++     */
++    found: procedure({ ...manage, effect: 'read' })
++      .input(z.strictObject({ connectionId }))
++      .output(
++        z.strictObject({
++          networks: z.array(
++            z.strictObject({
++              network,
++              why: z.enum(POST_NO_ANSWERS).nullable(),
++              accounts: z.array(
++                z.strictObject({
++                  externalId: z.string(),
++                  name: z.string(),
++                  detail: z.string().nullable(),
++                  /** null: it can be added. */
++                  blocked: openCode.nullable(),
++                }),
++              ),
++            }),
++          ),
++        }),
++      ),
++    /**
++     * The sign-ins of other modules the company could post with as they are; asks the network each time. An
++     * offer alone: `add` asks again.
++     */
++    usable: procedure({ ...manage, effect: 'read' })
++      .input(z.strictObject({ network }))
++      .output(
++        z.strictObject({
++          connections: z.array(
++            z.strictObject({ connectionId, connector: z.string(), name: z.string() }),
++          ),
++        }),
++      ),
++    /** What `remove({ channelId })` would do now. Asks no network. */
++    removePreview: procedure({ ...manage, effect: 'read' })
++      .input(z.strictObject({ channelId }))
++      .output(
++        z.strictObject({
++          signIn: z.enum(['kept', 'none', 'gone']),
++          revoke: z.enum(['none', 'by_hand', 'kept', 'after_commit']).nullable(),
++          place: endPlaceSchema.nullable(),
++          /** null: not counted yet (TPO2). */
++          plannedPosts: z.number().int().nullable(),
++          /** null: not counted yet (TPO6). */
++          comments: z.number().int().nullable(),
++        }),
++      ),
++
++    /**
++     * Starts a sign-in for a network, or again for one channel on its own connection. `url` works by itself
++     * for whoever opens it signed in as the caller: it goes to the browser and into no log.
++     */
++    connect: procedure({ ...manage, effect: 'change' })
++      .input(z.union([z.strictObject({ network }), z.strictObject({ channelId })]))
++      .output(
++        z.union([
++          z.strictObject({ kind: z.literal('address'), url: z.string() }),
++          refused(z.enum(POST_CONNECT_REFUSALS)),
++        ]),
++      ),
++    /** Makes a channel of an account the network lists at this moment; the account is named by its id alone. */
++    add: procedure({ ...manage, effect: 'change' })
++      .input(z.strictObject({ connectionId, network, externalId: z.string().min(1).max(600) }))
++      .output(
++        z.union([
++          z.strictObject({
++            kind: z.literal('added'),
++            channelId,
++            /** `paused`: the channel was there and stays so until somebody goes on with it. */
++            status: z.enum(['active', 'paused']),
++            isNew: z.boolean(),
++            /** The sign-in the channel was the last one on, when it is gone now. */
++            before: z.strictObject(signInGone).optional(),
++          }),
++          ...accountRefusals,
++          z.strictObject({
++            kind: z.literal('refused'),
++            reason: z.literal('channels_limit'),
++            limit: z.number().int(),
++          }),
++        ]),
++      ),
++    /**
++     * Asks what the sign-in of a channel reaches now, and answers for every channel on it. The way back from
++     * `sign_in_again`.
++     */
++    test: procedure({ ...manage, effect: 'change' })
++      .input(z.strictObject({ channelId }))
++      .output(
++        z.strictObject({
++          channels: z.array(
++            z.strictObject({
++              channelId,
++              network,
++              /** As it is after the test. */
++              status: z.enum(['active', 'paused', 'sign_in_again', 'removed']),
++              /** `listed`: a post can be made there. */
++              said: z.enum(['listed', 'blocked', ...POST_ACCOUNT_REFUSALS]),
++              /** With `blocked`: why. */
++              code: openCode.nullable(),
++            }),
++          ),
++        }),
++      ),
++    /** Sets what is named and leaves the rest; at least one of the three has to be there. */
++    set: procedure({ ...manage, effect: 'change' })
++      .input(
++        z
++          .strictObject({
++            channelId,
++            orgUnitIds: branchesInput.optional(),
++            automatic: z.boolean().optional(),
++            commentsWanted: z.boolean().optional(),
++            rev,
++          })
++          .refine(
++            ({ orgUnitIds, automatic, commentsWanted }) =>
++              [orgUnitIds, automatic, commentsWanted].some((one) => one !== undefined),
++            'nothing to set',
++          ),
++      )
++      .output(
++        z.union([
++          z.strictObject({ kind: z.literal('set'), rev }),
++          refused(z.enum(POST_SET_REFUSALS)),
++          /** `ids`: which of the branches. */
++          z.strictObject({
++            kind: z.literal('refused'),
++            reason: z.enum(POST_BRANCH_REFUSALS),
++            ids: z.array(z.string().nullable()),
++          }),
++        ]),
++      ),
++    /** Pauses one channel, or goes on with it. Going on asks the network. */
++    pause: procedure({ ...manage, effect: 'change' })
++      .input(z.strictObject({ channelId, paused: z.boolean(), rev }))
++      .output(
++        z.union([
++          z.strictObject({ kind: z.literal('done'), status: z.enum(['active', 'paused']), rev }),
++          refused(z.literal('removed')),
++          ...accountRefusals,
++        ]),
++      ),
++    /** Takes a channel away, and with the last one its sign-in; or a sign-in that no channel uses. */
++    remove: procedure({ ...manage, effect: 'change' })
++      .input(z.union([z.strictObject({ channelId, rev }), z.strictObject({ connectionId })]))
++      .output(
++        z.union([
++          /** `kept`: another channel or module uses the sign-in. `none`: there was none. */
++          z.strictObject({ kind: z.literal('removed'), signIn: z.enum(['kept', 'none']) }),
++          z.strictObject({ kind: z.literal('removed'), ...signInGone }),
++          refused(z.literal('in_use')),
++        ]),
++      ),
++  },
++};
+diff --git a/packages/api-contract/src/schemas/posts.ts b/packages/api-contract/src/schemas/posts.ts
+new file mode 100644
+index 0000000000..ed3720753c
+--- /dev/null
++++ b/packages/api-contract/src/schemas/posts.ts
+@@ -0,0 +1,164 @@
++// The words of `posts.*` (../contract/posts.ts; docs/design/part-58.md section 8): every network, every
++// code of ours an answer can hold, and the sentence of each in the catalog. A page shows the sentence and
++// never the code. A leaf file without imports, so a page takes it as `@erp/api-contract/posts`.
++//
++// A test holds the networks and the codes against the server and the sentences against the catalog
++// (packages/server/test/procedures/posts-channels.test.ts).
++
++/** Every network, in the order they are shown: `NETWORKS` of `@erp/posts`. */
++export const POST_NETWORKS = [
++  'facebook',
++  'instagram',
++  'linkedin',
++  'google_business',
++  'tiktok',
++  'x',
++  'youtube',
++] as const;
++export type PostNetwork = (typeof POST_NETWORKS)[number];
++
++/** The name of a network for people. Never `connectors:<connector>.name`: that is another connector's, or none. */
++export const postNetworkNameKey = (network: PostNetwork): string => `posts:networks.${network}`;
++
++export const POST_NETWORK_STATES = ['ready', 'not_configured', 'not_built'] as const;
++
++/** What is wrong with a channel, whoever asks; the first one counts. */
++export const POST_CHANNEL_TROUBLES = [
++  'not_built',
++  'not_configured',
++  'feature_off',
++  'switched_off',
++  'paused',
++  'sign_in_again',
++] as const;
++/** Why the caller cannot use a channel. */
++export const POST_CHANNEL_REASONS = ['not_yours', ...POST_CHANNEL_TROUBLES] as const;
++
++/** Why a network gave no answer that counts. */
++export const POST_NO_ANSWERS = [
++  'feature_off',
++  'switched_off',
++  'not_built',
++  'not_configured',
++  'sign_in_again',
++  'not_answered',
++] as const;
++/** What a network says of an account, when it cannot be used and it names no code beside. */
++export const POST_ACCOUNT_REFUSALS = [
++  'not_listed',
++  'permission_missing',
++  ...POST_NO_ANSWERS,
++] as const;
++
++export const POST_CONNECT_REFUSALS = [
++  'not_built',
++  'not_configured',
++  'feature_off',
++  'removed',
++  'unfinished_limit',
++  'connection_disabled',
++  'oauth_state_limit',
++  'connector_off',
++  'secrets_unavailable',
++] as const;
++
++/** Refusals of the branches that name which of them. */
++export const POST_BRANCH_REFUSALS = [
++  'unknown_org_unit',
++  'archived_org_unit',
++  'too_many_org_units',
++] as const;
++export const POST_SET_REFUSALS = ['no_branch', 'comments_not_offered', 'removed'] as const;
++
++/**
++ * What stands beside an account or a channel: why a network lets nobody post there, or a note of the last
++ * look. A network of a later track can add one, so an answer may hold another code; it is said as `unknown`.
++ */
++export const POST_ACCOUNT_CODES = [
++  'account_missing',
++  'role_missing',
++  'not_available',
++  'not_verified',
++  'permission_missing',
++  'unknown',
++] as const;
++
++const own = <C extends string>(codes: readonly C[]) =>
++  Object.fromEntries(codes.map((code) => [code, `posts:codes.${code}`])) as Record<C, string>;
++
++/** The sentence of every code in an answer of `posts.channels.*`, as a key of the catalog. */
++export const POST_CODE_TEXTS: Readonly<Record<string, string>> = Object.freeze({
++  ...own(POST_CHANNEL_REASONS),
++  ...own(POST_ACCOUNT_REFUSALS),
++  ...own(POST_CONNECT_REFUSALS),
++  ...own(POST_BRANCH_REFUSALS),
++  ...own(POST_SET_REFUSALS),
++  ...own(POST_ACCOUNT_CODES),
++  ...own(['channels_limit', 'in_use']),
++  // The start of a sign-in says the same on the page of the connections.
++  oauth_state_limit: 'connectors:oauth.start.oauth_state_limit',
++  connector_off: 'connectors:oauth.start.connector_off',
++  secrets_unavailable: 'connectors:oauth.start.secrets_unavailable',
++});
++export const POST_CODE_UNKNOWN = POST_CODE_TEXTS.unknown as string;
++
++/** The codes of a failed sign-in whose sentence on the page of the connections is true here too. */
++const SHARED_RETURNS = [
++  'oauth_not_signed_in',
++  'oauth_wrong_user',
++  'tenant_locked',
++  'connector_off',
++  'oauth_state_invalid',
++  'oauth_bad_code',
++  'oauth_off',
++  // Takes `product`, the name of the platform.
++  'oauth_not_configured',
++  'connection_missing',
++  'secrets_unavailable',
++  'oauth_vendor_error',
++  'oauth_error',
++  'oauth_access_denied',
++] as const;
++/** The codes of the gate for outgoing calls: the network was not reached, whatever the reason. */
++const NOT_REACHED = [
++  'scheme',
++  'credentials_in_url',
++  'ip_literal',
++  'port',
++  'host_not_allowed',
++  'host_blocked',
++  'self_host',
++  'dns_failed',
++  'address_not_public',
++  'header_not_allowed',
++  'secret_unknown',
++  'body_too_large',
++  'response_too_large',
++  'timeout',
++  'connect_failed',
++  'tls',
++  'too_many_redirects',
++] as const;
++
++/** The sentence of every code that `?oauth=failed&code=` can carry; a vendor's own is `oauth_<word>`. */
++export const POST_RETURN_TEXTS: Readonly<Record<string, string>> = Object.freeze({
++  ...Object.fromEntries(
++    SHARED_RETURNS.map((code) => [code, `connectors:oauth.failed.${code}`] as const),
++  ),
++  ...Object.fromEntries(NOT_REACHED.map((code) => [code, 'posts:return.not_reached'] as const)),
++  // Who may connect channels is another right than who may manage connections.
++  oauth_no_grant: 'posts:return.oauth_no_grant',
++  oauth_bad_answer: 'posts:return.oauth_bad_answer',
++  connection_disabled: 'posts:codes.connection_disabled',
++});
++export const POST_RETURN_UNKNOWN = 'posts:return.unknown';
++
++const keyIn = (texts: Readonly<Record<string, string>>, code: string, otherwise: string): string =>
++  Object.hasOwn(texts, code) ? (texts[code] as string) : otherwise;
++
++/** The key of the sentence for a code of an answer, whatever it is. */
++export const postCodeTextKey = (code: string): string =>
++  keyIn(POST_CODE_TEXTS, code, POST_CODE_UNKNOWN);
++/** The key of the sentence for the `code` of `?oauth=failed`, whatever the address says. */
++export const postReturnTextKey = (code: string | null): string =>
++  code === null ? POST_RETURN_UNKNOWN : keyIn(POST_RETURN_TEXTS, code, POST_RETURN_UNKNOWN);
+diff --git a/packages/builder/test/datasource-editor/helpers.tsx b/packages/builder/test/datasource-editor/helpers.tsx
+index 076ef12bc8..89c6d6b9ef 100644
+--- a/packages/builder/test/datasource-editor/helpers.tsx
++++ b/packages/builder/test/datasource-editor/helpers.tsx
+@@ -154,6 +154,7 @@ export const types = [
+     key: 'http',
+     nameKey: 'connectors:http.name',
+     enabled: true,
++    offered: true,
+     hosts: { fromSetting: 'baseUrl' },
+     settings: [],
+     secrets: [],
+@@ -181,6 +182,7 @@ export const types = [
+     key: 'slack',
+     nameKey: 'connectors:slack.name',
+     enabled: false,
++    offered: true,
+     hosts: { fixed: [] },
+     settings: [],
+     secrets: [],
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 207f1a27e1..e2e8a99869 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -5268,7 +5268,7 @@
+       "name": "⟦ĻíñķéðÍñ⟧"
+     },
+     "google_social": {
+-      "name": "⟦Ĝööĝļé Ɓüšíñéšš Þŕöƒíļé⟧"
++      "name": "⟦Ĝööĝļé Ɓüšíñéšš Þŕöƒíļé (þöšţš)⟧"
+     },
+     "menu": "⟦Çöññéçţíöñš⟧",
+     "title": "⟦Çöññéçţíöñš⟧",
+@@ -7030,6 +7030,18 @@
+           "get": "⟦Šĥöŵ ţĥé šţáţé öƒ ţĥé Šţŕíþé áççöüñţ⟧",
+           "disconnect": "⟦Ðíšçöññéçţ ţĥé Šţŕíþé áççöüñţ⟧"
+         }
++      },
++      "posts": {
++        "channels": {
++          "list": "⟦Ļíšţ ţĥé çĥáññéļš ƒöŕ þöšţš⟧",
++          "found": "⟦Ļíšţ ţĥé áççöüñţš á šíĝñ-íñ çáñ þöšţ ƒöŕ⟧",
++          "usable": "⟦Ļíšţ ţĥé šíĝñ-íñš ţĥáţ çáñ áļšö ƀé üšéð ƒöŕ þöšţíñĝ⟧",
++          "removePreview": "⟦Šĥöŵ ŵĥáţ ŕéɱöṽíñĝ á çĥáññéļ ƒöŕ þöšţš ðöéš⟧",
++          "test": "⟦Çĥéçķ á çĥáññéļ ƒöŕ þöšţš⟧",
++          "set": "⟦Çĥáñĝé á çĥáññéļ ƒöŕ þöšţš⟧",
++          "pause": "⟦Þáüšé á çĥáññéļ ƒöŕ þöšţš, öŕ ĝö öñ ŵíţĥ íţ⟧",
++          "remove": "⟦Ŕéɱöṽé á çĥáññéļ ƒöŕ þöšţš, öŕ á šíĝñ-íñ ŵíţĥöüţ öñé⟧"
++        }
+       }
+     },
+     "card": {
+@@ -7303,7 +7315,25 @@
+       "screen": "⟦Šçŕééñ⟧",
+       "to": "⟦Šĥáŕéð ƀý⟧",
+       "emails": "⟦Éɱáíļ áððŕéššéš⟧",
+-      "createdAt": "⟦Çŕéáţéð⟧"
++      "createdAt": "⟦Çŕéáţéð⟧",
++      "postChannel": "⟦Çĥáññéļ ƒöŕ þöšţš⟧",
++      "network": "⟦Ñéţŵöŕķ⟧",
++      "branchesNow": "⟦Ɓŕáñçĥéš ţĥáţ ɱáý üšé íţ ñöŵ⟧",
++      "orgUnitIds": "⟦Ɓŕáñçĥéš ţĥáţ ɱáý üšé íţ⟧",
++      "everybody": "⟦éṽéŕýƀöðý⟧",
++      "automatic": "⟦Åüţöɱáţíç þöšţš áļļöŵéð⟧",
++      "commentsWanted": "⟦Ŕéçéíṽé çöɱɱéñţš⟧",
++      "paused": "⟦Þáüšéð⟧",
++      "rev": "⟦Ṽéŕšíöñ ļášţ ŕéáð⟧",
++      "postNetworks": {
++        "facebook": "⟦Ƒáçéƀööķ⟧",
++        "instagram": "⟦Íñšţáĝŕáɱ⟧",
++        "linkedin": "⟦ĻíñķéðÍñ⟧",
++        "google_business": "⟦Ĝööĝļé Ɓüšíñéšš Þŕöƒíļé⟧",
++        "tiktok": "⟦ŢíķŢöķ⟧",
++        "x": "⟦Ẋ⟧",
++        "youtube": "⟦ÝöüŢüƀé⟧"
++      }
+     },
+     "statement": {
+       "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",
+@@ -9927,5 +9957,49 @@
+       "factsTitle": "⟦Ƒáçţš ƒöüñð ƒöŕ ţĥíš ɋüéšţíöñ⟧",
+       "always": "⟦Ŵíţĥ ÅÍ ŕéþļíéš öñ, þíññéð áñð ƀášíç ƒáçţš áŕé áļŵáýš ĝíṽéñ ţö ţĥé ÅÍ áš ŵéļļ, áţ ɱöšţ {{max}} öƒ ţĥéɱ. Éṽéŕýţĥíñĝ éļšé ţĥé ÅÍ ļööķš üþ íñ ţĥé šáɱé ŵáý ţĥíš ƒíéļð ðöéš, éẋçéþţ ţĥáţ ţĥíš ƒíéļð áļšö ƒíñðš ţĥé ƒáçţš ɱáŕķéð “Öñļý ƒöŕ ýöüŕ ţéáɱ”, ŵĥíçĥ ţĥé ÅÍ ţĥáţ áñšŵéŕš çüšţöɱéŕš ñéṽéŕ ĝéţš.⟧"
+     }
++  },
++  "posts": {
++    "networks": {
++      "facebook": "⟦Ƒáçéƀööķ⟧",
++      "instagram": "⟦Íñšţáĝŕáɱ⟧",
++      "linkedin": "⟦ĻíñķéðÍñ⟧",
++      "google_business": "⟦Ĝööĝļé Ɓüšíñéšš Þŕöƒíļé⟧",
++      "tiktok": "⟦ŢíķŢöķ⟧",
++      "x": "⟦Ẋ⟧",
++      "youtube": "⟦ÝöüŢüƀé⟧"
++    },
++    "codes": {
++      "not_yours": "⟦Ţĥíš çĥáññéļ íš ƒöŕ öţĥéŕ ƀŕáñçĥéš ţĥáñ ýöüŕš.⟧",
++      "not_built": "⟦Ţĥíš ñéţŵöŕķ íš ñöţ áṽáíļáƀļé ýéţ.⟧",
++      "not_configured": "⟦Ţĥíš ñéţŵöŕķ íš ñöţ šéţ üþ ýéţ.⟧",
++      "feature_off": "⟦Ţĥíš ñéţŵöŕķ íš ñöţ þáŕţ öƒ ýöüŕ ŵöŕķšþáçé.⟧",
++      "switched_off": "⟦Ţĥíš ñéţŵöŕķ íš šŵíţçĥéð öƒƒ ƒöŕ éṽéŕýƀöðý áţ ţĥé ɱöɱéñţ. Ţŕý áĝáíñ ļáţéŕ.⟧",
++      "paused": "⟦Ţĥíš çĥáññéļ íš þáüšéð. Ñöţĥíñĝ íš þöšţéð ĥéŕé.⟧",
++      "sign_in_again": "⟦Ţĥé ñéţŵöŕķ ðöéš ñöţ áççéþţ ţĥé šíĝñ-íñ áñý ɱöŕé. Šíĝñ íñ áĝáíñ.⟧",
++      "not_answered": "⟦Ţĥé ñéţŵöŕķ ðíð ñöţ áñšŵéŕ. Ţŕý áĝáíñ íñ á ƒéŵ ɱíñüţéš.⟧",
++      "not_listed": "⟦Ţĥíš šíĝñ-íñ ðöéš ñöţ ŕéáçĥ ţĥíš áççöüñţ. Šíĝñ íñ ŵíţĥ á þéŕšöñ ŵĥö ɱáñáĝéš íţ, áñð çĥööšé íţ ŵĥéñ ţĥé ñéţŵöŕķ ášķš.⟧",
++      "permission_missing": "⟦Å þéŕɱíššíöñ íš ɱíššíñĝ. Šíĝñ íñ áĝáíñ áñð áļļöŵ éṽéŕýţĥíñĝ ţĥé ñéţŵöŕķ ášķš ƒöŕ.⟧",
++      "account_missing": "⟦Ţĥé ñéţŵöŕķ ðíð ñöţ ñáɱé ţĥíš áççöüñţ ţĥé ļášţ ţíɱé ŵé ášķéð. Ŵé ášķ áĝáíñ.⟧",
++      "role_missing": "⟦Ţĥé þéŕšöñ ŵĥö šíĝñéð íñ ɱáý ñöţ þöšţ ƒöŕ ţĥíš áççöüñţ. Åšķ ƒöŕ ţĥáţ ŕíĝĥţ áţ ţĥé ñéţŵöŕķ, öŕ šíĝñ íñ ŵíţĥ áñöţĥéŕ þéŕšöñ.⟧",
++      "not_available": "⟦Ţĥé ñéţŵöŕķ ðöéš ñöţ ļéţ ţĥíš áççöüñţ þöšţ ƒŕöɱ ĥéŕé.⟧",
++      "not_verified": "⟦Ĝööĝļé ðöéš ñöţ ļéţ áñýƀöðý þöšţ ƒöŕ ţĥíš þļáçé áţ ţĥé ɱöɱéñţ. Ļööķ áţ ţĥé þļáçé íñ ýöüŕ Ĝööĝļé Ɓüšíñéšš Þŕöƒíļé.⟧",
++      "unknown": "⟦Ţĥíš ðíð ñöţ ŵöŕķ, áñð ŵé ðö ñöţ ķñöŵ ŵĥý. Ţŕý áĝáíñ.⟧",
++      "removed": "⟦Ţĥíš çĥáññéļ ŵáš ŕéɱöṽéð. Çöññéçţ ţĥé ñéţŵöŕķ áĝáíñ ţö áðð íţ.⟧",
++      "unfinished_limit": "⟦Ţöö ɱáñý šíĝñ-íñš ĥáṽé ñö çĥáññéļ ýéţ. Çĥööšé þáĝéš ƒöŕ öñé öƒ ţĥéɱ öŕ ţáķé öñé áŵáý ƒíŕšţ.⟧",
++      "connection_disabled": "⟦Åñ áðɱíñíšţŕáţöŕ šŵíţçĥéð ţĥíš šíĝñ-íñ öƒƒ üñðéŕ Çöññéçţíöñš. Šŵíţçĥ íţ öñ ţĥéŕé ƒíŕšţ.⟧",
++      "channels_limit": "⟦Ţĥíš ŵöŕķšþáçé ĥáš ţĥé ɱöšţ çĥáññéļš íţ çáñ ĥáṽé. Ŕéɱöṽé öñé ƒíŕšţ.⟧",
++      "in_use": "⟦Å çĥáññéļ üšéš ţĥíš šíĝñ-íñ. Ŕéɱöṽé ţĥé çĥáññéļ íñšţéáð.⟧",
++      "unknown_org_unit": "⟦Å ƀŕáñçĥ ýöü çĥöšé íš ñöţ ţĥéŕé áñý ɱöŕé. Ţáķé íţ öüţ öƒ ţĥé ļíšţ.⟧",
++      "archived_org_unit": "⟦Å ƀŕáñçĥ ýöü çĥöšé íš áŕçĥíṽéð. Öñļý á ƀŕáñçĥ ţĥáţ íš íñ üšé çáñ ƀé áððéð.⟧",
++      "too_many_org_units": "⟦Ţĥéšé áŕé ţöö ɱáñý ƀŕáñçĥéš. Çĥööšé ƒéŵéŕ, öŕ çĥööšé éṽéŕýƀöðý.⟧",
++      "no_branch": "⟦Çĥööšé á ƀŕáñçĥ, öŕ çĥööšé éṽéŕýƀöðý.⟧",
++      "comments_not_offered": "⟦Çöɱɱéñţš çáññöţ ƀé ŕéçéíṽéð ƒŕöɱ ţĥíš çĥáññéļ.⟧"
++    },
++    "return": {
++      "oauth_no_grant": "⟦Ýöü ɱáý ñöţ çöññéçţ çĥáññéļš. Åšķ áñ áðɱíñíšţŕáţöŕ.⟧",
++      "oauth_bad_answer": "⟦Ţĥé ñéţŵöŕķ šéñţ áñ áñšŵéŕ ţĥáţ çöüļð ñöţ ƀé ŕéáð. Çöññéçţ áĝáíñ.⟧",
++      "not_reached": "⟦Ţĥé ñéţŵöŕķ çöüļð ñöţ ƀé ŕéáçĥéð. Ţŕý áĝáíñ íñ á ƒéŵ ɱíñüţéš.⟧",
++      "unknown": "⟦Ţĥé šíĝñ-íñ ðíð ñöţ ŵöŕķ. Çöññéçţ áĝáíñ.⟧"
++    }
+   }
+ }
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index eb97ecafb7..597b6bf8c1 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -5268,7 +5268,7 @@
+       "name": "LinkedIn"
+     },
+     "google_social": {
+-      "name": "Google Business Profile"
++      "name": "Google Business Profile (posts)"
+     },
+     "menu": "Connections",
+     "title": "Connections",
+@@ -7030,6 +7030,18 @@
+           "get": "Show the state of the Stripe account",
+           "disconnect": "Disconnect the Stripe account"
+         }
++      },
++      "posts": {
++        "channels": {
++          "list": "List the channels for posts",
++          "found": "List the accounts a sign-in can post for",
++          "usable": "List the sign-ins that can also be used for posting",
++          "removePreview": "Show what removing a channel for posts does",
++          "test": "Check a channel for posts",
++          "set": "Change a channel for posts",
++          "pause": "Pause a channel for posts, or go on with it",
++          "remove": "Remove a channel for posts, or a sign-in without one"
++        }
+       }
+     },
+     "card": {
+@@ -7303,7 +7315,25 @@
+       "screen": "Screen",
+       "to": "Shared by",
+       "emails": "Email addresses",
+-      "createdAt": "Created"
++      "createdAt": "Created",
++      "postChannel": "Channel for posts",
++      "network": "Network",
++      "branchesNow": "Branches that may use it now",
++      "orgUnitIds": "Branches that may use it",
++      "everybody": "everybody",
++      "automatic": "Automatic posts allowed",
++      "commentsWanted": "Receive comments",
++      "paused": "Paused",
++      "rev": "Version last read",
++      "postNetworks": {
++        "facebook": "Facebook",
++        "instagram": "Instagram",
++        "linkedin": "LinkedIn",
++        "google_business": "Google Business Profile",
++        "tiktok": "TikTok",
++        "x": "X",
++        "youtube": "YouTube"
++      }
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+@@ -9927,5 +9957,49 @@
+       "factsTitle": "Facts found for this question",
+       "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
+     }
++  },
++  "posts": {
++    "networks": {
++      "facebook": "Facebook",
++      "instagram": "Instagram",
++      "linkedin": "LinkedIn",
++      "google_business": "Google Business Profile",
++      "tiktok": "TikTok",
++      "x": "X",
++      "youtube": "YouTube"
++    },
++    "codes": {
++      "not_yours": "This channel is for other branches than yours.",
++      "not_built": "This network is not available yet.",
++      "not_configured": "This network is not set up yet.",
++      "feature_off": "This network is not part of your workspace.",
++      "switched_off": "This network is switched off for everybody at the moment. Try again later.",
++      "paused": "This channel is paused. Nothing is posted here.",
++      "sign_in_again": "The network does not accept the sign-in any more. Sign in again.",
++      "not_answered": "The network did not answer. Try again in a few minutes.",
++      "not_listed": "This sign-in does not reach this account. Sign in with a person who manages it, and choose it when the network asks.",
++      "permission_missing": "A permission is missing. Sign in again and allow everything the network asks for.",
++      "account_missing": "The network did not name this account the last time we asked. We ask again.",
++      "role_missing": "The person who signed in may not post for this account. Ask for that right at the network, or sign in with another person.",
++      "not_available": "The network does not let this account post from here.",
++      "not_verified": "Google does not let anybody post for this place at the moment. Look at the place in your Google Business Profile.",
++      "unknown": "This did not work, and we do not know why. Try again.",
++      "removed": "This channel was removed. Connect the network again to add it.",
++      "unfinished_limit": "Too many sign-ins have no channel yet. Choose pages for one of them or take one away first.",
++      "connection_disabled": "An administrator switched this sign-in off under Connections. Switch it on there first.",
++      "channels_limit": "This workspace has the most channels it can have. Remove one first.",
++      "in_use": "A channel uses this sign-in. Remove the channel instead.",
++      "unknown_org_unit": "A branch you chose is not there any more. Take it out of the list.",
++      "archived_org_unit": "A branch you chose is archived. Only a branch that is in use can be added.",
++      "too_many_org_units": "These are too many branches. Choose fewer, or choose everybody.",
++      "no_branch": "Choose a branch, or choose everybody.",
++      "comments_not_offered": "Comments cannot be received from this channel."
++    },
++    "return": {
++      "oauth_no_grant": "You may not connect channels. Ask an administrator.",
++      "oauth_bad_answer": "The network sent an answer that could not be read. Connect again.",
++      "not_reached": "The network could not be reached. Try again in a few minutes.",
++      "unknown": "The sign-in did not work. Connect again."
++    }
+   }
+ }
+diff --git a/packages/i18n/src/init.ts b/packages/i18n/src/init.ts
+index 67b52dc653..33d5ad907c 100644
+--- a/packages/i18n/src/init.ts
++++ b/packages/i18n/src/init.ts
+@@ -33,6 +33,7 @@ export const NAMESPACES = [
+   'assistant',
+   'sharing',
+   'channels',
++  'posts',
+ ] as const;
+ 
+ export type InitOptions = {
+diff --git a/packages/i18n/test/i18n.test.ts b/packages/i18n/test/i18n.test.ts
+index 67e18d7e13..320f3da780 100644
+--- a/packages/i18n/test/i18n.test.ts
++++ b/packages/i18n/test/i18n.test.ts
+@@ -57,6 +57,7 @@ describe('catalogs', () => {
+       'imports',
+       'sharing',
+       'channels',
++      'posts',
+     ]);
+   });
+   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {
+diff --git a/packages/permissions/test/matrix/part-58.test.ts b/packages/permissions/test/matrix/part-58.test.ts
+new file mode 100644
+index 0000000000..ab1e946f42
+--- /dev/null
++++ b/packages/permissions/test/matrix/part-58.test.ts
+@@ -0,0 +1,156 @@
++// The permission matrix of the channels for posts (step TPO1S13, docs/design/part-58.md section 8; KPI K2):
++// each of the ten procedures of `posts.channels` for each role, stage of billing and kind of session, through
++// the whole client app. What each must answer is written here from the design, and `can` and `blocked` of the
++// list have to say the same, for a screen shows its buttons by them.
++//
++// Every id asked for is nobody's. The right is asked before anything is looked up, so `NOT_FOUND` means that
++// the caller may, and nothing is changed from one case to the next.
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { createRoleCache } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../../server/src/adapters/egress.ts';
++import { testApp } from '../../../server/src/testing.ts';
++import { supportSession } from '../../../server/test/device/support.ts';
++import { type GrantWorkspace, grantWorkspace } from '../../../server/test/permissions/support.ts';
++import { stubPosts } from '../../../server/test/posts/support.ts';
++import { removeSupportStaff } from '../../../server/test/support/staff-member.ts';
++import { setStage } from '../../../server/test/tenant-payments/support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++// One place removes the staff members `supportSession` made for this file.
++afterAll(removeSupportStaff);
++afterAll(async () => {
++  setEgressForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const READS: Record<string, unknown> = {
++  list: undefined,
++  found: { connectionId: newId() },
++  usable: { network: 'linkedin' },
++  removePreview: { channelId: newId() },
++};
++const CHANGES: Record<string, unknown> = {
++  connect: { channelId: newId() },
++  add: { connectionId: newId(), network: 'facebook', externalId: '1' },
++  test: { channelId: newId() },
++  set: { channelId: newId(), rev: 1, automatic: true },
++  pause: { channelId: newId(), rev: 1, paused: true },
++  remove: { channelId: newId(), rev: 1 },
++};
++const FORMS: [string, unknown][] = [
++  ...Object.entries({ ...READS, ...CHANGES }),
++  ['pause', { channelId: newId(), rev: 1, paused: false }],
++  ['remove', { connectionId: newId() }],
++  ['connect', { network: 'facebook' }],
++];
++
++const ROLES = [
++  'none',
++  'config.edit.workflows',
++  'manageMembers',
++  'config.publish',
++  'customize',
++] as const;
++const STAGES = ['ok', 'restricted', 'shut'] as const;
++const SESSIONS = ['member', 'support', 'preview', 'live preview'] as const;
++type Role = (typeof ROLES)[number];
++type Stage = (typeof STAGES)[number];
++type Kind = (typeof SESSIONS)[number];
++
++/** What the design says of a case. */
++function expected(role: Role, stage: Stage, session: Kind, isChange: boolean): string {
++  if (stage === 'shut') return 'TENANT_LOCKED';
++  if (role !== 'customize') return isChange && stage === 'restricted' ? 'refused' : 'FORBIDDEN';
++  if (!isChange) return 'allowed';
++  if (stage === 'restricted') return 'TENANT_READ_ONLY';
++  return session === 'member' ? 'allowed' : 'FORBIDDEN';
++}
++
++let g: GrantWorkspace;
++let support: { cookie: string };
++beforeAll(async () => {
++  stubPosts();
++  setEgressForTests({
++    check: (url) => ({ ok: true, host: new URL(url).host }),
++    request: async () => {
++      throw new Error('a network was asked');
++    },
++  });
++  const features = [
++    ...['builder', 'connectors.core', 'connectors.oauth', 'posts.core', 'posts.facebook'],
++    ...['posts.instagram', 'posts.linkedin'],
++  ];
++  g = await grantWorkspace({ features: Object.fromEntries(features.map((key) => [key, true])) });
++  support = await supportSession(g.app, g.ws.mover.userId, g.ws);
++}, 120_000);
++
++describe.each(STAGES)('stage %s', (stage) => {
++  let app: ReturnType<typeof testApp>;
++  beforeAll(async () => {
++    await setStage(g.ws.tenantId, stage);
++    // A new app: one keeps the state of a tenant for half a minute.
++    app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
++  });
++
++  describe.each(ROLES)('as %s', (role) => {
++    beforeAll(() => g.hold(role));
++
++    it.each(SESSIONS)('in a %s session', async (session) => {
++      const { cookie } = session === 'support' ? support : g.ws.mover.session;
++      const preview = { preview: '1', 'live preview': 'live' }[session as string];
++      const ask = async (name: string, input: unknown) => {
++        const res = await app.fetch(
++          new Request(`https://${g.ws.host}/api/rpc/posts/channels/${name}`, {
++            method: 'POST',
++            headers: {
++              ...{ origin: `https://${g.ws.host}`, cookie, 'content-type': 'application/json' },
++              ...(preview === undefined ? {} : { 'x-config-preview': preview }),
++            },
++            body: JSON.stringify({ json: input }),
++          }),
++        );
++        const { json } = (await res.json()) as { json?: Record<string, unknown> };
++        return { status: res.status, data: json ?? {} };
++      };
++      const list = await ask('list', undefined);
++      const { can, blocked } = list.data as { can?: Record<string, boolean>; blocked?: unknown };
++
++      const wrong: string[] = [];
++      for (const [name, input] of FORMS) {
++        const { status, data } = await ask(name, input);
++        const code = status === 200 ? 'ok' : String(data.code ?? status);
++        const isAllowed = code === 'ok' || code === 'NOT_FOUND';
++        const isChange = Object.hasOwn(CHANGES, name);
++        const wanted = expected(role, stage, session, isChange);
++        const isRight =
++          wanted === 'refused' ? !isAllowed : (isAllowed ? 'allowed' : code) === wanted;
++        if (!isRight) wrong.push(`${name}: ${code}, not ${wanted}`);
++        // The buttons of a screen and the procedure behind them.
++        if (can !== undefined && isChange && isAllowed !== can.change) {
++          wrong.push(`${name}: ${code}, but the list says ${JSON.stringify(can)}`);
++        }
++        const isStart = name === 'connect' && 'network' in (input as object);
++        if (can !== undefined && isStart && (data.kind === 'address') !== can.connect) {
++          wrong.push(`connect: ${JSON.stringify(data.kind)}, but can.connect is ${can.connect}`);
++        }
++      }
++      expect(wrong).toEqual([]);
++
++      if (role !== 'customize' || stage === 'shut') {
++        expect(can).toBeUndefined();
++        return;
++      }
++      const isFree = session === 'member' && stage === 'ok';
++      expect({ can, blocked }).toEqual({
++        can: { connect: isFree, change: isFree },
++        blocked: session === 'member' ? (stage === 'ok' ? null : 'stage') : 'support',
++      });
++    });
++  });
++});
+diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
+index d40127e233..81ee3e3214 100644
+--- a/packages/server/src/assistant/locales/en.json
++++ b/packages/server/src/assistant/locales/en.json
+@@ -379,6 +379,18 @@
+           "get": "Show the state of the Stripe account",
+           "disconnect": "Disconnect the Stripe account"
+         }
++      },
++      "posts": {
++        "channels": {
++          "list": "List the channels for posts",
++          "found": "List the accounts a sign-in can post for",
++          "usable": "List the sign-ins that can also be used for posting",
++          "removePreview": "Show what removing a channel for posts does",
++          "test": "Check a channel for posts",
++          "set": "Change a channel for posts",
++          "pause": "Pause a channel for posts, or go on with it",
++          "remove": "Remove a channel for posts, or a sign-in without one"
++        }
+       }
+     },
+     "card": {
+@@ -652,7 +664,25 @@
+       "screen": "Screen",
+       "to": "Shared by",
+       "emails": "Email addresses",
+-      "createdAt": "Created"
++      "createdAt": "Created",
++      "postChannel": "Channel for posts",
++      "network": "Network",
++      "branchesNow": "Branches that may use it now",
++      "orgUnitIds": "Branches that may use it",
++      "everybody": "everybody",
++      "automatic": "Automatic posts allowed",
++      "commentsWanted": "Receive comments",
++      "paused": "Paused",
++      "rev": "Version last read",
++      "postNetworks": {
++        "facebook": "Facebook",
++        "instagram": "Instagram",
++        "linkedin": "LinkedIn",
++        "google_business": "Google Business Profile",
++        "tiktok": "TikTok",
++        "x": "X",
++        "youtube": "YouTube"
++      }
+     },
+     "statement": {
+       "create": "To be created: {{what}}.",
+diff --git a/packages/server/src/assistant/names.ts b/packages/server/src/assistant/names.ts
+index 559ded3233..40d90d183c 100644
+--- a/packages/server/src/assistant/names.ts
++++ b/packages/server/src/assistant/names.ts
+@@ -19,6 +19,7 @@ import type { TenantContext } from '../middleware/context.ts';
+ import { passesGate } from '../middleware/gate.ts';
+ import { reportable } from '../middleware/procedure-errors.ts';
+ import { listPeople } from '../notifications/people.ts';
++import type { AdminChannel } from '../posts/channels/list.ts';
+ import { findTemplate } from '../print/template.ts';
+ import { localeOf } from '../procedures/approvals.ts';
+ import { callerOf } from '../procedures/comments.ts';
+@@ -293,6 +294,19 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
+     },
+     channel: async (id) =>
+       nameOf(byId((await call<{ items: Listed[] }>('inbox.channels.list')).items, id)?.name),
++    postChannel: async (id) => {
++      const { channels } = await call<{ channels: AdminChannel[] }>('posts.channels.list');
++      const found = byId(channels, id);
++      if (!found) return null;
++      const branches =
++        found.branches === 'everybody'
++          ? own('everybody')
++          : found.branches.map(({ name }) => (name && text(name)) || own('unknown'));
++      return nameOf(found.name, [
++        row('network', own(`postNetworks.${found.network}`)),
++        row('branchesNow', branches),
++      ]);
++    },
+     conversation: async (id) => {
+       if (!passes('inbox.conversations.get')) return null;
+       const b = (await boundInbox(ctx.db)).inbox_conversation;
+diff --git a/packages/server/src/assistant/rules/index.ts b/packages/server/src/assistant/rules/index.ts
+index b43a57fbaa..ba1f79c564 100644
+--- a/packages/server/src/assistant/rules/index.ts
++++ b/packages/server/src/assistant/rules/index.ts
+@@ -44,6 +44,7 @@ import './portalDomains.ts';
+ import './portalLinks.ts';
+ import './portalSettings.ts';
+ import './portalUsers.ts';
++import './posts.ts';
+ import './print.ts';
+ import './publicApi.ts';
+ import './push.ts';
+diff --git a/packages/server/src/assistant/rules/posts.ts b/packages/server/src/assistant/rules/posts.ts
+new file mode 100644
+index 0000000000..eddb8bb282
+--- /dev/null
++++ b/packages/server/src/assistant/rules/posts.ts
+@@ -0,0 +1,86 @@
++// The rows of `posts` (packages/api-contract/src/contract/posts.ts): the channels a company posts on. The
++// names in the answers of the networks are texts of strangers. A sign-in starts and accounts are ticked on
++// the page of the channels only.
++import { defineRules } from './registry.ts';
++import type { CardOf } from './types.ts';
++
++/** `everybody` is a word of ours and no id; branches are named one by one like every other id. */
++const setCard: CardOf = async (_ctx, input, tools) =>
++  (input as Record<string, unknown>).orgUnitIds === 'everybody'
++    ? {
++        rows: [{ labelKey: 'assistant:card.orgUnitIds', value: tools.own('everybody') }],
++        used: ['orgUnitIds'],
++      }
++    : { rows: [], used: [] };
++
++defineRules('posts', {
++  'channels.list': {
++    class: 'read',
++    about:
++      'Lists the pages and accounts the workspace posts on: network, state, branches, and what is wrong.',
++    words: ['social media', 'facebook', 'instagram', 'linkedin', 'google', 'accounts', 'pages'],
++    grounds: 'overflow',
++  },
++  'channels.found': {
++    class: 'read',
++    about: 'Asks the network which pages or accounts one sign-in can post for. Adds nothing.',
++    words: ['social media', 'facebook', 'instagram', 'linkedin', 'google', 'pages'],
++    grounds: 'overflow',
++  },
++  'channels.usable': {
++    class: 'read',
++    about: 'Lists the sign-ins of advertising that could also be used to post on a network.',
++    words: ['social media', 'facebook', 'google', 'ads', 'reuse'],
++    grounds: 'overflow',
++  },
++  // It changes nothing. The check `assistant-actions` lets no row whose name starts with `remove` run
++  // unasked, so this one asks too.
++  'channels.removePreview': {
++    class: 'always',
++    about: 'Tells what happens when a channel for posts is removed. Use it before removing one.',
++    words: ['social media', 'delete', 'disconnect', 'permission'],
++    repeat: 'safe',
++    ids: { channelId: 'postChannel' },
++  },
++  'channels.test': {
++    class: 'always',
++    about:
++      'Asks the network whether a channel for posts still works, and stores the state it finds.',
++    words: ['social media', 'check', 'try', 'sign in'],
++    repeat: 'once',
++    ids: { channelId: 'postChannel' },
++  },
++  'channels.set': {
++    class: 'always',
++    about:
++      'Sets which branches may post on a channel, and whether automatic posts and comments are on.',
++    words: ['social media', 'units', 'permission', 'everybody'],
++    repeat: 'safe',
++    ids: { channelId: 'postChannel', orgUnitIds: 'unit' },
++    card: setCard,
++  },
++  'channels.pause': {
++    class: 'always',
++    about: 'Stops posting on a channel until somebody goes on with it, or goes on with it.',
++    words: ['social media', 'stop', 'resume', 'switch off'],
++    repeat: 'safe',
++    ids: { channelId: 'postChannel' },
++  },
++  'channels.remove': {
++    class: 'always',
++    about:
++      'Removes a channel for posts, with its sign-in when nothing else uses it. Only when the user asks.',
++    words: ['social media', 'delete', 'disconnect'],
++    repeat: 'safe',
++    ids: { channelId: 'postChannel', connectionId: 'connection' },
++  },
++  // Both get the page of the channels as `page` with TPO1S15, which builds it.
++  'channels.connect': {
++    class: 'never',
++    why: 'It gives a sign-in link that works by itself.',
++  },
++  'channels.add': {
++    class: 'never',
++    why: 'The accounts are ticked by a person: the id of an account at a network says nothing on a card.',
++  },
++});
+diff --git a/packages/server/src/assistant/rules/types.ts b/packages/server/src/assistant/rules/types.ts
+index 7255c46c60..a9ddaffab5 100644
+--- a/packages/server/src/assistant/rules/types.ts
++++ b/packages/server/src/assistant/rules/types.ts
+@@ -49,6 +49,8 @@ export type IdKind =
+   | 'connection'
+   | 'sender'
+   | 'channel'
++  /** A channel a company posts on; `channel` is one of the inbox. */
++  | 'postChannel'
+   | 'conversation'
+   | 'lead'
+   | 'message'
+diff --git a/packages/server/src/procedures/connections.ts b/packages/server/src/procedures/connections.ts
+index 9c1476deff..e64364e51e 100644
+--- a/packages/server/src/procedures/connections.ts
++++ b/packages/server/src/procedures/connections.ts
+@@ -4,7 +4,9 @@
+ // (../connectors/store.ts) and `commitChange`; a test call goes through `callConnector`, which
+ // calls the gate with no transaction open. No answer holds a secret value. `oauth.*` needs the
+ // feature `connectors.oauth` and the same grant; `oauth.start` answers only the vendor's URL
+-// (../connectors/oauth/start.ts) and `oauth.status` never a token.
++// (../connectors/oauth/start.ts) and `oauth.status` never a token. A sign-in of posting, and any
++// connection a channel of posting names, asks for `customize` besides (`mayTouch`): these procedures are a
++// side door to what `posts.channels.*` does.
+ import {
+   ConnectionConflictError,
+   ConnectionInputError,
+@@ -27,8 +29,10 @@ import {
+   type TestOutcome,
+   updateConnection,
+ } from '../connectors/index.ts';
++import { grantHeld } from '../context.ts';
+ import { takeHourlySlot } from '../limits/hourly-slots.ts';
+-import { tenantContext } from '../middleware/context.ts';
++import { type TenantContext, tenantContext } from '../middleware/context.ts';
++import { isPostingConnector } from '../posts/channels/networks.ts';
+ import { registerShellEntries } from '../shell/registry.ts';
+ import { impl } from './base.ts';
+ 
+@@ -67,6 +71,28 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+   }
+ }
+ 
++/** Whether a channel of posting stands on the connection, whatever its status; a removed one names none. */
++async function isUnderChannel({ db }: TenantContext, connectionId: string): Promise<boolean> {
++  const rows = await db.read((tx) =>
++    tx.query('select 1 from tenant.post_channels where connection_id = $1::uuid limit 1', [
++      connectionId,
++    ]),
++  );
++  return rows.length > 0;
++}
++
++/**
++ * Whether the caller may change, sign in or remove a connection. One of posting asks for `customize`, before
++ * anything is written or revoked: else who may only edit workflows stops every channel, or puts his own
++ * sign-in under them. One this company does not have is left to the store, which says so.
++ */
++async function mayTouch(t: TenantContext, connectionId: string): Promise<boolean> {
++  if (grantHeld(t, 'customize')) return true;
++  const connection = await readConnection(t.db, connectionId);
++  if (connection === null) return true;
++  return !isPostingConnector(connection.connector) && !(await isUnderChannel(t, connection.id));
++}
++
+ /** From when on a person is told that the vendor cannot be reached. */
+ const UNREACHABLE_AFTER_MS = 24 * 60 * 60_000;
+ 
+@@ -78,6 +104,7 @@ export const connections = {
+         key: def.key,
+         nameKey: def.nameKey,
+         enabled: t.features.includes(def.feature),
++        offered: !isPostingConnector(def.key),
+         hosts: shownHosts(def),
+         settings: def.settings.map((f) => ({ ...f })),
+         secrets: def.secrets.map((s) => ({ name: s.name, labelKey: s.labelKey })),
+@@ -102,16 +129,20 @@ export const connections = {
+ 
+   create: impl.connections.create.handler(async ({ context, input, errors }) => {
+     const t = tenantContext(context);
++    // It would go round the limit of the sign-ins without a channel.
++    if (isPostingConnector(input.connector) && !grantHeld(t, 'customize')) throw errors.FORBIDDEN();
+     return guarded(errors, () => createConnection(t.db, t.actor, input, { features: t.features }));
+   }),
+ 
+   update: impl.connections.update.handler(async ({ context, input, errors }) => {
+     const t = tenantContext(context);
++    if (!(await mayTouch(t, input.id))) throw errors.FORBIDDEN();
+     return guarded(errors, () => updateConnection(t.db, t.actor, input));
+   }),
+ 
+   remove: impl.connections.remove.handler(async ({ context, input, errors }) => {
+     const t = tenantContext(context);
++    if (!(await mayTouch(t, input.id))) throw errors.FORBIDDEN();
+     // The vendor never decides the removal.
+     await guarded(errors, () => removeAndRevoke(t.db, t.actor, input.id));
+     return { ok: true as const };
+@@ -171,6 +202,7 @@ export const connections = {
+   oauth: {
+     start: impl.connections.oauth.start.handler(async ({ context, input, errors }) => {
+       const t = tenantContext(context);
++      if (!(await mayTouch(t, input.connectionId))) throw errors.FORBIDDEN();
+       return guarded(errors, () =>
+         startOAuthFlow(t.db, t.actor, {
+           userId: t.user.id,
+diff --git a/packages/server/src/procedures/index.ts b/packages/server/src/procedures/index.ts
+index a50b535ea8..8354e5c0cb 100644
+--- a/packages/server/src/procedures/index.ts
++++ b/packages/server/src/procedures/index.ts
+@@ -40,6 +40,7 @@ import { portalDomains } from './portal-domains.ts';
+ import { portalLinks } from './portal-links.ts';
+ import { portalSettings } from './portal-settings.ts';
+ import { portalUsers } from './portal-users.ts';
++import { posts } from './posts.ts';
+ import { print } from './print.ts';
+ import { publicApi } from './public-api.ts';
+ import { publishing } from './publishing.ts';
+@@ -112,6 +113,7 @@ export const procedures = {
+   portalLinks,
+   portalSettings,
+   portalUsers,
++  posts,
+   print,
+   publicApi,
+   reports,
+diff --git a/packages/server/src/procedures/posts.ts b/packages/server/src/procedures/posts.ts
+new file mode 100644
+index 0000000000..3feca91857
+--- /dev/null
++++ b/packages/server/src/procedures/posts.ts
+@@ -0,0 +1,144 @@
++// `posts.channels.*` (docs/design/part-58.md section 8; autobuild/SPEC.md Q58.104). The request path has
++// checked the feature `posts.core` and the grant `customize`. What it does not judge is asked here before
++// anything else happens: a support sign-in and a preview change nothing (`mustChange`), and `connect` needs
++// the network's own feature. The door asks for that one itself before each request (`../posts/transport.ts`),
++// so `found`, `add`, `test` and going on after a pause answer `feature_off` from there; a pause, `remove` and
++// `removePreview` go through no door and work while the network is off.
++import { ForbiddenError, type TenantDb } from '@erp/db';
++import { ConnectionConflictError, ConnectionNotFoundError } from '../connectors/index.ts';
++import { tenantContext } from '../middleware/context.ts';
++import { mustChange } from '../posts/channels/can.ts';
++import { type ConnectAnswer, connect } from '../posts/channels/connect.ts';
++import { found } from '../posts/channels/found.ts';
++import { type AdminChannel, type AdminList, list } from '../posts/channels/list.ts';
++import { networkOf, networkState } from '../posts/channels/networks.ts';
++import { PostNotFoundError, readChannel } from '../posts/channels/read.ts';
++import { remove, removePreview } from '../posts/channels/remove.ts';
++import { usableConnections } from '../posts/channels/reuse.ts';
++import { PostConflictError, pause, set } from '../posts/channels/set.ts';
++import { add, test } from '../posts/channels/store.ts';
++import { impl } from './base.ts';
++
++type Raise = Record<string, (options?: { data?: unknown }) => Error>;
++
++/** Runs a call and answers its refusals with the contract's errors; anything else is thrown as it is. */
++async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
++  const raise = errors as Raise;
++  try {
++    return await fn();
++  } catch (error) {
++    if (error instanceof ForbiddenError) throw raise.FORBIDDEN?.() ?? error;
++    if (error instanceof PostNotFoundError) throw raise.NOT_FOUND?.() ?? error;
++    // The second kind: `connect` looked again many times, and each time somebody else was faster.
++    if (
++      error instanceof PostConflictError ||
++      error instanceof ConnectionConflictError ||
++      error instanceof ConnectionNotFoundError
++    ) {
++      throw raise.CONFLICT?.({ data: { reason: 'rev' } }) ?? error;
++    }
++    throw error;
++  }
++}
++
++const iso = (at: Date | null): string | null => (at === null ? null : at.toISOString());
++
++const adminChannel = ({ branches, signInEndsAt, checkedAt, ...rest }: AdminChannel) => ({
++  ...rest,
++  branches:
++    branches === 'everybody'
++      ? branches
++      : branches.map(({ id, state, name }) => ({
++          id,
++          state,
++          name: name === null ? null : { ...name },
++        })),
++  signInEndsAt: iso(signInEndsAt),
++  checkedAt: iso(checkedAt),
++});
++
++const adminList = ({ channels, unfinished, ...rest }: AdminList) => ({
++  ...rest,
++  channels: channels.map(adminChannel),
++  unfinished: unfinished.map(({ connectionId, networks, since }) => ({
++    connectionId,
++    networks: [...networks],
++    since: since.toISOString(),
++  })),
++});
++
++/** `connect`, once the network's own feature is on. A network that is not ready says so before that. */
++async function connectWith(
++  db: TenantDb,
++  input: Parameters<typeof connect>[1],
++): Promise<ConnectAnswer | { kind: 'refused'; reason: 'feature_off' }> {
++  const channel = 'channelId' in input ? await readChannel(db, input.channelId) : null;
++  const network = 'network' in input ? input.network : channel?.network;
++  if (network === undefined) throw new PostNotFoundError();
++  const isOn = input.features.includes(networkOf(network).feature);
++  if (!isOn && networkState(network) === 'ready') return { kind: 'refused', reason: 'feature_off' };
++  return connect(db, input);
++}
++
++export const posts = {
++  channels: {
++    list: impl.posts.channels.list.handler(async ({ context, errors }) =>
++      guarded(errors, async () => {
++        const answer = await list(tenantContext(context));
++        return 'can' in answer ? adminList(answer) : answer;
++      }),
++    ),
++
++    found: impl.posts.channels.found.handler(async ({ context, input, errors }) => {
++      const { db, actor } = tenantContext(context);
++      return guarded(errors, async () => ({ networks: await found(db, { actor, ...input }) }));
++    }),
++
++    usable: impl.posts.channels.usable.handler(async ({ context, input, errors }) => {
++      const { db, actor } = tenantContext(context);
++      return guarded(errors, async () => ({
++        connections: await usableConnections(db, { actor, ...input }),
++      }));
++    }),
++
++    removePreview: impl.posts.channels.removePreview.handler(async ({ context, input, errors }) =>
++      guarded(errors, () => removePreview(tenantContext(context).db, input.channelId)),
++    ),
++
++    connect: impl.posts.channels.connect.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, async () => {
++        mustChange(t);
++        const { actor, features } = t;
++        return connectWith(t.db, { actor, features, host: t.tenant.host, ...input });
++      });
++    }),
++
++    add: impl.posts.channels.add.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, async () => {
++        mustChange(t);
++        return add(t.db, { actor: t.actor, ...input });
++      });
++    }),
++
++    test: impl.posts.channels.test.handler(async ({ context, input, errors }) => {
++      const t = tenantContext(context);
++      return guarded(errors, async () => {
++        mustChange(t);
++        return { channels: await test(t.db, { actor: t.actor, ...input }) };
++      });
++    }),
++
++    // These three ask `mustChange` themselves.
++    set: impl.posts.channels.set.handler(async ({ context, input, errors }) =>
++      guarded(errors, () => set(tenantContext(context), input)),
++    ),
++    pause: impl.posts.channels.pause.handler(async ({ context, input, errors }) =>
++      guarded(errors, () => pause(tenantContext(context), input)),
++    ),
++    remove: impl.posts.channels.remove.handler(async ({ context, input, errors }) =>
++      guarded(errors, () => remove(tenantContext(context), input)),
++    ),
++  },
++};
+diff --git a/packages/server/test/assistant/grounds.test.ts b/packages/server/test/assistant/grounds.test.ts
+index 0c0a558c23..d0fe4a403d 100644
+--- a/packages/server/test/assistant/grounds.test.ts
++++ b/packages/server/test/assistant/grounds.test.ts
+@@ -21,6 +21,7 @@ import { type ActionResult, runAction } from '../../src/assistant/index.ts';
+ import { allRules } from '../../src/assistant/rules/index.ts';
+ import type { ActionRule, Grounds } from '../../src/assistant/rules/types.ts';
+ import { offeredAction } from '../../src/assistant/run.ts';
++import { createConnection } from '../../src/connectors/index.ts';
+ import { publishedSchema } from '../../src/inbox/binding.ts';
+ import { UNREAD_SCAN_MAX } from '../../src/inbox/leads.ts';
+ import { testApp } from '../../src/testing.ts';
+@@ -62,6 +63,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
+     lists: ['overriddenSections'],
+     why: 'no playbook of the trade is published here; the list holds names of sections',
+   },
++  'posts.channels.usable': {
++    lists: ['connections'],
++    why: 'Meta says which sign-ins can be reused, and it is not set up here; the list holds no record',
++  },
+   'print.preview': {
+     lists: ['notices', 'strictProblems'],
+     why: 'the template draws without a problem; the page is there, and the row is `overflow`',
+@@ -228,11 +233,26 @@ async function seedUnread(): Promise<void> {
+   );
+ }
+ 
++/** A sign-in of posting that no channel uses yet, for `posts.channels.list`. */
++async function seedSignIn(): Promise<void> {
++  const id = newId();
++  const key = `p_${id.replaceAll('-', '').slice(-12)}`;
++  const input = { id, key, name: 'Sign-in', connector: 'google_social', settings: {} };
++  await createConnection(w.a.db, actor, input, { features: ['posts.core'] });
++  await asTableOwner(
++    w.a.ids.tenantId,
++    `insert into tenant.integration_oauth (tenant_id, connection_id, flow, connected_at)
++     values ($1::uuid, $2::uuid, 'code', now())`,
++    [w.a.ids.tenantId, id],
++  );
++}
++
+ /** What the world has none of, so that no list of an answer is empty. */
+ async function seed(): Promise<void> {
+   const { ids } = w.a;
+   await seedLinks();
+   await seedUnread();
++  await seedSignIn();
+ 
+   // A field of the shared type computed on read, and the state row of a stored one.
+   await refresh(w.a);
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 320b8b143e..00cc6d73b9 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -168,6 +168,7 @@ describe('the classification of the contract', () => {
+       money.packs.status money.packs.defaults knowledge.playbook.get
+       publicApi.self publicApi.schema apiKeys.list apiKeys.usage
+       screens.check webhooks.events webhooks.list webhooks.deliveries
++      posts.channels.list posts.channels.found posts.channels.usable posts.channels.removePreview
+       intake.projects.list intake.projects.get intake.runs.get intake.tables.get
+       intake.plan.get
+       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
+diff --git a/packages/server/test/isolation-inputs/posts.ts b/packages/server/test/isolation-inputs/posts.ts
+new file mode 100644
+index 0000000000..c305f7ca58
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/posts.ts
+@@ -0,0 +1,41 @@
++// Isolation inputs of `posts.channels.*` (K1; docs/design/part-58.md section 8): a channel and a sign-in of
++// B as A are ones that do not exist, before a network is asked and before anything is stored. Meta is not
++// set up in this suite, so a valid call that would ask a network answers a refusal of ours with 200.
++//
++// `remove` comes last and takes the channel without a sign-in, so the calls before it find the others. Both
++// forms of `connect` and of `remove` with an id of B, in small and in capital letters, are in
++// ../procedures/posts-channels.test.ts.
++import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
++
++const byChannel = (extra: (t: TenantIds) => Record<string, unknown> = () => ({})) =>
++  ({
++    input: (t) => ({ channelId: t.postChannelId, ...extra(t) }),
++    swap: { postChannelId: 'postChannelId' },
++  }) satisfies ProcedureEntry;
++const atVersion = (t: TenantIds) => ({ rev: t.postChannelVersion });
++
++export const procedures: ProcedureInputs = {
++  'posts.channels.list': { input: () => undefined, swap: {} },
++  'posts.channels.found': {
++    input: (t) => ({ connectionId: t.postConnectionId }),
++    swap: { postConnectionId: 'postConnectionId' },
++  },
++  'posts.channels.usable': { input: () => ({ network: 'facebook' }), swap: {} },
++  'posts.channels.removePreview': byChannel(),
++  'posts.channels.connect': byChannel(),
++  'posts.channels.add': {
++    input: (t) => ({
++      connectionId: t.postConnectionId,
++      network: 'facebook',
++      externalId: `${t.subdomain}-added-page`,
++    }),
++    swap: { postConnectionId: 'postConnectionId' },
++  },
++  'posts.channels.test': byChannel(),
++  'posts.channels.set': byChannel((t) => ({ ...atVersion(t), orgUnitIds: [t.orgUnitId] })),
++  'posts.channels.pause': byChannel((t) => ({ ...atVersion(t), paused: true })),
++  'posts.channels.remove': {
++    input: (t) => ({ channelId: t.sparePostChannelId, rev: t.sparePostChannelVersion }),
++    swap: { sparePostChannelId: 'sparePostChannelId' },
++  },
++};
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index df5927f53a..2abd682bc1 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -99,6 +99,16 @@ export interface TenantIds {
+   importScheduleId: string;
+   /** Read again before every call: the `version` of `importScheduleId`. */
+   importScheduleVersion: number;
++  /** A connection of `meta_social` nobody has signed in on (`posts.channels.*`). */
++  postConnectionId: string;
++  /** A channel for posts on `postConnectionId`. */
++  postChannelId: string;
++  /** Read again before every call: the `version` of `postChannelId`. */
++  postChannelVersion: number;
++  /** A second channel for posts, without a connection, which a call may remove. */
++  sparePostChannelId: string;
++  /** Read again before every call: the `version` of `sparePostChannelId`. */
++  sparePostChannelVersion: number;
+   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
+   inboxChannelId: string;
+   /** Read again before every call: the `version` of `inboxChannelId`. */
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index 7e9c8b8229..82c3d56773 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -1062,7 +1062,27 @@ async function buildTenant(
+   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
+   const schedule = await seedSchedule(db, as, sentinel);
+   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+-  const postChannelId = await seedPostChannel(seeded.tenantId, sentinel, oauthConnection.id);
++  const probeChannelId = await seedPostChannel(seeded.tenantId, sentinel, oauthConnection.id);
++  // For `posts.channels.*`: a sign-in of posting that nobody finished, a channel on it, and one without a
++  // sign-in, which a call may remove.
++  const postConnection = await createConnection(
++    db,
++    actor,
++    {
++      id: newId(),
++      key: `p_${sentinel}`,
++      name: `${sentinel} posting sign-in`,
++      connector: 'meta_social',
++      settings: {},
++    },
++    { features: FEATURE_KEYS },
++  );
++  const postChannelId = await seedPostChannel(
++    seeded.tenantId,
++    `${sentinel}-posting`,
++    postConnection.id,
++  );
++  const sparePostChannelId = await seedPostChannel(seeded.tenantId, `${sentinel}-spare`, null);
+   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
+   // and a spare connection of another number of the same business account.
+   await useWorldGraph();
+@@ -1880,6 +1900,11 @@ async function buildTenant(
+     staffAccessId,
+     connectionId: connection.id,
+     oauthConnectionId: oauthConnection.id,
++    postConnectionId: postConnection.id,
++    postChannelId,
++    postChannelVersion: 1,
++    sparePostChannelId,
++    sparePostChannelVersion: 1,
+     dataSourceId: own.dataSourceId,
+     importScheduleId,
+     importScheduleVersion: 1,
+@@ -2000,6 +2025,7 @@ async function buildTenant(
+       ids.staffAccessId,
+       ids.connectionId,
+       ids.oauthConnectionId,
++      ids.postConnectionId,
+       ids.dataSourceId,
+       ids.importScheduleId,
+       ids.inboxChannelId,
+@@ -2014,7 +2040,9 @@ async function buildTenant(
+       ids.inboxFailedMessageId,
+       ids.knowledgeSourceId,
+       ids.knowledgeItemId,
+-      postChannelId,
++      probeChannelId,
++      ids.postChannelId,
++      ids.sparePostChannelId,
+       draftType.id,
+       ids.orgUnitId,
+       ids.groupId,
+@@ -2397,22 +2425,24 @@ export async function seedIntake(
+ }
+ 
+ /**
+- * A channel the tenant posts on (TPO1S03), on its own connection and named after it. Plain SQL as
+- * the migrator (no audit row, no event, no job); no procedure reaches it yet.
++ * A channel the tenant posts on (TPO1S03), on its own connection and named after it; null: on none, so
++ * somebody has to sign in again. Plain SQL as the migrator (no audit row, no event, no job).
+  */
+ async function seedPostChannel(
+   tenantId: string,
+   sentinel: string,
+-  connectionId: string,
++  connectionId: string | null,
+ ): Promise<string> {
+   const id = newId();
++  const status = connectionId === null ? 'sign_in_again' : 'active';
+   await onHeld('tenant', async (c) => {
+     await c.query('begin');
+     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+     await c.query(
+-      `insert into tenant.post_channels (tenant_id, id, network, external_id, name, connection_id)
+-       values ($1::uuid, $2::uuid, 'facebook', $3, $4, $5::uuid)`,
+-      [tenantId, id, `${sentinel}-page`, `${sentinel} page`, connectionId],
++      `insert into tenant.post_channels
++         (tenant_id, id, network, external_id, name, connection_id, status)
++       values ($1::uuid, $2::uuid, 'facebook', $3, $4, $5::uuid, $6)`,
++      [tenantId, id, `${sentinel}-page`, `${sentinel} page`, connectionId, status],
+     );
+     await c.query('commit');
+   });
+@@ -2564,7 +2594,8 @@ async function seedInbox(
+ 
+ /**
+  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
+- * record, the inbox channel, the inbox conversation, the schedule settings, the scheduled import,
++ * record, the inbox channel, the inbox conversation, the schedule settings, the scheduled import, the
++ * channels for posts,
+  * the org unit, the group and the legal entity.
+  */
+ export async function refresh(t: Tenant): Promise<void> {
+@@ -2598,6 +2629,8 @@ export async function refresh(t: Tenant): Promise<void> {
+               (select version from tenant.inbox_channels where id = $7::uuid) as "widgetVersion",
+               (select version from tenant.import_schedules where id = $8::uuid)
+                 as "importScheduleVersion",
++              (select version from tenant.post_channels where id = $9::uuid) as "postVersion",
++              (select version from tenant.post_channels where id = $10::uuid) as "sparePostVersion",
+               (select draft_rev from tenant.config_state where tenant_id = $4::uuid) as "draftRev"
+          from ${records} r where r.id = $1::uuid`,
+       [
+@@ -2609,6 +2642,8 @@ export async function refresh(t: Tenant): Promise<void> {
+         t.ids.knowledgeItemId,
+         t.ids.inboxWidgetChannelId,
+         t.ids.importScheduleId,
++        t.ids.postChannelId,
++        t.ids.sparePostChannelId,
+       ],
+     );
+     await c.query('commit');
+@@ -2628,6 +2663,8 @@ export async function refresh(t: Tenant): Promise<void> {
+   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
+   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
+   t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
++  t.ids.postChannelVersion = Number(row.postVersion ?? 1);
++  t.ids.sparePostChannelVersion = Number(row.sparePostVersion ?? 1);
+   const unit = units.find((u) => u.id === t.ids.orgUnitId);
+   const group = groups.find((g) => g.id === t.ids.groupId);
+   t.ids.orgUnitVersion = unit?.version ?? 1;
+diff --git a/packages/server/test/procedures/posts-channels.test.ts b/packages/server/test/procedures/posts-channels.test.ts
+new file mode 100644
+index 0000000000..9759ea1235
+--- /dev/null
++++ b/packages/server/test/procedures/posts-channels.test.ts
+@@ -0,0 +1,587 @@
++// `posts.channels.*` through the API (step TPO1S13, autobuild/SPEC.md Q58.104, design part 58, section 8).
++// The first half needs no database: what the ten take and answer, and a sentence for every code. In the
++// second, one company asks for another's channels and sign-ins, networks are off, the cards of the
++// assistant are drawn, and a person who holds `customize` alone goes the whole way on the pretended
++// networks. What stands behind each procedure has its tests in ../posts/.
++import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { parseEnv } from 'node:util';
++import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
++import {
++  POST_CODE_TEXTS,
++  POST_NETWORKS,
++  POST_RETURN_TEXTS,
++  POST_RETURN_UNKNOWN,
++  postCodeTextKey,
++  postNetworkNameKey,
++  postReturnTextKey,
++} from '@erp/api-contract/posts';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { Egress } from '@erp/egress';
++import { saveOrgUnit } from '@erp/permissions/server';
++import { NETWORKS } from '@erp/posts';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { z } from 'zod';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { cardOf } from '../../src/assistant/card.ts';
++import { readConnection } from '../../src/connectors/index.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { steering } from '../../src/posts/fake/steer.ts';
++import { type AdsTenant, ALL_ON } from '../advertising/transport/support.ts';
++import { contextOf } from '../assistant/support.ts';
++import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
++import {
++  changeChannel,
++  PAGE,
++  plantChannel,
++  postTenant,
++  rowsOf,
++  signInTo,
++} from '../posts/support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
++
++// ---------- the contract ----------
++
++interface Shape {
++  meta: ProcedureMeta;
++  input: z.ZodType | undefined;
++  output: z.ZodType;
++}
++const TEN = new Map<string, Shape>();
++eachProcedure(contract, (path, procedure) => {
++  const [group, , name] = path;
++  if (group !== 'posts' || name === undefined) return;
++  const { meta, inputSchema, outputSchema } = (procedure as unknown as { '~orpc': never })[
++    '~orpc'
++  ] as { meta: ProcedureMeta; inputSchema?: z.ZodType; outputSchema: z.ZodType };
++  TEN.set(name, { meta, input: inputSchema, output: outputSchema });
++});
++const shapeOf = (name: string): Shape => {
++  const shape = TEN.get(name);
++  if (shape === undefined) throw new Error(`no procedure ${name}`);
++  return shape;
++};
++const takes = (name: string, input: unknown): boolean =>
++  shapeOf(name).input?.safeParse(input).success === true;
++
++describe('the ten procedures', () => {
++  it('name the feature, the right and whether they change something', () => {
++    const effects = Object.fromEntries([...TEN].map(([name, { meta }]) => [name, meta.effect]));
++    expect(effects).toEqual({
++      ...{ list: 'read', found: 'read', usable: 'read', removePreview: 'read' },
++      ...{ connect: 'change', add: 'change', test: 'change', set: 'change' },
++      ...{ pause: 'change', remove: 'change' },
++    });
++    for (const [name, { meta }] of TEN) {
++      expect(meta, name).toMatchObject({
++        ...{ feature: 'posts.core', scope: 'tenant', grant: 'customize' },
++      });
++      // No API key reaches one.
++      expect(meta, name).not.toHaveProperty('public');
++      expect(meta, name).not.toHaveProperty('lockExempt');
++    }
++  });
++
++  it('take ids and choices alone', () => {
++    const valid: Record<string, Record<string, unknown>> = {
++      found: { connectionId: 'c' },
++      usable: { network: 'facebook' },
++      removePreview: { channelId: 'c' },
++      connect: { channelId: 'c' },
++      add: { connectionId: 'c', network: 'facebook', externalId: '1' },
++      test: { channelId: 'c' },
++      set: { channelId: 'c', rev: 1, automatic: true },
++      pause: { channelId: 'c', rev: 1, paused: true },
++      remove: { channelId: 'c', rev: 1 },
++    };
++    expect(Object.keys(valid).sort()).toEqual([...TEN.keys()].filter((n) => n !== 'list').sort());
++    for (const [name, input] of Object.entries(valid)) {
++      expect(takes(name, input), name).toBe(true);
++      for (const strange of ['back', 'name', 'parentExternalId', 'url', 'host']) {
++        expect(takes(name, { ...input, [strange]: 'x' }), `${name} ${strange}`).toBe(false);
++      }
++    }
++    expect(takes('connect', { network: 'facebook' })).toBe(true);
++    expect(takes('connect', { network: 'facebook', channelId: 'c' })).toBe(false);
++    expect(takes('connect', { network: 'myspace' })).toBe(false);
++    expect(takes('remove', { connectionId: 'c' })).toBe(true);
++    expect(takes('remove', { channelId: 'c' })).toBe(false);
++    expect(takes('remove', { connectionId: 'c', channelId: 'c', rev: 1 })).toBe(false);
++  });
++
++  it('`set` takes everybody or 1 to 200 branches, never an empty list, and something to set', () => {
++    const set = (more: object) => takes('set', { channelId: 'c', rev: 1, ...more });
++    const ids = (n: number) => Array.from({ length: n }, (_, i) => `unit-${i}`);
++    expect(set({ orgUnitIds: 'everybody' })).toBe(true);
++    expect(set({ orgUnitIds: ids(1) })).toBe(true);
++    expect(set({ orgUnitIds: ids(200) })).toBe(true);
++    expect(set({ automatic: false })).toBe(true);
++    for (const orgUnitIds of [[], ids(201), [null], ['a', null], null, 'nobody', '']) {
++      expect(set({ orgUnitIds }), JSON.stringify(orgUnitIds)?.slice(0, 40)).toBe(false);
++    }
++    expect(set({})).toBe(false);
++    expect(set({ orgUnitIds: undefined })).toBe(false);
++  });
++});
++
++describe('who may read a post but does not manage channels', () => {
++  const channel = {
++    id: 'c',
++    network: 'facebook',
++    name: 'Page',
++    usable: false,
++    reason: 'not_yours',
++  };
++
++  it('gets the five members and nothing more', () => {
++    const { output } = shapeOf('list');
++    expect(output.safeParse({ channels: [channel] }).success).toBe(true);
++    const planted = {
++      ...{ trouble: 'paused', status: 'paused', rev: 1, branches: 'everybody', connectedBy: null },
++      ...{ signInEndsAt: null, errorCode: null, connectionId: 'c', externalId: '1' },
++    };
++    for (const [name, value] of Object.entries(planted)) {
++      const more = { channels: [{ ...channel, [name]: value }] };
++      expect(output.safeParse(more).success, name).toBe(false);
++    }
++    const whole = { networks: [], unfinished: [], can: { connect: true, change: true } };
++    for (const [name, value] of Object.entries(whole)) {
++      expect(output.safeParse({ channels: [channel], [name]: value }).success, name).toBe(false);
++    }
++  });
++});
++
++// ---------- a sentence for every code ----------
++
++describe('the sentences', () => {
++  type Texts = { [key: string]: string | Texts };
++  const en = JSON.parse(readFileSync(join(ROOT, 'packages/i18n/locales/en.json'), 'utf8')) as Texts;
++  /** The text of `posts:codes.removed` in the English catalog. */
++  const textAt = (key: string): unknown => {
++    const [space = '', path = ''] = key.split(':');
++    return path
++      .split('.')
++      .reduce<unknown>((at, name) => (at as Texts | undefined)?.[name], en[space]);
++  };
++  const said = (key: string): string => {
++    const text = textAt(key);
++    if (typeof text !== 'string' || !/^[A-Z{].{7,}[^\s]$/.test(text))
++      throw new Error(`no text ${key}`);
++    return text;
++  };
++
++  /** Every code that the outputs name under `reason`, `trouble`, `why` or `said`. */
++  function codesOf(schema: unknown, name = '', out = new Set<string>()): Set<string> {
++    if (typeof schema !== 'object' || schema === null) return out;
++    const node = schema as Record<string, unknown>;
++    if (['reason', 'trouble', 'why', 'said'].includes(name)) {
++      for (const code of [node.const, ...((node.enum as unknown[]) ?? [])]) {
++        if (typeof code === 'string') out.add(code);
++      }
++    }
++    for (const part of ['anyOf', 'oneOf', 'allOf'].flatMap(
++      (key) => (node[key] as unknown[]) ?? [],
++    )) {
++      codesOf(part, name, out);
++    }
++    codesOf(node.items, name, out);
++    for (const [member, below] of Object.entries((node.properties as object | undefined) ?? {})) {
++      codesOf(below, member, out);
++    }
++    return out;
++  }
++
++  it('are there for every code of every answer', () => {
++    const codes = new Set<string>();
++    for (const { output } of TEN.values()) codesOf(z.toJSONSchema(output), '', codes);
++    // `listed` is good news, and beside `blocked` stands the code that says why.
++    for (const code of ['listed', 'blocked']) expect(codes.delete(code), code).toBe(true);
++    for (const code of ['not_yours', 'unfinished_limit', 'no_branch', 'in_use', 'not_answered']) {
++      expect(codes, code).toContain(code);
++    }
++    for (const code of codes) expect(Object.keys(POST_CODE_TEXTS)).toContain(code);
++    for (const key of Object.values(POST_CODE_TEXTS)) expect(said(key)).not.toMatch(/\{\{/);
++    expect(said(postCodeTextKey('connection_disabled'))).toMatch(/administrator.*Connections/);
++  });
++
++  it('are there for every way a sign-in can fail, and none tells a person the wrong right', () => {
++    const failed = Object.keys((en.connectors as { oauth: { failed: Texts } }).oauth.failed);
++    expect(failed).toHaveLength(15);
++    const gate = readFileSync(join(ROOT, 'packages/egress/src/types.ts'), 'utf8');
++    const [, union = ''] = /EgressErrorCode =([^;]+);/.exec(gate) ?? [];
++    const refused = [...union.matchAll(/'(\w+)'/g)].map(([, code]) => code as string);
++    expect(refused.length).toBeGreaterThan(10);
++    for (const code of [...failed, ...refused, 'oauth_bad_answer']) {
++      expect(Object.keys(POST_RETURN_TEXTS)).toContain(code);
++    }
++    for (const key of Object.values(POST_RETURN_TEXTS)) {
++      expect(said(key).replace('{{product}}', '')).not.toMatch(/\{\{/);
++    }
++    // Posting asks for another right than the page of the connections.
++    expect(postReturnTextKey('oauth_no_grant')).toBe('posts:return.oauth_no_grant');
++    expect(said('posts:return.oauth_no_grant')).not.toMatch(/connections/);
++  });
++
++  it('say something general of a code nobody knows, and never the code', () => {
++    for (const code of ['oauth_invalid_scope', 'nobody_knows', '', 'constructor', '__proto__']) {
++      expect(postReturnTextKey(code), code).toBe(POST_RETURN_UNKNOWN);
++      expect(postCodeTextKey(code), code).toBe('posts:codes.unknown');
++    }
++    expect(postReturnTextKey(null)).toBe(POST_RETURN_UNKNOWN);
++    expect(said(POST_RETURN_UNKNOWN)).toBeTruthy();
++    expect(said('posts:codes.unknown')).toBeTruthy();
++  });
++
++  it('name every network', () => {
++    expect(POST_NETWORKS).toEqual(NETWORKS);
++    for (const network of NETWORKS)
++      expect(textAt(postNetworkNameKey(network)), network).toBeTruthy();
++    // `google_business` is a connector of advertising too, with a name of its own.
++    expect(postNetworkNameKey('google_business')).toBe('posts:networks.google_business');
++    expect(textAt('connectors:google_social.name')).toBe('Google Business Profile (posts)');
++  });
++});
++
++// ---------- the API ----------
++
++describe('with the database', () => {
++  const OURS = ['facebook', 'instagram', 'linkedin', 'google_business'];
++  const ON = Object.fromEntries(
++    [...Object.keys(ALL_ON), 'org.units', 'posts.core', ...OURS.map((one) => `posts.${one}`)].map(
++      (key) => [key, true],
++    ),
++  );
++  /** What `.env.e2e` gives a server of the browser suite, but for databases and domains. */
++  const SUITE = Object.entries(parseEnv(readFileSync(join(ROOT, '.env.e2e'), 'utf8'))).filter(
++    ([name]) => /^(POSTS_|OAUTH_)/.test(name),
++  );
++  let g: GrantWorkspace;
++  /** The company of `g`, as the helpers of posting take one. */
++  let mine: AdsTenant;
++  let theirs: AdsTenant;
++  let dir = '';
++  /** What reached the gate behind the pretended networks: it would have left the machine. */
++  let arrived: string[] = [];
++
++  const companyOf = ({ ws }: GrantWorkspace): AdsTenant => ({
++    ...{ tenantId: ws.tenantId, db: ws.db },
++    actor: { userId: ws.mover.userId, staffId: null, requestId: 'tpo1s13' },
++  });
++  beforeAll(async () => {
++    g = await grantWorkspace({ features: ON });
++    // Whoever connects channels holds `customize`, and nothing else has to be given to him.
++    await g.hold('customize');
++    mine = companyOf(g);
++    theirs = await postTenant();
++  }, 120_000);
++  beforeEach(() => {
++    dir = mkdtempSync(join(tmpdir(), 'posts-channels-'));
++    for (const [name, value] of SUITE) vi.stubEnv(name, value);
++    vi.stubEnv('POSTS_FAKE_DIR', dir);
++    vi.stubEnv('APP_ENV', 'test');
++    vi.stubEnv('VERCEL_ENV', '');
++    setPaceScopeForTests(`${newId()}:`);
++    arrived = [];
++    const gate: Egress = {
++      check: (url) => ({ ok: true, host: new URL(url).host }),
++      async request({ url }) {
++        arrived.push(new URL(url).host);
++        throw new Error('a real network was asked');
++      },
++    };
++    setEgressForTests(gate);
++  });
++  afterEach(() => {
++    rmSync(dir, { recursive: true, force: true });
++    setPaceScopeForTests(null);
++    vi.stubEnv('APP_ENV', 'test');
++    setEgressForTests(null);
++    vi.unstubAllEnvs();
++    expect(arrived).toEqual([]);
++  });
++
++  type Bag = Record<string, unknown>;
++  const ask = (name: string, input?: unknown, of = g) =>
++    of.call(of.ws.mover, `posts.channels.${name}`, input);
++  /** The answer of a call that has to go well. */
++  const answered = async (name: string, input?: unknown, of = g): Promise<Bag> => {
++    const { status, data } = await ask(name, input, of);
++    if (status !== 200) throw new Error(`${name} answered ${status} ${JSON.stringify(data)}`);
++    return data as Bag;
++  };
++  interface Listed {
++    channels: (Bag & { id: string; rev: number })[];
++    unfinished: { connectionId: string; networks: string[]; since: string }[];
++    can: Bag;
++  }
++  const listed = async (of = g) => (await answered('list', undefined, of)) as unknown as Listed;
++  const channelNow = async (id: string, of = g) => {
++    const found = (await listed(of)).channels.find((one) => one.id === id);
++    if (found === undefined) throw new Error('the channel is not in the list');
++    return found;
++  };
++  /** The requests at the pretended networks, but for the ends of sign-ins. */
++  const requests = async () =>
++    (
++      await Promise.all(
++        (['facebook', 'instagram', 'linkedin', 'google_business'] as const).map((one) =>
++          steering(dir).requestsOf(one),
++        ),
++      )
++    )
++      .flat()
++      .map(({ operation }) => operation)
++      .filter((operation) => operation !== 'revoke');
++  /** Both hops as the browser goes them; answers where it ends. */
++  const comesBack = async (address: unknown, of: GrantWorkspace): Promise<string> => {
++    const first = await of.app.fetch(new Request(String(address), { redirect: 'manual' }));
++    const { cookie } = of.ws.mover.session;
++    const next = new Request(first.headers.get('location') ?? '', {
++      ...{ headers: { cookie }, redirect: 'manual' },
++    });
++    return (await of.app.fetch(next)).headers.get('location') ?? '';
++  };
++  /** Signs in at the pretended vendor. */
++  const signsIn = async (input: unknown, of = g) => {
++    const answer = await answered('connect', input, of);
++    expect(answer).toMatchObject({ kind: 'address' });
++    // Finishing asks for `config.edit.workflows`, which `customize` implies.
++    expect(await comesBack(answer.url, of)).toBe('/settings/post-channels?oauth=ok');
++  };
++  /** Everything a call could write for a company, the costs of its posts too. */
++  const everythingOf = async (tenant: AdsTenant) => ({
++    ...(await rowsOf(tenant)),
++    costs: await withConn('migrator', 'platform', (c) =>
++      c.query('select * from platform.post_costs where tenant_id = $1::uuid', [tenant.tenantId]),
++    ),
++  });
++
++  it('a channel or a sign-in of another company, in any letters, is one that is not there', async () => {
++    const [ours, other] = [
++      await signInTo(mine, 'meta_social'),
++      await signInTo(theirs, 'meta_social'),
++    ];
++    await plantChannel(mine, PAGE, ours.connectionId);
++    const channel = await plantChannel(theirs, PAGE, other.connectionId);
++    const free = await signInTo(theirs, 'google_social');
++    const before = [await everythingOf(mine), await everythingOf(theirs)];
++    const spellings = (id: string) => [id, id.toUpperCase(), newId(), 'x', '', `${id} `];
++
++    const calls: [string, unknown][] = [
++      ...spellings(channel).flatMap((channelId): [string, unknown][] => [
++        ['removePreview', { channelId }],
++        ['connect', { channelId }],
++        ['test', { channelId }],
++        ['set', { channelId, rev: 1, automatic: true }],
++        ['set', { channelId, rev: 1, orgUnitIds: 'everybody' }],
++        ['pause', { channelId, rev: 1, paused: true }],
++        ['pause', { channelId, rev: 1, paused: false }],
++        ['remove', { channelId, rev: 1 }],
++      ]),
++      ...spellings(free.connectionId).flatMap((connectionId): [string, unknown][] => [
++        ['found', { connectionId }],
++        ['add', { connectionId, network: 'google_business', externalId: 'locations/4000001' }],
++        ['remove', { connectionId }],
++      ]),
++    ];
++    const wrong: string[] = [];
++    for (const [name, input] of calls) {
++      const { status, data } = await ask(name, input);
++      if (status !== 404 || (data as Bag).code !== 'NOT_FOUND') {
++        wrong.push(`${name} ${JSON.stringify(input)}: ${status} ${JSON.stringify(data)}`);
++      }
++    }
++    expect(wrong).toEqual([]);
++    expect(await requests()).toEqual([]);
++
++    const list = JSON.stringify(await listed());
++    for (const id of [channel, other.connectionId, free.connectionId])
++      expect(list).not.toContain(id);
++    expect([await everythingOf(mine), await everythingOf(theirs)]).toEqual(before);
++  }, 120_000);
++
++  it('with the network off, stopping and taking away work and ask nobody; the rest says so', async () => {
++    const dark = await grantWorkspace({ features: { ...ON, 'posts.facebook': false } });
++    await dark.hold('customize');
++    // Facebook and Instagram share a sign-in, and Instagram is on.
++    await signsIn({ network: 'instagram' }, dark);
++    const connectionId = (await listed(dark)).unfinished[0]?.connectionId as string;
++    const channelId = await plantChannel(companyOf(dark), PAGE, connectionId);
++    const first = (await requests()).length;
++    const off = { kind: 'refused', reason: 'feature_off' };
++    const now = async () => ({ channelId, rev: (await channelNow(channelId, dark)).rev });
++
++    expect(await answered('connect', { network: 'facebook' }, dark)).toEqual(off);
++    expect(await answered('connect', { channelId }, dark)).toEqual(off);
++    expect(await answered('test', { channelId }, dark)).toMatchObject({
++      channels: [{ channelId, said: 'feature_off' }],
++    });
++    expect((await requests()).length).toBe(first);
++    expect(await answered('found', { connectionId }, dark)).toMatchObject({
++      networks: [
++        { network: 'facebook', why: 'feature_off', accounts: [] },
++        { network: 'instagram', why: null, accounts: [{ externalId: '200000000000001' }] },
++      ],
++    });
++    // Only the one that is on was asked.
++    const ofFacebook = (await steering(dir).requestsOf('facebook')).map((one) => one.operation);
++    expect(ofFacebook).toEqual(['sign_in']);
++    const asked = (await requests()).length;
++    expect(asked).toBeGreaterThan(first);
++    expect(
++      await answered('add', { connectionId, network: 'facebook', externalId: '1' }, dark),
++    ).toEqual(off);
++    expect(await answered('pause', { ...(await now()), paused: true }, dark)).toMatchObject({
++      ...{ kind: 'done', status: 'paused' },
++    });
++    expect(await answered('pause', { ...(await now()), paused: false }, dark)).toEqual(off);
++    expect(await channelNow(channelId, dark)).toMatchObject({ status: 'paused' });
++    expect(await answered('removePreview', { channelId }, dark)).toMatchObject({ signIn: 'gone' });
++    expect(await answered('remove', await now(), dark)).toMatchObject({ kind: 'removed' });
++    expect((await listed(dark)).channels).toEqual([]);
++    expect((await requests()).length).toBe(asked);
++  }, 120_000);
++
++  it('a network that is not built or not set up says that before its feature is asked for', async () => {
++    const answer = await answered('connect', { network: 'x' });
++    expect(answer).toEqual({ kind: 'refused', reason: 'not_built' });
++    vi.stubEnv('OAUTH_META_ADS_ID', '');
++    expect(await answered('connect', { network: 'facebook' })).toEqual({
++      ...{ kind: 'refused', reason: 'not_configured' },
++    });
++  });
++
++  it('the cards of the assistant name the channel, its network and its branches', async () => {
++    const { connectionId } = await signInTo(mine, 'meta_social');
++    const channelId = await plantChannel(mine, PAGE, connectionId);
++    const other = await plantChannel(theirs, PAGE, null, 'sign_in_again');
++    const branch = async (en: string) =>
++      (await saveOrgUnit(mine.db, mine.actor, { parentId: null, kind: 'branch', name: { en } })).id;
++    const [north, south] = [await branch('North'), await branch('South')];
++    await changeChannel(mine, channelId, `name = 'Bakery', org_unit_ids = array['${north}'::uuid]`);
++    const ctx = await contextOf(g.ws.mover.session, g.ws.host);
++    const card = async (name: string, input: unknown) => {
++      const drawn = await cardOf(ctx, `posts.channels.${name}`, input);
++      if (drawn.kind !== 'card') return drawn.kind;
++      return Object.fromEntries(
++        drawn.rows.map(({ labelKey, value }) => [labelKey?.replace('assistant:card.', ''), value]),
++      );
++    };
++    const named = { postChannel: 'Bakery', network: 'Facebook', branchesNow: ['North'] };
++    const { rev } = await channelNow(channelId);
++
++    expect(await card('remove', { channelId, rev })).toMatchObject(named);
++    expect(await card('set', { channelId, rev, orgUnitIds: [south] })).toMatchObject({
++      ...{ ...named, orgUnitIds: ['South'] },
++    });
++    expect(await card('set', { channelId, rev, orgUnitIds: 'everybody' })).toMatchObject({
++      ...{ ...named, orgUnitIds: 'everybody' },
++    });
++    expect(await card('pause', { channelId, rev, paused: true })).toMatchObject({
++      ...{ ...named, paused: true },
++    });
++    for (const [name, more] of [
++      ['remove', { rev: 1 }],
++      ['set', { rev: 1, orgUnitIds: 'everybody' }],
++      ['pause', { rev: 1, paused: true }],
++      ['test', {}],
++      ['removePreview', {}],
++    ] as const) {
++      expect(await card(name, { ...more, channelId: other }), name).toBe('hidden');
++    }
++    expect(await card('set', { channelId, rev, orgUnitIds: [newId()] })).toBe('hidden');
++    // A sign-in link and the accounts of a network are for the page alone.
++    expect(await card('connect', { network: 'facebook' })).toBe('hidden');
++  }, 60_000);
++
++  it('somebody who holds `customize` alone goes the whole way', async () => {
++    const PAGE_ID = '100000000000001';
++    for (const { id, rev } of (await listed()).channels) {
++      await answered('remove', { channelId: id, rev });
++    }
++    const known = new Set((await listed()).unfinished.map((one) => one.connectionId));
++
++    await signsIn({ network: 'facebook' });
++    const open = (await listed()).unfinished.filter((one) => !known.has(one.connectionId));
++    expect(open).toMatchObject([{ networks: ['facebook', 'instagram'] }]);
++    const connectionId = open[0]?.connectionId as string;
++
++    const { networks } = (await answered('found', { connectionId })) as {
++      networks: { network: string; why: null; accounts: Bag[] }[];
++    };
++    expect(networks.map(({ network, why }) => [network, why])).toEqual([
++      ['facebook', null],
++      ['instagram', null],
++    ]);
++    expect(networks[0]?.accounts).toMatchObject([
++      { externalId: PAGE_ID, name: 'Pretended Bakery', blocked: null },
++      { externalId: '100000000000002', blocked: 'role_missing' },
++    ]);
++    const facebook = { connectionId, network: 'facebook' };
++    expect(await answered('add', { ...facebook, externalId: '100000000000002' })).toEqual({
++      ...{ kind: 'refused', reason: 'blocked', code: 'role_missing' },
++    });
++    const added = await answered('add', { ...facebook, externalId: PAGE_ID });
++    expect(added).toMatchObject({ kind: 'added', status: 'active', isNew: true });
++    const channelId = added.channelId as string;
++    expect(await channelNow(channelId)).toMatchObject({
++      ...{ network: 'facebook', name: 'Pretended Bakery', usable: true, trouble: null },
++      ...{ status: 'active', branches: 'everybody', connectedBy: g.ws.mover.userId },
++    });
++
++    const { rev } = await channelNow(channelId);
++    const set = { channelId, rev, orgUnitIds: 'everybody', automatic: true };
++    const done = await answered('set', set);
++    expect(done).toMatchObject({ kind: 'set' });
++    // The page that still shows the channel as it was.
++    expect(await ask('set', { ...set, automatic: false })).toMatchObject({
++      ...{ status: 409, data: { code: 'CONFLICT', data: { reason: 'rev' } } },
++    });
++    expect(await answered('set', { ...set, rev: done.rev, orgUnitIds: [newId()] })).toMatchObject({
++      ...{ kind: 'refused', reason: 'unknown_org_unit', ids: [expect.any(String)] },
++    });
++
++    const now = async () => ({ channelId, rev: (await channelNow(channelId)).rev });
++    expect(await answered('pause', { ...(await now()), paused: true })).toMatchObject({
++      ...{ kind: 'done', status: 'paused' },
++    });
++    expect(await channelNow(channelId)).toMatchObject({ usable: false, trouble: 'paused' });
++    expect(await answered('pause', { ...(await now()), paused: false })).toMatchObject({
++      ...{ kind: 'done', status: 'active' },
++    });
++    const tested = async () => (await answered('test', { channelId })).channels as Bag[];
++    expect(await tested()).toMatchObject([{ channelId, status: 'active', said: 'listed' }]);
++
++    // The sign-in dies at the network; a new one brings the channel back, on the same connection.
++    await steering(dir).endSignIn('facebook');
++    expect(await tested()).toMatchObject([{ status: 'sign_in_again', said: 'sign_in_again' }]);
++    expect(await channelNow(channelId)).toMatchObject({ trouble: 'sign_in_again' });
++    await signsIn({ channelId });
++    expect(await tested()).toMatchObject([{ channelId, status: 'active', said: 'listed' }]);
++
++    expect(await answered('removePreview', { channelId })).toMatchObject({ signIn: 'gone' });
++    expect(await readConnection(mine.db, connectionId)).not.toBeNull();
++    expect(await answered('remove', await now())).toMatchObject({
++      ...{ kind: 'removed', signIn: 'gone', place: { vendor: 'meta' } },
++    });
++    expect((await listed()).channels).toEqual([]);
++    expect(await readConnection(mine.db, connectionId)).toBeNull();
++    // Whoever has the page open from before learns it, and nothing else happens.
++    expect(await answered('connect', { channelId })).toEqual({
++      ...{ kind: 'refused', reason: 'removed' },
++    });
++  }, 120_000);
++});
+diff --git a/packages/server/test/procedures/posts-connections.test.ts b/packages/server/test/procedures/posts-connections.test.ts
+new file mode 100644
+index 0000000000..5731868ffc
+--- /dev/null
++++ b/packages/server/test/procedures/posts-connections.test.ts
+@@ -0,0 +1,165 @@
++// `connections.*` as a side door to the channels for posts (step TPO1S13, design part 58, section 8). Whoever
++// may edit workflows but not channels neither makes, changes, signs in nor removes a sign-in of posting, or
++// any connection a channel uses: `FORBIDDEN`, before a row is written and before a vendor is asked. For
++// every other connection nothing has changed, and who holds `customize` passes everywhere.
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { setEgressForTests } from '../../src/adapters/egress.ts';
++import { readConnection } from '../../src/connectors/index.ts';
++import { type AdsTenant, ALL_ON } from '../advertising/transport/support.ts';
++import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
++import { inTenant, PAGE, plantChannel, rowsOf, signInTo, stubPosts } from '../posts/support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const ON = [
++  ...Object.keys(ALL_ON),
++  'connectors.http',
++  ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((key) => `posts.${key}`),
++];
++const POSTING = ['google_social', 'linkedin_social', 'meta_social'];
++
++let g: GrantWorkspace;
++let company: AdsTenant;
++/** The hosts that were asked for something. */
++let asked: string[] = [];
++
++beforeAll(async () => {
++  g = await grantWorkspace({ features: Object.fromEntries(ON.map((key) => [key, true])) });
++  company = {
++    ...{ tenantId: g.ws.tenantId, db: g.ws.db },
++    actor: { userId: g.ws.members.admin.userId, staffId: null, requestId: 'tpo1s13' },
++  };
++}, 120_000);
++beforeEach(() => {
++  stubPosts();
++  asked = [];
++  setEgressForTests({
++    check: (url) => ({ ok: true, host: new URL(url).host }),
++    async request({ url }) {
++      asked.push(new URL(url).host);
++      return {
++        status: 200,
++        headers: { 'content-type': 'application/json' },
++        body: Buffer.from('{"success":true}'),
++        address: '203.0.113.1',
++        ms: 1,
++        call: { method: 'POST', host: 'vendor.example.test', path: '/' },
++      };
++    },
++  });
++});
++afterEach(() => {
++  setEgressForTests(null);
++  vi.unstubAllEnvs();
++});
++
++const call = async (name: string, input: unknown) => {
++  const { status, data } = await g.call(g.ws.mover, `connections.${name}`, input);
++  return status === 200 ? 'ok' : (data as { code?: string }).code;
++};
++const creating = (connector: string) => {
++  const id = newId();
++  const key = `x_${id.replaceAll('-', '').slice(-12)}`;
++  const http = { baseUrl: 'https://api.example.test/v1', auth: 'none' };
++  return { id, key, name: 'Made', connector, settings: connector === 'http' ? http : {} };
++};
++/** The answers to a change, a sign-in and a removal of one connection, in this order. */
++const threeOf = async (id: string) => {
++  const version = async () => (await readConnection(company.db, id))?.version ?? 1;
++  const renamed = await call('update', { id, expectedVersion: await version(), name: 'Renamed' });
++  const started = await call('oauth.start', { connectionId: id });
++  return [renamed, started, await call('remove', { id })];
++};
++const statusOf = async (channelId: string) =>
++  (
++    await inTenant(company, 'select status from tenant.post_channels where id = $1::uuid', [
++      channelId,
++    ])
++  )[0]?.status;
++
++describe('who may edit workflows, but not channels', () => {
++  beforeAll(() => g.hold('config.edit.workflows'));
++
++  it('touches no sign-in of posting and no connection a channel uses', async () => {
++    const social = await signInTo(company, 'google_social');
++    const used = await signInTo(company, 'meta_ads');
++    const channelId = await plantChannel(company, PAGE, used.connectionId);
++    const before = await rowsOf(company);
++    for (const connector of POSTING) {
++      expect(await call('create', creating(connector)), connector).toBe('FORBIDDEN');
++    }
++    for (const { connectionId } of [social, used]) {
++      const refused = ['FORBIDDEN', 'FORBIDDEN', 'FORBIDDEN'];
++      expect(await threeOf(connectionId)).toEqual(refused);
++      expect(await threeOf(connectionId.toUpperCase())).toEqual(refused);
++    }
++    expect(await rowsOf(company)).toEqual(before);
++    expect(await statusOf(channelId)).toBe('active');
++    expect(asked).toEqual([]);
++  }, 60_000);
++
++  it('a paused channel counts as well, a removed one does not', async () => {
++    const { connectionId } = await signInTo(company, 'meta_ads', 'never');
++    const channelId = await plantChannel(company, PAGE, connectionId, 'paused');
++    expect(await call('remove', { id: connectionId })).toBe('FORBIDDEN');
++    // As `remove` leaves one: it names no connection any more.
++    await inTenant(
++      company,
++      `update tenant.post_channels set status = 'removed', connection_id = null where id = $1::uuid`,
++      [channelId],
++    );
++    expect(await call('remove', { id: connectionId })).toBe('ok');
++  });
++
++  it('does with every other connection what he did before', async () => {
++    const http = creating('http');
++    expect(await call('create', http)).toBe('ok');
++    const [renamed, , removed] = await threeOf(http.id);
++    expect([renamed, removed]).toEqual(['ok', 'ok']);
++    const unused = await signInTo(company, 'meta_ads', 'never');
++    expect(await threeOf(unused.connectionId)).toEqual(['ok', 'ok', 'ok']);
++    // One that is not there is not there, whatever it might have been.
++    expect(await threeOf(newId())).toEqual(['NOT_FOUND', 'NOT_FOUND', 'NOT_FOUND']);
++    expect(await call('remove', { id: 'x' })).toBe('NOT_FOUND');
++  });
++});
++
++describe('who holds `customize`', () => {
++  beforeAll(() => g.hold('customize'));
++
++  it('passes everywhere', async () => {
++    const made = creating('google_social');
++    expect(await call('create', made)).toBe('ok');
++    const used = await signInTo(company, 'meta_ads');
++    await plantChannel(company, PAGE, used.connectionId);
++    for (const id of [made.id, used.connectionId]) {
++      expect(await threeOf(id)).toEqual(['ok', 'ok', 'ok']);
++      expect(await readConnection(company.db, id)).toBeNull();
++    }
++  }, 60_000);
++});
++
++describe('connections.types', () => {
++  it('offers every connector on the page but the three of posting, and lists them all', async () => {
++    const { status, data } = await g.call(g.ws.mover, 'connections.types', undefined);
++    expect(status).toBe(200);
++    const { types } = data as { types: { key: string; offered: boolean; enabled: boolean }[] };
++    expect(
++      types
++        .filter((one) => !one.offered)
++        .map((one) => one.key)
++        .sort(),
++    ).toEqual(POSTING);
++    expect(types.filter((one) => one.offered).length).toBeGreaterThan(5);
++    expect(types.find((one) => one.key === 'google_social')).toMatchObject({ enabled: true });
++  });
++});
+-- 
+2.43.0
+
+
+From 3e3773364b9d77b8aceea56053cc7c0bf2854856 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 18:33:19 +0000
+Subject: [PATCH 6/6] TPO1S13: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/kpi.json                            |  2 +-
+ autobuild/reports/TPO1S13.review.md           | 65 ++++++++++++++++++
+ docs/ARCHITECTURE.md                          |  2 +-
+ docs/DECISIONS.md                             |  1 +
+ .../api-contract/src/contract/connections.ts  |  3 +-
+ packages/server/src/procedures/connections.ts | 23 +++++--
+ .../test/procedures/posts-channels.test.ts    |  8 +--
+ .../test/procedures/posts-connections.test.ts | 67 ++++++++++++++++---
+ 8 files changed, 148 insertions(+), 23 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S13.review.md
+
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 1a62d27fcc..84302d0a7f 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -9,7 +9,7 @@
+     "value": 100,
+     "target": "100% of >= 500 cases",
+     "pass": true,
+-    "detail": "26275 of 26275 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 17974)"
++    "detail": "26335 of 26335 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 18034)"
+   },
+   "K3": {
+     "value": 25.7,
+diff --git a/autobuild/reports/TPO1S13.review.md b/autobuild/reports/TPO1S13.review.md
+new file mode 100644
+index 0000000000..cf15c89936
+--- /dev/null
++++ b/autobuild/reports/TPO1S13.review.md
+@@ -0,0 +1,65 @@
++Waiting for the database: nothing any more, both halves are done.
++
++Verify: not run, I ran what is listed under "Commands run" and "The second half"
++
++Verdict: good, after the repairs below. The change was read whole against the brief, and the ten procedures and the side door were seen through the API.
++
++## Findings
++
++| # | Found | Weight | What I did |
++|---|---|---|---|
++| 1 | The side door stood open to a support sign-in and to a preview. Of a member who holds `customize`, both are refused every change in `posts.channels.*`, but `connections.remove` let them stop every channel of the company and `connections.oauth.start` let a member of the staff put an own account under them. Design part 58, 14.1 ("In a support sign-in (and a preview) all are false") and 14.4 ("No button that changes anything") are against it; Q58.104 says that `customize` is needed, not that it is enough. | high | Repaired in `packages/server/src/procedures/connections.ts`: one question, `managesChannels`, for `create`, `update`, `remove`, `oauth.start`; it takes `blocked` from `channelCan`, so both doors judge the kind of session by the same function. Other connections are as before, for staff too. Two cases in `posts-connections.test.ts`; a line in `docs/DECISIONS.md` |
++| 2 | The test "no API key reaches one" asserted nothing: it looked for `public` in the meta, and the member is called `publicApi`. | middle | The meta of each of the ten is now compared whole (feature, scope, right, effect, nothing else). Red with `publicApi: true` planted on `found`, green without |
++| 3 | `docs/ARCHITECTURE.md` did not say in the row of `connections` what the four now ask, nor `offered`. | low | Added to the row |
++| 4 | `posts-channels.test.ts`, "with the network off", was red: `graph.facebook.com` was asked. The case was wrong, not the product. It planted a sign-in that the pretended Meta does not know; `found` rightly asked Instagram, which is on and shares the sign-in, was told "signed out", and the sender tried to renew the token at Meta's address. No document bars that: design section 8, Q58.104 and the brief bar the network that is off, and a removal asks Meta nothing at all (TPO1S08b: no revoke there). | middle | The company now signs in through `connect`. The case is stricter: Facebook gets nothing but that sign-in, Instagram alone is asked by `found`, everything else asks nobody |
++| 5 | The count of requests in the same file left Instagram out, so "no request" was not proven for it. | middle | Counted |
++| 6 | `posts-connections.test.ts`, "every other connection", was red: the store refused the `http` connection with `connector_off`, as it always has, because the case never switched on `connectors.http`. | low | The feature is on in the case |
++| 7 | `assistant/grounds.test.ts` was red for `list` and `usable`: it wants no empty list in an answer, or a reason. | low | A sign-in without a channel is planted for `unfinished`; `usable` stands in the table of the file with its reason, as Meta is not set up there |
++
++## Looked at, nothing to repair
++
++- **The ten procedures**: feature, right and effect as in the brief. The change asks `mustChange` first, so a support sign-in, a preview and somebody without the right get `FORBIDDEN` before an id is looked up; an id of another company, in capitals, malformed or empty is `NOT_FOUND` before a network is asked. `connect` asks for the network's own feature after the channel was found, and a network that is not built or not set up says that first. Stopping, `remove` and `removePreview` go through no door.
++- **Who else reaches them**: an API key needs `publicApi`, which none has, and `tenantContext` throws for a key; a portal visitor has a contract and a router of his own, without `posts`; the assistant does nothing in a support sign-in or a preview.
++- **The question in `connections.*`**: for other connections nothing changes, and an id that is not there is still `NOT_FOUND`. It cannot be passed round: ids are compared by the database (capitals too), a paused channel counts, the connector of a connection never changes, and no other procedure changes, signs in or removes a connection of posting or advertising (every caller of the store and of `startOAuthFlow` looked up).
++- **The gap between question and write**: no real harm for `update` and `remove`. Whoever presses began when no channel used the connection; a channel that takes it within those milliseconds goes down in the same change, with its audit row, as if the press had come a moment earlier. The connection of a posting connector has no gap, because its connector cannot change. For `oauth.start` the brief accepts the minutes a state lives.
++- **Inputs and answers**: strict in both directions. No token, no address but that of `connect` and the fixed one of Google's settings, no text of an error of a network. The codes the database and the revocation can hold fit the schema, so none makes the list fail.
++- **The assistant**: by itself it may read (`list`, `usable`, `found`). `removePreview` as `always` is right: the check refuses `read` for such a name, and an exception would cost more than one question. `connect` and `add` are never offered. A channel of another company hides the card, because the name comes from `posts.channels.list`.
++- **Isolation inputs and matrix**: whole, and written from the design, not from the code. The matrix takes `NOT_FOUND` as "may", which holds because the right is asked first.
++- **Texts**: every code of an answer and every code a return can carry has its sentence, unknown ones the general one; short and without jargon of ours; ar-XB is made.
++- **Existing tests**: only additions (`offered` in fixtures, new ids, new lines in pinned lists). No expectation was weakened, no limit raised, no check changed. Rule 14 and 15: nothing copied, no `THIRD_PARTY.md` row needed.
++- **Frozen files changed**: none.
++
++## Commands run
++
++- vitest, file by file, every database address at a dead port: `posts-channels.test.ts` (8 passed, 5 with a database not run), `posts-connections.test.ts` (loads, its cases wait), `assistant/{rules,texts}.test.ts`, `api-contract/test/{contract,json}.test.ts`, `i18n.test.ts`, `apps/client/test/{connections,page-data-warm-start,shell-entries,oauth-accounts}.test.tsx`, `tools/test/vitest-projects.test.ts`: passed.
++- A throw-away test, deleted again: the handlers of `connections.*` and of the ten, called with a made-up context as a member, with the workflow right alone, as support, in both previews and with a header that is no preview. The answers are those of the table above.
++- biome on the changed files, a type check of the changed sources and new tests, 18 single checks of `tools/checks`: ok.
++
++## The second half, with the database
++
++- `posts-channels`, `posts-connections` and `matrix/part-58`: 80 passed.
++- `pnpm test` over `connections`, `connections-oauth`, `billing-stage/matrix`, `isolation`, `assistant`, `posts`, `background` (all of `packages/server/test`), `packages/permissions/test/matrix`, `packages/api-contract`, `packages/i18n`, `apps/client/test/connections.test.tsx`: 27,629 passed, 9 failed, in 25 minutes on a busy machine. Of the nine:
++  - two were finding 7; the file passes now (109).
++  - three were red by the limit of 5 seconds alone and one because the case before it was still at work: `assistant/card.test.ts` (F-59), `isolation/chat-script.test.ts` (attack 8), `isolation/lifecycle.test.ts` (two). Once more in a small run all four pass, F-59 in 2.2 seconds.
++  - three stay red here and are not of this step: `posts/check-job.test.ts` ("a look that throws ...", "Test that leaves a question open ...") and `posts/unused.test.ts` ("one whose removal throws ..."). They are repaired in the later state of TPO1S09d, where both files pass whole (91); this branch stands on an older one.
++- `pnpm kpi:k2 --gate`: 100 %, 26,335 of 26,335 cases. It wrote `autobuild/kpi.json`.
++- Not run: typecheck, lint and check as a whole; the session runs them.
++
++Faults planted one at a time and taken back, 16 of 16 turned a case red:
++- `connections.*`: support and preview let through; the workflow right alone enough; no question whether a channel uses it; a paused channel not counted; the question after the removal; none at a sign-in; none at `create`; `offered` for all
++- `posts.channels.*`: `connect`, `add` and `test` each without `mustChange`; `connect` without the network's own feature; `found` without the right; a network asked that is off
++- the assistant: a card for a channel that is not there; `setCard` without `used`
++
++Open points: a support sign-in can no longer repair a `meta_ads` connection while a channel for posts uses it, only see its state; the customer has to do it. That follows from the design, and staff may notice it.
++
++Open points: this branch needs the later repairs of TPO1S09d in `check-job.test.ts` and `unused.test.ts`, else three cases stay red.
++
++Open points: `found`, `add` and `test` can take most of a minute for 200 pages; nobody has measured it against the time limit of the host.
++
++For Fable: finding 1 again, with the page of the connections in view: its buttons still stand there for staff in a support sign-in and answer the general sentence.
++
++For Fable: whoever holds only `config.edit.workflows` can start a sign-in on a free `meta_ads` connection, wait, and finish it within ten minutes after a channel took it. The brief accepts that; a question at the finish would close it (`connectors/oauth/callback.ts`, under `protect`).
++
++Plan changes needed: none beyond those of the builder's report.
++
++Deviations: the brief names `customize` alone for the four of `connections.*`; they now also refuse a support sign-in and a preview, for connections of posting only (finding 1).
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 509ec4b422..2c8262749c 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3160,7 +3160,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+ | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
+ | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
+-| `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
++| `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` (track TPO1: `types` says with `offered` whether the page of the connections adds one, false for the sign-ins of posting; `create` of one of those, and `update`, `remove` and `oauth.start` of one or of any connection a channel for posts names, need the grant `customize` besides and are `FORBIDDEN` for a support session and a preview) |
+ | `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
+ | `intake.projects` (feature `intake.core`, no grant) | `create`, `list`, `get`, `update`, `remove` (track TIMPS1, `docs/design/part-40-core.md` §4.3, `packages/server/src/intake/store.ts`: the import projects of the caller and nobody else's: every other id, an administrator's question about a colleague's project included, is `NOT_FOUND` as an unknown one; `create` is refused at the limit `intake.projects` of open projects in the workspace (`too_many_projects`); `list` answers `{ projects, nextCursor }`, last touched first, 1 to 100 a page, default 25, without those being removed; `get` answers sources, tables and the newest 50 runs; `update` renames, merges options or closes, and an option other than `setsOff` that changes clears the preview; `remove` sets `removing` and queues `intake.sweep`, the imported records stay; `run_active` while a run is queued, running or paused; every change is `FORBIDDEN` from a preview, one `commitChange` whose audit entry and event hold ids and codes, never the name) |
+ | `intake.runs` (feature `intake.core`, no grant) | `get`, `cancel` (TIMPS1: a run is read through a project of the caller and answered without its `cursor` and `progress`; `cancel` asks a queued or running one to end and queues its own topic again (`RUN_JOBS`), ends a paused one at once and answers a finished one as it is) |
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 3bc5cc9fe8..b2e4e9284c 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18388,6 +18388,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S13: `pause({ paused: true })`, `remove` and `removePreview` need `posts.core` alone, not the network's own feature, and ask no network. This departs from the table of design part 58, section 8. Else a company whose network was switched off could not stop or take away what is still connected.
+ - TPO1S13: `posts.channels.usable` is an addition to the design: the sign-ins of advertising that could post for a network as they are, for the page to offer. It is an offer alone; `add` asks the network again.
+ - TPO1S13: `connections.update`, `.remove` and `.oauth.start` on a connection of a posting connector or on any connection a channel names, and `connections.create` for a posting connector, ask for `customize` besides `config.edit.workflows`, before anything is written or revoked. They are a side door: removing or changing that connection stops channels, and a new sign-in puts another person under them. Every other connection is as before. The callback of a sign-in that was started before a channel took the connection does not ask again.
++- TPO1S13 (review): the same question refuses a support sign-in and a preview, also of a member who holds `customize`. Design part 58, 14.1 and 14.4, and the brief let neither change a channel; `connections.remove` would have stopped every channel of the company, and `connections.oauth.start` would have put the account of a member of the staff under them. On every other connection staff help as before.
+ - TPO1S13: the name of the connector `google_social` is "Google Business Profile (posts)", for advertising will have a connector of the same product on the same page. The page of the channels says the bare name, from `posts:networks`.
+ - TPO1S13: `connections.types` has the member `offered`, false for the three connectors of posting; *Add* lists what is enabled and offered. The types stay in the answer, so an existing one keeps its name in the table. `connections.create` for one stays possible with `customize`, and what is made that way counts among the unfinished sign-ins.
+ - TPO1S13: in the assistant, `connect` and `add` are `never`: the answer of the first is a link that works by itself, and the id of an account at a network tells the person who confirms nothing. Their `page` comes with TPO1S15, which builds it. `pause`, `set`, `test` and `remove` are `always`.
+diff --git a/packages/api-contract/src/contract/connections.ts b/packages/api-contract/src/contract/connections.ts
+index c91953272a..3d2d6105ea 100644
+--- a/packages/api-contract/src/contract/connections.ts
++++ b/packages/api-contract/src/contract/connections.ts
+@@ -5,7 +5,8 @@
+ // grant `config.edit.workflows` (design 2.16: the grant that edits workflows; `customize`
+ // implies it), so who may make the platform call outside sits in one grant. A sign-in of posting, and any
+ // connection a channel of posting names, asks for `customize` besides before it is made, changed, signed
+-// in or removed (`FORBIDDEN`): it stops channels, or puts another person under them.
++// in or removed (`FORBIDDEN`, also to a support sign-in and a preview): it stops channels, or puts another
++// person under them.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import { jsonObjectSchema } from '../schemas/config.ts';
+diff --git a/packages/server/src/procedures/connections.ts b/packages/server/src/procedures/connections.ts
+index e64364e51e..fa0a61a02f 100644
+--- a/packages/server/src/procedures/connections.ts
++++ b/packages/server/src/procedures/connections.ts
+@@ -5,8 +5,8 @@
+ // calls the gate with no transaction open. No answer holds a secret value. `oauth.*` needs the
+ // feature `connectors.oauth` and the same grant; `oauth.start` answers only the vendor's URL
+ // (../connectors/oauth/start.ts) and `oauth.status` never a token. A sign-in of posting, and any
+-// connection a channel of posting names, asks for `customize` besides (`mayTouch`): these procedures are a
+-// side door to what `posts.channels.*` does.
++// connection a channel of posting names, asks besides for what `posts.channels.*` asks (`mayTouch`): the
++// right `customize`, and neither a support sign-in nor a preview. These procedures are a side door to it.
+ import {
+   ConnectionConflictError,
+   ConnectionInputError,
+@@ -32,6 +32,7 @@ import {
+ import { grantHeld } from '../context.ts';
+ import { takeHourlySlot } from '../limits/hourly-slots.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
++import { channelCan } from '../posts/channels/can.ts';
+ import { isPostingConnector } from '../posts/channels/networks.ts';
+ import { registerShellEntries } from '../shell/registry.ts';
+ import { impl } from './base.ts';
+@@ -71,6 +72,14 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+   }
+ }
+ 
++/**
++ * Whether the caller manages the channels of posting, as `posts.channels.*` judges it but for the features: a
++ * sign-in of posting can be taken away after posting was switched off. Staff in a support sign-in and a
++ * preview change none, whatever the member they stand for may do.
++ */
++const managesChannels = (t: TenantContext): boolean =>
++  grantHeld(t, 'customize') && channelCan(t).blocked !== 'support';
++
+ /** Whether a channel of posting stands on the connection, whatever its status; a removed one names none. */
+ async function isUnderChannel({ db }: TenantContext, connectionId: string): Promise<boolean> {
+   const rows = await db.read((tx) =>
+@@ -82,12 +91,12 @@ async function isUnderChannel({ db }: TenantContext, connectionId: string): Prom
+ }
+ 
+ /**
+- * Whether the caller may change, sign in or remove a connection. One of posting asks for `customize`, before
+- * anything is written or revoked: else who may only edit workflows stops every channel, or puts his own
+- * sign-in under them. One this company does not have is left to the store, which says so.
++ * Whether the caller may change, sign in or remove a connection. One of posting is for who manages the
++ * channels, asked before anything is written or revoked: else who may only edit workflows stops every
++ * channel, or puts his own sign-in under them. One this company does not have is left to the store, which says so.
+  */
+ async function mayTouch(t: TenantContext, connectionId: string): Promise<boolean> {
+-  if (grantHeld(t, 'customize')) return true;
++  if (managesChannels(t)) return true;
+   const connection = await readConnection(t.db, connectionId);
+   if (connection === null) return true;
+   return !isPostingConnector(connection.connector) && !(await isUnderChannel(t, connection.id));
+@@ -130,7 +139,7 @@ export const connections = {
+   create: impl.connections.create.handler(async ({ context, input, errors }) => {
+     const t = tenantContext(context);
+     // It would go round the limit of the sign-ins without a channel.
+-    if (isPostingConnector(input.connector) && !grantHeld(t, 'customize')) throw errors.FORBIDDEN();
++    if (isPostingConnector(input.connector) && !managesChannels(t)) throw errors.FORBIDDEN();
+     return guarded(errors, () => createConnection(t.db, t.actor, input, { features: t.features }));
+   }),
+ 
+diff --git a/packages/server/test/procedures/posts-channels.test.ts b/packages/server/test/procedures/posts-channels.test.ts
+index 9759ea1235..1b8029f77c 100644
+--- a/packages/server/test/procedures/posts-channels.test.ts
++++ b/packages/server/test/procedures/posts-channels.test.ts
+@@ -86,12 +86,10 @@ describe('the ten procedures', () => {
+       ...{ pause: 'change', remove: 'change' },
+     });
+     for (const [name, { meta }] of TEN) {
+-      expect(meta, name).toMatchObject({
+-        ...{ feature: 'posts.core', scope: 'tenant', grant: 'customize' },
++      // And nothing else: `publicApi` would let an API key reach one, `lockExempt` a company that is shut.
++      expect(meta, name).toEqual({
++        ...{ feature: 'posts.core', scope: 'tenant', grant: 'customize', effect: meta.effect },
+       });
+-      // No API key reaches one.
+-      expect(meta, name).not.toHaveProperty('public');
+-      expect(meta, name).not.toHaveProperty('lockExempt');
+     }
+   });
+ 
+diff --git a/packages/server/test/procedures/posts-connections.test.ts b/packages/server/test/procedures/posts-connections.test.ts
+index 5731868ffc..13a9b36d41 100644
+--- a/packages/server/test/procedures/posts-connections.test.ts
++++ b/packages/server/test/procedures/posts-connections.test.ts
+@@ -1,18 +1,23 @@
+ // `connections.*` as a side door to the channels for posts (step TPO1S13, design part 58, section 8). Whoever
+ // may edit workflows but not channels neither makes, changes, signs in nor removes a sign-in of posting, or
+-// any connection a channel uses: `FORBIDDEN`, before a row is written and before a vendor is asked. For
+-// every other connection nothing has changed, and who holds `customize` passes everywhere.
++// any connection a channel uses: `FORBIDDEN`, before a row is written and before a vendor is asked. No more
++// does staff in a support sign-in, or a preview, of somebody who may. For every other connection nothing has
++// changed, and a member who holds `customize` passes everywhere.
+ import { newId } from '@erp/db/id';
+ import { closeConnections } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import { readConnection } from '../../src/connectors/index.ts';
+ import { type AdsTenant, ALL_ON } from '../advertising/transport/support.ts';
++import { supportSession } from '../device/support.ts';
+ import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
+ import { inTenant, PAGE, plantChannel, rowsOf, signInTo, stubPosts } from '../posts/support.ts';
++import { removeSupportStaff } from '../support/staff-member.ts';
+ 
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+ vi.hoisted(() => vi.resetModules());
++// One place removes the staff member `supportSession` made for this file.
++afterAll(removeSupportStaff);
+ afterAll(async () => {
+   vi.restoreAllMocks();
+   vi.unstubAllEnvs();
+@@ -23,6 +28,8 @@ afterAll(async () => {
+ const ON = [
+   ...Object.keys(ALL_ON),
+   'connectors.http',
++  // A preview is one with this feature alone.
++  'builder',
+   ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((key) => `posts.${key}`),
+ ];
+ const POSTING = ['google_social', 'linkedin_social', 'meta_social'];
+@@ -62,8 +69,15 @@ afterEach(() => {
+   vi.unstubAllEnvs();
+ });
+ 
+-const call = async (name: string, input: unknown) => {
+-  const { status, data } = await g.call(g.ws.mover, `connections.${name}`, input);
++/** Another session or header than the member's own. */
++interface As {
++  cookie?: string;
++  headers?: Record<string, string>;
++}
++const call = async (name: string, input: unknown, { cookie, headers }: As = {}) => {
++  const { mover } = g.ws;
++  const who = cookie === undefined ? mover : { ...mover, session: { ...mover.session, cookie } };
++  const { status, data } = await g.call(who, `connections.${name}`, input, headers);
+   return status === 200 ? 'ok' : (data as { code?: string }).code;
+ };
+ const creating = (connector: string) => {
+@@ -73,11 +87,15 @@ const creating = (connector: string) => {
+   return { id, key, name: 'Made', connector, settings: connector === 'http' ? http : {} };
+ };
+ /** The answers to a change, a sign-in and a removal of one connection, in this order. */
+-const threeOf = async (id: string) => {
++const threeOf = async (id: string, as: As = {}) => {
+   const version = async () => (await readConnection(company.db, id))?.version ?? 1;
+-  const renamed = await call('update', { id, expectedVersion: await version(), name: 'Renamed' });
+-  const started = await call('oauth.start', { connectionId: id });
+-  return [renamed, started, await call('remove', { id })];
++  const renamed = await call(
++    'update',
++    { id, expectedVersion: await version(), name: 'Renamed' },
++    as,
++  );
++  const started = await call('oauth.start', { connectionId: id }, as);
++  return [renamed, started, await call('remove', { id }, as)];
+ };
+ const statusOf = async (channelId: string) =>
+   (
+@@ -148,6 +166,39 @@ describe('who holds `customize`', () => {
+   }, 60_000);
+ });
+ 
++describe('who stands for somebody who holds `customize`', () => {
++  beforeAll(() => g.hold('customize'));
++
++  it.each(['a support sign-in', 'a preview'])(
++    '%s changes nothing of posting',
++    async (kind) => {
++      const as: As =
++        kind === 'a preview'
++          ? { headers: { 'x-config-preview': '1' } }
++          : await supportSession(g.app, g.ws.mover.userId, g.ws);
++      const social = await signInTo(company, 'google_social');
++      const used = await signInTo(company, 'meta_ads');
++      const channelId = await plantChannel(company, PAGE, used.connectionId);
++      const before = await rowsOf(company);
++      for (const connector of POSTING) {
++        expect(await call('create', creating(connector), as), connector).toBe('FORBIDDEN');
++      }
++      for (const { connectionId } of [social, used]) {
++        expect(await threeOf(connectionId, as)).toEqual(['FORBIDDEN', 'FORBIDDEN', 'FORBIDDEN']);
++      }
++      expect(await rowsOf(company)).toEqual(before);
++      expect(await statusOf(channelId)).toBe('active');
++      expect(asked).toEqual([]);
++
++      // Staff help with every other connection, as before.
++      const unused = await signInTo(company, 'meta_ads', 'never');
++      expect(await threeOf(unused.connectionId, as)).toEqual(['ok', 'ok', 'ok']);
++      expect(await threeOf(newId(), as)).toEqual(['NOT_FOUND', 'NOT_FOUND', 'NOT_FOUND']);
++    },
++    60_000,
++  );
++});
++
+ describe('connections.types', () => {
+   it('offers every connector on the page but the three of posting, and lists them all', async () => {
+     const { status, data } = await g.call(g.ws.mover, 'connections.types', undefined);
 -- 
 2.43.0
 
