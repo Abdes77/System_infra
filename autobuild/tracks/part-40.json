@@ -98,9 +98,10 @@
   {
    "id": "TIMPSB",
    "part": 40,
-   "name": "Intake core 3, part B: the import page (preview, confirm, progress, report)",
+   "name": "Intake core 3, part B: the import page's steps preview, confirm, progress and report",
    "needs": [
-    "TIMPS"
+    "TIMPS",
+    "TIMPSC"
    ],
    "steps_estimate": 3,
    "branch": "claude/final-build-timpsb",
