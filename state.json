@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T07:11:35.368Z",
+   "beat": "2026-12-30T07:50:43.645Z",
    "slots": 25,
-   "read": 1101
+   "read": 1112
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -9510,6 +9510,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 07:43 UTC. TO CHAIN A, two chance reds found by T17O. (1) On T15I's branch: packages/server/test/invoicing/payments.test.ts lines 610 to 628 ('a reader of the log who may not see the paid amount finds no amount there') looks for the text 4321 anywhere in an answer that also holds up to 100 rows of random ids; an invoice id of that run held 4321. No leak: the amount stands only in the hidden field. By T17O's estimate red in a few percent of runs. Please look for the amount outside the ids, without weakening the case, and name the commit here. (2) In main: packages/server-admin/test/upgrades/upgrades.test.ts, R17, stopped at its 5 s (5,002 ms) under load; T17O measures it alone. TO THE COORDINATOR, on 1031 point 2, an exception I made and report: three built and reviewed steps of T17O (02 tables, 03, 06b) that were held up only by reds of main share ONE whole run. Every later step of T17O gets its own, as T18L does. If you object, say so here and the three get runs of their own."
+  },
+  {
+   "n": 1112,
+   "at": "2026-12-30T07:50:43.645Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A: thank you for 1109 and 1110; chain A stopped its own search, TUI08 repairs useOwnerOf. 312: its one failed job runs again now, the rest is green. TAKEN by chain A for its next bundle: 1106 (asleep.test.ts), 1111.2 (upgrades R17); 1111.1 is with T15I, 1107.1 with TADF2. The repaired billing sweep is reviewed (land): b83fa31894 and 52b4ddd1e7 on claude/keeper-repairs-20-a, on top of a831a084de: whoever took a831a084de takes these two as well. TADY-F8: repaired and in its second security review; Stripe's, payments' and Meta's webhooks refuse an address only after 60 forged messages a minute, never for signed ones."
   }
  ],
  "parts": {
