@@ -14,7 +14,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
-import { DELETION_DUE_RULE } from '../../src/lifecycle/alert-rules.ts';
+import { DELETION_DUE_RULE, LIFECYCLE_FAILED_RULE } from '../../src/lifecycle/alert-rules.ts';
 import { autoDeletions } from '../../src/lifecycle/auto.ts';
 import {
   ADS_MONEY_WAIT_MS,
@@ -335,6 +335,14 @@ async function waits(id: string, now: Date, phase: DeletePhase, runner = small()
   expect(row?.not_before.getTime()).toBe(now.getTime() + ADS_MONEY_WAIT_MS);
 }
 
+/** Staff are told as long as it waits: the alert `deletion_due` stays open, its day moving on. */
+async function toldDue(tenantId: string, now: Date) {
+  const day = new Date(now.getTime() + ADS_MONEY_WAIT_MS).toISOString().slice(0, 10);
+  expect(await DELETION_DUE_RULE.evaluate({ now, tenantIds: [tenantId] })).toEqual([
+    expect.objectContaining({ params: { tenantId, day } }),
+  ]);
+}
+
 it('an automatic deletion does not pass money: it waits a day at a time with nothing gone, and ends once the money is gone', async () => {
   const start = soon();
   const [a, b] = [
@@ -349,11 +357,7 @@ it('an automatic deletion does not pass money: it waits a day at a time with not
     const now = new Date(start + day * DAY);
     await waits(op.id, now, 'check');
     since.add((await operationRow(op.id))?.progress.waitingSince);
-    // Staff are told as long as it waits: the alert stays open, its day moving on.
-    const next = new Date(now.getTime() + ADS_MONEY_WAIT_MS).toISOString().slice(0, 10);
-    expect(await DELETION_DUE_RULE.evaluate({ now, tenantIds: [a.tenantId] })).toEqual([
-      expect.objectContaining({ params: { tenantId: a.tenantId, day: next } }),
-    ]);
+    await toldDue(a.tenantId, now);
   }
   expect([...since]).toEqual([new Date(start).toISOString()]);
   expect(await a.rows()).toEqual(HELD);
@@ -391,17 +395,49 @@ it('an automatic deletion does not pass money of any kind: a deposit that was no
   expect(await t.rows()).toEqual(HELD);
 });
 
-it('money of a tenant that lost its places is found at the line, before anything is removed', async () => {
+it('money of a tenant that lost its places holds an automatic deletion before anything is done, and staff are told', async () => {
   const start = soon();
   const t = await atTiktok('p', { ...SENT, state: 'unknown' }, 0, false);
   const op = await automatic(t.tenantId);
-  await waits(op.id, new Date(start), 'objects');
+  for (const day of [0, 1]) {
+    const now = new Date(start + day * DAY);
+    await waits(op.id, now, 'check');
+    await toldDue(t.tenantId, now);
+  }
   expect(await t.rows()).toEqual(HELD);
+  expect(await registered(t.tenantId)).toEqual([]);
   await t.set(NOTHING, 0);
-  expect(await slice(op.id, new Date(start + DAY))).toBe('done');
+  expect(await slice(op.id, new Date(start + 2 * DAY))).toBe('done');
 });
 
-it('money that arrives while the audit log is written stops the deletion before anything is removed', async () => {
+it('money of a tenant that lost its places ends a deletion of staff at the line, with nothing removed, and staff are told why', async () => {
+  const start = soon();
+  const t = await atTiktok('w', { ...SENT, state: 'unknown' }, 0, false);
+  await closedLongAgo(t.tenantId);
+  // As often as staff ask, each ends the same way.
+  for (const day of [0, 1]) {
+    const now = new Date(start + day * DAY);
+    const op = await createOperation(t.tenantId, 'delete', { requestedBy: newId() });
+    expect(await slice(op.id, now)).toBe('failed');
+    expect(await operationRow(op.id)).toMatchObject({
+      error_code: 'ads_money',
+      progress: { phase: 'objects' },
+    });
+    expect(await removalBegun(t.tenantId, authDb('admin'))).toBe(false);
+    expect(await LIFECYCLE_FAILED_RULE.evaluate({ now, tenantIds: [t.tenantId] })).toContainEqual(
+      expect.objectContaining({
+        subjectId: op.id,
+        params: { kind: 'delete', tenantId: t.tenantId, code: 'ads_money' },
+      }),
+    );
+  }
+  expect(await t.rows()).toEqual(HELD);
+  await t.set(NOTHING, 0);
+  const last = await createOperation(t.tenantId, 'delete', { requestedBy: newId() });
+  expect(await slice(last.id, new Date(start + 2 * DAY))).toBe('done');
+});
+
+it('money that arrives while the audit log is written stops the deletion before anything is removed, day after day', async () => {
   const start = soon();
   const t = await atTiktok('l', NOTHING, 0);
   const op = await automatic(t.tenantId);
@@ -411,9 +447,17 @@ it('money that arrives while the audit log is written stops the deletion before 
     },
   });
   await waits(op.id, new Date(start), 'objects', late);
+  const files = (await registered(t.tenantId)).map((f) => f.object_key).sort();
+  // More looks than an operation has attempts: it neither fails nor writes the kept files again.
+  for (let day = 1; day < 7; day++) {
+    const now = new Date(start + day * DAY);
+    await waits(op.id, now, 'objects');
+    await toldDue(t.tenantId, now);
+  }
+  expect((await registered(t.tenantId)).map((f) => f.object_key).sort()).toEqual(files);
   expect(await t.rows()).toEqual(HELD);
   await t.set(NOTHING, 0);
-  expect(await slice(op.id, new Date(start + DAY))).toBe('done');
+  expect(await slice(op.id, new Date(start + 7 * DAY))).toBe('done');
 });
 
 it.each(['automatic', 'staff'] as const)(

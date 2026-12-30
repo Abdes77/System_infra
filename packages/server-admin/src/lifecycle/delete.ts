@@ -110,8 +110,10 @@
 // Money at an advertising platform (track TADM, `adsMoney`): no deletion removes a tenant while money of
 // ours may lie there for it. One of staff ends `failed` `ads_money`; an automatic one waits a day at a
 // time (`waitingFor` in its progress), and `deletion_due` goes on telling staff. It asks in `check`,
-// before Stripe is asked and only of a tenant with a place at a platform, and again, of every tenant, in the
-// transaction that ends the writes: a job that was under way may have moved some since. Found there, the closing is undone and the mark taken back as for a refund.
+// before Stripe is asked (a deletion of staff only of a tenant with a place at a platform), and again, of
+// every tenant, in the transaction that ends the writes: a job that was under way may have moved some since,
+// or its closed accounts had lost their places. Found there, the closing is undone and the mark taken back
+// as for a refund; the subscriptions are cancelled by then.
 // Whatever a deletion waited for, its wait let staff start an export: `objects` waits for that one too.
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
 //
@@ -595,17 +597,21 @@ async function adsMoney(tx: Pick<TenantReadTx, 'query' | 'tenantId'>): Promise<b
 }
 
 /**
- * `adsMoney` before anything is done, from the tenant's own database. Like `openRefundsOf` it does not
- * ask the database of a tenant without anything there: one that has no place at a platform. An account
- * that was closed keeps its place without the tenant, so this no is not the last word: `endWritesUnless`
- * asks every tenant.
+ * `adsMoney` before anything is done, from the tenant's own database. For an automatic deletion of every
+ * tenant: its database has just answered whether it holds posted documents. One of staff must be able to
+ * begin while that database is away, so like `openRefundsOf` it asks only where something says there may
+ * be any: a place at a platform. An account that was closed keeps its place without the tenant, so that
+ * no is not the last word: `endWritesUnless` asks every tenant.
  */
-async function adsMoneyOf(tenantId: string): Promise<boolean> {
-  const [place] = await authDb('admin').query(
-    'select 1 as one from platform.ads_slots where tenant_id = $1::uuid limit 1',
-    [tenantId],
-  );
-  return place !== undefined && (await getTenantDb(tenantId, 'admin').read(adsMoney));
+async function adsMoneyOf(tenantId: string, automatic: boolean): Promise<boolean> {
+  if (!automatic) {
+    const [place] = await authDb('admin').query(
+      'select 1 as one from platform.ads_slots where tenant_id = $1::uuid limit 1',
+      [tenantId],
+    );
+    if (place === undefined) return false;
+  }
+  return getTenantDb(tenantId, 'admin').read(adsMoney);
 }
 
 // ---------- the runner ----------
@@ -1458,7 +1464,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (refunds > 0 && !(await sealedByDeletion(tenantId, operation.id))) {
             return waitForRefunds(refunds);
           }
-          if (await adsMoneyOf(tenantId)) return stoppedByMoney();
+          if (await adsMoneyOf(tenantId, isAutomatic(operation))) return stoppedByMoney();
           c.waiting = null;
           await save();
           if (cancelSubscriptions) {
