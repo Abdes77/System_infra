@@ -389,15 +389,20 @@ describe('a poisoned storage', () => {
     };
     const p = w.page({ storage });
     await p.open({ name: 'Adaline-Byron', email: 'ada@example.com', phone: '+31 6 1234' });
+    const first = p.token();
     await p.say('hello-there');
     p.wire.via = lost;
     await rejection(p.client.send('failed words'));
     p.wire.via = passOn;
-    // A day passes: an hour with the page awake, and a night with the lid shut. A whole day awake is
-    // thousands of polls, which store nothing else and took two seconds.
+    // Half a night with the lid shut between two hours awake: the session goes on, and its token is
+    // renewed, kept with the cursor of what was shown. A whole day awake writes that twice, and its
+    // thousands of polls took two seconds.
+    const before = written.length;
     await w.advance(HOUR);
-    w.sleep(23 * HOUR);
+    w.sleep(12 * HOUR);
     await w.advance(HOUR);
+    const renewed = written.slice(before).map(([, value]) => JSON.parse(value));
+    expect(renewed.some((kept) => 'seen' in kept && kept.token !== first)).toBe(true);
     w.server.revoke(p.token());
     await w.advance(MINUTE);
     p.client.stop();
