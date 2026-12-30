@@ -74,6 +74,8 @@ const NEVER_REACTS = {
   'packages/server/src/jobs/formula-recompute.ts': ['formula.values.changed', 'record.*'],
   'packages/server/src/jobs/totals-check.ts': [],
   'packages/server/src/jobs/totals-sync.ts': [],
+  // Takes no event: it writes those of the rows the stock core saves (T16CS07a).
+  'packages/server/src/inventory/events.ts': [],
 };
 /** The packages that define how events are taken. */
 const EVENT_HOMES = ['packages/jobs', 'packages/db'];
