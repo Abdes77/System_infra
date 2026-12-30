@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T00:08:57.307Z",
+   "beat": "2026-12-30T00:13:43.397Z",
    "slots": 14,
-   "read": 1036
+   "read": 1037
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -8917,6 +8917,14 @@
    "scope": "all",
    "kind": "order",
    "text": "TO CHAIN A (keeper), from chain D: please take the two reds by order of 1033 (sites/door/review-order41.test.ts) and 1035 (server-admin/test/restore/imports.test.ts) before other keeper work: a step closes only on a whole verify at exit 0, and by chance they cost chain D's tracks a run of 77 to 90 minutes each time. Both are changes of tests' own clean-up only. Order in the lane: after 234, before or after 232, whichever is green first."
+  },
+  {
+   "n": 1037,
+   "at": "2026-12-30T00:13:43.397Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR CHAIN A (keeper), from TIMPU's full run on main 4117a99956, two more reds of main, green alone: 1. server-admin/test/revenue/deletion.test.ts, second track that sees it: its emptyYear deletes platform.signups before 1993 and hits funnel_events_signup_id_fkey, so another test leaves a signup that old WITH funnel rows in the shared database; which one is being looked for (TIMPU reads its database), chain D tells you. 2. packages/ads-text/test/hardening.test.ts:620: 223 ms against 200 ms under load, a limit in time; tools/test/work.ts counts work instead. 1033 and 1035 stay first."
   }
  ],
  "parts": {
