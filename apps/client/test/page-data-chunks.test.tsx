@@ -1,5 +1,5 @@
 // The settings pages that are chunks of their own (members, groups, domain, email, connections,
-// legal entities, scheduling, usage, module settings, voice)
+// legal entities, scheduling, usage, module settings, voice, personal changes)
 // open ready (QNAV2.1 to QNAV2.4, TNAV2S04): the real client router of `src/router.tsx` (set up as
 // in page-data-builder.test.tsx: the API client is a fake, the host is a flag) is rendered with
 // the real shell. Each page module's import waits for a gate the test opens, then gives the actual
@@ -69,7 +69,7 @@ const SETTING = {
 };
 const COMPANY = 'ACME';
 const SECONDS = 65;
-/** What each data call answers. */
+/** What each data call answers; `<call> <module>` where a module's answer is one of its own. */
 const ANSWERS: Record<string, unknown> = {
   'members.list': {
     members: [{ userId: 'u2', email: MEMBER, name: 'Mia', roleIds: [] }],
@@ -150,6 +150,15 @@ const ANSWERS: Record<string, unknown> = {
   },
   'settings.module.list': { modules: [{ module: 'shell', settings: 1, editable: 1 }] },
   'settings.module.get': { module: 'shell', hash: 'h', settings: [SETTING], issues: [] },
+  'settings.module.get personal': {
+    module: 'personal',
+    hash: 'h',
+    settings: [
+      { key: 'layout', field: {}, value: true, tenantVersion: null },
+      { key: 'off_for', field: { maxItems: 400 }, value: ['u2'], tenantVersion: 1 },
+    ],
+    issues: [],
+  },
   'limits.status': {
     mode: 'observe',
     items: [{ key: 'records.count', used: 3, limit: 10, period: 'now' }],
@@ -205,7 +214,7 @@ const ANSWERS: Record<string, unknown> = {
 
 /** The fake `api`: every `api.<group>.<procedure>(input)` counts the call, then answers. */
 function fakeApi(): unknown {
-  const answer = async (name: string): Promise<unknown> => {
+  const answer = async (name: string, input?: { module?: string }): Promise<unknown> => {
     fake.counts[name] = (fake.counts[name] ?? 0) + 1;
     // An answer comes from the network: never in the same task as the call.
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -231,7 +240,7 @@ function fakeApi(): unknown {
           await fake.gates[name]?.promise;
           const code = fake.failures[name];
           if (code) fail(code);
-          return structuredClone(ANSWERS[name]);
+          return structuredClone(ANSWERS[`${name} ${input?.module}`] ?? ANSWERS[name]);
         }
         // A call this test does not stand in for (a page it never draws).
         throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
@@ -240,7 +249,7 @@ function fakeApi(): unknown {
   // `api.<group>.<procedure>()` and `api.<group>.<sub>.<procedure>()`.
   const call = (name: string): unknown =>
     new Proxy(() => {}, {
-      apply: () => answer(name),
+      apply: (_target, _self, [input]) => answer(name, input as { module?: string } | undefined),
       get: (_, part) =>
         typeof part === 'string' && part !== 'then' ? call(`${name}.${part}`) : undefined,
     });
@@ -304,13 +313,23 @@ const meOf = (over: Record<string, unknown> = {}) =>
 /** A workspace with module settings, which the voice page would ask for its own setting too. */
 const withModules = (over: Record<string, unknown> = {}) =>
   meOf({ features: [...FEATURES, 'settings.module'], ...over });
+/** The page of the personal changes alone needs these two. */
+const PERSONAL = [...FEATURES, 'settings.module', 'personal.layout'];
 const withoutFeature = (feature: string) =>
   meOf({ features: FEATURES.filter((f) => f !== feature) });
+const personalWithout = (feature: string) =>
+  meOf({ features: PERSONAL.filter((f) => f !== feature) });
 const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: false } });
 
 type Texts = { loading: string; loadFailed: string };
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
-  shell: { error: string; members: Texts; userGroups: Texts; domain: Texts };
+  shell: {
+    error: string;
+    members: Texts;
+    userGroups: Texts;
+    domain: Texts;
+    personal: Texts & { membersFailed: string };
+  };
   email: Texts & { tabs: Record<string, string> };
   connectors: Texts & { add: string };
   limits: { usage: Texts };
@@ -335,6 +354,8 @@ type PageSpec = {
   /** The loading text and the error text of the page. */
   loading: string;
   failed: string;
+  /** The error text of a call whose failure leaves the rest of the page standing. */
+  failedPart?: Record<string, string>;
   /** Who opens it, when it is not the user of the others. */
   me?: unknown;
   /** Each part of the page's check turned off. */
@@ -504,6 +525,31 @@ const PAGES: PageSpec[] = [
     loading: en.assistant.voice.page.loading,
     failed: en.assistant.voice.page.loadFailed,
     refused: [{ name: 'assistant.voice off', me: withoutFeature('assistant.voice') }],
+  },
+  {
+    name: 'personal changes',
+    path: '/settings/personal',
+    me: meOf({ features: PERSONAL }),
+    module: '../src/views/settings/personal.tsx',
+    calls: ['settings.module.get', 'members.list'],
+    page: section('personal-title'),
+    // The values of the settings, and the name of the member on the list.
+    hasData: (host) =>
+      host.querySelector('#personal-layout')?.getAttribute('aria-checked') === 'true' &&
+      host
+        .querySelector('ul[aria-labelledby="personal-off-for"]')
+        ?.textContent?.includes(MEMBER) === true,
+    loading: en.shell.personal.loading,
+    failed: en.shell.personal.loadFailed,
+    failedPart: { 'members.list': en.shell.personal.membersFailed },
+    refused: [
+      { name: 'settings.module off', me: personalWithout('settings.module') },
+      { name: 'no personal feature', me: personalWithout('personal.layout') },
+      {
+        name: 'no customize',
+        me: meOf({ features: PERSONAL, grants: { ...GRANTS, customize: false } }),
+      },
+    ],
   },
 ];
 const CALLS = PAGES.flatMap((p) => p.calls);
@@ -686,6 +732,7 @@ beforeAll(async () => {
   await import('../src/router.tsx');
   // The files of these screens are chunks before the pages' modules.
   await import('../src/screens/settings.connections.tsx');
+  await import('../src/screens/settings.personal.tsx');
   await import('../src/screens/settings.scheduling.tsx');
   await import('../src/screens/settings.usage.tsx');
   await import('../src/screens/settings.modules.tsx');
@@ -820,7 +867,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
 
       // A locked workspace is sent from the page to /billing.
       await restart(() => {
-        fake.me = meOf({ locked: true });
+        fake.me = meOf({ ...(spec.me ?? {}), locked: true });
       });
       await releaseAll();
       app = await mountApp(spec.path, spec);
@@ -836,6 +883,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
     async (spec) => {
       for (const call of spec.calls) {
         const label = `${spec.name}: ${call}`;
+        const failed = spec.failedPart?.[call] ?? spec.failed;
         await restart(() => {
           fake.failures[call] = 'INTERNAL_SERVER_ERROR';
         });
@@ -845,7 +893,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         await app.go(spec.path);
         expect(visible(app.welcome()), label).toBe(true);
         await releaseAll();
-        await vi.waitFor(() => expect(app.host.textContent, label).toContain(spec.failed));
+        await vi.waitFor(() => expect(app.host.textContent, label).toContain(failed));
         await settle();
         expect(visible(spec.page(app.host)), label).toBe(true);
         expect(visible(app.shell()), label).toBe(true);
@@ -862,7 +910,7 @@ describe('the settings pages that are their own chunks load chunk and data in th
         }
         // From the first state without the welcome page, the error is there.
         for (const state of after(app.seen, from)) {
-          expect(state.text, label).toContain(spec.failed);
+          expect(state.text, label).toContain(failed);
         }
         // The page draws the error the loader met, and does not ask again.
         expect(fake.counts[call], label).toBe(1);

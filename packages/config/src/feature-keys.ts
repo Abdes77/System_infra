@@ -120,6 +120,10 @@ const KEYS = [
   'intake.microsoft_contacts',
   'automations.trials',
   'automations.replay',
+  'personal.layout',
+  'personal.fields',
+  'personal.pages',
+  'personal.share',
   'access.tags',
 ] as const;
 
