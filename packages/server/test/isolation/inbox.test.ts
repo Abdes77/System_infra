@@ -77,7 +77,7 @@ import {
   startTestServer,
   type TestServer,
 } from '@erp/egress/testing';
-import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -178,6 +178,9 @@ let viewer: TestSession;
 /** Tenant C: a tenant on the CRM template with an inbox and a lead of its own (case 4). */
 let c: InboxTenant & { mark: string; leadId: string; channelId: string };
 
+/** What ran for A right after the world was built, and what it changed of B; case 4 judges both. */
+let ranOfWorld: RanJob[] = [];
+let changedByWorld: unknown[] = [];
 /** Records of A made for the read cases (beforeAll), with the system store. */
 const made = {
   /** A conversation of the world's lead, `closed`: the member may not read it. */
@@ -383,6 +386,12 @@ beforeAll(async () => {
   });
   await setUserRoles(a.db, seedActor, a.ids.memberId, [PARTIAL_ROLE]);
   await setUserRoles(a.db, seedActor, a.ids.spareId, [CRM_VIEWER_ROLE]);
+  // The jobs the world left for A: several a record, one at a time, which together with those of
+  // the cases are more than one call of the harness runs. After the roles are set: a job that reads
+  // a member's roles keeps them for 30 seconds (`ROLE_CACHE_TTL_MS`), as every process does.
+  const ofB = await fingerprint(w.b);
+  ranOfWorld = await runJobsUntilIdle({ tenantIds: [a.ids.tenantId] });
+  changedByWorld = changed(ofB, await fingerprint(w.b));
   member = await signInAs(a.memberEmail, a.ids.host);
   viewer = await signInAs(`spare.${a.sentinel}@example.test`, a.ids.host);
 
@@ -653,6 +662,9 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
     const { a, b } = w;
     const tenantA = a.ids.tenantId;
     const before = { b: await fingerprint(b), c: await fingerprint(asTenant(c.tenantId)) };
+    // What was left for A's jobs since the world was built, run first and judged with the rest.
+    expect(changedByWorld, 'what the jobs of the world changed of tenant B').toEqual([]);
+    const left = await runJobsUntilIdle({ tenantIds: [tenantA] });
     // Real work in A: a sender who gives B's customer's address and C's customer's phone, and a
     // reply queued on A's conversation.
     const sender = `k1-keys-${run}`;
@@ -694,7 +706,7 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
       { topic: `job.${INBOX_ROUTES_RECONCILE_JOB}`, payload: { tenantId: b.ids.tenantId } },
     ];
     for (const event of events) await inChange(a.db, (tx) => writeEvent(tx, event));
-    const ran = await runJobsUntilIdle({ tenantIds: [tenantA] });
+    const ran = [...ranOfWorld, ...left, ...(await runJobsUntilIdle({ tenantIds: [tenantA] }))];
 
     expect(ran.filter((r) => r.tenantId !== tenantA)).toEqual([]);
     const names = new Set(ran.map((r) => r.job));

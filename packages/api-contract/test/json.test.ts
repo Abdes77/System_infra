@@ -22,7 +22,8 @@ describe('contractToJson', () => {
 
   it('does not depend on the order the contract was written in', () => {
     const shuffled = reversed(contract) as typeof contract;
-    expect(Object.keys(shuffled)[0]).toBe('billing');
+    // The last group of the contract comes first now: the order did change.
+    expect(Object.keys(shuffled)[0]).toBe('purchasing');
     expect(JSON.stringify(contractToJson(shuffled))).toBe(JSON.stringify(contractToJson(contract)));
   });
 

@@ -817,6 +817,11 @@ describe('part 03 attacks: the record store', () => {
     }
     const before = await fingerprint(w.b);
 
+    // What the world and the cases above left for A's jobs, run first: several jobs a record, one
+    // at a time, which together with this case are more than one call of the harness runs. It is
+    // judged with the rest below.
+    const left = await runJobsUntilIdle({ tenantIds: [tenantA] });
+
     // Events of A naming B's deleted record (with the shared type, with B's own type, in the
     // `recordId` form), B's own field and B's version. The shared type and fields have the same
     // id in both tenants, so those events are also A's own and do A's work only.
@@ -836,7 +841,7 @@ describe('part 03 attacks: the record store', () => {
       ['job.files.sweep', { tenantId: w.b.ids.tenantId, fileId: w.b.ids.staleFileId }],
     ];
     for (const [topic, payload] of events) await writeEventIn(w.a, topic, payload);
-    const ran = await runJobsUntilIdle({ tenantIds: [tenantA] });
+    const ran = [...left, ...(await runJobsUntilIdle({ tenantIds: [tenantA] }))];
 
     expect(ran.filter((r) => r.tenantId !== tenantA)).toEqual([]);
     for (const job of [
@@ -888,8 +893,10 @@ describe('part 03 attacks: the record store', () => {
     await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
     const before = await fingerprint(w.a);
 
+    // What was left for B's jobs until here, in a call of its own as in attack 7.
+    const left = await runJobsUntilIdle({ tenantIds: [tenantB] });
     ok(await remove(asB(), x));
-    const ran = await runJobsUntilIdle({ tenantIds: [tenantB] });
+    const ran = [...left, ...(await runJobsUntilIdle({ tenantIds: [tenantB] }))];
     expect(ran.filter((r) => r.tenantId !== tenantB)).toEqual([]);
     const applied = ran.filter((r) => r.job === LINKS_APPLY_JOB).map((r) => r.outcome);
     expect(applied.length).toBeGreaterThan(0);

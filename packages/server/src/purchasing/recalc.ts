@@ -26,11 +26,11 @@ import {
 import { registerRecordReaction } from '../assistant/reactions.ts';
 import { columns } from '../invoicing/context.ts';
 import { recordDetail, rowEvents } from '../invoicing/events.ts';
-import { holds, storeOn, valuesByField } from '../invoicing/rows.ts';
+import { holds, valuesByField } from '../invoicing/rows.ts';
 import { publishedSchemaIn } from '../packs/index.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 import { type PurchasingTypes, purchasingTypes } from './context.ts';
-import { draftFigures, MAX_LINES, type OrderFigures } from './orders.ts';
+import { countLines, draftFigures, MAX_LINES, type OrderFigures } from './orders.ts';
 import { purchasingReact } from './reaction.ts';
 
 registerRecordReaction('purchasing.recalc', purchasingReact);
@@ -125,25 +125,6 @@ interface Outcome {
   events: OutboxEvent[];
 }
 
-/** How many lines the locked order `id` has: `readChildren` throws above `MAX_LINES`. */
-async function countLines(c: SystemCtx, type: RecordTypeDef, id: string): Promise<number> {
-  const { tx, schema, actor } = c;
-  const { groups } = await storeOn(tx, { schema, policy: systemPolicy(), actor }).totals({
-    typeId: type.id,
-    filter: {
-      v: 1,
-      root: {
-        op: 'eq',
-        left: { field: columns(type).order_id as string },
-        right: { value: id },
-      },
-    },
-    measures: [{ fn: 'count' }],
-    exactCount: true,
-  });
-  return Number(groups[0]?.values[0] ?? 0);
-}
-
 /** Writes the figures of the order `id` as it stands under its lock, or throws `Settled`. */
 async function write(tx: TenantWriteTx, actor: Actor, id: string): Promise<Outcome> {
   const schema = await publishedSchemaIn(tx);
@@ -157,7 +138,9 @@ async function write(tx: TenantWriteTx, actor: Actor, id: string): Promise<Outco
   // Above the most an order may have, the lines are left as they are and the order has no total.
   let lines: RecordRow[] = [];
   let figures: OrderFigures | null = null;
-  if ((await countLines(c, orderLine, id)) <= MAX_LINES) {
+  // Counted first: `readChildren` throws above that number.
+  const as = { schema, policy: systemPolicy(), actor };
+  if ((await countLines(tx, as, types, id)) <= MAX_LINES) {
     lines = await readChildren(c, orderLine.id, columns(orderLine).order_id as string, id);
     figures = draftFigures(schema, types, before, lines);
   }

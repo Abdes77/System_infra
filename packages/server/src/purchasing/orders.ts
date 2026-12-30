@@ -232,7 +232,7 @@ const systemAs = ({ schema, actor }: ReadAs): ReadAs => ({
 const callerAs = ({ schema, policy, actor }: ReadAs): ReadAs => ({ schema, policy, actor });
 
 /** How many lines of the order `id` the policy of `as` shows, whatever their number. */
-async function countLines(
+export async function countLines(
   tx: TenantReadTx,
   as: ReadAs,
   { orderLine }: PurchasingTypes,

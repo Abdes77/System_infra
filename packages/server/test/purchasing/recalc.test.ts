@@ -130,7 +130,8 @@ function delivery(topic: string, payload: JsonObject, db: TenantDb = w.ws.db): J
     actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
     event,
     idempotencyKey: `${PURCHASING_RECALC_JOB}:${event.id}`,
-    commit: (change) => commitChange(db, change),
+    // A write goes past `watched`, which counts reads: only the real handle can commit.
+    commit: (change) => commitChange(w.ws.db, change),
   };
 }
 const updated = async (id: string) =>
