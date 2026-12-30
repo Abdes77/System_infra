@@ -53,6 +53,10 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
   step before has it (`node autobuild/checks/whole-runs.mjs all` shows what is owed). One run at a time, cancel own older ones, push for none while a pull request of the lane waits for a machine. Before S05 starts nothing is owed.
   Main 79c123d8e has the repair and is merged here since S01b's build: a local run counts again and is the usual way. S01a and S01b (small, one package) share one whole run, that of S01b after its review (point 2 of the order). A red on GitHub: repair it, or name its cause outside the track as under "Red"; never pass over it.
 
+- **Next merge of main** (order 1079): main since e7da8fba17 carries another track's `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps/`, `reports/`. Keep ours (`git checkout --ours`) and look at them after.
+- Push at least once an hour, also in the middle of a review (a WIP commit); the review gate of `ab.mjs` takes it.
+- Slowest hostile workbook 0.66 s alone after S01b's review. A whole run that is red only in `intake-files/test/attack/{ods,shown}.test.ts` by time: give the two files a place in `ALONE_FILES` of `vitest.config.ts`, with the figures; never a higher limit.
+
 ## Runs
 
 - `verify-TAS12S01a-20261229T225948205`, exit 1 in 5,764 s, 8 failed of 144,849; both causes outside the step:
