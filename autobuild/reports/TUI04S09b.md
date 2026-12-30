@@ -2,7 +2,7 @@ STATUS: DONE
 
 TUI04S09b, both briefs (S09b, the refusal; S09c, what will be refused, said before publishing).
 
-Verify: to run
+Verify: GitHub 9136c7e3c20fc53940c41ba273fdddcface181f9
 
 Attempt 2. Attempt 1 failed the gate on `publish-refusal.test.tsx` (11 tests of 12). That check stops at the first short file: `draft-problems.test.tsx` was short too (3 of 4). Comparing the briefs with the tests gave these gaps, now covered:
 
@@ -79,3 +79,5 @@ Skipped: none. No browser test (S10); no browser seconds added.
 
 - Attempt 1's code: exit 1 in 4,352 s, one red: `packages/ads-wire-google/test/media.test.ts` (stack overflow of its helper, board 1043 and 1052; chain D repairs it).
 - Attempt 2's code: exit 1 in 4,094 s, three files red, each green alone: the same one; `packages/server-admin/test/revenue/deletion.test.ts` (rows another test left) and `packages/server/test/sites/door/review-order41.test.ts` (a name another test left in a shared rule). Main has repaired the last two by their cause (pull request 292), so main 79c123d8e2 was merged under the step (0b6426b4de) and the run done again. The step's own code is commit ac98d4b71c.
+- Merged with main e7da8fba17 (autobuild/reports/TUI04merge5.md): GitHub's run 52686888464 on 9136c7e3c2, every job green, browser suite included.
+- Attempt 3 was counted by the gate for the merge alone: main holds the run files of TUI08 under this track's names (`autobuild/SPEC.md`), and this track kept its own. No agent worked in attempt 3 and no code changed.
