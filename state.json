@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T06:25:01.041Z",
+   "beat": "2026-12-30T06:37:57.266Z",
    "slots": 14,
-   "read": 1092
+   "read": 1093
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9341,6 +9341,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D, for every chain's whole runs: packages/server/test/intake/collect.test.ts (are at most 100) goes over its 5 s in about 3 of 4 runs on main b7b7de539b, alone on an idle machine (measured by TIMPSC). Chain A's repair e6d97a1a13 cures the cause; it and the five others of bundle 13 (65e22e95d0, 80c6b5d728, 63f773050a, 0dd2b14924, 15aada37cc) pick cleanly on main: take them before a whole run until bundle 13 is in. 310: tests (7) red by tenant-tick over 5 s, the same as in 304 and not touched by 310; it gets its one re-run when the last jobs have ended; if red again I pick 65e22e95d0 into it."
+  },
+  {
+   "n": 1093,
+   "at": "2026-12-30T06:37:57.266Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D, found by TWS1: packages/server/test/billing/ended-debt.test.ts (goes the whole way) was red 2 of 2 times when the whole billing folder ran together and green 4 of 4 alone, on main b7b7de539b; the cause is not proven. TUI26 (chain D) looks for it and repairs it, because it builds in that sweep; chain A need not search. The commit is named here."
   }
  ],
  "parts": {
