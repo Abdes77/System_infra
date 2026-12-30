@@ -3499,10 +3499,10 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; today the books of prepaid advertising money, `ads_funds`, `ads_charges` and `ads_refunds`, and the stock ledger, `rt_stock_entry`), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
-2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists the kinds of `1517` and yours (additive; never edit `1130` or `1517`).
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time. `books: true` for bookkeeping: its years then count from the end of the year after, like those of a posted document.
+2. In a platform migration, widen the `kind` check of `platform.retained_archives` with a new constraint that lists every kind of the newest such migration (`4179`) and yours (additive; never edit `1130`, `1517`, `4172` or `4179`). Its number has to be higher than that one's, also when your block is lower: each writes the whole list, and the last one counts.
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
 ## Add a profile of a system's export
@@ -4491,3 +4491,47 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
   `packages/server/src/middleware/route-limiter.ts` (session calls a minute). The client's copies are in
   `packages/inbox-widget-client/src/wire.ts`; `client-contract.test.ts` compares the two.
 - The size of the script is checked by `pnpm build:widget`; its limit is not raised.
+
+## Work on advertising funds
+
+Read `docs/ARCHITECTURE.md`, "Advertising funds (track TADY)", first. The code is
+`packages/server/src/advertising/funds/`, the tests `packages/server/test/advertising/funds/`. Every booking runs under
+`lockFunding` inside `changeFunds`, and no call to Stripe is inside a transaction.
+
+**Add a kind of ledger row** (the example is `shared`, migration `4107_ads_funds_shared.sql`):
+
+1. A new tenant migration in your number block that drops the check `ads_funds_kind_check` and adds it again with
+   every kind, `not valid`, then validates it. Never edit `4105` or `4107`: they are applied.
+2. The same list in `packages/db/src/schema/tenant.ts`, the type `LedgerKind` in `types.ts`, and its shape in
+   `isWellFormed` of `ledger.ts`. If it is spending, or money of a charge, add it to `SPENDING` or `OF_CHARGE` there.
+3. Look at every query that names kinds: `book.ts` (the state and view statements), `spend.ts`, `renewal.ts`
+   (booked days), `refund.ts` (what a charge still holds), `dispute.ts`, `sync.ts`, `job.ts` (which invoices are read),
+   `staff.ts` (spending of a month), `coverage.ts` and `key-off.ts` (`adjusted`), `share.ts` (`shared`) and
+   `charges.ts` (`PAID_FOR`). `grep -n "kind" packages/server/src/advertising/funds/*.ts` finds them.
+4. The kind in `ledgerKind` of `packages/api-contract-admin/src/advertising/funds.ts`, and the page's label
+   `admin.moneyPage.kind.<kind>` in `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
+5. Cases in `ledger.cases.ts` and `ledger.properties.ts`, and the comparison of the two kind lists in
+   `shared.test.ts`.
+
+**A row of 0 that only remembers something** is an ordinary row (`adjusted`, or `shared`) with all amounts 0 and a key
+whose first word, before `:`, is in `MARKERS` of `ledger.ts`. A new one goes into that list: it then binds no currency,
+and the page shows it as a note.
+
+**Add a currency.** `FLOOR_UNITS` in `currencies.ts`: the smallest charge in whole units. Only a currency whose minor
+unit at Stripe is that of `currencyDigits` of `@erp/money`; read https://docs.stripe.com/currencies first. The staff
+page has its own copy, `CHARGEABLE_CURRENCIES` in `apps/admin/src/routes/money/queries.ts`; `page.test.tsx` holds the
+two equal.
+
+**Run the measures.** PostgreSQL running (`pg_ctlcluster 16 main start`). `node tools/kpi/ads-funds.mjs --only KAD15`
+(charged twice or credited without payment, with kills and lost events) or `--only KAD16` (the ledger against the
+stand-in); `--gate` exits 1 on a missed target, `--sample` runs small and writes nothing, `--seed`, `--tenants` and
+`--periods` change the size. They use a database of their own (`erp_ads_funds_kpi`) and write `autobuild/kpi.json` and
+`docs/KPI_LOG.md` (`KAD_STEP` names the row). `tools/kpi/test/ads-funds.test.ts` runs in `pnpm test`.
+
+**Drive the stand-in's clock and events.** In a test, `fundsRig()` of
+`packages/server/test/advertising/funds/support.ts` starts `tools/stripe-mock/server.mjs` with one clock for the code
+and the stand-in (`setClock`, `advance`; the route is `POST /mock/clock {now}`). `control(path, body)` calls the
+control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, `reorder`) and `/mock/events/release`;
+`/mock/customers/<id>/next-payment` (refuse a card, or ask for the customer); `/mock/refunds` and `/mock/disputes`
+(made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
+`server.mjs` and in `money-back.mjs`.

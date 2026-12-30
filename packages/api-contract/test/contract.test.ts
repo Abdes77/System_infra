@@ -285,6 +285,7 @@ describe('feature keys', () => {
       'portal.links',
       'portal.domains',
       'ai.route_eu',
+      'advertising.funds',
       'workflows.ai',
       'money.entities',
       'money.currencies',

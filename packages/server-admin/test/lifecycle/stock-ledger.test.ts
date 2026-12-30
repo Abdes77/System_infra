@@ -86,6 +86,8 @@ it('writes every entry of the stock ledger once, a file per month, before it rem
     ['2026-01', 2],
     ['2026-02', 1],
   ]);
+  // Books: seven years from the end of the year after, as the posted moves they belong to.
+  expect(new Set(files.map((f) => f.expires_at))).toEqual(new Set(['2035-01-01T00:00:00Z']));
   const lines: Record<string, unknown>[] = [];
   for (const f of files) {
     expect(f.object_key.startsWith(`retained/${tenantId}/stockledger/`)).toBe(true);

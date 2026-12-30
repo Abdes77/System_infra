@@ -41,19 +41,33 @@ export interface RetainedTable {
   id: string;
   /** Its `timestamptz` column that every write of a row sets, also one in place (`kept-tables.ts`). */
   changed: string;
+  /** Books: the years count as those of a posted document (`countedFrom` of `documents.ts`). */
+  books?: true;
 }
 
+const ADS_BOOKS = { at: 'created_at', id: 'id', changed: 'updated_at', books: true } as const;
 /**
- * The plain tables a deletion keeps besides the audit log and the posted documents: the stock ledger
- * (part 16), whose entries are bookkeeping and never change, so `created_at` is also their last change.
+ * The plain tables a deletion keeps besides the audit log and the posted documents.
+ *
+ * Our own books of the advertising money customers paid in advance (track TADY), which no invoice at Stripe
+ * replaces: what of each payment was media, fee and tax, what it was spent on, what went back and what was
+ * lost. The ledger names the charge and the refund of a row, and only those tables name the invoice and the
+ * credit note at Stripe. Settling comes before the line, so they are written as they end.
+ *
+ * The stock ledger (part 16): the bookkeeping of the posted stock moves, which stand among the posted
+ * documents, so its years count as theirs. Its entries never change: `created_at` is also their last change.
  */
 export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
+  { kind: 'adsfunds', table: 'ads_funds', ...ADS_BOOKS },
+  { kind: 'adscharges', table: 'ads_charges', ...ADS_BOOKS },
+  { kind: 'adsrefunds', table: 'ads_refunds', ...ADS_BOOKS },
   {
     kind: 'stockledger',
     table: 'rt_stock_entry',
     at: 'created_at',
     id: 'id',
     changed: 'created_at',
+    books: true,
   },
 ];
 
@@ -70,6 +84,8 @@ export interface RetainedRowSource {
   relation: string;
   at: string;
   id: string;
+  /** As in `RetainedTable`. */
+  books?: true;
 }
 
 /** The audit log of a tenant, both tables, a twin once (`AUDIT_LOG_SOURCE` of `@erp/db`). */
@@ -91,7 +107,8 @@ export function tableRowSource(entry: RetainedTable): RetainedRowSource {
   ) {
     throw new TypeError(`retained: the entry of ${String(entry.table)} is malformed`);
   }
-  return { kind: entry.kind, relation: `tenant."${entry.table}"`, at: entry.at, id: entry.id };
+  const { kind, at, id, books } = entry;
+  return { kind, relation: `tenant."${entry.table}"`, at, id, ...(books ? { books } : {}) };
 }
 
 /** The time window of a read: every bound optional, `from` inclusive, `to` exclusive. */
