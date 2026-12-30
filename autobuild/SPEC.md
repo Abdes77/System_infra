@@ -99,7 +99,7 @@ Models follow the chain's rule of 29 December 2026, which is newer than the tabl
 | TIP8S04 | Composing | build | `compose.ts`, `composeStack`; property test: order of input, no input changed | Opus, high | Opus, high | 803 804 |
 | TIP8S02 | Migration and functions | build | `4800`; `pnpm db:migrate`, migration check | Opus, high | Opus, high | 801 |
 | TIP8S05 | One door | build | `layersOf`, memory, copies removed, check with fixtures | Opus, high | Opus, high | 804 |
-| TIP8S06 | Several pins in the stores | build | both storages, order, refusals of `commitVersion` | Opus, high | Opus, high | 805 |
+| TIP8S06b | Several pins in the stores | build | both storages, order, refusals of `commitVersion` | Opus, high | Opus, high | 805 |
 | TIP8S08 | One plan for all changes | build | `planLayers`; frozen tests of `planUpgrade` unchanged | Opus, high | Opus, high | 806 |
 | TIP8S09 | Installing with roles | build | `4801`, `installLayers`, delegation rules, the same command again after a stop at every step; refuses where a changed role is held. **The parts that wait may start** | Opus, high | Opus, high | 807 |
 | TIP8S09c | Installing among roles that are held, and the repair | build | `installRoleIssues`, `retireDeadAssignments`, the repair that can be tried again | Opus, high | Opus, high | 807 805 |
