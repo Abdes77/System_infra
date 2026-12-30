@@ -1196,6 +1196,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 322, TIP10, chain c. Deploy: one header value of the client app, camera=(self), in apps/client/vercel.json; no variable, no migration
+2. Pull request 324, TIMPUR, chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -1263,7 +1264,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-30T14:14Z, orders read 1175 of 1175; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1175; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T13:51Z, orders read 1174 of 1175; 12 places
-- d: last heard from 2026-12-30T13:27Z, orders read 1171 of 1175; 14 places
+- d: last heard from 2026-12-30T14:14Z, orders read 1171 of 1175; 14 places
 - e: last heard from 2026-12-25T16:42Z, orders read 944 of 1175; marked away until 2026-12-31T21:00Z; 26 places
 - f: last heard from 2026-12-26T21:11Z, orders read 992 of 1175; 27 places
 
