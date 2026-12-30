@@ -40,7 +40,8 @@ import {
   type GroundsCollector,
 } from '../../ai/grounds.ts';
 import { needsGrounds, tooManyRecords } from '../../ai/loop.ts';
-import { isBegun, type ProposalRow, showParts } from '../../ai/proposals.ts';
+import { isBegun, type ProposalRow } from '../../ai/proposals.ts';
+import { showParts } from '../../ai/shown.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { readUserSettings } from '../../notifications/prefs.ts';
 import { CALL_MS, type CallClock, NO_NEW_STEP_AFTER_MS, READS_AGAIN_MS } from './budget.ts';
@@ -123,6 +124,8 @@ function callOf(row: ProposalRow): NewCall {
       const record = row.workflowRecordId === null ? {} : { recordId: row.workflowRecordId };
       return { name: 'propose_workflow', input: { workflowId, ...record }, outcome };
     }
+    case 'action':
+      return { name: 'use_action', input: { action: row.procedure, input: row.input }, outcome };
   }
 }
 

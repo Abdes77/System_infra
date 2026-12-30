@@ -65,7 +65,7 @@ import {
 import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
 import { runAsk } from '../ai/loop.ts';
 import { type AnswerPart, answerPartsOf } from '../ai/parts.ts';
-import { partsNow, savedParts, showParts } from '../ai/proposals.ts';
+import { partsNow, savedParts, showParts } from '../ai/shown.ts';
 import { countFailedAsk, countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { previewAsked } from '../device/mode.ts';

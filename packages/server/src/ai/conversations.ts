@@ -18,7 +18,7 @@
 //
 // The changes an answer proposed (track T13B) are rows of `tenant.ai_proposals`, written with the
 // answer; its parts hold only their ids. Every part read here is as stored: what the caller is
-// given goes through `showParts` of `./proposals.ts`.
+// given goes through `showParts` of `./shown.ts`.
 import {
   type Actor,
   commitChange,

@@ -1,10 +1,11 @@
 // The tools of the assistant (docs/design/part-46.md 4.2, Q46.26; track TAS1): the ones that read or
-// show, and those that propose a record or the start of a workflow. The two for any other action come
-// in TAS1S05; their places in the order are kept.
+// show, those that propose a record or the start of a workflow, and the two for any other action
+// (`action-tools.ts`).
 //
 // The reads are the chat's own (`runTool` of `ai/loop.ts`), so what the user may see, and which
 // records an answer rests on, is decided in one place for both. The proposals are the chat's too
-// (`runProposalTool` of `ai/actions.ts`), but each is stored at once (`storeInTurn`).
+// (`draftOf` of `ai/actions.ts`), but each is stored at once (`storeInTurn`). A tool never stores one
+// itself: it answers what it proposes (`Proposing`), and `proposeInTurn` is the one path for all.
 //
 // ONE WRAPPER runs every tool (`answerCall`). The SDK would give the model the text of any error a
 // tool throws, and then ask it again. So nothing is thrown out of a tool: a refusal becomes a code,
@@ -14,7 +15,15 @@ import { isDbUnavailable, isWriteHeldUp, TenantBusyError } from '@erp/db';
 import { QueryLimitError } from '@erp/records';
 import { jsonSchema, type ToolSet, tool } from 'ai';
 import { z } from 'zod';
-import { proposalTools, runProposalTool } from '../../ai/actions.ts';
+import {
+  draftOf,
+  NOTE,
+  type ProposalRequest,
+  proposalTools,
+  requestOf,
+  runProposalTool,
+} from '../../ai/actions.ts';
+import { givenText } from '../../ai/clip.ts';
 import { collectGrounds, type GroundsCollector } from '../../ai/grounds.ts';
 import { type Noting, needsGrounds, runTool, TOOLS, tooManyRecords } from '../../ai/loop.ts';
 import {
@@ -27,9 +36,9 @@ import {
   storeFailure,
 } from '../../ai/parts.ts';
 import { actionOf, type ProposalRow } from '../../ai/proposals.ts';
-import { neutral } from '../../knowledge/model.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { hostingRefusal } from '../../middleware/hosting.ts';
+import { actionTools } from './action-tools.ts';
 import { type CallClock, TURN_LIMITS } from './budget.ts';
 import type { TurnDeps } from './call.ts';
 import {
@@ -87,8 +96,18 @@ export type ToolAnswer = {
    * answer it counts as `overflow`: nobody can say later whether the answer may still be shown.
    */
   grounds?: readonly { typeId: string; id: string }[] | 'overflow';
-  /** `storeInTurn` has written the call's entry with its proposal: it waits for no further write. */
+  /**
+   * `storeInTurn` has written the call's entry with its proposal: it waits for no further write. Only
+   * `proposeInTurn` sets it; from a tool it is dropped.
+   */
   stored?: true;
+};
+
+/** What a tool of the kind `proposal` answers to have a change proposed. */
+export type Proposing = {
+  propose: ProposalRequest;
+  /** The records whose values the change may hold beyond what the model was given by other tools. */
+  read: readonly { typeId: string; id: string }[];
 };
 
 /** Why a run ends inside a tool. */
@@ -115,6 +134,8 @@ export interface ToolRun {
   grounds: GroundsCollector;
   /** The turn has a proposal that is no workflow start, rows of earlier calls included. */
   holdsValues: boolean;
+  /** How many such proposals are being stored now: a read beside them counts them already. */
+  storing?: number;
 }
 
 export interface AssistantTool {
@@ -123,9 +144,10 @@ export interface AssistantTool {
   input: z.ZodType;
   /** The tool is there only while the tenant has this feature. */
   feature?: string;
+  /** Only a `proposal` may answer `Proposing`; it can also read or refuse. */
   kind: 'read' | 'proposal';
   /** `input` has passed the schema. A refusal is answered with `isError`, or thrown as the store throws it. */
-  execute(ctx: TenantContext, input: unknown, run: ToolRun): Promise<ToolAnswer>;
+  execute(ctx: TenantContext, input: unknown, run: ToolRun): Promise<ToolAnswer | Proposing>;
 }
 
 // ---------- answers ----------
@@ -137,7 +159,7 @@ const refusal = (code: string, message: string, issues?: unknown): ToolAnswer =>
 });
 
 /** An error output of the chat's tools as an answer: its code is the outcome. */
-const refused = (output: unknown): ToolAnswer => ({
+export const refused = (output: unknown): ToolAnswer => ({
   output,
   outcome: (output as { error: string }).error,
   isError: true,
@@ -153,9 +175,12 @@ function hiddenAlike(output: unknown): unknown {
 
 /**
  * What the model gets of a value: plain JSON with every text through `text`, keys included. The one
- * such function for the results of all tools.
+ * such function for the results of all tools; `forModel` cleans the same way (`givenText`).
  */
-export function neutralOutput(value: unknown, text: (value: string) => string = neutral): unknown {
+export function neutralOutput(
+  value: unknown,
+  text: (value: string) => string = givenText,
+): unknown {
   const walk = (at: unknown): unknown => {
     if (typeof at === 'string') return text(at);
     if (Array.isArray(at)) return at.map(walk);
@@ -219,7 +244,9 @@ function chatShow(name: 'show_record' | 'show_table' | 'show_chart'): AssistantT
 }
 
 type ProposingName = 'propose_create' | 'propose_update' | 'propose_workflow';
-const PROPOSING = proposalTools({ workflows: true });
+
+const proposing = (name: ProposingName | 'list_workflows') =>
+  proposalTools({ workflows: true })[name] as ReturnType<typeof proposalTools>[string];
 
 /** What only a turn can do, so the chat's text does not say it. */
 const NAMES_LATER =
@@ -241,53 +268,79 @@ export function proposalAnswer(row: ProposalRow, note: unknown): ToolAnswer {
   };
 }
 
-/** A tool of the chat that proposes a change: checked as the chat checks it, stored at once. */
+/** Confirm checks again what a proposal rests on, which it cannot do once too much was read. */
+const readTooMuch = () =>
+  failure(
+    'too_many_records',
+    'too many records were read to propose a change from them: propose it in a new conversation, where you read only the few records it needs, and tell the user so',
+  );
+
+/**
+ * The one path of every proposal of a turn: checked as the chat checks it, with a card the user can be
+ * shown, and stored at once. The same change is proposed once: a repeat answers the first one.
+ */
+async function proposeInTurn(
+  ctx: TenantContext,
+  run: ToolRun,
+  call: { name: string; input: unknown },
+  { propose, read }: Proposing,
+): Promise<ToolAnswer> {
+  const rows = await turnProposals(ctx.db, ctx.user.id, run.held.lease.turnId);
+  // A failed one is not answered again: the change may be proposed anew.
+  const made = rows
+    .filter(({ state }) => state !== 'failed')
+    .map((row) => ({ id: row.id, commandId: row.commandId, action: actionOf(row) }));
+  const drafted = await draftOf(ctx, propose, {
+    made,
+    max: PROPOSALS_PER_TURN,
+    turn: inTurn(ctx, rows),
+  });
+  if ('refusal' in drafted) return refused(drafted.refusal);
+  const { proposalId, draft, dependsOn } = drafted;
+  const grounds = [...read, ...drafted.read];
+  if (!draft) {
+    const first = rows.find(({ id }) => id === proposalId) as ProposalRow;
+    return { ...proposalAnswer(first, NOTE), grounds };
+  }
+  // Confirm checks the grounds again, as in the chat (`runProposal` of `ai/loop.ts`).
+  if ((run.holdsValues || run.storing || needsGrounds(draft)) && !run.grounds.fits(grounds)) {
+    return refused(readTooMuch());
+  }
+  run.grounds.add(grounds);
+  // A read beside this call that ends before the write does must fit too, or nobody could confirm.
+  const held = needsGrounds(draft) ? 1 : 0;
+  run.storing = (run.storing ?? 0) + held;
+  const { row, created } = await storeInTurn(ctx, run, call, draft, { dependsOn }).finally(() => {
+    run.storing = (run.storing ?? 0) - held;
+  });
+  const answer = { ...proposalAnswer(row, NOTE), grounds };
+  return created ? { ...answer, stored: true } : answer;
+}
+
+/** A tool of the chat that proposes a change. */
 function chatProposal(name: ProposingName): AssistantTool {
-  const { description, inputSchema } = PROPOSING[name] as (typeof PROPOSING)[string];
+  const { description, inputSchema } = proposing(name);
   return {
     name,
     description: name === 'propose_create' ? `${description}${NAMES_LATER}` : description,
     input: inputSchema,
     kind: 'proposal',
-    async execute(ctx, input, run) {
-      const rows = await turnProposals(ctx.db, ctx.user.id, run.held.lease.turnId);
-      // A failed one is not answered again: the change may be proposed anew.
-      const made = rows
-        .filter(({ state }) => state !== 'failed')
-        .map((row) => ({ id: row.id, commandId: row.commandId, action: actionOf(row) }));
-      const so = { made, max: PROPOSALS_PER_TURN, workflows: true, turn: inTurn(rows) };
-      const ran = await runProposalTool(ctx, { id: name, name, input }, so);
-      const { result, draft, read, dependsOn = [] } = ran;
-      if (result.isError) return refused(result.output);
-      const { proposalId, note } = result.output as { proposalId: string; note: string };
-      if (!draft) {
-        const first = rows.find(({ id }) => id === proposalId) as ProposalRow;
-        return { ...proposalAnswer(first, note), grounds: read };
-      }
-      // Confirm checks the grounds again, as in the chat (`runProposal` of `ai/loop.ts`).
-      if ((run.holdsValues || needsGrounds(draft)) && !run.grounds.fits(read)) {
-        return refused(tooManyRecords());
-      }
-      run.grounds.add(read);
-      const { row, created } = await storeInTurn(ctx, run, { name, input }, draft, { dependsOn });
-      const answer = { ...proposalAnswer(row, note), grounds: read };
-      return created ? { ...answer, stored: true } : answer;
-    },
+    execute: async (_ctx, input) => ({ propose: requestOf(name, input), read: [] }),
   };
 }
 
 /** The chat's list of the workflows the user may start; it proposes nothing. */
-const listWorkflows: AssistantTool = {
+const listWorkflows = (): AssistantTool => ({
   name: 'list_workflows',
-  description: PROPOSING.list_workflows?.description as string,
-  input: PROPOSING.list_workflows?.inputSchema as z.ZodType,
+  description: proposing('list_workflows').description,
+  input: proposing('list_workflows').inputSchema,
   kind: 'read',
   async execute(ctx, input) {
     const call = { id: 'list_workflows', name: 'list_workflows', input };
     const { result } = await runProposalTool(ctx, call, { made: [], max: 0, workflows: true });
     return { output: result.output, outcome: 'read', grounds: [] };
   },
-};
+});
 
 const openPageInput = z.object({ pageId: z.string(), recordId: z.uuid().optional() });
 const openPage: AssistantTool = {
@@ -306,20 +359,28 @@ const openPage: AssistantTool = {
   },
 };
 
-/** The fixed tools there are; `ASSISTANT_TOOLS` alone gives their order. */
-const FIXED: Partial<Record<FixedName, AssistantTool>> = {
-  describe_schema: chatRead('describe_schema'),
-  list_records: chatRead('list_records'),
-  totals: chatRead('totals'),
-  show_record: chatShow('show_record'),
-  show_table: chatShow('show_table'),
-  show_chart: chatShow('show_chart'),
-  propose_create: chatProposal('propose_create'),
-  propose_update: chatProposal('propose_update'),
-  list_workflows: listWorkflows,
-  propose_workflow: chatProposal('propose_workflow'),
-  open_page: openPage,
-};
+let fixed: Record<FixedName, AssistantTool> | undefined;
+/**
+ * The fixed tools; `ASSISTANT_TOOLS` alone gives their order. Made on first use: the checks of a
+ * proposal lead back to this file, so what it imports may not be there yet when it loads.
+ */
+function fixedTools(): Record<FixedName, AssistantTool> {
+  fixed ??= {
+    describe_schema: chatRead('describe_schema'),
+    list_records: chatRead('list_records'),
+    totals: chatRead('totals'),
+    show_record: chatShow('show_record'),
+    show_table: chatShow('show_table'),
+    show_chart: chatShow('show_chart'),
+    propose_create: chatProposal('propose_create'),
+    propose_update: chatProposal('propose_update'),
+    list_workflows: listWorkflows(),
+    propose_workflow: chatProposal('propose_workflow'),
+    ...actionTools(),
+    open_page: openPage,
+  };
+  return fixed;
+}
 
 // ---------- the tools of other tracks ----------
 
@@ -328,13 +389,14 @@ const registered = new Map<string, AssistantTool>();
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 /**
- * Adds a tool behind the fixed ones, called when a module loads. It throws for a name that is taken,
- * for a tool that the model's provider runs itself (its results would pass no check here), and for
- * the kind `proposal`: such a tool may only hand an action to the one path of proposals, which
- * TAS1S05 adds, and until then it could only save by a way of its own.
+ * Adds a tool behind the fixed ones, called when a module loads. It throws for a name that is taken
+ * and for a tool that the model's provider runs itself (its results would pass no check here). One of
+ * the kind `proposal` saves nothing itself: it answers `Proposing`, which goes the way of every
+ * proposal. What it hands out stands below `output`, for a `note` at the top level of a result reads
+ * as one of the system (`CUT_RULE`).
  */
 export function registerAssistantTools(def: AssistantTool): void {
-  const { name, kind } = def;
+  const { name } = def;
   if (!TOOL_NAME.test(name)) throw new Error('assistant tool: the name is not a tool name');
   if ((ASSISTANT_TOOLS as readonly string[]).includes(name)) {
     throw new Error(`assistant tool "${name}": the name is that of a fixed tool`);
@@ -344,9 +406,6 @@ export function registerAssistantTools(def: AssistantTool): void {
   if (typeof def.execute !== 'function' || 'type' in def) {
     throw new Error(`assistant tool "${name}": a tool the provider runs itself is not allowed`);
   }
-  if (kind !== 'read') {
-    throw new Error(`assistant tool "${name}": there is no path of proposals for it`);
-  }
   registered.set(name, def);
 }
 
@@ -354,7 +413,7 @@ export function registerAssistantTools(def: AssistantTool): void {
 function toolsOf(ctx: TenantContext): AssistantTool[] {
   const names = [...registered.keys()].sort();
   return [
-    ...ASSISTANT_TOOLS.map((name) => FIXED[name]),
+    ...ASSISTANT_TOOLS.map((name) => fixedTools()[name]),
     ...names.map((name) => registered.get(name)),
   ].filter(
     (def): def is AssistantTool =>
@@ -375,8 +434,20 @@ interface Step {
 export const countedCalls = ({ waiting }: Pick<ToolRun, 'waiting'>): number =>
   waiting.filter(({ call }) => call.outcome !== 'limit_calls').length;
 
+/**
+ * A read that ran again (`readAgain`) ended its run without an error to throw: `runAction` told only a
+ * code. What is a failure of ours was reported there.
+ */
+export class ReadEndedError extends Error {
+  constructor(readonly reason: EndReason) {
+    super(`the assistant's read ended: ${reason}`);
+    this.name = 'ReadEndedError';
+  }
+}
+
 /** Why an error that is no refusal ends the run. */
 export function reasonOf(error: unknown): EndReason {
+  if (error instanceof ReadEndedError) return error.reason;
   if (error instanceof TurnLostError) return error.why === 'cancelled' ? 'cancelled' : 'lost';
   if (error instanceof TurnFullError) return 'calls_full';
   const busy =
@@ -411,7 +482,18 @@ async function perform(
   if (!def) return refusal('unknown_tool', `there is no tool "${name}"`);
   try {
     const parsed = await def.input.safeParseAsync(input);
-    if (parsed.success) return await def.execute(ctx, parsed.data, run);
+    if (parsed.success) {
+      const made = await def.execute(ctx, parsed.data, run);
+      if ('propose' in made) {
+        if (def.kind !== 'proposal') throw new Error(`assistant tool "${name}" may not propose`);
+        return await proposeInTurn(ctx, run, { name, input: parsed.data }, made);
+      }
+      const { stored: _, ...answer } = made;
+      // Below a name of ours, as the output of `use_action`: a `note` in somebody's data is no word of
+      // the system (`CUT_RULE`). A refusal is made of our own words.
+      if (!registered.has(name) || answer.isError) return answer;
+      return { ...answer, output: { output: answer.output } };
+    }
     const issues = parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
     return refusal('invalid_input', 'the input does not match the tool', issues);
   } catch (error) {
@@ -429,10 +511,10 @@ type ReadGrounds = NonNullable<ToolAnswer['grounds']>;
  * (`pastBound` of `ai/loop.ts`).
  */
 export function mayGive(
-  run: Pick<ToolRun, 'grounds' | 'holdsValues'>,
+  run: Pick<ToolRun, 'grounds' | 'holdsValues' | 'storing'>,
   grounds: ReadGrounds,
 ): boolean {
-  if (!run.holdsValues) return true;
+  if (!run.holdsValues && !run.storing) return true;
   return grounds !== 'overflow' && (grounds.length === 0 || run.grounds.fits(grounds));
 }
 
@@ -527,24 +609,30 @@ export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet {
  * A `read` entry once more, with the rights of now, in a `ToolRun` of its own of which nothing is
  * written; what would end that run is thrown. The caller notes the grounds (`mayGive`, `noteGiven`).
  * To a tool that asks for the mode the assistant is `read_only`: nothing is saved by a read.
+ * `actions`: what `runAction` asks of its surroundings (tests).
  */
 export async function readAgain(
   ctx: TenantContext,
   at: Pick<ToolRun, 'held' | 'clock'>,
   call: TurnCall,
+  actions?: TurnDeps['actions'],
 ): Promise<ToolAnswer> {
   if (call.outcome !== 'read') throw new TypeError('readAgain: only a read may run again');
   let thrown: unknown;
   const run: ToolRun = {
     held: at.held,
     clock: at.clock,
-    deps: { state: async () => ({ mode: 'read_only', featuresOn: true }), text: async () => '' },
+    deps: {
+      state: async () => ({ mode: 'read_only', featuresOn: true }),
+      text: async () => '',
+      ...(actions && { actions }),
+    },
     signal: new AbortController().signal,
     ended: null,
     end(reason, error) {
       if (run.ended) return;
       run.ended = reason;
-      thrown = error ?? new Error(`the assistant's read ended: ${reason}`);
+      thrown = error ?? new ReadEndedError(reason);
     },
     waiting: [],
     shown: [],

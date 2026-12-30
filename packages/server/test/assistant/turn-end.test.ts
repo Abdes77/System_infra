@@ -1232,6 +1232,29 @@ describe('a call that cannot finish', () => {
     expect(await goOn(turn.row.id)).toMatchObject({ state: 'done' });
   });
 
+  it('for an action that could not be read again: busy waits, a failure is reported once', async () => {
+    const given = { action: 'records.get', input: { typeId: FIRM, id: newId() } };
+    const calls = [{ n: 1, name: 'use_action', input: given, outcome: 'read' }];
+    const reads = async (get: () => Promise<never>) => {
+      const { row, lease } = await start();
+      await changeRow(user, row.id, `calls = '${JSON.stringify(calls)}'`);
+      const turn = { row: { ...row, calls }, lease };
+      const model = scripted();
+      const runtime = { ...me.runtime, features: ['core'] };
+      const ctx = { ...me, runtime, store: { ...me.store, get } };
+      const worked = await workOn(ctx, turn, Date.now(), deps);
+      expect(model.asked).toBe(0);
+      return worked;
+    };
+    expect(await reads(isBusy)).toMatchObject({
+      row: { state: 'working', attempts: 0, leaseId: null },
+      retryAfterMs: expect.any(Number),
+    });
+    expect(reported).not.toHaveBeenCalled();
+    expect(await reads(dies)).toMatchObject({ row: { state: 'failed', code: 'internal' } });
+    expect(reported).toHaveBeenCalledTimes(1);
+  });
+
   it('for a busy provider: `working`, with the time to wait; one that is down is thrown', async () => {
     const turn = await start();
     scripted(fails(429));

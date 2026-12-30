@@ -20,7 +20,7 @@ import {
   findAsked,
 } from '../../ai/conversations.ts';
 import { conversationDaysOf } from '../../ai/history.ts';
-import { partsNow, readableTypes, showParts } from '../../ai/proposals.ts';
+import { partsNow, readableTypes, showParts } from '../../ai/shown.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { callClock } from './budget.ts';
 import {
@@ -44,7 +44,7 @@ import {
   releaseTurn,
   type TurnRow,
 } from './store.ts';
-import { reasonOf } from './tools.ts';
+import { ReadEndedError, reasonOf } from './tools.ts';
 
 type AssistantTurn = schemas.AssistantTurn;
 
@@ -225,7 +225,8 @@ export async function workOn(
       await giveBackUnused(ctx, { row, lease });
       return now(error);
     }
-    reportRunError(ctx, error);
+    // The failure behind this one was reported where it was.
+    if (!(error instanceof ReadEndedError)) reportRunError(ctx, error);
     return finish(without('failed', 'internal'));
   }
   if ('ended' in resumed) return finish(without('stopped', resumed.ended), true);

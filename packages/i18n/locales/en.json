@@ -4269,8 +4269,7 @@
       },
       "billing": {
         "status": "Show the subscription status",
-        "plans": "List the subscription plans",
-        "preview": "Preview the cost of a plan change"
+        "plans": "List the subscription plans"
       },
       "builder": {
         "versions": "List published versions",

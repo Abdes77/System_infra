@@ -242,6 +242,8 @@ function doneIn({ messages }: Pick<Going, 'messages'>): Said[] {
     return [{ id: p.toolCallId, name: p.toolName, input, type: kind, value }];
   });
 }
+/** What stands around a text that a registered tool answers: the name of ours and two quotes. */
+const AROUND = JSON.stringify({ output: '' }).length;
 const valuesOf = (going: Going) => doneIn(going).map(({ value }) => value);
 
 // ---------- the model ----------
@@ -720,7 +722,7 @@ describe('the results', () => {
       {
         role: 'user',
         content: [
-          { type: 'tool_result', tool_use_id: 'done-1', content: '{"rows":1}' },
+          { type: 'tool_result', tool_use_id: 'done-1', content: '{"output":{"rows":1}}' },
           {
             type: 'tool_result',
             tool_use_id: 'done-2',
@@ -753,7 +755,7 @@ describe('the results', () => {
 
   it('are at most 60,000 characters together: the oldest reads go first, a proposal never', async () => {
     body = async (input) => ({
-      output: 'x'.repeat((input as { chars: number }).chars - 2),
+      output: 'x'.repeat((input as { chars: number }).chars - AROUND),
       outcome: 'read',
       grounds: [],
     });
@@ -769,7 +771,7 @@ describe('the results', () => {
       const values = valuesOf(await resumed(await next(turn)));
       expect(values[0]).toEqual(value);
       expect(JSON.stringify(values).length).toBeLessThan(RESULTS_MAX_CHARS + 10);
-      return values.slice(1).map((v) => (typeof v === 'string' ? v.length + 2 : v.note));
+      return values.slice(1).map((v) => (v.output ? v.output.length + AROUND : v.note));
     };
     const left = expect.stringContaining('left out');
     expect(await given([20_000, room - 20_000])).toEqual([20_000, room - 20_000]);
@@ -821,7 +823,7 @@ describe('the results', () => {
     expect(took).toBeLessThan(13_000);
     const values = valuesOf(made.got);
     // Two take 900 ms each: six rounds. The newest come first, so what had no time is the oldest.
-    expect(values.filter((value) => value === 'slow')).toHaveLength(12);
+    expect(values.filter(({ output }) => output === 'slow')).toHaveLength(12);
     expect(values.slice(0, 18).every(({ note }) => /^not read again/.test(note))).toBe(true);
     // The two of the seventh round are not waited for, and none follows them.
     expect(begun).toBe(14);

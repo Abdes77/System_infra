@@ -915,8 +915,9 @@ describe('the limits of a turn', () => {
   it('tokens: the next request is counted before it is sent, with the results it will hold', async () => {
     const used = 'tokens = 105000';
     const prompt = { input: 44_980 };
-    // Two quotes around it.
-    body = async () => read('x'.repeat(TOOL_RESULT_MAX_BYTES - 2));
+    // The name it stands under and two quotes around it.
+    const around = JSON.stringify({ output: '' }).length;
+    body = async () => read('x'.repeat(TOOL_RESULT_MAX_BYTES - around));
     const large = await work(await startWith(used), [probes(1, prompt), says('No.')]);
     expect(large.outcome).toMatchObject({ kind: 'stopped', code: 'limit_tokens' });
     expect(large.asked).toBe(1);
