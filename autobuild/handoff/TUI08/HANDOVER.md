@@ -21,7 +21,15 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Reviews of the steps: `autobuild/archive/TUI08/reports/TUI08*.review.md`; S06: `S06-review-report.md` here.
 
 ## Owed and known
-- The count baseline (`tools/test/count-baseline.json`) from the next complete local verify: cases were renamed in the join, so it is written anew, not compared.
+- The complete local verify of 5cc3702deb (30 December 2026): exit 0 in 4,537 s, 153,986 passed, 0 failed, 89 skipped. PostgreSQL was down when it was started, so the
+  test databases were those of the runs before, not made anew. It counted 154,075 tests in 3,548 files. The baseline in main then (148,053 in 3,367) had 226 names
+  that this run had not, all accounted for: 179 isolation cases stand in the other of the two `procedures` files, 47 were renamed or replaced by cases that check the same or more.
+  `tools/test/count-baseline.json` itself is still main's: it is made anew from a complete run on the tree that holds pull request 312 and the repair of the change of user.
+  **Never merge `tools/test/count-baseline.json` by hand.** At a conflict take main's (in a merge of main: `git checkout --theirs tools/test/count-baseline.json`), then make it anew from one
+  complete run on the merged tree, committed and clean: `pnpm verify` (exit 0; its report is `.tmp/verify/vitest.json`);
+  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` (account for every "test lost" first);
+  `node tools/test/count.mjs --write tools/test/count-baseline.json .tmp/verify`.
+- Another user who became known right behind the drawing was drawn one task late; repaired, and read by two agents: `autobuild/archive/TUI08/reports/TUI08-owner-gap.review.md`.
 - "Days left" is the same formula in three places (server `billing/grace.ts` daysLeft, staff `billing-facts.tsx` daysLeftOf, customer `trial.tsx` daysLeftOf); the two pages
   count by the reader's own clock, so a clock behind the server's shows one day more. For TUI26.
 
