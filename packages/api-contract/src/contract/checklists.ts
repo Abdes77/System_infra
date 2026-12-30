@@ -7,9 +7,15 @@
 // with `parseChecklistDoc` and answers with the place of each fault (`doc.sections.0.items.1.key`).
 // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
 // `version`: the client reads the template again. No answer holds a person's id.
+//
+// `checklists.on`, `.get` and `.start` go by the rights on the records a checklist hangs on: whoever
+// may read one of them reads the checklist, whoever may change one changes it. A record or checklist
+// one may not read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who may read.
+// `can` says what the caller may do; a client works out no right of its own.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema, localizedTextSchema } from '../schemas/config.ts';
+import { fileStatusSchema } from '../schemas/files.ts';
 
 const member = { feature: 'checklists.core', scope: 'tenant' } as const;
 const admin = { ...member, grant: 'customize' } as const;
@@ -52,7 +58,129 @@ const change = z.object({
 });
 const originKey = z.string().min(1).max(CHECKLIST_ORIGIN_KEY_MAX);
 
+// ---------- checklists ----------
+
+/** A record a checklist hangs on. */
+export const checklistSubjectSchema = z.object({ typeId: z.string(), id: z.string() });
+
+/** One member per action of the screens. */
+export const checklistCanSchema = z.object({
+  fill: z.boolean(),
+  choose: z.boolean(),
+  complete: z.boolean(),
+  reopen: z.boolean(),
+  setPhotoAside: z.boolean(),
+  removeDraft: z.boolean(),
+  erase: z.boolean(),
+  report: z.boolean(),
+  start: z.boolean(),
+});
+/** `support`: a support session, for which what needs a person of the company is not there. */
+const blocked = z.enum(['support']).nullable();
+
+/** A checklist in the list of a record. */
+export const checklistHeadSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  state: z.enum(['draft', 'complete']),
+  /** Nobody changes it any more. */
+  locked: z.boolean(),
+  /** So many of the `asked` points have an answer. */
+  answered: z.number().int(),
+  asked: z.number().int(),
+  /** The name of who completed it, or started it while it is a draft; null for a former member. */
+  who: z.string().nullable(),
+  when: z.string(),
+});
+
+const itemSchema = z.object({
+  key: z.string(),
+  kind: z.enum(['check', 'choice', 'number', 'text', 'date', 'photo']),
+  label: localizedTextSchema,
+  required: z.boolean(),
+  answer: z
+    .object({
+      state: z.enum(['ok', 'remark', 'fail', 'not_applicable']).nullable(),
+      /** The key of an option, a decimal number, a text or a day. */
+      value: z.string().nullable(),
+      note: z.string().nullable(),
+      /** A name; null for an answer through a link and for a former member. */
+      by: z.string().nullable(),
+      at: z.string(),
+    })
+    .nullable(),
+  photos: z.array(
+    z.object({
+      id: z.string(),
+      fileId: z.string(),
+      takenAt: z.string().nullable(),
+      addedAt: z.string(),
+      from: z.enum(['staff', 'link']),
+      scan: fileStatusSchema,
+      /** The reason it was set aside. */
+      setAside: z.string().nullable(),
+    }),
+  ),
+});
+
+/** A whole checklist. */
+export const checklistSchema = z.object({
+  id: z.string(),
+  templateId: z.string(),
+  templateVersionId: z.string(),
+  title: z.string(),
+  /** The records it hangs on that the caller may read. */
+  subjects: z.array(checklistSubjectSchema),
+  /** How many more there are. */
+  hiddenSubjects: z.number().int(),
+  complete: z.boolean(),
+  locked: z.boolean(),
+  version: z.number().int(),
+  sections: z.array(
+    z.object({ key: z.string(), label: localizedTextSchema, items: z.array(itemSchema) }),
+  ),
+  /** The document it was started from (`ChecklistDoc`), with the rules of each point. */
+  doc: jsonObjectSchema,
+});
+
 export const checklists = {
+  /** The checklists of a record, the newest first. */
+  on: procedure({ ...member, effect: 'read' })
+    .input(z.object({ subject: checklistSubjectSchema }))
+    .output(
+      z.object({
+        checklists: z.array(checklistHeadSchema.extend({ can: checklistCanSchema })),
+        /** What the caller may do on the record itself. */
+        can: checklistCanSchema.pick({ start: true }),
+        blocked,
+      }),
+    ),
+
+  get: procedure({ ...member, effect: 'read' })
+    .input(z.object({ id: z.string() }))
+    .output(z.object({ checklist: checklistSchema, can: checklistCanSchema, blocked })),
+
+  /**
+   * Starts a checklist on a record the caller may change. The client makes `id`: the same id again
+   * for the same record and template answers `repeated`, for others `NOT_FOUND`. A template by id or
+   * by origin must be offered for the record (`not_offered`); an exact published version may
+   * always be started.
+   */
+  start: procedure({ ...member, effect: 'change' })
+    .input(
+      z.object({
+        commandId: z.string(),
+        id: z.string(),
+        template: z.union([
+          z.strictObject({ templateId: z.string() }),
+          z.strictObject({ versionId: z.string() }),
+          z.strictObject({ originKey }),
+        ]),
+        subject: checklistSubjectSchema,
+      }),
+    )
+    .output(z.object({ id: z.string(), repeated: z.boolean() })),
+
   templates: {
     /**
      * Every template of the workspace, archived ones too, and those of the origins that are not

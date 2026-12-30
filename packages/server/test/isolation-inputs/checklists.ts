@@ -4,6 +4,9 @@
 // gives each tenant a template with a published version and a draft (`checklistTemplateId`), whose
 // version is read again before every call. The valid calls run in the order of this file: `save`
 // writes a draft, `publish` publishes it, `archive` comes last, for an archived one takes no change.
+// `on`, `get` and `start` (TPREP1S04) come before them: `save` offers the template for a class the
+// world's record does not have. They swap in B's record, its own record type, its checklist and its
+// template; the world starts a checklist on the record of each tenant (`checklistId`).
 // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
 import { newId } from '@erp/db/id';
 import { checklistDocOf } from '../isolation/world.ts';
@@ -28,6 +31,27 @@ export const procedures: ProcedureInputs = {
   'checklists.templates.takeOrigin': {
     input: () => ({ commandId: newId(), originKey: 'neutral.arrival', expectedVersion: null }),
     swap: {},
+  },
+  'checklists.on': {
+    input: (t) => ({ subject: { typeId: t.sharedTypeId, id: t.recordId } }),
+    swap: { recordId: 'recordId', sharedTypeId: 'typeId' },
+  },
+  'checklists.get': {
+    input: (t) => ({ id: t.checklistId }),
+    swap: { checklistId: 'checklistId' },
+  },
+  'checklists.start': {
+    input: (t) => ({
+      commandId: newId(),
+      id: newId(),
+      template: { templateId: t.checklistTemplateId },
+      subject: { typeId: t.sharedTypeId, id: t.recordId },
+    }),
+    swap: {
+      checklistTemplateId: 'checklistTemplateId',
+      recordId: 'recordId',
+      sharedTypeId: 'typeId',
+    },
   },
   'checklists.templates.save': {
     ...change((t) => ({

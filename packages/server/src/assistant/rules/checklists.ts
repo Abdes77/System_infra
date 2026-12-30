@@ -1,8 +1,13 @@
 // The rows of `checklists` (packages/api-contract/src/contract/checklists.ts). A template is the
 // company's own text and names no record; what it asks decides what people fill in from then on, so
-// each change is asked.
+// each change is asked. A checklist belongs to the records it hangs on: an answer about one names
+// those of them that the user may read.
+import type { TenantContract } from '@erp/api-contract';
+import { groundsOf, idsOf, rowsGrounds } from './grounds.ts';
 import { defineRules } from './registry.ts';
 import type { CardOf, CardRow } from './types.ts';
+
+type Checklists = TenantContract['checklists'];
 
 /** A new template has no name to read yet; without types or classes it is offered everywhere. */
 const saveCard: CardOf = async (_ctx, input, tools) => {
@@ -23,6 +28,35 @@ const saveCard: CardOf = async (_ctx, input, tools) => {
 };
 
 defineRules('checklists', {
+  // The checklists belong to the record of the input, an empty list included.
+  on: {
+    class: 'read',
+    about:
+      'Lists the checklists of one record: title, draft or complete, how many points are answered.',
+    words: ['checklist', 'inspection', 'record', 'status'],
+    grounds: groundsOf<Checklists['on']>((_output, input) =>
+      idsOf(input.subject.typeId, [input.subject.id]),
+    ),
+  },
+  get: {
+    class: 'read',
+    about: 'Shows one checklist of a record with its answers, notes and photos.',
+    words: ['checklist', 'inspection', 'answers', 'result'],
+    grounds: groundsOf<Checklists['get']>((output) => rowsGrounds(output.checklist.subjects)),
+  },
+  start: {
+    class: 'always',
+    about: 'Starts a checklist on a record from a template. Read the templates first.',
+    words: ['checklist', 'inspection', 'begin', 'new'],
+    repeat: 'command',
+    ids: {
+      'template.templateId': 'checklistTemplate',
+      'template.versionId': 'checklistTemplate',
+      'template.originKey': 'checklistTemplate',
+      'subject.typeId': 'type',
+      'subject.id': 'record',
+    },
+  },
   'templates.list': {
     class: 'read',
     about: 'Lists the checklist templates: name, where each is offered, version, draft, archived.',

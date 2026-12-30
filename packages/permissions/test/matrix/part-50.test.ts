@@ -1,4 +1,4 @@
-// The permission matrix of checklists (track TPREP1, step TPREP1S03; KPI K2): the six procedures
+// The permission matrix of checklists (track TPREP1, steps TPREP1S03 and S04; KPI K2): the six procedures
 // `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
 // feature on and off, in each stage of a workspace that does not pay the platform. What each must
 // answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
@@ -7,6 +7,10 @@
 // and every case judges the answer to its own. Each change has a template to itself, written before
 // by the store, so afterwards the tables show for each case whether it changed anything: exactly the
 // allowed ones did. `takeOrigin` has one template for all, its version read before each call.
+//
+// `checklists.on`, `.get` and `.start` go by the right on the record, so they have a workspace of
+// their own with a role for each right on its cars; every start has an id of its own, and the table
+// shows afterwards whether there is a checklist with it.
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -16,12 +20,15 @@ import {
 } from '../../../server/src/checklists/index.ts';
 import { testApp } from '../../../server/src/testing.ts';
 import {
+  CAR,
+  CAR_NAME,
   type ChecklistOffice,
   checklistOffice,
   docOf,
   newTemplate,
   point,
   setChecklists,
+  stored,
 } from '../../../server/test/checklists/support.ts';
 import { supportSession } from '../../../server/test/device/support.ts';
 import type { Workspace } from '../../../server/test/procedures/support.ts';
@@ -31,9 +38,14 @@ import { GRANT_KEYS } from '../../src/index.ts';
 import {
   casesOf,
   expectedAnswer,
+  expectedOnRecord,
   GRANTS,
   type GrantOf,
   isChange,
+  type RecordCase,
+  RIGHTS,
+  type RightOf,
+  recordCasesOf,
   SETTINGS,
   type TemplateCase,
 } from './part-50-oracle.ts';
@@ -44,8 +56,8 @@ let office: ChecklistOffice<GrantOf>;
 const support = {} as Record<GrantOf, { cookie: string }>;
 
 const keyOf = (c: TemplateCase) => `${c.procedure} ${c.grant} ${c.session}`;
-const admin = () => ({
-  ...{ db: office.db, schema: { types: [] }, limits: { 'checklists.templates': 10_000 } },
+const admin = (of: Pick<ChecklistOffice<string>, 'db'> = office) => ({
+  ...{ db: of.db, schema: { types: [] }, limits: { 'checklists.templates': 10_000 } },
   actor: { userId: null, staffId: null, requestId: 'k2-checklists' },
 });
 
@@ -126,5 +138,80 @@ describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
   it.each(cases)('$procedure as $grant in a $session session', (c) => {
     expect(answers.get(keyOf(c))).toBe(expectedAnswer(c));
     expect(changed.get(keyOf(c))).toBe(isChange(c.procedure) && expectedAnswer(c) === 'ok');
+  });
+});
+
+describe('the checklists of a record', () => {
+  let cars: ChecklistOffice<RightOf>;
+  const supportOf = {} as Record<RightOf, { cookie: string }>;
+  let subject: { typeId: string; id: string };
+  let template: { templateId: string };
+  let checklistId: string;
+  const nameOf = (c: RecordCase) => `${c.procedure} ${c.right} ${c.session}`;
+
+  beforeAll(async () => {
+    cars = await checklistOffice(
+      { change: {}, read: {}, none: {} },
+      {
+        change: { car: 'change', deal: 'none' },
+        read: { car: 'read', deal: 'none' },
+        none: { car: 'none', deal: 'none' },
+      },
+    );
+    const app = testApp();
+    for (const right of RIGHTS) {
+      supportOf[right] = await supportSession(app, cars.users[right], cars as unknown as Workspace);
+    }
+    const input = newTemplate();
+    await saveTemplate(admin(cars), input);
+    await publishTemplate(admin(cars), { commandId: newId(), id: input.id, expectedVersion: 1 });
+    template = { templateId: input.id };
+    const as = app.as(cars.sessions.change, cars.host);
+    const made = await as.call('records.create', { typeId: CAR, values: { [CAR_NAME]: 'Red' } });
+    subject = { typeId: CAR, id: (made.data as { id: string }).id };
+    checklistId = newId();
+    const begun = { commandId: newId(), id: checklistId, template, subject };
+    expect((await as.call('checklists.start', begun)).status).toBe(200);
+  }, 60_000);
+
+  it('has at least 108 cases', () => {
+    const all = SETTINGS.flatMap(recordCasesOf);
+    expect(all.length).toBeGreaterThanOrEqual(108);
+    expect(new Set(all.map(expectedOnRecord)).size).toBe(5);
+  });
+
+  describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
+    const cases = recordCasesOf(setting);
+    const answers = new Map<string, string>();
+    const made = new Set<string>();
+
+    beforeAll(async () => {
+      await setChecklists(cars.tenantId, setting.feature === 'on');
+      await setStage(cars.tenantId, setting.stage === 'open' ? 'ok' : setting.stage);
+      const app = testApp();
+      for (const c of cases) {
+        const id = newId();
+        const input = {
+          on: { subject },
+          get: { id: checklistId },
+          start: { commandId: newId(), id, template, subject },
+        }[c.procedure];
+        const session = c.session === 'member' ? cars.sessions[c.right] : supportOf[c.right];
+        const res = await app.as(session, cars.host).call(`checklists.${c.procedure}`, input);
+        const { code } = (res.data ?? {}) as { code?: string };
+        answers.set(nameOf(c), res.status === 200 ? 'ok' : (code ?? String(res.status)));
+        const rows = await stored(
+          cars.tenantId,
+          'select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid',
+          [id],
+        );
+        if (rows.length > 0) made.add(nameOf(c));
+      }
+    }, 60_000);
+
+    it.each(cases)('$procedure with the right $right in a $session session', (c) => {
+      expect(answers.get(nameOf(c))).toBe(expectedOnRecord(c));
+      expect(made.has(nameOf(c))).toBe(c.procedure === 'start' && expectedOnRecord(c) === 'ok');
+    });
   });
 });

@@ -6489,6 +6489,9 @@
         }
       },
       "checklists": {
+        "on": "List the checklists of a record",
+        "get": "Show a checklist of a record",
+        "start": "Start a checklist on a record",
         "templates": {
           "list": "List the checklists that can be started",
           "get": "Show a checklist and its points",
@@ -6758,6 +6761,7 @@
       "emails": "Email addresses",
       "createdAt": "Created",
       "checklistTemplate": "Checklist",
+      "subject": "Record",
       "newOne": "a new one",
       "typeIds": "Offered for",
       "classKeys": "Offered for the classes",

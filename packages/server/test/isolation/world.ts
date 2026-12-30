@@ -1415,6 +1415,17 @@ async function buildTenant(
   }
   const commentId = (commented.data as { entry: { id: string } }).entry.id;
 
+  // A checklist of the owner on the tenant's record (TPREP1S04), started as the product starts one;
+  // its title and its points carry the sentinel.
+  const checklistId = newId();
+  const begun = await as.call('checklists.start', {
+    commandId: newId(),
+    id: checklistId,
+    template: { templateId: checklist.templateId },
+    subject: { typeId: shared.sharedTypeId, id: recordId },
+  });
+  if (begun.status !== 200) throw new Error(`world: checklists.start answered ${begun.status}`);
+
   const versions = await listVersions(db);
   // The workflow's rows: its definition, a run of the owner's click on the record with one queued
   // step run, an open approval of that run (the owner its assignee), a hook and a schedule row.
@@ -1888,6 +1899,7 @@ async function buildTenant(
     knowledgeItemVersion: 1,
     checklistTemplateId: checklist.templateId,
     checklistTemplateVersion: 1,
+    checklistId,
     version: Math.max(...versions.map((v) => v.version)),
     draftRev: 0,
     latestVersion: 0,
@@ -2005,6 +2017,7 @@ async function buildTenant(
       ids.knowledgeItemId,
       ids.checklistTemplateId,
       checklist.versionId,
+      ids.checklistId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,

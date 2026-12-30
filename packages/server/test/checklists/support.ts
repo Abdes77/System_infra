@@ -1,6 +1,7 @@
 // Test support of checklists (track TPREP1): documents, a tenant for the store with an
 // administrator acting in it, a workspace of signed-in people whose roles hold the grants given,
 // and what the tables hold.
+import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import {
   type Actor,
@@ -12,11 +13,22 @@ import {
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, pollUntil, withConn } from '@erp/db/testing';
 import type { RoleGrants } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
 import type { ChecklistDoc, ChecklistItem } from '@erp/preparation';
-import type { SaveTemplateInput, TemplateAdmin } from '../../src/checklists/index.ts';
+import type { RecordStore } from '@erp/records';
+import {
+  type ChecklistReader,
+  publishTemplate,
+  type SaveTemplateInput,
+  type Subject,
+  saveTemplate,
+  startOnRecord,
+  type TemplateAdmin,
+  type TemplateRef,
+} from '../../src/checklists/index.ts';
+import { accessFor } from '../../src/context.ts';
 import { seedTenant, signInAs, type TestSession } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
 
@@ -104,6 +116,21 @@ export const inChange = <T>(
     audit: () => ({}),
     events: () => [{ topic: 'checklists_test.noise', payload: {} }],
   });
+
+/** Waits until somebody waits for a lock that the change of `tx` holds. */
+export async function blockedBy(tx: TenantWriteTx): Promise<void> {
+  const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+  await withConn('migrator', 'tenant', (c) =>
+    pollUntil(async () => {
+      const [row] = await c.query<{ waits: boolean }>(
+        `select exists (select 1 from pg_stat_activity a
+                         where $1::int = any(pg_blocking_pids(a.pid))) as waits`,
+        [Number(own?.pid)],
+      );
+      return row?.waits === true;
+    }),
+  );
+}
 
 // ---------- what the tables hold ----------
 
@@ -193,9 +220,47 @@ export interface ChecklistOffice<Who extends string> {
   sessions: Record<Who, TestSession>;
 }
 
-/** A workspace with the feature on and one signed-in member for each entry of `people`. */
+/** The two record types of an office with records, and the name field of each. */
+export const CAR = '0190f350-0000-7000-8000-0000000000a1';
+export const CAR_NAME = '0190f350-0000-7000-8000-0000000000a2';
+export const DEAL = '0190f350-0000-7000-8000-0000000000b1';
+export const DEAL_NAME = '0190f350-0000-7000-8000-0000000000b2';
+
+export type RecordRight = 'none' | 'read' | 'change';
+/** What a role may do with every car and with every deal. */
+export interface RecordRights {
+  car: RecordRight;
+  deal: RecordRight;
+}
+
+const typeObjects = (id: string, fieldId: string, key: string, name: string) =>
+  [
+    {
+      ...{ id, kind: 'record_type', key, rev: 1 },
+      body: {
+        ...{ name: { en: name }, pluralName: { en: `${name}s` } },
+        ...{ storage: 'json', labelFieldId: fieldId },
+      },
+    },
+    {
+      ...{ id: fieldId, kind: 'field', key: `${key}_name`, rev: 1 },
+      body: { typeId: id, type: 'text', name: { en: 'Name' }, order: 10 },
+    },
+  ] as unknown as ConfigObject[];
+
+function ruleOf(right: RecordRight) {
+  const all = { allow: true };
+  if (right === 'none') return {};
+  return right === 'read' ? { read: all } : { read: all, create: all, update: all, delete: all };
+}
+
+/**
+ * A workspace with the feature on and one signed-in member for each entry of `people`; with
+ * `records` it has cars and deals, and each member's role the rights given there.
+ */
 export async function checklistOffice<Who extends string>(
   people: Record<Who, RoleGrants>,
+  records?: Record<Who, RecordRights>,
 ): Promise<ChecklistOffice<Who>> {
   const subdomain = unique('chk');
   const seedActor: Actor = { userId: null, staffId: null, requestId: 'checklists-office' };
@@ -216,10 +281,23 @@ export async function checklistOffice<Who extends string>(
     pins: [],
     doc: {
       schemaVersion: 1,
-      objects: members.map(({ who, grants, roleId }) => ({
-        ...{ id: roleId, kind: 'role' as const, key: `x_${who}`, rev: 1 },
-        body: { name: { en: who }, grants, rules: {} },
-      })),
+      objects: [
+        ...(records
+          ? [
+              ...typeObjects(CAR, CAR_NAME, 'x_car', 'Car'),
+              ...typeObjects(DEAL, DEAL_NAME, 'x_deal', 'Deal'),
+            ]
+          : []),
+        ...members.map(({ who, grants, roleId }) => ({
+          ...{ id: roleId, kind: 'role' as const, key: `x_${who}`, rev: 1 },
+          body: {
+            ...{ name: { en: who }, grants },
+            rules: records
+              ? { [CAR]: ruleOf(records[who].car), [DEAL]: ruleOf(records[who].deal) }
+              : {},
+          },
+        })),
+      ],
     },
   });
   const users = {} as Record<Who, string>;
@@ -232,3 +310,137 @@ export async function checklistOffice<Who extends string>(
   await setChecklists(tenantId, true);
   return { tenantId, host, db, users, sessions };
 }
+
+// ---------- records and checklists of an office ----------
+
+/** Who has which rights in the tests of who may read, change and start. */
+export const RIGHTS = {
+  /** Changes cars and deals. */
+  owner: { car: 'change', deal: 'change' },
+  /** Changes cars and reads no deal. */
+  seller: { car: 'change', deal: 'none' },
+  /** Reads cars and changes deals. */
+  buyer: { car: 'read', deal: 'change' },
+  /** Reads cars and nothing else. */
+  viewer: { car: 'read', deal: 'none' },
+  nobody: { car: 'none', deal: 'none' },
+} as const satisfies Record<string, RecordRights>;
+export type Role = keyof typeof RIGHTS;
+export const ROLES = Object.keys(RIGHTS) as Role[];
+
+export type RecordOffice = ChecklistOffice<Role>;
+/** A workspace with cars, deals and one member for each of `RIGHTS`, without any grant. */
+export const recordOffice = (): Promise<RecordOffice> =>
+  checklistOffice(
+    Object.fromEntries(ROLES.map((who) => [who, {}])) as Record<Role, RoleGrants>,
+    RIGHTS,
+  );
+
+/** The name of a member as the callers below give it. */
+export const nameOf = (who: Role): string => `Name of ${who}`;
+
+/** A member as the procedures hand them to the functions, with the record store of a request. */
+export async function callerOf(
+  office: RecordOffice,
+  who: Role,
+  more: Partial<Actor> = {},
+): Promise<ChecklistReader> {
+  const { tenantId, db, users } = office;
+  const actor: Actor = {
+    ...{ userId: users[who], staffId: null, requestId: `checklists-test-${newId()}` },
+    ...more,
+  };
+  const user = { id: users[who] };
+  const features = [CHECKLISTS_FEATURE];
+  const { store, schema, policy } = await accessFor({ tenantId, user, features, db, actor });
+  const names = new Map(ROLES.map((role) => [users[role], nameOf(role)]));
+  return {
+    ...{ db, store, access: { schema, policy }, actor },
+    people: async (ids) =>
+      new Map(ids.flatMap((id) => (names.has(id) ? [[id, names.get(id) as string]] : []))),
+  };
+}
+
+const newRecord = async (store: RecordStore, typeId: string, field: string, name: string) => ({
+  typeId,
+  id: (await store.create(typeId, { values: { [field]: name } })).id,
+});
+export const newCar = (c: ChecklistReader, name = 'Red car'): Promise<Subject> =>
+  newRecord(c.store, CAR, CAR_NAME, name);
+export const newDeal = (c: ChecklistReader, name = 'Big deal'): Promise<Subject> =>
+  newRecord(c.store, DEAL, DEAL_NAME, name);
+
+/** Who writes the templates of an office. */
+export const templateAdmin = ({ db }: Pick<RecordOffice, 'db'>): TemplateAdmin => ({
+  ...{ db, limits: {} },
+  schema: { types: [{ id: CAR }, { id: DEAL }] } as unknown as TemplateAdmin['schema'],
+  actor: { userId: null, staffId: null, requestId: 'checklists-test-templates' },
+});
+/** A published template (version 2 of its row); answers its id. */
+export async function publishedTemplate(
+  office: Pick<RecordOffice, 'db'>,
+  more: Partial<SaveTemplateInput> = {},
+): Promise<string> {
+  const input = newTemplate(more);
+  const admin = templateAdmin(office);
+  await saveTemplate(admin, input);
+  await publishTemplate(admin, { commandId: newId(), id: input.id, expectedVersion: 1 });
+  return input.id;
+}
+
+/** The input of a start with a new id. */
+export const startOf = (template: TemplateRef, subject: Subject) => ({
+  ...{ commandId: newId(), id: newId() },
+  ...{ template, subject },
+});
+/** Starts a checklist and answers its id. */
+export async function started(
+  c: ChecklistReader,
+  template: TemplateRef,
+  subject: Subject,
+): Promise<string> {
+  return (await startOnRecord(c, startOf(template, subject))).id;
+}
+
+/** Hangs a checklist on one more record, as the test's own row. */
+export const hangOn = (tenantId: string, checklistId: string, { typeId, id }: Subject) =>
+  stored(
+    tenantId,
+    `insert into tenant.checklist_subjects (tenant_id, type_id, record_id, checklist_id)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
+    [typeId, id, checklistId],
+  );
+
+/** Puts a checklist into a state, as the test's own change of its row. */
+export const putInState = (
+  tenantId: string,
+  checklistId: string,
+  state: 'draft' | 'complete' | 'locked',
+) =>
+  stored(
+    tenantId,
+    `update tenant.checklists
+        set state = case when $3::text = 'draft' then 'draft' else 'complete' end,
+            completed_at = case when $3::text = 'draft' then null else now() end,
+            locked_at = case when $3::text = 'locked' then now() end,
+            locked_by_type = case when $3::text = 'locked' then $2::uuid end,
+            locked_by_id = case when $3::text = 'locked' then $2::uuid end
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [checklistId, state],
+  );
+/** Gives a checklist to a person to fill in. */
+export const giveTo = (tenantId: string, checklistId: string, userId: string | null) =>
+  stored(
+    tenantId,
+    'update tenant.checklists set filler_id = $3::uuid where tenant_id = $1::uuid and id = $2::uuid',
+    [checklistId, userId],
+  );
+
+/** How many checklists the workspace has. */
+export const checklistCount = async (tenantId: string): Promise<number> => {
+  const [row] = await stored<{ n: number }>(
+    tenantId,
+    'select count(*)::int as n from tenant.checklists where tenant_id = $1::uuid',
+  );
+  return Number(row?.n);
+};

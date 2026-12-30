@@ -9,7 +9,10 @@
 //   - without the feature `checklists.core` none of the procedures is there;
 //   - a workspace that does not pay the platform is read-only first (`restricted`) and then shut,
 //     which comes before every other question;
-//   - a support session may what the person may whose session it is.
+//   - a support session may what the person may whose session it is;
+//   - a checklist has no rights of its own (part 50, 7): whoever may read the record it hangs on
+//     reads it (`on`, `get`), whoever may change that record starts one (`start`), and for whoever
+//     may not read the record nothing is there. No grant of a builder is asked.
 export const READS = ['list', 'get'] as const;
 export const CHANGES = ['save', 'publish', 'archive', 'takeOrigin'] as const;
 export type TemplateRead = (typeof READS)[number];
@@ -60,5 +63,33 @@ export function expectedAnswer(c: TemplateCase): TemplateOutcome {
   if (c.stage === 'restricted' && isChange(c.procedure)) return 'TENANT_READ_ONLY';
   if (c.feature === 'off') return 'NOT_FOUND';
   if (isChange(c.procedure) && c.grant !== 'customize') return 'FORBIDDEN';
+  return 'ok';
+}
+
+// ---------- checklists, by the right on the record ----------
+
+export const RECORD_PROCEDURES = ['on', 'get', 'start'] as const;
+export type RecordProcedure = (typeof RECORD_PROCEDURES)[number];
+/** What the role may do with the record: change it (and read it), read it, or neither. */
+export const RIGHTS = ['change', 'read', 'none'] as const;
+export type RightOf = (typeof RIGHTS)[number];
+export interface RecordCase extends Setting {
+  procedure: RecordProcedure;
+  right: RightOf;
+  session: SessionKind;
+}
+
+export const recordCasesOf = (setting: Setting): RecordCase[] =>
+  RECORD_PROCEDURES.flatMap((procedure) =>
+    RIGHTS.flatMap((right) =>
+      SESSIONS.map((session) => ({ ...setting, procedure, right, session })),
+    ),
+  );
+
+export function expectedOnRecord(c: RecordCase): TemplateOutcome {
+  if (c.stage === 'shut') return 'TENANT_LOCKED';
+  if (c.stage === 'restricted' && c.procedure === 'start') return 'TENANT_READ_ONLY';
+  if (c.feature === 'off' || c.right === 'none') return 'NOT_FOUND';
+  if (c.procedure === 'start' && c.right !== 'change') return 'FORBIDDEN';
   return 'ok';
 }

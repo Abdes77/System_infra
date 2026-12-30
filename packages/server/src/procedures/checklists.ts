@@ -1,24 +1,30 @@
-// `checklists`: the templates of checklists over the tenant API (docs/design/part-50.md 6.1, track
+// `checklists`: checklists and their templates over the tenant API (docs/design/part-50.md 6.1, track
 // TPREP1). The request path has checked the feature `checklists.core` (else NOT_FOUND) and, for
-// everything that changes, the grant `customize` (else FORBIDDEN) before a handler runs. The
+// every change of a template, the grant `customize` (else FORBIDDEN) before a handler runs. The
 // handlers are thin: `../checklists/` works in the caller's workspace only, so an id of another one
 // is NOT_FOUND. Each change answers the template as it is afterwards, a repeated command the
-// template as it is now.
+// template as it is now. Who may read, change and start a checklist is judged in
+// `../checklists/access.ts` with the caller's own record store.
 import type { Json } from '@erp/config';
 import type { ChecklistDoc } from '@erp/preparation';
 import {
   archiveTemplate,
   ChecklistConflictError,
+  type ChecklistReader,
   listTemplates,
+  openChecklist,
+  openRecord,
   publishTemplate,
   readTemplate,
   saveTemplate,
+  startOnRecord,
   type TemplateAdmin,
   type TemplateHead,
   takeOrigin,
 } from '../checklists/index.ts';
 import { type RequestContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import { callerOf } from './comments.ts';
 import { mapped as mappedByStore } from './records.ts';
 
 /** As `mapped` of the record store, and a stale version of a template as `CONFLICT`. */
@@ -38,6 +44,12 @@ const adminOf = (context: RequestContext): TemplateAdmin => {
   return { db, actor, schema, limits };
 };
 
+/** The caller with their record store and the names of members, as the comments have them. */
+const readerOf = (context: RequestContext): ChecklistReader => {
+  const { db, store, access, actor, people } = callerOf(context);
+  return { db, store, access, actor, people };
+};
+
 /** Runs a change and answers the template it left. */
 async function headAfter(
   context: RequestContext,
@@ -51,6 +63,22 @@ async function headAfter(
 const asJson = (doc: ChecklistDoc | null) => doc as unknown as Record<string, Json> | null;
 
 export const checklists = {
+  on: impl.checklists.on.handler(({ input, context, errors }) =>
+    mapped(errors, () => openRecord(readerOf(context), input.subject)),
+  ),
+
+  get: impl.checklists.get.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const { checklist, ...rest } = await openChecklist(readerOf(context), input.id);
+      const doc = checklist.doc as unknown as Record<string, Json>;
+      return { checklist: { ...checklist, doc }, ...rest };
+    }),
+  ),
+
+  start: impl.checklists.start.handler(({ input, context, errors }) =>
+    mapped(errors, () => startOnRecord(readerOf(context), input)),
+  ),
+
   templates: {
     list: impl.checklists.templates.list.handler(({ context, errors }) =>
       mapped(errors, async () => ({ templates: await listTemplates(tenantContext(context).db) })),

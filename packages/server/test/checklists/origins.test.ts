@@ -6,7 +6,6 @@
 import { CHECKLIST_TEMPLATES_LIMIT } from '@erp/config';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, withConn } from '@erp/db/testing';
 import { type ChecklistDoc, NEUTRAL_CHECKLISTS } from '@erp/preparation';
 import { NotFoundError } from '@erp/records';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -33,6 +32,7 @@ import {
 } from '../../src/checklists/index.ts';
 import { writeDraft } from '../../src/checklists/templates.ts';
 import {
+  blockedBy,
   choice,
   docOf,
   inChange,
@@ -104,19 +104,6 @@ async function changeAs(t: StoreTenant, key: string, doc: ChecklistDoc): Promise
   await saveTemplate(t, { ...newTemplate({ doc, name: { en: 'Ours' } }), ...change(id, version) });
   return publishTemplate(t, change(id, version + 1));
 }
-
-/** Waits until somebody waits for a lock the session `pid` holds. */
-const blockedBy = (pid: number) =>
-  withConn('migrator', 'tenant', (c) =>
-    pollUntil(async () => {
-      const [row] = await c.query<{ waits: boolean }>(
-        `select exists (select 1 from pg_stat_activity a
-                         where $1::int = any(pg_blocking_pids(a.pid))) as waits`,
-        [pid],
-      );
-      return row?.waits === true;
-    }),
-  );
 
 describe('an origin nobody used yet', () => {
   it('is listed and read without a row', async () => {
@@ -476,10 +463,9 @@ describe('taking the document of the origin', () => {
       const { key: originKey, name, doc } = ARRIVAL;
       const { templateId } = await ensureChecklistTemplate(c, { originKey, name, doc });
       await writeDraft(c.tx, templateId, mine);
-      const [own] = await c.tx.query<{ pid: number }>('select pg_backend_pid() as pid');
       // It saw no template and now waits for the end of this change.
       taken = take(t, ARRIVAL.key, null).catch((thrown: unknown) => thrown);
-      await blockedBy(Number(own?.pid));
+      await blockedBy(c.tx);
     });
     expect(await taken).toBeInstanceOf(ChecklistConflictError);
     const view = await viewOf(t, ARRIVAL.key);
