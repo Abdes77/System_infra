@@ -6,21 +6,21 @@ At the first wake after any stop of more than two hours, before any work:
 2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
 3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (3709b473e or later) between two steps, so before S06b is issued.
 
-Written 30 December 2026, 17:00 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
+Written 30 December 2026, 20:40 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- Awake since 30 December 16:18 UTC (order 1191: build until 95 percent of the week, then close or save, push, rest). One builder and one reviewer at a time.
-- **S10a is issued** (16:55 UTC), its builder runs; progress in `.tmp/S10a-progress.md`. Then S08.
-- Main 44b7b2e62c is merged (e0daa0e1a8, bc05ce5621); the areas it touches: 16,028 tests green; no whole run on it yet, S10a's covers it.
-- Done and reviewed (16 of 27): M1, S05a, S05b, S05d, S05c, S06, S07b, S06b, S07 (whole run: exit 0 in 4,373 s, 156,002 tests, on 835cf86f22; the merge of main b7b7de539b was read in it: right).
+- **RESTING** (94 percent of the week) until the chain session wakes the track, Tuesday 5 January 2027, 21:03 UTC, with main's newest id. Run paused, no step issued, nothing unfinished. The hourly check-in `trig_01S4T34iqwUC896pmya7MYak` is off: switch it on again (`18 * * * *`).
+- **On waking**: fetch, board (a claim of TWS11?), orders. Merge main BEFORE `resume` (`pnpm install`; `autobuild/plan.json` and `state.json` stay ours: `git checkout HEAD -- ...`; then `git diff --stat origin/main -- autobuild/archive` must be empty: git once wrote ours into another track's archive). `archive.test.ts`: main's version when 332 is in, else the standing clock also at `past` and `over(7, 0)`. Then S08.
+- S10a: first reading of KWS16 69.4 % right, 12.5 % wrong. S10b tunes on the odd sites only (its brief); the review's findings in `notes/S10a-review-findings.md` are not for its builder. `notes/` also holds the session's scripts (copy them to `.tmp/session/` when that is gone).
+- Done and reviewed (17 of 27): M1, S05a, S05b, S05d, S05c, S06, S07b, S06b, S07, S10a. Main 44b7b2e62c is in; whole run on both: exit 0 in 5,051 s, 174,376 tests, on c07c6c8573.
 - `profile.ts` (TWS5's) has two additions by the chain session's ruling, for S07 only. Never change a file of TWS5 or TWS18 without asking first.
 - The screens S10c to S10f can be built: TUI18's page is in main under the names the briefs give.
 - **The way of a step now**: build; independent review of the working tree (report first to `.tmp/session/`); ONE whole run by the session over both (`.tmp/session/verify-now.sh`, or GitHub's on draft pull request 293 when the lane needs no machines); the line `Verify:` into the report; `gate`; the same reviewer writes the formal review file; `gate`. Push with `.tmp/session/push-quiet.sh`: it cancels the run on 293 that a push starts. Merge main only between two steps (`pause` before the gate that closes the review).
 
 ## What comes next, in order
-1. S10a, S08; S09 (holds S09b), S09c (items 5 and 6: pictures after a restore, TWS11-S07-4), S10b; the screens S10c to S10f once TUI18 is in main (blocks first, part-60.md section 11); S11a, S11b (TWS5 and TWS18 are in main); closing (CHAIN.md step 6). Small steps of one package may be built and reviewed as one.
+1. S08; S09 (holds S09b), S09c (items 5 and 6: pictures after a restore, TWS11-S07-4), S10b; the screens S10c to S10f once TUI18 is in main (blocks first, part-60.md section 11); S11a, S11b (TWS5 and TWS18 are in main); closing (CHAIN.md step 6). Small steps of one package may be built and reviewed as one.
 - To change the plan or a brief: `pause` BEFORE the gate that closes a review, then edit, `replan`, `resume`, `next`.
-- S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
+- S11a: one that saw none of the work, starting with a holdout.
 
 ## Rulings of the chain session (24 December 2026) not yet built
 - Finding TWS11-S05a-2 is a must for part 45: "a file event whose audience is narrower than before narrows EVERY fact that came from that file, in the same transaction, whatever version made it; a missing `audience` … never widens". Our side is built (S05d); the rest is TWS16's, (a) to (e) of the finding, and stays a must.
