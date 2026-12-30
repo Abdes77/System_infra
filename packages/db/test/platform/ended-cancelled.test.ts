@@ -128,6 +128,20 @@ describe('cancelled, a debt or not (D13)', () => {
     });
   });
 
+  it('an old server, which names no `cancel_at`, writes the end: the day in our row counts', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('past_due', { periodEnd: days(9), cancelAt: days(2) });
+      const w = await put(c, [s], { since: days(-20) });
+      await save(c, [[w, { ...s, ...NO_MARKS, status: 'canceled', ended: 0 }]], true);
+      expect(await noted(c, s)).toEqual({ asked: true, unpaid: false });
+      expect(await about(c, w)).toMatchObject({ ...OWES, cancelled: true });
+      const t = sub('past_due', { periodEnd: days(9) });
+      const v = await put(c, [t], { since: days(-20) });
+      await save(c, [[v, { ...t, status: 'canceled', ended: 0 }]], true);
+      expect(await about(c, v)).toMatchObject({ ...OWES, cancelled: false });
+    });
+  });
+
   it('asked for, taken back, then ended for the debt: false', async () => {
     await rolledBack(async (c) => {
       for (const mark of [{ atPeriodEnd: true }, { cancelAt: days(9) }]) {
@@ -275,6 +289,14 @@ describe('Stripe gave up, and we never heard of the debt (D15)', () => {
   const old = () => sub('canceled', { ended: days(-300), periodEnd: days(-300) });
   const FROM = ['active', 'trialing', 'past_due'];
   const TO = ['unpaid', 'paused'];
+  /** How many saves wait for a lock. */
+  const waiting = () =>
+    onDatabase((c) =>
+      c.query(
+        `select 1 from pg_stat_activity where datname = current_database()
+          and wait_event_type = 'Lock' and query like '%auth_subscription_save%'`,
+      ),
+    ).then((rows) => rows.length);
 
   it('beside one that ended long ago: 14 days from each of the current states, then shut by their day', async () => {
     await rolledBack(async (c) => {
@@ -346,6 +368,51 @@ describe('Stripe gave up, and we never heard of the debt (D15)', () => {
     });
   });
 
+  it('two subscriptions given up at once, each in a save of its own: the later one finds none that runs', async () => {
+    const [a, b] = [sub('active', { periodEnd: days(-1) }), sub('active', { periodEnd: days(-1) })];
+    const w = world([old(), a, b]);
+    await onDatabase((c) => seed(c, [w]));
+    const giveUp = (c: SqlRunner, s: Sub) => save(c, [[w, { ...s, status: 'unpaid' }]]);
+    await onDatabase(async (c) => {
+      await c.query('begin');
+      await giveUp(c, a);
+      // It waits for the first one, or is through: either way both are given up in the end.
+      let through = false;
+      const second = onDatabase((o) => giveUp(o, b)).finally(() => {
+        through = true;
+      });
+      await expect
+        .poll(async () => through || (await waiting()) === 1, { timeout: 10_000 })
+        .toBe(true);
+      await c.query('commit');
+      await second;
+    });
+    const answer = await onDatabase((c) => about(c, w));
+    expect(answer).toMatchObject({ stage: 'ok', goneAt: null });
+    expect(answer.openUntil).toBeGreaterThan(days(13.9));
+  });
+
+  it('charged again and given up again: 14 days from the last time, never more', async () => {
+    await rolledBack(async (c) => {
+      const s = sub('active', { periodEnd: days(-1) });
+      const w = await put(c, [old(), s]);
+      const turn = (status: string) => save(c, [[w, { ...s, status, periodEnd: days(-1) }]]);
+      for (let n = 0; n < 4; n += 1) {
+        await turn('unpaid');
+        await turn('paused');
+        await turn('unpaid');
+        expect(await about(c, w), String(n)).toMatchObject({ stage: 'ok', openUntil: days(14) });
+        await pass(c, [[w, days(3)]]);
+        await turn('unpaid');
+        expect(await about(c, w), String(n)).toMatchObject({ stage: 'ok', openUntil: days(11) });
+        await turn('active');
+      }
+      await turn('unpaid');
+      await pass(c, [[w, days(14)]]);
+      expect(await about(c, w)).toMatchObject({ stage: 'shut', shut: 0 });
+    });
+  });
+
   it('two deliveries of it at once: the second finds it turned and lengthens nothing', async () => {
     const s = sub('active', { periodEnd: days(-1) });
     const w = world([old(), s]);
@@ -363,18 +430,7 @@ describe('Stripe gave up, and we never heard of the debt (D15)', () => {
       await c.query('begin');
       await save(c, [[w, { ...s, status: 'unpaid' }]]);
       const second = turn();
-      await expect
-        .poll(
-          () =>
-            onDatabase((o) =>
-              o.query(
-                `select 1 from pg_stat_activity where datname = current_database()
-                  and wait_event_type = 'Lock' and query like '%auth_subscription_save%'`,
-              ),
-            ).then((rows) => rows.length),
-          { timeout: 10_000 },
-        )
-        .toBe(1);
+      await expect.poll(waiting, { timeout: 10_000 }).toBe(1);
       await c.query('commit');
       const first = await held();
       expect(first[0]?.until).not.toBeNull();

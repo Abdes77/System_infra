@@ -1,8 +1,11 @@
 // What the end of a workspace costs: the state every request asks for (`billing_state`, migration 5990) and
 // the sweep (`billing_advance` and the claim of notices, 5991), over 5,000 workspaces, beside the bodies of
 // 0641, 0644 and 3110, read from their files and created in a schema of the transaction, which is rolled
-// back. Each round times both, one after the other; the fastest round of each is compared, so a pause of the
-// machine is no verdict. The figures are printed.
+// back. Each round times both, one after the other, and the next one in the other order. The ratio is the
+// median over the rounds: the two calls of a round meet the same machine, and a pause in one round is no
+// verdict. (The fastest round of each was compared before. A machine shared with others is now and then much
+// faster for a moment, so one lucky call decided: one claim gave 1.55, 1.45 and 1.15 in three runs.) The
+// figures are printed.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import {
@@ -23,8 +26,28 @@ const BEFORE = readFileSync(
 );
 ownDatabase();
 const WORKSPACES = 5000;
-const ROUNDS = 9;
+const ROUNDS = 15;
+/** Of the figures without a limit. */
+const ROUNDS_TOLD = 5;
 const LIMIT = 1.5;
+
+const median = (list: number[]): number =>
+  [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] as number;
+
+/** Runs `call` with the old and the new body in turn; the medians, and that of the ratios of the rounds. */
+async function compare(rounds: number, call: (body: 'before' | 'after') => Promise<number>) {
+  const ms = { before: [] as number[], after: [] as number[] };
+  for (let round = 0; round < rounds; round += 1) {
+    const order = ['before', 'after'] as const;
+    for (const body of round % 2 === 0 ? order : order.toReversed())
+      ms[body].push(await call(body));
+  }
+  return {
+    before: median(ms.before),
+    after: median(ms.after),
+    ratio: Math.round(median(ms.after.map((one, n) => one / (ms.before[n] as number))) * 100) / 100,
+  };
+}
 
 /** What a platform holds: most pay, some try, some owe, one in five ended. */
 function workspace(n: number): World {
@@ -83,21 +106,18 @@ it(`billing_state costs at most ${LIMIT} times what it cost before, over ${WORKS
     };
     const measure = async (some: World[]) => {
       const ids = some.map((w) => w.id);
-      const best = { before: Infinity, after: Infinity };
-      let shut = [0, 0];
-      for (let round = 0; round < ROUNDS; round += 1) {
-        const before = await time('ended_cost', ids);
-        const after = await time('platform_api', ids);
-        best.before = Math.min(best.before, before.ms);
-        best.after = Math.min(best.after, after.ms);
-        shut = [before.shut, after.shut];
-      }
+      const shut = { before: 0, after: 0 };
+      const took = await compare(ROUNDS, async (body) => {
+        const one = await time(body === 'before' ? 'ended_cost' : 'platform_api', ids);
+        shut[body] = one.shut;
+        return one.ms;
+      });
       return {
         workspaces: some.length,
-        beforeUs: Math.round((best.before / some.length) * 1000),
-        afterUs: Math.round((best.after / some.length) * 1000),
-        ratio: Math.round((best.after / best.before) * 100) / 100,
-        shut,
+        beforeUs: Math.round((took.before / some.length) * 1000),
+        afterUs: Math.round((took.after / some.length) * 1000),
+        ratio: took.ratio,
+        shut: [shut.before, shut.after],
       };
     };
     return {
@@ -143,24 +163,23 @@ it(`the sweep and the claim cost at most ${LIMIT} times what they cost before, o
         }
         await c.query('analyze auth.subscription');
       };
-      /** The fastest round of the call by both bodies, each from the same state. */
+      /** The call by both bodies, each time from the same state. */
       const time = async (call: string) => {
-        const best = { ended_cost: Infinity, platform_api: Infinity };
-        const rows = { ended_cost: 0, platform_api: 0 };
-        for (let round = 0; round < ROUNDS; round += 1) {
-          for (const schema of ['ended_cost', 'platform_api'] as const) {
-            await c.query('savepoint round');
-            const start = performance.now();
-            const [row] = await c.query(`select count(*)::int as n from ${schema}.${call}`);
-            best[schema] = Math.min(best[schema], performance.now() - start);
-            rows[schema] = Number(row?.n);
-            await c.query('rollback to savepoint round');
-          }
-        }
+        const rows = { before: 0, after: 0 };
+        const took = await compare(held ? ROUNDS_TOLD : ROUNDS, async (body) => {
+          const schema = body === 'before' ? 'ended_cost' : 'platform_api';
+          await c.query('savepoint round');
+          const start = performance.now();
+          const [row] = await c.query(`select count(*)::int as n from ${schema}.${call}`);
+          const ms = performance.now() - start;
+          rows[body] = Number(row?.n);
+          await c.query('rollback to savepoint round');
+          return ms;
+        });
         return {
-          ms: [best.ended_cost, best.platform_api].map((ms) => Math.round(ms * 10) / 10),
-          ratio: Math.round((best.platform_api / best.ended_cost) * 100) / 100,
-          rows: [rows.ended_cost, rows.platform_api],
+          ms: [took.before, took.after].map((ms) => Math.round(ms * 10) / 10),
+          ratio: took.ratio,
+          rows: [rows.before, rows.after],
         };
       };
       // The first sweep has everything to store and to tell; a later one, every ten minutes, nothing. The

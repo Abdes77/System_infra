@@ -733,18 +733,13 @@ begin
     end if;
   elsif p_row ->> 'status' in ('unpaid', 'paused') then
     v_reference := (p_row ->> 'reference_id')::pg_catalog.uuid;
-    -- Looked at first without a lock, as above: only beside one that ended, and none that is current.
+    -- Looked at first without a lock, as above: only beside one that ended.
     v_gave_up := exists (select 1 from auth.subscription s
                           where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id'
                             and s.reference_id = v_reference
                             and s.status in ('active', 'trialing', 'past_due'))
                  and exists (select 1 from auth.subscription s
-                              where s.reference_id = v_reference and s.status = 'canceled')
-                 and not exists (select 1 from auth.subscription s
-                                  where s.reference_id = v_reference
-                                    and s.stripe_subscription_id is distinct from
-                                        p_row ->> 'stripe_subscription_id'
-                                    and s.status in ('active', 'trialing', 'past_due'));
+                              where s.reference_id = v_reference and s.status = 'canceled');
     if v_gave_up then
       perform 1 from platform.tenants t where t.id = v_reference for no key update;
       v_gave_up := found;
@@ -755,8 +750,14 @@ begin
        where s.stripe_subscription_id = p_row ->> 'stripe_subscription_id'
          and s.reference_id = v_reference
          for update;
-      -- A second delivery that waited here finds it turned already.
-      v_gave_up := coalesce(v_was in ('active', 'trialing', 'past_due'), false);
+      -- A second delivery that waited here finds it turned already. Whether another one is current is asked
+      -- under the lock only: of two given up at once each would else take the other for running.
+      v_gave_up := coalesce(v_was in ('active', 'trialing', 'past_due'), false)
+                   and not exists (select 1 from auth.subscription s
+                                    where s.reference_id = v_reference
+                                      and s.stripe_subscription_id is distinct from
+                                          p_row ->> 'stripe_subscription_id'
+                                      and s.status in ('active', 'trialing', 'past_due'));
     end if;
     if v_gave_up then
       insert into platform.tenant_billing (tenant_id) values (v_reference) on conflict do nothing;

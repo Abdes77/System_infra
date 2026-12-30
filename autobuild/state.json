@@ -4,17 +4,7 @@
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "01Mqro98wq4veWER5seYkyRG",
   "lean": true,
-  "current": {
-    "id": "TUI26S02c",
-    "phase": "review",
-    "attempt": 2,
-    "base": "3c8a32abc702b01b4316ff9d42518414a752022d",
-    "issued": false,
-    "issued_at": "2026-12-30T09:34:08Z",
-    "top": true,
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -75,10 +65,14 @@
       "attempts": 0
     },
     "TUI26S02c": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "done_at": "2026-12-30T10:46:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -96,13 +90,5 @@
     "TUI26S08"
   ],
   "watchdog": "trig_01TfPSPxBm5wshDPuT3y1XLq",
-  "runner_started_at": "2026-12-30T02:27:51Z",
-  "last_failure": {
-    "id": "TUI26S02c",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI26S02c.md) says:\nThe step is built and all its tests pass. One check of the plan cannot pass before the review: `node tools/checks/frozen.mjs --reviewed` (exit 1) says only\n`autobuild/reports/TUI26S02c.review.md (docs/DECISIONS.md line 18288) does not exist`.\nThe brief changes the frozen file `docs/contracts/tenancy.md`, and its record line has to name this step's review. `docs/HOWTO.md` (\"How to change a frozen contract\", point 2) says that report is written after the gate. I did not write a review of my own work, nor name another step's review.\nWhat is needed: at the build gate run `node tools/checks/frozen.mjs` (exit 0), and `--reviewed` only after the review; or have the review written first. The review has to name `docs/contracts/tenancy.md`. Nothing in the code has to change for it.\n\nVerify: whole run of the group owed\nDeploy: migration 5990, edited in place, with 5991 and 5992 in the same release and before the servers. No online step, no variable.\nevents.ts: untouched\n\n## Done when\n\n- **Every check of the step passes: all but the one above.**\n  - The two new test files exist.\n  - `pnpm test packages/db/test/platform packages/db/test/contract`: 38 files, 2121 passed.\n  - `pnpm test packages/",
-    "log": null,
-    "at": "2026-12-30T09:34:00Z"
-  }
+  "runner_started_at": "2026-12-30T02:27:51Z"
 }
