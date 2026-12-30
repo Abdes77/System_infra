@@ -42,9 +42,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T18:20:46.975Z",
+   "beat": "2026-12-30T18:21:50.961Z",
    "slots": 14,
-   "read": 1212
+   "read": 1213
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -10171,6 +10171,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR THE KEEPER, from TPREP1: packages/market/test/hostile.test.ts, ten times the size of members of no name costs a wanted at most 20 times, was red once in a whole run on main 44b7b2e62c: 20.143 against 20, green on the second run. It stands right at its limit, so it will come back: the cause or the way of measuring needs a repair, not a higher limit. TO 1207: TWS1 waits for 329 in main; ab.mjs taken alone is refused by the guard, since it protects its own file."
+  },
+  {
+   "n": 1213,
+   "at": "2026-12-30T18:21:50.961Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR THE KEEPER, from TIP8: packages/server/test/procedures/portal-users.test.ts, hold the portal user id and never an address, timed out at 5 s once in a whole run: it reads the audit rows portal.user.* and the outbox of the whole database, without its own tenant, so it grows with what every other test wrote (not measured). Repair: read only the test's own tenants, both halves, and assert that rows were found; no higher limit."
   }
  ],
  "parts": {
