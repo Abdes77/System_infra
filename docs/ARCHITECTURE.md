@@ -13703,7 +13703,7 @@ The daily job `voice.recordings.sweep` (feature `core`, so it runs without `assi
 
 ### Browser headers and the page
 
-`apps/client/vercel.json` sends `Permissions-Policy` with `microphone=(self)` and a policy with `media-src 'self' blob:`; admin and portal keep `microphone=()` and no `media-src` (`packages/server/test/security/F-07-headers.test.ts`, check `deploy-config`).
+`apps/client/vercel.json` sends `Permissions-Policy` with `microphone=(self)` and `camera=(self)` (the camera for the code reader, track TIP10) and a policy with `media-src 'self' blob:`; admin and portal keep `microphone=()` and no `media-src` (`packages/server/test/security/F-07-headers.test.ts`, check `deploy-config`).
 
 The page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, found by file in `screens/`; entry in Settings with `assistant.voice`, for every member): the switch for a user with the feature `settings.module` and the right `customize`, the own recordings with "Remove" for everyone with the feature; in a support session neither. It records and plays nothing.
 
@@ -15821,6 +15821,7 @@ assistant's screens take version 1 of the four blocks with a view beside version
 `procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
 (`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.
 
+
 ## The pure rules of the market (track TSHO18)
 
 `packages/market` (`@erp/market`) holds the rules of the market that need no database, server or screen. It adds no
@@ -15873,6 +15874,125 @@ business and no member may carry a secret.
 | honest texts with a false hit | at most 2 % of 300 | `pnpm test packages/market/test/text.test.ts` |
 | hostile values: throws, slowest parse | 0, 5 ms | `pnpm test packages/market/test/hostile.test.ts` |
 | `matches` over 100,000 pairs; `textIssues` on 4,000 characters | 200 ms; 5 ms | `pnpm test packages/market/test/speed.test.ts` |
+
+## The code reader (track TIP10)
+
+`@erp/ui/code-reader` reads bar and QR codes: typed or sent by a hand scanner, from the camera, or from a picture. It
+exports `CodeReader`, `SUPPORTED_FORMATS` (`qr`, `data_matrix`, `code_128`, `code_39`, `ean_13`, `ean_8`, `pdf417`) and
+the types of `types.ts`. No screen uses it yet. It holds no tenant data, calls no procedure and has no feature key: the
+screen that uses it looks the text up. All of it is in `packages/ui/src/components/code-reader/`.
+
+### The parts and who calls whom
+
+- `CodeReader.tsx`: the field (`CodeField.tsx`), *Scan with the camera*, *Choose a picture* (`PictureButton.tsx`), the
+  status sentence (`said.tsx`), the short sound (`sound.ts`) and the dialog.
+- `ScanDialog.tsx`: the dialog. It gives the video to `camera.ts`, each frame's codes to `counting.ts` (which wraps
+  `confirm.ts`) and `refused.ts`, and reads a chosen picture with `picture-reading.ts`.
+- `camera.ts`: opens the camera, takes one frame at a time (every 150 ms, only the part of the picture the page shows)
+  and hands it to the reader of `open-detector.ts`. It has no React.
+- `picture-reading.ts` and `picture.ts`: one picture at a time, through the same `open-detector.ts`.
+- `text.ts`: `acceptCode`, what a code may be (not empty, at most 2,000 UTF-16 units, no NUL, no lone surrogate).
+
+### The two ways of reading
+
+`open-detector.ts` tries them in this order:
+
+1. `native-detector.ts`: the browser's `BarcodeDetector`, only when it is there and supports every format asked for.
+2. `package/package-detector.ts`: `@zxing/library` 0.23.0 in a worker of its own (`package/worker.ts`, `work.ts`,
+   `decode.ts`, `turns.ts`). The page sends it a copy of the frame.
+
+A way that rejects, or does not answer in time (25 s to open, 4 s for a camera frame, 12 s for a picture), is closed and
+the next one is opened. A picture is then read again by the next way; a camera frame that was only slow is given up and
+the next way reads from the following frame. The package's side has its own shorter limits (20, 3 and 10 s) and the
+worker begins no further try after 400 ms for a camera frame and 3 s for a picture. When no way is left the reader says
+`readerFailed`. These times are chosen, not measured.
+
+A picture is checked before it is decoded: at most 20 MB, 64 million pixels and 16,384 per side, its size read from the
+first bytes of a PNG, GIF, BMP, WebP or JPEG (every other file is `wrongFile`); it is scaled down to 1,280 pixels on its
+longer side; reading the file and decoding it have 20 s each.
+
+### When a code counts
+
+- **Camera.** A QR code, Data Matrix or PDF417 counts at its first reading. A bar code of lines counts when the previous
+  frame that held a usable code had it too, at most 1.5 s before, or at its third reading within 1.5 s when another code
+  was read in between.
+  Frames without a usable code do not count in between. With several codes in view each has its own memory, and one
+  frame gives one code. A code that counted counts again only when it was not read for 1.5 s and 8 frames that looked for
+  its format were without it. After a picture that stood still (a muted track), readings from before confirm nothing.
+  A code that `acceptCode` refuses is passed over with its sentence (`tooLong`, `unusable`).
+- **The package** also takes a second look at every bar code of lines, the picture turned by 4 degrees, before it gives
+  it. In the package's way one attempt gives at most one code of each two-dimensional format and one bar code of lines,
+  so of two QR codes, or two bar codes of lines, the second may not count while the first is in view.
+- **Picture.** No confirmation: of the codes the reader gives, the first that `acceptCode` takes counts at once.
+- **Typed.** Enter or *Use this code*; white space at both ends is trimmed.
+
+Without `continuous` the first code that counts turns the camera off, closes the dialog and then reaches `onCode`. With
+it the dialog stays open and each counted code (also a typed one) starts the 60 s anew.
+
+### What ends the camera
+
+Each of these stops every track at once: a code that counts (without `continuous`); *Close*, Escape or a press beside
+the dialog; the reader being removed from the page; a press of *Choose a picture*; the page being hidden
+(`visibilitychange`, `pagehide`, or hidden already when the camera is asked for or arrives); 60 s by either clock (the
+one on the wall or `performance.now`); the track ending (unplugged, permission withdrawn) or the permission turning to
+`denied`; a track muted for 2 s; the video refusing to play; ten frames in a row that cannot be made; no way of
+reading left; an error of `getUserMedia` (not allowed, no camera, busy, other). A stream or frame that arrives after
+that is stopped or closed and changes nothing. *Change camera* lets the old stream go and opens the next one. Other
+`formats` from the caller open only the reader anew: the camera and its 60 s go on.
+
+### What the caller gets
+
+`onCode(text, format)`: `format` is one of the seven or `typed` (the field cannot tell a hand scanner from a person).
+The text of a camera or picture code is unchanged apart from the GS1 marks (see `docs/HOWTO.md`); it is foreign text,
+with U+001D where a GS1 code has a separator. Never put it into an address, HTML or a log; look it up through a
+procedure. An exception thrown in `onCode` goes to `reportError` and the camera goes on where it was on.
+
+### Where the package is, and why the start carries no JavaScript or CSS
+
+- A subpath export of its own (`@erp/ui/code-reader`), not in the index of `@erp/ui`: a screen loads it with `import()`.
+- The package is imported by the worker only (`new Worker(new URL('./worker.ts', ...))`), so a screen that loaded
+  the component runs the package only when the second way is opened. But the client's service worker fetches every file
+  of a build in the background (`apps/client/src/pwa/sw.ts`): as soon as a screen uses the reader, the worker's file
+  (about 83 kB gzip) is among them, for everybody, after the start and not in it.
+- `tools/bundle/report.mjs` (`readerInShell`) fails `pnpm bundle:report` when the component or the package is in the
+  client's start.
+- The folder uses no class name of its own, because the apps scan all of `packages/ui/src` for classes; the test
+  `apps/client/test/code-reader-bytes.test.ts` builds the stylesheet with and without it.
+- The texts are `common.codeReader` (27 of them) and add 507 bytes gzip to `en.json`, which the browser loads as a file
+  (KIP10, `autobuild/kpi.json`).
+
+### The header, and who else may use the camera
+
+`apps/client` sends `camera=(self)` in `Permissions-Policy`; `apps/admin` and `apps/portal` keep `camera=()`. The local
+servers send the same header (`tools/build/app-headers.mjs`). `tools/checks/deploy-config.mjs` and the F-07 test pin it.
+A frame of another origin gets no camera. A frame of our own address or with `srcdoc` that shows foreign content needs
+`sandbox` without `allow-same-origin`, or it has our origin and the camera (`docs/THREAT_MODEL.md`, "The camera of the
+client app", CAM-4).
+
+### What is not there, and what can be wrong
+
+- Safari and Firefox do not follow the header; there the browser's own question and the reader's own letting go protect.
+- No format of the brief is left out. No other format is read. The rules below about paper, holes and letters are those
+  of the package's way.
+- A Code 39 has no check sign: with a sign partly covered it can give another one. A Code 39 with a hole of half a sign
+  is refused.
+- A very small, very grainy picture can give a false EAN-8. The rule that guards this costs a part of the small, slightly
+  blurred EAN-8 and Code 39. An EAN with less than 5 modules of paper beside it is not read.
+- A PDF417 whose text is nothing but letters A (`A`, `AAAA`) is refused (it is what the package makes of one it saw
+  nothing of).
+- Letters of a QR code that does not name its set are guessed. A single half-width katakana is read as a Latin sign
+  (`ｱ 5` comes out as `± 5`); two Latin signs side by side, or two windows-1252 signs with one letter between them
+  (`“I’m`), can come out as katakana or kanji; GBK and cp1256 are mostly not read but can come out wrong; in real
+  Shift-JIS a lone kanji of one kind (also `A低`) is refused. Letters named or changed in the middle of a Data Matrix or
+  PDF417 are not understood.
+- In large photos, codes with bars under about 2.5 pixels after scaling to 1,280 are often not read.
+- A reader that needs more than 1.5 s a frame never confirms a bar code of lines.
+- With `continuous`, three or more codes in view that need different angles can count again although they stayed in view
+  (the package's way keeps two angles, `MOST_KEPT` in `package/turns.ts`).
+- A code of the camera that closes the dialog in the middle of a hand scan loses that scan as a whole.
+- What the browser's own reader gives for GS1 codes and old letter sets is not known.
+- `@zxing/library` is in maintenance mode and the deep import paths are not promised: the version is pinned.
+- Not tried: a real phone or light, a call, a real hand scanner, Safari, Firefox, a hosted answer of the header.
 
 ## pnpm verify under its limit, second pass (track TVSP2)
 
