@@ -445,6 +445,7 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 5. "Never renew above `wantedMinor` as we last told it, and take a lower budget told late, in the name of the person who asked, with `userId` and no staff id." *Case:* 500 is lowered to 100 and the process dies before the port hears of it. The next watch tells it; a renewal in those minutes would still ask for 500 unless point 3 is there (`above_wanted`).
 6. "A renewal whose total is higher than what was agreed is not charged: pause the collection and raise the need `confirm_total`; `setBudgetUpTo` with the same amount and the new total is the consent." (orders 648, 649)
 7. (30 December 2026; 2, 3, 5, 6 and this one now go to chain E, which fills the port) "In `setBudgetUpTo` compare the fee, under your lock, with the one of the terms that were accepted: a call that finds another fee changes nothing and says so. A lower budget (`maxTotalMinor` 0) never writes down a new agreed fee." *Case:* the fee is raised between our last reading and your transaction: it would count as agreed although nobody saw it.
+8. (30 December 2026, from the review of this replan) "Give `chargeRefusal` the fee of the very charge as `feeBp`, for a renewal and for each later try." *Case:* your agreed fee is the one of the last call of the port, not that of the last accepted terms; the two can differ, and then nobody accepted what would be charged.
 `FundsPort` stays word for word.
 
 **Rulings of the chain session after round three (25 December 2026):** managed charging stays closed in code (`no_money_port`: contract section 14; 12b, 19d), and TADY runs `funds-view-kit.ts` (12b) against its real ledger. A cap that stands high while its campaigns are paused: accepted, because no start leaves before the caps fit (contract section 12, 4; the case is in 15c).
@@ -812,7 +813,29 @@ Found on the way:
   amount, so also on the part that goes to country fees; and the paragraph `limit` ("You never pay more than your budget and the fee") stays true.
 - **Before the switch is set**: 22e and 25d in `main`, the line on TADU1's screen, and for each platform the live check of both halves of CF4.
 
+**30 December 2026: review of this replan** (independent; `9264a44514` and `6ae7196fec`, read against `fbbadb9285`). **Verdict: it holds after the changes below; no step has to be planned anew.**
+
+| Found | How serious | Changed |
+| --- | --- | --- |
+| "A renewal need not compare our fee, because TADY takes the lower one" is true of TADY's code (`chargeableFee`), but its "agreed" is the fee of the last call of the port, not that of the last accepted terms. The two can part, and a renewal would then use a fee nobody accepted last | must | contract section 14, 12b: the fee of the charge itself is compared with the accepted version; ask 8; an eighth case of the kit |
+| 12b is built before TADY is in `main`, yet its brief imported four things from `advertising/funds/` | must | the fee is read through the port's `summary`, errors are known by name and code; what must be imported waits for 22c at the latest |
+| Money that comes back after the refund lies in the ledger, and nobody was told | should | alarm `refund_left` (05d, 22c, 22e); also for lowered spending, where the gap was the same |
+| A rate corrected late in our table would have raised days already charged, against "never backwards" | should | CF7, 07c, 22d, 22e: such a day can fall, never rise |
+| A booked country fee lowers the money received without a refund, which section 12 does not know as an event; a cap raised meanwhile can be too high for a moment, and the campaign could be paused for cents | should, for the readers of section 12 | not changed there. Said in contract section 11 and 13b; 22e makes `end_days` due after each such booking |
+| `known: true` says two things now, but the comment that authors of bindings read says one | should | 22d changes that comment |
+| `ALLOWED` opened the files of TADY's ledger to every step | should | `scope` lets them pass only once 22e has begun |
+| 22e left out a test of TADY's that names every column and kind | small | `ads-funds-tables.test.ts` is among its files |
+
+- **Checked and right:** the names, signatures, thrown errors, events, tables and the kinds of TADY as section 17 has them; the days of `lastDayOfStop`, 7, 14 and 35; the renewal, which only fills up to the wanted budget; 4173, which writes both checks anew; the ten files in conflict; the counts of tables. 4177 (platform) and 4118 (tenant) are free in `main` and in every branch of the remote that was fetched here.
+- **4177 is last only in a database that is built anew or has TADY's first.** A local one that got 4177 before 4173 loses our codes: it is rebuilt after the merge (section 17, 6).
+- **Nothing was lowered:** no "Done when" item, attack case, check, dependency or model of a review; `tenants.delete` asking after the operation follows TADY's own order. Section 12, 15c and 20b are word for word as before; 13b has one bullet and one case more.
+- **The three doubts.** A fee booked late that finds no money: our cost, safe for the customer, written in CF8; no question. Our percentage also on the part that ends as country fees: allowed by the present text ("of the advertising amount"), but the owner has to say it with the sentence (19d puts the question into HUMAN_TODO). Whether Meta's figure holds the fee: unknown until the first bill; until then `known` stays false and nothing is charged.
+- **Left as it is, a choice between two reasonable ways:** `known` for both halves instead of a list of platforms whose figure was checked; the refund after a late return made by staff instead of by a job.
+- **Order and size:** every step up to 13b can be built without TADY. 22e is the largest; its cut is named.
+
 **For the orchestrator, before it issues a step:**
+
+- Section 12 (board order 1011): give its readers the event "a country fee is booked" (contract section 11).
 
 - 22e: only once TADY is in `main`.
 - 05d: the chain session names the number 4177 on the board first. Better after TADY is in `main`; before it works too, with both lists in the file.

@@ -15,7 +15,7 @@ For every settled day of a managed account staff can see what the platform's own
 
 ## Owns
 
-- packages/server/src/advertising/sync/country-spend.ts, platform-fees/{record,summary}.ts, one call in sync/figures.ts, sync/figures-store.ts (`country` in the kinds of `beginRead`,
+- packages/server/src/advertising/sync/country-spend.ts, platform-fees/{record,summary}.ts, one call in sync/figures.ts, binding.ts (one comment), sync/figures-store.ts (`country` in the kinds of `beginRead`,
   `stopRead` and `failRead`)
 - packages/server/test/advertising/sync/country-spend.test.ts, platform-fees/{record,summary}.test.ts; sim/{google,meta,tiktok,microsoft}.ts (the trait)
 
@@ -50,7 +50,8 @@ money of the customer. A case.
 **The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
 
 - This step records the whole fee and stays without a call of the money's port; "it is our cost" above is what holds until 22e, and for ever where a customer has not accepted. `customer_minor` and `customer_rate_ppm` stay null here.
-- `recordFeeDay` answers the split it stored and whether the day changed, so that 22e can go on in the same transaction; it takes no lock before `ads_accounts` by itself, so that a caller can hold settings, months and funding first.
+- **What `known: true` says is written where the author of a binding reads it**: the comment of `CountrySpendRow.known` in `binding.ts` (a comment alone) gets the second half of CF4: true only after the live check showed that the platform's fee goes by that country **and** that `spendMinor` does not hold the fee already; else a customer would pay it twice.
+- `recordFeeDay` answers the split it stored, the `customer_rate_ppm` that stood there by country before it wrote the day anew, and whether the day changed, so that 22e can go on in the same transaction; it takes no lock before `ads_accounts` by itself, so that a caller can hold settings, months and funding first.
 - The attack case of this step is written so that it stays true after 22e: a fee inside `bookSpend`, and a fee booked for a workspace that never accepted.
 - `platformFees` gets `customerMinor` and `ownMinor` with 22e: `feeMinor` stays the whole.
 

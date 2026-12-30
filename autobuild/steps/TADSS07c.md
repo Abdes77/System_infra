@@ -55,7 +55,7 @@ what a day's spending by country costs us.
 
 **The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
 
-- `by-country.ts` also has `customerFees(platform, day, split, bookedMinor)`, pure → `{ country, spendMinor, ratePpm, feeMinor }[]`: the rows of rule CF4 with the rounding of CF5. `[]` when `differs`, or when the known rows together are more than `bookedMinor`. A row whose fee rounds to 0 is in it; a country without a rate is not. Kind `address` and `reserveOnly` never.
+- `by-country.ts` also has `customerFees(platform, day, split, bookedMinor)`, pure → `{ country, spendMinor, ratePpm, feeMinor }[]`, with an optional last argument `atMostPpm` (by country: the rate a customer was charged with before; the lower one holds, CF7): the rows of rule CF4 with the rounding of CF5. `[]` when `differs`, or when the known rows together are more than `bookedMinor`. A row whose fee rounds to 0 is in it; a country without a rate is not. Kind `address` and `reserveOnly` never.
 - `countryRates(platform, day)` → `{ country, ratePpm, until }[]`, the confirmed rows of kind `country` that hold on `day`, for what a customer is shown before its yes.
 - `rates.ts` is unchanged. `fees.ts` still rounds up: it is our cost; nobody uses it for a customer.
 

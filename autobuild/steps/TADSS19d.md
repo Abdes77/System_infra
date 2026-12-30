@@ -84,7 +84,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 
 - **Here a workspace accepts the country fees, and nowhere else.** The transaction that stores an accepted version sets `ads_settings.country_fees_at` to `now` when `holdsCountryFees(version)` and it is null; never again after that, by no stop, no start and no newer version. It is so in a first start (also when the charge fails afterwards) and in `start` with newer terms while advertising runs.
 - `core/terms.ts`: `TERMS_COUNTRY_FEES: number | null = null` and `holdsCountryFees(version: string): boolean`. **The sentence is not written here**: the text a customer accepts is the owner's (contract section 11, "The switch is off"). No draft of it goes into `locales/en.json`. `TERMS_NUMBER` 2 of this step does not hold it, and leaves `TERMS_GOES_ON_FROM` at 1.
-- `docs/HUMAN_TODO.md` gets one line `41-TADS-<n>` (owner): decide on the sentence about country fees; the suggestion of autobuild/PLAN_REVIEW.md word for word; what is changed once it is decided (contract section 11, "Switched on"), and that nobody is charged until then.
+- `docs/HUMAN_TODO.md` gets one line `41-TADS-<n>` (owner): decide on the sentence about country fees; the suggestion of autobuild/PLAN_REVIEW.md word for word; **the question that goes with it**: our own fee in per cent is taken on the whole prepaid amount, so also on the part that ends as country fees: is that meant, or shall that part be free of our fee (then TADY's sum changes too, before the switch is set); what is changed once it is decided (contract section 11, "Switched on"), and that nobody is charged until then.
 
 ## Done when
 

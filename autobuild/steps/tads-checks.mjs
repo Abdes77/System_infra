@@ -136,9 +136,6 @@ const ALLOWED = [
   /^packages\/server\/test\/advertising\/transport\/wire-types\.test\.ts$/,
   // TADSS07e alone, held to its files by `only`: the two reads without the features (docs/DECISIONS.md, replan of 29 December 2026).
   /^packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts$/,
-  // TADSS22e alone: the kind `country_fee` of TADY's ledger (contract section 11).
-  /^packages\/server\/src\/advertising\/funds\/(country-fee|ledger|types|book|index|staff)\.ts$/,
-  /^packages\/server\/test\/advertising\/funds\/((country-fee|shared|ledger|ledger\.selftest)\.test|ledger\.(cases|properties|reference))\.ts$/,
   // The assistant's rule rows for the procedures TADSS25c mounts (check `assistant-actions`).
   /^packages\/server\/src\/assistant\/rules\//,
   /^packages\/server\/src\/procedures\/(advertising\/|index\.ts$)/,
@@ -165,6 +162,14 @@ const ALLOWED = [
   /^docs\/(ARCHITECTURE|HOWTO|RUNBOOK|THREAT_MODEL|DECISIONS|BUILD_REPORT|HUMAN_TODO|KPI_LOG)\.md$/, /^docs\/acceptance\/suites\.json$/,
   /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|LANE_2\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/|handoff\/TADS\/HANDOVER\.md$)/,
 ];
+
+/** Files of another track that one step may touch, and nobody of ours before it: the kind `country_fee` of TADY's ledger (contract section 11). */
+const FROM_STEP = {
+  TADSS22e: /^packages\/server\/(src\/advertising\/funds\/(country-fee|ledger|types|book|index|staff)|test\/advertising\/funds\/((country-fee|shared|ledger|ledger\.selftest)\.test|ledger\.(cases|properties|reference)))\.ts$/,
+};
+/** The step is under way, or has a commit. */
+const begun = (step) => (existsSync('autobuild/state.json') && json('autobuild/state.json')?.current?.id === step)
+  || lines(git('log', '--first-parent', '--no-merges', '--format=%H', `--grep=^${step}\\b`, `${base()}..HEAD`)).length > 0;
 
 /** Steps held to their own files (all but 07e can land on `main` alone, contract section 16), reports and FINDINGS.md aside. */
 const ONLY = {
@@ -227,7 +232,8 @@ const commands = {
   },
 
   scope() {
-    for (const f of changedFiles()) need(ALLOWED.some((re) => re.test(f)), `${f} is not a file of this track`);
+    const open = Object.entries(FROM_STEP).filter(([step]) => begun(step)).map(([, re]) => re);
+    for (const f of changedFiles()) need([...ALLOWED, ...open].some((re) => re.test(f)), `${f} is not a file of this track`);
   },
 
   contract() {

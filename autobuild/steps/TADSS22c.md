@@ -16,7 +16,7 @@ Every settled day of a managed account is booked once, in order, and a later cor
 
 ## Owns
 
-- packages/server/src/advertising/sync/booking.ts
+- packages/server/src/advertising/sync/booking.ts; limits/budget.ts only for the line on `FUNDS_CURRENCIES` below
 - packages/server/test/advertising/sync/booking.test.ts
 
 ## Do not change
@@ -57,13 +57,15 @@ Every settled day of a managed account is booked once, in order, and a later cor
 - **Every managed account, open or closed, is booked every day, 0 included, up to and including the last day; the rule is contract section 17, 1.** `lastDayToBook(tx, account, now): Promise<string | null>` here is its one place (null: no last day yet, every settled day is booked); it uses `lastDayOfStop` of `funds/spend.ts` and `readFunding` of `funds/book.ts`, no second formula. This replaces "a closed account is booked until its last figures are settled".
 - The money's stop can be days later than ours. Every day is booked in order; none is skipped, none is guessed: up to `lastDayToRead` (22b) a day whose figures are not settled or were not read whole waits; after it, open or closed account, 0 for each further day, without a request.
 - `bookSpend` throws `LedgerError` (contract section 17, 4): `currency` or `bad_entry` is a mistake of ours; the day stays unbooked, `our_mistake` once a day, the other accounts go on. It locks `ads_funding` for update, and our order is the one TADY names: settings, months, funding.
+- **Money that comes back after the refund was made** (a lowered figure while collection has ended, `refund_after` is null and the ledger has a row `refunded` with money going out): no job of TADY pays it back by itself. After the commit, when `refundableMinor(db)` is above 0: alarm `refund_left` (05d), once for each such booking. One function here, which 22e uses too.
+- When 12b left `FUNDS_CURRENCIES` and `floorOf` open because TADY was not in `main`: `judgeBudget` gets them here.
 - **`spendMinor` stays without the platform's fee** (contract section 11, CF1), also for a customer who pays the country fees: they are a line of their own, booked by 22e, never here.
 
 ## Done when
 
 - **`isSpendOpen` of TADY on its real ledger, on the set clock**: stopped at 09:59 and at 10:01 UTC, with accounts in UTC-11, UTC and UTC+14; an account that never spent; one closed 10 days before the stop, one closed 40 days before; the port hearing of the stop three days after ours; collection ended by the money: 7 days after the stop, with all days settled, it is **false** in each case, and it is true while one day of one account
   is missing. Planted, each red: the last day taken from our own stop; the closed account left out; a day of 0 left out
-- a reading that fails on the last day: that day is not booked as 0, and is once the reading is whole; a correction after the last day books the difference
+- a reading that fails on the last day: that day is not booked as 0, and is once the reading is whole; a correction after the last day books the difference; one downwards after the refund: `refund_left`, and `funds.refund` pays it
 - each `LedgerError`: the day stays open, one alarm a day, the other accounts are booked
 - with spending in a country with a fee the port is called with the same amounts as without
 - a new managed account: 0 for the day before its first day, then each day, also those without a view; a connected one: nothing

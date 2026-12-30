@@ -57,7 +57,7 @@ listener TADM will set.
 **Replan of 25 December 2026** (it wins over the lines above):
 
 - Three codes more, for steps of this replan: `account_malformed` (TADSS13: the kernel stops the whole tenant for one account it cannot
-  compute; TADK point 12), `booking_late` (TADSS22c) and `fees_unread` (TADSS22d).
+  compute; TADK point 12), `booking_late` and `refund_left` (TADSS22c) and `fees_unread` (TADSS22d).
 - `AdsAlarmCode` stands in `packages/db/src/contract.ts` of `main` as the one text `wrong_account`; it becomes the type of
   `ADS_ALARM_CODES`, exported where TADH exports it, and `packages/server-admin/src/fleet/ads-rules.ts` compiles unchanged. The definer
   function is asked with `all` too: the type of its first argument in `contract.ts` widens to `AdsPlatformKey | 'all'`.
@@ -81,7 +81,7 @@ listener TADM will set.
 ## Done when
 
 - **both lists live together**: `ads-alarm-codes.test.ts` accepts each code under its own platforms and refuses it under the other (`refund_failed` under `meta`, `pause_failed` under `stripe`), and reads the last definition of both checks from the files in the order of their numbers: planted, a file after ours that names `wrong_account` alone turns it red. With TADY in `main`: its own test of the alarms passes unchanged
-- `account_malformed`, `booking_late` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test
+- `account_malformed`, `booking_late`, `refund_left` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test
 - `ads-alarm-codes.test.ts`: every code of the spec and `all` accepted, another refused, twice in a day counts 2; both `db:migrate`
   commands twice
 - `alarm.test.ts`: database down, listener throwing, no text of a platform in the line
