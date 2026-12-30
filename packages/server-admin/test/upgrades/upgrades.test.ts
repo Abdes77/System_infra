@@ -10,6 +10,8 @@
 // and writes nothing of it, while the other tenants go on; a rollback that would widen such a
 // role again (after an upgrade that narrowed it) is refused; so is an upgrade that makes more
 // workflows live than the tenant's limit `workflows.active`.
+// `upgrades.candidates` sees this file's tenants alone among the active ones of the shared test
+// database (`../own-tenants.ts`).
 import { effectiveConfig, planUpgrade, toSchemaView } from '@erp/config';
 import {
   applyDraftOps,
@@ -25,9 +27,14 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { createRecordStore } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { upgradeCurrentOf } from '../../src/config/index.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { owned } from '../own-tenants.ts';
+
+vi.mock('@erp/db', async (importOriginal) =>
+  (await import('../own-tenants.ts')).withOwnTenants(await importOriginal()),
+);
 
 const app = staffApp();
 const unique = (prefix: string): string =>
@@ -108,6 +115,7 @@ describe('upgrades', () => {
   async function provisioned(storage: 1 | 2 = 1) {
     const { tenantId } = await createTestTenant();
     tenants.push(tenantId);
+    owned.ids.add(tenantId);
     const db = getTenantDb(tenantId);
     await commitVersion(db, staffUser, {
       source: 'provision',
@@ -197,6 +205,7 @@ describe('upgrades', () => {
       ),
     ).toMatchObject({ version: 1 });
     const none = await call('candidates', { templateId, version: 1 });
+    expect(owned.narrowed).toBe(2);
     expect((none.data as { tenants: { id: string }[] }).tenants.map((t) => t.id)).not.toContain(
       tenantId,
     );
@@ -366,6 +375,7 @@ describe('upgrades', () => {
     await customize(a.db);
     const bare = await createTestTenant();
     tenants.push(bare.tenantId);
+    owned.ids.add(bare.tenantId);
     const missing = newId();
 
     const ids = [a.tenantId, bare.tenantId, b.tenantId, missing, 'not-an-id', a.tenantId];
@@ -426,6 +436,7 @@ describe('upgrades', () => {
     expect((await call('rollback', { tenantId: newId() })).status).toBe(404);
     const bare = await createTestTenant();
     tenants.push(bare.tenantId);
+    owned.ids.add(bare.tenantId);
     const none = await call('rollback', { tenantId: bare.tenantId });
     expect(none.status).toBe(409);
     expect(JSON.stringify(none.data)).toContain('not_provisioned');
