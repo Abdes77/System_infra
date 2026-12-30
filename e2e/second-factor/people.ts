@@ -199,6 +199,8 @@ export async function signInThroughApi(
   email: string,
   second?: SecondStep,
 ): Promise<void> {
+  // A page of the app that is open here would hear of the cookies and move while the calls are made.
+  await page.goto(`http://${host}/api/health`);
   await page.context().clearCookies();
   await signIn(page, email, host);
   if (second === undefined) return;
