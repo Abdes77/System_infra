@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
-  "current": {
-    "id": "TUI01S14c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fdceb04c44a8f8f7ddea1689f90d1dd742e9946c",
-    "issued": false,
-    "issued_at": "2026-12-29T23:19:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -104,8 +95,12 @@
       "attempts": 0
     },
     "TUI01S14c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T00:33:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -129,5 +124,6 @@
   "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-29T12:21:53Z"
+  "taken_over_at": "2026-12-29T12:21:53Z",
+  "reason": "GitHub's run becomes the proof of verify groups 2 and 3 (order 1031)"
 }
