@@ -283,6 +283,11 @@ and an event alike, so it stands in `auth_subscription_save`. A debt clock that 
 The same 14 days where there is no older subscription and the one given up turns `canceled`, nobody asked for that end and no debt clock ever ran for it: the first we hear of the debt is the end (ruled on 30 December: who does not pay
 gets the same 14 days as every other customer with a debt, however late we hear of it). Once per debt: counted from the moment we first hear of it, here `unpaid`, `paused` or the end, whichever comes first; a repeat, a late event or a second end
 never starts them anew; only a subscription that was paid again and is given up again is a new debt. A debt we knew of keeps its first day. An end that the customer or staff asked for gets none of them. A payment within them opens all as before.
+Ruled on 30 December, 15:39 UTC: a customer is never shut out by the first message he gets. When the end comes and no mail has yet named a day for this debt, the 14 days start anew from the end, once per debt. "Named" means that the mail was handed over for sending
+(the notice with its day is marked as sent), not that it was delivered, so a dead address cannot stretch it. A day that was named stands. An end that was asked for gets none of this.
+Accepted limit: an end made by hand at Stripe carries no mark that it was asked for, so it gets the 14 days, or the end of its paid period when that is later. It costs days and shuts nobody out wrongly.
+Two cases of S02d's review, by the same rules: (1) whoever pays after Stripe gave up has the whole period he paid for, in whatever order the payment and the end are told. (2) `cancelled` says only that somebody asked for the end of the subscription that was over last;
+a debt paid after Stripe's own end does not make it true, though `ended_at` is then not null (this replaces "true when `ended_at` is not null" in D13).
 
 ## What the spec had wrong
 
@@ -338,10 +343,10 @@ never starts them anew; only a subscription that was paid again and is given up 
 
 ## Size
 
-Fourteen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d (the two rulings on them), S04c (D14, advertising money). S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
+Fifteen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d and S02e (the rulings on them), S04c (D14, advertising money). S01a the rule in the database, S01b the sweep and the notices in the database, S02a what Stripe says (events, asking), S02b what
 the customer is told, S03 what the customer presses. S04a the ninety days and staff's procedures, S05 the customer's pages, S06 staff's page,
 S04b the deletion's line (after the pages, so that nothing waits for it), S07 the two walks with the repairs they ask for, S08 KPIs, documents
-and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S03 | S04a, S05, S06, S04c, S04b |
+and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S02e, S03 | S04a, S05, S06, S04c, S04b |
 S07, S08, the last one after the closing merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
 
 ## For the owner

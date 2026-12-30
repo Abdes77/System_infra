@@ -12,7 +12,7 @@ At most one run at a time; none while a pull request at the head of the lane wai
 | Group | Steps | Why it ends there | The line names |
 | --- | --- | --- | --- |
 | 1 | S01a, S01b | the state every reader takes has changed, and what is stored and told of it | TUI26S01b |
-| 2 | S02a, S02c, S02b, S02d, S03 | the server is whole; the steps are in one package | TUI26S03 |
+| 2 | S02a, S02c, S02b, S02d, S02e, S03 | the server is whole; the steps are in one package | TUI26S03 |
 | 3 | S04a, S05, S06, S04c, S04b | everything a customer or staff can touch is built, the deletion's line too | TUI26S04b |
 | 4 | S07, S08 | the head that lands, with main in it | TUI26S08 |
 
