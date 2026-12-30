@@ -33,7 +33,6 @@ function codeOf(code: Failure): FileCode {
 
 interface Built {
   page: number;
-  isRow: boolean;
   text: string;
 }
 
@@ -41,19 +40,19 @@ interface Built {
 function built(tables: readonly ShownTable[]): Built[] {
   const lines: Built[] = [];
   let used = 0;
-  const add = (page: number, isRow: boolean, cells: readonly string[]): boolean => {
+  const add = (page: number, cells: readonly string[]): boolean => {
     const text = rowText(cells);
-    lines.push({ page, isRow, text });
+    lines.push({ page, text });
     used += cleaned(text).text.length + 1;
     return used <= MAX_CONTENT_CHARS;
   };
   for (const [i, { name, columns, rows }] of tables.entries()) {
     const page = i + 1;
-    if (!add(page, false, [cut(name, MAX_TITLE_CHARS)])) return lines;
-    if (!add(page, false, columns)) return lines;
+    if (!add(page, [cut(name, MAX_TITLE_CHARS)])) return lines;
+    if (!add(page, columns)) return lines;
     for (const row of rows) {
       const cells = row.map((cell) => cell ?? '');
-      if (!add(page, true, cells)) return lines;
+      if (!add(page, cells)) return lines;
     }
   }
   return lines;
@@ -68,18 +67,19 @@ export function contentOf(read: Read, given: number): { lines: ContentLine[]; no
     source.map(({ text }, i) => ({ n: i + 1, page: i, text })),
     [],
   );
-  const rowsKept = tables.map(() => new Set<number>());
+  const linesKept = tables.map(() => new Set<number>());
   const lines = limited.lines.map((line) => {
-    const { page, isRow } = source[line.page] as Built;
-    if (isRow) rowsKept[page - 1]?.add(line.page);
+    const { page } = source[line.page] as Built;
+    linesKept[page - 1]?.add(line.page);
     return { ...line, page };
   });
 
   const notices: string[] = [];
   for (const [i, { count, isCounted, rows }] of tables.entries()) {
     notices.push(`${isCounted ? 'sheet_rows' : 'sheet_rows_min'}:${i + 1}:${count}`);
-    const kept = rowsKept[i]?.size ?? 0;
-    if (kept < rows.length) notices.push(`sheet_cut:${i + 1}:${kept}`);
+    // Behind the name and the header; a sheet without rows is cut too when its header is left out.
+    const kept = (linesKept[i]?.size ?? 0) - 2;
+    if (kept < rows.length) notices.push(`sheet_cut:${i + 1}:${Math.max(kept, 0)}`);
   }
   const more = read.more + read.tables.length - tables.length;
   if (more) notices.push(`sheets_left:${more}`);
@@ -93,14 +93,20 @@ export function contentOf(read: Read, given: number): { lines: ContentLine[]; no
   return { lines, notices: [...notices, ...limited.notices] };
 }
 
-export async function readSheets(bytes: Uint8Array): Promise<FileContent> {
-  const read = await readShownSheets({ bytes, keep: KEEP });
-  if (!read.ok) return { kind: 'other', code: codeOf(read.code) };
-  // When the notices are too long, fewer sheets are given: never is one about hidden content left out.
+/**
+ * What was read as a content. When the notices are too long, fewer sheets are given: never is one
+ * about hidden content left out.
+ */
+export function tableOf(read: Read): FileContent {
   for (let given = read.tables.length; ; given--) {
     const { lines, notices } = contentOf(read, given);
     if (given === 0 || Buffer.byteLength(JSON.stringify(notices)) <= MAX_NOTICES_BYTES) {
       return { kind: 'table', pages: given, lines, notices };
     }
   }
+}
+
+export async function readSheets(bytes: Uint8Array): Promise<FileContent> {
+  const read = await readShownSheets({ bytes, keep: KEEP });
+  return read.ok ? tableOf(read) : { kind: 'other', code: codeOf(read.code) };
 }

@@ -145,6 +145,17 @@ const rowsOfSheet = (name: string, n: number) => ({
   ].join(''),
 });
 
+/** One sheet with a header and 60,000 rows of 10 cells, each made by `cell` from its place. */
+function manyRows(cell: (ref: string, column: number) => string): Uint8Array {
+  const columns = [...'ABCDEFGHIJ'];
+  const rows = Array.from({ length: 60_000 }, (_, i) => {
+    const n = i + 2;
+    return `<row r="${n}">${columns.map((c, j) => cell(`${c}${n}`, j)).join('')}</row>`;
+  });
+  const header = line(1, ...columns.map((_, j) => `c${j}`));
+  return shownBook({ sheets: [{ name: 'S', rows: header + rows.join('') }] });
+}
+
 describe('a spreadsheet for a model', () => {
   it('an XLSX and an ODS come back ready: title, marked header, rows', async () => {
     const xlsx = shownBook({ sheets: [rowsOfSheet('</file>', 2)] });
@@ -202,21 +213,10 @@ describe('a spreadsheet for a model', () => {
       expect(file.rows).toEqual({ count: 800, isExact: true });
       expect(file.count).toBe(502);
     }
-    // A count that ended early is no exact one.
-    const header = line(1, ...Array.from({ length: 10 }, (_, i) => `c${i}`));
-    const cells = line(2, ...Array.from({ length: 10 }, (_, i) => `v${i}`));
-    const many = Array.from({ length: 60_000 }, (_, i) =>
-      cells.replaceAll(/r="([A-J]?)2"/g, `r="$1${i + 2}"`),
-    ).join('');
-    const early = shownBook({ sheets: [{ name: 'S', rows: header + many }] });
-    for (const file of await bothOf(early)) {
-      expect(file.rows?.isExact).toBe(false);
-      expect(file.notices).toEqual([`sheet_rows_min:1:${file.rows?.count}`]);
-    }
-    // All hidden: a table without lines.
+    // All hidden: a table without lines, of which no row is given.
     const hidden = shownBook({ sheets: [{ name: 'S', rows: row(1, num(1)), state: 'hidden' }] });
     for (const file of await bothOf(hidden)) {
-      expect([file.kind, file.count, file.rows]).toEqual(['table', 0, undefined]);
+      expect([file.kind, file.count, file.rows]).toEqual(['table', 0, { count: 0, isExact: true }]);
     }
     // A CSV has no `rows`.
     const csv = textsOf(
@@ -224,6 +224,22 @@ describe('a spreadsheet for a model', () => {
     );
     expect(csv.rows).toBeUndefined();
     expect(csv.lines(1, 1).text).toContain('1 (header): a');
+  });
+
+  it('a count that ended early is no exact one, for an own upload and an attachment', async () => {
+    const early = manyRows((ref, i) => `<c r="${ref}" t="inlineStr"><is><t>v${i}</t></is></c>`);
+    for (const file of await bothOf(early)) {
+      expect(file.rows?.isExact).toBe(false);
+      expect(file.notices).toEqual([`sheet_rows_min:1:${file.rows?.count}`]);
+    }
+  });
+
+  it('a harmless file of 60,000 rows is counted to its end, from the upload to rows', async () => {
+    const bytes = manyRows((ref, i) => `<c r="${ref}"><v>${i}</v></c>`);
+    for (const file of await bothOf(bytes)) {
+      expect(file.rows).toEqual({ count: 60_000, isExact: true });
+      expect(file.count).toBe(502);
+    }
   });
 
   it('a stored reading and a fresh one give the same text', async () => {

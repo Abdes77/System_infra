@@ -83,19 +83,25 @@ interface Text {
 
 const SHEET_ROWS = /^sheet_rows(_min)?:\d+:(\d+)$/;
 
-/** What the notices of the reader of spreadsheets say about its rows; undefined for any other file. */
-function rowsOf(notices: readonly string[]): { count: number; isExact: boolean } | undefined {
-  const sheets = notices.flatMap((notice) => SHEET_ROWS.exec(notice) ?? []);
-  if (!sheets.length) return undefined;
+/**
+ * The rows the notices of the reader of spreadsheets tell of; undefined for any other file. Only a
+ * spreadsheet can have no page: one of which no sheet is given.
+ */
+function rowsOf(
+  pages: number,
+  notices: readonly string[],
+): { count: number; isExact: boolean } | undefined {
+  let isSheets = pages === 0;
   let count = 0;
   let isExact = !notices.some((notice) => notice.startsWith('sheets_unread:'));
   for (const notice of notices) {
     const found = SHEET_ROWS.exec(notice);
     if (!found) continue;
+    isSheets = true;
     count += Number(found[2]);
     if (found[1]) isExact = false;
   }
-  return { count, isExact };
+  return isSheets ? { count, isExact } : undefined;
 }
 
 /**
@@ -115,7 +121,7 @@ function headersOf(lines: readonly { page: number }[], isSheets: boolean): Reado
 
 function textForModel({ kind, name, pages, lines: all, notices, sha256 }: Text): FileForModel {
   const safe = safeName(name);
-  const rows = kind === 'table' ? rowsOf(notices) : undefined;
+  const rows = kind === 'table' ? rowsOf(pages, notices) : undefined;
   const headers = kind === 'table' ? headersOf(all, rows !== undefined) : new Set<number>();
   const lines = (from: number, count: number): { text: string; next: number | null } => {
     const start = whole(from) - 1;

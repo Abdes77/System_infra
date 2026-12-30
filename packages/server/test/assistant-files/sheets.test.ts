@@ -15,7 +15,7 @@ import {
 import { line, type ShownBook, shownBook } from '../../../intake-files/test/make/shown.ts';
 import { num, row } from '../../../intake-files/test/make/workbook.ts';
 import { readContent } from '../../src/assistant/files/readers.ts';
-import { contentOf } from '../../src/assistant/files/sheets.ts';
+import { contentOf, tableOf } from '../../src/assistant/files/sheets.ts';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const ODS = 'application/vnd.oasis.opendocument.spreadsheet';
@@ -110,6 +110,22 @@ describe('sheets', () => {
     ]);
   });
 
+  it('a sheet without rows: its header, also as the first, and cut when that is left out', async () => {
+    const first = await read(book(['one', numbered(1, 'h')], ['two', numbered(2, 'a')]));
+    expect(first.lines.map((l) => [l.page, l.text])).toEqual([
+      [1, 'one'],
+      [1, 'h'],
+      [2, 'two'],
+      [2, 'a'],
+      [2, 'a1'],
+    ]);
+    expect(first.notices).toEqual(['sheet_rows:1:0', 'sheet_rows:2:1']);
+    const full = Array.from({ length: 200 }, (_, i) => line(i + 1, 'x'.repeat(1_900))).join('');
+    const behind = await read(book(['one', full], ['two', numbered(1, 'h')]));
+    expect(textsOf(behind.lines, 2)).toEqual([]);
+    expect(behind.notices.slice(2)).toEqual(['sheet_rows:2:0', 'sheet_cut:2:0', 'text_cut']);
+  });
+
   it('a row that is split into several lines is one row with a line', async () => {
     const long = 'y'.repeat(1_500);
     const content = await read(
@@ -200,6 +216,19 @@ describe('sheets', () => {
     expect(given.notices).toContain('hidden_cells:1000000000');
     expect(given.notices).toContain('sheet_rows_min:12:1000000000');
     expect(given.notices.some((n) => n.startsWith('sheet_rows_min:13:'))).toBe(false);
+    // As it is given: as many sheets as fit, one more would not, and the others are counted.
+    const content = tableOf(read_ as never);
+    if (content.kind !== 'table') throw new Error(content.kind);
+    expect(content.pages).toBeGreaterThan(0);
+    expect(content).toEqual({
+      kind: 'table',
+      pages: content.pages,
+      ...contentOf(read_ as never, content.pages),
+    });
+    expect(size(content.notices)).toBeLessThanOrEqual(1_000);
+    expect(size(contentOf(read_ as never, content.pages + 1).notices)).toBeGreaterThan(1_000);
+    expect(content.notices).toContain(`sheets_left:${1e9 + 20 - content.pages}`);
+    expect(content.notices).toContain('hidden_text');
   });
 
   it('twenty sheets with everything hidden and cut fit the notices', async () => {
