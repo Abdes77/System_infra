@@ -30,7 +30,14 @@
 // the drain pass reads it: one job cursor of the platform per kind and region, `jobs.serves:<kind>`
 // (`regionCursor`: the workers of two regions never overwrite each other's), which
 // names the databases the worker serves, so the drain pass leaves them alone without asking them.
-import { type DbRole, regionCursor, tenantReach, touchDatabase, withoutTouch } from '@erp/db';
+import {
+  appRegion,
+  type DbRole,
+  regionCursor,
+  tenantReach,
+  touchDatabase,
+  withoutTouch,
+} from '@erp/db';
 import {
   JobFailure,
   type JobFailureInfo,
@@ -236,10 +243,11 @@ export async function namedDatabases(
 export type ServingKind = Extract<WorkerKind, 'worker' | 'staff'>;
 
 /**
- * The platform's job cursor that holds the last `ServesNote` of a worker of `kind` in this
- * deployment's region (finding TS6C-L2-4).
+ * The platform's job cursor that holds the last `ServesNote` of a worker of `kind` in `region`,
+ * default this deployment's (finding TS6C-L2-4).
  */
-export const servesCursor = (kind: ServingKind): string => regionCursor(`jobs.serves:${kind}`);
+export const servesCursor = (kind: ServingKind, region: string = appRegion()): string =>
+  regionCursor(`jobs.serves:${kind}`, { APP_REGION: region });
 
 /** What a worker says every `BEAT_MS` for all its databases at once (JSON in `servesCursor`). */
 export interface ServesNote {

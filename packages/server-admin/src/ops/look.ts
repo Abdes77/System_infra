@@ -17,8 +17,10 @@ import { hostname } from 'node:os';
 import {
   authDb,
   configuredDatabaseIds,
+  listDatabases,
   platformApi,
   type ReachWhy,
+  servingRegion,
   staffDatabaseIds,
   type TenantReach,
   tenantReach,
@@ -147,11 +149,23 @@ export function evidenceFresh(
   return age < (asleep ? EVIDENCE_ASLEEP_MS : EVIDENCE_MS);
 }
 
+/**
+ * The cursor in which the worker of `kind` names the databases it has open. The client side of a
+ * database is the worker of the region that serves it, which has a cursor of its own; the staff side
+ * is one for all regions.
+ */
+async function servedIn(kind: ServingKind, databaseId: string): Promise<string> {
+  if (kind === 'staff') return servesCursor(kind);
+  const listed = await listDatabases({ role: 'admin' });
+  const entry = listed.find(({ id }) => id.toLowerCase() === databaseId);
+  return servesCursor(kind, entry && servingRegion(entry.region));
+}
+
 /** Whether the workers of `kind`, or its drain passes, have the database open; doubt means yes. */
 async function awakeFor(kind: ServingKind, databaseId: string, now: number): Promise<boolean> {
   try {
     const api = platformApi('admin');
-    const serves = parseServesNote(await api.job_cursor_get(servesCursor(kind)));
+    const serves = parseServesNote(await api.job_cursor_get(await servedIn(kind, databaseId)));
     if (serves && now - Date.parse(serves.at) < DRAIN_LIVE_SECONDS * 1000) {
       if (serves.serves.some((id) => id.toLowerCase() === databaseId)) return true;
     }

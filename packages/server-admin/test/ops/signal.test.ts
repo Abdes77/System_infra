@@ -317,6 +317,37 @@ describe('a database that sleeps', () => {
     expect((await t.pass(true, 'worker-1', from)).b?.asleep).toBe(true);
   });
 
+  it('of another region is awake while the client worker of that region has it open', async () => {
+    await world.bInState('B');
+    await writeSleepNote('worker', 'b', null, 'admin');
+    await sleep('staff');
+    // The region of a database is fixed: only the owner of the table can change it here.
+    const region = async (id: string) => {
+      const trigger = 'alter table platform.databases %s trigger databases_region_fixed';
+      await t.sql(trigger.replace('%s', 'disable'));
+      await t.sql(`update platform.databases set region = $1 where id = 'b'`, [id]);
+      await t.sql(trigger.replace('%s', 'enable'));
+    };
+    const serves = (name: string, ids: string[]) =>
+      t.sql(
+        `insert into platform.job_cursors (name, cursor) values ($1, $2)
+         on conflict (name) do update set cursor = excluded.cursor`,
+        [name, JSON.stringify({ at: new Date(from).toISOString(), worker: 'w', serves: ids })],
+      );
+    await region('na');
+    try {
+      await serves('jobs.serves:worker', ['main']);
+      expect((await t.pass(true, 'worker-1', from)).b?.asleep).toBe(true);
+      await serves('jobs.serves:worker.na', ['b']);
+      expect((await t.pass(true, 'worker-1', from)).b).toMatchObject({
+        asleep: false,
+        role: 'ops',
+      });
+    } finally {
+      await region('eu');
+    }
+  });
+
   it('the two limits', () => {
     const now = new Date();
     const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE);

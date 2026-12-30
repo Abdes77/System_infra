@@ -1576,12 +1576,12 @@
     },
     {
       "id": "T12HS08",
-      "title": "Storage, stored totals, tenant tests and file links become staff tasks",
+      "title": "Storage, stored totals, tenant tests, file links and open refunds become staff tasks",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "For each of a dozen procedures the builder chooses the permission, the access word and which words of a tenant may stay on the platform, a judgement across the permission model: opus at high; permissions, so fable at high reviews.",
+      "why": "For each of eighteen procedures the builder chooses the permission, the access word and which words of a tenant may stay on the platform, a judgement across the permission model: opus at high; permissions, so fable at high reviews.",
       "depends_on": [
         "T12HS07b"
       ],
@@ -1592,12 +1592,16 @@
       "checks": [
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
-        "test -f packages/server-admin/test/staff-tasks/words.test.ts && test -f packages/server-admin/test/staff-tasks/kinds.test.ts",
+        "test -f packages/server-admin/test/staff-tasks/words.test.ts && test -f packages/server-admin/test/staff-tasks/kinds.test.ts && test -f packages/server-admin/test/staff-tasks/refunds.test.ts",
         {
           "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/record-storage.test.ts packages/server-admin/test/totals.test.ts packages/server-admin/test/totals-lifecycle.test.ts packages/server-admin/test/experiments packages/server-admin/test/lifecycle/procedures.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/staff.test.ts packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/export-delete packages/server/test/isolation/part-32.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server/test/api-keys/leak.test.ts",
           "timeout_s": 1800
         },
-        "test -z \"$(grep -lE 'getTenantDb|staffTenantDb' packages/server-admin/src/procedures/record-storage.ts packages/server-admin/src/procedures/totals-rollups.ts packages/server-admin/src/procedures/experiments.ts packages/server-admin/src/procedures/lifecycle.ts)\"",
+        {
+          "cmd": "pnpm test packages/server-admin/test/payments-cancel.test.ts packages/server-admin/test/lifecycle/refunds.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate/gate.test.ts",
+          "timeout_s": 900
+        },
+        "test -z \"$(grep -lE 'getTenantDb|staffTenantDb' packages/server-admin/src/procedures/record-storage.ts packages/server-admin/src/procedures/totals-rollups.ts packages/server-admin/src/procedures/experiments.ts packages/server-admin/src/procedures/lifecycle.ts packages/server-admin/src/procedures/payments.ts)\"",
         "grep -q '^- T12HS08' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2316,6 +2320,10 @@
           "timeout_s": 240
         },
         {
+          "cmd": "S=$(pnpm --silent db:ops-reach --state --target regions) && echo \"$S\" | grep -qE ': A$' && ! echo \"$S\" | grep -q ': B'",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pnpm test tools/db tools/seed tools/standby tools/backup tools/credits tools/staff tools/tenant-restore tools/signin",
           "timeout_s": 1200
         },
@@ -2508,6 +2516,7 @@
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS03b T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f tools/standby/test/reach.slow.test.ts && grep -q OPS_TENANT_DATABASE_URL tools/standby/targets.json",
+        "grep -B1 '^LIFECYCLE_TICKS=' .env.example | grep -q 'dated parts'",
         {
           "cmd": "pnpm test tools/standby/test tools/db packages/db/test/ops-role",
           "timeout_s": 1200
