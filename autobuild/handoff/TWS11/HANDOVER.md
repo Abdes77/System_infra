@@ -6,13 +6,14 @@ At the first wake after any stop of more than two hours, before any work:
 2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
 3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (3709b473e or later) between two steps, so before S06b is issued.
 
-Written 30 December 2026, 13:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
+Written 30 December 2026, 17:00 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- **RESTING for the week's usage** (chain session, 30 December 12:21 UTC) until it wakes the track, Tuesday 5 January 21:00 UTC. The run is paused, no step is issued, nothing is unfinished. The check-in `trig_01S4T34iqwUC896pmya7MYak` fires Tuesdays 21:18 UTC meanwhile: put it back to `18 * * * *` on waking.
+- Awake since 30 December 16:18 UTC (order 1191: build until 95 percent of the week, then close or save, push, rest). One builder and one reviewer at a time.
+- **S10a is issued** (16:55 UTC), its builder runs; progress in `.tmp/S10a-progress.md`. Then S08.
+- Main 44b7b2e62c is merged (e0daa0e1a8, bc05ce5621); the areas it touches: 16,028 tests green; no whole run on it yet, S10a's covers it.
 - Done and reviewed (16 of 27): M1, S05a, S05b, S05d, S05c, S06, S07b, S06b, S07 (whole run: exit 0 in 4,373 s, 156,002 tests, on 835cf86f22; the merge of main b7b7de539b was read in it: right).
 - `profile.ts` (TWS5's) has two additions by the chain session's ruling, for S07 only. Never change a file of TWS5 or TWS18 without asking first.
-- **On waking**: fetch, board (a claim of TWS11?), orders; merge `origin/main` (at least 5656e4d24a, with TUI18) BEFORE `resume`: conflicts on 30 December in 8 lists and documents only; in `limits-zero.test.ts` keep the keys of both `NEWER` lists; plan and state stay ours. Then `resume`, `next`: S10a, by an agent that built or reviewed none of S01 to S05c.
 - The screens S10c to S10f can be built: TUI18's page is in main under the names the briefs give.
 - **The way of a step now**: build; independent review of the working tree (report first to `.tmp/session/`); ONE whole run by the session over both (`.tmp/session/verify-now.sh`, or GitHub's on draft pull request 293 when the lane needs no machines); the line `Verify:` into the report; `gate`; the same reviewer writes the formal review file; `gate`. Push with `.tmp/session/push-quiet.sh`: it cancels the run on 293 that a push starts. Merge main only between two steps (`pause` before the gate that closes the review).
 
