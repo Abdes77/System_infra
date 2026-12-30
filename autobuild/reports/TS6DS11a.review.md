@@ -108,3 +108,23 @@ Before the change: `moves.test.ts` (30 cases) and `purge`, `bulk`, `catchup` of 
 
 Frozen contract files changed by the step (`packages/*/test/contract/**`, `docs/contracts/**`): none.
 Copied files (rule 7): none; nothing in `THIRD_PARTY.md` is owed.
+
+## The full verify, run by the coordinator
+
+Verify: exit 0
+
+Verify time: 6965 s
+
+In parts, on commit dfbf04024 (the last code of this review), 30 December 01:08 to 03:04 UTC, each part once:
+
+- typecheck exit 0 1 s
+- lint exit 0 43 s
+- check exit 0 134 s
+- shard1 exit 0 923 s Test Files 404 passed | 3 skipped (407) Tests 26517 passed | 6 skipped (26523)
+- shard2 exit 0 892 s Test Files 400 passed | 7 skipped (407) Tests 16779 passed | 15 skipped (16794)
+- shard3 exit 0 850 s Test Files 401 passed | 5 skipped (406) Tests 16359 passed | 7 skipped (16366)
+- shard4 exit 0 575 s Test Files 403 passed | 3 skipped (406) Tests 17790 passed | 4 skipped (17794)
+- shard5 exit 0 933 s Test Files 401 passed | 5 skipped (406) Tests 15116 passed | 6 skipped (15122)
+- shard6 exit 0 824 s Test Files 400 passed | 6 skipped (406) Tests 16227 passed | 20 skipped (16247)
+- shard7 exit 0 875 s Test Files 401 passed | 5 skipped (406) Tests 20137 passed | 15 skipped (20152)
+- shard8 exit 0 1093 s Test Files 401 passed | 5 skipped (406) Tests 14580 passed | 13 skipped (14593)
