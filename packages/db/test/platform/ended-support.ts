@@ -1,9 +1,11 @@
-// What the tests of migration 5990 share (ended-workspace, ended-before-release, ended-cost): workspaces
+// What the tests of migrations 5990 to 5992 share (ended-workspace, ended-before-release, ended-sweep,
+// ended-cost): workspaces
 // written into the tables as data, the answers of the two functions about them, and time that passes. No
 // rule stands here. Times are whole seconds from the `now()` of the transaction; `null`: none; `Infinity`
 // as in the database. Each file has a scratch database of its own: thousands of workspaces in one
 // transaction would hold up every file that locks one of these tables, and the cursor of the pass over
 // Stripe's list is one for all.
+import { readFileSync } from 'node:fs';
 import { beforeAll } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
@@ -411,4 +413,20 @@ export async function setPass(c: SqlRunner, cursor: string | null): Promise<void
     CURSOR,
     cursor,
   ]);
+}
+
+/** `fn` of a migration file as it was written there, made in `schema` instead of `platform_api`. */
+export async function oldBody(
+  c: SqlRunner,
+  file: string,
+  fn: string,
+  schema: string,
+): Promise<void> {
+  const text = readFileSync(new URL(`../../migrations/platform/${file}`, import.meta.url), 'utf8');
+  const [, ...bodies] = text.split(`create or replace function platform_api.${fn}(`);
+  const end = '\n$$;';
+  if (bodies.length !== 1 || !bodies[0]?.includes(end)) throw new Error(`${file} has no ${fn}`);
+  const body = bodies[0].slice(0, bodies[0].indexOf(end) + end.length);
+  await c.query(`create schema if not exists ${schema}`);
+  await c.query(`create function ${schema}.${fn}(${body}`);
 }

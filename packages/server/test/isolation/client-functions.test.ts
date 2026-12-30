@@ -213,6 +213,13 @@ const SURFACE: Record<string, Surface> = {
   // region serves, claimed as `billing_notices_claim` does (track TS7B, migration 3110).
   regions_open: at('CF-8'),
   billing_notices_claim_region: at('CF-8', 'recommended'),
+  // CF-8 too: the notices of an end of track TUI26 (migration 5991; pg_temp last): the day one names, the
+  // hold dated once its customer was told (never less than 14 days from then), the late ends Stripe is asked
+  // about per region, and that it answered; the row recommends narrowing them as the claims.
+  billing_notice_day: at('CF-8'),
+  billing_end_told: at('CF-8', 'recommended'),
+  billing_ends_to_check: at('CF-8', 'recommended'),
+  billing_end_answered: at('CF-8', 'recommended'),
   // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
   // last): the rows of the month kept in line with the limits, and what is due per tenant with its
   // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by

@@ -31,6 +31,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   billing_notices_claim_region:
     'the due billing notices of every tenant a region serves claimed once (migration 3110): takes a region and no tenant id, answers tenant id, notice key and kind',
+  billing_ends_to_check:
+    'the subscriptions of every tenant a region serves whose end or renewal is late (migration 5991): takes a region and no tenant id, answers tenant id, Stripe id, planned day and one flag',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
@@ -242,6 +244,31 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => 'k1:notice' },
     ],
+  },
+  // The notices of an end (migration 5991), with the tenant id and key of a claimed notice, as
+  // `billing_notice_sent`: B's ids of another kind name no notice and no tenant; null, nothing written.
+  billing_notice_day: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ending:2026-01-01:held' },
+    ],
+  },
+  billing_end_told: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  // Takes a region and no tenant id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  billing_ends_to_check: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
+    ],
+  },
+  // Keyed by a Stripe subscription id: an id of B names no question to Stripe, and nothing is written.
+  billing_end_answered: {
+    args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
   },
   // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
   // one of its own in platform-api.test.ts. `meter_due` takes no tenant to act on

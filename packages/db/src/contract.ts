@@ -194,6 +194,15 @@ export interface WorkspaceEnd {
   /** `goneAt` and `keepDays`; null while it is not gone. */
   deleteAt: Date | null;
 }
+/** A current subscription whose end or renewal is late, so that Stripe is asked (migration 5991). */
+export interface EndToCheck {
+  tenantId: string;
+  subscriptionId: string;
+  /** The day it is cancelled to, which passed; null: it is cancelled to none and its renewal is late. */
+  plannedEnd: Date | null;
+  /** It has been asked for more than a day without an answer: tell us, once a day. */
+  report: boolean;
+}
 /** A tenant whose stored billing state `platform_api.billing_advance` moved. */
 export interface BillingAdvance {
   tenantId: string;
@@ -203,7 +212,8 @@ export interface BillingAdvance {
 /**
  * The kinds of billing notice (`platform_api.billing_notices_claim`, docs/design/part-06.md
  * 3.3): a reminder of an overdue payment, a reminder before a trial ends, and the entry into
- * `restricted`, `shut` or `closed`.
+ * `restricted`, `shut` or `closed`. The database also claims `ending` and `ended` (migration 5991): a
+ * server that does not know a kind leaves its notice alone, and it is claimed again after an hour.
  */
 export const BILLING_NOTICE_KINDS = [
   'payment_failed',
@@ -550,7 +560,8 @@ export interface PlatformApi {
   closed_tenants_of(userId: string): Promise<ClosedTenant[]>;
   /**
    * Stores the computed billing state of at most `limit` tenants whose stored copy differs and
-   * closes a card-less trial that ended unpaid; answers what changed. `INVALID_LIMIT`.
+   * closes a card-less trial that ended unpaid; answers what changed. A workspace that ended because
+   * it was cancelled is stored `shut`, never closed (migration 5991). `INVALID_LIMIT`.
    */
   billing_advance(limit: number): Promise<BillingAdvance[]>;
   /** Claims at most `limit` due billing notices, each once (again after an hour, 3 times at most). `INVALID_LIMIT`. */
@@ -559,6 +570,24 @@ export interface PlatformApi {
   billing_notices_claim_region(region: string, limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
+  /**
+   * The day the mail of a claimed `ending:...:held` notice names, the same in every repeat (migration
+   * 5991); null for any other notice and an unknown one.
+   */
+  billing_notice_day(tenantId: string, key: string): Promise<Date | null>;
+  /**
+   * After every mail that names an open-until day, with that day, and before `billing_notice_sent`: a hold
+   * without a day gets it, at least 14 days from now, and the notice of that day counts as sent. The day
+   * that stands; null while there is none, and for an unknown tenant.
+   */
+  billing_end_told(tenantId: string, until: Date): Promise<Date | null>;
+  /**
+   * The late ends and renewals of tenants the region serves, at most `limit`, the longest not asked first;
+   * each one handed out counts as asked now, whether the caller comes to it or not. `INVALID_LIMIT`.
+   */
+  billing_ends_to_check(region: string, limit: number): Promise<EndToCheck[]>;
+  /** Stripe answered about the subscription; it changes nothing else, its token neither. */
+  billing_end_answered(subscriptionId: string): Promise<void>;
   /**
    * Brings the meter rows of the running UTC month in line with the limits of every active tenant:
    * the only function that creates them (tenancy.md §3).
@@ -759,7 +788,8 @@ export interface PlatformApi {
   /**
    * Stores the tenant's Checkout session (or, with null and null, forgets it) and raises the
    * version. True only while the version is still `version` and, for a session, while the tenant
-   * has no current subscription. `terms` is 64 hex digits, given exactly when a session is.
+   * has no current subscription and is not closed; a closing or deletion under way is waited for
+   * (migration 5992). `terms` is 64 hex digits, given exactly when a session is.
    */
   billing_checkout_store(
     tenantId: string,

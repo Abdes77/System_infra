@@ -58,3 +58,9 @@ Skipped: none
 - Changed older tests: `packages/db/test/platform/billing-state.test.ts`, `packages/db/test/platform/billing-offers.test.ts`, `packages/server/test/billing/subscription-end.test.ts`, `packages/server-admin/test/tenants/subscription-end.test.ts` (what each said and says: `docs/DECISIONS.md`); cases added in `packages/db/test/platform/billing-fixed-dates.test.ts`; lists changed in `packages/server/test/isolation/{client-functions.test,whole,world}.ts` and `packages/db/test/client-role.extras.json`.
 - Plan changes needed: none
 - For the chain session: (1) `lock-order.test.ts` depends on the order of arrival and may turn a whole run red; a repair that loosens nothing is to let the extension finish before the subscription is saved, or to save one that does not end the trial. (2) `billing_state` costs 1.6 to 1.8 times as much for ended workspaces alone; 1.15 to 1.2 over all. (3) R5 says "whichever is later" for a closed workspace, D7 says `closed_at`; D7 was built. (4) The token of a subscription (5983) does not contain `cancel_at`; not changed here.
+
+Added by the track session after the review (part of the closing block; for the steps that come next):
+- S01b: a `create or replace` of `billing_state`, `workspace_end` or `subscription_end` says `rows 1` again (the review's repair of the slow claim).
+- S01b: `end_hold_for` of a workspace cancelled before the release is not its last paid day; read that from `workspace_end`.
+- S02a: `billing_end_hold(tenant, end)` runs before the save, so it knows only the period our row holds. Pass the later of Stripe's end and Stripe's
+  period end; with the end alone, a period we had not heard of puts the last paid day past the hold, and the 14 days are lost. A test for it.

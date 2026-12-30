@@ -176,6 +176,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_advance',
       'billing_notices_claim',
       'billing_notices_claim_region',
+      'billing_ends_to_check',
       'intake_profiles_by_signature',
       'meter_due',
     ]);
@@ -415,6 +416,52 @@ describe('the platform functions, as erp_client', () => {
       expect(leaksOf(rows, w.b, [])).toEqual([]);
       const again = await c.query(claim, ['eu', BIG]);
       expect(again.filter((r) => r.tenant_id === w.a.ids.tenantId)).toEqual([]);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `billing_ends_to_check` (migration 5991) takes a region and no tenant id: as
+  // erp_client, in a transaction that is rolled back, with A's subscription cancelled to a day that passed,
+  // `na` (which serves no tenant here) is given nothing and writes nothing; `eu` is given A's, writes nothing
+  // but `billing_end_checks` and answers exactly four columns, nothing of B.
+  it('platform function billing_ends_to_check: in a rolled-back transaction, answers only for the region that serves the tenant, writes only billing_end_checks and answers only tenant id, Stripe id, day and flag', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('billing_ends_to_check');
+    const args = platformInputs.billing_ends_to_check?.args ?? [];
+    expect(args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('client', async (c) => {
+      const sub = 'sub_k1_late_end';
+      const day = daysAgo(1);
+      await c.query('select platform_api.auth_subscription_save($1::jsonb)', [
+        JSON.stringify({
+          id: newId(),
+          plan: PLAN,
+          reference_id: w.a.ids.tenantId,
+          stripe_subscription_id: sub,
+          status: 'active',
+          period_end: day,
+          cancel_at_period_end: true,
+        }),
+      ]);
+      const was = await writesOf(c);
+      const check = 'select * from platform_api.billing_ends_to_check($1::text, $2::int)';
+      expect(await c.query(check, ['na', BIG])).toEqual([]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+      const rows = await c.query(check, ['eu', BIG]);
+      expect(
+        written(was, await writesOf(c)).filter((t) => t !== 'platform.billing_end_checks update'),
+      ).toEqual(['platform.billing_end_checks insert']);
+      expect(rows.filter((r) => r.stripe_subscription_id === sub)).toEqual([
+        {
+          tenant_id: w.a.ids.tenantId,
+          stripe_subscription_id: sub,
+          planned_end: new Date(day),
+          report: false,
+        },
+      ]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      const mid = await writesOf(c);
+      await c.query('select platform_api.billing_end_answered($1::text)', [sub]);
+      expect(written(mid, await writesOf(c))).toEqual(['platform.billing_end_checks update']);
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

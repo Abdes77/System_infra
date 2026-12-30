@@ -23,6 +23,7 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  EndToCheck,
   ExperimentRow,
   ExperimentUnitRow,
   FunnelEvent,
@@ -637,6 +638,37 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
+    },
+    async billing_notice_day(tenantId, key) {
+      const r = await first('select platform_api.billing_notice_day($1::uuid, $2::text) as day', [
+        tenantId,
+        key,
+      ]);
+      return (r as Row).day as Date | null;
+    },
+    async billing_end_told(tenantId, until) {
+      const r = await first(
+        'select platform_api.billing_end_told($1::uuid, $2::timestamptz) as until',
+        [tenantId, iso(until)],
+      );
+      return (r as Row).until as Date | null;
+    },
+    async billing_ends_to_check(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_ends_to_check($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): EndToCheck => ({
+          tenantId: r.tenant_id as string,
+          subscriptionId: r.stripe_subscription_id as string,
+          plannedEnd: r.planned_end as Date | null,
+          report: r.report as boolean,
+        }),
+      );
+    },
+    async billing_end_answered(subscriptionId) {
+      await rows('select platform_api.billing_end_answered($1::text)', [subscriptionId]);
     },
     async meter_open() {
       await rows('select platform_api.meter_open()', []);
