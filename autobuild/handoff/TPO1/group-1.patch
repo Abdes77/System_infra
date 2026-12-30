@@ -1,7 +1,7 @@
 From 9b2246643c8059536fefd79d67ad78fdd98b5fa1 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:14:50 +0000
-Subject: [PATCH 1/5] TPO1S14: build
+Subject: [PATCH 1/6] TPO1S14: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -1327,7 +1327,7 @@ base-commit: 97de28d637f8f6081756cc83ca850eae2a209412
 From 1f89276e7553b4f94da99ac032c222a1ba31a95c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:19:50 +0000
-Subject: [PATCH 2/5] TPO1S14: review
+Subject: [PATCH 2/6] TPO1S14: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -1373,7 +1373,7 @@ index 0000000000..1cfce97530
 From 62a1741130544602fd0aa0b4cb07492b09080cf7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 01:05:03 +0000
-Subject: [PATCH 3/5] TPO1S10: build
+Subject: [PATCH 3/6] TPO1S10: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -3759,7 +3759,7 @@ index e19085a1c7..899f9d0fb2 100644
 From ed2fe687d17e0e180d75cd6a2a7f8b8c2816b3f0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 01:22:20 +0000
-Subject: [PATCH 4/5] TPO1S10: review
+Subject: [PATCH 4/6] TPO1S10: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -3886,7 +3886,7 @@ index 4cf4d3d002..2dc6ed53c5 100644
 From 059a9b6af6c7e3389672719bdcff43c6f42b715a Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 03:22:33 +0000
-Subject: [PATCH 5/5] TPO1S01b: build
+Subject: [PATCH 5/6] TPO1S01b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6126,6 +6126,97 @@ index c8443089cd..148dbb9005 100644
 -  "include": ["src", "test/intake/table-types.test.ts"]
 +  "include": ["src", "test/connectors/send/policy-types.test.ts", "test/intake/table-types.test.ts"]
  }
+-- 
+2.43.0
+
+
+From 4866f7f6c9990c0ae95b359a6c510ec7e035af66 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 03:42:00 +0000
+Subject: [PATCH 6/6] TPO1S01b: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S01b.review.md          | 39 +++++++++++++++++++
+ .../test/connectors/send/repairs.test.ts      | 18 +++++++++
+ 2 files changed, 57 insertions(+)
+ create mode 100644 autobuild/reports/TPO1S01b.review.md
+
+diff --git a/autobuild/reports/TPO1S01b.review.md b/autobuild/reports/TPO1S01b.review.md
+new file mode 100644
+index 0000000000..6da55ef157
+--- /dev/null
++++ b/autobuild/reports/TPO1S01b.review.md
+@@ -0,0 +1,39 @@
++# Review of TPO1S01b · Repairs in the one sender, before posting uses it
++
++No fault found in the product code. One missing test added.
++
++Verify: not run, `pnpm test` of the step's gate paths together with `tools/test/vitest-projects.test.ts` (71 files, 4,856 tests passed), `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (exit 0 each), the gate's comparison of `moved-golden.json` (exit 0)
++
++## Found and changed
++
++1. **Minor, a gap in the tests** (`packages/server/test/connectors/send/repairs.test.ts`). The rule "a question before a renewal that takes too long is answered `paced`" was tested for a tenant's connection only. For our manager it rests on the order of two checks in `renew` (`advertising/transport/managers.ts`): the question first, then the time left of the lease. New case: "our manager: a seal that answers too late for the lease: paced, nothing leaves". With the two checks swapped it was the only case of the file that failed; the code was put back.
++
++It is one case more for the count baseline.
++
++## The three things the builder named
++
++- **`packages/server/tsconfig.json`**: accepted. `pnpm typecheck` reads no other test of the package, so the type test would prove nothing elsewhere; `test/intake/table-types.test.ts` is listed there in the same way.
++- **The comment in `seal.ts`**: accepted. The old one said that the seal is asked twice, which is no longer so. No code changed there.
++- **`paced` after more than 10 s**: accepted, and needed. The lease has at least 50 s left before the question, the token request takes at most 10 s, so at least 30 s stay for storing the answer. Without the limit another process could take the lease over and spend the same refresh token. It can only hold back more, never let more out. For our manager the limit that was there already (60 s of lease less 50 s) has the same effect, since the question is asked before it.
++
++## Checked, no change needed
++
++- **The seal at each await between a 401 and the second request**, by reading: reading the row, asking the features, the claim, the reads under the lease, its extension, and the seal's own answer all come before or at the question; after it stands no other await before the gate, but for `beforeRenewal` (see below). A refusal goes past `refused()`, `pauseRefresh` and the notes, and the last lines give the lease back. A lease lost meanwhile is not touched. A check that throws gives the lease back too.
++- **Who asks nobody**: a living token, one without an end, a paused renewal, one marked dead, and one that another process makes. The refresh job, the managers' job, `callConnector` and the intake hand in no question.
++- **The gate's policy**: the five members, own and inherited, are refused before the token is read, and what was checked is a copy. `sendAsPage` checks before its read. The order of the keys is as recorded.
++- **Stopping a whole vendor by a key**: `''`, `*` and no text are refused before the token is read and in `takeSlot`; after an answer they write no row. Every key advertising makes (account, results, our manager, `connection:<id>`) passes.
++- **Advertising**: `moved.test.ts`, its own tests and the OAuth tests pass unedited. The refusal `feature_off` still becomes the living token for a request that only reduces, and now only when it comes from the renewal's own feature check. The answers of the read of a Page's token are the same, case by case.
++- **`moved-golden.json`** against commit 1d5ddd826a: exactly the five named rows differ, and only as named.
++- **The scan, `purpose`, `pageRefused`, `timeoutMs`**: as the brief says. A hook gets a new object each time, so it cannot change what the other one hears.
++- **Not repeated**: the builder's six planted faults and the long run over the whole package, which rest on the builder's report.
++- **Rule 7**: nothing was copied; `THIRD_PARTY.md` needs no row.
++
++## Frozen files
++
++None changed, neither by the step nor by me: nothing under `packages/*/test/contract/**` or `docs/contracts/**`, and no path of the `protect` list.
++
++Open points: `beforeAttempt` and `beforeRenewal` have no time limit of their own. One that hangs before a renewal holds its send; the lease runs out after about a minute and nothing leaves afterwards.
++For Fable: a seal put on while `beforeRenewal` is still running does not hold that one renewal. The brief orders seal, then hook, and the request itself has the same gap at `beforeAttempt`, so I left both. Asking the seal once more after each hook would close them.
++For Fable: a `TokenSource` of a caller's own hears the uncleaned answer through `answered`, and `connectionSource(...).first()` gives out the token. The door exports both, and the scan cannot see it. TPO1S07 should be read for it.
++For Fable: `Connection.vendor` is checked against the table of rates, not against `Call.vendor`. A caller that names two different vendors would have the wrong seal asked for its renewal; advertising takes both from one value, and posting should too.
++For Fable: the scan does not follow `createRequire` under another name, as before this step.
+diff --git a/packages/server/test/connectors/send/repairs.test.ts b/packages/server/test/connectors/send/repairs.test.ts
+index 32d5955f28..b95a5db94a 100644
+--- a/packages/server/test/connectors/send/repairs.test.ts
++++ b/packages/server/test/connectors/send/repairs.test.ts
+@@ -629,6 +629,24 @@ describe('beforeRenewal', () => {
+   });
+ });
+ 
++it('our manager: a seal that answers too late for the lease: paced, nothing leaves', async () => {
++  const caller = await manager(MINUTE);
++  const before = await caller.state();
++  let isAtTheStart = true;
++  let late = 0;
++  const real = Date.now.bind(Date);
++  // From the start: advertising takes the clock when it is called.
++  vi.spyOn(Date, 'now').mockImplementation(() => real() + late);
++  registerPlatformStop(async () => {
++    if (!isAtTheStart) late = 11_000;
++    isAtTheStart = false;
++    return false;
++  });
++  expect(await caller.send()).toMatchObject(refused('paced', expect.any(Number) as never));
++  expect(reached()).toEqual([0, 0]);
++  expect(await caller.state()).toEqual(before);
++});
++
+ // ---------- 2 and 5: what a call may not hold ----------
+ 
+ /** Every way into the sender, with a source that says whether its token was read. */
 -- 
 2.43.0
 
