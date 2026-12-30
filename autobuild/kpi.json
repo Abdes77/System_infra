@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4917 cases, 0 failed; tenant tables covered 163 of 163; tenant procedures covered 370 of 370; tenant jobs covered 82 of 82"
+    "detail": "4896 cases, 0 failed; tenant tables covered 163 of 163; tenant procedures covered 360 of 360; tenant jobs covered 82 of 82"
   },
   "K2": {
     "value": 100,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 94,
-      "shellKb": 348.26
+      "navP95Ms": 81.9,
+      "shellKb": 348.3
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 94 ms (visited 91.1 ms over 60, hovered 94 ms over 20, 10 pages); shell 348.26 kB gzip (production build)"
+    "detail": "navigation p95 81.9 ms (visited 75.2 ms over 60, hovered 81.9 ms over 20, 10 pages); shell 348.3 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -329,6 +329,18 @@
     "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
     "pass": false,
     "detail": "105 cells missed of 484; one count: 75 missed, worst 5.7 % (5 % 0 busy: most); all causes: 21 missed, worst 19.7 % (5 % 0 busy: all); halved result found: 1 missed, worst 84.4 % (halved 5 % -2 quiet); breakdown, minutes: 8 missed, worst 96 min (breakdown, mean 1, 2 tenants, peak); 36.7 s"
+  },
+  "KAD15": {
+    "value": 0,
+    "target": "0 of 10,000 tenant months charged twice, credited without a payment, not credited or with a wrong fee (1,000 tenants, 10 periods, events repeated, reordered and dropped, kills at every point)",
+    "pass": true,
+    "detail": "0 of 10000 tenant months (1000 tenants, 10 periods, seed 20261224): 0 charged twice, 0 credited without a payment, 0 paid and not credited, 0 with a wrong fee; kills with SIGKILL by point: claimed 8, draft 8, stored 8, line_advertising 8, line_fee 8, finalized 8, opened 9, paid 8, void_marked 8, voided 8, credit_restored 8, refund_booked 8, credit_note 9; events: repeated 5328, reordered 1678, dropped 2674; tenants by history: first 1000, raise 976, lowering 804, renewal 1000, declined 783, void 585, stop 640, refund 384, asked twice while paying 508, asked three times while paying 373, lowered after an early renewal 426, draft made anew 373, credit short of the minimum 261; 17813 events made, 20467 delivered; 12111 of 12191 sums are to the unit what was due, the others less; the job ran beside 1391 tries under way; alarms: {\"paid_without_money\":313,\"invoice_mismatch\":9}, by invoice: {\"paid_without_money\":{\"invoices\":313,\"most\":1,\"caused\":313},\"invoice_mismatch\":{\"invoices\":9,\"most\":1,\"caused\":9}}; 1295 s"
+  },
+  "KAD16": {
+    "value": 0,
+    "target": "0 minor units between the ledger and the invoices, refunds and disputes of the stand-in, by tenant and part (1,000 tenants, every kind of history at least 50 times)",
+    "pass": true,
+    "detail": "0 minor units of difference in 0 of 1000 tenants (seed 20261224), 5174 invoices, 2127 of them lost in part (0 rounded in the order in which the ledger learned of it); events: made 17986, delivered 19070, repeated 3647, late 4533, lost 2563; tenants by history: first charge 1000, raise 712, lowering 806, renewal 975, declined card 595, stop 1000, refund that waited 497, refund that failed 338, refund refused 221, refund tried again 242, dashboard refund 512, dashboard credit note on one line 96, dispute 644, dispute won 336, dispute lost with a part back 182, dispute while our refund was pending 163, dispute of what was refunded 443, refund whose answer was lost 99, dashboard refund while ours was pending 111, void charge paid, then disputed 85, paid by credit without money 123, paid by credit in full 82, budget raised for next month 405, key away for over 7 days, collection ended 100, lead finding used money before the refund 100, late spending 545, spending after the refund 100, lost events 915, rounded amounts 240; 693 s"
   },
   "TS9B-KT2": {
     "value": 0,

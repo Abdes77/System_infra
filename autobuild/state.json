@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "40aa504c5e1229b38d0b3ebc1bc9a1a4ffb90d23",
-    "issued": false,
-    "issued_at": "2026-12-30T10:30:30Z",
+    "issued": true,
+    "issued_at": "2026-12-30T10:58:50Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "1d8da558c0e922dbab46ea9bacf5b29a27ccdda7"
   },
   "steps": {
     "T15US01": {
