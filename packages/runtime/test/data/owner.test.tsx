@@ -8,7 +8,7 @@ import type { RecordRow } from '@erp/records/model';
 import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME_KEY } from '../../src/data/keys.ts';
 import {
   type Connection,
@@ -44,6 +44,11 @@ let host: HTMLElement;
 let root: Root;
 let client: QueryClient;
 
+// Loaded when a record's timeline is first read; here ahead, for its transform does not run on a
+// faked clock, and a press below is meant to send at once.
+beforeAll(async () => {
+  await import('../../src/data/timeline/writes.ts');
+});
 beforeEach(() => {
   vi.useFakeTimers();
   host = document.createElement('div');

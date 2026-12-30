@@ -1636,9 +1636,10 @@ function MeGate({
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
             withEmail: hasEmail,
+            mine: cache.mine,
           })
         : undefined,
-    [hasPrint, hasEmail, api],
+    [hasPrint, hasEmail, api, cache],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
