@@ -1,0 +1,1 @@
+WIP, not gated: S15's results; its full verify runs since 02:12 UTC, 30 December 2026. Only if the container is lost: git apply results.patch, put the report to autobuild/reports/TUI19S15.md, run the full verify, add its line, gate. Removed when S15 closes.
