@@ -2299,7 +2299,7 @@
         "for n in 1 2 3 4 5 6 7; do grep -qF \"part 17 case $n:\" packages/server/test/isolation/part-17.test.ts || { echo \"part-17.test.ts has no title part 17 case $n:\"; exit 1; }; done",
         "for l in 'Own K1 cases:' 'K1 seconds:'; do grep -qF -- \"$l\" autobuild/reports/T17OS14.md || { echo \"autobuild/reports/T17OS14.md lacks: $l\"; exit 1; }; done",
         "grep -q '^- T17OS14:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS14:\"; exit 1; }",
-        "for n in 1 2 3 4; do grep -qF \"part 17 K2 case $n:\" packages/permissions/test/matrix/part-17.test.ts || { echo \"part-17.test.ts has no title part 17 K2 case $n:\"; exit 1; }; done",
+        "for n in 1 2 3 4; do grep -qF \"part 17 K2 case $n:\" packages/permissions/test/matrix/part-17.test.ts packages/permissions/test/matrix/part-17-procedures.test.ts || { echo \"part-17.test.ts and part-17-procedures.test.ts have no title part 17 K2 case $n:\"; exit 1; }; done",
         {
           "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/isolation/part-17.test.ts packages/server/test/purchasing packages/permissions",
           "timeout_s": 2700
