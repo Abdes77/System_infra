@@ -1,4 +1,4 @@
-# TADM: hand-over (last change 30 December 2026, 14:35 UTC)
+# TADM: hand-over (last change 30 December 2026, 16:27 UTC)
 
 Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, the last TADMS25a; the plan has 75 since TADMS06b holds 23c and 24a, TADMS25a holds 18e and TADMS25b holds 26c. What follows can be built without TADS; everything else waits for TADS in `main`.
 
@@ -7,7 +7,7 @@ Chain C builds on the copy `claude/final-build-tadm-e-c`. 34 steps are closed, t
 | TADMS25b with 26c, and the code of 06c | built and reviewed; one shared full run is under way (order 159); afterwards `tools/briefs.py` | lane 1, `TADMS25b.patch` (over the head) |
 | TADMS06c | built and reviewed; its code goes with 25b, its reports and its part of `docs/ARCHITECTURE.md` close it. Before it is issued its last check in the plan becomes `verified TADMS25b` | `06c/` |
 
-- `main` is merged up to ce3475a2dd and all merges are reviewed (`autobuild/reports/TADM-merge-main.md`, `.review.md`). Its full run is that of TADMS25b with 26c, which comes next: until then the head has had typecheck, lint, check, K1, K2 and the tests of the parts it touches, no full run.
+- `main` is merged up to 44b7b2e62c and all merges are reviewed (`autobuild/reports/TADM-merge-main.md`, `.review.md`). Its full run is that of TADMS25b with 26c, which comes next: until then the head has had typecheck, lint, check, K1, K2 and the tests of the parts it touches, no full run.
 - `tools/`: `join-rec.sh <n> <step>` joins with the record of a lane, `close.sh <n> <step>` makes both gates; `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.
   Copy them to `.tmp/`. With the record of that run (`autobuild/reports/<step>.verify.json`) a join needs no second run.
 - Join: when `ab.mjs next` has issued the step, apply its patch, copy report, record and lines, then the gate, then the review report back in place and the gate again.

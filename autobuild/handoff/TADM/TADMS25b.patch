@@ -509,6 +509,50 @@ index 0000000000..95c2be237a
 +- TADMS26c review (open, money, low; for TADM2): `acceptTax` takes any line with a rate, only the view refuses one without `tax_unusual`; `invoices.accept` has to refuse it too, or a rate of 0 can be set by a direct call.
 +- TADMS26c review (open, low; for TADMS27): a deposit in doubt is shown as waiting for staff from its first moment, while the server still looks for a day and no word is accepted for five; the text of `twin_open` names another movement where there may be none.
 +- TADMS26c review (note; for TADMS26): of two stops, an unknown one hides `funds`; whoever reads the stops should name each cause that is known.
+diff --git a/autobuild/reports/TADMS25b.verify.json b/autobuild/reports/TADMS25b.verify.json
+new file mode 100644
+index 0000000000..7eb422a6fd
+--- /dev/null
++++ b/autobuild/reports/TADMS25b.verify.json
+@@ -0,0 +1,38 @@
++{
++ "step": "TADMS25b",
++ "at": "2026-12-30T14:44:48.559Z",
++ "exit": 1,
++ "seconds": 5387,
++ "files": 3854,
++ "tests": 175322,
++ "failedTests": 1,
++ "failedFiles": [
++  "packages/server/test/billing/webhooks.test.ts"
++ ],
++ "hash": "ab5e14eaf1ed785dc8c66e40a20e0f7c1515c815ae89cc97dadc7dd77c6b9a44",
++ "code": {
++  "packages/server-admin/src/advertising/account-views.ts": "50cd54117409713de42703b0b08e7be129d9f7228c8b701a78d72a3dabfae53f",
++  "packages/server-admin/src/advertising/invoice-views.ts": "249133793c18e3a667a30eb3374d586dc5aa795c7e0d0137430e0df637ed0b5c",
++  "packages/server-admin/src/advertising/invoices.ts": "af08036d6f2cf27cdd677ec56641c8c26884901b538710135b34304f519cbea8",
++  "packages/server-admin/src/advertising/money-views.ts": "c4f0999382efd5976632a2c096abedcf42d59886b3e57a1378b21f06589022c6",
++  "packages/server-admin/src/procedures/advertising/managed.ts": "4911c7af6fa967cc3ddfae4fb2aa3d9b02e2aaeaef09d81a8d0316f7ed230df7",
++  "packages/server-admin/test/advertising/account-views.test.ts": "246590d30f55e84fe2bbb42eb030577c8bd4b6dc5aaca01d5c70faf03901e92b",
++  "packages/server-admin/test/advertising/invoice-compare.test.ts": "21bb8d580dc32b79bd6e4d29f76c8e445dff7ca5b92dcbf4e9fc9bca8ad76efa",
++  "packages/server-admin/test/advertising/invoice-views.test.ts": "f27f1fc8efcf37aff2bc6e175d8d001f4ed6cef0190bcce4a49bf39970d841f0",
++  "packages/server-admin/test/advertising/managed.test.ts": "d8e6bc7eb4955b0ff2ec59e57a8a4380a761e139f3c646a83062cb972b5ec364",
++  "packages/server-admin/test/advertising/money-views.test.ts": "069b80dfca33c2623f3a823b05fa0713b06f83a5bcae9e7d8667b413b758ac3f",
++  "packages/server-admin/test/advertising/stand-in-ledger.ts": "13f52fec263516a1ac48e7bb307f813667373ef80f910038a602b3e94001abda",
++  "packages/server-admin/test/advertising/view-facts.ts": "4fff38333f18e764e5f2ef8012aa1c098365935e3c41ce0a36eff9f935e5739b",
++  "packages/server/src/advertising/managed/index.ts": "b5ab10403ccdee8bad9344206597ac0cdfdd0ed4a0f8ceffac9044a1f2fddbec",
++  "packages/server/src/advertising/managed/locales/en.json": "a4e976810783440ff92d61c0b3060341123e568bd103ae7b1f11c03ea5075af9",
++  "packages/server/src/advertising/managed/spending-gate.ts": "55aaad5e20e24a12a344458f4765d9ff58895c37a903fc897e9eeadbca5978fa",
++  "packages/server/test/advertising/managed/attacks/cases.test.ts": "e1159985d43fb29b256323ca5ddbd773180aba591d466e858cf1aac1e88db5fc",
++  "packages/server/test/advertising/managed/attacks/foreign-ids.json": "79083204c99d6b0cf6c63038da29cf2ca28db2b8752bbee9a227a43d36aaa5a5",
++  "packages/server/test/advertising/managed/attacks/leaks.json": "639d28500bac730f2649626861b495a7395e877b90f3df092da1b253bfc9c02b",
++  "packages/server/test/advertising/managed/attacks/lying-platform.json": "94282e82e52f78c531a796b61b58ad845c3fbd7c618e5dd5d28e9e26bfc5e9b3",
++  "packages/server/test/advertising/managed/attacks/people.json": "4177e3432fc4465203c6fa4fe93d4868b8640bdfa97041c3f77e11bd116b2d07",
++  "packages/server/test/advertising/managed/second-half.test.ts": "80c1d7c43a7f8fb8411b37cac72ac8db48afc5d6afc2fecdc95eb00120e4fc6d",
++  "packages/server/test/advertising/managed/spending-gate.test.ts": "e5c4d565f6f028333cc6c02020ca09ba17b6f3a2dcdad978415f0bdab03c1f6b",
++  "packages/server/test/isolation/world.ts": "d224112bde02f38db84ddc6c386cabc99fbff4b872c41dafa96a3cfc61f62e05"
++ }
++}
 diff --git a/packages/server-admin/src/advertising/account-views.ts b/packages/server-admin/src/advertising/account-views.ts
 new file mode 100644
 index 0000000000..f91c8d74f1
