@@ -8,11 +8,13 @@ export {
   type PickerField,
   type PickerPage,
   type PickerRecordType,
+  type PickerView,
   PlaceScopeProvider,
   TypeScopeProvider,
 } from './context.tsx';
 export { DataSourcePicker } from './data-source.tsx';
 export { ExprEditor, type ExprEditorProps } from './ExprEditor.tsx';
+export { ExprWithFormula } from './ExprWithFormula.tsx';
 export { exprToQuery, parseExprText, queryToExpr, type RuleField } from './expr-rules.ts';
 export { ListEditor, type ListEditorProps } from './ListEditor.tsx';
 export { LocalizedTextEditor, type LocalizedTextEditorProps } from './LocalizedTextEditor.tsx';
@@ -34,6 +36,8 @@ export {
   RecordPanelPicker,
   type RecordPanelPickerProps,
   RecordTypePicker,
+  ViewPicker,
+  type ViewPickerProps,
 } from './pickers.tsx';
 export {
   matchRoles,
