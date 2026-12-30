@@ -40,6 +40,9 @@ For every settled day of a managed account staff can see what the platform's own
 - **It is our cost and touches no money of the customer**: no call of the funds port, no change of `booked_through`, of figures or of a limit.
 - Seven days without a readable answer: alarm `fees_unread`, once.
 
+**Replan of 29 December 2026:** without the feature keys the door lets no spending by country out (TADSS07e lets the figures of account and campaign out, no more). Then no request is made: the whole day is `unassigned`, as with a binding without `countrySpend`, no alarm `fees_unread`, and nothing is asked again after the last booking. It is our cost, reckoned at the dearest rate, and touches no
+money of the customer. A case.
+
 ## Done when
 
 - a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
@@ -48,8 +51,7 @@ For every settled day of a managed account staff can see what the platform's own
 - another tenant's account id: nothing read, nothing written; one attack case of your own (contract section 4) in group `others-money`: a fee that would be booked against prepaid money
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/country-spend.test.ts packages/server/test/advertising/platform-fees` passes, and `pnpm kpi:k1 --gate`
 - `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS22d` exit 0; last, **builder only**,
-  `node autobuild/steps/tads-checks.mjs save TADSS22d` (contract section 1); the report has `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  --step TADSS22d` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`, `Provides:`
 
 ## Out of scope
 

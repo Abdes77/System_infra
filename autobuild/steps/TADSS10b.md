@@ -73,7 +73,7 @@ to a platform.
 - A need that a read or `callWire` got is written to the account (`needs`, `needs_who`, `needs_from` = the operation) when it has
   none, or one from the same operation, and ends when that operation works again.
 - An `AdsRefusal` is no mistake: no alarm `our_mistake`, not counted by the breaker, class `invalid` with its own code.
-- **`feature_off` and what lowers**: the door lets a pause and a removal out without the feature, nothing else (TADHS16e; contract
+- **`feature_off` and what lowers**: the door lets no change but a pause and a removal out without the feature (TADHS16e; contract
   section 8). A lowering request that is no pause (budget, end day, cap) and gets `feature_off` is not asked again: the answer is
   `pauseInstead`.
 
@@ -91,6 +91,12 @@ to a platform.
 - **A wrong pair of currency and digits is an error of the read, never a value** (TADT2, point 6): class `invalid`, alarm `our_mistake`,
   once a day and account; `readWire` answers `error`, and no caller may take it for "no budget" or for an empty list.
 - **Wrong digits are ours, never the platform's** (TADG): on a change Google's build throws a `TypeError` without a `WireError` as cause, on a read its answer is of class `unknown`. Both end as `our_mistake`: nothing written, alarm, **no retry**. `wireContext` (TADSS10d) refuses such a currency before the request, so a real `unknown` keeps its retries.
+- **A stop leaves whatever the currency** (review of TADSS10d, contract sections 8, 12, 13, 15; attack case A4-22 holds it): `wireContext` refuses an account in a currency its wire does not take, for every request. For `setStatus` to `paused` or `removed`, and for nothing else, the door builds with `stopContext(account, now)` (`core/context.ts`: the same context with digits `NaN`, so an amount in the request throws), proves the built request with `onlyReduces` before it leaves, and reads the answer back with `wireContext`; without one (the currency again) the change stays `unknown` and is settled by the read-back, never taken for failed.
+- **A step named as an operation of the contract holds that very operation of the wire** (same review): a closure such as Google's `accountCapFor(ids)` carries ids past `idsOfInput` and `unlistedId`. Its step is named `accountCapFor` and its input is `{ ids, value }`; a step whose operation is not the wire's own is refused as `our_mistake`.
+
+**Replan of 29 December 2026:**
+
+- `ReadEnv` gets `readBackOf?: string`, the id of our change (TADSS07e), and `readsFigures?: true` (TADSS07e); `readWire` hands them to `sendWire` as they are. `readWire` alone does; `callWire` and a changing request never have one. The first is given by TADSS17 and 19c alone, the second by TADSS22b alone. A case for each: given, it arrives at the door; left out, it is not there.
 
 ## Done when
 
@@ -109,8 +115,7 @@ to a platform.
   packages/server/test/advertising/seams.test.ts packages/server/test/advertising/context.test.ts` passes, and so do the
   other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS10b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10b` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS10b` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope

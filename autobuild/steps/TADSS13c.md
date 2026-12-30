@@ -39,8 +39,7 @@ For every managed account the server can say which second net holds beside the g
 - **planted**: unknown read as `guard`; the instant of receipt taken for `askedAt`; a balance from the future accepted: each turns a test red
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/protection.test.ts` passes
 - `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS13c` exit 0; last, **builder only**,
-  `node autobuild/steps/tads-checks.mjs save TADSS13c` (contract section 1); the report has `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  --step TADSS13c` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`, `Provides:`
 
 ## Out of scope
 

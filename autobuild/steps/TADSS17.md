@@ -50,10 +50,8 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
   (contract section 15). Another key, null or a throw: alarm `our_mistake`, once, the row stays `unknown`, so its money is counted; **no other
   step is ever sent in its place**. A pause is excepted as always: it is sent again.
 - Without an `open_step` no changing request had left: the change goes back to `ready` and nothing is counted as unapplied.
-- **Without the feature the read-back still works** (TADHS16e; contract section 8): the door lets the reads of one object, its list
-  and its figures out for an account we hold. So a change in doubt, a pause above all, comes to its end by itself. Should the door
-  refuse all the same (`feature_off`), nothing is concluded from it: the change stays `unknown`, its money counted, asked again
-  every 30 minutes.
+- **Without the feature the read-back of a pause still works** (TADSS07e; contract section 8): the read names the change (`readBackOf` in `ReadEnv`) and is sent while its `open_step` stands, so before the step is recorded. A read-back of any other change stays in. Should the door
+  refuse (`feature_off`; also when the token has run out), nothing is concluded from it: the change stays `unknown`, its money counted, asked again every 30 minutes.
 
 **From the finished steps (23 December 2026, chain C):**
 
@@ -86,8 +84,7 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/read-back.test.ts` passes, and so do the
   other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS17` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS17` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS17` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope

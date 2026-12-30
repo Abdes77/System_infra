@@ -18,6 +18,7 @@ There is a place for what a platform's fee cost us per day and country, and for 
 - packages/db/migrations/tenant/4116_ads_platform_fees.sql; the shared lists (added lines); packages/db/test/tenant-rows.ts (a factory)
 - packages/server/src/advertising/core/keep.ts (one table more), core/owned.ts (`noteAsset` takes `country`), their tests
 - packages/db/test/ads-platform-fees.test.ts
+- packages/server-admin/src/lifecycle/export-columns.ts and packages/server/test/export/export-secrets.test.ts: the lines below
 
 ## Do not change
 
@@ -36,18 +37,26 @@ There is a place for what a platform's fee cost us per day and country, and for 
 - `noteAsset` keeps its signature with one optional member `country?: string | null`. **For the kind `place` the label is the platform's own answer, word for word** (contract section 15): today `shortLabel` cuts every label to 500 characters and drops what cannot be stored; for a place
   that is refused instead (`place_unclear`), because a binding reads the country out of it. For the other kinds it stays.
 
+**Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
+
+- **What the customer gets in an export** (contract section 5). `ads_platform_fee_days` gets a line in `TENANT_COLUMNS`; `rate_ppm` and `fee_minor` are left out (reason: what a platform's fee cost us), every other column is named. `ads_assets.country` is named. `ads_accounts.cap_reading` and
+  `ads_settings.port_owed` are marks of our app, as `ads_reads.cursor` is: left out. Each of the four columns left out is added to the second list of `export-secrets.test.ts`. `EXPORT_RULE` stays: nothing that was in an archive goes. One DECISIONS line for the fee.
+- The new columns are one on each of three tables: `ads_assets.country`, `ads_accounts.cap_reading`, `ads_settings.port_owed`.
+- The table is `keep` in `tenant-tables.ts`, so it needs no entry in `restore/versions.ts`. The two titles of `tenant-tables.test.ts` become "87 keep in all" and "65 restore, 82 keep" (the baseline gets the new names). `ADMIN_NO_DELETE` of `packages/db/test/tenant/base-tables.test.ts` gets the table. `packages/server/test/isolation/world.ts` gets its rows: K1
+  counts 170 tables then.
+
 ## Done when
 
 - `ads-platform-fees.test.ts`: every check of the table with one row that breaks it; another tenant's rows are not seen, not written, not deleted
 - `pnpm test packages/db`; both `db:migrate` commands twice; `pnpm check:migrations`; `pnpm kpi:k1 --gate`
 - a place's label of 500 characters is kept letter by letter, one of 501 or with a lone surrogate is refused and no row is written, a picture's is cut as before
 - each check of the three new columns with one row that breaks it
+- `packages/server/test/export/export-secrets.test.ts` and `packages/server-admin/test/lifecycle/export-ads.test.ts` pass, the second with a planted fee: the archive holds the day's spending, neither our rate nor our fee, and its manifest names the four columns left out
 - cleaning of fee days 24 and 26 months old; `linear.test.ts` and `locks.test.ts` with the new table
 - `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-platform-fees.test.ts packages/server/test/advertising/keep.test.ts
   packages/server/test/advertising/locks.test.ts packages/server/test/advertising/linear.test.ts` passes
 - `node autobuild/steps/phases.mjs` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS04b` exit 0; last, **builder only**,
-  `node autobuild/steps/tads-checks.mjs save TADSS04b` (contract section 1); the report has `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  --step TADSS04b` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`, `Provides:`
 
 ## Out of scope
 

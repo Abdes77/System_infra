@@ -69,6 +69,12 @@ Who works on the next tracks, runs the system or must decide something finds it 
 - **From 02c:** the two numbers of `docs/design/part-41.md` 14.7 (1,024 and 100) are corrected by the chain session with the early landing (25 December 2026): check that they came back with `main`.
 - **From the review of 07b:** `docs/ARCHITECTURE.md` (about line 11261) and `docs/HOWTO.md` (about line 2818) still call `transport/wire-types.ts` a byte copy; it is one re-export since 07b.
 
+**Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
+
+- ARCHITECTURE, "What still wakes or keeps awake a dedicated database": live advertising does, for as long as a workspace's state is not `off`; advertising that is off or never began does not (`wakes`, TADSS23).
+- RUNBOOK: a deletion that waits for advertising (what it waits for, the rule after 30 days, open the workspace again when a platform gives the last figures no more); a workspace that was closed while a pause had failed: what still runs there, and the alarms.
+- The hand-over has `account` of each job with the two that settle and why (contract section 8), and whether the door lets reads out without the features in `main`.
+
 ## Done when
 
 - every item of Q41.1199 has its place (a list in the report)

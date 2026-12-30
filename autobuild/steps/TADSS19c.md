@@ -22,7 +22,7 @@ and a pause that fails is tried until it works.
 - packages/server/src/advertising/changes/{pause-job,resume}.ts, changes/stop.ts (platform and everything), jobs.ts, start-up line
   for the seal in jobs.ts
 - packages/server/test/advertising/changes/{stop,pause-job,resume}.test.ts
-- packages/server/test/isolation-jobs/advertising-tads.ts: this job
+- packages/server/test/isolation-jobs/advertising-tads.ts: this job; packages/server/test/jobs/accounts.test.ts: its line in `SETTLES`
 
 ## Do not change
 
@@ -48,7 +48,7 @@ and a pause that fails is tried until it works.
 - A stop cancels no cap that is under way (`isCapUnderWay`, TADSS15a): it is read back and ended, and sends nothing new.
 - **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. The first act
   is not a check of a feature. **A stop only pauses or removes, never lowers.**
-- Without the feature a pause leaves and is read back like any other (TADHS16e). Only when the door refuses that read
+- Without the feature a pause leaves and is read back like any other (TADSS07e: the read names the change, `readBackOf`, and is sent while its `open_step` stands, before the step is recorded; contract section 8). Only when the door refuses that read, as with a token that has run out
   (`feature_off`): the platform's good answer counts, `noted.unread` true, and the alarm `pause_failed` tells staff to look once; a
   lost answer is sent again as always; where a good answer proves nothing (TikTok), it is sent once more after an hour and then
   counted so.
@@ -65,7 +65,7 @@ and a pause that fails is tried until it works.
   first: a cap that a stop cancelled is judged anew, and no start leaves while the caps do not fit. It may be asked for some accounts alone (`start` after a platform's key came back, TADSS19d).
 - A pause is confirmed with the step's own `readBack` when it has one (LinkedIn asks `readState`, because a wrong currency makes its wire refuse `getObject`), else with `getObject`.
 - The seal and the stop hold for a cap too: `watchSpend` and the guard are asked again when it goes on.
-- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- `defineJob` names `account: 'settles'` for `advertising.pause` (contract section 8; the check `job-account` refuses a job without it). Its line with the reason goes into `SETTLES` of `packages/server/test/jobs/accounts.test.ts`; why, and what it may do in a closed workspace: contract section 8.
 - **The pause job repeats a lost pause without a look** (Q41.1154, 25 December 2026) and stops repeating when the pause is no longer wanted; `confirmed` comes from a read alone.
 
 ## Done when
@@ -78,6 +78,7 @@ and a pause that fails is tried until it works.
   `all` sealed, one platform only (null), the platform database down
 - a stop at each point of a running raise: before the claim, between read and commit, after it, while the answer is out: at the end
   nothing runs
+- a workspace that is closed while a pause fails: the job goes on by its own `again` until the platform says paused, and sends nothing else there
 - a stop of a platform with three tenants; a stop with 40 campaigns
 - a pause that fails 60 times and then works, is unknown, is refused; the alarm
 - going on: only what `safety` paused; a stop by staff cannot be ended by the tenant
@@ -85,8 +86,7 @@ and a pause that fails is tried until it works.
   packages/server/test/advertising/changes/pause-job.test.ts packages/server/test/advertising/changes/resume.test.ts` passes, and so
   do the other commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS19c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19c` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS19c` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope

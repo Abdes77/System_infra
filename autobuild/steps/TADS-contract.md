@@ -10,21 +10,34 @@ the spec; read the ones your brief names in full, not the whole file.
 
 A full `pnpm verify` takes about **3,650 s** on this container (TADSS01, 25 December 2026; 1,150 to 1,900 s before), longer than a gate may (1,000 s;
 `autobuild/CHAIN_C.md`, difference 8). So the gate of a step runs the step's own checks, then
-`node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for proof of one full run
-that the **builder** made:
+`node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and asks for proof of one full run of exactly this code.
+**Since 30 December 2026 (order 1031) that run is the session's, not the builder's.** This wins over every brief, also over one that still says `save` "builder only" (TADSS10d).
 
-- `pg_ctlcluster 16 main start` first. **Once, last**, when every other "Done when" item holds:
-  `mkdir -p .tmp; nohup flock .tmp/machine.lock node autobuild/steps/tads-checks.mjs save <step id> > .tmp/save.log 2>&1 &`
-  (the lock waits for the short runs of the second lane and keeps them out while the full run goes). Wait for it in
-  calls of under ten minutes; never end your turn while it runs. It writes `autobuild/reports/<step id>.verify.json`
-  (never edit it) and prints `Verify: exit 0 in <s> s (…)`: copy that line to the start of a line of your report.
-  A code change after it makes it void (`verified` fails); a change of a document does not.
+**The builder** starts `pg_ctlcluster 16 main start`, runs the step's own checks, the three `--only` phases and every test file it touched or added, the last ones **in all node projects** (`pnpm test <files>` or `tads-checks.mjs tests <files>`; never `--project node` alone, which leaves out the files of the
+other node projects). It neither starts nor waits for a full run. Its report says `STATUS: DONE` when everything else holds, with the line `Full run: left to the session` at the start of a line.
+
+**The session** makes the full run between the builder's end and the gate, in one of two ways. Both write `autobuild/reports/<step id>.verify.json` (never edit it) and put `Verify: exit 0 in <s> s (…)` where the builder's line stood. A change of code after it makes it void (`verified` fails); a change of a document does not.
+
+- **Here:** `mkdir -p .tmp; nohup flock .tmp/machine.lock node autobuild/steps/tads-checks.mjs save <step id> > .tmp/save.log 2>&1 &`
+  (the lock keeps the short runs of a second lane out while the full run goes); wait in calls of under ten minutes.
+- **By GitHub:** the step's work is committed and pushed first, on a branch with an open pull request to `main` (GitHub runs nothing else). In this order:
+  1. The builder has ended with its report; the gate is not started. `git status` shows the step's files alone. Do not touch `autobuild/state.json`; it is committed as it stands.
+  2. `git add -A && git commit -m "<step id>: <title of the step>"` (with the closing lines), `git push`, `sha=$(git rev-parse HEAD)`. The first line begins with the step id.
+  3. Push nothing more until the run has ended: a second push cancels its browser parts. A pull request in conflict with `main` gets no run at all: then the run is made here.
+  4. `node autobuild/steps/tads-checks.mjs github <step id> $sha`: again until it no longer says `has not ended`. It asks for every job of `ci.yml` (static, all parts of tests and browser, second-factor, e2e, verify), ended and green, the newest run of each, and for the same code here as in that commit.
+  5. Only then `node autobuild/ab.mjs gate --wait 90`. It makes its own commit on top (state, report, record).
+  6. Red: the builder repairs it, new commit, new push, new `sha`, from 2. A step that ends **blocked** after such a commit leaves its work on the branch (`ab.mjs` parks only what is not committed): `git revert` it, and say so in the hand-over.
+- What an early commit changes for `ab.mjs`: nothing. "No work" is asked only when there is no report; `base` is the commit at the issue and `built` that of the gate, so the reviewer's `git diff base built` holds the early commit too. For that reason merge `main` never between the issue and the gate. `only`, `scope`, `free` and the hash
+  of `verified` read commits and working tree together.
+- GitHub tests the branch **merged with `main`**, not the branch alone. A red there that comes from `main` is still a red.
+- A known red (below) never counts as green, here or there.
+
 - **Before every full run the local databases are made anew** (section 5; order 165 of 24 December 2026): `erp_test` grows with every run
   and slows the tests that read every tenant's rows. Never while another test run or server of this checkout is up.
 - A test closes the connections it opens when it ends, not when the file ends: the server has 100 for all files (TADS-F5).
 - A run with a failing test is not `exit 0`. A failing test of this track is fixed at its cause. A test the track
   does not touch: run that file alone; when it passes alone, write it at the end of `autobuild/FINDINGS.md` (id
-  `TADS-F<n>`, file, test, how many runs) and in the report, and run `save` again. A step never closes on a red run.
+  `TADS-F<n>`, file, test, how many runs) and in the report, and make the full run again (at GitHub: the failed jobs again). A step never closes on a red run.
 - A full run has the container to itself: no second test run, server or browser beside it. One step is built at a time.
 - **Slow commands side by side** (chain C, 23 December 2026). Every test and check still runs, as often as before; only the waiting gets
   shorter. Commands that do not depend on each other go into one call, each with its own log and exit code:
@@ -65,9 +78,10 @@ nothing; edit, commit, `replan`, `resume`, `next`. A step committed by `takeover
 Both are merged (TADK `fccd63fb6`, 25 December 2026; TADH `60cd040ec`), and so are `@erp/ads-text` and the five wires. The free half (17 steps) is
 done. The gate still runs `needs`. What `main` has under another name than the specs stands in docs/DECISIONS.md ("TADS: names that differ
 from the specs", TADSS01) and in autobuild/PLAN_REVIEW.md, "Replan of 25 December 2026"; the merged code wins over a brief.
-Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every binding.
-- Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b),
-  `advertising/funds/**`, `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
+`main` 4117a9995 was merged on 29 December 2026 (autobuild/reports/TADS-merge-main-2.md and its review).
+Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
+- Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b, and the files TADSS07e names),
+  `advertising/funds/**`, `packages/server/src/advertising/platforms/**` and `packages/server/test/advertising/platforms/**` (TADL2's, in `main`), `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
   `templates/crm/**`, `tools/checks/**`, `docs/design/**`, `docs/plan/**`, `autobuild/specs/**`, an applied migration of
   another track. A need there: `STATUS: BLOCKED` with the exact need.
 
@@ -116,6 +130,10 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
   `beforeAll` with that hook's own time limit, dropped in `afterAll`. Patterns: `packages/db/test/dated/scratch.ts`,
   `packages/server-admin/test/staff-roles/scratch.ts`; for tests of the server after the merge `sim/world.ts` (TADSS08a). Nothing in
   `erp_test` is "put back afterwards": another file reads it in between.
+- **A test file that changes process-wide things** (mocks a module, stubs or writes the environment, moves the clock, fills a registry or a seam) starts with `vi.hoisted(() => vi.resetModules())` and undoes everything in `afterAll`, `vi.resetModules()` last: copy the block of
+  `packages/server/test/advertising/linear.test.ts`; one that writes `process.env` also takes the copy `envBefore` and calls `restoreProcessEnv(envBefore)` (`vitest.config.ts`, `FRESH_MODULE_REASONS`). No gate wants it, but without it the file gets a process of its own and costs about two seconds more.
+- **The count baseline** (`tools/test/count-baseline.json`) is written anew by every step that adds, renames or moves tests, **before** the full run, because the file counts as code: run the test files you added or changed with vitest's JSON reporter and put their entries in place, in the form `node tools/test/count.mjs --write` gives. After the full run
+  `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` (`docs/HOWTO.md`, "Keep pnpm verify under its limit") shows that nothing is missing or skipped more; a name that is gone is named in the report with its reason. After a run of GitHub there is no `.tmp/verify`: the builder then makes the comparison for the files it touched, and the next full run here makes the whole one.
 - **Time in tests of the platform functions.** They refuse a time more than 5 minutes from the real one. Outside a scratch database with
   the row of `platform.ads_test_clock` keep `now` real and move the stored times back as the migrator.
 - **Runs that `ads_due` asks for**: put wakes, begin takes, done moves later. `ads_due_begin` is the first act of a run, before it
@@ -140,7 +158,7 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
 - `pnpm db:migrate` and `pnpm db:migrate --target test` bring the local databases up. A migration applied once
   refuses a changed file (`MigrationChangedError`). **Until the track is merged, a mistake in one of our own migrations 4110
   to 4119 is corrected in the file itself**, then the local databases are rebuilt: drop every database listed in
-  `tools/db/lib.mjs` under `databases`, `pnpm db:setup`, both `db:migrate` commands, then
+  `tools/db/lib.mjs` under `databases` (13 since the merge of 29 December 2026; the list counts, not the number), `pnpm db:setup`, both `db:migrate` commands, then
   `pnpm test tools/seed/platform.test.ts` once before any other test.
 - **Our numbers:** 4110 to 4114 tenant, 4115, 4117, 4119 platform (applied by the free half); 4118 platform (TADSS05d); 4116 **tenant**
   (TADSS04b). `advertising.manage` came with `main` (3901), so 4116 is no longer a permission. All ten are used: a further need of the
@@ -149,8 +167,15 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
 - The shared lists: `packages/db/src/{tenant-tables,contract,platform-api,index}.ts`, `packages/db/src/schema/*.ts`,
   `packages/db/test/{tenant-rows.ts,tenant-tables.test.ts,client-role.extras.json}`,
   `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/{client-functions,platform-api}.test.ts`,
-  `packages/server-admin/src/{lifecycle/delete.ts,restore/outside.ts}`, `packages/i18n/locales/*.json`, `docs/DECISIONS.md`. Other tracks
+  `packages/server-admin/src/{lifecycle/{delete,export-columns}.ts,restore/outside.ts}`, `packages/server/test/export/export-secrets.test.ts`, `tools/test/count-baseline.json`,
+  `packages/server/test/jobs/accounts.test.ts`, `packages/i18n/locales/*.json`, `docs/DECISIONS.md`. Other tracks
   add lines there too: add yours at the end of the list they belong to, change nothing else.
+- **What a customer gets of a new table or column** (part 11's export; `packages/server/test/export/export-secrets.test.ts` is red without it). Every new tenant table and column gets its line in `TENANT_COLUMNS` of `export-columns.ts`, or in
+  `COLUMNS_LEFT_OUT` with a reason; an id of staff gets a line in `REPLACED_VALUES`. A name that matches `SUSPECT` of that test, and every column left out whose name does not, is decided in the test's two lists. A table whose title in `tenant-tables.test.ts` holds a count renames
+  that test, so the baseline gets the new name. A table of kind `keep` needs no entry in `restore/versions.ts`. These files are in "Owns" of every step that adds a table or a column.
+- **Six columns that go to the customer have no writer yet**: `ads_changes.error`, `.guard`, `.before`, `ads_objects.data`, `ads_accounts.resume_plan`, `ads_assets.label`. A platform's own words (but for the label of a place, section 15) and raw answers belong in `error_message`, `noted` or `steps`, which are left out. A step that
+  needs them in one of the six moves that column to `COLUMNS_LEFT_OUT` and raises `EXPORT_RULE`.
+- **A tenant procedure that is mounted needs its row** in `packages/server/src/assistant/rules/` (check `assistant-actions`; `docs/HOWTO.md`, "Tell the assistant about a new procedure"): one file for the group `advertising`, one import in its `index.ts`. A file that reads record events calls `registerRecordReaction` and is imported by `assistant/index.ts`.
 - **Also shared between steps of this track**: `packages/server/test/advertising/{locks,linear}.test.ts`, `test/advertising/attacks/*.json`,
   `packages/server/test/isolation-jobs/advertising-tads.ts`, `packages/server/src/advertising/jobs.ts`. When two steps were prepared side by side, the
   second runs these tests again after the two are joined.
@@ -204,9 +229,16 @@ Written for TADY, TADA and TADO too.
 
 | Layer | Asks | Taken away by |
 | --- | --- | --- |
-| our jobs (`runJob`, and the schedules before it) | the job's feature in `tenant_runtime`: plan and override, **not** the billing stage, a trial's offer or `readonly_features` | a plan or override without the key; a closed tenant runs no job at all |
+| our jobs (`runJob`, and the schedules before it) | the job's feature in `tenant_runtime`: plan and override, for a job that `records` **not** the billing stage, a trial's offer or `readonly_features` | a plan or override without the key. For a job that `waits` the stage and a trial's offer count too (`packages/jobs/src/account.ts`). A closed tenant runs only jobs that `settles`, until its deletion begins to remove rows |
 | our procedures | stage first (`lockExempt` passes), then the feature, reduced by a trial's offer and in stage `restricted` by `readonly_features`, but never by a key that a `lockExempt` procedure names | all of these; a tenant that is closed, or whose trial has run out, answers `NOT_FOUND` |
-| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; without them only **pauses and removals** leave (no lower budget, cap or end day), and by its own list **reads of an account the row already holds**: one object, its list, its figures |
+| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; without them only **pauses and removals** leave (no lower budget, cap or end day), and two reads for a purpose the caller names and the door checks: **the read-back of a pause under way**, of that one campaign (TADSS07e), and **the spending figures of an account this workspace holds** (TADSS07e, part 2) |
+
+**Reads without the features** (decided on 23 December 2026, docs/DECISIONS.md, "reads for a workspace that lost the feature"; TADH left it unbuilt, TADSS07e builds it). The door in `main` 4117a9995 lets none out: `closedFor` in `transport/connected.ts` skips the features for `onlyReduces` alone. With that step it lets two reads out, each for **a purpose the caller names and the
+door checks**; without a named purpose a read stays refused.
+- **The read-back of a pause or removal under way** (`readBackOf`, the id of the change): the door looks it up in `ads_changes` itself: this workspace, this account, this campaign, state `sending` or `unknown`, `open_step` set. So it is sent **before** the step is recorded.
+- **The spending figures of an account** (`readsFigures`): by the door's own list of whole requests per platform, levels `account` and `campaign` alone; the account must have its route in `platform.ads_routes` for this row, and Microsoft's poll and download a report of this account under way in `ads_reads`. So `report_id` is stored before the first poll.
+- For both: a stopped or unavailable platform stays closed as for a pause, and a connected account's token that has run out is not renewed: then `feature_off`, and the steps keep their way for a door that refuses. Everything else stays in: lists, structure, levels below the campaign, spending by country, discovery, manager calls, audience search. An unpaid, locked or closed workspace keeps its
+  plan's features, so all its reads leave.
 
 There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shut`.
 
@@ -232,11 +264,11 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
 - **What happens to running ads** (the written rule, Q41.1143): `past_due`: they go on; `restricted`, `shut`: the next watch stops them; closed: `tenants.close` refuses
   while one may run and makes the stop itself; module gone: as above. **There is no state "suspended"**: `platform.tenants.status` is `active` or `closed` (migration 0002); the word
   stands in one comment (3610) and means the billing stage.
-- **What was open ends by itself:** pauses are read back, the last days are read, settled and booked, then `advertisingSettled` is true.
+- **What was open ends by itself:** pauses are read back, the last days are read, settled and booked, then `advertisingSettled` is true. Without the keys by the two purposes above.
 - **For TADY:** so a refund or a deletion waits for the last days as after any stop, no longer. Only when the door refuses a read does it
   wait until staff give the key back; an alarm says so. **A trial that ends unpaid is closed by `billing_advance` in the database, past
-  `tenants.close`, and a closed tenant runs no job:** the watch stops advertising when `close_at` of `billing_state` is less than 48
-  hours ahead, so the money's last work has at most those 48 hours before the closing.
+  `tenants.close`, and there only jobs that settle run (below):** the watch stops advertising when `close_at` of `billing_state` is less than 48
+  hours ahead, so everything but the pauses and the last bookings has at most those 48 hours before the closing.
 - **For TADA:** a stop with `feature_off` is a stop like any other: state `stopping`, then `off`; plan nothing.
 - **For TADO:** show the reason, and whether days are still open; the override is only for a read that was refused.
 
@@ -244,19 +276,35 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
 
 | Job | Feature | `account` | In `restricted`, `shut` | Key off | What it does there |
 | --- | --- | --- | --- | --- | --- |
-| `advertising.pause` | `core` | `records` | **must run** | runs | sends and confirms pauses |
+| `advertising.pause` | `core` | **`settles`** | **must run** | runs | sends and confirms pauses |
 | `advertising.apply` | `core` | `records` | **must run** | runs | lets only pauses and removals leave; records, reads back what is in doubt, settles what is half done; a raise, a start, a cap and a lower budget wait |
 | `advertising.watch` | `core` | `records` | **must run** | runs | makes the stop, puts pauses back that have no job, tells the money's port what it is owed |
-| `advertising.read-figures` | `core` | `records` | **must run** | runs, open days of managed accounts alone | the last days are read, settled and booked; else no refund and no deletion ends |
+| `advertising.read-figures` | `core` | **`settles`** | **must run** | runs, open days of managed accounts alone | the last days are read, settled and booked; else no refund and no deletion ends |
 | `advertising.end-days` | `core` | `records` | **must run** | runs | upkeep alone (exact exposure, old rows, lost routes); no end day, no cap |
 | `advertising.money` | `core` | `records` | **must run** | runs | takes TADY's three events; starts nothing |
 | `advertising.read-structure` | `advertising.core` | `records` | **must run** | no | once and then every 60 minutes under a stop: finds what somebody switched on again |
 | `advertising.sweep` | `advertising.core` | `records` | **must run** | no: the watch does its part | makes due what got lost; the lines of `registerSweep` |
 | `advertising.month` | `advertising.core` | `waits` | need not | no | the notice of the month |
 
-**`account`** is chain F's field (order 684; `defineJob({ account: 'waits' | 'drops' | 'records' })`, packages/jobs/src/{account,registry}.ts, not in `main` yet): a job that names nothing **waits** in an account that does not pay, and then no pause would leave. Each step that defines one of our jobs writes the value of this table at its `defineJob` as soon as the form is there; until then the value stands here and
-in the hand-over (33). `test/advertising/jobs-account.test.ts` (TADSS24b) reads the registry: every job `advertising.*` must be in this table, and **once the form exists every one must have the value of the table, else the test is red**; as long as it does not exist the test says so by name and passes. **`advertising.apply` and `advertising.money` also start things**, so they ask the stage
-themselves: a start and a raise are refused inside in `restricted` and `shut`, a case for each job.
+**`account` is in `main`** (`packages/jobs/src/account.ts`, four values: `waits`, `drops`, `records`, `settles`). Each step that defines one of our jobs writes the value of this table at its `defineJob`; the check `job-account` refuses a job without it, and one that waits would let no pause leave. `packages/server/test/jobs/accounts.test.ts` holds the exact lists
+of the jobs that wait, drop and settle: `advertising.month` gets its name in the first, the two that settle get a line with their reason in `SETTLES`. `test/advertising/jobs-account.test.ts` (TADSS24b) reads the registry: every job `advertising.*` must be in this table and have its value, else the test is red.
+**`advertising.apply` and `advertising.money` also start things**, so they ask the stage themselves: a start and a raise are refused inside in `restricted` and `shut`, a case for each job.
+
+**Two jobs settle in a closed workspace** (replan of 29 December 2026; TADSS19c writes the DECISIONS line; `main`'s list is closed, so each has its reason there and an independent review). A trial that ends unpaid is closed by `billing_advance`, which asks nobody: a pause no platform had confirmed by then would be tried by nobody, the ads would spend on until their end day, and the last days would never be
+booked, so no refund and no deletion could end. `advertising.pause` only pauses and `advertising.read-figures` only records what already happened outside: that is what `settles` is for. **Nothing else of ours settles**: apply, watch, money and end days can start, raise or judge, and do nothing in a closed workspace. How it runs there:
+- `advertising.pause` goes on by its own `again` while a pause is open. A schedule with `due` never names a closed workspace, so the net for a lost job is a second schedule, `advertising.pause.daily`: once a day, no `due`, `mayWait: true` (as `payments.daily`; TADSS24b). In a closed workspace that run also writes the pause of a campaign of ours
+  that may be active and has none (`stopIn`), and queues `advertising.read-figures` while a day of a managed account is not booked. In an open one it only gives an open pause its job back.
+- In a closed workspace neither job starts, raises, lowers or creates anything, sends no other change and tells the customer nothing; staff hear by the alarms.
+- The 48 hours before `close_at` stay: this is the net below them, not in their place.
+
+**Schedules and a database that sleeps.** Only a `dedicated` database sleeps, and it holds one workspace. A schedule without `mayWait` keeps it awake as soon as its job would run for that workspace (`wakingSchedules`); with the feature `core` that is every workspace, every minute, for ever, and each such database is paid for by the hour. `mayWait` alone is no way out for us: on a
+database that may sleep it is claimed after a write from outside and once an hour, and our own jobs' writes do not count, so a pause could wait two hours. The feature of the module instead of `core` is none either: a workspace that lost the key would never be stopped. **The rule** (built by TADSS23, used by 24a and by the tracks after us):
+- A schedule of ours that runs more often than once a day has `due` where it is about single workspaces, no `mayWait`, and **`wakes: advertisingLive`**: a new optional member of `defineSchedule`, `wakes?: (tenantId: string) => Promise<boolean>`, asked by `wakingSchedules` alone, after `wouldRun`. No for the one workspace: the schedule does not keep the database awake or wake it. A throw counts
+  as yes. It changes nothing about which schedules are claimed or whom they name, and nothing for a schedule without it.
+- `advertisingLive(tenantId)` is one read by key: `ads_settings.state` is not `off`. So a workspace that starts, runs or stops advertising has its database awake, every minute counts and no bound of section 12 moves; one that never advertised, or has stopped, sleeps as before. There a run is late by an hour at most (the longest sleep), and nothing can spend.
+- `due` is asked **after** the claim: the platform away at a tick costs one interval, so a schedule with `due` runs every minute or few, never once a day. It gives jobs to active workspaces only.
+- A job that must come again in a minute while something is open goes on by `again` (the queue counts as work, so the database stays awake).
+- A loop of our own over tenants or databases uses `sweepLocalTenants`, `localDatabaseIds` and `regionCursor` (check `region-sweeps`; `docs/HOWTO.md`, "Loop over tenants or databases in client code").
 
 ## 9. Screens (25 December 2026; replaces the older text here)
 
@@ -276,6 +324,8 @@ The table to copy for a call through the door: `packages/server/test/advertising
   or as the plan loses the features. Every step that pauses or shows a pause tests this case.
 - A stop is `setStatus` `paused` on a campaign, an ad set or an ad and nothing else in the request: no amount, no end day, no Google
   keyword, no Microsoft insertion order (these keep the feature check).
+- **LinkedIn's door is stricter since 29 December 2026**: before any id is compared it refuses an id of fewer than five digits, a list not written as the wire writes it, a `PUT` that is not the tie of a campaign to a conversion rule, and a bare `DELETE` of what is no draft. Ids in your cases have five digits or more, else the door refuses for
+  that reason and the case proves nothing. The door gives the two ids of a tie no kind; `owned` says which is the campaign and which the rule.
 - `objects` is passed for every request of a managed row, every identity, upload, Microsoft request and Microsoft `Poll`. Never send
   Microsoft `findTargets` or LinkedIn `sendResults` without an element. `sign_in_again` on a managed row means our own credential is dead: staff work.
 - `noteRate`: after discovery with `connection:<id>`; never for Meta's limits of one object (613/1487632, 613/4841018); give `retryAfterMs`
@@ -308,6 +358,8 @@ Spending whose country is unknown, `known: false` or not assigned counts at the 
 **The guard "United States only" of the bindings stays.** No step here lifts it; that is the chain session's word once this is in `main`.
 
 ## 12. Caps, keys and pauses for money (sixth round, 25 December 2026; one rule, the briefs only point here)
+
+> **Being read anew** by track TADF2 of chain A (board order 1011, 29 December 2026). The result comes as a report on the branch `claude/final-build-tadf2-a`. Until the orchestrator has taken it in here by a reviewed replan this text stands as it is, nobody changes it, and TADSS13b, 15c and 20b are not built.
 
 `limits/cap.ts` (TADSS13b), pure: `nextCaps(facts)` says what to write and what to pause, `capMayLeave(facts, accountId, moreMinor)` is asked by the claim, `capEffect(facts, accountId, moreMinor)` says whether it raises. The rule looks at the **state alone**; what differs between platforms is a **fact the binding states** (`capTraits`, TADSS07b).
 

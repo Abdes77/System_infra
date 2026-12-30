@@ -41,7 +41,7 @@ named.
 - Beside NOTES section 8: the 25 points of TADK (autobuild/PLAN_REVIEW.md, the table of the replan), each with its test; contract
   section 11, number by number, in the code; the six points of TADT2 in the same file.
 - `Notes:` also has the lines "Chain E (25 December 2026" of docs/DECISIONS.md.
-- When chain F's form is in this checkout (orders 652, 684): every job of ours has its `account` as in contract section 8 (`jobs-account.test.ts` is then strict), and `every-stage.test.ts` passes on the merged tree. Is it not: a line for the closing merge.
+- Every job of ours has its `account` as in contract section 8 (`jobs-account.test.ts` is strict), the two that settle have their reason in `main`'s list, and `every-stage.test.ts` passes on the merged tree. Read what a closed workspace still sends, and that a database without live advertising sleeps with our schedules registered.
 
 **The money port's kit** (chain session, 25 December 2026): the report has a line `Money port:` that says for each of the six cases of `funds-view-kit.ts` by whom it was proven: our stand-in, or TADY's real ledger; and that managed charging is closed in code (`no_money_port`) until a filler is registered.
 
@@ -53,8 +53,7 @@ named.
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising` passes, and so do the other commands of the plan for
   this step: `node autobuild/steps/tads-checks.mjs proof KAD2`, `node autobuild/steps/tads-checks.mjs proof KAD3`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS31` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS31` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS31` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`, `Findings:`, `Notes:`
 
 ## Review

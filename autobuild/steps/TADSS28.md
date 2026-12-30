@@ -37,6 +37,7 @@ function or notification.
 - Fingerprint of B's rows and of the platform's truth before and after.
 - Every attack case not yet run is run here.
 - A finding left open is written as docs/HOWTO.md, "Close a security finding", says; an open high one means `STATUS: BLOCKED`.
+- A closed workspace (contract section 8): the two jobs that settle, with the ids of another tenant, open and closed, and a job of each other name sent into it by hand: nothing of anybody else moves, and there nothing leaves but a pause and the reads of its own last days.
 - Every stage and plan once more with the ids of another tenant: `advertising.stop` and `disconnect` in a workspace without the
   feature reach nothing of anybody else.
 
@@ -48,8 +49,7 @@ function or notification.
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/isolation/part-41.test.ts` passes, and so do the other commands
   of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS28` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS28` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS28` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`, `Probed:`
 
 ## Review

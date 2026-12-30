@@ -8,17 +8,13 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
-2. TADSS07d is closed (reviewed 29 December; nothing owed for it).
-3. `main` was merged on 29 December 2026 (4117a99956, reviewed: accepted) and again on 30 December (79c123d8e2, commit 63efbd1ca7, with the repairs of pull request 292; its joins
-   are read by the review of 10d). **TADSS10d is built and committed (ed7b0d9242), its gate is not run**: it needs one full run at exit 0 on this code (`tads-checks.mjs save TADSS10d` on
-   databases made anew; started 30 December, 02:35 UTC), the line `Verify: exit 0 in <n> s` in its report, then `ab.mjs pause "plan edits"` and the gate. 10d was issued before both merges:
-   its review reads `git show ed7b0d9242`, not `base..built`, which holds all of `main`.
-4. The replan is ready and NOT applied: `autobuild/reports/replan-2026-12-29/README.md` says when and how, and what the builder of 10d has to know. It adds 07e and 07f
-   (the door lets the read-back of a pause and the spending figures of an own account out without the feature keys; ruling of the chain session, one required review over both).
-   New rules of the chain session (30 December): GitHub's run on one DRAFT pull request of the track counts as a step's full run when every job is green on its head;
-   while a run goes, begin the next step that does not depend on it; run touched tests in all node projects, not `--project node` alone.
-5. Then 07e, 07f, 04b, 05d, 15b, 02b, 13, 12b, then 07c, 08a, 08c, 08b, 09a, 09c. None of them needs the cap rule. 12b settles the three open points of `TADSS07d.review.md`
-   (the month's tax, renewals above `maxTotalMinor`, the reason of a null tax).
+2. Closed: up to TADSS10d (24 steps). Next is 07e (the door; two parts), then 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule.
+3. `main` is merged up to 79c123d8e2 (30 December 2026). **Before the next merge**: `main` from e7da8fba17 on carries another track's run files (`autobuild/plan.json`, `state.json`, `SPEC.md`,
+   `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports`): keep ours (`git checkout --ours`), then look at them.
+4. The replan of 29 and 30 December is applied (`autobuild/PLAN_REVIEW.md`). A builder no longer runs the full run; the session does: the databases made anew (contract section 5), then `tads-checks.mjs save <step>` (about
+   90 minutes), or GitHub's run with `tads-checks.mjs github <step> <sha>` (contract section 1) on the track's one DRAFT pull request (none is open yet), only while no pull request of the
+   lane waits for a machine. A step is built, checked, committed and pushed, then its full run goes.
+5. 12b settles the three open points of `TADSS07d.review.md`; 10b has two rules from the review of 10d (a stop leaves whatever the currency; attack case A4-22).
 6. **The cap rule is read anew by track TADF2 of chain A** (board order 1011, since 29 December 21:30 UTC): no reading of our own. Its report comes on `claude/final-build-tadf2-a`: fetch and
    look before each step that needs the rule, take it into contract section 12 by a reviewed replan, only then 13b, 15c, 20b and what depends on them. The tool does not know this:
    it hands out the first open step. This replaces "FIRST TASK" below.

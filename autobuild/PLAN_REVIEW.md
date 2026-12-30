@@ -478,6 +478,8 @@ C41-1 (may prepaid money pay a platform's country fee or tax; default no) **is t
 
 ### Order, and what may run side by side
 
+**The order after the join is newer in "Replan of 29 December 2026" at the end of this file.**
+
 The next ten: **01, 25a, 02d, 02c, 07b, 07d, 10d, 04b, 05d, 15b**; then 02b, 13, 12b. **07c, 08a, 08c, 08b, 09a, 09c stand behind them and are built by a second session on a branch of its own after 07b: `autobuild/LANE_2.md`**. Without a second session the order holds as well. After the join: 13b, 13c, 09b, 10b, 10c …
 The tool keeps one current step; "may run side by side" means prepared in a lane of its own (a worktree with its own database, as chain C did), each still with its own full run, alone, in turn. No two of a row share a file but the lists of contract section 5, `locks.test.ts`, `linear.test.ts`, the attack
 cases, `isolation-jobs/advertising-tads.ts` and `jobs.ts` among them: the second of a pair runs those again after joining.
@@ -719,3 +721,57 @@ Paths without a folder are below `packages/server/src/advertising/`. `index.ts` 
 **Asked of TADV and the screens by the review of 25a (25 December 2026):** TADV's public report (Q41.2010) writes `feeMinor: number`: it must be `number | null`, and its rows carry `known`. TADU1 shows a null fee as not known, in the row and in the total.
 
 **Lead subscription (25 December 2026, for TADI and TADF2):** `AdsBinding.leads.subscription` has `read` (what to send to see the Page's notices) and `next` (nothing, subscribe, need); in `subscribe` the input's `seen` is opaque and handed on unread. Step 07b.
+
+## Replan of 29 December 2026 (after the merge of main)
+
+`main` 4117a9995 was merged (`reports/TADS-merge-main-2.md`; its review wins over it). Each correction was read against the code before it was written. No "Done when" item was dropped, no model, effort, check or dependency changed but for the two steps added below. TADSS10d was issued: its corrections went to the orchestrator as text.
+
+| File | What changed |
+| --- | --- |
+| contract | section 3: `advertising/platforms/**` is TADL2's; 4: undo block, count baseline; 5: 13 databases, the export's two files, six exported columns without a writer, assistant rows; 8: the four values of `account`, two jobs that settle, schedules and sleeping databases, reads without the features; 12: only where the new reading of the cap rule comes from; LinkedIn's stricter door |
+| `tads-checks.mjs` | `ALLOWED`: the two export files added, `advertising/platforms/**` taken out |
+| 04b | what the customer gets of the new table and three columns (rate, fee and two marks left out); counts and lists of tests after the merge |
+| 05d | where the test of the lock order is, and that its last group fails beside another run; `claim_check` is raised from the claim's catch |
+| 12b | the three open points of the money's view: the month's tax, a renewal above `maxTotalMinor`, the reason of a null tax. A total not known or higher than agreed: nothing charged, nothing started, and the answer says so |
+| 14, 16, 19d, 20b, 24a | the job's `account` is written now: `records` (20b: this line alone) |
+| 07e, 07f | new: the two reads the door lets out without the features (below) |
+| 10b, 17, 19c, 22b | a read-back names its change, a read of figures its purpose |
+| 22d | without the keys no spending by country: the day is `unassigned` |
+| 19c, 22b | `advertising.pause` and `advertising.read-figures` have `settles`; a case each for a closed workspace |
+| 23 | `wakes` on a schedule: the every-minute schedules keep only the database of live advertising awake |
+| 24a | `wakes` on the sweep; the rule for a deletion that waits for advertising |
+| 24b | two closings, each with its place: our refusal in `tenants.close` before its transaction, our settling at the deletion's last question (`closeTenantUnless`) and no more in `deleteTenant`; the daily net for pauses; two "Done when" items more |
+| 25c | a rule row of the assistant for each mounted procedure |
+| 26b | `utcText` and `afterSql` are in this checkout |
+| 27 | `advertising.month` waits; its name in the exact list |
+| 28, 31, 33 | the closed workspace in K1; `account` strict; what the documents say about closing and sleep |
+| 02b, 07c, 08a, 08b, 08c, 09a, 09b, 09c, 10c, 11b, 11c, 13, 13b, 13c, 14b, 15b, 15c, 15d, 16b, 17b, 18a to 18c, 20a, 21, 22c, 23b, 26a, 29a to 30, 32 | brief unchanged; the contract holds |
+
+**Order.** 10d, **07e, 07f**, 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 08b, 09a, 09c, then **09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a**, and only now 13b, the first that waits for the cap rule. The nine after 09c depend on none of 13b, 13c, 15c (dependencies and briefs read), so 24 steps can be built before the rule is needed. Everything after 13b hangs on it
+through 15c; its order is as before, 18a left out. First stand the steps other tracks wait for: 10d (TADI), 04b, 05d, 15b, 13 (TADM, TADP, TADX), 12b (TADY). `autobuild/LANE_2.md` holds as it is for 07c to 09c.
+
+**Two steps more, the same day (79 steps): TADSS07e and TADSS07f**, right after 10d. TADH is closed and left the decision of 23 December ("reads for a workspace that lost the feature") unbuilt, so the chain session gave this track the change of the door. Two reads leave without the feature keys, each for a purpose the caller names and the door checks; a read without one stays refused.
+
+- **07e, the read-back of a pause under way** (`readBackOf`). The door knows the lowering from the workspace's own journal (`ads_changes`: `sending` or `unknown`, `open_step` set, this account, this campaign), not from the caller. Weighed against a note in the process's memory (gone after a restart, unknown to the next worker) and against the pacing windows (30 seconds, Meta alone).
+- **07f, the spending figures of an own account** (`readsFigures`). The door has its own list of whole requests per platform for the levels account and campaign, and asks `platform.ads_routes` whether the account is still this workspace's: a row can outlive its account, a route given back cannot. Microsoft's poll and download name no account, so they leave only with a report of this account under way
+  in `ads_reads`.
+- **Reviews:** 07e has an ordinary one; the required one on the strongest model is 07f's and reads both.
+- **Depend on them:** 19c on 07e; 10b, 22b and 24b on both or on 07f. 22c, 22d, 23, 24a, 25c and all after them through 22b. 22d does without: spending by country stays in, the day counts as `unassigned` (our cost).
+- Changed with it: contract sections 3 and 8, briefs 10b, 17, 19c, 22b, 22d, 24b, `ALLOWED` and `ONLY`, a row in `SPEC.md`, two lines in docs/DECISIONS.md. `ALLOWED` also has the assistant's rule rows for 25c now. Both steps merge with TADR's edit: that one is in `fake.ts` and `page.ts`.
+
+**30 December 2026 (order 1031): GitHub's run counts as a full run, and two joins (77 steps).** What stands above of 07f and 08b is now part 2 of 07e and the second half of 08c.
+
+- **The full run is the session's**, no longer the builder's: here with `save`, or by GitHub with `tads-checks.mjs github <step> <sha>`. The order of the commands and what a commit before the gate changes stand in contract section 1. Every open brief but the issued 10d says it in its last "Done when" item.
+- `github` asks for every job of `ci.yml` (15 names: static, eight parts of tests, verify, three of the browser, second-factor, e2e), ended and green, the newest run of each; `skipped` for `migrate` and `deploy` alone; and for the same code: the hash of our changed files in that commit, and no other code file that differs. `verified` takes both kinds of record and is as strict as before about a change after the run.
+- `only` also reads every commit since the step was issued (`current.base` of state.json), whatever its first line says: a commit before the gate without the step id would have been invisible. `scope`, `free`, `attacks`, the hashes and `ab.mjs` see such a commit as they are.
+- Self-test with invented answers of GitHub, in a clone in the folder for temporary files: `node autobuild/steps/tads-checks-github.selftest.mjs` (25 cases, 40 s; no test of the product, no database).
+- **07e and 07f are one step, 07e**: the same four files of the door, one place in `sendForRow`, one required review that had to read both anyway. About 400 lines without tests; opus/high, review fable/high (07e alone had opus). Nobody outside this track waits for either.
+- **08c and 08b are one step, 08c**: files of tests alone in one folder over the frame of 08a, five files that do not touch each other, the same kind of review. About 800 lines without their tests, estimated. Builder opus/high (08b was sonnet). TADR waits for all of them, so the join delays nobody. 08a stays: it makes the frame the others stand on.
+- **Looked at and left apart:** 09a and 09c (two pure files and one kind of review, but both decide about money, they were cut for size on 23 December, and finished steps of this kind were 1,700 to 2,500 lines each with their tests); 10b and 10c, 11b and 11c, 14 and 14b, 14b and 15d (the same, with a database besides, and other tracks or 18a wait for the first of them); 04b and 05d (a review of money and an ordinary one;
+  other tracks wait for each); 02b and 13 (13 is judged by what 02b wrote by hand before it: the gate between them is the point).
+- Whole runs still to make: 55 before, 53 after, 10d in both; before the cap rule is needed: 24 before, 22 after. 33 has none.
+- **Order now:** 10d, 07e, 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a, then 13b.
+
+**For the orchestrator, before it issues a step:**
+
+- 13b, 15c, 20b: not before the report of TADF2 (branch `claude/final-build-tadf2-a`) is taken into contract section 12 by a reviewed replan.

@@ -68,7 +68,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 - After a lost feature, as after `restricted`: `start` is the only way on; it asks terms, stage and money anew. The watch of a tenant in `starting` calls `settleBudget` and `settleState` (TADSS23).
 - In `starting`, the same version with the amount goes on where the call before stopped (contract section 14); "the same version again writes nothing" holds in `on`.
 - **`port_owed`** (contract section 14): every transaction that stops notes it, the answer of the port clears it; step 3 that does not find `starting` notes and calls the port's `stop` again. `start` in `on` ends the account stops with the reason `feature_off` whose keys are back, after the checks of a first start, and runs `resume` for them; nothing is charged.
-- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- `defineJob` names `account: 'records'` for `advertising.money` (contract section 8; the check `job-account` refuses a job without it).
 - **From 25a:** `start` answers `stopping` while the last stop is still running; `start` that takes newer terms alone in `starting`, with nothing paid, gives the address or the line `payment_page` in `notKnown`.
 
 ## Done when
@@ -91,8 +91,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
   packages/server/test/advertising/money-events.test.ts packages/server/test/advertising/terms.test.ts` passes, and so do the other
   commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
-  --step TADSS19d` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS19d` (the full `pnpm verify`;
-  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  --step TADSS19d` exit 0; last, the full run of this step (contract section 1), which **the session** makes after the builder, ends with exit 0; the builder's report has the line `Full run: left to the session`, and the session's command puts `Verify: exit 0 in <s> s` in its place; the report has the lines `Rule 14:`,
   `Provides:`
 
 ## Out of scope
