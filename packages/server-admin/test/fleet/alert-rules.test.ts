@@ -34,6 +34,11 @@ import {
   WORKER_DOWN_RULE,
 } from '../../src/fleet/alert-rules.ts';
 import { type AlertRule, defineAlertRule, evaluateRules } from '../../src/fleet/alerts.ts';
+import {
+  BILLING_EVENT_OPEN_RULE,
+  billingEventOpenRule,
+  openBillingEvents,
+} from '../../src/fleet/billing-events.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
@@ -623,7 +628,16 @@ describe('rulesPart', () => {
 
   it('evaluates the rules through its deps and emails through alert.env', async () => {
     const since = Date.now();
-    const part = rulesPart(FLEET_RULES, {
+    // `billing_event_open` counts every payment event of the platform that is open for an hour, and the
+    // billing tests leave some that they claimed and never finished: an hour later the rule has a
+    // condition of theirs. So here its look is the real one, less the events that are not this file's
+    // (it has none); billing-events.test.ts holds which events count as open.
+    const billing = billingEventOpenRule(
+      async () => (await openBillingEvents()).filter((id) => id.includes(SUFFIX)).length,
+    );
+    const rules = FLEET_RULES.map((r) => (r === BILLING_EVENT_OPEN_RULE ? billing : r));
+    expect(rules).toContain(billing);
+    const part = rulesPart(rules, {
       queueOf,
       databaseIds: [DB_W],
       workerIds: [workers.down],
