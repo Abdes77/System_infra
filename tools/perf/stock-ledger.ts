@@ -234,7 +234,7 @@ const linkSql = (type: RecordTypeDef, field: FieldDef): string => `
 
 /**
  * Writes the ledger of `cards` into the tenant, in the split layout: the entries, the balances,
- * and for the entries what the record store keeps beside them. One transaction as the table owner.
+ * for the entries what the record store keeps beside them, and the live counts. One transaction as the table owner.
  */
 export async function fillLedger(
   sql: postgres.Sql,
@@ -263,6 +263,15 @@ export async function fillLedger(
        select $1::uuid, $2::uuid, f.id, true, now() from unnest($3::uuid[]) as f(id)`,
       [tenantId, entry.id, indexedFields(entry).map((f) => f.id) as never],
     );
+    // As the job `records.counts` leaves them: from 50,000 records `list` guards its scan.
+    for (const type of [entry, balance]) {
+      await tx.unsafe(
+        `insert into tenant.record_counts (tenant_id, type_id, live_count, counted_at)
+         select $1::uuid, $2::uuid, count(*), now() from tenant.${type.table}
+          where tenant_id = $1::uuid`,
+        [tenantId, type.id],
+      );
+    }
   });
 }
 
@@ -282,15 +291,19 @@ const TABLES = [
   'tenant.rt_stock_balance',
   'tenant.record_links',
   'tenant.record_index_fields',
+  'tenant.record_counts',
   'tenant.storage_state',
 ];
 
-/** The tables `fillLedger` writes; of the index only the part that holds the tenant. */
-async function filledTables(sql: postgres.Sql, tenantId: string): Promise<string[]> {
+/**
+ * The tables `fillLedger` writes; of the index only the part that holds the tenant. A fill that
+ * was rolled back leaves dead rows in a part no row names any more: then the whole index.
+ */
+export async function filledTables(sql: postgres.Sql, tenantId: string): Promise<string[]> {
   const part = await inTenant(sql, tenantId, (tx) =>
     partOf(tx, 'tenant.record_index_v2', tenantId),
   );
-  return part ? [...TABLES, part] : TABLES;
+  return [...TABLES, part ?? 'tenant.record_index_v2'];
 }
 
 async function vacuum(sql: postgres.Sql, tables: readonly string[]): Promise<void> {

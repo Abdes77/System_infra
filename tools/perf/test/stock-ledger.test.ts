@@ -25,6 +25,7 @@ import {
   cardQuery,
   cardsFor,
   ENTRIES,
+  filledTables,
   fillLedger,
   indexedFields,
   ks4Row,
@@ -38,6 +39,7 @@ import {
   PRODUCTS,
   pageP95,
   type Result,
+  RUNS,
   readsOf,
   stockTypes,
   targetMet,
@@ -159,6 +161,9 @@ describe('the reading', () => {
   it('is the slower member of each page', () => {
     expect([result.page1P95Ms, result.page21P95Ms]).toEqual([30, 300]);
     expect(() => pageP95({ 'all, page 1': page(10) }, 'page 1')).toThrow(/not measured/);
+  });
+  it('takes a hundred runs of each page and member', () => {
+    expect(RUNS).toBe(100);
   });
   it('meets the target at 300 ms and misses it over that on either page', () => {
     expect(targetMet(result)).toBe(true);
@@ -308,6 +313,44 @@ describe('a small ledger in a tenant of its own', () => {
     });
     expect(await read(INDEX)).toEqual(seeded.index);
     expect(await read(LINKS)).toEqual(seeded.links);
+  });
+
+  it('writes the live counts, from which the list guards its scan', async () => {
+    const counts = await read<{ type_id: string; n: number }>(
+      'select type_id::text, live_count::int as n from tenant.record_counts',
+    );
+    expect(Object.fromEntries(counts.map((c) => [c.type_id, c.n]))).toEqual({
+      [type.id]: TOTAL,
+      [typeOf(schema, 'stock_balance').id]: cards.length,
+    });
+  });
+
+  it('vacuums the part of the index with its entries, or the whole index after a failed fill', async () => {
+    const sql = connect(String(process.env.MIGRATOR_TENANT_DATABASE_URL));
+    const empty = await createTestTenant();
+    try {
+      const card = cards[2] as Card;
+      await sql.begin(async (tx) => {
+        await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [empty.tenantId]);
+        await tx.unsafe(
+          `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready)
+           values ($1::uuid, $2::uuid, $3::uuid, false)`,
+          [empty.tenantId, type.id, indexedFields(type)[0]?.id as string],
+        );
+      });
+      // The state rows are written after the index entries: those are rolled back with them.
+      await expect(fillLedger(sql, empty.tenantId, schema, [card])).rejects.toThrow(
+        /record_index_fields/,
+      );
+      const after = await filledTables(sql, empty.tenantId);
+      expect(after).toContain('tenant.record_index_v2');
+      const filled = await filledTables(sql, tenant.tenantId);
+      expect(filled).not.toContain('tenant.record_index_v2');
+      expect(filled.filter((t) => /record_index_v2_p\d+$/.test(t))).toHaveLength(1);
+    } finally {
+      await sql.end({ timeout: 5 });
+      await purgeTenant(empty.tenantId);
+    }
   });
 
   it('times both pages of every measured card for both members', async () => {

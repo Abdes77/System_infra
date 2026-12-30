@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:41:33Z",
   "runner": "01Mqro97bVgFszEXjvfxTy61",
   "lean": true,
-  "current": {
-    "id": "T16CS17",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4cd61326368aa35f8403b1770e21691394179ca8",
-    "issued": false,
-    "issued_at": "2026-12-30T06:35:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T16CS02a": {
       "status": "done",
@@ -69,14 +60,18 @@
       "attempts": 0
     },
     "T16CS17": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "merge_settled_protected": [
         ".dependency-cruiser.cjs",
         "packages/api-contract/test/contract.test.ts",
         "packages/db/test/client-role.extras.json",
         "packages/db/test/tenant-tables.test.ts"
-      ]
+      ],
+      "done_at": "2026-12-30T10:41:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T16CS06b": {
       "status": "todo",
