@@ -200,10 +200,10 @@ index 0000000000..f38bce31e3
 +
 +No frozen contract file changed. No file was copied from elsewhere.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index bedc731e9d..d50bf2b9e2 100644
+index ccdefa9a3a..3345c8375a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19363,3 +19363,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19366,3 +19366,11 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS10: a product that was made a service while it had stock gets its line, because the brief says every product with stock; the posting then refuses the line with `not_stock_item`. A deleted product gets none. A warehouse that is archived or not set up is not judged here but by the posting.
  - T16CS10: the lines stand in the order in which their balances were first made; the brief names no order.
  - T16CS10: the assistant row is `always`, because `write` is a closed list, with `not_shown` explained as in the rows of posting.

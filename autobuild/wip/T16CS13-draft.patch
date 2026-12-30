@@ -118,10 +118,10 @@ index 0000000000..ab5e517b12
 +- `packages/records/src/store/`: `get.ts`, `labels.ts`, `system-fields.ts`, `totals.ts` (parts); `model/schema.ts` and `packages/config/src/format/stack.ts` (the two rules of case 5); `packages/permissions/src/server/org.ts` (part).
 +- The role `warehouse` in `templates/crm/objects/roles.json`; `packages/server/test/inventory/support.ts`, `crm-stock-reach.test.ts`; parts of `packages/jobs/src/testing.ts` and `vitest.config.ts`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index d50bf2b9e2..789637fbc4 100644
+index 3345c8375a..100cb45fc2 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19371,3 +19371,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19374,3 +19374,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS12: the planted faults of the tenant boundary take out both layers, the row security of the table (a policy for `erp_client` that allows all) and the condition in the statement. With only the condition gone the cases stay green, because row security still holds; that is the design, not a gap.
  - T16CS12 (review): two cases were added: the functions that work inside a change (`postMoveInChange`, `reverseInChange`, `postGivenInChange`, `createMoveInChange` with `reverses`, and the reads and writes of `documents.ts` on moves and lines) with ids of B, and B's stock under the id of a warehouse of A that changes its legal entity. `lockedLines` and the reads of the record store keep row security as their one layer, as the whole store does; the first now has a case that fails when the policy of the lines is open.
  - T16CS12 (review): the job entry `isolation-jobs/inventory.ts` (T16CS09) runs A's waiting events before it plants A's rule: run alone, its case counted the change that A's own `record.created` of the balance makes and failed. What it asserts is unchanged.

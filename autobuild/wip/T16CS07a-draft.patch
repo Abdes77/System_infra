@@ -105,10 +105,10 @@ index 0000000000..348ff93790
 +NOT FROM BLOCKS: no screen in this step.
 diff --git a/autobuild/reports/T16CS07a.review.md b/autobuild/reports/T16CS07a.review.md
 new file mode 100644
-index 0000000000..60786ff6b6
+index 0000000000..7ab2a31c40
 --- /dev/null
 +++ b/autobuild/reports/T16CS07a.review.md
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,77 @@
 +# T16CS07a: independent review
 +
 +Verdict: accepted with the repairs below. The reviewer did not see the work being made. No frozen file was changed by the review.
@@ -178,6 +178,14 @@ index 0000000000..60786ff6b6
 +- `packages/server/src/inventory/{post,events,context,preview,plan-input,warehouses}.ts`, `packages/server/src/procedures/inventory.ts`, `assertPeriodOpen` in `finance/periods.ts`.
 +- `packages/records/src/store/documents.ts` (without `replaceSystemRows`), parts of `document-locks.ts`, `links.ts`, `system-fields.ts`, `actions.ts`, `entities.ts`; `packages/stock/src/plan.ts` (`planMove`); `claimCommand` in `packages/db/src/command-log.ts`.
 +- `packages/server/test/inventory/{post.test,support}.ts`, `isolation-jobs/records.ts`, `tools/checks/assistant-actions.mjs` (its head), the section of docs/HOWTO.md. Callers of the three functions: the procedure and tests only.
++
++## After the whole run
++
++An independent review of the repair in `packages/config/test/format/field-options.test.ts`. Verdict: approved. No changes needed.
++- The added entry equals `autoNumber` of the field `number` in `templates/crm/objects/stock_move.json`: field id, pattern, `perFieldId`, `dateFieldId`, `at`. It is what the brief asks for. `perFieldId` and `dateFieldId` name fields of that type.
++- Nothing is loosened: the case still compares the whole list of number patterns of every document exactly, so another pattern, or a changed one, fails.
++- Ran: `field-options.test.ts`, in one command with the files of T16CS09: passed. Lint, typecheck and check: exit 0 (see "After the whole run" in `T16CS09.review.md`). No fault was planted here.
++- Read: the commit, the brief's lines on the number, the test's section "existing documents", the template file.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 4b0e8b0e57..651cc53e47 100644
 --- a/docs/ARCHITECTURE.md
@@ -191,10 +199,10 @@ index 4b0e8b0e57..651cc53e47 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 51d3cc199d..89185fb4a8 100644
+index 51d3cc199d..ed1dd96c34 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19288,3 +19288,26 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19288,3 +19288,27 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS01b: a change names all its rows by key in one call of `lockSystemRowsByKey`. A second call, or `lockSystemRowByKey` key by key, is out of order whatever the order of the keys: a missing lower key is made after a stored higher one is locked. Part 17, when it posts several moves in one change, has to know this.
  - T16CS01b: two ways to write one key (an id in capitals) are one key: keys are compared in stored form, before the first statement. An `init` list has one entry per key, else it is refused.
  - T16CS01b: `lockSystemRowsByKey` takes up to 2,000 keys (`KEYS_MAX`, for this function alone; before, 1,000 as every other list): a transfer of 1,000 lines touches 2,000 balances and one call has to name them all. 2,000 new balances with every column given are 28,003 bound parameters of the 65,535 a statement may have; a test counts them.
@@ -221,6 +229,7 @@ index 51d3cc199d..89185fb4a8 100644
 +- T16CS07a: the isolation case of `records.index.fill` (`isolation-jobs/records.ts`) looks for the record of an index entry in every record table of the tenant, not only in that of the `json` types: the world now holds a posted stock move, whose rows have tables of their own. What it asks of each entry is the same.
 +- T16CS07a: (review) the rate read before the transaction is that of one version of the move: when the locked move has another one the answer is a conflict, also when it is the version the caller named. Else a save of the currency or the day that lands between the two would be booked at the rate of the old one.
 +- T16CS07a: (review) `not_shown` also stands for an issue at a visible field whose code tells of a hidden one of the move: `same_warehouse` and `entity_mismatch` with a hidden warehouse, `currency_mix` with a hidden currency, and with a hidden kind every issue of `to_warehouse` and of a line but `unknown_product` and `not_stock_item`. The preview leaves these out for the same callers.
++- T16CS07a (after the whole run): `packages/config/test/format/field-options.test.ts` names every number pattern a document sets on purpose; the stock move's `STK-{FY}-{seq:6}` was missing there and is added.
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
 index b8b5b0678e..6df9ff36dd 100644
 --- a/docs/contracts/permissions.md
@@ -337,6 +346,33 @@ index 26bdbd5ee4..dd1f4d08cb 100644
  export type WarehouseSetInput = z.infer<typeof warehouseSetInputSchema>;
 +export type MovePostInput = z.infer<typeof movePostInputSchema>;
  export type MovePreview = z.infer<typeof movePreviewSchema>;
+diff --git a/packages/config/test/format/field-options.test.ts b/packages/config/test/format/field-options.test.ts
+index 8ef52b81b8..a57c3fb50d 100644
+--- a/packages/config/test/format/field-options.test.ts
++++ b/packages/config/test/format/field-options.test.ts
+@@ -257,10 +257,19 @@ describe('existing documents', () => {
+       '01a2c4de-6ada-70e9-99b7-5d7e30a3ba47': 'cascade', // stock_reorder.product
+     },
+   };
+-  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
+-  // Every other field of every document has none.
++  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01)
++  // and the stock move's (step T16CS07a). Every other field of every document has none.
+   const AUTO_NUMBERS: Record<string, Record<string, unknown>> = {
+-    'template crm': { '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' } },
++    'template crm': {
++      '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' },
++      // stock_move.number: a move gets it when it is posted, per legal entity and fiscal year.
++      '01a2c4de-6ad7-72d2-bdd4-e6805544e155': {
++        pattern: 'STK-{FY}-{seq:6}',
++        perFieldId: '01a2c4de-6ad7-72d3-8abb-57687833fd35',
++        dateFieldId: '01a2c4de-6ad7-72d6-9eb4-6e59b391da06',
++        at: 'post',
++      },
++    },
+   };
+ 
+   // The fields of a newer type a document has on purpose: the CRM template's message
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
 index c0a25f4365..0e5a3c4bb6 100644
 --- a/packages/i18n/locales/ar-XB.json

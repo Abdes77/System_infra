@@ -147,13 +147,13 @@ index 0000000000..ea67472441
 +  migration `1601_inventory_moves.sql` (indexes).
 +- Callers: no product code outside `post.ts` calls the new functions yet, by the brief (T16CS08, T16CS10 and part 17 come later); not searched for separately.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 89185fb4a8..8de45ea70f 100644
+index ed1dd96c34..b945c33dee 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19311,3 +19311,17 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - T16CS07a: the isolation case of `records.index.fill` (`isolation-jobs/records.ts`) looks for the record of an index entry in every record table of the tenant, not only in that of the `json` types: the world now holds a posted stock move, whose rows have tables of their own. What it asks of each entry is the same.
+@@ -19312,3 +19312,17 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS07a: (review) the rate read before the transaction is that of one version of the move: when the locked move has another one the answer is a conflict, also when it is the version the caller named. Else a save of the currency or the day that lands between the two would be booked at the rate of the old one.
  - T16CS07a: (review) `not_shown` also stands for an issue at a visible field whose code tells of a hidden one of the move: `same_warehouse` and `entity_mismatch` with a hidden warehouse, `currency_mix` with a hidden currency, and with a hidden kind every issue of `to_warehouse` and of a line but `unknown_product` and `not_stock_item`. The preview leaves these out for the same callers.
+ - T16CS07a (after the whole run): `packages/config/test/format/field-options.test.ts` names every number pattern a document sets on purpose; the stock move's `STK-{FY}-{seq:6}` was missing there and is added.
 +- T16CS07b: several moves in one change keep one order, written at the head of `post.ts`: every stored document is locked, then all moves are created (in ascending order of their source; a second move for one source waits for the first change), then they are posted. One move: `postMoveInChange`. More than one: the new `lockForPosting(c, moveIds)` once, then `postMoveInChange` for each. It locks the moves, their lines, the warehouse settings, the entities and ALL balances in one call of `lockSystemRowsByKey`, and answers the events of the balances it made. It is in `post.ts` because no other file of part 17 may import `@erp/records/system`.
 +- T16CS07b: `lockForPosting` first takes an advisory lock of the tenant, as `packages/config/src/server/turn.ts` does. The number counters cannot be locked ahead, and posting in ascending id order, as T16CS07a's comment said, does not order them (two moves of two companies); so changes that post several moves go one after the other. A posting on its own takes one counter, and that last, so it does not take this lock.
 +- T16CS07b: `lockForPosting` takes at most 2,000 balances in one change (`too_many` at `lines`), the limit of `lockSystemRowsByKey`.

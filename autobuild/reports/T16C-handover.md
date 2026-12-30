@@ -36,7 +36,8 @@ T16CS01b's last gate: `pnpm test packages/records` failed once and passed when r
 
 ## Shared full verify of 07a, 07b, 08, 09, 10, 12 and 13 (one stack, order 1214)
 
-- 18:34, stack on main 9a262aa7a4 (merge 12): red. `field-options.test.ts` (the stock move's number pattern was not in its list) and the two inbox measurements `inbox/kpi.test.ts`, `inbox/meta/kpi.test.ts` (the reorder job ended `skipped` where there is no stock). Repairs: `autobuild/wip/T16CS07a-09-repairs.patch`, on top of all the draft patches; under review. Then the run again.
+- 18:34, stack on main 9a262aa7a4 (merge 12): red. `field-options.test.ts` (the stock move's number pattern was not in its list) and the two inbox measurements `inbox/kpi.test.ts`, `inbox/meta/kpi.test.ts` (the reorder job ended `skipped` where there is no stock). 3 failed, 174,891 passed; nothing else. Both repairs are independently reviewed and folded into the patches of T16CS07a and T16CS09.
+- 19:55, the stack with the repairs: running.
 - The line of `tools/checks/assistant-actions.mjs` that T16CS07a needs is a commit of its own before the step (board order 1218); `tools/checks` stays protected.
 
 ## Next

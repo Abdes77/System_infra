@@ -88,10 +88,10 @@ index 0000000000..7476837812
 +NOT FROM BLOCKS: no screen in this step.
 diff --git a/autobuild/reports/T16CS09.review.md b/autobuild/reports/T16CS09.review.md
 new file mode 100644
-index 0000000000..95be309058
+index 0000000000..1295a5f884
 --- /dev/null
 +++ b/autobuild/reports/T16CS09.review.md
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,95 @@
 +# T16CS09 review: reorder levels
 +
 +Verdict: sound after two repairs in `packages/server/src/inventory/reorder.ts`. No wrong level was found in any order of commits; two small gaps stay open (below).
@@ -161,15 +161,41 @@ index 0000000000..95be309058
 +- `packages/records/src/store/documents.ts` (`readSystemRows`, `writeSystemRows`, the notes of the locks), the events of `store/write.ts`
 +- `packages/jobs/src/{dispatch,run,account,testing}.ts` (the last three in part), the queue settings and worker loops of `packages/db/src/queue.ts`
 +- `packages/server/test/inventory/reorder.test.ts`, `packages/server/test/isolation-jobs/inventory.ts`, the new cases of `reactions.test.ts`
++
++## After the whole run
++
++An independent review of the repair "the job is defined on `core` and its handler asks for `inventory.core`". Verdict: approved. The product code is unchanged by this review; one document and the tests are.
++
++**The cause of the two inbox reds is proven.** With the feature put back to `inventory.core`, `inbox/kpi.test.ts` and `inbox/meta/kpi.test.ts` fail, and all 141 runs they list as not `done` are `inventory.reorder.sync skipped`, no other job. With the repair both pass.
++
++**Found and changed**
++1. MINOR: `docs/ARCHITECTURE.md` still gave the job the feature `inventory.core`. Corrected.
++2. Missing test: nothing held that the handler's own check ignores the billing state, which the runner did before. Added: "goes on while the billing state shuts the account or takes the feature away" (account shut for non-payment; a trial whose offer takes `inventory.core`).
++3. Missing test: nothing held that the features are read only for the job's own types. `untouched` now runs with a tenant id that is none, so such a read fails it.
++
++**Judged**
++- Feature on: the same work. Off: nothing is written and the event is closed by the same `markEventDone`; only the outcome is `done`, not `skipped`. Taken away by the billing state: goes on as before, since `tenant_runtime` gives the plan's features, which is what the runner reads for `records`. A closed workspace is still skipped by the runner before the handler.
++- Events of other types: no read of `tenant_runtime` by the handler. But a workspace without stock now asks for its published schema (a read of the version, the rest from memory) for each record event, where the runner stopped before. `formula.recompute` does the same for the same events. Not measured.
++- `platformApi()` takes the role of the process, as the runner does without an option, and as the other jobs do.
++- Lists: `jobs/accounts.test.ts` and `jobs/registry.test.ts` name no feature of this job. The world of the isolation tests has every feature on, and case 7 of `part-16.test.ts` and the entry in `isolation-jobs/inventory.ts` each have a control that writes, so neither became empty. `docs/design/part-16.md` still says `inventory.core` and `interactive`; a step may not edit it, `docs/DECISIONS.md` has both.
++
++**What I ran** (own database, one command at a time)
++- The named files in one command (`field-options`, both inbox `kpi`, `inventory/reorder`, `isolation/part-16`, `isolation/jobs`, `test/jobs`, `assistant/reactions`): exit 1, 226 of 227 passed. The one failure was my new case, which expected one run where the job's own write makes a second that does nothing. Expectation corrected; `reorder.test.ts` alone then: exit 0, 30 passed. The other files were not run again: nothing they use changed.
++- Four planted faults, each caught and taken out: the check out of the handler ("writes nothing while the feature is off" fails, and "reads nothing ..."); the feature back on `inventory.core` (above); the check before the type ("reads nothing ..." fails); the check cut by the trial's offer (the new case fails).
++- `--only lint`: exit 0. `--only typecheck` and `--only check`: first exit 1 each, for packages missing from this worktree's `node_modules`; after `pnpm install --offline --frozen-lockfile` there, exit 0 each on the final content.
++- Not run: a full `pnpm verify`, `packages/permissions/test/contract`.
++
++**What I read:** both commits, the brief, this report; `packages/jobs/src/run.ts` and `account.ts`; `reorder.ts` in the changed parts; `formula-recompute.ts`, `workflows-trigger.ts` (in part), `usage-sweep.ts` (in part), `packages/config/src/server/loader.ts` (in part), `platformApi` and `db-role.ts`; the tests and lists named above.
++No frozen file was changed. No file was copied from elsewhere.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index fd876688a6..9923449279 100644
+index fd876688a6..55138edb8c 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -13605,6 +13605,8 @@ Lock order, everywhere: the document (`lockDocument`), then its lines, all in id
  
  Rows by key (T16CS01b): `lockSystemRowsByKey` answers the live row of each of up to 2,000 keys (its own limit, both balances of a transfer of 1,000 products; every other list stays at 1,000) the registry declares (`keys`; a stock balance by warehouse and product), locked, and makes the missing ones, in a number of statements that does not grow with the keys; `lockSystemRowByKey` is the same for one key. The stored rows are locked by one statement in id order, the order of the index fill and the recalculation; the missing ones are inserted by one more in the order of their key, `on conflict do nothing`. When an insert finds a key taken, a savepoint gives every lock back and it starts again, so two changes at once get one row and never a deadlock. `created` tells the caller to emit `record.created`. `readSystemRows` reads rows of any registered table by equal column values, without a policy, 1,000 at a time in id order (`after`). In the lock order rows by key stand after the company and before the number counter, and a change names all it needs in one call. A type whose rows are written once (`history: false`) is refused by `writeSystemColumns`, `writeSystemRows`, `replaceSystemRows`, `readChildren` and `forUpdate`: the app roles hold no `UPDATE` there, so even a lock would fail. The number fill leaves such rows too, and counts those without a number in `unnumbered`.
  
-+Reorder levels (T16CS09, `packages/server/src/inventory/reorder.ts`): every stock balance carries `min_quantity`, the highest minimum of the live `stock_reorder` rules of its warehouse and product, and `below_minimum`. A posting or reversal writes both for the balances it touches; the job `inventory.reorder.sync` (queue `automation`, where the reactions to record events run, `inventory.core`, `record.*`, account `records`) does it when a rule is created, changed, moved or deleted, and when a balance is created, because a rule saved while the first posting of its pair was open found none. Both read the rules (`minimumsFor`) under the lock of the balance; the job locks the balances of the new and the old pair by one statement in id order, makes none and emits `record.updated` for each it wrote. The old pair comes from the rule's history; when that is gone, or the rule is deleted by then, the old balance is right again with its next posting.
++Reorder levels (T16CS09, `packages/server/src/inventory/reorder.ts`): every stock balance carries `min_quantity`, the highest minimum of the live `stock_reorder` rules of its warehouse and product, and `below_minimum`. A posting or reversal writes both for the balances it touches; the job `inventory.reorder.sync` (queue `automation`, where the reactions to record events run, `record.*`, account `records`, feature `core` as the other jobs of `record.*`: the handler asks for `inventory.core` itself, once the event is one of its types) does it when a rule is created, changed, moved or deleted, and when a balance is created, because a rule saved while the first posting of its pair was open found none. Both read the rules (`minimumsFor`) under the lock of the balance; the job locks the balances of the new and the old pair by one statement in id order, makes none and emits `record.updated` for each it wrote. The old pair comes from the rule's history; when that is gone, or the rule is deleted by then, the old balance is right again with its next posting.
 +
  `countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table; `anyPostedDocuments(tx)` says whether there is one. The automatic deletion of an account asks the second (section 13, "Financial documents"). Every deletion writes the documents of all document tables to the ops store before it removes anything (`packages/server-admin/src/lifecycle/documents.ts`, by the registry), and compares their number and versions, and the number of stored files, in the transaction that ends the tenant's writes: unequal, that closing is undone and they are written anew. `RETAINED_ON_DELETION` needs no entry for them. `tenants.delete` tells staff the number and asks them to confirm it.
  
@@ -183,10 +209,10 @@ index fd876688a6..9923449279 100644
  | `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
  
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index e9ebda24ee..0b8b003763 100644
+index b5ec46bd20..abfb0bda87 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -19342,3 +19342,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -19343,3 +19343,18 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS08: the audit row of a reversal is one, at the original: `{ typeId, version, changes, reversalId }`. `reversalId` is an id and no value, so it stays for every reader of the original, as every other member beside `changes` does.
  - CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 1101a373c791520d150c9453c5fb873ed49fb06b57ee78280ede5f6d9fd039c7 | clause: permissions.md §6.2 | reason: the review of T16CS08 found the clause silent on what the new importer asks and on `postGivenInChange`, which asks no right and no product, so that its words on `post.ts` no longer held alone; it now says both | review: autobuild/reports/T16CS08.review.md
  - T16CS08 (review): a move that was reversed keeps its source in the unique index of migration 1601 (one move per record, its reversal apart), so no second move can be created for that source: `already_exists`. A test says so. Whether a purchase receipt or an invoice may get a new move after a reversal is for the steps that set a source (T16I, part 17); it needs a migration.
@@ -203,6 +229,8 @@ index e9ebda24ee..0b8b003763 100644
 +- T16CS09: a rule that changes while `inventory.core` is off is not caught up when it is switched on again; the next posting of the pair, or the next change of a rule of it, sets the levels.
 +- T16CS09 (review): `inventory.reorder.sync` runs on the queue `automation`, not on `interactive` as the brief and design part 16 say. Design part 2 (2.5) gives `interactive` to what a person waits for and `automation` to the reactions to record events, where `workflows.trigger` and `formula.recompute` already run; no other job on `record.*` was on `interactive`. Every record event of every workspace makes a run of this job, so after a posting of 1,000 lines about 6,000 runs would have stood before the mail and the inbox messages of that workspace. The levels a posting writes do not wait for the job; only a changed rule does.
 +- T16CS09 (review): `syncReorder` refuses more than 30 pairs in one call: it finds the balances by their warehouses and their products, and with more pairs the crossed ones could pass the 1,000 rows of one read and leave balances out in silence. The job names two at most.
++- T16CS09 (after the whole run): `inventory.reorder.sync` is defined on the feature `core` and asks for `inventory.core` in its handler, after the type of the record. The brief says feature `inventory.core`. Reason: it takes `record.*`, so it is started for every saved record of every workspace, and the runner ended each of those runs `skipped` where there is no stock; the other two jobs of `record.*` are on `core` for that reason, and the inbox measurements ask that every job ends `done`. What it writes and when is the same.
++- T16CS09 (review after the whole run): the case "goes on while the billing state shuts the account or takes the feature away" holds that the handler asks for the features the plan gives, not for those a trial leaves; `untouched` runs with a tenant id that is none, so a read of the features for an event of another type fails it. `docs/ARCHITECTURE.md` names the feature `core`.
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
 index b8abe1ba1f..501c2d0a49 100644
 --- a/docs/contracts/permissions.md
@@ -303,10 +331,10 @@ index 7b290dac23..5312198ef8 100644
    };
 diff --git a/packages/server/src/inventory/reorder.ts b/packages/server/src/inventory/reorder.ts
 new file mode 100644
-index 0000000000..92b254f529
+index 0000000000..b992dccea2
 --- /dev/null
 +++ b/packages/server/src/inventory/reorder.ts
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,341 @@
 +// The reorder levels on the balances (docs/design/part-16.md D16). A tenant's reorder rules are
 +// records of its users: a warehouse, a product, a minimum. Every balance carries the highest minimum
 +// of the live rules of its pair, and whether less than that is on hand. A posting writes both for
@@ -481,6 +509,13 @@ index 0000000000..92b254f529
 +const concerns = (types: InventoryTypes, typeId: string, created: boolean): boolean =>
 +  typeId === types.reorder.id || (created && typeId === types.balance.id);
 +
++/**
++ * Whether the plan gives the workspace stock now. The features are those the plan gives, whatever
++ * the billing state takes away: the runner asks the same for a job that `records`.
++ */
++const holdsStock = async (tenantId: string): Promise<boolean> =>
++  (await platformApi().tenant_runtime(tenantId))?.features.includes('inventory.core') === true;
++
 +export interface ReorderSyncOptions {
 +  /** The published schema of a tenant; default `defaultSchemaOf`. */
 +  schemaOf?: (tenantId: string) => Promise<SchemaView>;
@@ -491,8 +526,9 @@ index 0000000000..92b254f529
 +
 +/**
 + * The handler of `inventory.reorder.sync`. It takes the events of the tenant's reorder rules, and
-+ * `record.created` of a balance; for every other type it returns before it reads any record. What it
-+ * writes is a `record.updated` of a balance, which it does not take: so it never starts itself.
++ * `record.created` of a balance; for every other type, and in a workspace without `inventory.core`,
++ * it returns before it reads any record. What it writes is a `record.updated` of a balance, which it
++ * does not take: so it never starts itself.
 + *
 + * The rule is read as it is now, also when it is deleted, and never as the event found it: whatever
 + * changed it since has an event of its own.
@@ -507,6 +543,7 @@ index 0000000000..92b254f529
 +  const schema = await (options.schemaOf ?? defaultSchemaOf)(ctx.tenantId);
 +  const types = inventoryTypes(schema);
 +  if (types === null || !concerns(types, named.typeId, topic === 'record.created')) return;
++  if (!(await holdsStock(ctx.tenantId))) return;
 +  await ctx
 +    .commit<OutboxEvent[]>({
 +      actor: { ...ctx.actor, requestId: ctx.idempotencyKey },
@@ -612,13 +649,12 @@ index 0000000000..92b254f529
 +
 +// The assistant asks before it saves a rule: a new minimum can turn `below_minimum` of a balance, on
 +// which a workflow may start (track T16W). A balance is only made by the server, but the job takes
-+// that event too. The features are those the plan gives now, which are what the runner asks for a
-+// job that `records`; those of the request may be older, or cut by its billing state.
++// that event too. The features are those the job asks for, not those of the request, which may be
++// older, or cut by its billing state.
 +export const reorderReacts: RecordReaction = async (ctx, typeId, event) => {
 +  const types = inventoryTypes(ctx.schema);
 +  if (types === null || !concerns(types, typeId, event === 'created')) return false;
-+  const runtime = await platformApi().tenant_runtime(ctx.tenant.id);
-+  return runtime?.features.includes('inventory.core') === true;
++  return holdsStock(ctx.tenant.id);
 +};
 +registerRecordReaction('inventory.reorder', reorderReacts);
 +
@@ -631,7 +667,9 @@ index 0000000000..92b254f529
 +    // this job, about 6,000 for a transfer of 1,000 lines: on `interactive` the mail and the messages
 +    // of that workspace would wait behind them.
 +    queue: 'automation',
-+    feature: 'inventory.core',
++    // The job takes the events of every record, so it ends `done` where there is no stock, as the
++    // other jobs of `record.*` do; `inventory.core` is asked by the handler, for its own types only.
++    feature: 'core',
 +    // It keeps a value true that follows from what is stored, and reaches nobody.
 +    account: 'records',
 +    handler: (ctx) => syncReorderOf(ctx, options),
@@ -719,10 +757,10 @@ index 5bb4d39044..ed46dea801 100644
      const deals = roleWith('deals', { [DEAL]: { read: { allow: true } } });
 diff --git a/packages/server/test/inventory/reorder.test.ts b/packages/server/test/inventory/reorder.test.ts
 new file mode 100644
-index 0000000000..a95b29a341
+index 0000000000..ebfea05445
 --- /dev/null
 +++ b/packages/server/test/inventory/reorder.test.ts
-@@ -0,0 +1,749 @@
+@@ -0,0 +1,805 @@
 +// The reorder levels on the balances (`src/inventory/reorder.ts`, docs/design/part-16.md D16): what a
 +// posting and a reversal write of them, what the job `inventory.reorder.sync` makes of every change
 +// of a rule, and that the two together miss none, whichever of a rule and a posting comes first; the
@@ -732,7 +770,7 @@ index 0000000000..a95b29a341
 +// The jobs run through the real dispatcher and runner. All cases but one know this job alone; the
 +// one about the loop runs every job of the server. One workspace for the file, products of its own
 +// for each case. The registry of jobs is module state, so it is emptied before and after.
-+import { commitChange, type JsonObject, type OutboxEvent } from '@erp/db';
++import { commitChange, type JsonObject, type OutboxEvent, platformApi } from '@erp/db';
 +import { newId } from '@erp/db/id';
 +import { withConn } from '@erp/db/testing';
 +import { type JobContext, jobByName, subscribersOf } from '@erp/jobs';
@@ -1367,16 +1405,19 @@ index 0000000000..a95b29a341
 +// ---------- what starts it ----------
 +
 +describe('the job', () => {
-+  /** A run of the handler alone, on a database that must not be asked. */
-+  async function untouched(topic: string, payload: JsonObject): Promise<void> {
++  /**
++   * A run of the handler alone, on a database that must not be asked. Nor must the platform for the
++   * features of the workspace: `tenantId` is no id by default, which the platform would refuse.
++   */
++  async function untouched(topic: string, payload: JsonObject, tenantId = 'none'): Promise<void> {
 +    const never = () => {
 +      throw new Error('the job read or wrote something');
 +    };
 +    await syncReorderOf(
 +      {
 +        job: REORDER_SYNC_JOB,
-+        tenantId: w.ws.tenantId,
-+        db: { tenantId: w.ws.tenantId, read: never },
++        tenantId,
++        db: { tenantId, read: never },
 +        actor: w.actor,
 +        event: { id: newId(), topic, payload, createdAt: new Date() },
 +        idempotencyKey: 'test',
@@ -1397,11 +1438,13 @@ index 0000000000..a95b29a341
 +    await untouched('record.deleted', { typeId: balance.id, id: newId(), version: 2 });
 +    await untouched('record.created', { typeId: w.types.reorder.id });
 +    await untouched('record.created', { typeId: w.types.reorder.id, id: 'x', version: 1 });
-+    // The helper does fail for one it takes.
++    // The helper does fail for one it takes: at the features, and after them at the record.
 +    for (const type of [w.types.reorder, balance]) {
-+      await expect(
-+        untouched('record.created', { typeId: type.id, id: newId(), version: 1 }),
-+      ).rejects.toThrow(/read or wrote/);
++      const payload = { typeId: type.id, id: newId(), version: 1 };
++      await expect(untouched('record.created', payload)).rejects.toThrow(/uuid/);
++      await expect(untouched('record.created', payload, w.ws.tenantId)).rejects.toThrow(
++        /read or wrote/,
++      );
 +    }
 +  });
 +
@@ -1436,7 +1479,8 @@ index 0000000000..a95b29a341
 +    let rule: Rule;
 +    try {
 +      rule = await addRule(product, 20);
-+      expect(await runJobs()).toEqual(['skipped']);
++      // The job runs for the events of every workspace, so it asks for the feature itself.
++      expect(await runJobs()).toEqual(['done']);
 +      expect(await level(product)).toEqual([null, false]);
 +    } finally {
 +      await overrideFeatures(w.ws.tenantId, { 'inventory.core': true });
@@ -1444,6 +1488,56 @@ index 0000000000..a95b29a341
 +    await change(rule, { minimum: 21 });
 +    await runJobs();
 +    expect(await level(product)).toEqual([21, true]);
++  });
++
++  it('goes on while the billing state shuts the account or takes the feature away', async () => {
++    const { tenantId } = w.ws;
++    const billing = (text: string, params: unknown[] = []) =>
++      withConn('migrator', 'platform', (c) => c.query(text, [tenantId, ...params]));
++    const reset = () =>
++      billing(`update platform.tenant_billing
++                  set past_due_since = null, trial_ends_at = null, trial_offer_id = null
++                where tenant_id = $1::uuid`);
++    const product = await stocked();
++    await runJobs();
++    const rule = await addRule(product, 20);
++    try {
++      await billing(
++        `insert into platform.tenant_billing (tenant_id, past_due_since)
++         values ($1::uuid, now() - interval '40 days')
++         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
++      );
++      expect(await platformApi().billing_state(tenantId)).toMatchObject({ stage: 'shut' });
++      // One run for the rule, and one for the update of the balance, which does nothing.
++      expect(await runJobs()).toEqual(['done', 'done']);
++      expect(await level(product)).toEqual([20, true]);
++
++      await reset();
++      const offer = newId();
++      await withConn('migrator', 'platform', (c) =>
++        c.query(
++          `insert into platform.trial_offers
++             (id, scope, code, plan_key, days, card_required, created_by, features_off)
++           values ($1::uuid, 'campaign', $2, 'standard', 14, false, $3::uuid, $4::text[])`,
++          [offer, `reorder-${offer.slice(-12)}`, newId(), ['inventory.core']],
++        ),
++      );
++      await billing(
++        `update platform.tenant_billing
++            set trial_ends_at = now() + interval '5 days', trial_offer_id = $2::uuid
++          where tenant_id = $1::uuid`,
++        [offer],
++      );
++      expect(await platformApi().billing_state(tenantId)).toMatchObject({
++        state: 'trialing',
++        trialFeaturesOff: ['inventory.core'],
++      });
++      await change(rule, { minimum: 5 });
++      expect(await runJobs()).toEqual(['done', 'done']);
++      expect(await level(product)).toEqual([5, false]);
++    } finally {
++      await reset();
++    }
 +  });
 +
 +  it('does nothing for a rule that is not there', async () => {
