@@ -180,6 +180,11 @@ export interface NewRow {
  * made and owned by `userId`, version 1, at `at` (default: the time of the transaction). A column
  * that only some of the rows name takes the table's own default in the others. It writes the rows
  * alone: the caller goes on with `afterSave` for each.
+ *
+ * `liveKey` names the columns of a unique index of the table over its live rows
+ * (`TypedTableDef.keys`): a row whose values there another live row has is then left out, of the
+ * table and of the answer, instead of refusing the statement. While another transaction inserts such
+ * a row the statement waits for its end.
  */
 export async function insertRows(
   tx: TenantWriteTx,
@@ -187,6 +192,7 @@ export async function insertRows(
   userId: string | null,
   rows: readonly NewRow[],
   at: string | null = null,
+  liveKey: readonly string[] | null = null,
 ): Promise<RawRow[]> {
   const [first] = rows;
   if (!first) return [];
@@ -217,16 +223,20 @@ export async function insertRows(
   });
   const names = [...new Set(marks.flatMap((row) => [...row.keys()]))];
   const lists = marks.map((row) => `(${names.map((n) => row.get(n) ?? 'default').join(', ')})`);
+  if (liveKey?.some((column) => !IDENT.test(column))) throw new Error('no valid column name');
+  const unlessTaken = liveKey
+    ? ` on conflict (${['tenant_id', ...liveKey].join(', ')}) where deleted_at is null do nothing`
+    : '';
   const stored = await tx.query<RawRow & Record<string, unknown>>(
-    `insert into ${tableOf(type)} as r (${names.join(', ')}) values ${lists.join(', ')}
+    `insert into ${tableOf(type)} as r (${names.join(', ')}) values ${lists.join(', ')}${unlessTaken}
            returning ${rowColumns(type)}`,
     params,
   );
   const byId = new Map(stored.map((r) => [r.id, r]));
-  return rows.map(({ id }) => {
+  return rows.flatMap(({ id }) => {
     const raw = byId.get(id);
-    if (!raw) throw new Error('record insert returned no row');
-    return raw;
+    if (!raw && !liveKey) throw new Error('record insert returned no row');
+    return raw ? [raw] : [];
   });
 }
 

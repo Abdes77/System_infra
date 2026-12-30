@@ -342,7 +342,7 @@ export async function plantLines(
 
 /** A transaction of the system on a connection of its own, held open between two steps. */
 export async function hold(
-  w: DocumentWorld,
+  w: Pick<DocumentWorld, 'db'>,
   first: (tx: TenantWriteTx) => Promise<unknown>,
   second: (tx: TenantWriteTx) => Promise<unknown> = async () => {},
 ) {
@@ -382,7 +382,7 @@ export async function hold(
 }
 
 /** Waits until a backend of the app's role waits for a lock that backend `pid` holds. */
-export async function untilBlockedBy(w: DocumentWorld, pid: number): Promise<void> {
+export async function untilBlockedBy(w: Pick<DocumentWorld, 'tenant'>, pid: number): Promise<void> {
   const until = Date.now() + 4_000;
   while (Date.now() < until) {
     // As the role of the writes: `pg_stat_activity` shows a role its own backends only.
@@ -401,7 +401,7 @@ export async function untilBlockedBy(w: DocumentWorld, pid: number): Promise<voi
 
 /** One change of `w` whose `apply` is `fn`, with what a system write (store/documents.ts) takes. */
 export const asSystem = <T>(
-  w: DocumentWorld,
+  w: Pick<DocumentWorld, 'db' | 'schema'>,
   fn: (c: SystemCtx) => Promise<T>,
   over: Partial<SystemCtx> = {},
 ): Promise<T> =>

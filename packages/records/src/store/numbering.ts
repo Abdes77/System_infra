@@ -38,7 +38,7 @@ import {
   patternNeedsEntity,
   patternPeriod,
 } from '../model/pattern.ts';
-import { isSystemField } from '../model/typed-tables.ts';
+import { isSystemField, writtenOnce } from '../model/typed-tables.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { afterSave, type WriteChanges } from './after-write.ts';
 import {
@@ -338,7 +338,9 @@ export interface FillNumbersResult {
   more: boolean;
   /**
    * On the last page (`more` false) of a field whose pattern needs a legal entity: the live records
-   * left without a number, because they have no entity or a day a fiscal pattern refuses.
+   * left without a number, because they have no entity or a day a fiscal pattern refuses. For a type
+   * whose rows are written once (`history: false`), whatever the pattern: every live record without a
+   * number, because none of them can be changed.
    */
   unnumbered?: number;
 }
@@ -506,6 +508,25 @@ function numberChange(
   };
 }
 
+/** The live records of `type` without a value of `field`; `and` is one more condition over `r`. */
+function countWithout(
+  db: TenantDb,
+  type: RecordTypeDef,
+  field: FieldDef,
+  and = '',
+): Promise<number> {
+  return db.read(async (tx) => {
+    const value = fieldSql(type, field.id).sql;
+    const [row] = await tx.query<{ n: number }>(
+      `select count(*)::int as n from ${tableOf(type)} r
+       where r.type_id = $1::uuid and r.deleted_at is null
+         and (${value} is null or ${value} = '')${and}`,
+      [type.id],
+    );
+    return Number(row?.n ?? 0);
+  });
+}
+
 /**
  * One page of the fill of numbered field `fieldId` (design D11, 4.6), a system write without a
  * policy: up to `limit` live records of the field's type without a value of it, oldest first
@@ -521,6 +542,8 @@ function numberChange(
  * page counts them in `unnumbered`. A later fill numbers them once they can be numbered.
  * A document that is not a draft, and a line of one, is in no page and not counted; one posted after
  * the page was read is left alone. A field with `at: 'post'` ends the fill at once.
+ * So does a type whose rows are written once, without a lock or a write; its live rows without a
+ * number (made by the system, or before the field was numbered) are counted in `unnumbered`.
  */
 export async function fillNumbers(
   ctx: SystemWriteContext,
@@ -536,6 +559,7 @@ export async function fillNumbers(
   if (!target) return nothing;
   const { type, field } = target;
   const { db } = ctx;
+  if (writtenOnce(type)) return { ...nothing, unnumbered: await countWithout(db, type, field) };
   const numberable = numberableSql(type, field);
   const found = await db.read(async (tx) => {
     const value = fieldSql(type, field.id).sql;
@@ -562,15 +586,6 @@ export async function fillNumbers(
   }
   const more = found.length > limit;
   if (more || numberable === null) return { handled, more };
-  const unnumbered = await db.read(async (tx) => {
-    const value = fieldSql(type, field.id).sql;
-    const [row] = await tx.query<{ n: number }>(
-      `select count(*)::int as n from ${tableOf(type)} r
-       where r.type_id = $1::uuid and r.deleted_at is null
-         and (${value} is null or ${value} = '') and ${numberable} is not true${notFixed(type)}`,
-      [type.id],
-    );
-    return Number(row?.n ?? 0);
-  });
-  return { handled, more, unnumbered };
+  const left = ` and ${numberable} is not true${notFixed(type)}`;
+  return { handled, more, unnumbered: await countWithout(db, type, field, left) };
 }

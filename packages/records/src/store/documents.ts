@@ -8,7 +8,11 @@
 //   1. the document (`lockDocument`);
 //   2. its lines, all of them at once and in id order (`readChildren` takes them so);
 //   3. the legal entity (`for key share`: `assertPeriodOpen`, and the guard when it posts);
-//   4. the number counter.
+//   4. rows by key (`lockSystemRowsByKey`: the balances of products in warehouses), ALL that a change
+//      needs in ONE call. It locks the stored ones in id order, as every other statement that locks
+//      rows of a type does (the index fill, the recalculation), and then makes the missing ones in
+//      ascending order of their key, its parts compared in the order the registry lists them;
+//   5. the number counter.
 // A change that writes several documents (a credit note and the invoice it credits) locks ALL of
 // them first, with `lockDocument` in ascending id order, before any line and before any write: the
 // recalculation of a page (`recalcComputed`) holds up to 500 documents in that order. Any other
@@ -35,6 +39,7 @@ import { type Actor, InvalidChangeError, type TenantWriteTx, ValidationError } f
 import { newId } from '@erp/db/id';
 import {
   ConflictError,
+  FIELD_TYPES,
   type FieldDef,
   type FieldValue,
   NotFoundError,
@@ -50,6 +55,7 @@ import {
   type TypedTableDef,
   typedTableOf,
   withDefaults,
+  writtenOnce,
 } from '../model/typed-tables.ts';
 import { normalizeValue } from '../model/values.ts';
 import { fieldSql } from '../sql/field-sql.ts';
@@ -62,7 +68,12 @@ import {
   type WriteChanges,
 } from './after-write.ts';
 import { changedComputed, computeStored, hasStored, systemRow, txTime } from './computed.ts';
-import { type LockedRow, lockParents, lockWithParents } from './document-locks.ts';
+import {
+  LOCK_RESTARTS_MAX,
+  type LockedRow,
+  lockParents,
+  lockWithParents,
+} from './document-locks.ts';
 import { rowColumns, tableOf, toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
 import { sameValue } from './merge.ts';
@@ -83,8 +94,13 @@ export interface SystemCtx {
 type StoredValues = Record<string, FieldValue | null>;
 type RawRow = Parameters<typeof toRow>[1];
 
-/** The most rows `readChildren` answers and `writeSystemRows` takes. */
+/** The most rows `readChildren` and `readSystemRows` answer and `writeSystemRows` takes. */
 const CHILDREN_MAX = 1_000;
+/**
+ * The most keys of one `lockSystemRowsByKey`: a transfer of 1,000 products touches two balances of
+ * each, and one call must name them all.
+ */
+const KEYS_MAX = 2_000;
 /** Rows of one insert: a statement takes at most 65,535 parameters, an invoice about 65. */
 const INSERT_ROWS = 500;
 
@@ -96,15 +112,29 @@ const fieldIn = (type: RecordTypeDef, id: string): FieldDef | undefined =>
 const isComputed = (field: FieldDef): boolean =>
   field.computed !== undefined && field.computed !== null;
 
-/** The type and its table: a document table, a line table or a table whose rows the system makes. */
-function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: TypedTableDef } {
+/** The type of `typeId` in the schema of the change. */
+function knownType(c: SystemCtx, typeId: string): RecordTypeDef {
   const type = c.schema.types.find((t) => t.id === typeId);
   if (!type) throw new NotFoundError('unknown record type');
+  return type;
+}
+
+/** The type and its table: a document table, a line table or a table whose rows the system makes. */
+function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: TypedTableDef } {
+  const type = knownType(c, typeId);
   const table = typedTableOf(type);
   if (!table || !(table.document || table.parent || table.rows === 'system')) {
     throw invalid(`${type.key} is on no table of documents`);
   }
   return { type, table };
+}
+
+/**
+ * Refuses to change or lock rows of a type whose rows are written once: the app roles hold no
+ * `UPDATE` on its table, so the database would refuse the lock itself (42501).
+ */
+function refuseWrittenOnce(type: RecordTypeDef): void {
+  if (writtenOnce(type)) throw invalid(`the rows of ${type.key} are written once, never changed`);
 }
 
 /** The parent field of a line table, which `fieldId` must name. */
@@ -116,26 +146,68 @@ function parentFieldOf(type: RecordTypeDef, table: TypedTableDef, fieldId: strin
 }
 
 /**
- * `values` in their stored form, checked as a sent value is: a key that is no field of the type, a
- * computed field, `undefined` and a value of the wrong form are `InvalidChangeError`. The options of
- * a choice are not asked: a tenant may have patched them away, and the table checks its own. No
- * value for a column that is never empty is the table's default.
+ * `value` of the field `id` in its stored form, checked as a sent value is: a field the type has not,
+ * a computed field, `undefined` and a value of the wrong form are `InvalidChangeError`. The options
+ * of a choice are not asked: a tenant may have patched them away, and the table checks its own.
  */
+function storedValue(
+  type: RecordTypeDef,
+  id: string,
+  value: FieldValue | null | undefined,
+): FieldValue | null {
+  const field = fieldIn(type, id);
+  if (!field) throw invalid(`${type.key} has no field ${id}`);
+  if (isComputed(field)) throw invalid(`${type.key}.${field.key} is computed`);
+  if (value === undefined) throw invalid(`${type.key}.${field.key} is undefined`);
+  const chosen = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string');
+  const options = [...new Set(chosen)].map((v) => ({ id: v }));
+  const choice = field.type === 'choice' || field.type === 'multiChoice';
+  const result = normalizeValue(choice ? { ...field, options } : field, value);
+  if (!result.ok) throw invalid(`${type.key}.${field.key}: ${result.code}`);
+  return result.value;
+}
+
+/** `values` as `storedValue` takes each; none for a column that is never empty is its default. */
 function storedForm(type: RecordTypeDef, values: StoredValues): StoredValues {
   const out: StoredValues = {};
-  for (const [id, value] of Object.entries(values)) {
-    const field = fieldIn(type, id);
-    if (!field) throw invalid(`${type.key} has no field ${id}`);
-    if (isComputed(field)) throw invalid(`${type.key}.${field.key} is computed`);
-    if (value === undefined) throw invalid(`${type.key}.${field.key} is undefined`);
-    const chosen = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string');
-    const options = [...new Set(chosen)].map((v) => ({ id: v }));
-    const choice = field.type === 'choice' || field.type === 'multiChoice';
-    const result = normalizeValue(choice ? { ...field, options } : field, value);
-    if (!result.ok) throw invalid(`${type.key}.${field.key}: ${result.code}`);
-    out[id] = result.value;
-  }
+  for (const [id, value] of Object.entries(values)) out[id] = storedValue(type, id, value);
   return withDefaults(type, out);
+}
+
+/**
+ * The SQL condition over `r` that the column of the field `id` has the value `wanted`, or one of a
+ * list of them; its parameter is added to `params`. A field in no column, one that holds a list, and
+ * no value: `InvalidChangeError`.
+ */
+function columnIs(
+  type: RecordTypeDef,
+  id: string,
+  wanted: FieldValue | readonly FieldValue[],
+  params: unknown[],
+): string {
+  const field = fieldIn(type, id);
+  if (!field) throw invalid(`${type.key} has no field ${id}`);
+  const { kind } = FIELD_TYPES[field.type];
+  if (field.column === undefined || kind === 'jsonb') {
+    throw invalid(`${type.key}.${field.key} is no column of one value`);
+  }
+  const many = Array.isArray(wanted);
+  const values = ((many ? wanted : [wanted]) as readonly FieldValue[]).map((v) =>
+    storedValue(type, id, v),
+  );
+  if (values.includes(null)) throw invalid(`${type.key}.${field.key} is compared with no value`);
+  const { sql, currencySql } = fieldSql(type, id);
+  const mark = (value: unknown): string => {
+    params.push(value);
+    return `$${params.length}`;
+  };
+  if (kind === 'money') {
+    return `(${sql}, ${currencySql}) in (select e.amount, e.currency
+        from jsonb_to_recordset(${mark(JSON.stringify(values))}::jsonb) as e(amount bigint, currency text))`;
+  }
+  if (!many) return `${sql} = ${mark(values[0])}::${kind}`;
+  return `${sql} = any(array(select e.v::${kind}
+        from jsonb_array_elements_text(${mark(JSON.stringify(values))}::jsonb) as e(v)))`;
 }
 
 /** The documents each transaction took a number for (`takePostingNumber`). */
@@ -328,17 +400,24 @@ async function newRows(
   return out;
 }
 
-/** Inserts `rows`, `INSERT_ROWS` in a statement. */
+/**
+ * Inserts `rows`, `INSERT_ROWS` in a statement. With `liveKey`, the columns of a declared key, a row
+ * whose key a live row has already is left out (`insertRows`), and all rows go in one statement: at
+ * most `KEYS_MAX`, and a stock balance, the one table with a key, takes at most 14 parameters, so
+ * 28,000 of the 65,535 a statement may have (a test counts them).
+ */
 async function insertAll(
   c: SystemCtx,
   type: RecordTypeDef,
   rows: readonly NewRow[],
   at: string | null,
+  liveKey: readonly string[] | null = null,
 ): Promise<RawRow[]> {
   const out: RawRow[] = [];
-  for (let from = 0; from < rows.length; from += INSERT_ROWS) {
-    const page = rows.slice(from, from + INSERT_ROWS);
-    out.push(...(await insertRows(c.tx, type, c.actor.userId, page, at)));
+  const size = liveKey === null ? INSERT_ROWS : KEYS_MAX;
+  for (let from = 0; from < rows.length; from += size) {
+    const page = rows.slice(from, from + size);
+    out.push(...(await insertRows(c.tx, type, c.actor.userId, page, at, liveKey)));
   }
   return out;
 }
@@ -410,7 +489,8 @@ export async function lockDocument(
  *
  * All of them are locked `for update`, in id order and after their document, so the caller may write
  * them in any order (the head of this file). Call `lockDocument` first: without it another change
- * can add a line meanwhile. It writes nothing, so it asks no event of the caller.
+ * can add a line meanwhile. It writes nothing, so it asks no event of the caller. Rows that are
+ * written once cannot be locked: `InvalidChangeError`; `readSystemRows` reads them.
  */
 export async function readChildren(
   c: SystemCtx,
@@ -420,6 +500,7 @@ export async function readChildren(
   limit: number = CHILDREN_MAX,
 ): Promise<RecordRow[]> {
   const { type, table } = typeOn(c, childTypeId);
+  refuseWrittenOnce(type);
   const parent = parentFieldOf(type, table, parentFieldId);
   if (!Number.isInteger(limit) || limit < 1 || limit > CHILDREN_MAX) {
     throw invalid(`the limit is a whole number, 1 to ${CHILDREN_MAX}`);
@@ -719,9 +800,9 @@ async function writeRows(
  * null for none), the stored formulas of a row that is not fixed yet, `version` + 1 and the actor, in
  * one statement and one history row; answers the row as it is then. Nothing changed: nothing is
  * written, and the row comes back with the version it had. No live row: `NotFoundError`. Another
- * version than `expectedVersion`: `ConflictError`. A field of a person, and another document for a
- * system row: `InvalidChangeError`. What the guards refuse (a posted document, a closed period, a
- * number that is taken): `ValidationError`.
+ * version than `expectedVersion`: `ConflictError`. A field of a person, another document for a
+ * system row, and a type whose rows are written once: `InvalidChangeError`. What the guards refuse
+ * (a posted document, a closed period, a number that is taken): `ValidationError`.
  *
  * `fillEmpty` is the one exception, for the posting: `values` may then name fields of a person too,
  * as long as the row is a draft, or a line of one, and each such field is empty. Never the document's
@@ -739,6 +820,7 @@ export async function writeSystemColumns(
 ): Promise<RecordRow> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
+    refuseWrittenOnce(type);
     const row = { id, values, expectedVersion: opts.expectedVersion };
     const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
     if (!written) throw new NotFoundError('record not found');
@@ -755,7 +837,8 @@ export async function writeSystemColumns(
  *
  * One refused row refuses the call, and nothing of it is written, also when the caller goes on after
  * the refusal; what the database itself refused fails the whole change at its commit. No rows: `[]`.
- * More than 1,000 rows, an id named twice and rows of several documents: `InvalidChangeError`.
+ * More than 1,000 rows, an id named twice, rows of several documents and a type whose rows are written
+ * once: `InvalidChangeError`.
  *
  * WHICH ROW: the refusal of one row is the error of `writeSystemColumns` (the database's own for a
  * number too large for its column, SQLSTATE 22003) with one property more, `rowId`, the id as the
@@ -774,6 +857,7 @@ export async function writeSystemRows(
 ): Promise<RecordRow[]> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
+    refuseWrittenOnce(type);
     if (rows.length === 0) return [];
     const most = table.document ? 1 : CHILDREN_MAX;
     if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
@@ -833,14 +917,280 @@ export async function insertSystemRows(
   });
 }
 
+/** What `key` gives of a declared key of the table: its columns, as the registry lists them. */
+function declaredKey(
+  type: RecordTypeDef,
+  table: TypedTableDef,
+  key: StoredValues,
+): readonly string[] {
+  const named = Object.entries(key).map(([id, value]) => {
+    const field = fieldIn(type, id);
+    // A unique index takes two empty values for different ones: it would let two such rows stand.
+    if (value === null) throw invalid(`the key of a ${type.key} has an empty ${field?.key}`);
+    return field?.column;
+  });
+  const columns = (table.keys ?? []).find(
+    (k) => k.length === named.length && k.every((column) => named.includes(column)),
+  );
+  if (columns === undefined) throw invalid(`these fields are no declared key of ${type.key}`);
+  return columns;
+}
+
+/** One key of a `lockSystemRowsByKey`: its values in the order of the key's columns, and its new row. */
+interface WantedKey {
+  parts: FieldValue[];
+  given: StoredValues;
+}
+
+/** The order of two keys: part by part. The parts are in stored form, so equal keys compare as 0. */
+function compareKeys(a: WantedKey, b: WantedKey): number {
+  const i = a.parts.findIndex((part, n) => part !== b.parts[n]);
+  if (i < 0) return 0;
+  return (a.parts[i] as FieldValue) < (b.parts[i] as FieldValue) ? -1 : 1;
+}
+
+/** `keys` with `init`, checked; `columns` are those of the declared key they all name. */
+function wantedKeys(
+  type: RecordTypeDef,
+  table: TypedTableDef,
+  keys: readonly StoredValues[],
+  init: StoredValues | readonly StoredValues[],
+): { wanted: WantedKey[]; columns: readonly string[] } {
+  const each = Array.isArray(init) ? (init as readonly StoredValues[]) : null;
+  if (each && each.length !== keys.length) throw invalid('`init` is one object, or one per key');
+  const shared = each ? null : storedForm(type, init as StoredValues);
+  let columns: readonly string[] = [];
+  const wanted = keys.map((key, i) => {
+    const held = storedForm(type, key);
+    const declared = declaredKey(type, table, held);
+    if (i > 0 && declared !== columns) throw invalid(`two different keys of ${type.key}`);
+    columns = declared;
+    const rest = shared ?? storedForm(type, each?.[i] ?? {});
+    for (const id of Object.keys(rest)) {
+      if (Object.hasOwn(held, id)) {
+        throw invalid(`${type.key}.${fieldIn(type, id)?.key} is given by the key`);
+      }
+    }
+    const given = { ...rest, ...held };
+    for (const [column, { required }] of Object.entries(table.columns)) {
+      const field = fieldOfColumn(type, column);
+      if (required && (given[field?.id ?? ''] ?? null) === null) {
+        throw invalid(`a new ${type.key} needs a value of ${field?.key ?? column}`);
+      }
+    }
+    const parts = columns.map((col) => held[fieldOfColumn(type, col)?.id ?? ''] as FieldValue);
+    return { parts, given };
+  });
+  return { wanted, columns };
+}
+
+/**
+ * The live rows with one of the keys `wanted`, locked `for update` by one statement in id order, each
+ * at the place of its key; none at the place of a key without a row.
+ */
+async function lockedByKeys(
+  c: SystemCtx,
+  type: RecordTypeDef,
+  columns: readonly string[],
+  wanted: readonly WantedKey[],
+): Promise<(RawRow | undefined)[]> {
+  const parts = columns.map((column, k) => {
+    const field = fieldOfColumn(type, column);
+    if (!field) throw new Error(`${type.key} has no field on ${column}`);
+    return { sql: fieldSql(type, field.id).sql, name: `k${k}`, kind: FIELD_TYPES[field.type].kind };
+  });
+  const list = wanted.map((key, n) => ({
+    n,
+    ...Object.fromEntries(parts.map(({ name }, k) => [name, key.parts[k]])),
+  }));
+  const raws = await c.tx.query<RawRow & Record<string, unknown>>(
+    `select ${rowColumns(type)}, e.n as key_place
+       from jsonb_to_recordset($3::jsonb) as e(n int, ${parts.map((p) => `${p.name} ${p.kind}`).join(', ')})
+       join ${tableOf(type)} r on ${parts.map((p) => `${p.sql} = e.${p.name}`).join(' and ')}
+      where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.deleted_at is null
+      order by r.id
+      for update of r`,
+    [c.tx.tenantId, type.id, JSON.stringify(list)],
+  );
+  const out: (RawRow | undefined)[] = wanted.map(() => undefined);
+  for (const raw of raws) out[Number(raw.key_place)] = raw;
+  return out;
+}
+
+/** The savepoint of `lockSystemRowsByKey` is taken back: another change made one of the rows. */
+const KEY_TAKEN = new Error('a key was taken meanwhile');
+
+/**
+ * The one live row of each of `keys`, in the order given, locked `for update` until the transaction
+ * ends; the ones that are missing are made first, from `init` and their key. For a table whose rows
+ * only the system makes. A key (field id to stored value) names exactly the fields of one entry of
+ * the table's `keys`; `init`, one for all or one per key, names other fields only, and between them
+ * they give every column the registry marks `required`. Else, and for a key named twice or more than
+ * 2,000 keys, `InvalidChangeError`, before anything is read, also when the rows exist. A row that
+ * exists comes back as it is stored: nothing of `init` is written to it. No keys: `[]`.
+ *
+ * A new row is written as `insertSystemRows` writes one, with its stored formulas, search row, index
+ * entries, links and history row. Two changes that make the row of one key at once get one row: the
+ * second waits for the first, then locks the row the first one made; when the first is rolled back,
+ * it makes the row itself. A deleted row does not hold its key: the next call makes a new row.
+ *
+ * WHY IT DOES NOT DEADLOCK: the rows that exist are locked by one statement in id order, the order of
+ * everybody who locks rows of a type; the missing ones are inserted by one more, in the order of
+ * their key, and such an insert waits only for others that insert. When it finds a key taken, the
+ * call gives back every lock and row it has (a savepoint) and starts again: locking that row now,
+ * after the others, would be out of order. So a change names ALL its keys in ONE call, after the
+ * legal entity and before the number counter (the head of this file); a second call for further keys
+ * is out of order too. The number of statements does not grow with the keys.
+ *
+ * `created` is true only for the call whose insert took hold. NO EVENT IS SENT HERE, as nowhere in
+ * this file: for each row with `created` true the caller must emit `record.created` with
+ * `{ typeId, id, version: 1 }` (the form of store/write.ts) in its `commitChange`, and audit the
+ * write as a record write; else stored rollups, workflows and the jobs on new rows never hear of it.
+ * What the database refuses of a new row refuses the call, without saying which row, and leaves
+ * nothing of it.
+ */
+export async function lockSystemRowsByKey(
+  c: SystemCtx,
+  typeId: string,
+  keys: readonly Record<string, FieldValue>[],
+  init: Record<string, FieldValue | null> | readonly Record<string, FieldValue | null>[],
+): Promise<{ row: RecordRow; created: boolean }[]> {
+  return alone(c, async () => {
+    const { type, table } = typeOn(c, typeId);
+    if (table.rows !== 'system' || table.parent) {
+      throw invalid(`the rows of ${type.key} are not the system's, or lines of a document`);
+    }
+    refuseWrittenOnce(type);
+    if (keys.length > KEYS_MAX) throw invalid(`more than ${KEYS_MAX} keys in one call`);
+    const { wanted, columns } = wantedKeys(type, table, keys, init);
+    if (wanted.length === 0) return [];
+    /** The places of the keys in ascending order of the keys. */
+    const order = wanted
+      .map((key, place) => ({ key, place }))
+      .sort((a, b) => compareKeys(a.key, b.key));
+    if (order.some(({ key }, i) => i > 0 && compareKeys(key, order[i - 1]?.key ?? key) === 0)) {
+      throw invalid(`a key of ${type.key} is named twice`);
+    }
+
+    const at = timeOf(c);
+    let fewest = Number.POSITIVE_INFINITY;
+    /** The restarts in a row that found no more rows than the ones before. */
+    let idle = 0;
+    const attempt = async () => {
+      const rows = await lockedByKeys(c, type, columns, wanted);
+      const missing = order.filter(({ place }) => rows[place] === undefined);
+      if (missing.length < fewest) {
+        fewest = missing.length;
+        idle = 0;
+      } else if (idle === LOCK_RESTARTS_MAX) {
+        throw new Error(`a ${type.key} came and went while its key was being locked`);
+      } else {
+        idle += 1;
+      }
+      const given = missing.map(({ key }) => key.given);
+      if (given.length > 0) {
+        const made = await newRows(c, type, given, at);
+        const raws = await asSystem(c, type, () => insertAll(c, type, made, at, columns));
+        if (raws.length < made.length) throw KEY_TAKEN;
+        for (const [i, raw] of raws.entries()) refuseRounded(type, raw, given[i] as StoredValues);
+        const saved = raws.map((raw) => insertedRow(c, type, raw));
+        // The caller never saw the ids of these rows, so a refusal does not name one.
+        await afterRows(c, type, saved, (error) => error);
+        for (const [i, { place }] of missing.entries()) rows[place] = raws[i];
+      }
+      const created = new Set(missing.map(({ place }) => place));
+      return rows.map((raw, place) => ({
+        row: answer(type, raw as RawRow),
+        created: created.has(place),
+      }));
+    };
+    for (;;) {
+      const done = await whole(c, attempt).catch((error: unknown) => {
+        if (error !== KEY_TAKEN) throw error;
+        return null;
+      });
+      if (done) return done;
+    }
+  });
+}
+
+/**
+ * `lockSystemRowsByKey` for one key: its live row, locked, made from `init` when there is none, and
+ * `created`, which tells the caller to emit `record.created`. A change that needs several rows by key
+ * names them all in one `lockSystemRowsByKey`, never one after another with this function: two
+ * changes that do so can wait for each other for ever.
+ */
+export async function lockSystemRowByKey(
+  c: SystemCtx,
+  typeId: string,
+  key: Record<string, FieldValue>,
+  init: Record<string, FieldValue | null>,
+): Promise<{ row: RecordRow; created: boolean }> {
+  const [locked] = await lockSystemRowsByKey(c, typeId, [key], init);
+  if (!locked) throw new Error('no row was locked');
+  return locked;
+}
+
+/**
+ * The rows of any registered table that `where` finds, with every value and in ascending id order.
+ * `where` gives, by field id, the stored value its column equals or a list of values it is one of
+ * (an empty list finds nothing). At most `limit` rows (default and at most 1,000), without an error
+ * when there are more: a caller that wants all of them asks again with `after`, the id of the last
+ * row it got, until a page is shorter than the limit.
+ *
+ * Deleted rows come with `includeDeleted` only, and the answer does not mark them. `forUpdate` locks
+ * the rows of the answer until the transaction ends, in id order; lines of a document only after
+ * their document (the head of this file). A field in no column, one that holds a list, a comparison
+ * with no value, an `after` that is no id, and `forUpdate` on a type whose rows are written once (the
+ * app roles hold no `UPDATE` there) are `InvalidChangeError`.
+ *
+ * It asks no policy: what a person is shown of the rows is for the caller to decide. It writes
+ * nothing, so it asks no event of the caller.
+ */
+export async function readSystemRows(
+  c: SystemCtx,
+  typeId: string,
+  where: Record<string, FieldValue | readonly FieldValue[]>,
+  opts: { limit?: number; after?: string; includeDeleted?: boolean; forUpdate?: boolean } = {},
+): Promise<RecordRow[]> {
+  const type = knownType(c, typeId);
+  if (typedTableOf(type) === null) throw invalid(`${type.key} is on no registered table`);
+  const { limit = CHILDREN_MAX, after, includeDeleted = false, forUpdate = false } = opts;
+  if (!Number.isInteger(limit) || limit < 1 || limit > CHILDREN_MAX) {
+    throw invalid(`the limit is a whole number, 1 to ${CHILDREN_MAX}`);
+  }
+  if (forUpdate) refuseWrittenOnce(type);
+  const params: unknown[] = [c.tx.tenantId, type.id, limit];
+  const conditions = ['r.tenant_id = $1::uuid', 'r.type_id = $2::uuid'];
+  if (!includeDeleted) conditions.push('r.deleted_at is null');
+  if (after !== undefined) {
+    if (typeof after !== 'string' || !UUID.test(after)) throw invalid('`after` is the id of a row');
+    params.push(after);
+    conditions.push(`r.id > $${params.length}::uuid`);
+  }
+  for (const [id, wanted] of Object.entries(where)) {
+    conditions.push(columnIs(type, id, wanted, params));
+  }
+  if (Object.values(where).some((wanted) => Array.isArray(wanted) && wanted.length === 0))
+    return [];
+  const raws = await c.tx.query<RawRow & Record<string, unknown>>(
+    `select ${rowColumns(type)} from ${tableOf(type)} r
+      where ${conditions.join(' and ')}
+      order by r.id
+      limit $3::int${forUpdate ? '\n      for update of r' : ''}`,
+    params,
+  );
+  return raws.map((raw) => answer(type, raw));
+}
+
 /**
  * Makes the system rows of the document `parentId` exactly `rows`: a stored row whose key is gone is
  * deleted (softly), a changed one updated, a new one inserted, an equal one not touched. The same
  * rows sent again write nothing and answer `{ changed: false }`. No column holds a key, so `keyOf`
  * reads the one of a stored row. A row says all of itself: a column its `values` leave out is empty;
  * the parent field is set here. A tenant's own field on the type keeps its value unless it is named.
- * For a table whose rows only the system makes; the document is locked `for update` first, then all
- * its rows.
+ * For a table whose rows only the system makes, and may change (not `history: false`); the document is
+ * locked `for update` first, then all its rows.
  *
  * The caller must emit `record.created`, `record.updated` or `record.deleted` with
  * `{ typeId, id, version }` for each row written, and audit the writes as record writes (the head of
@@ -856,6 +1206,7 @@ export async function replaceSystemRows(
 ): Promise<{ changed: boolean }> {
   return alone(c, async () => {
     const { type, table } = typeOn(c, typeId);
+    refuseWrittenOnce(type);
     const parent = parentFieldOf(type, table, parentFieldId);
     if (table.rows !== 'system') throw invalid(`the rows of ${type.key} are not the system's`);
     const empty = Object.fromEntries(

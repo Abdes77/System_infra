@@ -6,7 +6,10 @@ export { allowsInChange } from './store/actions.ts';
 export {
   insertSystemRows,
   lockDocument,
+  lockSystemRowByKey,
+  lockSystemRowsByKey,
   readChildren,
+  readSystemRows,
   replaceSystemRows,
   type SystemCtx,
   takePostingNumber,

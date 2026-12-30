@@ -1,9 +1,27 @@
 // The stock types the tests of the stock tables use (docs/design/part-16.md 3.1), in the form of
 // `invoiceSchema` in support.ts: a small `product` json type and one type on each of the five
 // tables, every column mapped. Only a template may bring these types (configuration.md §4.2). The
-// raw rows of the same tables come from the tests of `@erp/db`.
-import type { SchemaView } from '../../src/contract.ts';
-import { choice, fieldId, fieldOf, plain, type Spec, tableType } from './support.ts';
+// raw rows of the same tables come from the tests of `@erp/db`. Below them `stockWorld`, a tenant
+// with these types, as `documentWorld` is one with the invoice types.
+import { getTenantDb, type TestTenant } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { createTestTenant } from '@erp/db/testing';
+import { inTenant } from '../../../db/test/contract/support.ts';
+import type { RecordTypeDef, SchemaView } from '../../src/contract.ts';
+import { createRecordStore } from '../../src/index.ts';
+import { systemPolicy } from '../../src/system.ts';
+import { recordTablesOf } from '../../src/testing.ts';
+import {
+  actor,
+  choice,
+  fieldId,
+  fieldOf,
+  plain,
+  type Sent,
+  type Spec,
+  tableType,
+  typeByKey,
+} from './support.ts';
 
 export {
   closedMove,
@@ -159,5 +177,142 @@ export function stockSchema(over: Partial<StockTypeIds> = {}): SchemaView {
       tableType(ids.balance, 'stock_balance', 'rt_stock_balance', balanceFields(ids)),
       tableType(ids.reorder, 'stock_reorder', 'rt_stock_reorder', reorderFields(ids)),
     ],
+  };
+}
+
+/** The day of the entries of `stockWorld`. */
+export const ENTRY_DAY = '2026-03-15';
+
+/**
+ * A new tenant, noted in `tenants` for the caller to purge, with the stock types, `change` applied to
+ * their schema. Its first product is made, so its row in `hosting.tenants` is there and two open
+ * writes do not wait for each other on it.
+ */
+export async function stockWorld(
+  tenants: TestTenant[],
+  change: (schema: SchemaView) => void = () => {},
+) {
+  const tenant = await createTestTenant();
+  tenants.push(tenant);
+  const db = getTenantDb(tenant.tenantId);
+  const schema = stockSchema();
+  change(schema);
+  const [product, move, entry, balance, reorder] = [
+    'product',
+    'stock_move',
+    'stock_entry',
+    'stock_balance',
+    'stock_reorder',
+  ].map((k) => typeByKey(schema, k)) as [
+    RecordTypeDef,
+    RecordTypeDef,
+    RecordTypeDef,
+    RecordTypeDef,
+    RecordTypeDef,
+  ];
+  /** As the role of the staff: a second connection, committed. */
+  const owner = <T>(fn: Parameters<typeof inTenant<T>>[3]) =>
+    inTenant('admin', tenant.target, tenant.tenantId, fn, true);
+  const store = createRecordStore({ db, schema, policy: systemPolicy(), actor });
+  const newProduct = async () => (await store.create(product.id, { values: {} })).id;
+  await newProduct();
+  const { index } = await recordTablesOf(db);
+  return {
+    tenant,
+    db,
+    schema,
+    product,
+    move,
+    entry,
+    balance,
+    reorder,
+    owner,
+    store,
+    newProduct,
+    /** What the database holds of a record: its row, its history and every copy of it. */
+    traces: (type: RecordTypeDef, id: string) =>
+      owner(async (c) => ({
+        row: (
+          await c.query<{ row: Sent }>(
+            `select to_jsonb(r) as row from tenant.${type.table} r where id = $1`,
+            [id],
+          )
+        )[0]?.row,
+        history: await c.query<{ version: number; action: string; changes: Sent; actor: string }>(
+          `select version, action, changes, actor_user_id::text as actor
+             from tenant.record_versions where record_id = $1 order by version`,
+          [id],
+        ),
+        links: await c.query<{ field: string; target: string }>(
+          `select field_id::text as field, to_record_id::text as target from tenant.record_links
+            where from_record_id = $1 order by 1`,
+          [id],
+        ),
+        search: await c.query(
+          'select type_id::text, tsv::text from tenant.search_index where record_id = $1',
+          [id],
+        ),
+        index: await c.query(
+          `select field_id::text as field, v_num, v_date, v_time, v_text, v_id::text from ${index}
+            where record_id = $1 order by 1`,
+          [id],
+        ),
+      })),
+    /** The ids of the rows of a table the tenant has, deleted ones too, in id order. */
+    idsIn: async (type: RecordTypeDef) =>
+      (
+        await owner((c) =>
+          c.query<{ id: string }>(`select id::text from tenant.${type.table} order by id`),
+        )
+      ).map((r) => r.id),
+  };
+}
+export type StockWorld = Awaited<ReturnType<typeof stockWorld>>;
+
+/** The values of an entry by field key: five pieces of `product` received, `over` on top. */
+export const entryOf = (product: string, over: Sent = {}): Sent => ({
+  move: newId(),
+  legal_entity: newId(),
+  warehouse: newId(),
+  product,
+  entry_date: ENTRY_DAY,
+  kind: 'receipt',
+  quantity: 5,
+  value: { amount: 500, currency: 'EUR' },
+  quantity_after: 5,
+  value_after: { amount: 500, currency: 'EUR' },
+  ...over,
+});
+
+/**
+ * `count` entries of one product, put in with one statement and without their copies: the start of a
+ * case about many rows. Every `deletedEach`-th of them is deleted. Answers the ids of the live and of
+ * the deleted ones, each in id order.
+ */
+export async function plantEntries(
+  w: StockWorld,
+  product: string,
+  count: number,
+  deletedEach = count + 1,
+): Promise<{ live: string[]; deleted: string[] }> {
+  const ids = Array.from({ length: count }, () => newId());
+  const gone = ids.map((_, i) => (i + 1) % deletedEach === 0);
+  await w.owner((c) =>
+    c.query(
+      `insert into tenant.rt_stock_entry (tenant_id, id, type_id, move_id, legal_entity_id,
+              warehouse_id, product_id, entry_date, kind, quantity, value, value_currency,
+              quantity_after, value_after, value_after_currency, deleted_at)
+       select $1::uuid, e.id, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7::date, 'receipt',
+              1, 100, 'EUR', 1, 100, 'EUR', case when e.gone then now() end
+         from jsonb_to_recordset($8::jsonb) as e(id uuid, gone boolean)`,
+      [
+        ...[w.tenant.tenantId, w.entry.id, newId(), newId(), newId(), product, ENTRY_DAY],
+        JSON.stringify(ids.map((id, i) => ({ id, gone: gone[i] }))),
+      ],
+    ),
+  );
+  return {
+    live: ids.filter((_, i) => !gone[i]).sort(),
+    deleted: ids.filter((_, i) => gone[i]).sort(),
   };
 }

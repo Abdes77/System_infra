@@ -140,17 +140,20 @@ export async function checkParents(
   for (const row of rows) refusePosted(row.status, path);
 }
 
-/** True for a type whose table is a document or a line table: its guards leave columns to the table. */
+/**
+ * True for a type whose table is a document or a line table, whose guards leave columns to the table,
+ * or a table whose rows only the system makes: its columns have defaults of their own too.
+ */
 export function hasTableDefaults(type: RecordTypeDef): boolean {
   const table = typedTableOf(type);
-  return table?.document !== undefined || table?.parent !== undefined;
+  return table?.document !== undefined || table?.parent !== undefined || table?.rows === 'system';
 }
 
 /**
- * The values the columns of a document or line table take when an insert names none (a draft's
- * `status`), by field id and in stored form: what the formulas and rules of a create must see of
- * the row as it is inserted. Read from the catalog, as the guards of 1510 do; no statement for any
- * other type.
+ * The values the columns of such a table (`hasTableDefaults`) take when an insert names none (a
+ * draft's `status`, the 0 on hand of a new balance), by field id and in stored form: what the
+ * formulas and rules of a create must see of the row as it is inserted. Read from the catalog, as
+ * the guards of 1510 do; no statement for any other type.
  */
 export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
   if (!hasTableDefaults(type)) return {};
