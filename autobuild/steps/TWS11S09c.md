@@ -16,6 +16,7 @@ TWS5S09 made the first hook of the knowledge base: `packages/server/src/knowledg
 3. **Pictures** (S06b), in the same repair: one that a person hid or removed after the point stays so. The live row in `before` decides; a removed one gets back no `alt`, no `page_url` and no file that the store no longer has (the change writes S06b's event for its file). A picture shown again after the point stays hidden, as in the snapshot. Read S06b's report for the names of its entries.
 4. S09's `says` with ids of facts that are not there does nothing: one case here.
 5. **Pictures whose file is gone (TWS11-S06b-1, ruling of the chain session, 30 December 2026).** A restore to a time before a picture was removed or cleared brings its row back as shown, while `knowledge.pictures.clear` deleted its bytes at once: visitors would see a broken picture, and no reading brings the bytes back, because the row still holds their hash. After a restore the clearing job asks the store once for each picture row that is shown or hidden and marks one whose file is not there as cleared (the state and the hash of its own as S06b writes them, so that the next reading can store the bytes anew), through `ctx.commit` with one audit row of ids and states. Bounded: in slices, each row once per restore; a store that fails or is away marks nothing, and the job fails and waits as S06b's repair does, never `again` without an end. "Not there" is only the store's clear answer, never an error or a time limit. The logo: a cleared picture is no logo a reader gives out.
+6. **A fact hidden behind a public page's (TWS11-S07-4).** `storeWebsiteFacts` does not store a fact of the own website when a public page's fact says the same, and the page keeps its hash: after "this is not us" the website's fact is missing until its text changes. In the change that removes a public page whose facts are archived, clear the hash of the website's read pages (or only those that need it, if that can be told simply), so that the next reading takes the facts anew; no reading is started by it. Look first which column decides that a page is unchanged, and at the limits of a day. Case: the website's fact comes back after the next reading. TWS11-S07-3 (a restore brings a declined page back as confirmed) is item 1's: a case names it.
    Cases: restored to a time before the removal, the file is gone: cleared, not shown, and the next reading stores it again; restored where the file still exists: it stays shown, its row unchanged; the store answers with errors: nothing is marked and the attempts end; the same id in another tenant is untouched; a second run changes nothing.
 
 ## Read
@@ -24,11 +25,12 @@ TWS5S09 made the first hook of the knowledge base: `packages/server/src/knowledg
 
 ## Owns
 
+- for item 6 `sources.ts` (S09 is closed by then; the removal of a public page only) and a case in `packages/server/test/knowledge/public-pages.test.ts`
 - the two new files, one import in `engine.ts`, one line of `exports`, the five lists, a row in `knowledge-door-allow.json`; for item 5 `pictures.ts`, the clearing job in `jobs.ts` and `packages/server/test/knowledge/pictures.test.ts`; new test `packages/server-admin/test/restore/knowledge-ways-replay.test.ts`
 
 ## Do not change
 
-- TWS5's `restore.ts`, `knowledge-replay.ts` and, but for the one list, their test; files of S09 (`own-site.ts`, `sources.ts`, `crawl-job.ts`, `public-pages.ts`, `packages/egress`), which may be built beside you; the swap's order; `REPLAY_REQUIRED`; the kinds in `TENANT_TABLES`
+- TWS5's `restore.ts`, `knowledge-replay.ts` and, but for the one list, their test; files of S09 (`own-site.ts`, `crawl-job.ts`, `public-pages.ts`, `packages/egress`; `sources.ts` but for item 6); the swap's order; `REPLAY_REQUIRED`; the kinds in `TENANT_TABLES`
 
 ## Done when
 

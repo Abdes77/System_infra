@@ -6,16 +6,18 @@ At the first wake after any stop of more than two hours, before any work:
 2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
 3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (3709b473e or later) between two steps, so before S06b is issued.
 
-Written 30 December 2026, 07:35 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
+Written 30 December 2026, 13:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- Done and reviewed (15 of 27): M1, S05a, S05b, S05d, S05c, S06, S07b, S06b. S06b's whole run: exit 0 in 4,830 s on 891960cfb1.
-- Main b7b7de539b is merged (2bfb8c2362). The join with TSI1 (`extract.ts`, `automation-run.ts`: private facts go before the version's limits, files and public pages are recorded by counts only) was read by the session, not yet by an independent reviewer: S07's reviewer reads it (`.tmp/session/MERGE4_REPORT.md`, points at its end).
-- **S07 is issued** (07:32 UTC), its builder runs; progress in `.tmp/session/S07-progress.md`.
+- **RESTING for the week's usage** (chain session, 30 December 12:21 UTC) until it wakes the track, Tuesday 5 January 21:00 UTC. The run is paused, no step is issued, nothing is unfinished. The check-in `trig_01S4T34iqwUC896pmya7MYak` fires Tuesdays 21:18 UTC meanwhile: put it back to `18 * * * *` on waking.
+- Done and reviewed (16 of 27): M1, S05a, S05b, S05d, S05c, S06, S07b, S06b, S07 (whole run: exit 0 in 4,373 s, 156,002 tests, on 835cf86f22; the merge of main b7b7de539b was read in it: right).
+- `profile.ts` (TWS5's) has two additions by the chain session's ruling, for S07 only. Never change a file of TWS5 or TWS18 without asking first.
+- **On waking**: fetch, board (a claim of TWS11?), orders; merge `origin/main` (at least 5656e4d24a, with TUI18) BEFORE `resume`: conflicts on 30 December in 8 lists and documents only; in `limits-zero.test.ts` keep the keys of both `NEWER` lists; plan and state stay ours. Then `resume`, `next`: S10a, by an agent that built or reviewed none of S01 to S05c.
+- The screens S10c to S10f can be built: TUI18's page is in main under the names the briefs give.
 - **The way of a step now**: build; independent review of the working tree (report first to `.tmp/session/`); ONE whole run by the session over both (`.tmp/session/verify-now.sh`, or GitHub's on draft pull request 293 when the lane needs no machines); the line `Verify:` into the report; `gate`; the same reviewer writes the formal review file; `gate`. Push with `.tmp/session/push-quiet.sh`: it cancels the run on 293 that a push starts. Merge main only between two steps (`pause` before the gate that closes the review).
 
 ## What comes next, in order
-1. S07, S10a, S08; S09 (holds S09b), S09c (item 5: pictures after a restore), S10b; the screens S10c to S10f once TUI18 is in main (blocks first, part-60.md section 11); S11a, S11b (TWS5 and TWS18 are in main); closing (CHAIN.md step 6). Small steps of one package may be built and reviewed as one.
+1. S10a, S08; S09 (holds S09b), S09c (items 5 and 6: pictures after a restore, TWS11-S07-4), S10b; the screens S10c to S10f once TUI18 is in main (blocks first, part-60.md section 11); S11a, S11b (TWS5 and TWS18 are in main); closing (CHAIN.md step 6). Small steps of one package may be built and reviewed as one.
 - To change the plan or a brief: `pause` BEFORE the gate that closes a review, then edit, `replan`, `resume`, `next`.
 - S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
 
