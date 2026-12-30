@@ -700,6 +700,10 @@ describe('an event whose work failed or is still running', () => {
         data: [{ ...rig.mock.state.subscriptions.get(sub)?.items.data[0], quantity: 6 }],
       },
     });
+    // Its time lies ahead: the stand-in sends an event of its own for `setQuantity` below, and one of a
+    // later second would make this one an older event, rightly dropped and not run again. That is
+    // another case (`events-order.test.ts`).
+    earlier.created += 60;
     await failedRun(earlier.id);
     await rig.mock.setQuantity(sub, 4);
     expect(await seatsOf(tenantId)).toBe(4);
