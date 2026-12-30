@@ -199,6 +199,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TADY: advertising money received, spent and paid back outside the database; never rewound.
+  ads_funds: { restore: 'keep' },
+  ads_charges: { restore: 'keep' },
+  ads_funding: { restore: 'keep' },
+  ads_refunds: { restore: 'keep' },
   // TWS9: money that moved at the provider, its events (a repeated one is not worked off again),
   // its refunds and the hashes of its pay addresses.
   payments: { restore: 'keep' },

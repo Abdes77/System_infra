@@ -101,6 +101,8 @@ access but keeps the data (`docs/REQUIREMENTS.md` section 9).
 
 A closed tenant can be opened again until its data is deleted (`docs/OPEN_QUESTIONS.md`, C59P-3). Closing removes
 nothing, so its members find everything as it was, and a session that has not run out goes on.
+Only prepaid advertising money goes its own way: read "After reopening, look at the advertising money" in
+"Before you reopen a tenant" below.
 
 1. In the staff application open the tenant (Tenants, state "Closed"), tab Overview, and choose **Open tenant
    again**. It needs the right to close one (`tenants.write`, the owner role).
@@ -2568,6 +2570,10 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
   `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
   yesterday (UTC) is above 0.
+- `ads_funds_alarm` (critical) and `ads_funds_stranger` (critical): the prepaid advertising money of a
+  tenant, or an advertising invoice that leads to no tenant, needs a person. What to do for each code:
+  "Alarms of prepaid advertising money" below. They resolve when no count of today or yesterday (UTC)
+  is above 0, whether or not somebody acted.
 - `experiment_figures_missing` (warning): of an open test of the platform more than 2 % of the results
   that decide it never came, a week after they were due. The test names no winner until then. Find out
   why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
@@ -3264,6 +3270,12 @@ must have these eight events selected; the server does nothing with any other
 | `invoice.voided` | the same: staff voided the invoice that was owed |
 | `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself, for any reason, clears nothing |
 
+Besides these eight, the endpoint takes those named under "Revenue from Stripe" and, for prepaid advertising
+money, the twelve of TADY-2 in `docs/HUMAN_TODO.md`. Without the events of advertising money its two jobs still
+read the invoices themselves, only later: an unfinished one every 15 minutes (once a day for a closed workspace
+or one without the key), a paid one once a day while it is younger than 150 days (longer after a refund of ours
+or a dispute). What happens to an older paid invoice is then not booked.
+
 An event that is not selected is never sent, and nothing here notices that it is missing. Without
 the last two, a customer whose debt staff forgave at Stripe stays overdue, and is shut in the end,
 until the next event of the subscription: a month, or a year on a yearly plan. Look at
@@ -3286,6 +3298,23 @@ The staff pages are described in "Plans, trials and presets on the staff pages" 
 **What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
 
 **Deleting a tenant cancels its subscriptions.** `tenants.delete` now cancels each open Stripe subscription before it removes anything, so the manual step 12.8 of the launch checklist is gone. If Stripe refuses, the answer is `CONFLICT` with reason `stripe_cancel_failed` and the subscription id in `fields`, and nothing was deleted: cancel that subscription in the Stripe dashboard (or fix the key, `STRIPE_SECRET_KEY`), then call `tenants.delete` again; a subscription Stripe already cancelled counts as done. Cancelling the customer is still the accounts team's choice. `trial_uses` rows stay, so a deleted tenant's address cannot take a second card-less trial.
+
+**A deletion waits for advertising money** (alert `deletion_advertising`, or `progress.waitingFor` is `advertising`). A deletion, automatic or of staff, settles the tenant's prepaid advertising money first: nothing is cancelled or removed meanwhile. `tenants.delete` answers `CONFLICT` with the reason, but the deletion stands: it asks again every hour, goes on where it ended, and never fails for it. You need not call it again; doing so asks at once. You are told after 14 days of `advertising_refund_open` and after 40 days of `advertising_not_settled`.
+
+- `advertising_not_settled`: the first look stops collection and voids unpaid invoices. It takes 7 days; when days of spending are missing or lead finding does not finish, at most 35 days from the stop. When it takes longer, Stripe does not answer: look in the log for `lifecycle: funds.unanswered` and `funds.unsettled`, and check `STRIPE_SECRET_KEY`.
+- `advertising_refund_open`: see `advertisingFunds.funds.get`. A refund that is `sending` or `waiting` needs time at Stripe. For a `failed` one, call `funds.refund` to pay it back again; or pay by hand and take the amount out with `funds.adjust`, down to what is no longer refundable (`refundableMinor` 0).
+- With some dozens of advertising invoices or more, one look cannot read or pay back all of them, and either reason can mean only that. Each look reads about 70 invoices or pays back about 20; the next hour goes on. To be faster, call `tenants.delete` again at once, several times.
+- A deletion that ends with `fundsUnsettled` in its result left money unsettled, because an earlier deletion had already closed the database for good: look the customer's advertising invoices up in Stripe (metadata `tenantId`) and pay back by hand what is owed.
+- The ledger, the charges and the refunds of a deleted tenant are kept like its audit log, in `retained/<tenant>/adsfunds/`, `adscharges/` and `adsrefunds/` of the ops store.
+
+**Alarms of prepaid advertising money** (alerts `ads_funds_alarm`, which names the tenant and the code, and `ads_funds_stranger`). One alert and one mail for a tenant and a code; while the alert is open, a second case of the same code raises only its count, so look for all of them. A refund that failed and a dispute are told of on each day with a new case, with a mail of its own. The alert closes by itself after a day or two, also when nothing was done. The log lines `advertising.funds.alarm` hold the ids (charge, invoice, refund, dispute). Open the money of the workspace in the staff app (`/money/<tenant id>`, `advertisingFunds.funds.get`): under "Needs a person" stand the faults of invoices that nothing has put right yet. `advertising.funds.alarm_not_counted` in the log means that the alert of that line could not be raised: act on the line itself.
+
+- `invoice_mismatch`: an advertising invoice does not fit its charge (tenant, customer, currency or net amount), so nothing of it was booked. Compare the invoice in Stripe with the charge on the page. Something changed at Stripe by hand: change it back; the next reading of the invoice books it and takes the entry away. If the customer paid an invoice that belongs to no charge, pay it back in Stripe. As `ads_funds_stranger`: the invoice's customer leads to no workspace, mostly one that was deleted; look the invoice up (metadata `tenantId`), and pay back what is owed.
+- `paid_without_money`: Stripe calls the invoice paid, but no payment of ours is in it (marked paid by hand, or paid from a credit balance). Nothing was booked as received. If the money did arrive another way, put it in with `funds.adjust` and the reason; else nothing is owed.
+- `refund_failed`: money we paid back did not arrive (the card is closed, say); it is in the ledger again. "Pay back what is left" or "Try again" on the page sends it once more; if that fails too, pay by hand and take the amount out with `funds.adjust`.
+- `dispute`: the customer had their bank take a payment back. Collection has stopped, and the amount is out of the ledger. Answer the dispute in Stripe before its deadline; ask the customer first. If it is won, the money is booked again by itself.
+- `fee_missing`: neither the tenant nor its plan has a fee, so the next month cannot be charged and advertising will run out of money. Set the fee of the plan on `/money`, or the tenant's own on its page. Raised once a month.
+- `share_open`: lead finding did not finish for a stopped tenant, so the rest is not paid back. Look at the tenant's lead finding runs and the failed jobs. 35 days after the stop the money goes back all the same, and what lead finding still books is our loss.
 
 ## Tenant limits
 
@@ -4435,13 +4464,15 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 From the line on the tenant's database takes no write of the tenant any more, from no process: its row in `hosting.tenants` of the tenant database is `read_only` (reads go on). So no row and no line of the audit log can come after the deletion looked. The row stays, also after the deletion failed or is done, and nothing in the product takes it away. A deletion that ends before the line never sets it.
 
-**Before you reopen a tenant,** read `lifecycle.operations { tenantId, kind: "delete" }`. There is no button for reopening yet; it is done by hand in the database, and the database does not refuse it, so this look is yours to take. One deletion in the list that says "do not reopen" is enough.
+**Before you reopen a tenant,** read `lifecycle.operations { tenantId, kind: "delete" }`. The button and its steps are in "Open a closed tenant again" above; never do it by hand in the database, which does not refuse it. One deletion in the list that says "do not reopen" is enough.
 
 - No deletion, or only `cancelled` ones: reopen it.
 - `queued`: stop it first with `lifecycle.cancel { operationId, reason }`, then reopen.
 - `running` or `failed`, with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`: do not reopen. The data is gone or going. The same holds for a deletion of an earlier release whose `progress.filesRemoved` is set, also when it is 0.
 - `running`, `progress.phase` `check`, `retain`, `documents` or `objects`, without that mark: reopen at once, then read the operation again. `cancelled` with `not_closed` means that it stopped in time. If it shows `removalStartedAt` instead, the deletion came first: the data is going, and the tenant cannot be kept. A deletion may still take the mark back within minutes (above): read the operation again until it is no longer `running` in `objects`. `cancelled`, or `failed` without the mark, means that nothing was removed.
 - `failed` without that mark, in `check`, `retain`, `documents` or `objects`: nothing was removed; reopen it.
+
+**After reopening, look at the advertising money.** In a closed workspace the daily job ends the collection of prepaid advertising money, also when it was closed by mistake and for an hour only. Open the money of the workspace in the staff app (`/money/<tenant id>`). When collection has ended, tell the customer to set the advertising budget again within 7 days; else what is left goes back to the card.
 
 **After reopening, look at Stripe.** The subscriptions are cancelled in `check`, before the line. So a tenant whose deletion stopped in time, or failed before the line, can be open again without its subscriptions. Look the customer up in Stripe; if the subscription is cancelled, the customer needs a new one.
 
@@ -4598,7 +4629,7 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 A tenant whose database was already `read_only` before (an earlier deletion of it passed the line, or staff moved it) stays so when a posted document is found: only a closing of the deletion's own is undone. Its people then read `TENANT_MOVING` after a reopening; see "A deleted workspace put back" above for how it is opened, and why that is the owner's decision.
 
-**An automatic deletion that does not go on (the alert `deletion_stuck`).** When the tenant's own database gives no answer to the question, nothing is deleted. The hourly job writes `lifecycle: auto_deletion.create_failed` or `posted_documents.unreadable` to the log and tries again the next hour. When the database hangs or cannot be reached it also writes `posted_documents.database_failed` with the database's id and leaves the other tenants of that database for the next hour too; the error report names the database as well (`an automatic deletion could not be made (database ...)`). A deletion that is due and has not begun (phase `check`) waits and looks again after an hour; the email it sent stays good. When one was not made, or is not carried out, for more than a day, the alert `deletion_stuck` names the tenant; one that waits for refunds is not meant ("A deletion waits for refunds", alert `deletion_refunds`), unless its database gives no answer either; one whose email waits stands under `deletion_untold`. See in the log which of these lines names it, and why its database does not answer; without such a line look for `auto_deletion.skipped` (next paragraph) and whether the lifecycle tick runs. A deletion under way in a later phase is tried 5 times, then ends `failed` with `posted_unreadable` and the alert `lifecycle_failed`. When the failure comes only at the very last question, while the tenant's writes are being ended, the code is another one, mostly `PostgresError` (the alert says `other`). Do not delete the tenant by hand instead ("A failed deletion").
+**An automatic deletion that does not go on (the alert `deletion_stuck`).** When the tenant's own database gives no answer to the question, nothing is deleted. The hourly job writes `lifecycle: auto_deletion.create_failed` or `posted_documents.unreadable` to the log and tries again the next hour. When the database hangs or cannot be reached it also writes `posted_documents.database_failed` with the database's id and leaves the other tenants of that database for the next hour too; the error report names the database as well (`an automatic deletion could not be made (database ...)`). A deletion that is due and has not begun (phase `check`) waits and looks again after an hour; the email it sent stays good. When one was not made, or is not carried out, for more than a day, the alert `deletion_stuck` names the tenant; one that waits for refunds or for advertising money is not meant ("A deletion waits for refunds", alert `deletion_refunds`; "A deletion waits for advertising money", alert `deletion_advertising`), unless its database gives no answer either; one whose email waits stands under `deletion_untold`. See in the log which of these lines names it, and why its database does not answer; without such a line look for `auto_deletion.skipped` (next paragraph) and whether the lifecycle tick runs. A deletion under way in a later phase is tried 5 times, then ends `failed` with `posted_unreadable` and the alert `lifecycle_failed`. When the failure comes only at the very last question, while the tenant's writes are being ended, the code is another one, mostly `PostgresError` (the alert says `other`). Do not delete the tenant by hand instead ("A failed deletion").
 
 **No bucket, or no mail provider.** Without `OPS_S3_BUCKET`, or without a key for the mail provider, no deletion is made and no email goes out, for any tenant. After a day `deletion_stuck` names each tenant that waits for it. While a tenant waits for it, the log says `lifecycle: auto_deletion.skipped no_store` or `no_mail` and an error report is made. Set what is missing; the next hour goes on by itself, each tenant with its email and 7 full days.
 

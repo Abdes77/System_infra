@@ -639,6 +639,8 @@ describe('a table or a column nobody has named', () => {
       'ads_changes.error_message',
       'ads_changes.noted',
       'ads_changes.steps', // an answer may hold an address that works by itself
+      'ads_charges.payment_url', // the address of an open payment page
+      'ads_funds.note', // the reason staff wrote for a correction, for our own books
       // What a platform's fee cost us, and its rate; the customer's own part is in the archive.
       'ads_platform_fee_days.fee_minor',
       'ads_platform_fee_days.rate_ppm',

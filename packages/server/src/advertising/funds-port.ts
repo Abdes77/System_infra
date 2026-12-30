@@ -1,8 +1,11 @@
-// The port between the money (TADY) and the server core (TADS): Q41.1102, design part 41, 14.8.
-// TADY's Q41.523 writes this same file; when both are merged one copy stays. The port is registered
-// by the function that starts the server and the worker, not on import; until then `fundsPort`
-// answers null and managed accounts have no money.
+/**
+ * The port of prepaid advertising money (Q41.523): how track TADS uses it. How each member is filled
+ * is said in `funds/port.ts`; `startFundsPort` registers it when a process starts.
+ */
 import type { Actor, TenantDb, TenantWriteTx } from '@erp/db';
+
+/** The one port of the process; a registration replaces what was there. */
+let registered: FundsPort | null = null;
 
 /** TADY gives it, TADS takes it: packages/server/src/advertising/funds-port.ts, word for word in both; the later merged keeps one. */
 export interface FundsPort {
@@ -31,8 +34,6 @@ export interface FundsPort {
     input: { accountId: string; day: string; spendMinor: number; currency: string },
   ): Promise<void>;
 }
-
-let registered: FundsPort | null = null;
 
 export function registerFundsPort(port: FundsPort): void {
   registered = port;
