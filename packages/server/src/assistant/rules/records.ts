@@ -192,6 +192,8 @@ defineRules('records', {
     about: 'Creates one record of a type with the given field values. Use it to add something new.',
     words: ['add', 'new', 'register', 'enter'],
     repeat: 'command',
+    // The company the record is made for: a ledger account gets the country pack of it.
+    ids: { legalEntityId: 'entity' },
     card: recordCard(true),
     covers: recordCovers('create'),
   },

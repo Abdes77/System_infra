@@ -26,8 +26,11 @@ export const LEDGER_TABLES: TypedTableDef[] = [
       tax_code: user('text'),
       active: { kind: 'boolean', default: true },
       note: user('text'),
-      /** The country pack whose chart the account belongs to. No trigger guards who sets it. */
-      pack_id: system('text'),
+      /**
+       * The country pack whose chart the account belongs to. No trigger guards who sets it. On a
+       * save of a person it follows from the legal entity named in the save.
+       */
+      pack_id: { ...system('text'), missing: { path: 'legalEntityId', code: 'pack_required' } },
     },
   },
   {

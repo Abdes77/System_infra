@@ -29,6 +29,7 @@ export function createRecordStore(deps: RecordStoreDeps): RecordStore {
     actor: deps.actor,
     now: deps.now ?? (() => new Date()),
     ...(deps.beforeWrite ? { beforeWrite: deps.beforeWrite } : {}),
+    ...(deps.systemValues ? { systemValues: deps.systemValues } : {}),
     ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
   };
   // A write through this store forgets the tenant's kept totals once it committed, so the next

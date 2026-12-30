@@ -34,6 +34,7 @@ import {
   type RecordStore,
   type RecordTypeDef,
   refuseSystemRows,
+  serverValues,
   type TypePolicy,
   withoutNumberedRequired,
   withoutSystemFields,
@@ -48,6 +49,7 @@ import {
   validateValues,
   withDefaults,
 } from '@erp/records/model';
+import type { StoreDeps } from '../middleware/context.ts';
 
 /** The most rows and bytes one import takes. */
 export const IMPORT_MAX_ROWS = 5000;
@@ -548,6 +550,8 @@ export interface DryRow {
   documentType?: RecordTypeDef | null | undefined;
   /** The documents of the lines as the importer reads them, by id: each is read once. */
   documents?: Map<string, RecordRow | null> | undefined;
+  /** Refuses a new record whose system fields the server has no value for (`systemCheckOf`). */
+  system?: (() => Promise<void>) | undefined;
 }
 
 /** The `DryRow` of an import of `type` by `actor`; `entities` is what `importEntities` read. */
@@ -567,6 +571,26 @@ export function dryRowOf(
     defaults: (values) => applyDefaults(formulas, type, values),
     documentType: parent ? documentTypeOf(importer.schema, parent.table) : null,
     documents: new Map(),
+  };
+}
+
+/**
+ * `DryRow.system` of an import of `type` with the store of these dependencies: what its `create`
+ * refuses when the server gives no value for a system field (records.md §6.8). An import names no
+ * legal entity, so the answer is the same for every row and is read once.
+ */
+export function systemCheckOf(
+  deps: StoreDeps & { db: TenantDb },
+  type: RecordTypeDef,
+): () => Promise<void> {
+  let asked: Promise<void> | undefined;
+  const ask = async () => {
+    const ctx = { ...deps, now: deps.now ?? (() => new Date()) };
+    await deps.db.read((tx) => serverValues(ctx, tx, type, { values: {} }));
+  };
+  return () => {
+    asked ??= ask();
+    return asked;
   };
 }
 
@@ -675,6 +699,7 @@ export async function writeRow(
     const document = dryDocument(store, type, existing, values, options.dry);
     await document.before();
     check(options.dry, existing?.values);
+    if (!existing) await options.dry.system?.();
     await document.after();
   } else if (existing) {
     await store.update(type.id, existing.id, {

@@ -34,6 +34,11 @@ export interface TypedColumnDef {
    * away becomes this one (`withDefaults`).
    */
   default?: string | boolean;
+  /**
+   * On a system column that is never empty and has no default, in a table whose rows a person makes:
+   * how a create is refused for which the server gave no value (`RecordStoreDeps.systemValues`).
+   */
+  missing?: { path: string; code: string };
 }
 
 export interface TypedTableDef {

@@ -97,7 +97,10 @@ describe('T08ES15 paths: record effects', () => {
     expect(access).not.toMatch(/\.store\.(create|update|remove|delete|restore)\(/);
     expect(access).toContain('const policy = buildServicePolicy(roles);');
     expect(access.match(/createRecordStore\(/g)).toHaveLength(1);
-    expect(access).toContain('createRecordStore({ db, schema, policy, actor })');
+    // With the ledger's rule for the pack of a new account (T18LS08b), as every store of a person or role.
+    expect(access).toContain(
+      'createRecordStore({ db, schema, policy, actor, systemValues: accountPackValues })',
+    );
     const principal = read('workflows/principal.ts');
     expect(principal).toContain('await roleAccess(db, roleId, requestId)');
     expect(principal).toContain('await accessFor({');

@@ -233,10 +233,15 @@ export const recordComputedInputSchema = z.object({
   ids: z.array(z.string()).min(1).max(200),
   fieldIds: z.array(z.string()).max(100).optional(),
 });
-/** `commandId`: a UUID the client makes per user action (records.md §6.14). */
+/**
+ * `commandId`: a UUID the client makes per user action (records.md §6.14). `legalEntityId`: the legal
+ * entity the save is made for, which the server may take values of system fields from (§6.8): a ledger
+ * account gets the country pack of this entity. A type without such a field ignores it.
+ */
 export const recordCreateInputSchema = z.object({
   typeId: z.string(),
   id: z.string().optional(),
+  legalEntityId: z.string().uuid().optional(),
   values: valuesPatchSchema,
   commandId: z.string().uuid().optional(),
 });

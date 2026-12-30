@@ -7,15 +7,22 @@
 //
 // Fields are found by their column, never by a template's field id or key: a tenant may map a
 // column with a field of its own. A type on none of these tables sends no statement here.
-import { ForbiddenError, type TenantReadTx, type TenantWriteTx, ValidationError } from '@erp/db';
-import type { FieldDef, RecordTypeDef, Values, ValuesPatch } from '../contract.ts';
 import {
+  ForbiddenError,
+  InvalidChangeError,
+  type TenantReadTx,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import type { CreateInput, FieldDef, RecordTypeDef, Values, ValuesPatch } from '../contract.ts';
+import {
+  columnDefOf,
   documentTypeOf,
   fieldOfColumn,
   isSystemField,
   typedTableOf,
 } from '../model/typed-tables.ts';
-import { normalizeValue } from '../model/values.ts';
+import { normalizeValue, validateValues } from '../model/values.ts';
 import { visibleValues } from './access.ts';
 import type { DocumentStatus } from './document-state.ts';
 import { readAccessOrNull, type StoreContext, tableOf } from './get.ts';
@@ -45,6 +52,32 @@ export function withoutSystemFields(type: RecordTypeDef): RecordTypeDef {
   if (typedTableOf(type) === null) return type;
   const fields = type.fields.filter((f) => !isSystemField(type, f));
   return fields.length === type.fields.length ? type : { ...type, fields };
+}
+
+/**
+ * The values the server gives the system fields of a new record (`RecordStoreDeps.systemValues`,
+ * records.md §6.8), in stored form. The hook may name system fields of `type` alone; a column that
+ * must have a value and got none, without a hook too, is the refusal the registry names for it.
+ */
+export async function serverValues(
+  ctx: StoreContext,
+  tx: TenantReadTx,
+  type: RecordTypeDef,
+  input: CreateInput,
+): Promise<ValuesPatch> {
+  const given = (await ctx.systemValues?.(tx, type, input)) ?? {};
+  const fields = type.fields.filter((f) => isSystemField(type, f) && Object.hasOwn(given, f.id));
+  if (fields.length !== Object.keys(given).length) {
+    throw new InvalidChangeError(`systemValues gave ${type.key} more than its system fields`);
+  }
+  const { values, issues } = validateValues({ ...type, fields }, given, 'create');
+  if (issues.length > 0) throw forCaller(ctx, type, new ValidationError(issues));
+  const missing = Object.entries(typedTableOf(type)?.columns ?? {}).flatMap(([name, column]) => {
+    const field = column.missing && fieldOfColumn(type, name);
+    return column.missing && !(field && Object.hasOwn(values, field.id)) ? [column.missing] : [];
+  });
+  if (missing.length > 0) throw new ValidationError(missing.map((issue) => ({ ...issue })));
+  return values;
 }
 
 /** `ForbiddenError` for a type whose rows only the system makes, whoever writes. */
@@ -142,20 +175,36 @@ export async function checkParents(
   for (const row of rows) refusePosted(row.status, path);
 }
 
-/** True for a type whose table is a document or a line table: its guards leave columns to the table. */
-export function hasTableDefaults(type: RecordTypeDef): boolean {
+/** A document or line table: its guards leave columns to the table. */
+const guarded = (type: RecordTypeDef): boolean => {
   const table = typedTableOf(type);
   return table?.document !== undefined || table?.parent !== undefined;
+};
+
+/**
+ * True for a type whose table fills columns itself: a document or a line table, and one whose
+ * registry entry names a default (an account is active when the save does not say).
+ */
+export function hasTableDefaults(type: RecordTypeDef): boolean {
+  const columns = Object.values(typedTableOf(type)?.columns ?? {});
+  return guarded(type) || columns.some((column) => column.default !== undefined);
 }
 
 /**
- * The values the columns of a document or line table take when an insert names none (a draft's
- * `status`), by field id and in stored form: what the formulas and rules of a create must see of
- * the row as it is inserted. Read from the catalog, as the guards of 1510 do; no statement for any
- * other type.
+ * The values the columns of a table take when an insert names none (a draft's `status`), by field id
+ * and in stored form: what the formulas and rules of a create must see of the row as it is inserted.
+ * Of a document or line table read from the catalog, as the guards of 1510 do; of any other the
+ * registry names them all, and no statement is sent.
  */
 export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
-  if (!hasTableDefaults(type)) return {};
+  if (!guarded(type)) {
+    const named: Values = {};
+    for (const field of type.fields) {
+      const value = normalizeValue(field, columnDefOf(type, field)?.default ?? null);
+      if (value.ok && value.value !== null) named[field.id] = value.value;
+    }
+    return named;
+  }
   const columns = Object.keys(typedTableOf(type)?.columns ?? {});
   const found = await tx.query<{ name: string; value: string }>(
     `select quote_ident(a.attname) as name, pg_get_expr(d.adbin, d.adrelid) as value

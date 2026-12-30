@@ -176,6 +176,7 @@ export {
   dropSystem,
   type RefusedUpdate,
   refuseSystemRows,
+  serverValues,
   withoutSystemFields,
 } from './store/system-fields.ts';
 export {

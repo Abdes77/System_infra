@@ -3,15 +3,14 @@
 // system inserts accounts and sets their pack, and leaves what a save of a person leaves; the
 // functions for documents and lines still refuse the type, and so do all of them a type on a table
 // without a system column and a `json` type. Each case has a tenant of its own.
-//
-// `commitChange` is wrapped so that the account a person creates gets its pack: no caller sends
-// `pack_id`, and the step that fills it in a save comes later (T18LS08b).
-import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
+// The account a person creates gets its pack from the store's hook `systemValues`.
+import type { TestTenant } from '@erp/db';
 import { InvalidChangeError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { FieldDef } from '../../src/contract.ts';
+import { createRecordStore } from '../../src/index.ts';
 import { schemaIssues } from '../../src/model/index.ts';
 import {
   insertSystemRows,
@@ -19,11 +18,13 @@ import {
   readChildren,
   replaceSystemRows,
   type SystemCtx,
+  systemPolicy,
   takePostingNumber,
   writeSystemColumns,
 } from '../../src/system.ts';
 import { sampleSchema, testIndexTable } from '../../src/testing.ts';
 import {
+  actor,
   asSystem,
   byId,
   documentWorld,
@@ -40,32 +41,6 @@ vi.hoisted(() => vi.resetModules());
 afterAll(async () => {
   await closeConnections();
   vi.resetModules();
-});
-
-vi.mock('@erp/db', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db')>();
-  const ACCOUNT = 'insert into tenant."rt_ledger_account" as r (';
-  const withPack = (tx: TenantWriteTx): TenantWriteTx => ({
-    tenantId: tx.tenantId,
-    storage: tx.storage,
-    query: ((text: string, params?: unknown[]) =>
-      tx.query(
-        text.startsWith(ACCOUNT)
-          ? text.replace(ACCOUNT, `${ACCOUNT}pack_id, `).replace(') values (', ") values ('se', ")
-          : text,
-        params as never,
-      )) as TenantWriteTx['query'],
-  });
-  return {
-    ...real,
-    commitChange: <T>(db: TenantDb, change: Change<T>) =>
-      real.commitChange(
-        db,
-        change.action === 'record.create'
-          ? { ...change, apply: (tx: TenantWriteTx) => change.apply(withPack(tx)) }
-          : change,
-      ),
-  };
 });
 
 const tenants: TestTenant[] = [];
@@ -118,7 +93,12 @@ async function world() {
     ]);
     return { row, history, links, search, index };
   };
-  return { ...w, account, partner, values, insert, stored };
+  const store = createRecordStore({
+    ...{ db: w.db, schema: w.schema, policy: systemPolicy(), actor },
+    systemValues: async (_tx, type) =>
+      type === account ? { [fieldOf(account, 'pack').id]: 'se' } : null,
+  });
+  return { ...w, store, account, partner, values, insert, stored };
 }
 
 const issuesOf = (run: Promise<unknown>) =>
@@ -154,14 +134,14 @@ describe('accounts the system inserts', () => {
     expect(mine.index).toEqual(theirs.index);
     expect(mine.search).toEqual([{ words: expect.stringContaining('quartzworks') }]);
     expect(theirs.search).toEqual([{ words: expect.stringContaining('quartzworks') }]);
-    // A create does not list a system value it did not write itself; the rest is the same.
+    // The history of both holds every stored value, the pack the server gave included.
     const changes = (of: typeof mine) => {
       expect(of.history).toMatchObject([{ version: 1, action: 'create' }]);
       return (of.history[0] as { changes: Sent }).changes;
     };
     const at = (key: string) => fieldOf(w.account, key).id;
     expect(changes(mine)).toMatchObject({ [at('pack')]: [null, 'se'] });
-    const rest = { [at('pack')]: null, [at('number')]: null };
+    const rest = { [at('number')]: null };
     expect({ ...changes(mine), ...rest }).toEqual({ ...changes(theirs), ...rest });
   });
 

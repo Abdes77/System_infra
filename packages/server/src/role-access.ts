@@ -13,6 +13,7 @@ import type { Actor, TenantDb } from '@erp/db';
 import { buildServicePolicy, type RoleDef } from '@erp/permissions';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import type { AccessPolicy } from '@erp/records/model';
+import { accountPackValues } from './ledger/account-pack.ts';
 
 /** The effective configuration of a loaded stack, computed once per loaded object. */
 const effectives = new WeakMap<LoadedConfig, EffectiveConfig>();
@@ -73,6 +74,6 @@ export async function roleAccess(
   if (!role) return null;
   const policy = buildServicePolicy(roles);
   const actor: Actor = { userId: null, staffId: null, requestId };
-  const store = createRecordStore({ db, schema, policy, actor });
+  const store = createRecordStore({ db, schema, policy, actor, systemValues: accountPackValues });
   return { version, effective, role, schema, policy, store, actor };
 }

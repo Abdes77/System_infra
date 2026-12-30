@@ -16,7 +16,7 @@ import { CONFIG_SCHEMA_VERSION, effectiveConfig, resolveConfig, toSchemaView } f
 import { type Actor, authDb, platformApi } from '@erp/db';
 import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';
 import { createRecordStore } from '@erp/records';
-import { procedures, type TenantContext } from '@erp/server';
+import { accountPackValues, procedures, type TenantContext } from '@erp/server';
 import { call } from '@orpc/server';
 import { type StaffTenantAccess, staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -112,7 +112,7 @@ export async function staffTenantContext(
     config: resolveConfig(input, [], user),
     schema,
     policy,
-    store: createRecordStore({ db, schema, policy, actor }),
+    store: createRecordStore({ db, schema, policy, actor, systemValues: accountPackValues }),
     configVersion: 0,
     attributesHash: '',
     grants: STAFF_GRANTS(),

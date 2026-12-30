@@ -24,6 +24,7 @@ import {
   GET_MANY_IDS_MAX,
   NotFoundError,
   type RecordRow,
+  type RecordStoreDeps,
   type RecordTypeDef,
   type SchemaView,
   type Values,
@@ -41,6 +42,8 @@ export interface StoreContext {
   now: () => Date;
   /** `RecordStoreDeps.beforeWrite`; asked by `withCommand`, before the command is claimed. */
   beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
+  /** `RecordStoreDeps.systemValues`; asked by `create` alone (`serverValues`). */
+  systemValues?: RecordStoreDeps['systemValues'];
   /** The creator's primary org unit (`RecordStoreDeps.actorOrgUnitId`); absent: not loaded. */
   actorOrgUnitId?: string | null;
 }

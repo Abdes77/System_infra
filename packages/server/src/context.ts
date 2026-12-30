@@ -33,6 +33,7 @@ import {
 } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { feedHeads } from './feed/heads.ts';
+import { accountPackValues } from './ledger/account-pack.ts';
 import { noGrants, type RequestContext, type StoreDeps } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -272,6 +273,7 @@ export async function accessFor(
     schema: access.schema,
     policy,
     actor,
+    systemValues: accountPackValues,
     ...(access.attributes ? { actorOrgUnitId: access.attributes.primaryOrgUnit } : {}),
     // Totals shared between callers with an equal key (tenant, type, version, query, compiled
     // read rule with its parameters, hidden fields): only for a request of a tenant with the

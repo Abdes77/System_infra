@@ -97,6 +97,7 @@ import {
   resolveEntities,
   rowErrors,
   rowsToCreate,
+  systemCheckOf,
   UUID,
   visibleFields,
   writeRow,
@@ -408,7 +409,10 @@ export const csvProcedures = {
       };
       let writer = await writerOf(ctx, { type, rule }, columns);
       const dry = input.dryRun
-        ? dryRowOf(ctx, type, rule, writer.locked, writer.entities)
+        ? {
+            ...dryRowOf(ctx, type, rule, writer.locked, writer.entities),
+            system: ctx.storeDeps && systemCheckOf({ ...ctx.storeDeps, db: ctx.db }, type),
+          }
         : undefined;
       /** Reads and writes one row, with `writer`; throws `ConfigMoved` when another one is due. */
       const importRow = async (rowNumber: number, cells: string[]): Promise<void> => {

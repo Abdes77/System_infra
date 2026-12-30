@@ -4,9 +4,8 @@
 // made or chose stays, a removed account comes back, installs at once make one chart, and the
 // caller, the audit row, the history and the change feed are right.
 //
-// `commitChange` is wrapped for two things: an account the store creates for a person gets the pack
-// `se` (no caller sends `pack_id`; T18LS08b fills it in a save), and a test can hold one change open
-// before it commits.
+// `commitChange` is wrapped so that a test can hold one change open before it commits. The store of
+// these tests gives an account the pack `se`; what the server gives it is in `packs.test.ts`.
 import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion, loadAccess, resetLoaderCaches } from '@erp/config/server';
@@ -29,9 +28,11 @@ import {
   createRecordStore,
   GET_MANY_IDS_MAX,
   LIST_LIMIT_MAX,
+  type RecordStoreDeps,
   type SchemaView,
   type TypePolicy,
 } from '@erp/records';
+import { fieldOfColumn } from '@erp/records/model';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { inTenant } from '../../../db/test/contract/support.ts';
@@ -73,18 +74,6 @@ const wrap = vi.hoisted(() => ({
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
-  const ACCOUNT = 'insert into tenant."rt_ledger_account" as r (';
-  const withPack = (tx: TenantWriteTx): TenantWriteTx => ({
-    tenantId: tx.tenantId,
-    storage: tx.storage,
-    query: ((text: string, params?: unknown[]) =>
-      tx.query(
-        text.startsWith(ACCOUNT)
-          ? text.replace(ACCOUNT, `${ACCOUNT}pack_id, `).replace(') values (', ") values ('se', ")
-          : text,
-        params as never,
-      )) as TenantWriteTx['query'],
-  });
   /** An install reads the settings after the accounts of the pack and before the mapped ones. */
   const withBetween = (tx: TenantWriteTx, action: string): TenantWriteTx => ({
     tenantId: tx.tenantId,
@@ -104,9 +93,7 @@ vi.mock('@erp/db', async (importOriginal) => {
       real.commitChange(db, {
         ...change,
         apply: async (tx: TenantWriteTx) => {
-          const result = await change.apply(
-            change.action === 'record.create' ? withPack(tx) : withBetween(tx, change.action),
-          );
+          const result = await change.apply(withBetween(tx, change.action));
           const { hold } = wrap;
           if (hold?.action === change.action) {
             wrap.hold = null;
@@ -158,12 +145,18 @@ async function publish(db: TenantDb): Promise<SchemaView> {
   return publishedSchema(db.tenantId);
 }
 
+/** A person's account goes to the pack `se`, also before that pack is applied in the tenant. */
+const inSe: RecordStoreDeps['systemValues'] = async (_tx, type) => {
+  const pack = type.table === 'rt_ledger_account' && fieldOfColumn(type, 'pack_id');
+  return pack ? { [pack.id]: 'se' } : null;
+};
+
 function contextOf(db: TenantDb, schema: SchemaView, policy: AccessPolicy): LedgerCallContext {
   return {
     ...{ db, actor, schema, policy },
     tenant: { id: db.tenantId, name: 'Workspace Co' },
     limits: { 'money.entities': 50 },
-    store: createRecordStore({ db, schema, policy, actor }),
+    store: createRecordStore({ db, schema, policy, actor, systemValues: inSe }),
   };
 }
 

@@ -120,6 +120,9 @@ for (const db of tenantDatabases()) {
               if (!column.required) continue;
               // The store refuses a user's save without it; the system must give its own.
               const system = table.columns[column.name]?.system === true;
+              // A create of a person is refused by name when the server gave the column nothing.
+              const missing = table.columns[column.name]?.missing;
+              expect(missing !== undefined, at).toBe(system && table.rows !== 'system');
               demanded[system ? 'system' : 'user'].push(at);
               if (!system) expect(field?.required, at).toBe(true);
               continue;

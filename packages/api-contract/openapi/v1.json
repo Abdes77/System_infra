@@ -2973,6 +2973,10 @@
                   "id": {
                     "type": "string"
                   },
+                  "legalEntityId": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
                   "typeId": {
                     "type": "string"
                   },

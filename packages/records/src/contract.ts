@@ -1,7 +1,7 @@
 // Types, tables and error classes of docs/contracts/records.md. The document is the specification;
 // this file is its TypeScript form. Implementing steps may add members, never rename or remove
 // one. Safe for the browser: it imports types only.
-import type { Actor, TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
+import type { Actor, TenantDb, TenantReadTx, TenantWriteTx, ValidationIssue } from '@erp/db';
 
 // ---------- field types (records.md §2) ----------
 
@@ -515,6 +515,11 @@ export interface CreateInput {
   id?: string;
   values: ValuesPatch;
   /**
+   * The legal entity the save is made for, a lower-case UUID: what `RecordStoreDeps.systemValues`
+   * may go by. It is no value of the record; a store without that hook ignores it (§6.8).
+   */
+  legalEntityId?: string;
+  /**
    * A lower-case UUID made by the client per user action (records.md §6.14): the same id again,
    * from the same user for the same action and object, writes nothing and answers as the first.
    */
@@ -690,6 +695,19 @@ export interface RecordStoreDeps {
    * itself, that what this store was built from still holds (`records.importCsv`).
    */
   beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
+  /**
+   * The values of system fields the server gives a new record (§6.8). `create` calls it once, in its
+   * transaction, after the permission check and once the sent values are sound; never `update`. It
+   * answers values by field id, of system fields of `type` alone (any other id is an
+   * `InvalidChangeError`), or null for none; they are validated, written and recorded like any other
+   * value. What it throws refuses the create. `input` is as the caller sent it: a hook never takes a
+   * system value from `input.values`.
+   */
+  systemValues?: (
+    tx: TenantReadTx,
+    type: RecordTypeDef,
+    input: CreateInput,
+  ) => Promise<Values | null>;
   /**
    * The creator's primary org unit, for `orgUnitDefault: 'creator'` (§6.8): an id, `null` when
    * the user has none, absent when the caller did not load it (the store then reads it).

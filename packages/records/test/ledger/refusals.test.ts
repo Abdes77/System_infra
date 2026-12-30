@@ -3,8 +3,7 @@
 // right, a number used twice, the checks of the columns, and a cleared column that takes no null;
 // and that a sent system value of these tables is dropped. Each case has a tenant of its own.
 // `commitChange` is wrapped, so a case sees the statements of the store, can hold a write open and
-// can plant an error, and so an account gets its pack: no caller sends `pack_id`, and the step that
-// fills it in a save comes later (T18LS08b).
+// can plant an error. An account gets its pack from the store's hook `systemValues`, as on the server.
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -57,7 +56,6 @@ const spy = vi.hoisted(() => ({
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
-  const ACCOUNT = 'insert into tenant."rt_ledger_account" as r (';
   const watched = (tx: TenantWriteTx): TenantWriteTx => ({
     tenantId: tx.tenantId,
     storage: tx.storage,
@@ -68,12 +66,7 @@ vi.mock('@erp/db', async (importOriginal) => {
         spy.plant = null;
         throw error;
       }
-      const sent = text.startsWith(ACCOUNT)
-        ? text
-            .replace(ACCOUNT, `${ACCOUNT}pack_id, `)
-            .replace(') values (', `) values ('${spy.pack}', `)
-        : text;
-      return tx.query(sent, params as never);
+      return tx.query(text, params as never);
     }) as TenantWriteTx['query'],
   });
   return {
@@ -147,7 +140,12 @@ async function world(adapt: (schema: SchemaView) => void = () => {}) {
   ) as [RecordTypeDef, RecordTypeDef, RecordTypeDef];
   const owner = <T>(fn: Parameters<typeof inTenant<T>>[3]) =>
     inTenant('admin', tenant.target, tenant.tenantId, fn, true);
-  const as = (policy: AccessPolicy) => createRecordStore({ db, schema, policy, actor });
+  const as = (policy: AccessPolicy) =>
+    createRecordStore({
+      ...{ db, schema, policy, actor },
+      systemValues: async (_tx, type) =>
+        type === account ? { [fieldOf(account, 'pack').id]: spy.pack } : null,
+    });
   const store = as(systemPolicy());
   const entity = await owner((c) => newBooksEntity(c, tenant.tenantId));
   // The first write of a tenant adds its row in `hosting.tenants`, on which others would wait.

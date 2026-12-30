@@ -26,6 +26,7 @@ import { insertSystemRows, type SystemCtx } from '@erp/records/system';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
+import { accountPackValues } from '../../src/ledger/account-pack.ts';
 import {
   type LedgerCallContext,
   type LedgerTypes,
@@ -144,7 +145,7 @@ export async function ledgerWorld(tenants: TestTenant[]): Promise<LedgerWorld> {
       ...{ db, actor, schema, policy },
       tenant: { id: t.tenantId, name: 'Books Co' },
       limits: { 'money.entities': 200 },
-      store: createRecordStore({ db, schema, policy, actor }),
+      store: createRecordStore({ db, schema, policy, actor, systemValues: accountPackValues }),
     };
   };
   return {

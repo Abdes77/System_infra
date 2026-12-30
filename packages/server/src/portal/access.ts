@@ -10,6 +10,7 @@ import { type Actor, ForbiddenError, registerPreCommitCheck } from '@erp/db';
 import { createRecordStore, type RecordStore } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { emptyAccess, isNotProvisioned } from '../context.ts';
+import { accountPackValues } from '../ledger/account-pack.ts';
 import type { PortalContext, PortalUserInfo } from './context.ts';
 import { onlyReadableRules, type PortalWrite } from './rules.ts';
 
@@ -85,7 +86,14 @@ export async function withPortalAccess(ctx: PortalContext): Promise<PortalContex
   // No shared totals: they are for callers whose read rule and hidden fields are known to be the
   // same, and a portal store takes no part in that. No org unit: a portal user is in none.
   const storeOf = (writer: Actor) =>
-    createRecordStore({ db, schema, policy, actor: writer, actorOrgUnitId: null });
+    createRecordStore({
+      db,
+      schema,
+      policy,
+      actor: writer,
+      actorOrgUnitId: null,
+      systemValues: accountPackValues,
+    });
   const own: Actor = { ...actor };
   writers.set(own, { user: portalUser });
   // Each create and update has an actor object of its own, by which the check finds what was sent.

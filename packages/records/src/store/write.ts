@@ -84,6 +84,7 @@ import {
   type RefusedUpdate,
   refusePosted,
   refuseSystemRows,
+  serverValues,
   tableDefaults,
   withoutSystemFields,
 } from './system-fields.ts';
@@ -353,6 +354,8 @@ export async function create(
   const hasId = input.id !== undefined;
   const id = hasId ? (input.id as string) : newId();
   let values: ValuesPatch = {};
+  /** The values of the system fields, from the server: no sent, default or computed one wins. */
+  let system: ValuesPatch = {};
 
   const change: Change<Written> = {
     actor: ctx.actor,
@@ -401,6 +404,9 @@ export async function create(
       await checkOrgUnitValues(tx, open, result.values);
       // Each legal entity must be a live one of this tenant (design part 14, 4.5).
       values = await checkEntityValues(tx, open, result.values, undefined, locked);
+      // What the server gives the system fields; a required one without a value is refused.
+      system = await serverValues(ctx, tx, type, input);
+      values = { ...values, ...system };
       // A line is made only in a draft its maker may read; the document is locked first, before
       // the counters and the row (design part-15 D5).
       const parent = parentIn(type, values);
@@ -440,7 +446,10 @@ export async function create(
         if (stored) {
           const computed = computeStored(ctx, type, newRow(values));
           const given = Object.entries(computed).filter(([, v]) => v !== null);
-          values = dropSystem(type, { ...values, ...Object.fromEntries(given) });
+          values = {
+            ...dropSystem(type, { ...values, ...Object.fromEntries(given) }),
+            ...system,
+          };
         }
         // A rule that does not hold refuses the create; nothing is written (design 2.24, 4.7).
         if (ruled) await checkRules(ctx, tx, type, newRow(values));
@@ -453,7 +462,7 @@ export async function create(
       if (!raw) throw new Error('record insert returned no row');
       const allowed = access as WriteAccess;
       const changes: Changes = {};
-      // On a document or line table the columns the table filled itself are stored values too.
+      // The columns the table filled itself are stored values too.
       const inserted = hasTableDefaults(type) ? { ...raw.vals, ...values } : values;
       for (const [field, value] of Object.entries(inserted)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);

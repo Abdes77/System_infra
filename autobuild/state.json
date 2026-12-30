@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T18LS08b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "3f61ce27699799fe0edfd7a93945d4765fe00a3b",
     "issued": false,
-    "issued_at": "2026-12-30T12:09:24Z"
+    "issued_at": "2026-12-30T12:46:51Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T18LS01": {
@@ -234,7 +236,7 @@
     "T18LS25",
     "T18LS26"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01VnSaHQXuko6ydyQYqNT4x3",
   "runner_started_at": "2026-12-23T07:24:11Z",
   "taken_over_at": "2026-12-30T12:46:46Z"
 }
