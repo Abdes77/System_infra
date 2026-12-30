@@ -3,7 +3,7 @@
 Read on 29 December 2026 at `73076e7491` (this branch, with `main` `4117a99956` merged: all of T15D, and of T15I the steps T15IS01a and T15IS05b, which this branch had before).
 Done: see `node autobuild/ab.mjs status`.
 
-**Now, in plan order: T16CS06b, 15, 01b, 07a, 07b, 08, 09, 10, 11, 12, 13.** They wait only for one another (`depends_on`). 06b to 10 are built and tested already, as patches that apply one after the other: `autobuild/wip/<id>-draft.patch`, each with its report.
+**Now, in plan order: T16CS07a, 07b, 08, 09, 10, 11, 12, 13** (06b, 15 and 01b are done since 30 December 2026). They wait only for one another (`depends_on`). 07a to 10 and 12 are built and independently reviewed already, 13 is built, as patches that apply one after the other: `autobuild/wip/<id>-draft.patch`, each with its report and, where reviewed, its review report. How far each is: `autobuild/reports/T16C-handover.md`.
 
 | Step | Waits for | Names it takes from there | Read in |
 | --- | --- | --- | --- |
@@ -33,6 +33,15 @@ Need A16-54-1 (stock held for a work order): part 54 (TWRK4S04) adds `registerSt
 
 No builder and no reviewer runs a full `pnpm verify` or waits for one. When a builder's work is ready, the orchestrator runs **one** on a commit of exactly that content (on a rebuilt `erp_test`, one run at a time, not across midnight UTC) and writes the
 line `Verify: exit <n>` into `autobuild/reports/<id>.md` before `gate`: each step's checks ask for `Verify: exit 0` there. A reviewer who changed product code makes one more run needed. T16CS22 changes documents only and quotes the line of T16CS21.
+
+## The gap between two steps (30 December 2026)
+
+- `main` is merged only between two steps (order 1199: inside an open step the gate can delete `autobuild/plan.json`). The way there: `node autobuild/ab.mjs pause "<reason>"` **before** the last gate call of a step (the one that judges its review); the gate closes the step and answers `paused`. Then merge, put reviewed work in place, `replan` when the plan or a brief changed, commit, `resume`, `next`. No `takeover` in the own run.
+- `next` deletes the report of the step it issues: put a report written before in place after it.
+- Nothing at all runs beside a full verify (reviewers and builders read and write only); it takes about 66 minutes. Before it drop and rebuild `erp_test`, `erp_moved_platform`, `erp_moved_tenant` and `erp_multi_platform`: an old one keeps the name of a renumbered migration.
+- Steps that own different files may share one full verify on the commit that holds them all (orders 159 and 1123). 07a, 07b, 08, 09 and 10 change the same files and need one each; 11, 12 and 13 may share one.
+- Order 1190: every migration that adds a kind to `platform.retained_archives` writes the whole list, and the highest number wins. At each merge of `main` ours (`4179_retained_stock_ledger.sql`) gets every kind of main's list of that moment plus `stockledger`, under a number above the highest in `main`.
+- Order 1175: no test leans on the order of `ConflictError` and `document_posted`.
 
 ## Open for the orchestrator
 

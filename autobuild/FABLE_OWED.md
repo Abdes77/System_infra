@@ -739,3 +739,4 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | --- | --- | --- | --- |
 | T16C | T16CS01a, 02a, 02b (review) | independent review of the system writes by key and of the stock tables: tenant isolation, grants, guard triggers (ran on Opus at high) | their review reports under `autobuild/reports` |
 | T16C | T16CS15 (review) | independent review of the permissions of the role `warehouse` and of the stock types in the CRM template (ran on Opus at high) | `autobuild/reports/T16CS15.review.md` |
+| T16C | T16CS07a, 07b, 08, 09, 12 (review) | independent review of posting, creating and reversing stock moves (code that moves value), the reorder job and the isolation cases (ran on Opus at high) | `autobuild/reports/<id>.review.md`, until each step is built inside `autobuild/wip/<id>-draft.patch` |

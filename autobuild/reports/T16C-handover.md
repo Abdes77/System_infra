@@ -5,7 +5,7 @@ State of 30 December 2026, 18:15 UTC. Rest until Tuesday 5 January 2027, 21:00 U
 ## Where the track is
 
 - **13 of 27 steps done and gated.** T16CS06b, T16CS15 and T16CS01b were closed at 18:13. The run is **paused between two steps**: no step is open, so `main` can be merged.
-- The branch holds `main` 0a1f28e748 (merge 10). Newest facts are in this note; `autobuild/steps/WAITS.md` is behind and is corrected between two steps.
+- The branch holds `main` 0a1f28e748 (merge 10). Newest facts are in this note; `autobuild/steps/WAITS.md` is corrected to the same state.
 - Built and independently reviewed, no green full verify yet, as patches in `autobuild/wip/`, to be applied in this order on the branch:
   1. `T16CS07a-`, `T16CS07b-`, `T16CS08-`, `T16CS09-`, `T16CS10-`, `T16CS12-draft.patch` (the name says draft, each holds its review report and corrections)
   2. `T16CS13-draft.patch` (built, K2 100 percent; its review runs: `T16CS13-review-wip.patch` when it is there)
@@ -23,7 +23,9 @@ State of 30 December 2026, 18:15 UTC. Rest until Tuesday 5 January 2027, 21:00 U
 Both timing tests are repaired in main since pull request 326.
 K1 for T16CS12, quiet machine, 16:39: 0 leaks, 4,991 cases, 0 failed, 171 of 171 tables, 368 of 368 procedures, 84 of 84 jobs.
 
-## Rules learned, not in WAITS.md yet
+T16CS01b's last gate: `pnpm test packages/records` failed once and passed when run again by the gate: `packages/records/test/index-plan.test.ts` (of main), its seeding hook ran past its 30 s. The full verify and the build gate were green there. Not looked into further.
+
+## Rules learned (also in WAITS.md)
 
 - Nothing at all runs beside a full verify. It takes 66 minutes and must not cross midnight UTC. Before it, drop and rebuild `erp_test`, `erp_moved_platform`, `erp_moved_tenant` and `erp_multi_platform` (`pnpm db:setup`, `pnpm db:migrate --target test`).
 - `main` is merged **only between two steps** (order 1199): run `pause "<reason>"` before the last gate call of a step, merge, `replan` if the plan changed, commit, `resume`, `next`. No `takeover`.
@@ -35,7 +37,7 @@ K1 for T16CS12, quiet machine, 16:39: 0 leaks, 4,991 cases, 0 failed, 171 of 171
 ## Next, on Tuesday
 
 1. `git fetch origin main && git merge origin/main` in the pause (no step is open), as a real merge commit; keep our own `autobuild/{plan.json,state.json,SPEC.md,PLAN_REVIEW.md}`; the list for taking main is in the assignment rules of `autobuild/CHAIN_C.md` and in WAITS.md. Independent review where it touches the track's code.
-2. Correct WAITS.md with the rules above, add the lines of T16CS07a, 07b, 08, 09 and 12 to `autobuild/FABLE_OWED.md` (their reviews ran on the second model at high effort), apply `kinds-of-retained-archives-test.patch`, commit.
+2. Add the lines of T16CS07a, 07b, 08, 09 and 12 to `autobuild/FABLE_OWED.md` (their reviews ran on the second model at high effort), apply `kinds-of-retained-archives-test.patch`, commit.
 3. Restack the patches on the merge; one full verify of T16CS07a's content, alone on the machine.
 4. `node autobuild/ab.mjs resume`, `next`, put the content and the report in place, `gate --wait 540`; delete each patch when its step is built. Then 07b, 08, 09, 10 the same way, and 11, 12 and 13 with one shared run.
 5. After T16CS13, with T15I not in main: push, hand-over, `pause`, tell chain C.
