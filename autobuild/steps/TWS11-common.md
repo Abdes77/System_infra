@@ -9,25 +9,23 @@ Before any database command: `pg_ctlcluster 16 main start`.
 
 TWS11S01a to S04z are done: the readers under `packages/knowledge/src/profile/`. TWS5 (S01 to S11) and TWS18 (up to S13) are merged. What a brief names of them is there; it was compared with the code on 23 December 2026. If something is missing all the same, `STATUS: BLOCKED` with its name; build no stand-in.
 
-**The builder runs one full verify, after the last change to code and documents** (`<id>` is your step). It takes about 3,500 s on this machine since main was merged (25 December 2026); nothing else of yours runs beside it.
+**You run no full verify (since 30 December 2026; board orders 1007, 1031).** Neither builder nor reviewer does. The order of a step is: the builder builds, runs the step's own test lines of "Done when" once after the last change (in the background, one wait) and writes the report; an independent reviewer reads and repairs; then the session runs ONE full verify over both and writes the line `Verify: exit 0 in <n> s` into the report itself. Where a brief says that this line stands in the report, write instead, alone on a line: `VERIFY-LINE: the session's`. Never write a `Verify:` line yourself.
 
-Right before each full verify, with no test or server running, rebuild the local test database: `bash .tmp/session/fresh-db.sh` (only this container's `erp_test`; it refuses while tests run; when the script is gone, go on without it and say so). Start no full verify after 23:15 UTC: across midnight UTC `sealed-path.test.ts` goes red.
+Before the wide test line rebuild the local test database, with no test or server running: `bash .tmp/session/fresh-db.sh` (only this container's `erp_test`; when the script is gone, go on without it and say so).
 
-1. `mkdir -p .tmp && rm -f .tmp/<id>-verify.log && setsid nohup bash -c 's=$(date +%s); pnpm verify > .tmp/<id>-verify.log 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/<id>-verify.log' >/dev/null 2>&1 &`
-2. Repeat this call until it prints `exit <code> in <n> s` (each call ends within 9 minutes; about seven are needed):
-   `for i in $(seq 1 17); do tail -n 1 .tmp/<id>-verify.log | grep -qE '^exit [0-9]+ in [0-9]+ s$' && break; sleep 30; done; tail -n 1 .tmp/<id>-verify.log`
-3. Then one of these, true to the log:
-   - `exit 0`: the line `Verify: exit 0 in <n> s`.
-   - Red with a test of this track or one your change touches: repair, start again from 1.
-   - Red with another test outside the track (the list "Unsteady" below included) that passes alone (`pnpm test <file>`): a row in `autobuild/FINDINGS.md`, one more full run. Red again: `STATUS: BLOCKED` with the failing tests and the result of each alone; the session decides. A red run is never written as passed.
+**Rules since 25 December that your brief does not name** (section 23.2 of chain D's hand-over; each has a check or a place in `docs/HOWTO.md`):
+- a new tenant table or column: its line in `packages/server-admin/src/lifecycle/export-columns.ts`; a new background job: its account rule in `packages/jobs/src/account.ts` (`waits`, `drops`, `records`, `settles`), with the reason in `docs/DECISIONS.md`; a new procedure: its rule row for the assistant; a new feature key: also `packages/config/src/feature-keys.ts`;
+- a stored limit of 0 means none; no `URL.canParse` in browser code; counts of lists (procedures, jobs, tables) are counted from the list;
+- tests: run them with `pnpm test <paths>` and name no vitest project; count work (`tools/test/work.ts`) instead of time where the tool can; a test that builds an index concurrently calls `ownDatabase()`; a new test file that changes process-wide things starts and ends with fresh modules; a list sorted by a time has its cursor from `utcText` and `afterSql`;
+- a value or a module setting goes to the settings registry, no new settings form.
 
 **The `Verify:` line stands alone, at the very start of a line of the report**: no bullet, no bold, no backticks, no table. The gate looks for it there and failed once because of a bullet.
 
 **Unsteady under load, not ours when they are the only red:** `inbox/send/window.test.ts` KINB5 "through the job"; `ads-wire-tiktok` "answers createAdGroup"; `harden/files.test.ts`; `packages/runtime/test/feed.test.ts` "the poller: timing"; `packages/permissions/test/matrix/scopes.test.ts`; KINB9; the time of K1; the browser case `builder-many-roles`; `packages/db/test/contract/sql-isolation.test.ts`; `csv-reporting.test.ts`; `apps/client/test/page-data-settings.test.tsx`; `request-path.test.ts` "a locked tenant answers 402"; `tools/kpi/test/kpi.test.ts` 'runSuite'. A failure of an isolation or permission file counts as unsteady only when it was a time limit, never a wrong row or a wrong answer.
 
 **A review runs things.** Run the step's tests and try to break them: change the code in a few places that matter, see a test go red, take the change out; where none goes red, add the case. Follow each new or changed function or procedure to all its callers. List in the report what you ran, with results, and which files you read; never "no change: no rerun".
-**A reviewer never runs the full verify.** Who changes code in a review runs the step's tests and the three `--only` commands again.
-No limit is raised, no test or check loosened, skipped or retried. While you work, run only your own new and changed test files: the full verify is your proof for the wide `pnpm test` line of "Done when", and the gate runs that line itself. A run that only took too long (such as `pnpm kpi:k1 --gate`, near its 240 s) is noted, not repaired. No process you started still runs when you finish.
+Who changes code in a review runs the step's tests and the three `--only` commands again.
+No limit is raised, no test or check loosened, skipped or retried. While you work, run only your own new and changed test files, and the wide `pnpm test` line of "Done when" once at the end; the gate runs that line again. A run that only took too long (such as `pnpm kpi:k1 --gate`, near its 240 s) is noted, not repaired. No process you started still runs when you finish.
 
 **Time tests** run beside other work on 4 processors: take the best of three runs, prefer processor time (`process.cpuUsage()`) to the clock, compare a doubled input only when the smaller one took more than 20 ms, and warm the function up once before. Build the input before the clock starts, as one flat string.
 
@@ -35,7 +33,7 @@ No limit is raised, no test or check loosened, skipped or retried. While you wor
 
 ## When your step is built beside another one
 
-Only TWS11S07b (beside S06), S10a (beside S07) and S09c (beside S09b), and only when your prompt names a worktree. Then your root is that worktree, not `/home/user/System_infra`; every path in your brief is relative to it. Start with `pnpm install --frozen-lockfile --offline` there. Do not commit, do not run `ab.mjs`, change nothing outside your root.
+Only when your prompt names a worktree. Then your root is that worktree, not `/home/user/System_infra`; every path in your brief is relative to it. Start with `pnpm install --frozen-lockfile --offline` there. Do not commit, do not run `ab.mjs`, change nothing outside your root.
 All worktrees share one test database: `erp_test`. While the other step runs its full verify, a gate or a KPI, you write and start no test, typecheck or KPI; the session tells you when. You run no full verify in the worktree: the session copies your files and report into the main checkout once the other step is committed, and there you run it.
 Put lines for `docs/DECISIONS.md`, `autobuild/FINDINGS.md`, `docs/KPI_LOG.md` and `autobuild/kpi.json` into your report, ready to paste, and write them into the files in the main checkout.
 
