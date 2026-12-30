@@ -1,4 +1,4 @@
-# Hand-over of track T17O (30 December 2026, 04:40 UTC)
+# Hand-over of track T17O (30 December 2026, 05:05 UTC)
 
 **Last state without T15I: commit 406444dfc5** (holds main 79c123d8e). By the chain session's decision of 30 December 2026, 04:35 UTC, T15I's branch `claude/final-build-t15i-f-a` is merged after it (merge commit, nothing pushed to that branch, nothing changed in its files) and T17OS04 to T17OS18 are built on it. If the full run of the three waiting steps is red only because of T15I's unfinished work, they are run on this commit plus main in a second worktree.
 
@@ -12,6 +12,10 @@
 3. Exit 0: write `Verify: exit 0 in <n> s` in `autobuild/reports/T17OS02.md`, `verified T17OS02`, `node autobuild/ab.mjs gate --wait 540`. For the review action the independent review is done: its report is `autobuild/reviews-pending/T17OS02.review.md`; copy it to `autobuild/reports/`, then the gate.
 4. The same for T17OS03 and T17OS06b: their code is on the branch, their reports and review reports lie in `autobuild/reviews-pending/` (`verify <step>` takes over the green run of the same code). Delete that folder at the end.
 
-**All other steps wait for T15I** (`waits_for` in `autobuild/plan.json`). Its steps 01a, 01b, 04, 05c, 08, 11b and 14 free T17OS04 to T17OS18 and are done with review on chain A's branch; T17OS20 to T17OS22 need T15I closed and in main. Then: merge, refresh the briefs that say `Refreshed against: not yet`, `replan`, `ready T17OS04`.
+**T15I is merged at 37ba2e2da2** (merge commit d30908301b, report `autobuild/reports/T17Omerge3.md`). Its merge 10 deletes 52 files of TUI02 and TUI09 that main has (`autobuild/steps`, `autobuild/failed`); they are back on this branch. T15I is merged again only when it closed something this track uses or is in main; its migrations may still change, so the local databases are made anew after each such merge. No pull request of T17O before T15I is in main.
 
-**Open:** K1 took 271 to 331 s here against the 240 s of `ready T17OS20` (goes to main's keeper before T17OS20). K4 answered slowly (median 8.6 to 11.2 s; about 5 s before the switch too), cause unknown, 0 failed requests. T17OS12 needs its `Option:` line. Local databases that held an older `1700` to `1702` are made anew (`erp_multi_*` and `erp_moved_*` too).
+**What is built next:** fifteen steps are folded into seven, built in this order on top of the three waiting ones: T17OS04 (with 13 and 06), T17OS07a (with 07b), T17OS08 (with 09), T17OS10, T17OS11 (with 12 and 16), T17OS14 (with 15), T17OS17 (with 18). `autobuild/state.json` still lists the folded ids as `todo`; that is harmless. T17OS20 to T17OS22 wait for T15I in main; then their briefs are refreshed.
+
+**Two of T15I's test files change in T17OS04** (agreed by the chain session, 30 December 2026): `packages/config/test/templates/crm-product-upgrade.test.ts` and `packages/server-admin/test/invoicing-upgrade.test.ts` leave our objects out of both versions, by exact key, if they turn red. The conditions stand in the brief. Chain A meets this at the merge.
+
+**Open:** K1 took 271 to 331 s here against the 240 s of `ready T17OS20` (goes to main's keeper before T17OS20). K4 answered slowly (median 8.6 to 11.2 s; about 5 s before the switch too), cause unknown, 0 failed requests. Local databases that held an older `1700` to `1702` are made anew (`erp_multi_*` and `erp_moved_*` too).
