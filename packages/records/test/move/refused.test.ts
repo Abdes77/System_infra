@@ -366,7 +366,8 @@ function writesRecords(body: string): boolean {
 
 /** Writers that need no check, each with its reason. */
 const EXEMPT: Record<string, string> = {
-  'testing.ts:insertRawRecord': 'a test helper: it writes rows as given, past every rule',
+  'testing.ts:writeRawRows':
+    'a test helper (insertRawRecord, insertRawRecords): it writes rows as given, past every rule',
 };
 
 describe('the source of the record store', () => {
@@ -394,7 +395,7 @@ describe('the source of the record store', () => {
       'store/numbering.ts:numberChange',
       'store/write.ts:insertRows',
       'store/write.ts:locked',
-      'testing.ts:insertRawRecord',
+      'testing.ts:writeRawRows',
     ]);
     const bare = writers
       .filter((fn) => !guarded(fn, new Set()))
