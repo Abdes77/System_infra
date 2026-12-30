@@ -43,6 +43,7 @@ const folders = [
   'packages/permissions',
   'packages/posts-wire-google',
   'packages/posts',
+  'packages/preparation',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -115,6 +116,9 @@ const allowed = {
   'packages/stock': [],
   // Pure rules and types of a unit (TIP9S01): imports nothing; server reads it.
   'packages/units': [],
+  // The checklist document (TPREP1S01): pure, runs in the browser; the language map type and the
+  // canonical JSON only.
+  'packages/preparation': [T('i18n', { subs: ['text'] }), T('workflow', { subs: ['canonical'] })],
   'packages/ads-wire-linkedin': [],
   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
   // import it.

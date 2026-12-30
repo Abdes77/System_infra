@@ -1,8 +1,8 @@
 {
- "taken": "2026-12-29T20:37:26.627Z",
- "commit": "95ad8532f2",
+ "taken": "2026-12-30T02:28:53.616Z",
+ "commit": "2a99667724",
  "sources": [
-  "main's baseline (e3308caafc) and the reports of the test files of TS7B and the folders they lie in"
+  ".tmp/TPREP1S01-verify.json"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -313909,6 +313909,444 @@
     ]
    }
   },
+  "packages/preparation/test/answers.test.ts": {
+   "tests": 56,
+   "skipped": 0,
+   "names": {
+    "checkAnswer > takes nothing yet": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a fine check": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a remark": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a fault": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a choice": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a number": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a number at the minimum": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a number at the maximum": [
+     1,
+     0
+    ],
+    "checkAnswer > takes zeros after the last decimal": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a large whole number": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a text": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a text at the limit": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a note at the limit": [
+     1,
+     0
+    ],
+    "checkAnswer > takes a day": [
+     1,
+     0
+    ],
+    "checkAnswer > takes does not apply, said why": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a value on a check": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a value on a photo item": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a state on a text": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a state that is none": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses an option that is none": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a number as a number": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a comma": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses an exponent": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a leading zero": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses sixteen digits": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a third decimal": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a decimal where none is": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses one step below": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses one step above": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses an empty value": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a character too many": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a note too long": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a day that does not exist": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses a time": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses does not apply, no note": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses does not apply, blank note": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses does not apply where it must": [
+     1,
+     0
+    ],
+    "checkAnswer > refuses does not apply with a value": [
+     1,
+     0
+    ],
+    "incomplete > asks for a required answer until there is one": [
+     5,
+     0
+    ],
+    "incomplete > asks a required photo item for a photo, or for its least number": [
+     1,
+     0
+    ],
+    "incomplete > asks an optional item for its least number once it is begun": [
+     1,
+     0
+    ],
+    "incomplete > asks for a photo and a note as photoWhen and noteWhen say": [
+     1,
+     0
+    ],
+    "incomplete > does not count a photo set aside or refused by the scan, but one still being checked": [
+     1,
+     0
+    ],
+    "incomplete > asks for no photo where no photos are possible": [
+     1,
+     0
+    ],
+    "incomplete > is finished for a check item by \"does not apply\" with a note, its photos included": [
+     1,
+     0
+    ],
+    "incomplete > is finished for a choice item by \"does not apply\" with a note, its photos included": [
+     1,
+     0
+    ],
+    "incomplete > is finished for a number item by \"does not apply\" with a note, its photos included": [
+     1,
+     0
+    ],
+    "incomplete > is finished for a text item by \"does not apply\" with a note, its photos included": [
+     1,
+     0
+    ],
+    "incomplete > is finished for a date item by \"does not apply\" with a note, its photos included": [
+     1,
+     0
+    ],
+    "incomplete > is finished for a photo item by \"does not apply\" with a note, its photos included": [
+     1,
+     0
+    ],
+    "incomplete > reports two answers, also on an item that is otherwise finished": [
+     1,
+     0
+    ],
+    "incomplete > lists every section in the order of the document": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/preparation/test/browser-bundle.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "@erp/preparation in the browser > bundles for the browser and holds no node: module": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/preparation/test/defaults.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the neutral checklists > are the arrival check and the one before handing over": [
+     1,
+     0
+    ],
+    "the neutral checklists > neutral.arrival parses and is complete in both languages": [
+     1,
+     0
+    ],
+    "the neutral checklists > neutral.before_handover parses and is complete in both languages": [
+     1,
+     0
+    ],
+    "the neutral checklists > asks four photos of the outside at arrival, and a reading that is the unit's": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/preparation/test/document.test.ts": {
+   "tests": 35,
+   "skipped": 0,
+   "names": {
+    "parseChecklistDoc > accepts every kind of item with its members": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses another format": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses an unknown member": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses no section": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a section without items": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a kind that is none": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a key with a capital": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a label without en": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses an empty label": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses two items with one key": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses options on a check": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a number rule on a text": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a reading on a text": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses photoWhen on a choice": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses noteWhen on a date": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses the same state twice": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a choice without options": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a number without its rule": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses an option key twice": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a minimum that is no number": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a maximum too exact": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a minimum above the maximum": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses more photos needed than allowed": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > refuses a photo item that takes none": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes 30 sections and not one more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes 60 items in a section and not one more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes 300 items in all and not one more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes 30 options and not one more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes 2 options at least and not one more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes 20 photos on an item and not one more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes 200 characters of a label and not one more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > takes a document of the largest size and not one byte more": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > names no value in an issue or in the message": [
+     1,
+     0
+    ],
+    "parseChecklistDoc > judges a label as the configuration does": [
+     1,
+     0
+    ],
+    "checklistSha256Input > is one text whatever the order of the members": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/preparation/test/keys.test.ts": {
+   "tests": 10,
+   "skipped": 0,
+   "names": {
+    "sameKeys > accepts a reworded item label, a new option, a removed one and another order": [
+     1,
+     0
+    ],
+    "sameKeys > accepts a language added or dropped beside a common one": [
+     1,
+     0
+    ],
+    "sameKeys > refuses an option with another text in one common language": [
+     1,
+     0
+    ],
+    "sameKeys > refuses an option with another text in the only common language": [
+     1,
+     0
+    ],
+    "sameKeys > refuses an option with no common language": [
+     1,
+     0
+    ],
+    "sameKeys > refuses another kind for an item key, also in another section": [
+     1,
+     0
+    ],
+    "sameKeys > asks every earlier version, so a removed option never returns as something else": [
+     1,
+     0
+    ],
+    "generated documents > parse, serialise, parse gives the same, and a document keeps its own keys": [
+     1,
+     0
+    ],
+    "generated documents > a changed kind is always found": [
+     1,
+     0
+    ],
+    "generated documents > a reused option key is always found": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/print/test/barcode.test.ts": {
    "tests": 57,
    "skipped": 0,
@@ -481044,7 +481482,7 @@
    }
   },
   "packages/server/test/reports/as-person.test.ts": {
-   "tests": 10,
+   "tests": 11,
    "skipped": 0,
    "names": {
     "the export builds through the person store only > finds a read as the system in each form it looks for": [
@@ -481052,6 +481490,10 @@
      0
     ],
     "the export builds through the person store only > reports/export.ts names no systemPolicy and imports no @erp/records/system": [
+     1,
+     0
+    ],
+    "the export builds through the person store only > reports/may-export.ts names no systemPolicy and imports no @erp/records/system": [
      1,
      0
     ],
@@ -583444,7 +583886,7 @@
    }
   },
   "tools/test/vitest-projects.test.ts": {
-   "tests": 85,
+   "tests": 86,
    "skipped": 0,
    "names": {
     "vitest projects > runs packages/ads tests in one project": [
@@ -583588,6 +584030,10 @@
      0
     ],
     "vitest projects > runs packages/posts-wire-google tests in one project": [
+     1,
+     0
+    ],
+    "vitest projects > runs packages/preparation tests in one project": [
      1,
      0
     ],
@@ -583812,6 +584258,6 @@
    }
   }
  },
- "tests": 145460,
+ "tests": 145568,
  "skipped": 86
 }

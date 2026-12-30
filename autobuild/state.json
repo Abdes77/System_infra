@@ -4,11 +4,20 @@
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "01Mqro95wTv83u2RCH5zTywY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPREP1S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2a996677247f37b769558b62edf55fc5866cf924",
+    "issued": false,
+    "issued_at": "2026-12-30T00:53:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TPREP1S01": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     },
     "TPREP1S02": {

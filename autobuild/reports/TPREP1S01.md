@@ -1,61 +1,43 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-TPREP1S01 "The document of a checklist, pure". The code of the step is built. No full `pnpm verify` at exit 0 exists, so the proof the brief and `TPREP1-common.md` ask for is missing.
+TPREP1S01 "The document of a checklist, pure" (second issue). The code was put back with `git apply --exclude='autobuild/*' autobuild/failed/TPREP1S01.patch` and `pnpm install --offline`, then compared with the brief. No source or test file needed a repair. Added now: the `docs/DECISIONS.md` entry under "Owns" (the patch did not hold it), the test count baseline and this report. Nothing imports `@erp/preparation` yet.
 
-Why blocked: one unbroken `pnpm verify` needs about two hours on this machine, and the environment ends every process tree after 7,200 s. The run was stopped by the environment at 7,195 s. According to the orchestrator, the step will be corrected and issued again with a verify that runs in parts, and the code put back from the patch.
+Verify: exit 0 in 5540 s
 
-## What is built
+Test tenants: before 13, after 13
 
-- New package `packages/preparation`: `package.json`, `tsconfig.json`, `src/checklist.ts`, `src/defaults.ts`, `src/index.ts`.
-  - The types of design 4.1, `checklistDocSchema`, `parseChecklistDoc` (throws `ChecklistDocError` with issues of path and code), `checklistSha256Input`, `CHECKLIST_LIMITS`.
-  - `checkAnswer`, `incomplete`, `sameKeys`.
-  - `NEUTRAL_CHECKLISTS` (`neutral.arrival`, `neutral.before_handover`), English and Swedish.
-- Tests in `packages/preparation/test/`: `document.test.ts`, `answers.test.ts`, `keys.test.ts` (with the property tests), `defaults.test.ts`, `browser-bundle.test.ts`, helper `docs.ts`.
-- Wiring: one line in `tools/checks/layout.mjs`, the entries in `.dependency-cruiser.cjs`, a new importer block in `pnpm-lock.yaml` (no package from outside that was not already in the workspace).
+The full verify ran in its eleven parts, run 1, all on tree `ced9d55385741812`: typecheck, lint, check and test-1 to test-8 each exit 0; "the 8 reports hold all 3323 test files, each once". This run has no `Red run:` line.
 
 ## Done when
 
-| Item | State |
-| --- | --- |
-| `pnpm test packages/preparation` passes, with the listed cases | green: 5 files, 106 tests |
-| property test over generated documents | in `keys.test.ts`, green within the 106 |
-| both defaults parse and are complete in both languages | `defaults.test.ts`, green within the 106 |
-| browser bundle of `src/index.ts` holds no `node:` module | `browser-bundle.test.ts`, green within the 106 |
-| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0 | green |
-| the report has `Verify: exit 0` | not met |
+- `pnpm test packages/preparation` passes with the listed cases. `node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/preparation'` gave `exit 0 in 4 s: pnpm test packages/preparation`. The five files are also in the green full verify. The cases are in `answers.test.ts` (every kind right and wrong, limits at the edge and one above, `not_applicable` with and without a note and with `mayNotApply: false`, `photoWhen`, photo set aside, refused and still being checked, no photos possible, two answers) and `document.test.ts` (document limits).
+- Property test over generated documents: `keys.test.ts` ("parse, serialise, parse gives the same, and a document keeps its own keys", "a changed kind is always found", "a reused option key is always found"); green in both runs.
+- Both defaults parse and are complete in both languages: `defaults.test.ts`; green in both runs.
+- The browser bundle of `src/index.ts` holds no `node:` module: `browser-bundle.test.ts` (esbuild); green in both runs.
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0, in the `both` run and as parts of the full verify.
+- Test count: `count.mjs --compare` against the baseline exit 0 (3323 files, 145568 tests; 108 added, none lost), then `--write`. 106 of the added tests are this package's; the other two are one case of `tools/test/vitest-projects.test.ts` for the new package and one of `packages/server/test/reports/as-person.test.ts`, which this step did not touch.
 
-The last run of `node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/preparation'`:
+## The red tests of the first issue
 
-```
-exit 0 in 4 s: pnpm test packages/preparation
-exit 0 in 1 s: node tools/verify.mjs --only typecheck
-exit 0 in 20 s: node tools/verify.mjs --only lint
-exit 0 in 112 s: node tools/verify.mjs --only check
-```
+The first run (before this issue) had 9 red tests in 6 files and was stopped by the environment at 7,195 s. In this issue's full verify all six files passed, none was red:
 
-Test tenants: before 0, after 0
+- `server-admin/test/export-delete/export-delete` (1 test, 5.0 s time limit)
+- `server/test/intake/sources/airtable-connector` (1 test, 5.0 s time limit)
+- `server/test/intake/collect` (1 test, 5.0 s time limit)
+- `server/test/share/wired` (1 test, 5.0 s time limit)
+- `server-admin/test/restore/imports` (1 test, cause not confirmed)
+- `server-admin/test/revenue/deletion` (4 tests, cause not confirmed)
 
-## The full verify
+None was red again, so no cause was looked for further.
 
-Stopped by the environment. The last line of `.tmp/TPREP1S01-verify.log` is `verify: pnpm test stopped after 7195.4 s (another phase failed)`. The log holds 9 red tests in 6 files. The run ended before it printed their error messages.
+## What is built on (the table of `TPREP1-common.md`, checked with `grep`)
 
-The 6 files run again alone, in one `pnpm test <6 files>`: exit 0, 6 files, 222 of 222 tests (`.tmp/tprep1-red.log`).
+The names were found. These differ from what the table suggests:
 
-| Red test | Alone | Cause as far as the log shows |
-| --- | --- | --- |
-| `packages/server-admin/test/export-delete/export-delete.test.ts`: "refuses to export or delete a tenant another region serves..." | passes | 5004 ms: the 5 s test timeout; that load caused it is an inference, not confirmed |
-| `packages/server/test/intake/sources/airtable-connector.test.ts`: "airtable_signin: none in an output, a detail..." | passes | 5007 ms: the same, not confirmed |
-| `packages/server/test/intake/collect.test.ts`: "are at most 100, and say how many more there were" | passes | 5027 ms: the same, not confirmed |
-| `packages/server/test/share/wired.test.ts`: "is kept nowhere: no file, no row and no event holds the PDF" | passes | 5008 ms: the same, not confirmed |
-| `packages/server-admin/test/restore/imports.test.ts`: "with no hook registered but `intake.stop`..." | passes | fails after 4 ms; a restore hook left registered by another file in the same worker is an inference, not confirmed |
-| `packages/server-admin/test/revenue/deletion.test.ts`: "... after staff deleted all ten" | passes | fails after 12 to 17 ms (all four); rows of other files in the platform database, or the clock, is an inference, not confirmed |
-| the same file: "... after the automatic deletion deleted all ten" | passes | as above, not confirmed |
-| the same file: "a deletion that is stopped before its end and done again keeps the time once" | passes | as above, not confirmed |
-| the same file: "two companies of one person of the last 180 days, deleted one after the other" | passes | as above, not confirmed |
+- `PageFrame` and `FormDrawer` are not in `@erp/ui`. They are client parts in `apps/client/src/views/settings/parts/`. This matters for the screen steps.
+- `registerShellEntries` is in `packages/server/src/shell/registry.ts`.
 
-No package imports `@erp/preparation`, and it registers nothing. That the 5 new test files can change which files share a worker, and in what order, cannot be ruled out as a trigger.
-
-No full verify at exit 0 exists yet. The test count baseline (`tools/test/count-baseline.json`) is not written, since it is written from a green full run.
+The other files and names (`comments/store.ts`, `holdReadable`, `mayWrite`, `commitChange`, `claimCommand`, `completeCommand`, the files modules, `safePicture`, `buildDocument`, `renderPdf`, `defineJob`, `onEvent`, `registerRestoreReplay`, `secret-box.ts`, `registerRecordPanel`, `@dnd-kit/core` in the catalog) exist. This step uses only `zod` and the `LocalizedText` type.
 
 ## Decisions
 
@@ -68,13 +50,13 @@ Decision: decimals of an answer are counted without trailing zeros; at most 15 w
 Decision: `templateBytes` is 200 * 1024 bytes of the canonical text in UTF-8.
 Decision: `photoWhen` and `noteWhen` only on a check, `options` only on a choice, `number` and `reading` only on a number.
 
-## Reuse
+## Existing code used
 
 `canonicalJson` of `@erp/workflow/canonical`, the `LocalizedText` type of `@erp/i18n/text`, `z.iso.date()` for days, `fast-check` and `esbuild` from the catalog. No registry search and no copied file.
 
 Deviations:
 - `AnswerValue` is a string for every kind, and `PhotoScan` repeats the file states of the API contract so that the package does not depend on `@erp/api-contract`.
-- The names in the table "What is built on" of `TPREP1-common.md` were not checked with `grep`, as the brief asks; this step uses none of them beyond `zod` and `LocalizedText`.
-- `autobuild/steps/tprep1-checks.mjs` and `autobuild/state.json` show as changed in the working tree; this step did not change them.
+- `.dependency-cruiser.cjs`: besides its two allowed imports, the package gets `@erp/script-sdk` from the general loop, as every folder outside the named exceptions does.
+- `autobuild/state.json` shows as changed in the working tree; this step did not change it.
 
 Skipped: no live check.
