@@ -748,18 +748,18 @@
     },
     "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
     "pass": true,
-    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 188 s"
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 231 s"
   },
   "KAS8": {
     "value": {
-      "p95Ms": 81.64,
+      "p95Ms": 149.72,
       "wholeReads": 0,
-      "cleanUpMs": 520.38,
+      "cleanUpMs": 825.36,
       "auditRows": 6
     },
     "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
     "pass": false,
-    "detail": "statements of one send p95 81.64 ms, median 73.07 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p12); a user with 50000 turns p95 147.53 ms (count of leases p95 21.53 ms, leftTurns p95 41.9 ms); clean-up of 5000 turns 520.38 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 99 s"
+    "detail": "statements of one send p95 149.72 ms, median 122.03 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p26); a user with 50000 turns p95 217.48 ms (count of leases p95 25.03 ms, leftTurns p95 69.32 ms); clean-up of 5000 turns 825.36 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 124 s"
   },
   "KAS6": {
     "value": 140.86,

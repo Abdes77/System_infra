@@ -72,3 +72,52 @@ No protected path and no frozen contract file was changed. Nothing was copied fr
 
 - Take KAS8 and KAS10 again with `--gate`. The time of a send should change little: median 102 ms and p95 123 ms in the small run, on a machine that was in use.
 - The builder's question stands: whether the 50 ms are meant for all statements of a request with three reads, or for those of the turn alone.
+
+# Review of the repair of KAS8
+
+Reviewed: the commit `034642700` (`endQuiet`, `readTogether`, `isSmall` in `turns/store.ts`; `end.ts`, `resume.ts`, `work.ts`, `points.ts`; the job). One problem found and repaired. The target of the send (50 ms) is still missed.
+
+## Found
+
+| | How serious | Problem | Changed |
+| --- | --- | --- | --- |
+| 1 | low | **A slow database could stop the clean-up altogether.** When turns that end together could not be written, their own tries went to the end of the list, behind the next groups. If the groups used up the 13 s of the run, no turn ended, and the job answered "nothing more" until the next day, where the same happened. Before the repair every run tried at least one turn by itself. | `jobs/assistant-turns-expire.ts`: after such a failure its turns are tried by themselves at once, and the failed group does not count as the try that every run makes. The new test fails on the reviewed code. One line in `docs/DECISIONS.md`. |
+
+## Looked at, and right
+
+- **What moved.** Joined are only reads that followed each other with nothing between them. The transactions are "read committed" (`packages/db/src/tenant-db.ts`), so each statement still sees what was committed before it. No lock, lease check, cancel, stop or access check changed its moment. With a proposal, `resumeTurn` still reads the conversation after the proposals were settled.
+- **`readTogether` cannot write**: `commitChange` refuses its handle. `yesCalls`, the only function that gets it with a context, reads the language alone.
+- **`endQuiet` and what a turn owes.** That there is no proposal is asked in a statement after the locks, and a proposal is stored under the same lock. A cancelled, taken or held turn is passed over and then tried by itself. A turn whose "yes" saved the proposal of an earlier turn ends as it did before: that card stands in its own conversation.
+- **The kinds of failure.** A deadlock (`40P01`), a time limit (`57014`) and a refused row are not "busy", so each turn is tried alone. Only "busy" ends the run for the runner to repeat, as before.
+- **Point 12, `cleanup`**, now comes after a group too, with no transaction open. The turns KAS7 plans for it all have a proposal, so **KAS7 never kills right after `endQuiet`**. That moment is proven in `turn-expire` only (the run dies before its deletion).
+- **`isSmall`**: the worst number grows 54 times, the bound is 64, and the constraint of the table still measures.
+- **The last look before a save** (`mayStillSave`, `stillMeant`) is untouched.
+
+## Tests added
+
+`turn-expire.test.ts`:
+
+- a turn ended together has the same row, audit row and event as one that ends by itself;
+- an error in the middle of the writing (three SQLSTATEs): nothing doubled or missing, no error of the run;
+- out of time while no group can end: every run gets on by one turn (problem 1);
+- a late call that stores its proposal while the job runs: told by the next run, never deleted; a call that comes after the end stores nothing;
+- 40 rounds of six turns: two runs of the job, a cancel, a late proposal, a late save, a new call, a late answer and the next message at once. One end each, every proposal told once, no deadlock.
+
+`turn-store.test.ts`: two looks of `readTogether` with a cancel from another connection between them see two states; its handle takes no write.
+
+With the condition "no proposal" taken out of `endQuiet`, the builder's test "taken, held or with a save since the look" fails.
+
+## Checks
+
+- All `turn-*.test.ts`, `kill-points` and `one-path`: 669 of 669. No product code changed after that.
+- KAS7: 0 lost, 0 double, 60 of 60 saves; target met. Its row in `docs/KPI_LOG.md` says `manual`, because the command was run without `KAS_STEP`.
+- KAS8: **clean-up 825.36 ms, met; send p95 149.72 ms, missed.** The builder read 520.38 and 81.64 ms. The send asks the same 164 statements and nothing in it was changed here. Every time in this run was longer, also that of the user with 50,000 turns (217 against 148 ms). I take it for the machine, but took no second reading to prove it. So the margin of the clean-up is thinner than the report says.
+- `autobuild/kpi.json` and `docs/KPI_LOG.md` hold these newer readings; the report of the step still names the builder's.
+- `--only typecheck`, `--only lint`, `--only check`: exit 0 each. No full `pnpm verify` was run, as ordered.
+
+## Left as it was
+
+- A turn that meets a late proposal in its own end stays until the next daily run, or until the job for that one turn 15 minutes later. That was so before the repair.
+- 500 turns that can never be ended would fill every daily batch and keep the others waiting. That was so before too.
+
+No protected path and no frozen contract file was changed. Nothing was copied from elsewhere.

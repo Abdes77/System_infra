@@ -22,6 +22,8 @@ import {
   lockTurn,
   type MoreOfCall,
   type NewCall,
+  ownTurn,
+  readTogether,
   readTurn,
   releaseTurn,
   saveTurn,
@@ -300,6 +302,30 @@ describe('an error of the database', () => {
       expect(heldBy(failure)).not.toContain(marker);
     },
   );
+});
+
+describe('looks in one transaction', () => {
+  it('each see what was committed before them, and end with the error of one of them', async () => {
+    const user = someone();
+    const { row, lease } = await leasedTurn(user);
+    const seen = await readTogether(user.db, async (db) => {
+      const first = await readTurn(db, user.userId, row.id);
+      // Another connection, while this transaction is open.
+      await cancelTurn(user.db, user.actor, row.id);
+      return [first, await readTurn(db, user.userId, row.id)];
+    });
+    expect(seen.map((one) => one?.state)).toEqual(['working', 'cancelled']);
+    const lost = readTogether(user.db, async (db) => [await ownTurn(db, lease)]);
+    await expect(lost).rejects.toMatchObject({ name: 'TurnLostError', why: 'cancelled' });
+  });
+
+  it('take no write', async () => {
+    const user = someone();
+    const { row } = await leasedTurn(user);
+    const writes = readTogether(user.db, (db) => cancelTurn(db, user.actor, row.id));
+    await expect(writes).rejects.toThrow('not from getTenantDb');
+    expect(await readTurn(user.db, user.userId, row.id)).toMatchObject({ state: 'working' });
+  });
 });
 
 describe('the lease', () => {

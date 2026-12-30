@@ -106,22 +106,23 @@ async function expireBatch(ctx: JobContext, options: TurnsExpireOptions): Promis
   let more = turns.length === batch;
   const kept = new Set<string>();
   // First those that may have nothing to tell, some at a time. Then one by one: every other turn, and
-  // whatever is left of the first.
+  // whatever those left as it was.
   const quiet = toEnd.filter((turn) => turn.quiet);
   const work: (ExpiredTurn | ExpiredTurn[])[] = [];
   for (let at = 0; at < quiet.length; at += QUIET_AT_ONCE) {
     work.push(quiet.slice(at, at + QUIET_AT_ONCE));
   }
   work.push(...toEnd.filter((turn) => !turn.quiet));
-  let isFirst = true;
+  // Every run tries at least one turn by itself or ends some together: else a slow one gets nowhere.
+  let hasTried = false;
   for (let next = work.shift(); next; next = work.shift()) {
     ctx.signal.throwIfAborted();
-    if (!isFirst && clock() - started >= sliceMs) {
+    if (hasTried && clock() - started >= sliceMs) {
       more = true;
       for (const { turnId } of [next, ...work].flat()) kept.add(turnId);
       break;
     }
-    isFirst = false;
+    hasTried = true;
     try {
       if (Array.isArray(next)) {
         const ids = next.map(({ turnId }) => turnId);
@@ -133,8 +134,10 @@ async function expireBatch(ctx: JobContext, options: TurnsExpireOptions): Promis
       // No fault of this turn: there is no room for the others either, and the runner tries again.
       if (reasonOf(error) === 'busy') throw error;
       if (Array.isArray(next)) {
-        // One of them cannot be ended: by itself it gets its line in the log, and stops no other.
-        work.push(...next);
+        // One of them cannot be ended: by itself it gets its line in the log, and stops no other. At
+        // once, because what stopped these may stop the next ones too, until the time is over.
+        work.unshift(...next);
+        hasTried = false;
         continue;
       }
       const { turnId } = next;

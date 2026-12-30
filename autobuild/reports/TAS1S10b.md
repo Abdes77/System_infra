@@ -46,6 +46,11 @@ KAS6 and KAS10 ran in one command (241 s).
 
 So the repair takes about half off the clean-up, and about a tenth off a `send`. One of the three pairs shows no gain for the `send`: the machine varies by more than that.
 
+
+## After the review (written by the track's session)
+
+The review of the repair read KAS8 again on its final code: `send` p95 149.72 ms (median 122.03, the same 164 statements), clean-up 825 ms. So the send is missed at 82 to 150 ms, and the clean-up is met with less room than one reading says: 520 and 825 ms of 1,000. `docs/KPI_LOG.md` holds all rows. Ruling of chain A: the step in `packages/db` is the keeper's (finding TAS1-V6); the target stays, KAS8 stays recorded as missed and is named in `docs/HUMAN_TODO.md`, 46.TAS1-4.
+
 ## The repair of KAS8
 
 ### The clean-up
