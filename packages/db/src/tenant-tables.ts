@@ -115,6 +115,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T15K: the tax setup and the tax registrations go back with the entities they describe.
   tax_entity_settings: { restore: 'restore' },
   tax_registrations: { restore: 'restore' },
+  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
+  // accounts in it are the tenant's own.
+  invoicing_settings: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -262,6 +265,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T15I: the payments of invoices, voided but never changed or deleted.
+  invoicing_payments: { restore: 'guard' },
   // T17O: purchase orders and goods receipts with their lines.
   rt_purchase_order: { restore: 'guard' },
   rt_purchase_order_line: { restore: 'guard' },

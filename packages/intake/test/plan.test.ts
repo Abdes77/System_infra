@@ -647,6 +647,7 @@ const FIELD_TYPES = Object.keys({
   multiReference: 0,
   attachment: 0,
   orgUnit: 0,
+  legalEntity: 0,
 } satisfies Record<TargetField['type'], 0>) as TargetField['type'][];
 
 const TRANSFORMS: Record<Transform['kind'], Transform> = {

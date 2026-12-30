@@ -275,5 +275,7 @@
   "SELECT, INSERT, UPDATE on tenant.rt_purchase_receipt",
   "SELECT, INSERT, UPDATE on tenant.rt_purchase_receipt_line",
   "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screens",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings",
+  "SELECT, INSERT, UPDATE on tenant.invoicing_payments"
 ]

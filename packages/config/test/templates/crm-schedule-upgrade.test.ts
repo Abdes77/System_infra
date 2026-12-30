@@ -82,7 +82,10 @@ describe('the CRM upgrade that brings the booking type', () => {
   });
 
   it('gives each role on bookings exactly its rights on tasks, without a fields map', () => {
-    const roles = full.objects.filter((o) => o.kind === 'role');
+    // `finance` (T15IS14) came later and has no rule on bookings.
+    const later = full.objects.filter((o) => o.kind === 'role' && o.key === 'finance');
+    expect(later.map((o) => BOOKING in (o.body as { rules: object }).rules)).toEqual([false]);
+    const roles = full.objects.filter((o) => o.kind === 'role' && !later.includes(o));
     expect(roles.length).toBe(3);
     for (const role of roles) {
       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;

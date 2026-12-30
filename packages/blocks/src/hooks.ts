@@ -5,7 +5,7 @@ import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/
 import type { Plan } from '@erp/formula';
 import type { Expr, Scope as ExprScope } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type {
   Action,
   EventPayload,
@@ -32,8 +32,11 @@ export interface BlockDataError {
   fields?: string[];
   /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
   reason?: string;
-  /** On `VALIDATION`: what was refused, by input path and code (for example `outputId`, `print_stale`). */
-  issues?: { path: string; code: string }[];
+  /**
+   * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
+   * `print_stale`); `ruleId` names the rule of the record type that did not hold.
+   */
+  issues?: { path: string; code: string; ruleId?: string }[];
 }
 
 export interface RecordsState {
@@ -111,6 +114,8 @@ export interface TotalsState {
   /** Present only in a builder preview: why stored totals did not answer. */
   advice?: { reason: TotalsAdviceReason };
   error: BlockDataError | null;
+  /** Reads the totals again; absent where a runtime does not offer it. */
+  refetch?(): void;
 }
 
 /** One entity of the money context: names and the base currency, never a tax number. */
@@ -190,8 +195,11 @@ export interface ComputedState {
 export interface ActionRunner {
   /** Runs one of the five actions; operands resolve against the payload and the page scope. */
   run(action: Action, payload?: EventPayload): Promise<void>;
-  /** Shown at once, undone when the server refuses; rejects with a `BlockDataError`. */
-  createRecord(typeId: string, values: Values): Promise<RecordRow>;
+  /**
+   * Shown at once, undone when the server refuses; rejects with a `BlockDataError`. A `null` is a
+   * field the person cleared: it stays empty, also when it has a default value.
+   */
+  createRecord(typeId: string, values: ValuesPatch): Promise<RecordRow>;
   /** Shown at once, undone when the server refuses; on `CONFLICT` rejects with `current`. */
   updateRecord(
     typeId: string,
@@ -454,6 +462,34 @@ export interface PeopleLookup {
   useNames(ids: readonly string[]): Record<string, string>;
 }
 
+/** One org unit of the workspace, as the unit fields show it. */
+export interface UnitOption {
+  id: string;
+  /** The name by language. */
+  name: Record<string, string>;
+  /** The names from the top of the tree down to this unit's own, in the reader's language. */
+  path: string[];
+  /** How many units stand above it: 0 at the top. */
+  depth: number;
+  archived: boolean;
+}
+/** The units of the workspace in tree order, archived ones too (`org.unitsList`). */
+export interface UnitsState {
+  /** `error` only while there are no units to show: a failed re-read keeps the last ones. */
+  status: LoadStatus;
+  units: UnitOption[];
+  /** Asks again (after an error). */
+  refetch(): void;
+}
+/**
+ * The tenant's unit lookup; absent without the feature `org.units` or when the runtime's client
+ * cannot call `org.unitsList`.
+ */
+export interface UnitsLookup {
+  /** One request serves every component that calls it. */
+  useUnits(): UnitsState;
+}
+
 /** A member as a timeline names them. */
 export interface TimelinePerson {
   id: string;
@@ -518,6 +554,39 @@ export interface TimelineAccess {
   post(input: TimelinePost): Promise<TimelineEntry>;
   edit(id: string, body: string): Promise<TimelineEntry>;
   remove(id: string): Promise<void>;
+}
+
+/**
+ * One version of a record, as `records.history` gives it: who changed which field, and when.
+ * `changes` holds only fields the reader may see now, by field id, each as `[old, new]`; null is
+ * an empty value.
+ */
+export interface HistoryEntry {
+  /** The record's version after the change; it names the entry within its record. */
+  version: number;
+  at: string;
+  action: 'create' | 'update' | 'delete';
+  /** `staff`: support made the change (the person is not named); `system`: neither a user nor staff. */
+  actor: { userId: string | null; staff: boolean; system: boolean };
+  changes: Record<string, [FieldValue | null, FieldValue | null]>;
+  /** What made the change when it was not made on this record itself. */
+  cause?: { kind: 'link' | 'number'; typeId?: string; recordId?: string };
+}
+/** The loaded pages of a record's history, newest first. */
+export interface HistoryState {
+  entries: HistoryEntry[];
+  /** True until the first page is there or refused; a further page or a refetch leaves it false. */
+  isLoading: boolean;
+  /**
+   * Why the last read failed. The entries read before it stay, except when the user may not read
+   * the record any more or it is gone (`NOT_FOUND`, `FORBIDDEN`): then there are none.
+   */
+  error: BlockDataError | null;
+  /** True when a further page exists. */
+  hasMore: boolean;
+  /** Loads the next page; does nothing when there is none. */
+  loadMore(): void;
+  refetch(): void;
 }
 /** The paper of a built document: portrait dimensions, margins, and whether to turn the page. */
 export interface PrintPaper {
@@ -601,6 +670,168 @@ export interface PrintRuntime {
     status: LoadStatus;
     email: EmailPreviewDoc | null;
   };
+}
+
+/**
+ * What an invoice or a credit note amounts to, and all that stands against posting it. Amounts are
+ * minor units of `currency`; `issues` is empty when a posting would go through as far as is known.
+ */
+export interface InvoicingCalculation {
+  currency: string;
+  /** The day whose rates apply, `YYYY-MM-DD`. */
+  taxPoint: string;
+  lines: {
+    id: string;
+    net: number | null;
+    category: string | null;
+    rate: string | null;
+    /** The code the rules decided, which may differ from the one chosen on the line. */
+    taxCode: string | null;
+    /** Why the line has its tax, `invoicing:taxReason.<reason>`; null on a posted one and a credit note. */
+    reason: string | null;
+    issue?: string | undefined;
+  }[];
+  /** One row per tax category and rate. */
+  breakdown: {
+    category: string;
+    rate: string;
+    taxCode: string | null;
+    taxable: number;
+    tax: number;
+    exemptionCode: string | null;
+    exemptionText: string | null;
+  }[];
+  /** Null, like the others, while an issue stands against the figures. */
+  netTotal: number | null;
+  taxTotal: number | null;
+  total: number | null;
+  /** The path of a line is `lines.<id>`; the texts of the codes are `invoicing:issue.<code>`. */
+  issues: { path: string; code: string }[];
+}
+export type InvoicingPaymentMethod = 'bank' | 'card' | 'cash' | 'other';
+/** Money paid on an invoice or, with a negative amount, paid back. A voided one does not count. */
+export interface InvoicingPayment {
+  id: string;
+  documentId: string;
+  /** `YYYY-MM-DD` */
+  paidOn: string;
+  /** Minor units. */
+  amount: { amount: number; currency: string };
+  method: InvoicingPaymentMethod;
+  reference: string;
+  note: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  createdBy: string | null;
+}
+/** The answer to `recordPayment`. */
+export type InvoicingRecordedPayment = InvoicingPayment & {
+  /**
+   * There when an earlier ask with the same input ended without an answer: this may be the payment
+   * that one made, so ONE payment stands and not two (`voidedAt` is set when it was voided since).
+   * A screen says so (`invoicing:payment.maybeEarlier`) and never only "recorded"; who means a second
+   * payment asks once more.
+   */
+  maybeEarlier?: true;
+};
+/** A tax code of a company's country pack as it stands on one day; names are language maps. */
+export interface InvoicingTaxCode {
+  id: string;
+  code: string;
+  name: Record<string, string>;
+  category: string;
+  rateClass: string;
+  country: string;
+  /** A decimal in percent. */
+  rate: string;
+  exemptionCode?: string | undefined;
+  exemptionText?: Record<string, string> | undefined;
+  packId: string;
+  packVersion: string;
+  purchaseKind?: string | undefined;
+  providerRated: boolean;
+  /** `sales`, `purchases` or `both`. */
+  appliesTo: string;
+  /** Whether the company's settings offer the code in forms. */
+  offered: boolean;
+  source: 'pack';
+}
+/** The invoicing settings of a company; `version` 0 while they are the defaults. */
+export interface InvoicingSettingsInfo {
+  legalEntityId: string;
+  paymentTermsDays: number;
+  accounts: {
+    kind: 'iban' | 'bankgiro' | 'plusgiro';
+    account: string;
+    bic?: string | undefined;
+  }[];
+  ocr: boolean;
+  peppolId: string;
+  printPageId: string | null;
+  emailPageId: string | null;
+  footer: Record<string, string>;
+  version: number;
+  updatedAt: string | null;
+}
+interface InvoicingRead {
+  status: LoadStatus;
+  /** `FORBIDDEN` when a figure, or a value it is made of, is hidden from the user. */
+  error: BlockDataError | null;
+  refetch(): void;
+}
+/**
+ * Invoices (docs/design/part-15.md 4.6). A null id reads nothing. The changes reject with a
+ * `BlockDataError`, a refusal with its `issues`. `post`, `credit` and `recordPayment` are done once
+ * however often they are sent: one that failed without an answer may be called again with the same
+ * input, and answers what the first one made. Only while the page stays open: after a reload, or with
+ * another input, it is a new one, so a screen shows the payments read again before it offers a repeat.
+ */
+export interface InvoicingRuntime {
+  /**
+   * The figures of a draft come from here, and a screen shows these, not those of the record: the
+   * stored ones of a waiting credit note are not computed again when another credit note of the same
+   * invoice is posted, while this read and the posting go by what is posted.
+   */
+  useCalculation(
+    documentId: string | null,
+  ): InvoicingRead & { calculation: InvoicingCalculation | null };
+  /**
+   * The newest day first, voided ones too. `FORBIDDEN`, and no payments, for who may not see the paid
+   * amount: they may still record a payment, but nothing tells them of one that was voided since.
+   */
+  usePayments(documentId: string | null): InvoicingRead & { payments: InvoicingPayment[] };
+  /** The codes of `day` (today where the company is); none without the feature `finance.tax`. */
+  useTaxCodes(
+    legalEntityId: string | null,
+    day?: string,
+  ): InvoicingRead & { codes: InvoicingTaxCode[] };
+  useSettings(
+    legalEntityId: string | null,
+  ): InvoicingRead & { settings: InvoicingSettingsInfo | null };
+  /**
+   * Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's.
+   * `expectedTotal` is the total shown, in minor units: always send it, as a line changed by somebody
+   * else shows only there. On `stale_version` load the draft again and show it; never repeat the
+   * posting by itself.
+   */
+  post(input: {
+    id: string;
+    expectedVersion: number;
+    exchangeRate?: string;
+    expectedTotal?: { amount: number; currency: string };
+  }): Promise<RecordRow>;
+  /** Makes the draft of a credit note of a posted invoice and answers its id. */
+  credit(input: { id: string }): Promise<{ id: string }>;
+  recordPayment(input: {
+    documentId: string;
+    paidOn: string;
+    amount: { amount: number; currency: string };
+    method: InvoicingPaymentMethod;
+    reference?: string;
+    note?: string;
+  }): Promise<InvoicingRecordedPayment>;
+  voidPayment(input: { id: string; reason: string }): Promise<InvoicingPayment>;
 }
 
 /** The value of one page variable an export sends. */
@@ -708,10 +939,19 @@ export interface BlockRuntime {
   hasMoneyRates?: boolean;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
+  /** The units of the workspace (the `orgUnit` field); absent without the feature `org.units`. */
+  orgUnits?: UnitsLookup;
   /** Comments and activity of a record; absent without the feature `records.comments`. */
   timeline?: TimelineAccess;
+  /**
+   * Who changed which field of a record and when; absent without the feature `records.history` or
+   * its client. A null id reads nothing.
+   */
+  useRecordHistory?(typeId: string, id: string | null): HistoryState;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /** Invoices and their payments; absent without the feature `invoicing.core` or its client. */
+  invoicing?: InvoicingRuntime;
   /** Exports of a report page; absent without the feature `reports.export` or its client. */
   reports?: ReportsRuntime;
   /**
@@ -828,6 +1068,10 @@ export function hasMoneyRates(): boolean {
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
 }
+/** Invoices and their payments; `null` when the runtime offers none. */
+export function useInvoicing(): InvoicingRuntime | null {
+  return useBlockRuntime('useInvoicing').invoicing ?? null;
+}
 /**
  * Exports the open page as PDF or spreadsheet; `null` when the runtime offers no exports. The
  * page's id and its variables come from `usePageScope()`, so a block sends only the format.
@@ -897,6 +1141,30 @@ export function usePeopleNames(ids: readonly string[]): Record<string, string> {
 export function hasPeople(): boolean {
   return useBlockRuntime('hasPeople').people !== undefined;
 }
+const NO_UNITS: UnitsState = Object.freeze({
+  status: 'success',
+  units: [],
+  refetch: () => {},
+}) as UnitsState;
+
+/**
+ * The units of the workspace in tree order; empty when the runtime has no unit lookup. The lookup
+ * comes and goes with the feature `org.units` while blocks stay on screen, and a component must
+ * call the same hooks on every render. So one that was drawn with the lookup keeps calling it and
+ * gets no units once it is gone; one that was drawn without it gets units only when it is drawn
+ * anew: let the parent ask `hasUnits()` and draw a component of its own for each case.
+ */
+export function useUnits(): UnitsState {
+  const lookup = useBlockRuntime('useUnits').orgUnits;
+  const [first] = useState(lookup);
+  const called = first && (lookup ?? first);
+  const state = called ? called.useUnits() : NO_UNITS;
+  return lookup ? state : NO_UNITS;
+}
+/** Whether the runtime can look units up (the `orgUnit` field needs it). */
+export function hasUnits(): boolean {
+  return useBlockRuntime('hasUnits').orgUnits !== undefined;
+}
 /** What `useTimeline` gives: the loaded timeline, the writes, and whether the runtime has one. */
 export type TimelineHook = TimelineState & {
   post(input: TimelinePost): Promise<TimelineEntry>;
@@ -951,6 +1219,18 @@ export function useTimeline(
     remove: timeline.remove,
     available: true,
   };
+}
+/**
+ * Who changed which field of a record and when, newest first, page by page; a null `id` reads
+ * nothing. `null` when the runtime offers no history (the tenant does not have `records.history`).
+ * The tenant may gain or lose that key while a block is on screen, and the hooks behind the member
+ * come and go with it: a block whose own feature is another key calls this in a component of its
+ * own, with `useBlockRuntime().useRecordHistory !== undefined` in its `key`.
+ */
+export function useRecordHistory(typeId: string, id: string | null): HistoryState | null {
+  const runtime = useBlockRuntime('useRecordHistory');
+  // The member never changes within one runtime, so its hooks run on every render or on none.
+  return runtime.useRecordHistory ? runtime.useRecordHistory(typeId, id) : null;
 }
 /** Page parameters, variables, user and the visible record types. */
 export function usePageScope(): PageScope {

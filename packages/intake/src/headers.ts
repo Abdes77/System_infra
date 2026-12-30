@@ -92,6 +92,7 @@ const KINDS: Record<FieldType, readonly ColumnKind[]> = {
   multiReference: [],
   attachment: [],
   orgUnit: [],
+  legalEntity: [],
 };
 const MAX_CHOICES = 20;
 

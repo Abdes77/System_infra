@@ -45,6 +45,7 @@ export async function ensureStandardPlan(): Promise<void> {
     // `advertising.text` (ad texts, part 41) is granted by override.
     // `finance.periods` (period locks, part 15) likewise.
     // `intake.documents` (tables out of documents, TIMPU2) is granted by override.
+    // `invoicing.core` (invoices, part 15) is granted by override.
     // `purchasing.orders` (part 17) is granted by override.
     for (const key of FEATURE_KEYS.filter(
       (k) =>
@@ -113,6 +114,7 @@ export async function ensureStandardPlan(): Promise<void> {
         !k.startsWith('advertising.') &&
         k !== 'finance.tax' &&
         k !== 'finance.periods' &&
+        k !== 'invoicing.core' &&
         k !== 'purchasing.orders',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [

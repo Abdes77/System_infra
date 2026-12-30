@@ -26,7 +26,7 @@ import { readScheduleSettings } from '../../packages/server/src/schedule/setting
 import { seedTenant } from '../../packages/server/src/testing.ts';
 import { atTime, INBOX_DEMO_TYPES, seedInboxDemo } from './inbox-demo.mjs';
 import { DEMO_LEADS, DEMO_MEETINGS } from './inbox-demo-data.mjs';
-import { fillRecords } from './index.mjs';
+import { fillRecords, seededTypes } from './index.mjs';
 import { readTemplate, seedTemplate, templatesDir } from './templates.mjs';
 
 // `markLeadRead` as it is, but for the first call: there the first run is cut off, after the
@@ -299,7 +299,9 @@ describe('seeding again', () => {
       only: undefined,
       leaveOut: INBOX_DEMO_TYPES,
     };
-    await fillRecords(store, schema.types, options);
+    // As `pnpm seed` does: no record of a document type, its lines or its rows.
+    const generic = seededTypes(schema.types);
+    await fillRecords(store, generic, options);
     expect(await seedInboxDemo({ tenantId, members, now: later })).toEqual({
       messages: 0,
       bookings: 0,
@@ -307,7 +309,7 @@ describe('seeding again', () => {
     const counts: Record<string, number> = {};
     for (const type of schema.types) counts[type.key] = (await rowsOf(type.key)).length;
     expect(counts).toEqual({
-      ...Object.fromEntries(schema.types.map((t) => [t.key, 10])),
+      ...Object.fromEntries(schema.types.map((t) => [t.key, generic.includes(t) ? 10 : 0])),
       lead: DEMO_LEADS.length,
       inbox_conversation: DEMO_LEADS.length,
       inbox_message: LINES,

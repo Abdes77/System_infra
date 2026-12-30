@@ -1,0 +1,780 @@
+{
+  "objects": [
+    {
+      "id": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+      "kind": "record_type",
+      "key": "invoice",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Invoice"
+        },
+        "pluralName": {
+          "en": "Invoices"
+        },
+        "storage": "table",
+        "table": "rt_invoice",
+        "labelFieldId": "01a2a4c9-29a4-74a5-9104-b8db567a1f06"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a4-74a5-9104-b8db567a1f06",
+      "kind": "field",
+      "key": "number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Number"
+        },
+        "order": 10,
+        "column": "number",
+        "autoNumber": {
+          "pattern": "INV-{FY}-{seq:6}",
+          "perFieldId": "01a2a4c9-29a4-74a8-8c4a-e8acf8545d5a",
+          "dateFieldId": "01a2a4c9-29a5-777e-b7a1-f03194161b72",
+          "at": "post"
+        }
+      }
+    },
+    {
+      "id": "01a2a4c9-29a4-74a6-b692-62f43a09ee5d",
+      "kind": "field",
+      "key": "kind",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "choice",
+        "name": {
+          "en": "Kind"
+        },
+        "order": 20,
+        "options": [
+          {
+            "id": "invoice",
+            "label": {
+              "en": "Invoice"
+            }
+          },
+          {
+            "id": "credit_note",
+            "label": {
+              "en": "Credit note"
+            }
+          }
+        ],
+        "column": "kind"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a4-74a7-afc7-fadcfe15713b",
+      "kind": "field",
+      "key": "status",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "choice",
+        "name": {
+          "en": "Status"
+        },
+        "order": 30,
+        "options": [
+          {
+            "id": "draft",
+            "label": {
+              "en": "Draft"
+            }
+          },
+          {
+            "id": "posted",
+            "label": {
+              "en": "Posted"
+            }
+          },
+          {
+            "id": "reversed",
+            "label": {
+              "en": "Reversed"
+            }
+          }
+        ],
+        "column": "status"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a4-74a8-8c4a-e8acf8545d5a",
+      "kind": "field",
+      "key": "legal_entity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "legalEntity",
+        "name": {
+          "en": "Company"
+        },
+        "order": 40,
+        "required": true,
+        "column": "legal_entity_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a4-74a9-a540-02ab6dc8a5a9",
+      "kind": "field",
+      "key": "customer",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "reference",
+        "name": {
+          "en": "Customer"
+        },
+        "order": 50,
+        "indexed": true,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+        "column": "customer_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a4-74aa-a555-41de62625c19",
+      "kind": "field",
+      "key": "credits",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "reference",
+        "name": {
+          "en": "Credits invoice"
+        },
+        "order": 60,
+        "indexed": true,
+        "targetTypeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "column": "credits_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-777e-b7a1-f03194161b72",
+      "kind": "field",
+      "key": "issue_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "date",
+        "name": {
+          "en": "Issue date"
+        },
+        "order": 70,
+        "defaultValue": {
+          "formula": "TODAY()"
+        },
+        "column": "issue_date"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-777f-a30f-34de4afab5ba",
+      "kind": "field",
+      "key": "delivery_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "date",
+        "name": {
+          "en": "Delivery date"
+        },
+        "order": 80,
+        "column": "delivery_date"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7780-952d-a98a3c178610",
+      "kind": "field",
+      "key": "due_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "date",
+        "name": {
+          "en": "Due date"
+        },
+        "order": 90,
+        "column": "due_date"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7781-8592-b2756ac3a9b2",
+      "kind": "field",
+      "key": "currency",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Currency"
+        },
+        "order": 100,
+        "column": "currency"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7782-a1b2-0f316c36a41a",
+      "kind": "field",
+      "key": "buyer_reference",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Buyer reference"
+        },
+        "order": 110,
+        "column": "buyer_reference"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7783-b0d2-312550443200",
+      "kind": "field",
+      "key": "order_reference",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Order reference"
+        },
+        "order": 120,
+        "column": "order_reference"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7784-83c8-98767ba6742b",
+      "kind": "field",
+      "key": "note",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "longText",
+        "name": {
+          "en": "Note"
+        },
+        "order": 130,
+        "column": "note"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7785-9c2b-f8c4d94e0dbc",
+      "kind": "field",
+      "key": "buyer_name",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Buyer name"
+        },
+        "order": 140,
+        "column": "buyer_name"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7786-b1f2-cf88ddd0bbd1",
+      "kind": "field",
+      "key": "buyer_vat_number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Buyer VAT number"
+        },
+        "order": 150,
+        "column": "buyer_vat_number"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7787-9773-27d81ffc5c4b",
+      "kind": "field",
+      "key": "buyer_registration_number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Buyer registration number"
+        },
+        "order": 160,
+        "column": "buyer_registration_number"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7788-aa59-590a9321c882",
+      "kind": "field",
+      "key": "buyer_country",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Buyer country"
+        },
+        "order": 170,
+        "column": "buyer_country"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7789-86f5-44225fa2ac5d",
+      "kind": "field",
+      "key": "buyer_peppol_id",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Buyer Peppol ID"
+        },
+        "order": 180,
+        "column": "buyer_peppol_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-778a-a04a-fe8044cb691e",
+      "kind": "field",
+      "key": "buyer_address",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "longText",
+        "name": {
+          "en": "Buyer address"
+        },
+        "order": 190,
+        "column": "buyer_address"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-778b-86e8-8e342d3b6009",
+      "kind": "field",
+      "key": "buyer_email",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "email",
+        "name": {
+          "en": "Buyer email"
+        },
+        "order": 200,
+        "column": "buyer_email"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-778c-a86c-c36373aa7fca",
+      "kind": "field",
+      "key": "seller_name",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Seller name"
+        },
+        "order": 210,
+        "column": "seller_name"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-778d-9284-1193a42f8f11",
+      "kind": "field",
+      "key": "seller_vat_number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Seller VAT number"
+        },
+        "order": 220,
+        "column": "seller_vat_number"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-778e-8671-058fd4e79c86",
+      "kind": "field",
+      "key": "seller_registration_number",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Seller registration number"
+        },
+        "order": 230,
+        "column": "seller_registration_number"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-778f-bf42-92fba0a1398d",
+      "kind": "field",
+      "key": "seller_country",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Seller country"
+        },
+        "order": 240,
+        "column": "seller_country"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7790-8959-2c09d1855352",
+      "kind": "field",
+      "key": "seller_peppol_id",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Seller Peppol ID"
+        },
+        "order": 250,
+        "column": "seller_peppol_id"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7791-99d9-20c5822facc1",
+      "kind": "field",
+      "key": "payment_account",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Payment account"
+        },
+        "order": 260,
+        "column": "payment_account"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7792-9cc9-0ca856b68658",
+      "kind": "field",
+      "key": "payment_reference",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Payment reference"
+        },
+        "order": 270,
+        "column": "payment_reference"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7793-85da-fb0b33a2be7b",
+      "kind": "field",
+      "key": "seller_address",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "longText",
+        "name": {
+          "en": "Seller address"
+        },
+        "order": 280,
+        "column": "seller_address"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7794-a43f-6c71f9daddc3",
+      "kind": "field",
+      "key": "exchange_rate",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "number",
+        "name": {
+          "en": "Exchange rate"
+        },
+        "order": 290,
+        "column": "exchange_rate"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7795-89e7-b89b67c90a76",
+      "kind": "field",
+      "key": "net_total",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Net total"
+        },
+        "order": 300,
+        "column": "net_total"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7796-83c4-582bd2005703",
+      "kind": "field",
+      "key": "tax_total",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Tax total"
+        },
+        "order": 310,
+        "column": "tax_total"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7797-a093-0ddd13e54653",
+      "kind": "field",
+      "key": "total",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Total"
+        },
+        "order": 320,
+        "column": "total"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7798-811f-5c7825726ed0",
+      "kind": "field",
+      "key": "net_total_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Net total in base currency"
+        },
+        "order": 330,
+        "column": "net_total_base"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-7799-95cb-c01efd72a9d4",
+      "kind": "field",
+      "key": "tax_total_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Tax total in base currency"
+        },
+        "order": 340,
+        "column": "tax_total_base"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-779a-adbb-5dda4287722b",
+      "kind": "field",
+      "key": "total_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Total in base currency"
+        },
+        "order": 350,
+        "column": "total_base"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-779b-8756-5da516f6b16a",
+      "kind": "field",
+      "key": "paid_amount",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Paid amount"
+        },
+        "order": 360,
+        "column": "paid_amount"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-779c-9636-2a010f1d9abd",
+      "kind": "field",
+      "key": "credited_amount",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Credited amount"
+        },
+        "order": 370,
+        "column": "credited_amount"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-779d-a3c4-f2b9d02da91d",
+      "kind": "field",
+      "key": "open_amount",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "money",
+        "name": {
+          "en": "Open amount"
+        },
+        "order": 380,
+        "column": "open_amount"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-779e-8c66-3c7ed30eecbb",
+      "kind": "field",
+      "key": "payment_state",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "choice",
+        "name": {
+          "en": "Payment state"
+        },
+        "order": 390,
+        "options": [
+          {
+            "id": "open",
+            "label": {
+              "en": "Open"
+            }
+          },
+          {
+            "id": "partial",
+            "label": {
+              "en": "Partly paid"
+            }
+          },
+          {
+            "id": "paid",
+            "label": {
+              "en": "Paid"
+            }
+          }
+        ],
+        "column": "payment_state"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-779f-8d60-e53455d14525",
+      "kind": "field",
+      "key": "render_state",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "choice",
+        "name": {
+          "en": "File state"
+        },
+        "order": 400,
+        "options": [
+          {
+            "id": "pending",
+            "label": {
+              "en": "Pending"
+            }
+          },
+          {
+            "id": "done",
+            "label": {
+              "en": "Done"
+            }
+          },
+          {
+            "id": "failed",
+            "label": {
+              "en": "Failed"
+            }
+          }
+        ],
+        "column": "render_state"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a0-bd6f-dd3382fe093b",
+      "kind": "field",
+      "key": "delivery_state",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "choice",
+        "name": {
+          "en": "Delivery state"
+        },
+        "order": 410,
+        "options": [
+          {
+            "id": "sending",
+            "label": {
+              "en": "Sending"
+            }
+          },
+          {
+            "id": "sent",
+            "label": {
+              "en": "Sent"
+            }
+          },
+          {
+            "id": "delivered",
+            "label": {
+              "en": "Delivered"
+            }
+          },
+          {
+            "id": "failed",
+            "label": {
+              "en": "Failed"
+            }
+          }
+        ],
+        "column": "delivery_state"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a1-93c9-0af390577799",
+      "kind": "field",
+      "key": "posted_at",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "dateTime",
+        "name": {
+          "en": "Posted at"
+        },
+        "order": 420,
+        "column": "posted_at"
+      }
+    },
+    {
+      "id": "01a2a4c9-29a5-77a2-a0db-781ceda8c68d",
+      "kind": "field",
+      "key": "posted_by",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "user",
+        "name": {
+          "en": "Posted by"
+        },
+        "order": 430,
+        "column": "posted_by"
+      }
+    }
+  ]
+}

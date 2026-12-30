@@ -42,6 +42,7 @@ const TARGET_TYPES: Record<TargetField['type'], true> = {
   multiReference: true,
   attachment: true,
   orgUnit: true,
+  legalEntity: true,
 };
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

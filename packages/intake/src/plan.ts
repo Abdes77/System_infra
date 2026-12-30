@@ -57,6 +57,7 @@ const fieldType = z.enum([
   'multiReference',
   'attachment',
   'orgUnit',
+  'legalEntity',
 ]);
 
 const optionRef = z.union([

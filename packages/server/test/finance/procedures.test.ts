@@ -38,6 +38,12 @@ const TABLE: Record<string, [grant: 'customize' | null, effect: 'read' | 'change
   'finance.vat.history': ['customize', 'read'],
 };
 const PATHS = Object.keys(TABLE);
+/** The period locks (T15DS03, `periods.test.ts`) under a feature of their own, in the same table. */
+const PERIODS: typeof TABLE = {
+  'finance.periods.list': [null, 'read'],
+  'finance.periods.lock': ['customize', 'change'],
+  'finance.periods.reopen': ['customize', 'change'],
+};
 
 interface Refusal {
   code: string;
@@ -191,22 +197,24 @@ describe('the contract', () => {
   const inputs: Record<string, unknown> = {};
   eachProcedure(contract, (path, p) => {
     const name = path.join('.');
-    // `finance.periods.*` is T15D's (finance/periods.test.ts).
-    if (path[0] !== 'finance' || path[1] === 'periods') return;
+    if (path[0] !== 'finance') return;
     const def = (p as { '~orpc': { meta: ProcedureMeta; inputSchema?: unknown } })['~orpc'];
     found[name] = def.meta;
     inputs[name] = def.inputSchema;
   });
 
-  it('is exactly the nine procedures of the table, each with its feature, grant and effect', () => {
+  it('is exactly the nine procedures of the table and the three of the periods, each with its feature, grant and effect', () => {
     expect(PATHS).toHaveLength(9);
     const said = Object.entries(found).map(([path, m]) => [
       path,
       { scope: m.scope, feature: m.feature, grant: m.grant ?? null, effect: m.effect },
     ]);
-    const wanted = Object.entries(TABLE).map(([path, [grant, effect]]) => [
+    const wanted = [
+      ...Object.entries(TABLE).map((row) => [...row, 'finance.tax'] as const),
+      ...Object.entries(PERIODS).map((row) => [...row, 'finance.periods'] as const),
+    ].map(([path, [grant, effect], feature]) => [
       path,
-      { scope: 'tenant', feature: 'finance.tax', grant, effect },
+      { scope: 'tenant', feature, grant, effect },
     ]);
     expect(Object.fromEntries(said)).toEqual(Object.fromEntries(wanted));
   });

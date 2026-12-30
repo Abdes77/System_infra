@@ -6,11 +6,14 @@
 // stored in (1 whole documents, 2 rows per object; default 2), so a rehearsal can seed tenants in
 // the old form.
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
-//                 of that name, ten records per record type; acme also has sales2@acme.test
-//                 (for tests that change roles), names for all of these but the administrator
-//                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
-//                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
-//                 generic records
+//                 of that name, ten records per record type (none of a document table); acme
+//                 also has sales2@acme.test (for tests that change roles), names for all of these
+//                 but the administrator (`PEOPLE`; no other user has one), branding (logo and two
+//                 colours) and a working inbox and schedule (tools/seed/inbox-demo.mjs), whose
+//                 record types get no generic records
+//   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
+//                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
+//                 network and the audit log
 //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
 //                 `core` and `org.units`, not public) without an override: the browser tests that
 //                 need a workspace without a feature sign in here (e2e/README.md)
@@ -32,6 +35,7 @@ import {
   loadDbEnv as readDbEnv,
   targetFromArgs,
 } from '../../packages/db/src/env.ts';
+import { typedTable } from '../../packages/records/src/model/index.ts';
 import { LOCAL_ADMIN_AUTH_SECRET, LOCAL_TENANT_SECRETS_KEYS } from '../dev/lib.mjs';
 import { errorText, standbyCleaner } from '../standby/secrets.mjs';
 import { isOnThisMachine, requireLocalDatabase } from './local.mjs';
@@ -63,6 +67,28 @@ const PEOPLE = {
   'viewer@acme.test': 'Priya Raman',
   'sales2@acme.test': 'Elena Duarte',
 };
+
+/** The features `nordic` has by override; no plan is asked for them. */
+export const NORDIC_FEATURES = [
+  'org.units',
+  'access.rules',
+  'access.explain',
+  'signin.network',
+  'audit.log',
+  'builder.role_preview',
+];
+
+/** Turns `NORDIC_FEATURES` on for one tenant by override; a second call changes nothing. */
+export async function overrideNordicFeatures(sql, tenantId) {
+  const features = JSON.stringify(Object.fromEntries(NORDIC_FEATURES.map((key) => [key, true])));
+  await sql.unsafe(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     values ($1::uuid, $2::jsonb)
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || $2::jsonb`,
+    [tenantId, features],
+  );
+}
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 
@@ -136,11 +162,25 @@ export function seedOrder(types) {
   return out;
 }
 
+/**
+ * The record types the seed makes records of: all but documents, their lines and their rows. A
+ * document takes a legal entity and is numbered and posted, and its rows are the system's: made
+ * up values would be no invoice, and no role of the template may create one.
+ */
+export function seededTypes(types) {
+  return types.filter((t) => {
+    const table = t.storage === 'table' && t.table !== undefined ? typedTable(t.table) : null;
+    return !table?.document && !table?.parent;
+  });
+}
+
 /** A value for a field of a seeded record; null where none is made. */
 export function valueFor(field, type, i, ctx) {
   const n = i + 1;
   switch (field.type) {
     case 'text':
+      // A country is its two-letter code: a type may have a rule that refuses anything else.
+      if (field.key.replace(/^x_/, '') === 'country') return 'SE';
       return field.id === ctx.labelFieldId
         ? `${cap(type.key.replace(/^x_/, ''))} ${n}`
         : `${field.key.replace(/^x_/, '')} ${n}`;
@@ -391,7 +431,7 @@ async function main({ storage, target }) {
       policy: access.policy,
       actor: actorOf(adminId),
     });
-    return fillRecords(store, access.schema.types, { ownerId: adminId, ...options });
+    return fillRecords(store, seededTypes(access.schema.types), { ownerId: adminId, ...options });
   }
 
   // `first` makes records of its own, before the generic ones, and answers the keys of the record
@@ -514,6 +554,19 @@ async function main({ storage, target }) {
         [globex.tenantId],
       );
       console.log('seed: globex has views.core, records.formulas and ai.builder');
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+
+  // nordic: the workspace of the browser tests that need units, access rules, the network list or
+  // the audit log, so none of them waits for the server to read another plan.
+  {
+    const nordic = await seedCrmTenant('nordic', [['branch@nordic.test', 'sales']]);
+    const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+    try {
+      await overrideNordicFeatures(sql, nordic.tenantId);
+      console.log(`seed: nordic has ${NORDIC_FEATURES.join(', ')}`);
     } finally {
       await sql.end({ timeout: 5 });
     }

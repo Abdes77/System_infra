@@ -5,6 +5,7 @@ export * from './ai.ts';
 export * from './config.ts';
 export * from './files.ts';
 export * from './finance.ts';
+export * from './invoicing.ts';
 export * from './money.ts';
 export * from './purchasing.ts';
 export * from './records.ts';

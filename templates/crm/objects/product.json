@@ -1,0 +1,198 @@
+{
+  "objects": [
+    {
+      "id": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+      "kind": "record_type",
+      "key": "product",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Product"
+        },
+        "pluralName": {
+          "en": "Products"
+        },
+        "storage": "json",
+        "labelFieldId": "01a2a1e7-59bb-74c0-8c45-6390337ca110"
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c0-8c45-6390337ca110",
+      "kind": "field",
+      "key": "name",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "text",
+        "name": {
+          "en": "Name"
+        },
+        "order": 10,
+        "required": true
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c1-8970-95e2edf5a47b",
+      "kind": "field",
+      "key": "code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "text",
+        "name": {
+          "en": "Code"
+        },
+        "order": 20,
+        "unique": true
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c2-ad5a-5a54ffd0645e",
+      "kind": "field",
+      "key": "description",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "longText",
+        "name": {
+          "en": "Description"
+        },
+        "order": 30
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c3-85a2-91384681d201",
+      "kind": "field",
+      "key": "unit_price",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "money",
+        "name": {
+          "en": "Unit price"
+        },
+        "order": 40
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c4-9a53-9616a8271aa9",
+      "kind": "field",
+      "key": "unit",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "choice",
+        "name": {
+          "en": "Unit"
+        },
+        "order": 50,
+        "options": [
+          {
+            "id": "C62",
+            "label": {
+              "en": "Piece"
+            }
+          },
+          {
+            "id": "HUR",
+            "label": {
+              "en": "Hour"
+            }
+          },
+          {
+            "id": "DAY",
+            "label": {
+              "en": "Day"
+            }
+          },
+          {
+            "id": "MON",
+            "label": {
+              "en": "Month"
+            }
+          },
+          {
+            "id": "KGM",
+            "label": {
+              "en": "Kilogram"
+            }
+          },
+          {
+            "id": "MTR",
+            "label": {
+              "en": "Metre"
+            }
+          },
+          {
+            "id": "LTR",
+            "label": {
+              "en": "Litre"
+            }
+          },
+          {
+            "id": "KWH",
+            "label": {
+              "en": "Kilowatt hour"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c5-a860-9ce5142fe961",
+      "kind": "field",
+      "key": "tax_code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "text",
+        "name": {
+          "en": "Tax code"
+        },
+        "order": 60
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c6-8572-886bbe35c7f0",
+      "kind": "field",
+      "key": "kind",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "choice",
+        "name": {
+          "en": "Kind"
+        },
+        "order": 70,
+        "options": [
+          {
+            "id": "goods",
+            "label": {
+              "en": "Goods"
+            }
+          },
+          {
+            "id": "service",
+            "label": {
+              "en": "Service"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c7-a4b2-8565b54025fa",
+      "kind": "field",
+      "key": "active",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "boolean",
+        "name": {
+          "en": "Active"
+        },
+        "order": 80
+      }
+    }
+  ]
+}

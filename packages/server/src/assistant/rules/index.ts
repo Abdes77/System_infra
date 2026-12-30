@@ -30,6 +30,7 @@ import './formulas.ts';
 import './importSchedules.ts';
 import './inbox.ts';
 import './intake.ts';
+import './invoicing.ts';
 import './knowledge.ts';
 import './limits.ts';
 import './me.ts';

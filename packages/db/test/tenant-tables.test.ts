@@ -138,6 +138,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // "ask before saving" off again).
   // TAS5S01 adds the two `keep` tables of shared screens: a share that was taken back, or a mail that
   // was sent, must not come back with a restore.
+  // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
+  // T15IS02b adds the payments of invoices, `invoicing_payments` (`guard`).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
@@ -157,8 +159,9 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(74);
   });
 
-  it('has 65 restore, 69 keep, two counters, nine transient and eleven guard', () => {
-    expect(of('restore')).toHaveLength(65);
+  it('has 66 restore, 69 keep, two counters, nine transient and twelve guard', () => {
+    expect(of('restore')).toHaveLength(66);
+    expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
     expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(69);
@@ -218,6 +221,7 @@ describe('the kinds of design part 38, 2.4', () => {
       'rt_invoice_line',
       'rt_invoice_tax',
       'document_renders',
+      'invoicing_payments',
       'rt_purchase_order',
       'rt_purchase_order_line',
       'rt_purchase_receipt',

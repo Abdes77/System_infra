@@ -189,17 +189,27 @@ export const jobs: JobInputs = {
            from tenant.record_index_fields order by type_id, field_id`,
       );
       const { records, index } = await recordTablesOf(getTenantDb(a.tenantId));
+      const schema = await defaultSchemaOf(a.tenantId);
+      // The index keeps the fields of a type on a table of its own too, and that type's records are
+      // in that table: only there, and only as that type, does one count beside those of `records`.
+      const ofTables = schema.types.flatMap(({ id, storage, table }) =>
+        storage === 'table' && table
+          ? [`select tenant_id, type_id, id from tenant.${table} where type_id = '${id}'`]
+          : [],
+      );
+      const live = [`select tenant_id, type_id, id from ${records}`, ...ofTables].join(
+        ' union all ',
+      );
       const entries = await asMigrator(
         a.tenantId,
         `select i.tenant_id::text as tenant_id, i.type_id::text as type_id,
                 i.field_id::text as field_id, count(*)::text as n,
                 count(*) filter (where not exists (
-                  select 1 from ${records} r
+                  select 1 from (${live}) r
                    where r.tenant_id = i.tenant_id and r.type_id = i.type_id
                      and r.id = i.record_id))::text as orphans
            from ${index} i group by 1, 2, 3 order by 2, 3`,
       );
-      const schema = await defaultSchemaOf(a.tenantId);
       const ownTypes = new Set(schema.types.map((t) => t.id));
       if (!fields.some((f) => f.type_id === a.typeId && f.field_id === a.fieldId)) {
         throw new Error("A's own flagged field has no state row: no run for A ensured A's schema");
