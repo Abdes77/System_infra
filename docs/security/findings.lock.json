@@ -724,5 +724,11 @@
     "step": "TAS5S14r",
     "severity": "low",
     "fix": "The card a person confirms before the assistant shares a screen listed the addresses as the model wrote them, so one address in two spellings stood there as two people although the store keeps it once. The card showed more than happens, never less. Closed by TAS5S14r: the card shows each address once, by the same rule as the store, and its case compares the two."
+  },
+  {
+    "id": "F-TINB4-1",
+    "step": "TINB4S09",
+    "severity": "medium",
+    "fix": "A run of the job `inbox.reply` whose worker ended in its last attempt, and that had booked nothing, left the customer's message without an answer, and nobody on the staff was told. Closed by TINB4S09: the sweep of the inbox finds such a conversation by the lease the run never gave back, and tells staff once by the notice for unanswered messages; no new reply run starts."
   }
 ]

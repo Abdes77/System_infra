@@ -267,6 +267,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         conversationId,
         channelKind: gate.channelKind as ChannelKind,
         unanswered: claim.seq - handledThroughSeq - strangers.ids.size,
+        answeredBefore: gate.botReplies > 0,
         strangers,
         settings,
         // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
@@ -491,6 +492,24 @@ export async function leftOver(
   } finally {
     await releaseLease(ctx, lease);
   }
+}
+
+/**
+ * Staff are told that the customer's messages stand unanswered which a run took and died with for good
+ * (`deadTurns` of `./claim.ts`), as they are when the model could not answer (a run that told them of
+ * this conversation within the hour stands for it). No turn starts from here: what killed that run could
+ * kill the next. The lease it left is given back once they were told, so nobody is told twice; when the
+ * notice fails it is found again.
+ */
+export async function leftUnanswered(ctx: JobContext, conversationId: string): Promise<void> {
+  if (!(await readGate(ctx.db, conversationId))) return;
+  const records = await ownRecords(ctx);
+  const lease = await holdLease(ctx, conversationId);
+  // A run of the customer's next message has it.
+  if (lease === null) return;
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await tellUnanswered(ctx, conversationId, 'unreachable', notice);
+  await releaseLease(ctx, lease);
 }
 
 /** Staff are told at once of a meeting an attempt cancelled that then failed. */

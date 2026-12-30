@@ -270,7 +270,7 @@ export const inboxMessageItemSchema = z.object({
  * A lead record with what the inbox list shows: the record fields `channels`,
  * `last_message_preview`, `last_channel`, `last_message_at` as the caller may read them (empty or
  * null when hidden or without a value) and, from the lead's inbox state, `unreadCount` and
- * `lastInboundAt`.
+ * `lastInboundAt` (null, too, for a caller from whom `last_message_at` or the messages are hidden).
  */
 export const inboxLeadItemSchema = z.object({
   row: recordRowSchema,

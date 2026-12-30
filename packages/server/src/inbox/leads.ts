@@ -253,6 +253,7 @@ export interface LeadItem {
   lastChannel: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
+  /** Null, too, for a caller from whom `last_message_at` or the text of messages is hidden. */
   lastInboundAt: string | null;
 }
 
@@ -331,14 +332,21 @@ async function messageItems(
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
-/** Lead rows the store returned, with the fields the list shows and their inbox state. */
+/**
+ * Lead rows the store returned, with the fields the list shows and their inbox state. When the customer
+ * last wrote goes with the record's own time of the last message and with the text of messages: a caller
+ * from whom either is hidden is not told it.
+ */
 async function leadItems(
   db: TenantDb,
+  store: RecordStore,
   b: InboxBindings,
   rows: readonly RecordRow[],
 ): Promise<LeadItem[]> {
   const states = await leadStates(db, b.lead.typeId, idsOf(rows));
   const f = b.lead.fields;
+  const tellsTime =
+    rows.some((row) => row.values[f.last_message_at] !== undefined) && !(await hidesText(store, b));
   return rows.map((row) => {
     const channels = row.values[f.channels];
     const state = states.get(row.id);
@@ -349,7 +357,7 @@ async function leadItems(
       lastChannel: text(row.values[f.last_channel]),
       lastMessageAt: text(row.values[f.last_message_at]),
       unreadCount: state?.unreadCount ?? 0,
-      lastInboundAt: state?.lastInboundAt ?? null,
+      lastInboundAt: (tellsTime && state?.lastInboundAt) || null,
     };
   });
 }
@@ -913,7 +921,7 @@ export async function listLeads(
   };
   try {
     const page = await pageOf(merged);
-    return { items: await leadItems(db, b, page.rows), nextCursor: page.nextCursor };
+    return { items: await leadItems(db, store, b, page.rows), nextCursor: page.nextCursor };
   } catch (error) {
     if (!merged || !isUnknownField(error)) throw error;
   }
@@ -922,7 +930,7 @@ export async function listLeads(
   const page = await pageOf(null);
   const gone = await mergedAmong(db, idsOf(page.rows));
   const rows = page.rows.filter((row) => !gone.has(row.id));
-  return { items: await leadItems(db, b, rows), nextCursor: page.nextCursor };
+  return { items: await leadItems(db, store, b, rows), nextCursor: page.nextCursor };
 }
 
 const isUnknownField = (error: unknown): boolean =>
@@ -995,7 +1003,7 @@ async function unreadLeads(
     },
     keep: (row) => meetsFilter(b, row, input.filter, merged),
   });
-  return { items: await leadItems(db, b, page.items), nextCursor: page.nextCursor };
+  return { items: await leadItems(db, store, b, page.items), nextCursor: page.nextCursor };
 }
 
 /** Of the conversations `ids` (at most 200) those the caller may read that are the lead's. */

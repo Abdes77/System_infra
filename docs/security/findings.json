@@ -1329,5 +1329,16 @@
     "test": "packages/server/test/assistant/card.test.ts (F-TAS5-16: shows an address of two spellings once, as one mail goes to it)",
     "step": "TAS5S14r",
     "closedBy": "packages/server/test/assistant/card.test.ts"
+  },
+  {
+    "id": "F-TINB4-1",
+    "title": "A customer's message left unanswered without a notice when the last reply run died",
+    "severity": "medium",
+    "boundary": "AI replies of the inbox (track TINB4)",
+    "where": "packages/server/src/inbox/sweep.ts",
+    "fix": "A run of the job `inbox.reply` whose worker ended in its last attempt, and that had booked nothing, left the customer's message without an answer, and nobody on the staff was told. Closed by TINB4S09: the sweep of the inbox finds such a conversation by the lease the run never gave back, and tells staff once by the notice for unanswered messages; no new reply run starts.",
+    "test": "packages/server/test/inbox/dead-run.test.ts (F-TINB4-1: of a customer's message whose last run died, staff are told, once)",
+    "step": "TINB4S09",
+    "closedBy": "packages/server/test/inbox/dead-run.test.ts"
   }
 ]
