@@ -6,7 +6,9 @@
 // And whether a record is still as a write left it. A tenant restore gives every record a new, higher
 // version and no history row for it (docs/DECISIONS.md KR3-2, KR3-17), so a version that is greater
 // than the write's proves no change; a later row of the history does, for every write leaves one.
+// `writesSince` names those later rows and their fields.
 import { type SqlRunner, TENANT_TABLES, type TenantDb } from '@erp/db';
+import type { HistoryCause } from '../contract.ts';
 import { jsonRecordTable, UUID } from './get.ts';
 
 /** The most writes one call of `writtenBy` answers for. */
@@ -96,4 +98,45 @@ export async function untouchedSince(
   );
   const found = new Map(rows.map((row) => [row.n, row.version]));
   return writes.map((_, i) => found.get(i + 1) ?? null);
+}
+
+/** A write of a record after a version: no value of it. */
+export interface LaterWrite {
+  /** The record's version after the write. */
+  version: number;
+  action: 'create' | 'update' | 'delete';
+  /** `link`: a delete rule wrote it; `number`: the fill of a numbered field; null: neither. */
+  cause: HistoryCause['kind'] | null;
+  /** The ids of the fields it changed, sorted; also of those that left the type since. */
+  fields: string[];
+}
+
+/** The most writes one call of `writesSince` gives: who gets so many takes the record as changed. */
+export const WRITES_SINCE_MAX = 1000;
+
+/**
+ * The writes of the record after version `version`, oldest first, at most `WRITES_SINCE_MAX`, each
+ * with the ids of the fields it changed: also those a reader may not see, which `store.history`
+ * leaves out. No value leaves the database. A restore raises the version and leaves no row, so a
+ * gap between two versions is no write. A malformed id has none. For jobs, as `writtenBy`.
+ */
+export async function writesSince(
+  db: Pick<TenantDb, 'read'>,
+  typeId: string,
+  recordId: string,
+  version: number,
+): Promise<LaterWrite[]> {
+  if (!UUID.test(typeId) || !UUID.test(recordId)) return [];
+  return db.read((tx) =>
+    tx.query<LaterWrite & Record<string, unknown>>(
+      `select v.version, v.action, v.cause->>'kind' as cause,
+              array(select jsonb_object_keys(v.changes) order by 1) as fields
+         from tenant.record_versions v
+        where v.tenant_id = $1::uuid and v.type_id = $2::uuid and v.record_id = $3::uuid
+          and v.version > $4::int
+        order by v.version
+        limit ${WRITES_SINCE_MAX}`,
+      [tx.tenantId, typeId, recordId, version],
+    ),
+  );
 }

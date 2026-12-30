@@ -4,7 +4,16 @@
   "started_at": "2026-12-29T22:10:19Z",
   "runner": "01Mqro96TAbErEy1Fmwaqvmn",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPS2S02",
+    "phase": "review",
+    "attempt": 2,
+    "base": "346dd931ee5f10f493b179d0811dc2428b7785b2",
+    "issued": false,
+    "issued_at": "2026-12-30T12:20:16Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPS2S01": {
       "status": "done",
@@ -19,7 +28,7 @@
     },
     "TIMPS2S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPS2S02b": {
       "status": "todo",
@@ -62,5 +71,13 @@
     "TIMPS2S07"
   ],
   "watchdog": "trig_01GMFfmBWTwWhUqjSZ4iufKo",
-  "runner_started_at": "2026-12-29T22:10:24Z"
+  "runner_started_at": "2026-12-29T22:10:24Z",
+  "last_failure": {
+    "id": "TIMPS2S02",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/timps2-gate.mjs verify TIMPS2S02\" exited with code 1 (twice in a row). Last output:\n…okenRevoke (baseline 1, now 0)\ntest lost: packages/server/test/isolation/cross-cutting.test.ts > cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: signin.scimTokens to workflows.start (baseline 1, now 0)\ntest lost: packages/server/test/isolation/cross-cutting.test.ts > cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: money.numbering.setNext to print.preview (baseline 1, now 0)\ntest lost: packages/server/test/isolation/cross-cutting.test.ts > cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: print.render to signin.scimTokenRevoke (baseline 1, now 0)\ntest lost: packages/server/test/isolation/cross-cutting.test.ts > cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: signin.scimTokens to workflows.start (baseline 1, now 0)\ntest lost: packages/server/test/isolation/portal.test.ts > B's rows of the portal tables never reach A > tenant portal: every member procedure of portalSettings and portalUsers as A, in registry order, answers nothing of B's portal rows (baseline 1, now 0)\ntest lost: packages/server/test/portal/quota.test.ts > limits.status and the ceilings of the portal > lists portal.users with the count and portal.links as not measured, each with its limit (baseline 1, now 0)",
+    "log": "autobuild/logs/TIMPS2S02.build.1.log",
+    "at": "2026-12-30T12:20:16Z"
+  }
 }

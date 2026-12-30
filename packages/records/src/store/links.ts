@@ -132,26 +132,24 @@ export async function removeLinks(
 }
 
 /**
- * True when a live record other than the record itself points at record `id` of `type` through a
- * field of the published `schema` whose `onDelete` is `block` and whose `targetTypeId` is `type`
- * (design D9). Whether the caller may read the pointing record does not matter, and the answer
- * names nothing of it. The pointing rows are looked up per pointing type through `tableOf`, so a
- * pointing record that is deleted, of a type or field no longer in the schema, or a field
- * without `block` never blocks. Only the record itself is left out: a record of another type that
- * has the same id (ids are unique per table only) blocks like any other.
+ * True when a live record other than the record `id` of the type `typeId` itself has a link row to
+ * it from one of the fields that `fieldsOf` gives for each type of the published `schema`. One
+ * query per pointing type, through `tableOf`, ended at the first hit: a pointing record that is
+ * deleted, or of a type or field no longer in the schema, never counts. Only the record itself is
+ * left out: a record of another type that has the same id (ids are unique per table only) counts
+ * like any other.
  */
-export async function blockedBy(
-  tx: TenantWriteTx,
+async function pointedAtBy(
+  tx: SqlRunner & { readonly tenantId: string },
   schema: SchemaView,
-  type: RecordTypeDef,
+  typeId: string,
   id: string,
+  fieldsOf: (from: RecordTypeDef) => FieldDef[],
 ): Promise<boolean> {
   for (const from of schema.types) {
-    const fields = from.fields
-      .filter((f) => LINK_TYPES.has(f.type) && f.onDelete === 'block' && f.targetTypeId === type.id)
-      .map((f) => f.id);
+    const fields = fieldsOf(from).map((f) => f.id);
     if (fields.length === 0) continue;
-    const notItself = from.id === type.id ? 'and l.from_record_id <> $2::uuid' : '';
+    const notItself = from.id === typeId ? 'and l.from_record_id <> $2::uuid' : '';
     const rows = await tx.query(
       `select 1 from tenant.record_links l
        join ${tableOf(from)} r on r.tenant_id = l.tenant_id and r.id = l.from_record_id
@@ -165,6 +163,68 @@ export async function blockedBy(
     if (rows.length > 0) return true;
   }
   return false;
+}
+
+/**
+ * True when a live record other than the record itself points at record `id` of `type` through a
+ * field of the published `schema` whose `onDelete` is `block` and whose `targetTypeId` is `type`
+ * (design D9). Whether the caller may read the pointing record does not matter, and the answer
+ * names nothing of it.
+ */
+export function blockedBy(
+  tx: TenantWriteTx,
+  schema: SchemaView,
+  type: RecordTypeDef,
+  id: string,
+): Promise<boolean> {
+  return pointedAtBy(tx, schema, type.id, id, (from) =>
+    fieldsTargeting(from, type.id).filter((f) => f.onDelete === 'block'),
+  );
+}
+
+/**
+ * True when a live record other than the record itself points at it through a field of the published
+ * `schema`, whatever the field's delete rule (docs/design/part-40-core.md C19, 5.6): what `blockedBy`
+ * asks, for every rule. An unknown type and a malformed id are pointed at by nothing.
+ *
+ * Yes or no only, and asks nothing about who may see the records: for jobs, never for a procedure's
+ * answer. Only `read` of `db` is used, so a caller inside a transaction can ask in it.
+ */
+export async function isPointedAt(
+  db: Pick<TenantDb, 'read'>,
+  schema: SchemaView,
+  typeId: string,
+  recordId: string,
+): Promise<boolean> {
+  if (!UUID.test(recordId) || !schema.types.some((t) => t.id === typeId)) return false;
+  return db.read((tx) =>
+    pointedAtBy(tx, schema, typeId, recordId, (from) => fieldsTargeting(from, typeId)),
+  );
+}
+
+/**
+ * Those of `ids` that are live records of the type. The store does not check the target of a
+ * reference when it is set (records.md §6.8), so who writes an old reference back asks this first.
+ * Malformed ids and an unknown type give nothing. For jobs, as `isPointedAt`.
+ */
+export async function liveAmong(
+  db: Pick<TenantDb, 'read'>,
+  schema: SchemaView,
+  typeId: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const type = schema.types.find((t) => t.id === typeId);
+  const asked = ids.filter((id) => UUID.test(id));
+  if (!type || asked.length === 0) return new Set();
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select r.id::text as id from ${tableOf(type)} r
+       where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.deleted_at is null
+         and r.id in (select jsonb_array_elements_text($3::jsonb)::uuid)`,
+      [tx.tenantId, type.id, JSON.stringify(asked)],
+    ),
+  );
+  return new Set(rows.map((r) => r.id));
 }
 
 // ---------- delete rules (design D9; section 4.2, "System writes") ----------

@@ -137,6 +137,8 @@ export {
   type DeleteRulesInput,
   type DeleteRulesResult,
   isLinkTarget,
+  isPointedAt,
+  liveAmong,
   removeLinks,
   type SystemWriteContext,
   syncLinks,
@@ -201,4 +203,12 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
-export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';
+export {
+  type LaterWrite,
+  recordTables,
+  untouchedSince,
+  WRITES_SINCE_MAX,
+  WRITTEN_BY_MAX,
+  writesSince,
+  writtenBy,
+} from './store/written.ts';
