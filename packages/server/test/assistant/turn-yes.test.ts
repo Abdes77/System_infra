@@ -7,7 +7,7 @@ import type { ConfigObject } from '@erp/config';
 import { registerPreCommitCheck, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, saveOrgUnit, setUserRoles } from '@erp/permissions/server';
 import type { ValuesPatch } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -44,6 +44,9 @@ const [FIRM, FIRM_NAME, ORDER, ORDER_NAME, STAGE, OF_FIRM, OWNER, NOTE, SIZE, SI
   () => newId(),
 ) as [string, string, string, string, string, string, string, string, string, string];
 const [SELLER, BOSS, BUTTON, STEP] = [newId(), newId(), newId(), newId()];
+const [UNIT, FILES, CRATE, CRATE_NAME, CRATE_2, CRATE_2_NAME] = Array.from({ length: 6 }, () =>
+  newId(),
+) as [string, string, string, string, string, string];
 const object = (kind: string, id: string, key: string, body: unknown) =>
   ({ id, kind, key, rev: 1, body }) as ConfigObject;
 const type = (id: string, key: string, name: string, labelFieldId: string) =>
@@ -81,15 +84,26 @@ const OBJECTS: ConfigObject[] = [
   field(ORDER, NOTE, 'x_order_note', 'Note', { type: 'longText' }),
   field(ORDER, SIZE, 'x_order_size', 'Size', { type: 'number' }),
   field(ORDER, SIZE_2, 'x_order_size_2', 'size', { type: 'number' }),
+  field(ORDER, UNIT, 'x_order_unit', 'Branch', { type: 'orgUnit' }),
+  field(ORDER, FILES, 'x_order_files', 'Papers', { type: 'attachment' }),
+  type(CRATE, 'x_crate', 'Crate', CRATE_NAME),
+  field(CRATE, CRATE_NAME, 'x_crate_name', 'Name'),
+  type(CRATE_2, 'x_crate_2', 'crate', CRATE_2_NAME),
+  field(CRATE_2, CRATE_2_NAME, 'x_crate_2_name', 'Name'),
   object('role', SELLER, 'x_seller', {
     name: { en: 'Seller' },
     grants: {},
-    rules: { [FIRM]: WRITES, [ORDER]: { ...WRITES, read: NOT_GONE } },
+    rules: {
+      [FIRM]: WRITES,
+      [ORDER]: { ...WRITES, read: NOT_GONE },
+      [CRATE]: WRITES,
+      [CRATE_2]: WRITES,
+    },
   }),
   object('role', BOSS, 'x_boss', {
     name: { en: 'Boss' },
     grants: {},
-    rules: { [FIRM]: WRITES, [ORDER]: WRITES },
+    rules: { [FIRM]: WRITES, [ORDER]: WRITES, [CRATE]: WRITES },
   }),
   object('workflow', BUTTON, 'x_wf_tidy', {
     name: { en: 'Tidy up' },
@@ -100,7 +114,10 @@ const OBJECTS: ConfigObject[] = [
     steps: [{ id: STEP, type: 'condition', when: { formula: '1 = 1' } }],
   }),
 ];
-const FEATURES = ['assistant.core', 'ai.chat', 'ai.history', 'ai.actions', 'workflows.core'];
+const FEATURES = [
+  ...['assistant.core', 'ai.chat', 'ai.history', 'ai.actions', 'workflows.core'],
+  ...['org.units', 'files.attachments'],
+];
 const seeder = { userId: null, staffId: null, requestId: 'test.turn-yes' };
 
 const app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
@@ -456,6 +473,42 @@ describe('no sentence, and a yes is answered with "press Confirm"', () => {
     expect(turn.statement).toBe(`To be saved: Job, ${empty.name}: Note Later.`);
     await answers('saved', after(turn));
     expect((await stored(ORDER, empty.id)).values[NOTE]).toBe('Later');
+  });
+
+  it('an organisation unit and a file; one that is taken out has a sentence', async () => {
+    const { id: unit } = await saveOrgUnit(ws.db, seeder, {
+      parentId: null,
+      kind: 'branch',
+      name: { en: 'North' },
+    });
+    const file = newId();
+    await asOwner(
+      ws.tenantId,
+      `insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, status, uploaded_by)
+       values ($1::uuid, $2::uuid, 'attachment', 'plan.txt', 'text/plain', 12, 'clean', $3::uuid)`,
+      [file, member.userId],
+    );
+    const of = await job();
+    await mustPress(of, [update(of, { [UNIT]: unit })]);
+    const values = { [ORDER_NAME]: only('Job'), [STAGE]: 'lead' };
+    await mustPress(of, [
+      ['propose_create', { typeId: ORDER, values: { ...values, [FILES]: [file] } }],
+    ]);
+    const plain = await proposed([['propose_create', { typeId: ORDER, values }]]);
+    expect(plain.statement).toMatch(/^To be created: Job: Name /);
+    const held = await job({ [UNIT]: unit });
+    const turn = await proposed([update(held, { [UNIT]: null })]);
+    expect(turn.statement).toBe(`To be saved: Job, ${held.name}: Branch nothing.`);
+  });
+
+  it('two record types of one name, for whoever may read both', async () => {
+    const create: Use = [
+      'propose_create',
+      { typeId: CRATE, values: { [CRATE_NAME]: only('Crate') } },
+    ];
+    await mustPress(await job(), [create]);
+    expect((await proposed([create], {}, boss)).statement).toMatch(/^To be created: Crate: Name /);
   });
 
   it('two open changes, and a sentence that is too long', async () => {
