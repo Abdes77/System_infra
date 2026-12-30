@@ -730,3 +730,10 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
+
+## Track T16C: stock moves, ledger, balances
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T16C | T16CS01a, 02a, 02b (review) | independent review of the system writes by key and of the stock tables: tenant isolation, grants, guard triggers (ran on Opus at high) | their review reports under `autobuild/reports` |
+| T16C | T16CS15 (review) | independent review of the permissions of the role `warehouse` and of the stock types in the CRM template (ran on Opus at high) | `autobuild/reports/T16CS15.review.md` |

@@ -3,7 +3,7 @@
 Read on 29 December 2026 at `73076e7491` (this branch, with `main` `4117a99956` merged: all of T15D, and of T15I the steps T15IS01a and T15IS05b, which this branch had before).
 Done: see `node autobuild/ab.mjs status`.
 
-**Now, in plan order: T16CS02b, 03, 17, 06b, 15, 01b, 07a, 07b, 08, 09, 10, 11, 12, 13.** They wait only for one another (`depends_on`). T16CS02b starts from `autobuild/wip/T16CS02b.patch`; its brief says how.
+**Now, in plan order: T16CS06b, 15, 01b, 07a, 07b, 08, 09, 10, 11, 12, 13.** They wait only for one another (`depends_on`). 06b to 10 are built and tested already, as patches that apply one after the other: `autobuild/wip/<id>-draft.patch`, each with its report.
 
 | Step | Waits for | Names it takes from there | Read in |
 | --- | --- | --- | --- |
@@ -36,13 +36,14 @@ line `Verify: exit <n>` into `autobuild/reports/<id>.md` before `gate`: each ste
 
 ## Open for the orchestrator
 
-- `tools/test/count-baseline.json`: after a green full verify write the entries of our files anew (five names no longer exist, the cases of T16CS02b are missing; `autobuild/reports/T16Cmerge5.review.md`), and `taken` with the true time: the
-  merge of 30 December has 03:00 UTC there, a value typed by hand that is later than its commit.
+- `tools/test/count-baseline.json`: joined by script in merge 6 (`autobuild/reports/T16C-merge-6.md`); `taken` and `commit` are main's. Six names and the cases of 73 files are behind in main itself; not this track's.
 - An open step is saved as a patch in `autobuild/wip/<id>-open.patch` ("WIP, not reviewed") while its verify runs; the patch goes with the gate.
-- `main` 79c123d8e2 is merged (merge 5, reviewed).
+- `main` 5656e4d24a (merge 6, reviewed) and c504fa1d67 (merge 7) are merged. While a step is open commit nothing under `autobuild/steps` and pick no commit: the gate takes it for the builder's change. A merge of `main` during a step is accepted when its second parent is `main` itself.
 - **At the next merge of `main`** (from e7da8fba17 on it carries TUI08's own run files): keep OUR `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`; no step or report of TUI08 is ours.
 - Posting several moves in one change (T16CS07b, T16CS08, part 17): all balances of all moves go into one call of `lockSystemRowsByKey`, else two such changes can deadlock (reasoned while building T16CS01b, not tested). `docs/design/part-16.md` 4.2 and D10 still describe the lock row by row; brief T16CS01b is the newer text.
-- Built ahead of their turn: `autobuild/wip/T16CS06b-draft.patch` (on T16CS03's content) and then `T16CS15-draft.patch` (on T16CS06b's), then `T16CS01b-draft.patch` (on T16CS15's): finished and tested by their builders, reports inside, not reviewed, no full verify yet. `T16CS07a-draft.patch` is a draft, never tested. Each patch is deleted when its step is built.
+- **One full verify for several steps** (board orders 159 and 1123): reviewed steps that own different files may share one run on the commit that holds them all. So T16CS06b, 15 and 01b are reviewed ahead, then verified together; T16CS07a, 07b, 08, 09 and 10 change the same files and get a run each; T16CS11, 12 and 13 may share one.
+- For the chain session with "ready", outside this track: (1) the record store never uses the index of the stock card: `packages/records/src/sql/compile.ts` line 83 writes `(… = …) is true`, which PostgreSQL matches to no index; the target T16C-KS4 is met at a million entries, the slowest card read 278 to 301 ms
+  (`autobuild/reports/T16CS17.md`). (2) `packages/db/src/write-path.ts` inserts the events of a change one statement at a time: about 6,000 for a transfer of 1,000 lines, 2 to 3 s of the 5 s here without a network between.
 - Finding outside the track, from reading only: somebody moved out of a unit may still download a report export made before, until it expires. Goes to the chain session with "ready".
 
 ## Which spec step became which plan step
