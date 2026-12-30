@@ -650,6 +650,9 @@ describe('the source guard', () => {
       'getTenantDb(input.tenantId)',
       'snapshotTenantDb(input.tenantId, at)',
       'purgeTenantData(input.tenantId)',
+      'hasFunds(input.tenantId)',
+      'settleFundsForDeletion(input.tenantId)',
+      'forgetPersonal(input.tenantId, input.userId)',
     ];
     for (const call of calls) {
       const rel = 'procedures/new.ts';
