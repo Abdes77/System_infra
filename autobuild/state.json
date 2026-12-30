@@ -160,7 +160,7 @@
     "TIMPSS11",
     "TIMPSS13"
   ],
-  "watchdog": "trig_01Qs526rWaqzk2uXKLfu5HGG",
+  "watchdog": null,
   "runner_started_at": "2026-12-29T22:06:47Z",
-  "taken_over_at": "2026-12-30T18:59:45Z"
+  "taken_over_at": "2026-12-30T20:24:27Z"
 }
