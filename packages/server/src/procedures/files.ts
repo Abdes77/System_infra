@@ -61,7 +61,7 @@ export const files = {
   uploadStart: impl.files.uploadStart.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const { db, actor, user } = tenantContext(context);
-      const checked = checkUploadStart(input);
+      const checked = checkUploadStart(input, { member: true });
       if ('refused' in checked) throw refuse(checked.refused.path, checked.refused.code);
       const { name, contentType } = checked;
       const store = storeOrConflict(errors);

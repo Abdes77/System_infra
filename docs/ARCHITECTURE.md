@@ -5969,6 +5969,15 @@ infected, failed or deleted one `file_blocked`. Tests: `packages/server/test/fil
 `seams.test.ts`, which proves the gate seams of T03S21), `packages/records/test/attachments/`,
 `packages/permissions/test/matrix/part-03.test.ts`.
 
+**What only a member uploads (TAS12S03).** `files.uploadStart` also takes an e-mail (`.eml`,
+`message/rfc822`, judged by its header lines and never parsed) and a web page (`.html`, `.htm`): the
+list `MEMBER_TYPES` in `detect.ts`, which `checkUploadStart` reads only with `{ member: true }`. The
+website chat, incoming mail, fetched media and kept files know `ATTACHMENT_TYPES` alone. A page is
+kept as `text/plain` under its own name; `text/html` is a type nothing takes or sends, so no way out can
+serve a file as a page. In the browser `asUpload` of `packages/runtime/src/assistant/files.ts` gives a
+file the type and the bytes the start takes. An outgoing mail names every attachment `attachment`
+(`composeMime`), because nodemailer shows a `message/...` part inline by itself.
+
 **Cleaning up.** The job `files.sweep` runs daily per tenant (24.10): uploads and scans not finished
 within 24 hours become `failed`, files not attached within 24 hours and files detached more than 30
 days ago lose their bytes (`deleted_at` is set first, then the object; the row stays), and

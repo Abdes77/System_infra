@@ -3,7 +3,8 @@
 // `files.uploadComplete` of `procedures/files.ts`) and a website visitor's (the widget's
 // `uploadStart` and send of `inbox/widget/service.ts`, TINB2S18). One rule, one place:
 // - start: the name and type must be one attachment type whose extension fits the type, and the
-//   size 1 to `MAX_ATTACHMENT_BYTES` (`checkUploadStart`);
+//   size 1 to `MAX_ATTACHMENT_BYTES` (`checkUploadStart`); a member may also start an e-mail or a
+//   web page (`MEMBER_TYPES`), a visitor never;
 // - complete: what the store holds must have the announced size and SHA-256, and its first bytes
 //   must be of an attachment type (`detectType`). Bytes that are not what was announced make the
 //   file `failed` and are removed (only by the call that made it `failed`); otherwise one
@@ -15,12 +16,14 @@ import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@er
 import { jobEvent } from '@erp/jobs';
 import type { ObjectStore } from '../adapters/object-store.ts';
 import {
-  attachmentType,
+  ATTACHMENT_TYPES,
   cleanFileName,
   DETECT_BYTES,
   detectType,
+  extensionOf,
   MAX_ATTACHMENT_BYTES,
-  nameFitsType,
+  MEMBER_TYPES,
+  normalizeContentType,
 } from './detect.ts';
 
 /** The job that scans a completed upload (T03S16 defines it). */
@@ -42,14 +45,21 @@ export interface UploadStartInput {
 /**
  * The cleaned name and the attachment type of an upload about to start, or why it is refused:
  * `file_type` when the type is no attachment type or the name's extension does not fit it,
- * `file_size` when the size is not 1 to `MAX_ATTACHMENT_BYTES`.
+ * `file_size` when the size is not 1 to `MAX_ATTACHMENT_BYTES`. `member` says that a signed-in
+ * member uploads, who may also send `MEMBER_TYPES`; without it only `ATTACHMENT_TYPES` pass.
  */
 export function checkUploadStart(
   input: UploadStartInput,
+  options: { member?: boolean } = {},
 ): { name: string; contentType: string } | { refused: UploadStartRefusal } {
-  const type = attachmentType(input.contentType);
+  const claimed = normalizeContentType(input.contentType);
   const name = cleanFileName(input.name);
-  if (!type || !name || !nameFitsType(name, type.contentType)) {
+  const extension = extensionOf(name);
+  const allowed = options.member ? [...ATTACHMENT_TYPES, ...MEMBER_TYPES] : ATTACHMENT_TYPES;
+  const type = allowed.find(
+    ({ contentType, extensions }) => contentType === claimed && extensions.includes(extension),
+  );
+  if (!type) {
     return { refused: { path: 'contentType', code: 'file_type' } };
   }
   if (!(input.size >= 1 && input.size <= MAX_ATTACHMENT_BYTES)) {

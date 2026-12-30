@@ -5,7 +5,8 @@
 // A picture is drawn again on a canvas, upright and at most 2,048 long, and saved as JPEG: the
 // turn mark, the place, the device and the thumbnail of the photo do not travel. Text that is not
 // UTF-8 (Swedish Excel writes Windows-1252 or UTF-16) is written again as UTF-8, because the
-// upload check takes only UTF-8. Every other file goes as it is.
+// upload check takes only UTF-8. A web page goes as such a text, because the server takes no
+// `text/html`. Every other file goes as it is, an e-mail to the last byte.
 import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
 
@@ -49,7 +50,11 @@ const TEXT_TYPES: Readonly<Record<string, string>> = {
   text: 'text/plain',
   log: 'text/plain',
   md: 'text/plain',
+  html: 'text/plain',
+  htm: 'text/plain',
 };
+const PAGE_EXTENSIONS = new Set(['html', 'htm']);
+const MAIL_EXTENSION = 'eml';
 
 const extensionOf = (name: string): string => {
   const dot = name.lastIndexOf('.');
@@ -116,10 +121,13 @@ async function redrawn(file: File): Promise<Blob> {
 
 /**
  * The bytes of a text file as UTF-8: unchanged when they are UTF-8, else read as UTF-16 by the
- * byte order mark, else as Windows-1252. Bytes that are neither (a NUL, no mark) stay as they
+ * byte order mark, else as `fallback`. Bytes that are neither (a NUL, no mark) stay as they
  * are, and the upload check refuses them.
  */
-function asUtf8(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+function asUtf8(
+  bytes: Uint8Array<ArrayBuffer>,
+  fallback = 'windows-1252',
+): Uint8Array<ArrayBuffer> {
   try {
     new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     return bytes;
@@ -129,9 +137,54 @@ function asUtf8(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   let encoding: string;
   if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
   else if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
-  else if (!bytes.includes(0)) encoding = 'windows-1252';
+  else if (!bytes.includes(0)) encoding = fallback;
   else return bytes;
   return new TextEncoder().encode(new TextDecoder(encoding).decode(bytes));
+}
+
+/** The encoding a page names in its first 1,024 bytes, as browsers look for it; else Windows-1252. */
+function encodingOfPage(bytes: Uint8Array): string {
+  const start = new TextDecoder('windows-1252').decode(bytes.subarray(0, 1024));
+  const label = /<meta\s[^>]*?charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(start)?.[1];
+  try {
+    const { encoding } = new TextDecoder(label ?? 'windows-1252');
+    // The bytes were neither UTF-8 nor UTF-16, whatever the page says.
+    return encoding.startsWith('utf-') ? 'windows-1252' : encoding;
+  } catch {
+    return 'windows-1252';
+  }
+}
+
+/**
+ * A page that is not UTF-8, written again as UTF-8 behind a byte order mark: the mark wins over
+ * the encoding the page still names.
+ */
+function pageAsUtf8(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const utf8 = asUtf8(bytes, encodingOfPage(bytes));
+  if (utf8 === bytes) return bytes;
+  const marked = new Uint8Array(utf8.length + 3);
+  marked.set([0xef, 0xbb, 0xbf]);
+  marked.set(utf8, 3);
+  return marked;
+}
+
+/**
+ * How `files.uploadStart` takes a file that is not drawn again: under which name and type, and with
+ * which bytes. A text and a web page are `text/plain` (a CSV `text/csv`) in UTF-8, an e-mail is
+ * `message/rfc822` with its bytes untouched; every other file keeps the type the browser names.
+ */
+export async function asUpload(file: File): Promise<Omit<PreparedFile, 'sha256'>> {
+  const extension = extensionOf(file.name);
+  const textType = Object.hasOwn(TEXT_TYPES, extension) ? TEXT_TYPES[extension] : undefined;
+  const contentType = extension === MAIL_EXTENSION ? 'message/rfc822' : textType;
+  if (!contentType) return { blob: file, name: file.name, contentType: file.type };
+  // `.csv` alone becomes `text.csv`.
+  const name = staysAName(stemOf(file.name)) ? file.name : `text.${extension}`;
+  if (!textType) return { blob: file, name, contentType };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const utf8 = PAGE_EXTENSIONS.has(extension) ? pageAsUtf8(bytes) : asUtf8(bytes);
+  const blob = utf8 === bytes ? file : new Blob([utf8], { type: contentType });
+  return { blob, name, contentType };
 }
 
 async function sha256Hex(blob: Blob): Promise<string> {
@@ -146,22 +199,9 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
   // Before a byte is read: hashing needs the whole file in memory. A large picture gets smaller.
   checkSize(file.size, picture ? Number.POSITIVE_INFINITY : MAX_BYTES);
 
-  let blob: Blob = file;
-  let name = file.name;
-  let contentType = file.type;
-  const textType = Object.hasOwn(TEXT_TYPES, extension) ? TEXT_TYPES[extension] : undefined;
-  if (picture) {
-    blob = await redrawn(file);
-    name = jpegName(file.name);
-    contentType = 'image/jpeg';
-  } else if (textType) {
-    contentType = textType;
-    // `.csv` alone becomes `text.csv`.
-    if (!staysAName(stemOf(file.name))) name = `text.${extension}`;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const utf8 = asUtf8(bytes);
-    if (utf8 !== bytes) blob = new Blob([utf8], { type: textType });
-  }
+  const { blob, name, contentType } = picture
+    ? { blob: await redrawn(file), name: jpegName(file.name), contentType: 'image/jpeg' }
+    : await asUpload(file);
   checkSize(blob.size, MAX_BYTES);
   return { blob, name, contentType, sha256: await sha256Hex(blob) };
 }

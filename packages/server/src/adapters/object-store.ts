@@ -250,15 +250,21 @@ export function downloadHeaders(input: SignDownloadInput): {
 /**
  * A `Content-Disposition` value (RFC 6266): a plain ASCII `filename` for old clients and the
  * full name as `filename*` (RFC 8187). Control characters, quotes and path separators are
- * replaced, so the value can never end the header or name a folder.
+ * replaced, so the value can never end the header or name a folder. A name over 200 characters is
+ * cut before its ending: `a.html` and many spaces before `.txt` must not be saved as `a.html`.
  */
 export function contentDisposition(kind: 'inline' | 'attachment', fileName: string): string {
+  const whole = String(fileName ?? '')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed on purpose
+    .replace(/[\u0000-\u001f\u007f-\u009f/\\]/g, '_')
+    .trim();
+  const ending = /\.[^.\s]{1,20}$/.exec(whole)?.[0] ?? '';
+  // By characters: half of a pair cannot be encoded below.
+  const chars = Array.from(whole);
   const name =
-    String(fileName ?? '')
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed on purpose
-      .replace(/[\u0000-\u001f\u007f-\u009f/\\]/g, '_')
-      .trim()
-      .slice(0, 200) || 'file';
+    (chars.length > 200
+      ? chars.slice(0, 200 - Array.from(ending).length).join('') + ending
+      : whole) || 'file';
   const ascii = name.replace(/[^\x20-\x7e]|["%;]/g, '_');
   const encoded = encodeURIComponent(name).replace(
     /['()*]/g,

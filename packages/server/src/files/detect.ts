@@ -5,7 +5,8 @@
 // bytes that are valid UTF-8 without a NUL byte. DOCX, XLSX, PPTX, ODT and ODS are ZIP
 // containers: when `file-type` names the format inside, it must be the claimed one; when the
 // first bytes show only a ZIP (the part that names the format lies further on), the claimed
-// container type stands.
+// container type stands. What only a member may upload, a web page and an e-mail, is a list of its
+// own (`MEMBER_TYPES`), so that nothing a stranger sends is judged by it.
 import { fileTypeFromBuffer } from 'file-type';
 import { MAX_ATTACHMENT_BYTES } from '../adapters/object-store.ts';
 
@@ -26,7 +27,7 @@ export interface AttachmentType {
   /** The file extensions of the type, lower case, without the dot. */
   extensions: readonly string[];
   /** How the first bytes are judged. */
-  kind: 'binary' | 'text' | 'zip-container' | 'zip';
+  kind: 'binary' | 'text' | 'zip-container' | 'zip' | 'mail';
 }
 
 /** The types an attachment may have (design 4.4). */
@@ -64,6 +65,16 @@ export const ATTACHMENT_TYPES: readonly AttachmentType[] = [
     kind: 'zip-container',
   },
   { contentType: 'application/zip', extensions: ['zip'], kind: 'zip' },
+];
+
+/**
+ * What a member may upload beside `ATTACHMENT_TYPES` (`checkUploadStart` with `member`). A web page
+ * is kept as the text its bytes are: `text/html` is a type nothing here takes or sends, so no way
+ * out can ever serve a file as a page.
+ */
+export const MEMBER_TYPES: readonly AttachmentType[] = [
+  { contentType: 'text/plain', extensions: ['html', 'htm'], kind: 'text' },
+  { contentType: 'message/rfc822', extensions: ['eml'], kind: 'mail' },
 ];
 
 /** The claimed type as stored: lower case, without parameters (`text/csv; charset=utf-8`). */
@@ -139,6 +150,42 @@ export function isUtf8Text(bytes: Uint8Array, whole: boolean): boolean {
   }
 }
 
+/** A header field at the start of a line; its name is letters, digits and `-`. */
+const HEADER_FIELD = /^([a-z0-9-]+):/i;
+/** The fields of which a mail has at least one. */
+const MAIL_FIELDS: ReadonlySet<string> = new Set([
+  'from',
+  'to',
+  'subject',
+  'date',
+  'received',
+  'return-path',
+  'message-id',
+  'mime-version',
+]);
+
+/**
+ * True for the start of an e-mail: no NUL byte, first a header field or the `From ` line of a
+ * mailbox, and one of `MAIL_FIELDS` before the empty line that ends the header. The bytes need not
+ * be UTF-8 (old mail is not), and nothing is parsed or decoded.
+ */
+function isMail(bytes: Uint8Array): boolean {
+  if (bytes.includes(0)) return false;
+  // One character a byte: header names are ASCII.
+  const lines = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    .toString('latin1')
+    .split(/\r\n|\r|\n/);
+  const first = lines.findIndex((line) => line.trim() !== '');
+  const start = lines[first];
+  if (start === undefined || !(HEADER_FIELD.test(start) || start.startsWith('From '))) return false;
+  for (const line of lines.slice(first)) {
+    if (line === '') return false;
+    const name = HEADER_FIELD.exec(line)?.[1];
+    if (name && MAIL_FIELDS.has(name.toLowerCase())) return true;
+  }
+  return false;
+}
+
 /** What `file-type` reads from the bytes; undefined when it knows no signature there. */
 async function sniff(bytes: Uint8Array): Promise<{ ext: string; mime: string } | undefined> {
   if (bytes.length === 0) return undefined;
@@ -155,8 +202,9 @@ export interface DetectOptions {
 }
 
 /**
- * The type the first bytes of an upload are, when that is the claimed attachment type; null when
- * the claimed type is no attachment type or the bytes are something else (a renamed program, a
+ * The type the first bytes of an upload are, when that is the claimed type of `ATTACHMENT_TYPES` or
+ * `MEMBER_TYPES` (who may claim one of the latter is decided at the start of the upload); null when
+ * the claimed type is none of them or the bytes are something else (a renamed program, a
  * PNG sent as a PDF, a binary sent as text).
  */
 export async function detectType(
@@ -164,11 +212,14 @@ export async function detectType(
   claimedType: string,
   options: DetectOptions = {},
 ): Promise<string | null> {
-  const type = attachmentType(claimedType);
+  const claimed = normalizeContentType(claimedType);
+  const type =
+    attachmentType(claimed) ?? MEMBER_TYPES.find(({ contentType }) => contentType === claimed);
   if (!type) return null;
   const bytes = firstBytes.subarray(0, DETECT_BYTES);
   const whole = options.whole ?? false;
   if (type.kind === 'text') return isUtf8Text(bytes, whole) ? type.contentType : null;
+  if (type.kind === 'mail') return isMail(bytes) ? type.contentType : null;
   if (type.kind === 'zip') return isZip(bytes) ? type.contentType : null;
   const found = await sniff(bytes);
   if (!found) return null;

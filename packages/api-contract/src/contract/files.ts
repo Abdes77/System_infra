@@ -24,11 +24,14 @@ export const MAX_PENDING_IDS = 20;
 export const files = {
   /**
    * Starts an upload. The extension of `name` and `contentType` must be one attachment type
-   * (PDF, PNG, JPEG, GIF, WebP, plain text, CSV, DOCX, XLSX, PPTX, ODT, ODS, ZIP), otherwise
-   * `VALIDATION` `file_type`; `size` 1 to 25 MB, otherwise `VALIDATION` `file_size`; at most 50 uploads of the user unfinished, otherwise
-   * `VALIDATION` `too_many`. `sha256` is the hex SHA-256 of the bytes. The answer's link lasts 10
-   * minutes and takes exactly these bytes: send `upload.method` to `upload.url` with
-   * `upload.headers`. No object storage configured: `CONFLICT` `reason: 'files_not_configured'`.
+   * (PDF, PNG, JPEG, GIF, WebP, plain text, CSV, DOCX, XLSX, PPTX, ODT, ODS, ZIP, e-mail), otherwise
+   * `VALIDATION` `file_type`. An e-mail is an `.eml` sent as `message/rfc822`, its bytes unchanged.
+   * A web page (`.html`, `.htm`) is sent as `text/plain`, in UTF-8, under its own name: a browser
+   * names it `text/html`, which is refused. `size` 1 to 25 MB, otherwise `VALIDATION` `file_size`;
+   * at most 50 uploads of the user unfinished, otherwise `VALIDATION` `too_many`. `sha256` is the
+   * hex SHA-256 of the bytes. The answer's link lasts 10 minutes and takes exactly these bytes: send
+   * `upload.method` to `upload.url` with `upload.headers`. No object storage configured: `CONFLICT`
+   * `reason: 'files_not_configured'`.
    */
   uploadStart: procedure({ ...attachments, effect: 'change', quota: 'storage.bytes' })
     .input(

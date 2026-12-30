@@ -461,6 +461,8 @@ export async function composeMime(options: ComposeMimeOptions): Promise<Buffer> 
     attachments: (options.attachments ?? []).map((item) => ({
       filename: item.filename,
       contentType: item.contentType,
+      // Said for every kind: nodemailer shows a `message/…` part inline by itself.
+      contentDisposition: 'attachment' as const,
       content: Buffer.from(item.content),
     })),
     disableFileAccess: true,
