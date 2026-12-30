@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Two samples contradict each other on whether an entry's id is the app's id.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "category": "Business",
+          "link": "https://example.com/app",
+          "name": "Example App",
+          "id": "5001",
+          "subscribed_fields": ["feed"]
+        }
+      ]
+    }
+  },
+  "value": ["feed"]
+}

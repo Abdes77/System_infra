@@ -176,12 +176,16 @@ const link = new RPCLink({
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
 
 /**
- * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,
- * `valueOf`, `toString` and `toJSON` to JavaScript's own functions, so `api.schedule.settings.bind()`
- * sends no request and hands back a function.
+ * `schedule.settings.bind` and `inbox.settings.bind`, each a client of its own, called by its path:
+ * the oRPC client gives the names `bind`, `valueOf`, `toString` and `toJSON` to JavaScript's own
+ * functions, so `api.schedule.settings.bind()` sends no request and hands back a function.
  */
-export const bindSchedule: ContractRouterClient<TenantContract>['schedule']['settings']['bind'] =
-  createORPCClient(link, { path: ['schedule', 'settings', 'bind'] });
+export const bindSchedule: typeof api.schedule.settings.bind = createORPCClient(link, {
+  path: ['schedule', 'settings', 'bind'],
+});
+export const bindInbox: typeof api.inbox.settings.bind = createORPCClient(link, {
+  path: ['inbox', 'settings', 'bind'],
+});
 
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {
@@ -417,6 +421,15 @@ export async function signInWithCode(
   }
 }
 
+/** Drops what the signup form kept of a user (`views/signup/rules.ts`): not for the next one. */
+export function forgetSignup(): void {
+  try {
+    window.sessionStorage.removeItem('signup.asked');
+  } catch {
+    // Without a storage nothing was kept; whatever follows a sign-out goes on.
+  }
+}
+
 /**
  * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
  * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
@@ -439,6 +452,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   } finally {
     clearTimeout(limit);
     queryClient.clear();
+    forgetSignup();
     emitAppEvent('signed-out');
     // The binding first: what it is still writing would land after the wipe.
     await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));

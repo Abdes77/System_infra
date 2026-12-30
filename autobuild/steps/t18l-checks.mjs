@@ -136,7 +136,8 @@ function takeLock(what) {
   process.on('exit', () => release(token));
   for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(name, () => process.exit(1));
   // A run in another network namespace has a PostgreSQL of its own; one whose namespace cannot be read counts as ours.
-  const elsewhere = (pid) => ![null, netOf('self')].includes(netOf(pid));
+  const ours = netOf('self');
+  const elsewhere = (pid) => ours !== null && ![null, ours].includes(netOf(pid));
   const other = processes().filter((pid) => !elsewhere(pid) && /\bvitest(\.mjs)?\b/.test(commandOf(pid)) && /^(node|vitest)/.test(proc(pid, 'comm')));
   if (other.length) stop(`a test run started by hand uses the test database (process ${other[0]}: ${commandOf(other[0]).slice(0, 120)}); wait for it`);
   process.env[MARK] = token;
@@ -145,26 +146,44 @@ function takeLock(what) {
 
 // ---------- the full verify ----------
 
-/** The tree id of everything git would keep, outside `autobuild` and `docs`, as it is on disk now. */
-function codeTree() {
+/**
+ * What the code tree leaves out: what the orchestrator, the reports and the KPI runs write after a run,
+ * and what no test reads. Every other document counts as code, because tests and `pnpm check` read them
+ * (docs/contracts, HOWTO, RUNBOOK, HUMAN_TODO, ARCHITECTURE and more). `docs/DECISIONS.md` is read by
+ * `check` alone, which the `beside` of every gate runs again. Of `autobuild` the named parts stay in.
+ */
+const LEFT_OUT = [
+  'autobuild',
+  ...['*.mjs', 'archive', 'handoff', 'specs'].map((p) => `:(exclude,glob)autobuild/${p}${p.includes('*') ? '' : '/**'}`),
+];
+const LEFT_OUT_DOCS = ['docs/DECISIONS.md', 'docs/KPI_LOG.md', 'docs/acceptance'];
+const COUNTS = 'files that count (all but the reports, plan, steps and state of autobuild/ and docs/DECISIONS.md, KPI_LOG.md and acceptance)';
+/** The id of a code tree: `fill` puts files into an empty index of its own, LEFT_OUT comes off. */
+function treeOf(fill) {
   mkdirSync(join(root, '.tmp'), { recursive: true });
   const index = join(root, `.tmp/t18l-index-${process.pid}`);
-  const env = { ...process.env, GIT_INDEX_FILE: index };
   const git = (...a) => {
-    const r = spawnSync('git', a, { cwd: root, env, encoding: 'utf8' });
+    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8' });
     if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
   try {
-    const own = spawnSync('git', ['rev-parse', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).stdout.trim();
-    copyFileSync(own.startsWith('/') ? own : join(root, own), index);
-    git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs');
-    git('add', '-A', '--', '.', ':(exclude)autobuild', ':(exclude)docs');
+    fill(git, index);
+    for (const paths of [LEFT_OUT, LEFT_OUT_DOCS]) git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', ...paths);
     return git('write-tree');
   } finally {
     rmSync(index, { force: true });
   }
 }
+/** The code tree as it is on disk now: everything git would keep, committed or not. */
+const codeTree = () =>
+  treeOf((git, index) => {
+    const own = spawnSync('git', ['rev-parse', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+    copyFileSync(own.startsWith('/') ? own : join(root, own), index);
+    git('add', '-A', '--', '.');
+  });
+/** The code tree of a commit. */
+const codeTreeOf = (commit) => treeOf((git) => git('read-tree', commit));
 
 const STEP = /^T18LS\d\d[a-z]?$/;
 function stepArgs() {
@@ -242,7 +261,7 @@ async function wait() {
     const end = END.exec(line);
     if (end) {
       console.log(line);
-      if (end[1] === '0' && end[4] === 'changed') stop('it passed, but files outside autobuild/ and docs/ changed while it ran: it proves nothing, start another');
+      if (end[1] === '0' && end[4] === 'changed') stop('it passed, but the code tree changed while it ran: it proves nothing, start another');
       process.exit(end[1] === '0' ? 0 : 1);
     }
     if (!alive) stop(`run ${record.run} died without an end (log ${log}); its last line: ${line}`, 2);
@@ -268,56 +287,70 @@ function reviewFollows(id) {
 
 /** The jobs of .github/workflows/ci.yml that together are a whole verify and the browser suites. */
 const JOBS = ['static', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`), 'verify', ...[1, 2, 3].map((n) => `browser (${n})`), 'second-factor', 'e2e'];
-/** The code tree (as `codeTree`) of a commit. */
-function codeTreeOf(commit) {
-  const index = join(root, `.tmp/t18l-index-of-${process.pid}`);
-  const git = (...a) => {
-    const r = spawnSync('git', a, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8' });
-    if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
-    return r.stdout.trim();
-  };
-  try {
-    git('read-tree', commit);
-    git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs');
-    return git('write-tree');
-  } finally {
-    rmSync(index, { force: true });
-  }
-}
+/** The jobs a pull request skips by design; every other job must have ended `success`. */
+const MAY_SKIP = ['migrate', 'deploy'];
 /**
  * GitHub's run in place of a local one (order 1031 of the board). A report names it in the line
  * `Verify: GitHub, every job green on <commit>`. It counts only when that commit holds exactly the code of
- * this tree, is on the pushed branch, and the newest run of each job of JOBS on it ended `success`.
- * Null: no report names one. Otherwise `{ commit }`, or `{ why }`.
+ * this tree and is on the pushed branch, and in the newest run of ci.yml on it all jobs of JOBS are there
+ * and every job ended `success`. A pull request's run tests the **merge** of the commit into `main`, so
+ * `main` as that run took it must be inside the commit: only then the merge is the commit's own code.
+ * A failed job may be run again once (autobuild/COORDINATION.md); the answer then names it.
+ * Null: no report names one. Otherwise `{ commit, note }`, or `{ why }`.
  */
 function onGithub(id, now) {
   const lines = [`${id}.review.md`, `${id}.md`].flatMap((f) => (read(`autobuild/reports/${f}`) ?? '').split('\n'));
   const commit = lines.map((l) => /^Verify: GitHub, every job green on ([0-9a-f]{40})$/.exec(l)?.[1]).find(Boolean);
   if (!commit) return null;
-  const run = (c, ...a) => spawnSync(c, a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const run = (c, ...a) => spawnSync(c, a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
   const { branch } = JSON.parse(text('autobuild/plan.json'));
-  if (run('git', 'fetch', '-q', 'origin', branch).status !== 0) return { why: `cannot fetch ${branch}` };
-  if (run('git', 'merge-base', '--is-ancestor', commit, 'FETCH_HEAD').status !== 0) return { why: `${commit} is not on the pushed ${branch}` };
+  if (run('git', 'fetch', '-q', 'origin', `refs/heads/${branch}`).status !== 0) return { why: `cannot fetch ${branch}` };
+  const inside = (a, b) => run('git', 'merge-base', '--is-ancestor', a, b).status === 0;
+  if (!inside(commit, 'FETCH_HEAD')) return { why: `${commit} is not on the pushed ${branch}` };
   if (codeTreeOf(commit) !== now) return { why: `${commit} holds other code than this tree` };
   const repo = /([^/:]+\/[^/]+?)(?:\.git)?\/?$/.exec(run('git', 'remote', 'get-url', 'origin').stdout.trim())?.[1];
-  const r = run('gh', 'api', `repos/${repo}/commits/${commit}/check-runs?per_page=100&filter=latest`);
-  if (r.status !== 0) return { why: `GitHub did not answer for ${commit}: ${r.stderr.slice(0, 200)}` };
-  const jobs = JSON.parse(r.stdout).check_runs.filter((j) => j.app?.slug === 'github-actions');
-  const bad = JOBS.filter((name) => {
-    const mine = jobs.filter((j) => j.name === name);
-    return mine.length === 0 || mine.some((j) => j.status !== 'completed' || j.conclusion !== 'success');
-  });
-  return bad.length ? { why: `not green on ${commit}: ${bad.join(', ')}` } : { commit };
+  const ask = (path) => {
+    const r = run('gh', 'api', `repos/${repo}/actions/${path}`);
+    return r.status === 0 ? r.stdout : stop(`GitHub did not answer ${path}: ${(r.stderr ?? '').slice(0, 200)}`);
+  };
+  const newest = JSON.parse(ask(`runs?head_sha=${commit}&per_page=100`))
+    .workflow_runs.filter((r) => r.path.split('@')[0] === '.github/workflows/ci.yml' && r.head_sha === commit)
+    .sort((a, b) => b.id - a.id)[0];
+  if (!newest) return { why: `GitHub has no run of ci.yml on ${commit}` };
+  if (newest.run_attempt > 2) return { why: `the run on ${commit} was repeated ${newest.run_attempt - 1} times, once is allowed` };
+  const jobsOf = (attempt) => {
+    const all = JSON.parse(ask(`runs/${newest.id}/attempts/${attempt}/jobs?per_page=100`));
+    return all.total_count === all.jobs.length ? all.jobs : stop(`run ${newest.id} has more than 100 jobs`);
+  };
+  const green = (j) => j.status === 'completed' && j.conclusion === 'success';
+  const skipped = (j) => MAY_SKIP.includes(j.name) && j.conclusion === 'skipped';
+  const jobs = jobsOf(newest.run_attempt);
+  const missing = JOBS.filter((name) => !jobs.some((j) => j.name === name));
+  const bad = [...missing, ...jobs.filter((j) => !green(j) && !skipped(j)).map((j) => j.name)];
+  if (bad.length) return { why: `not green on ${commit}: ${bad.join(', ')}` };
+  const first = newest.run_attempt === 1 ? jobs : jobsOf(1);
+  if (newest.event === 'pull_request') {
+    // Every attempt of a run tests the same merge; the log of the checkout names its two sides.
+    const job = first.find((j) => j.name === 'static');
+    const merge = job && /HEAD is now at [0-9a-f]+ Merge ([0-9a-f]{40}) into ([0-9a-f]{40})\s/.exec(ask(`jobs/${job.id}/logs`));
+    if (!merge || merge[1] !== commit) return { why: `the log of run ${newest.id} does not say that it tested ${commit}` };
+    if (!inside(merge[2], commit)) {
+      return { why: `run ${newest.id} tested ${commit} merged into main ${merge[2]}, which the commit does not hold: that is other code; merge main first, or run locally` };
+    }
+  } else if (newest.event !== 'push') return { why: `run ${newest.id} was started by ${newest.event}` };
+  const again = newest.run_attempt === 1 ? [] : first.filter((j) => !green(j) && !skipped(j)).map((j) => j.name);
+  return { commit, note: again.length ? `; green only when run again: ${again.join(', ')}` : '' };
 }
 
 function verified() {
   const { id } = stepArgs();
   runsFolder();
   if (reviewFollows(id)) return console.log('full verify due after the review');
+  if (/^STATUS:\s*BLOCKED\b/m.test(read(`autobuild/reports/${id}.review.md`) ?? '')) stop(`the review of ${id} says STATUS: BLOCKED`);
   const now = codeTree();
   const why = [];
   const hub = onGithub(id, now);
-  if (hub?.commit) return ok(`GitHub's run of this code is green in all ${JOBS.length} jobs (${hub.commit})`);
+  if (hub?.commit) return ok(`GitHub's run of this code is green in all ${JOBS.length} jobs (${hub.commit})${hub.note}`);
   if (hub) why.push(hub.why);
   for (const [name, report] of [
     [id, `autobuild/reports/${id}.md`],
@@ -332,9 +365,9 @@ function verified() {
     const end = END.exec(line);
     if (!end) why.push(`run ${record.run} of ${name} has no end: "${line}"`);
     else if (end[1] !== '0') why.push(`run ${record.run} of ${name} exited ${end[1]}`);
-    else if (end[4] === 'changed') why.push(`files outside autobuild/ and docs/ changed while run ${record.run} of ${name} ran`);
+    else if (end[4] === 'changed') why.push(`${COUNTS} changed while run ${record.run} of ${name} ran`);
     else if (end[3] !== record.run || end[4] !== record.tree) why.push(`${logOf(record)} is not the log of run ${record.run}`);
-    else if (record.tree !== now) why.push(`run ${record.run} of ${name} is stale: files outside autobuild/ and docs/ changed since`);
+    else if (record.tree !== now) why.push(`run ${record.run} of ${name} is stale: ${COUNTS} changed since`);
     else if (!(read(report) ?? '').split('\n').includes(`Verify: exit 0 in ${end[2]} s, run ${record.run}`)) {
       why.push(`${report} lacks the line "Verify: exit 0 in ${end[2]} s, run ${record.run}"`);
     } else return ok(`full pnpm verify of this code exited 0 in ${end[2]} s (${logOf(record)})`);

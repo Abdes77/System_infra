@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page's sample asks only hidden, media and timestamp: the other fields of its table are put in.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "hidden": false,
+      "media": {
+        "id": "17920238422000001"
+      },
+      "timestamp": "2026-12-24T09:05:00+0000",
+      "id": "17870000000000001",
+      "text": "Are you open on Sunday?",
+      "username": "example.person",
+      "from": {
+        "id": "6002",
+        "username": "example.person"
+      }
+    }
+  },
+  "value": {
+    "externalId": "17870000000000001",
+    "postExternalId": "17920238422000001",
+    "parentExternalId": null,
+    "authorRef": "6002",
+    "authorName": "example.person",
+    "text": "Are you open on Sunday?",
+    "at": "2026-12-24T09:05:00.000Z",
+    "own": false,
+    "hidden": false
+  }
+}

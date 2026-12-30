@@ -158,6 +158,24 @@ order. Several items change frozen contract files: the owner gave standing conse
    - Done in track T01A (T01AS07, T01AS20, T01AS12): the support sign-in writes the tenant's `staff_access` row before the session exists, the tenant's admins are emailed, and `/settings/staff-access` lists every access; `e2e/support.spec.ts` finds the email and the entry.
 1.14 **Plans for the money features.** Decide which plans get `money.entities` and `money.currencies` (and, after T14N, `money.numbering`) and add them in `tools/seed/platform.mjs`. Until then switch them on per tenant with a staff override. (from T14E)
 1.15 **Signup and the currency.** Decide whether signup asks for country and currency. Today every new workspace's default company starts with base currency USD; the admin changes it under Settings, Company. (from T14E)
+1.TUI08-1 (from TUI08S12a) **A double payment is cancelled by itself and refunded by staff by hand.** Nobody gets an e-mail about it, and the staff app has no page of alerts yet (part TUI19 builds it): until then look every working day at the list in `docs/RUNBOOK.md`, "Close by hand". The customer gets no e-mail about the second payment either, and when he paid it as another Stripe customer he does not see that invoice in his payment portal: staff write to him. There are two kinds, and the alert says which. A second checkout that was paid is refunded by staff by hand. A late payment of an old subscription is checked first: it may be owed for a past period and is not simply refunded. If the alert says `not_cancelled_yet` for more than a day, cancel the subscription it names as the second (or old) one in Stripe yourself, never the one the workspace keeps. That alert cannot be closed by hand and can then stay on the list for good; that is a known limit, no new case. Open point for the owner: keep it so, or let the platform refund a second checkout by itself.
+1.TUI08-2 (from TUI08S12a) **Do not switch on bank debit (delayed payment methods) at Stripe yet.** With bank debit the money comes days after the customer clicked, or not at all. Today a customer whose first debit fails is told "your payment is being processed" for as long as Stripe keeps trying, and cannot buy in the meantime; when they then pay that invoice themselves, they have paid, the workspace gets nothing for it, and nobody is told. Switch it on only after the open point "a first payment that fails later" of TUI08S12a is closed (`docs/DECISIONS.md`). Cards are not affected.
+1.TUI08-3 (from TUI08S12c) **For staff: what to do when the alert "A customer paid and has no workspace" says `address_taken`.**
+   - What happened: a customer chose an address for the new workspace, for example `acme`, and paid. In the minutes before the payment somebody else got that address. So no workspace could be made. The customer has paid, has nothing, and is charged again every month until you act. Trying again does not help.
+   - Step 1: open Stripe in the browser and search for the subscription number in the alert (it begins with `sub_`). You see the customer's e-mail address there.
+   - Step 2: look whether the same customer already has a workspace at that address, for example because they signed up twice. Then only the second payment is wrong: do steps 3 and 4, and in step 5 tell them that they paid twice, not to sign up again.
+   - Step 3: on that subscription choose "Cancel subscription", with immediate effect and not "at the end of the period". Check the number once more first: a cancelled subscription cannot be brought back. If Stripe offers a refund in the same window, choose none there; step 4 returns the whole amount.
+   - Step 4: open the invoice in the alert (it begins with `in_`) and choose "Refund", the full amount. Then look at the other invoices of the same subscription: if some weeks have passed, the customer was charged again, and every paid invoice is refunded. An invoice that already says "Refunded" was done by a colleague: leave it. Do both steps: cancelling alone returns no money, and refunding alone does not stop the next charge.
+   - Step 5: write to the customer: the address was taken by somebody else at that moment, the money is on its way back (a card takes some days), and they are welcome to sign up again with another address.
+   - Step 6: tell the owner: the date, the invoice number and the amount returned. The alert does not close by itself: a person closes it, with a short note of what was done (for example "refunded in full on 5 March, customer told"). Write no name, e-mail address or card number in the note: it can never be erased. Close it only after steps 3 and 4, when Stripe shows the subscription as "Canceled": once it is closed, the same problem does not bring it back, and nobody is told when the customer is charged again. The button for this comes with the alert page of the staff app (step TUI19); until that page is there, the alert simply stays on the list, so keep your note and close it later.
+   - The same alert with the reason `failed` is something else: the workspace is tried again by itself for three days, and the alert closes by itself once that works. If it is still open the next day, ask Claude Code to find the cause; do not refund before that. Nobody can close this one by hand: if it ended with a cancellation and a refund in Stripe, it can stay on the list for good. Mark it as seen and keep your note; that is a known limit, no new case.
+   - Nobody gets an e-mail about this alert, and the staff app has no page for alerts yet (it is planned, step TUI19): until it has one, ask Claude Code to look at the list of open alerts every working day once customers can sign up. An alert you have already dealt with is still on that list; that is no new case.
+1.TUI08-4 (from TUI08S12c) **This refund is not automatic.** The platform never returns money by itself: when a customer paid and gets no workspace, a person cancels and refunds in Stripe (1.TUI08-3). Open point for the owner: keep it so, or let the platform do it.
+1.TUI08-5 (from TUI08S13a) **Do not publish a yearly plan beside a monthly one yet.** When a customer changes from paying by the month to paying by the year, or back, the amount we show has so far only been checked against Stripe's written rules, not against Stripe itself. Wait until check 9.TUI08-1 has passed; Claude does that check, there is nothing for you to do. Plans that are all paid by the month are not affected.
+1.TUI08-6 (from TUI08S14) **Known limit: the first payment page stays payable after a customer started his signup again.** Somebody who goes back, starts again and then pays on both pages has paid twice. With the same workspace address both times, the alert of 1.TUI08-3 shows it. With another address he gets two workspaces with a subscription each, and no alert comes: staff learn of it when he writes. In both cases staff cancel one subscription and refund it in Stripe. The first page also keeps the price it shows when you change the price, until it runs out (60 to 70 minutes after it was made). After that the page says that it has expired, and going back to our own page gives a new one with the price of now.
+1.TUI08-7 (from TUI08S14) **Known limit: two people can take the last place of an offer at the same moment.** The place is counted when somebody pays or starts the trial, not when he opens the payment page, so with a card everybody whose page is open gets the offer, and it can be used more often than you set. The same holds for an offer that you end, or a plan that you retire, while somebody has a payment page open: for at most 70 minutes he can still pay on it, with the plan, the price and the trial it shows. A page that was opened before the release of these changes can be paid for a day.
+1.TUI08-8 (from TUI08S12c) **For staff: a customer says "I have paid" and is still read-only or shut.** The workspace opens by itself within a minute, once nothing is owed at Stripe. If it does not, open the customer in Stripe and look at the list of invoices. (a) An older invoice is still open or "past due": paying a newer one does not settle it. The customer pays it on the payment page, or, when it is no longer to be paid (paid by another invoice, a gift, a mistake), choose "Change invoice status" and "Void". Money that came by bank transfer: choose "Paid" there. (b) An invoice says "Uncollectible": when Stripe did that by itself after its last try, it is still a debt for us; to forgive it, choose "Void". One that you changed to "Uncollectible" by hand counts as forgiven. (c) The subscription says "Unpaid" and later invoices are drafts: finalize each, then have it paid or void it. Each of these opens the workspace by itself. (d) Everything is paid or void and it is still closed: give the customer a later lock date on the billing tab, so that they can work at once, and ask Claude Code to find the event that failed (`docs/RUNBOOK.md`, "A customer paid and is still read-only").
+   - For the setup of Stripe (item 5.3): use the ordinary secret key (`sk_...`), which may do everything. If you ever make a restricted key (`rk_...`), it needs: write for Customers, Checkout Sessions, Subscriptions, Customer portal, and read for Invoices and Prices, with write for Invoices as well if Stripe asks for it for the preview of a change. Without the right to read invoices and subscriptions no customer who was overdue is ever opened again. And in the settings of the customer portal leave "Invoice history" on: there the customer pays an older invoice. Changing the quantity there only as item 5.3, step 4 says: it goes past the seats a plan allows.
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
    - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
 
@@ -373,9 +391,14 @@ explains each one in one line. Make each secret fresh, for example with
       `customer.subscription.updated` and
       `customer.subscription.deleted`. Set its signing secret (`whsec_...`) as
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
-   4. Billing portal: Settings, Billing, Customer portal: allow changing the quantity of the
-      subscription and updating the payment method (the button "Open the payment page" on
-      `/billing` opens it).
+   4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
+      method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
+      it). Leave switching plans and cancelling off (a customer who wants to stop asks us). Changing the quantity (the seats) there goes past our own
+      checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
+      below the number of members, and is not in the workspace's audit log. So leave it off for every plan
+      that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
+      a plan without that feature the portal is the only way: allow the quantity for that product, with
+      the minimum and maximum of the plan, and switch it off when the plan gets the feature.
    5. Then the live check in item 9.2 and one manual signup in item 12.1.
    - (from T01C) In Stripe test mode, before item 9.2: switch on Stripe Tax (Settings, Tax), enter
      your Swedish registration and set the tax behaviour of the price to "exclusive". Checkout
@@ -412,6 +435,17 @@ explains each one in one line. Make each secret fresh, for example with
    and redeploy the client project once (`docs/RUNBOOK.md`, "Release a new build and require
    clients to refresh"). Everyone gets one refresh prompt, so no open page keeps an old build
    that does not know modal windows.
+   - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
+
+5.TUI05-1 (from TUI05S29, track TUI05; Claude at the release, not owner work) **`MIN_CLIENT_BUILD`
+   with the release of the builder screens.** The blocks `list`, `board`, `chart` and `figure` are at
+   version 2. When the build is deployed, set `MIN_CLIENT_BUILD` in the client project to its build id
+   and redeploy the client project once (`docs/RUNBOOK.md`, "Release a new build and require clients
+   to refresh"). The three features `records.formulas`, `views.core` and `ai.builder` stay off and in
+   no plan. Before `ai.builder` goes into a plan, try it online: `aiBuilder.propose` runs up to 8 model
+   steps and the hosted function is cut at 30 seconds (`maxDuration` in `tools/build/functions.mjs`); a
+   larger limit for the client and admin functions is work of the hosting track. The builder forms
+   for formulas that item 12.T07D-1 calls not built are built.
    - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
 
 5.6b (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
@@ -705,6 +739,27 @@ Each needs an account from item 2. The commands run from a computer with the rep
    (`'self'`), so an upload would be blocked by the browser. Waits for the bucket (item 2.11).
    - Confirm: after the redeploy, an upload from a page of the app (once the attachment screens exist,
      `autobuild/UI_DEFERRED.md`) shows no "Content Security Policy" error in the browser console.
+9.TUI18-1 (from TUI18) **The file store's address for customers' websites.** Once the bucket of item 2.11 exists,
+   write its address (`https://<bucket>.s3.eu-central-1.amazonaws.com`) into `docs/HOWTO.md`, "Put the website chat
+   on a company's site": a customer's own website with a content policy needs it under `connect-src` when visitors
+   send files.
+   - Confirm: the section names the address, and a file sent from a site with that policy arrives.
+9.TUI18-2 (from TUI18) **Look at the website chat's script on the real hosting**, after the next deploy. No local
+   test can show this: the headers and the 404 come from the hosting's reading of `apps/client/vercel.json`.
+   `curl -sI https://<workspace>/widget/v1/chat.js` shows the four headers that file gives it (`Content-Type` and
+   `X-Content-Type-Options: nosniff` among them, with `Cache-Control` and `Cross-Origin-Resource-Policy`) and no
+   `Set-Cookie`; write down whether the hosting adds `Access-Control-Allow-Origin` by itself (harmless).
+   `curl -sI https://<workspace>/widget/x` is a 404 and not the app's page. Do the same on a custom domain and on
+   `app.<domain>`.
+   - Confirm: all three kinds of address answer as above.
+9.TUI18-3 (from TUI18) **Only while `DEPLOY_MODE=test`: attach a workspace's name before it gives out its line.**
+   The line for the website names `https://<subdomain>.vercel.app`, and any Vercel user can claim such a name while
+   it is not attached to our project; their script would then run on the customer's website. Attach the name to the
+   client project first, and leave it attached (the rule of `packages/server/src/procedures/signup.ts:62-67`).
+   Production with its own domain is not affected.
+   - Confirm: the script's address answers with the headers of item 9.TUI18-2, and after `pnpm build:widget`
+     `curl -s https://<subdomain>.vercel.app/widget/v1/chat.js | cmp - packages/inbox-widget-chat/dist/chat.js`
+     (on the deployed commit) says nothing.
 9.T03-3 (from T03) **Download links carry no `X-Content-Type-Options` until a CDN is in front.** A presigned S3
    link cannot send that header (decision of T03S14). Until the CDN of item 12.T03-3 exists, every file
    that is not a PNG, JPEG, GIF, WebP or PDF is sent as a forced download of type
@@ -935,6 +990,37 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    `/tax/transactions`).
    - Confirm: with 9.T15P-2, the address error, `not_collecting` and `txcd_00000000` are answered
      as the driver maps them (`packages/server/src/adapters/tax-provider-stripe.ts`).
+9.TUI08-1 (from TUI08S13a, track TUI08) **Claude: what a change of plan really costs, in Stripe's test
+   mode.** Claude, not the owner: the build had no key and used Stripe's pages. Needed: a test
+   workspace with `billing.self_service` on, and public test plans with a monthly, a dearer yearly and
+   a cheaper yearly price (lookup key = plan key), in test mode only. With
+   `STRIPE_SECRET_KEY` (`sk_test_...`) and subscriptions bought through our Checkout, ask
+   `billing.preview`, then `billing.change` with its `prorationDate` and `dueNow`, and compare the
+   invoice Stripe makes at once and the date and amount of the next one with what the preview said:
+   (1) month to a dearer year; (2) month to a cheaper year; (3) year to month. Also: (4) the
+   subscription's `billing_mode` (`flexible` is expected); (5) more seats, and a change in a trial;
+   (6) a subscription set to end (`cancel_at_period_end`, and `cancel_at`); (7) that
+   `GET /v1/invoices/:id/lines` answers for a preview; (8) with an account that takes KWD, whether an
+   amount whose last digit is not 0 is refused or rounded.
+   - Also in the test mode, for the webhook (TUI08S12c, second reading; written from memory of Stripe's
+     documentation, never tried): (9) pay on our payment page with a card that is declined (test card
+     `4000 0000 0000 0341` is taken and fails when it is charged, `4000 0000 0000 0002` is refused at once), once as a
+     new customer and once as the known customer of a workspace whose subscription has ended, and note from
+     Developers, Events: whether `invoice.payment_failed` is sent at all, with which `billing_reason`
+     (`subscription_create` is expected) and for which status of the subscription (`incomplete` is
+     expected). Such an event must start no clock: `past_due_since` of the workspace stays empty. If Stripe sends
+     another reason or status, `invoiceEvent` in `packages/server/src/billing/events.ts` is to be
+     changed; (10) make a payment link in subscription mode, open it with
+     `?client_reference_id=<id of a started signup>` and pay: whether the session of
+     `checkout.session.completed` has that id in `client_reference_id`, its own id in `payment_link`, and
+     none of our metadata. Then no workspace may be there, and one alert `billing_unmatched`
+     (`other_reference`). On a page of our own `payment_link` must be null: were it not, no signup would get its
+     workspace. Switch the link off afterwards.
+   - Confirm: in 1 and 2 one invoice is made at once, of `dueNow` (before tax and account balance); in
+     3 one at once whose total is minus `credit`, and that credit is on the customer's balance and is
+     used by the next invoices; in 1 to 3 the next invoice has the date and the amount said. In 5 and 6
+     what Stripe makes is what was said, too. Until all of this holds item 1.TUI08-5 stands; then
+     Claude removes that item.
 
 9.TS7B-1 (from TS7BS19, track TS7B) **Open North America**, when the first North American customer signs (D9). Nothing to do until then. North America is closed until track TS6B has joined (TS6C has landed; its nightly copy over the registry, TS6C-1, must be in use) and findings `TS7B-F2` (Meta's webhook), `TS7B-F3` (generated migrations) and `TS7B-F4` (staff deletion and export) are repaired. Then: a second Vercel project from `apps/client`, the GitHub secret `VERCEL_CLIENT_NA_PROJECT_ID`, the database `na1` (its commands come with track TS6B) and `pnpm regions:set --id na --open true`, as in `docs/RUNBOOK.md`, "Open the North American region". Store `APP_REGION` and `HOSTING_PROJECT_ID` there as plain (not sensitive) variables, or the deploy is refused; keep the project id, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS` with the variables of the switch-over.
    - Confirm: `pnpm regions:set --list` shows `na` with `open=yes`, and `https://na.<domain>/api/health` answers `"region":"na"`.
@@ -1259,7 +1345,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - Confirm: the two headers stand as cases in `packages/server/test/inbox/email/sender-proof.test.ts`.
 - [x] (done 18 Dec 2026: TDSNS14b was blocked only by a shallow checkout; the track session fetched the full history and TDSNS14c ran the same acceptance green, `autobuild/archive/TDSN/reports/TDSNS14c.md`) Autobuild could not build step TDSNS14b "Acceptance of track TDSN (after the warm-start repair of TDSNS14a): verify, the browser suite unchanged and green, K1, K2, K6, K4, the design KPIs and QDSN.8, the documents, the build report section": its builder reported BLOCKED again after a rescue. One check of the step fails here for a reason outside the step: `node tools/checks/frozen.mjs --reviewed` (check 2). Everything else I ran passes. Brief: autobuild/steps/TDSNS14b.md. Its partial work is saved as autobuild/failed/TDSNS14b.patch (apply with "git apply").
 - [x] (Resolved 18 December 2026: TKNWS12b replaced this step with the two diff checks measured from the merge base, and passed; see docs/DECISIONS.md "TKNW rescue of TKNWS12". Nothing for the owner to do.) Autobuild could not build step TKNWS12 "Acceptance": it failed every attempt and its one rescue. Last failure: "test -z "$(git diff --stat origin/main -- e2e apps packages/blocks packages/blocks-staff packages/ui packages/builder)"" exited with code 1 (twice in a row). Last output: Left out because they depend on it: TKNWS13. Brief: autobuild/steps/TKNWS12.md. Its partial work is saved as autobuild/failed/TKNWS12.patch (apply with "git apply").
-12.T06C-1 (from T06C, design part 6 section 8) **Request limits count per API process.** When a Redis account exists, add a `RateStore` for it (`packages/server/src/limits/rate.ts`). Until then each API process keeps its own buckets (`memoryRateStore`), so with several processes a tenant gets the limit once per process.
+12.T06C-1 (from T06C, design part 6 section 8) **Request limits count per API process.** When a Redis account exists, add a `RateStore` for it (`packages/server/src/limits/rate.ts`). Until then each API process keeps its own buckets (`memoryRateStore`), so with several processes a tenant gets the limit once per process. The limits of sign-ups (TUI08S14) are counted by the same store: 60 a minute for each signed-in user, 20 of them with an offer code, and 60 tries with a code from one internet address, whoever is signed in. They too are per process: N servers allow N times as many, three servers 180, 60 and 180. Somebody with many internet addresses is held by none of them; what protects an offer then is its code: a new one has at least 8 characters, and `maxUses` and an end date limit the damage.
    - Confirm: two API processes given the same store refuse the request after `rate.user` together, not each.
 12.T06C-2 (from T06C, design part 6 section 8; Claude at go-live with the hosting account of `docs/ACCOUNTS.md`, not owner work) **In the host's firewall add a rate limit per network address** on `/api/*` (1,200 a minute) and on `/api/auth/*` (60 a minute). The build has no limit per address in front of the tenant routes, so one address can use up a tenant's `rate.tenant` bucket.
    - Confirm: from one address, request 1,300 times a minute to `/api/rpc/me/get` and see the host refuse beyond 1,200.
@@ -1302,9 +1388,10 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    - Confirm: with the feature `portal.domains` on for tenant one, `portalDomains.request` for a scratch
      name no longer answers `NOT_FOUND` (it does while the variable is unset), and the name appears among
      the portal project's domains.
-5. **Switch on for tenant one first**: the features `portal`, then `portal.domains` (`overrides.setFeature`;
-   T20D adds `portal.links` itself); add them to a plan when ready (prices are the owner's, C10).
-   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin.
+5. **Switch on for tenant one first**: the features `portal`, then `portal.links`, then `portal.domains`
+   (`overrides.setFeature`); add them to a plan when ready (prices are the owner's, C10).
+   - Confirm: `portalSettings.set` with `enabled: true` then works for tenant one's admin, and
+     `portalLinks.options` for tenant one no longer answers `NOT_FOUND`.
 6. **Live check:** `LIVE_EMAIL_TO=<your address> RESEND_API_KEY=… pnpm test:live portal` sends one real
    code email.
    - Confirm: the test passes and the email arrives.
@@ -1653,6 +1740,17 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
 
+### Part 48: the format of an industry pack
+
+- **TIP1-1** (a Swedish speaker): read the Swedish words of the three packs and of the neutral list once. The files: `packages/industry-packs/packs/vehicles.json`, `boats.json`, `services.json` and `packages/industry-packs/src/words/unit.ts`. Design 48 calls it 12.TIP-3; nothing waits for it.
+- **TIP1-2** (Claude, or a person who can open the source): the parts of the pack facts that were not confirmed; `docs/research/dealership/pack-facts.md` marks no whole row `confirmed: false`, so each is named with the fact it was left out of. Nothing waits for it.
+  VEH-1 (the number has 17 characters; used by `unit.identifiers[0].check` of vehicles): how countries other than the United States and the European Union number vehicles, and how motorcycles are numbered in the European Union.
+  VEH-2 (the ninth character is a check digit by law; same place): the same for other countries and for motorcycles in the European Union.
+  VEH-3 (17 characters from the model year 1981; `unit.identifiers[0].pattern` of vehicles): that numbers from before 1981 are shorter; the standard ISO 3779 was not read (paid).
+  VEH-5 (the DVLA format; `unit.identifiers[1].pattern`): that the DVLA format is that of Great Britain only, and the formats of other countries.
+  BT-1 (the parts of a European hull number; `unit.identifiers[0].pattern` of boats): that it has 14 characters, and the length of its parts (the harmonised standard was not read by the pack's step). `docs/DECISIONS.md` (TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006: 14 characters (2 + 3 + 5 + 4). Left: confirm it at the source and enter it in pack-facts.md.
+  BT-2 (no law read names a check digit; `unit.identifiers[0].check` of boats): whether ISO 10087 has a check digit (paid, not read by the pack's step). `docs/DECISIONS.md` (TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006: it fills all 14 characters, no check digit. Left: confirm it at the source and enter it in pack-facts.md.
+
 ### Part 49: buying and intake
 
 - **Accountant, Sweden** (before `buying.part_payment`, `buying.settlements` or `buying.consignment` is switched on for a customer): confirm in writing (1) that a unit taken in part payment is set off as a payment and the sale invoice shows full price and full tax; (2) what a self-made receipt for a purchase from a private person must contain, that such sellers may share one supplier record with the name on the bill and the receipt, and the tax code "purchase without tax"; (3) booking a loan larger than the value over a balance account, outside the scope of tax, and the text of that invoice; (4) consignment in own name with tax on the margin, in own name for a business owner, what the buyer's document must state when the unit is sold in the owner's name, and that an owner whose commission and costs are more than the price gets an invoice with tax over the rest. *Confirmed by:* the signed answer stored with the sources of the Swedish country pack, and its `version` raised.
@@ -1749,7 +1847,7 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the ceiling is set, and one post of the company's own account went out.
 12.TPO-7 (**owner** decides, Claude compares; question C58-1) **Choose who makes the AI's pictures** (a paid service). Track TPO17 waits for it, nothing else. Wanted: processing in the EU, no training on our requests, commercial use, a mark in the file that says "made by AI". Until then posts use the company's own pictures.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md` and the provider is in `docs/ACCOUNTS.md`; after TPO17 set the monthly ceiling in the admin app.
-12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step.
+12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step. For Meta (`live-meta.mjs`): run it while no other tool copies posts to or from the Page and the account, for an exact copy of a test text among the Reels right after the second finish cannot be told from our own and would be deleted. Exit code 1 means: look for the printed run code by hand; it also comes when posts without a text appear during the run.
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
    - **Google Business Profile** (track TPO12; the other networks' tools come with their tracks; Google has no comments on a post). `node tools/posts/live-google.mjs --yes`. Without an argument it only lists what it would do and which variables are missing, and sends nothing. It is refused in CI.
    - Before: 12.TPO-5 is done (Google approved our project); the three APIs are enabled in our own Cloud project: Google My Business API, My Business Account Management API, My Business Business Information API; the place is a real, verified place of our own (a made-up one gets suspended).
@@ -1761,6 +1859,7 @@ Each platform must approve the owner's company's app before it may publish posts
    - `unclear (<why>)` settles nothing: the question stays open. `not_tried`: the run stopped before it (the line `no further post is made (...)` says why), or a post it needs was not made. `not_live_yet` or `control_not_live`: Google was still examining; run again later. `control_refused`: the plain post of the same kind was refused too, or not made; look at the profile and the account. `not_shown`: a look did not show what was asked about. `rejected` or `other_address`: Google refused the post or changed the address; look at it by hand. `too_few` (`look_order`): the list has fewer than three dated posts; run on a profile that has a post of its own. `not_live` (`edit_state`): the post to change never went live. `no_state`: Google named no known state. Any other word is the error it met.
    - By hand (`## For the live check` of `docs/research/posting-google.md`): `not_approved` (is an unapproved project answered 429 with the quota 0?), `list_empty` (is a place without a post answered `{}`? the tool says so when it sees it), `places_empty` (an account without a place), `remove_no_right` (403, not 404, for a post we lost the right to?), `unverified` (is a post at a place without Voice of Merchant refused?), `place_gone` (404 to a post at a place that is gone?), `edits_per_minute` (do posts count among the 10 edits a minute?), `picture_number` (two pictures?), `picture_largest` (over 5 MB?), `picture_fetch` (is the picture fetched within an hour?), `ai_field` (a field for "made by AI"?), `whole_day` (does 00:00:00 to 23:59:59 show whole days?), `day_zone` (do days count in the place's time zone?), `no_words` (a picture without text?), `managed_places` (is a place shared with a manager in his own account's list?), `place_by_name` (404 by name for a place that is gone?), `place_no_right` (403, not 404, by name?).
    - `offer_button_shown` (by hand: is the button shown to a customer? the tool prints the address of the offer and waits two minutes). `offer_button: yes` alone is not enough, for a kept field may still be ignored. On a yes: `choices.0.link` and `choices.1.unless`, with their two `sources`, leave `packages/posts/src/rules/google_business.json` (TPO9's file: chain E), and the refusals of a button and of a link on an offer leave `packages/posts-wire-google/src/post.ts`; the address then stands in the button and in `redeemOnlineUrl`.
+   - **Facebook and Instagram** (track TPO10): `node tools/posts/live-meta.mjs --yes` (without `--yes` it only lists what it would do and which variables are missing, and sends nothing). Variables, for this run only: `POSTS_LIVE_META_PAGE_ID` (the `id` of our Page in `GET /me/accounts`, asked with a person's token); `POSTS_LIVE_META_PAGE_TOKEN` (the `access_token` of that Page in the same answer when it is asked without `fields`); `POSTS_LIVE_META_APP_ID` and `POSTS_LIVE_META_APP_SECRET` (the dashboard of our Meta app); `POSTS_LIVE_META_PICTURE_URL` and `POSTS_LIVE_META_VIDEO_URL` (a JPEG and an MP4, 9:16, 3 to 90 s, at `https` addresses of a host that lets `facebookexternalhit/1.1` fetch them); `POSTS_LIVE_META_INSTAGRAM_ID` (`instagram_business_account.id` of the Page in the same list; without it Instagram is left out). Before: 12.TPO-1 is done (Meta approved our app); the Page and the Instagram professional account joined to it are our own, and the person of the token may create content and moderate there and see its figures. It posts publicly on the Page and the account and deletes what it posted again. The 18 questions marked `(by hand)` in `docs/research/posting-meta.md` are answered beside it, four of them (`accounts_fields`, `accounts_limit`, `accounts_tasks`, `granted_me`) with a person's token.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
 

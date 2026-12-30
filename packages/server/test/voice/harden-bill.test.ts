@@ -219,8 +219,8 @@ describe('many people of one workspace', () => {
     try {
       const one = app();
       const people = [me, ws.members.admin, ws.members.viewer];
-      // All three are with the provider before the first is answered: a call that starts after two
-      // were counted is refused, rightly.
+      // All three are past the month's check and with the provider before the first is counted. A
+      // call that ends without that lets the others go too, so that the statuses say what happened.
       let release = () => {};
       const together = new Promise<void>((resolve) => {
         release = resolve;
@@ -230,7 +230,9 @@ describe('many people of one workspace', () => {
         await together;
         return measures();
       };
-      const sent = await Promise.all(people.map((m) => send(lying, { app: one }, m)));
+      const sent = await Promise.all(
+        people.map((m) => send(lying, { app: one }, m).finally(() => release())),
+      );
       expect(sent.map((r) => r.status)).toEqual([200, 200, 200]);
       const next = await send(honest(1), { app: one }, ws.members.limited);
       expect([next.status, next.data.code]).toEqual([402, 'QUOTA_EXCEEDED']);

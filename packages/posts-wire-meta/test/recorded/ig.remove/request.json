@@ -1,0 +1,13 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "",
+  "request": {
+    "method": "DELETE",
+    "path": "/17920238422000001",
+    "query": {},
+    "headers": {},
+    "account": "17841400000000001"
+  }
+}
