@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import { defineTestKind, type TestKind, type TestRow } from '@erp/server/experiments';
@@ -44,6 +44,14 @@ import {
   STOPPED,
   totalsOf,
 } from './figures-platform-home.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the steps asked of the two files below them, in order. */
 const asked = vi.hoisted(() => ({

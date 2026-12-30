@@ -18,7 +18,7 @@ import { flushSync } from 'react-dom';
 import { goOnAfterSignIn, loginHref, passwordHref } from '../after-sign-in';
 import { brandingQuery } from '../api';
 import { isAppHost } from '../host';
-import { forgetLeft, type SigninSearch } from '../next-path';
+import { forgetLeft, keptOf, type SigninSearch } from '../next-path';
 import { tellFactor } from '../session-signal';
 import { useFactorEnd } from '../use-factor-end';
 import { CopyButton, KeptCodes } from './backup-codes';
@@ -177,7 +177,7 @@ export function SecondFactorPage() {
     tellFactor(false);
     const again = search.workspace || ownWill.current ? 1 : undefined;
     show({ name: 'checking' });
-    router.history.replace(loginHref({ ...search, again }));
+    router.history.replace(loginHref({ ...search, again }), keptOf(router.state.location.state));
   }
 
   /** Away from a set-up that nobody has to finish. */
@@ -547,7 +547,10 @@ export function SecondFactorPage() {
             {message}
             {submitButton(t('secondFactor.continue'))}
             {link(t('secondFactor.forgottenPassword'), () =>
-              router.history.push(passwordHref(search), { signinEmail: account.current?.email }),
+              router.history.push(passwordHref(search), {
+                ...keptOf(router.state.location.state),
+                signinEmail: account.current?.email,
+              }),
             )}
             {link(t('secondFactor.startAgain'), signInAgain)}
           </>

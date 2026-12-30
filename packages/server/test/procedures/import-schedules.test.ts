@@ -7,10 +7,10 @@ import { IMPORT_RUNS_LISTED, type ImportScheduleItem } from '@erp/api-contract';
 import type { ConfigObject } from '@erp/config';
 import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { nextRunAt } from '@erp/workflow';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectionPin, readConnection, updateConnection } from '../../src/connectors/index.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { IMPORT_SCHEDULES_FIRE_JOB } from '../../src/import-schedules/arm.ts';
@@ -20,6 +20,13 @@ import { type OutsideServer, startServer, tag } from '../datasources/support.ts'
 import { actor, onRows, type SourceWorkspace, sourceWorkspace } from '../datasources/workspace.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import type { Member } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const word = tag();
 const NAME_WORD = `planted-name-${word}`;

@@ -21,12 +21,23 @@ const NEXT_MAX_LENGTH = 512;
 export interface SecondFactorMarker {
   secondFactor: 'challenge';
 }
-declare module '@tanstack/react-router' {
-  interface HistoryState extends Partial<SecondFactorMarker> {
-    /** On `/login`: the page asked for without a session, which the address does not name. */
-    signinNext?: string;
-  }
+
+/** What the history entry of a sign-in page keeps of the page somebody wanted (`keepWanted`). */
+export interface KeptPage {
+  /** That page, which the address does not name. */
+  signinNext?: string;
+  /** The id of the one person who is led there; without it whoever signs in is. */
+  signinFor?: string;
 }
+declare module '@tanstack/react-router' {
+  interface HistoryState extends Partial<SecondFactorMarker>, KeptPage {}
+}
+
+/** The page `state` keeps, for the entry of the next sign-in page: never without its person. */
+export const keptOf = ({ signinNext, signinFor }: KeptPage): KeptPage => ({
+  ...(signinNext ? { signinNext } : {}),
+  ...(signinFor ? { signinFor } : {}),
+});
 
 /**
  * `value` when it is a path of this address a sign-in may return to, else undefined. The rule is
@@ -122,13 +133,27 @@ export function accountSearch(
 export const wantedPath = ({ shared, next }: SigninSearch): string | undefined =>
   shared ? `/shared/${shared}` : next;
 
-/** `search` with the page that was asked for without a session, when the history entry holds one. */
+/**
+ * `pathname` when it is the address of a shared screen (`/shared/<id>`, the id as the server writes
+ * it, at most one slash behind it), else undefined: the one page that is kept for its person when
+ * their session ends. Nothing on the app host, where no share opens.
+ */
+export function sharedNext(pathname: string): string | undefined {
+  const shared = /^\/shared\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/;
+  return !isAppHost() && shared.test(pathname) ? pathname : undefined;
+}
+
+/**
+ * `search` with the page the history entry keeps, when it keeps one. A page kept for one person is
+ * left out unless `person` is the id of that one, who is signed in now.
+ */
 export const withKept = <S extends SigninSearch>(
   search: S,
-  state: { signinNext?: unknown },
+  { signinNext, signinFor }: { signinNext?: unknown; signinFor?: unknown },
+  person?: string,
 ): S => ({
   ...search,
-  next: safeNext(state.signinNext) ?? search.next,
+  next: ((signinFor === undefined || signinFor === person) && safeNext(signinNext)) || search.next,
 });
 
 /** The address of the second-factor page that leads on to `next`. */
@@ -137,7 +162,10 @@ export const secondFactorTo = (next: string): string =>
 
 /** After a first factor the server answered with a challenge: on to `href` of that page. */
 export function toChallenge(history: RouterHistory, href: string): void {
-  history.replace(href, { secondFactor: 'challenge' } satisfies SecondFactorMarker);
+  history.replace(href, {
+    ...keptOf(history.location.state),
+    secondFactor: 'challenge',
+  } satisfies SecondFactorMarker & KeptPage);
 }
 
 /** What a person who left this page for Google or Microsoft comes back to (`social-calls.ts`). */
@@ -152,15 +180,19 @@ export function forgetLeft(): void {
   }
 }
 
-/** A wanted path that was too long for the link to the platform (`platformLink`), for this tab. */
+/**
+ * A wanted path the link to the platform does not name (`platformLink`), for this tab: too long, or
+ * kept for one person, whose id then stands before its first slash.
+ */
 export const LONG_NEXT_KEY = 'erp.signin.next';
 
-/** That path, once: it is gone afterwards. */
-export function takeLongNext(): string | undefined {
+/** That path, once: it is gone afterwards, also when it is not for `person`, who is signed in. */
+export function takeLongNext(person?: string): string | undefined {
   try {
-    const next = sessionStorage.getItem(LONG_NEXT_KEY);
+    const [, signinFor, next] =
+      /^([^/]*)(.*)$/s.exec(sessionStorage.getItem(LONG_NEXT_KEY) ?? '') ?? [];
     sessionStorage.removeItem(LONG_NEXT_KEY);
-    return safeNext(next);
+    return !signinFor || signinFor === person ? safeNext(next) : undefined;
   } catch {
     return undefined;
   }

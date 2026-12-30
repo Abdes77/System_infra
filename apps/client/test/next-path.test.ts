@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loginHref, secondFactorHref } from '../src/after-sign-in.ts';
 import {
+  keptOf,
   LONG_NEXT_KEY,
   type SigninSearch,
   safeNext,
@@ -205,6 +206,15 @@ describe('the search of a sign-in page', () => {
     expect(withKept({ next: '/p/1' }, { signinNext: '//evil.example' }).next).toBe('/p/1');
     expect(withKept({}, { signinNext: '/login' }).next).toBeUndefined();
   });
+
+  it('a page kept for one person is for nobody else, and never without a word who it is', () => {
+    const state = { signinNext: '/p/2', signinFor: 'u1' };
+    expect(withKept({ next: '/p/1' }, state, 'u1').next).toBe('/p/2');
+    expect(withKept({ next: '/p/1' }, state, 'u2').next).toBe('/p/1');
+    expect(withKept({}, state).next).toBeUndefined();
+    expect(keptOf(state)).toEqual(state);
+    expect(keptOf({ signinNext: '/p/2' })).toEqual({ signinNext: '/p/2' });
+  });
 });
 
 describe('a wanted path that was too long for a link', () => {
@@ -214,6 +224,16 @@ describe('a wanted path that was too long for a link', () => {
     sessionStorage.setItem(LONG_NEXT_KEY, '/p/1');
     expect(takeLongNext()).toBe('/p/1');
     expect(takeLongNext()).toBeUndefined();
+  });
+
+  it.each([
+    ['u1', '/p/1'],
+    ['u2', undefined],
+    [undefined, undefined],
+  ])('kept for the person u1, read for %s', (person, path) => {
+    sessionStorage.setItem(LONG_NEXT_KEY, 'u1/p/1');
+    expect(takeLongNext(person)).toBe(path);
+    expect(sessionStorage.length).toBe(0);
   });
 
   it('that leads elsewhere is refused, and gone', () => {

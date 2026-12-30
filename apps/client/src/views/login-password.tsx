@@ -12,7 +12,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { loginHref, platformPasswordLink, workspaceLogin } from '../after-sign-in';
 import { brandingQuery, forgetSession, type SigninRefusal } from '../api';
 import { isAppHost } from '../host';
-import { forgetLeft, type SigninSearch, wantedPath, withKept } from '../next-path';
+import { forgetLeft, keptOf, type SigninSearch, wantedPath, withKept } from '../next-path';
 import { brokenRule, type PasswordRule, requestPasswordCode, setPassword } from '../password-calls';
 import { announceSession } from '../session-signal';
 import { readOptions, type SigninOptions } from '../signin-options';
@@ -78,10 +78,7 @@ export function PasswordPage() {
   /** On the platform, asked by a workspace: the way back is that workspace's own sign-in page. */
   const workspace = appHost && search.workspace ? options?.workspace : null;
   /** What the history entry of `/login` is given. */
-  const kept = () => {
-    const { signinNext } = router.state.location.state;
-    return signinNext ? { signinNext } : {};
-  };
+  const kept = () => keptOf(router.state.location.state);
   function back(): void {
     if (workspace) window.location.assign(workspaceLogin(workspace.host, wanted()));
     else router.history.push(loginHref(search), kept());

@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/signed-in`, `/login/password`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/login/password`, `/signup`, `/signup/done` `/account` (the person's own ways of signing in and their sign-ins) and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/voice`, `/shared/<id>`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/login/password`, `/signup`, `/signup/done`, `/account` (the person's own ways of signing in and their sign-ins) and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
@@ -55,8 +55,6 @@ import {
   OrganisationRoute,
 } from './views/settings/org-pages';
 import { registry, TenantShell } from './views/shell';
-import { SignupDonePage } from './views/signup/done';
-import { SignupPage } from './views/signup/signup';
 
 // The settings pages for members, the groups, the domain and navigation are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
@@ -123,6 +121,9 @@ async function hasSession(): Promise<boolean> {
   }
 }
 
+/** The id of the person `me` names; undefined when it names nobody: their page stays shut then. */
+const personHere = (): string | undefined => cachedMe()?.user?.id;
+
 const rootRoute = createRootRoute({ component: Root });
 
 // The pages with the sign-in form are chunks of their own: whoever is signed in never needs them.
@@ -146,7 +147,8 @@ const loginRoute = createRoute({
     // (a user who is not a member, a locked workspace) leaves the page to sign in again.
     if (await hasSession().catch(() => false)) {
       forgetLeft();
-      throw redirect({ href: wantedPath(withKept(search, location.state)) ?? '/' });
+      const wanted = withKept(search, location.state, personHere());
+      throw redirect({ href: wantedPath(wanted) ?? '/' });
     }
   },
   loader: () => LoginPage.load(),
@@ -231,10 +233,10 @@ const authRoute = createRoute({
       if (!needsSecondFactor(error)) throw error;
       throw redirect({ href: secondFactorTo(location.publicHref) });
     });
-    if (!signedIn) throw redirect({ to: '/login', state: keepWanted(location.publicHref) });
+    if (!signedIn) throw redirect({ to: '/login', state: keepWanted(location) });
     if (!isAppHost()) {
-      // Back from a sign-in on the platform, whose link had no room for the wanted path.
-      const long = takeLongNext();
+      // Back from a sign-in on the platform, whose link did not name the wanted path.
+      const long = takeLongNext(personHere());
       if (long && location.pathname === '/') throw redirect({ href: long });
       // A locked workspace opens only the payment page, and needs no configuration for it.
       if ((await read(meQuery())).locked) {
@@ -416,6 +418,17 @@ const acceptInvitationRoute = createRoute({
   },
 });
 
+// The two signup pages are chunks too: they open on `app.<domain>` alone, so no workspace needs them
+// at its start (K6: not in the shell).
+const SignupPage = pageChunk(
+  () => import('./views/signup/signup'),
+  (m) => m.SignupPage,
+);
+const SignupDonePage = pageChunk(
+  () => import('./views/signup/done'),
+  (m) => m.SignupDonePage,
+);
+
 // Signup (`app.<domain>` only): the visitor may not be signed in yet; the page signs them in.
 const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -423,6 +436,8 @@ const signupRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { cancelled: boolean } => ({
     cancelled: search.cancelled === 1 || search.cancelled === '1' || search.cancelled === true,
   }),
+  loader: () => (isAppHost() ? SignupPage.load() : undefined),
+  pendingComponent: chunkPending('common', 'loading'),
   component: function Signup() {
     const { cancelled } = signupRoute.useSearch();
     return isAppHost() ? <SignupPage cancelled={cancelled} /> : <NotFound />;
@@ -436,6 +451,8 @@ const signupDoneRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { signupId: string } => ({
     signupId: typeof search.signupId === 'string' ? search.signupId : '',
   }),
+  loader: () => (isAppHost() ? SignupDonePage.load() : undefined),
+  pendingComponent: chunkPending('common', 'loading'),
   component: function SignupDone() {
     const { signupId } = signupDoneRoute.useSearch();
     return isAppHost() ? <SignupDonePage signupId={signupId} /> : <NotFound />;

@@ -2,9 +2,10 @@
 // src/knowledge/look-up.ts). A real database and two tenants, seeded once; the model is the AI
 // SDK's `MockLanguageModelV4` through `modelHooks.languageModel`.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { ModelMessage, Tool } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { modelHooks, runModelSteps } from '../../src/adapters/model.ts';
 import { UnknownKnowledgeReaderError } from '../../src/knowledge/errors.ts';
@@ -30,6 +31,14 @@ import {
   seedFacts,
   setAiSends,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 

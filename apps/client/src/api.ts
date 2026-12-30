@@ -21,6 +21,8 @@ import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
+import { isAppHost } from './host';
+import { type KeptPage, sharedNext } from './next-path';
 import { offlineView } from './offline-view';
 
 export type AppEventName =
@@ -144,13 +146,22 @@ const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSch
 
 /** Whether the server knew this document's session once, or the person signed out here. */
 let hadSession = false;
+/** The id of the last person `me` named here; undefined once they signed out. */
+let lastPerson: string | undefined;
 
 /**
  * The state of the `/login` entry that a page asked for without a session leads to: it keeps that
- * page. Not once this document has had a session: the next person need not be the same.
+ * page. Once this document has had a session the next person need not be the same: then only a
+ * shared screen is kept, and for the person of that session alone. A shared screen is kept by its
+ * path, without what stands behind it. The platform address has no page to keep here.
  */
-export const keepWanted = (href: string): { signinNext?: string } =>
-  hadSession || href === '/' ? {} : { signinNext: href };
+export function keepWanted(to: { pathname: string; publicHref: string }): KeptPage {
+  const shared = sharedNext(to.pathname);
+  if (hadSession) {
+    return shared && lastPerson ? { signinNext: shared, signinFor: lastPerson } : {};
+  }
+  return isAppHost() || to.publicHref === '/' ? {} : { signinNext: shared ?? to.publicHref };
+}
 
 /** `window`: a refusal for the sign-in raises `signin-again`; the offline queue asks by itself. */
 const interceptorsFor = (window: boolean) => [
@@ -171,6 +182,9 @@ const interceptorsFor = (window: boolean) => [
       watcher?.answered(Date.now() - began);
       // Every procedure but this one asks for a session. (A start from the device copy asks none.)
       if (path?.[0] !== 'branding') hadSession = true;
+      if (path?.join('.') === 'me.get') {
+        lastPerson = (answer as { user?: { id?: string } }).user?.id;
+      }
       return answer;
     } catch (error) {
       if (!givenUp(signal)) watcher?.failed(error);
@@ -549,6 +563,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
   hadSession = true;
+  lastPerson = undefined;
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
   const late = new AbortController();

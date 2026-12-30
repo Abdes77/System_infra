@@ -3,7 +3,7 @@
 // the AWS_* variables the provider would otherwise read and proves they change nothing: the
 // endpoint, the region and the signature come from AI_BEDROCK_* alone. No network: fetch is
 // stubbed.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   type AiRoute,
@@ -13,6 +13,12 @@ import {
   setMockFixtures,
 } from '../../src/adapters/model.ts';
 import { routeOf } from '../../src/ai/route.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const tools = {
   describe_schema: { description: 'Schema', inputSchema: z.object({}) },

@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Attacks of the independent review (TIMPRS08) that every format and the archive around it must stand.
 import chardet from 'chardet';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { openArchive } from '../../src/archive.ts';
 import { type ReadResult, readSource } from '../../src/index.ts';
 import { Budget, effectiveLimits } from '../../src/limits.ts';
@@ -12,6 +12,11 @@ import { shapeFault } from '../damage/shape.ts';
 import { archive, repeatedly, zipped } from '../make/archive.ts';
 import { utf8, utf16 } from '../make/bytes.ts';
 import { parts, rows, t, text, texts } from '../make/workbook.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 /** Names a plain object, a promise or `JSON.stringify` would take for something else. */
 const NAMES = ['__proto__', 'constructor', 'toJSON', 'then', 'valueOf', 'length'];

@@ -139,6 +139,9 @@ async function open(path: string) {
   });
   await settle();
   const type = async (selector: string, value: string) => {
+    // The signup page is a chunk of its own: on a busy machine it comes later than `settle` waits.
+    const until = Date.now() + 3000;
+    while (!host.querySelector(selector) && Date.now() < until) await settle(1);
     const input = host.querySelector<HTMLInputElement>(selector);
     if (!input) throw new Error(`no ${selector} in: ${host.textContent}`);
     await act(async () => {

@@ -102,10 +102,11 @@ export function Root() {
     () =>
       onAppEvent('unauthenticated', () => {
         forgetSession();
-        const { pathname, publicHref } = router.state.location;
+        // The address asked for, also while its route still loads (`authRoute` goes there too).
+        const { location } = router.state;
         // The pages of the sign-in need no session: what is typed there stays.
-        if (['/login', SECOND_FACTOR_PATH, PASSWORD_PATH].includes(pathname)) return;
-        void router.navigate({ to: '/login', state: keepWanted(publicHref) });
+        if (['/login', SECOND_FACTOR_PATH, PASSWORD_PATH].includes(location.pathname)) return;
+        void router.navigate({ to: '/login', state: keepWanted(location) });
         if (appHost) drawAnew();
       }),
     [router, appHost],

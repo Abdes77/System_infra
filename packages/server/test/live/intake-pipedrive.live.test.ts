@@ -13,8 +13,9 @@
 import { writeSync } from 'node:fs';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { egressFromEnv } from '@erp/egress';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { createConnection, removeConnection } from '../../src/connectors/index.ts';
 import {
@@ -29,6 +30,13 @@ import {
   type SourceField,
 } from '../../src/intake/sources/index.ts';
 import { seedTenant } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const token = process.env.INTAKE_PIPEDRIVE_TOKEN;
 if (!token) {

@@ -6,9 +6,10 @@
 import type { CountryPack } from '@erp/country-packs';
 import { fixtureRegistry } from '@erp/country-packs/testing';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { localDay } from '@erp/money';
 import { determineTax } from '@erp/tax';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   packCodesAt,
   setSettings,
@@ -45,6 +46,13 @@ import {
   useXaWith,
   xaCode,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = '2026-12-23';
 const names = (codes: readonly { code: string }[]) => codes.map((c) => c.code);

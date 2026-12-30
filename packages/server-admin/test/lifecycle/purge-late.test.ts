@@ -10,6 +10,7 @@
 // Since repairs 22 a deletion past its line marks the tenant's database (`closeTenantToChanges`): no app
 // role writes for the tenant any more, so what comes late in the other cases is the owner's write.
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
 import {
@@ -33,6 +34,19 @@ import {
   setStatus,
   stubStores,
 } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const hooks = vi.hoisted(() => ({
   beforeBatch: undefined as undefined | ((tenantId: string, table: string) => Promise<void>),

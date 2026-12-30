@@ -14,10 +14,10 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
+import { closeConnections, purgeTenant } from '@erp/db/testing';
 import type { SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   actor,
   autoNumberOf,
@@ -41,6 +41,13 @@ import {
 import { testApp } from '../../src/testing.ts';
 import { addEntity, inTenant, may } from '../money/numbering-support.ts';
 import { INVOICE_TEMPLATE_ID, invoiceWorkspace } from './invoice-template.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /**
  * What the mock below reads and tells: a step to run in the open change of the next raise, the

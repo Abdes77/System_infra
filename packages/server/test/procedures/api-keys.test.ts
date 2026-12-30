@@ -6,10 +6,10 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion, getPublished, loadConfigInput } from '@erp/config/server';
 import { AUDIT_TABLES, OUTBOX_TABLES, platformApi, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
 import { call } from '@orpc/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_KEY_PREFIX, parseApiKey } from '../../src/api-keys/format.ts';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
@@ -32,6 +32,17 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /**
  * Run after each load of the configuration, with its number since `count` was set to 0. In a call of

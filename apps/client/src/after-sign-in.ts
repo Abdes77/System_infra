@@ -6,9 +6,11 @@
 // workspace knows that the person signed in just now, or has asked them.
 import { ownCache } from '@erp/runtime';
 import type { RegisteredRouter } from '@tanstack/react-router';
-import { api, errorCode, forgetSession, queryClient } from './api';
+import { api, errorCode, forgetSession, meQuery, needsSecondFactor, queryClient } from './api';
 import { redeemUrl } from './host';
 import {
+  type KeptPage,
+  keptOf,
   LONG_NEXT_KEY,
   PASSWORD_PATH,
   PLATFORM_METHODS,
@@ -17,6 +19,7 @@ import {
   type SigninSearch,
   signinSearch,
   wantedPath,
+  withKept,
 } from './next-path';
 import { announceSession, ownerQuery } from './session-signal';
 import { readOptions } from './signin-options';
@@ -175,6 +178,7 @@ async function openNamed(
 
 /**
  * The one way on after a finished sign-in: into the workspace, or to the wanted path, or to `/`.
+ * A page this history entry keeps for one person opens when it is they who signed in.
  * What was read for the person before is forgotten and the other tabs are told. A workspace that
  * does not open leads to the picker, which says why. The route guard sends a session that still
  * needs its second factor on to that page. False when the session was gone, or somebody else's, by
@@ -186,8 +190,22 @@ export async function goOnAfterSignIn(
 ): Promise<boolean> {
   forgetSession();
   announceSession();
-  const path = wantedPath(search);
+  let path = wantedPath(search);
   if (!search.workspace) {
+    const { state } = router.state.location;
+    if (state.signinFor) {
+      try {
+        // The guard of the page reads the same, so it is asked once.
+        const me = await queryClient.fetchQuery({ ...meQuery(), networkMode: 'always' });
+        path = wantedPath(withKept(search, state, me.user.id));
+      } catch (error) {
+        // Who it is will be known after the second factor.
+        if (needsSecondFactor(error)) {
+          router.history.replace(secondFactorHref(search), keptOf(state));
+          return true;
+        }
+      }
+    }
     if (path) router.history.replace(path);
     else await router.navigate({ to: '/' });
     return true;
@@ -241,11 +259,14 @@ export function callbackPath({ workspace, next }: SigninSearch): string {
 /**
  * The link from a workspace's page to a method that works on the platform address: the person signs
  * in there, whatever session that address holds (`again`), and comes back into the workspace.
- * `search` holds the kept path already (`withKept`). A wanted path that makes the link too long
- * stays in this tab's storage; the workspace's `/` leads on to it (`takeLongNext`).
+ * `search` holds the kept path already (`withKept`). A wanted path that makes the link too long,
+ * or that is kept for one person, stays in this tab's storage; the workspace's `/` leads on to it
+ * (`takeLongNext`).
  */
 export function platformLink(method: PlatformMethod, options: PlatformLinkOptions): string {
-  const { href, long } = platformHref(method, options);
+  const { href, long: tooLong } = platformHref(method, options);
+  const { signinFor, signinNext } = options.kept ?? {};
+  const long = signinFor ? `${signinFor}${signinNext}` : tooLong;
   if (long === undefined) return href;
   try {
     sessionStorage.setItem(LONG_NEXT_KEY, long);
@@ -282,4 +303,6 @@ export interface PlatformLinkOptions {
   search: SigninSearch;
   /** "Stay signed in" is ticked. */
   remember: boolean;
+  /** What the history entry keeps: a page kept for one person is not in `search`. */
+  kept?: KeptPage | undefined;
 }

@@ -3,6 +3,7 @@ import { newId } from '@erp/db/id';
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
+  'signup.regions': { input: () => undefined, swap: {} },
   'signup.start': {
     input: () => ({ workspaceName: 'K1 isolation', subdomain: `k1s${newId().slice(-12)}` }),
     swap: {},

@@ -21,6 +21,7 @@
 import { readFileSync, writeSync } from 'node:fs';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import {
   type Egress,
   EgressError,
@@ -28,7 +29,7 @@ import {
   type EgressRequest,
   egressFromEnv,
 } from '@erp/egress';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { createConnection, removeConnection } from '../../src/connectors/index.ts';
 import { CURSOR, NOTION_HOST } from '../../src/connectors/types/notion.ts';
@@ -45,6 +46,13 @@ import {
 import { propertiesOf } from '../../src/intake/sources/notion-cells.ts';
 import { groupsOf, isPropertyId } from '../../src/intake/sources/notion-ids.ts';
 import { seedTenant } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- the locks ----------
 

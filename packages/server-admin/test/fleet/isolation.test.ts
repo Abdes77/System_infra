@@ -9,7 +9,7 @@
 // is planted in a `tenant*` schema.
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { poolProbe, tenantDatabases, withConn } from '@erp/db/testing';
+import { closeTenantPool, poolProbe, tenantDatabases, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
 import { afterAll, describe, expect, it } from 'vitest';
 import { readCursor, releaseLease, takeLease } from '../../src/fleet/cursors.ts';
@@ -255,6 +255,8 @@ describe('the real probe', () => {
           ),
         ),
       );
+      // Not left idle beside the pools of the other test processes.
+      await closeTenantPool(db.id, 'admin');
       expect(settings.flat().map((r) => r.t ?? '')).toEqual(settings.map(() => ''));
     }
     expect(await roleSettings()).toEqual(before);

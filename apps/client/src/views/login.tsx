@@ -19,7 +19,14 @@ import {
 } from '../after-sign-in';
 import { brandingQuery, signOut } from '../api';
 import { isAppHost } from '../host';
-import { forgetLeft, type SigninSearch, takeLongNext, toChallenge, withKept } from '../next-path';
+import {
+  forgetLeft,
+  keptOf,
+  type SigninSearch,
+  takeLongNext,
+  toChallenge,
+  withKept,
+} from '../next-path';
 import {
   announceSession,
   type PlatformOwner,
@@ -104,8 +111,7 @@ function SignIn() {
 
   /** Another search for this history entry, which keeps the page that was asked for. */
   function readdress(to: SigninSearch): void {
-    const { signinNext } = router.state.location.state;
-    router.history.replace(loginHref(to), signinNext ? { signinNext } : {});
+    router.history.replace(loginHref(to), keptOf(router.state.location.state));
   }
   const readError = useRef(false);
   useEffect(() => {
@@ -119,14 +125,13 @@ function SignIn() {
   /** What the page that set a password left for this one. */
   const [arrived] = useState(() => router.state.location.state);
   function toPassword(email: string): void {
-    const { signinNext } = router.state.location.state;
     router.history.push(passwordHref(search), {
+      ...keptOf(router.state.location.state),
       signinEmail: email,
-      ...(signinNext ? { signinNext } : {}),
     });
   }
 
-  /** With the page that was asked for without a session. */
+  /** With the page that was asked for without a session, unless it is kept for one person. */
   function wanted(): SigninSearch {
     const kept = withKept(search, router.state.location.state);
     // A path the provider's way back had no room for.
@@ -191,6 +196,7 @@ function SignIn() {
             initialEmail={arrived.signinEmail}
             onForgotten={toPassword}
             search={wanted()}
+            kept={keptOf(router.state.location.state)}
             beginWith={search.method}
             onLeave={() => search.method && readdress({ ...search, method: undefined })}
             notice={refused}

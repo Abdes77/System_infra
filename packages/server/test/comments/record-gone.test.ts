@@ -2,8 +2,9 @@
 // The record is read in one transaction and the comment written in the next; here the record goes,
 // or leaves the caller's sight, exactly between the two, and while the write holds it.
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { NotFoundError } from '@erp/records';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type CommentCaller,
   createComment,
@@ -18,6 +19,17 @@ import {
   peopleOf,
   rowsOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 let ws: CommentWorkspace;
 let admin: CommentCaller;

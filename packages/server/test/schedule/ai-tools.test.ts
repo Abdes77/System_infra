@@ -6,6 +6,7 @@
 import { schemas } from '@erp/api-contract';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
@@ -47,6 +48,13 @@ import {
   storeDayLimit,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The real holds; while `lost.confirm` is set, the connection is lost just before a hold is
 // confirmed, when its booking record is written already.

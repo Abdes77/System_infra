@@ -19,7 +19,12 @@ import {
 import { type PlatformLinkOptions, platformHref, platformLink } from '../after-sign-in';
 import { type SigninRefusal, sendCode, signInWithCode } from '../api';
 import { isAppHost } from '../host';
-import { PLATFORM_METHODS, type PlatformMethod, type SigninSearch } from '../next-path';
+import {
+  type KeptPage,
+  PLATFORM_METHODS,
+  type PlatformMethod,
+  type SigninSearch,
+} from '../next-path';
 import { signInWithPassword } from '../password-calls';
 import { keepChoice, keptChoice, type SigninOptions, type SigninView } from '../signin-options';
 import { leaveFor, type SocialMethod, type SocialRefusal } from '../social-calls';
@@ -94,6 +99,8 @@ export interface SignInFormProps {
    * which leave the page. Without it neither is offered.
    */
   search?: SigninSearch | undefined;
+  /** The page kept for one person, for the same links (`KeptPage`). */
+  kept?: KeptPage | undefined;
   /** A workspace's links open a tab of their own, so that the page with the form stays. */
   inNewTab?: boolean;
   /** The platform's method to begin with: a provider starts by itself, once. */
@@ -358,6 +365,7 @@ export function SignInForm(props: SignInFormProps) {
                     platformUrl: options?.platformUrl ?? '',
                     search: search ?? {},
                     remember: offersRemember && choice.remember,
+                    kept: props.kept,
                   }}
                   look={look}
                   inNewTab={opens}
