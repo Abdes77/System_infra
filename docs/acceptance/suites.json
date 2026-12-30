@@ -65,9 +65,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 18.1,
-    "at": "2026-12-29T22:09:46.917Z",
-    "tail": "selftest: record-tables/v2-column-type fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest ok: 191 fixtures of 37 checks"
+    "seconds": 23.4,
+    "at": "2026-12-30T08:42:15.363Z",
+    "tail": "selftest: automations-registered/aliased-caller fails as expected\nselftest: automations-registered/missing-reason fails as expected\nselftest: automations-registered/stale-entry fails as expected\nselftest: automations-registered/unlisted-caller fails as expected\nselftest: automations-registered/unlisted-schedule fails as expected\nselftest: automations-registered/unreadable-schedule-name fails as expected\nselftest: automations-registered/unregistered-key fails as expected\nselftest: neutral-words/catalog fails as expected\nselftest: neutral-words/exception-count fails as expected\nselftest: neutral-words/exception-other-file fails as expected\nselftest: neutral-words/file-name fails as expected\nselftest: neutral-words/identifier fails as expected\nselftest: neutral-words/phrase fails as expected\nselftest: neutral-words/plural fails as expected\nselftest: neutral-words/string fails as expected\nselftest: neutral-words/swedish fails as expected\nselftest: neutral-words/table fails as expected\nselftest: neutral-words/template fails as expected\nselftest: neutral-words/unused-exception fails as expected\nselftest ok: 277 fixtures of 48 checks"
   },
   {
     "id": "rehearse:restore",
