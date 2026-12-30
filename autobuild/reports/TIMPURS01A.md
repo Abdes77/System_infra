@@ -1,7 +1,6 @@
-STATUS: NOT GREEN: the whole verify is not run yet
+STATUS: DONE
 
-The code, the tests and the decisions are finished, and main (b7b7de539b) is merged. The whole `pnpm verify` was not started:
-the coordinator has something to decide first (hand-back of 30 December 2026). The run and its line are still to come.
+The code, the tests and the decisions are finished, and main (b7b7de539b) is merged.
 
 ## Done when
 
@@ -17,7 +16,8 @@ the coordinator has something to decide first (hand-back of 30 December 2026). T
   Once, by a script that is not kept: 396 JPEGs of the 44 documents (turns 0 and 90, cut and `drawPage`) against the code
   of HEAD: 0 different.
 - **Typecheck, lint, check: met.** `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each.
-- **A full verify at exit 0: open**, see above.
+- **A full verify at exit 0: met.** `pnpm verify` on the merged tree (e57ada5ff3), `.tmp/timpurs01a-verify.log`: 3,509 files and
+  154,174 tests passed, 41 and 89 skipped; `verify: ok in 3464.0 s`, `exit 0`.
 
 Interface: the signature of S01R did not change. On the wire there is one message more, `{ type: 'hidden', hiddenText }`,
 after the last picture and before `done`. `DrawTaskInput` has `since`, which the entry sets. `cutWith` in `draw.ts` is
@@ -91,7 +91,11 @@ Existing code: nothing was searched outside; this is glue around pdf.js and this
 Mutations tried by hand, each caught by a test: the decoder left on, blanks skipped as in reading, undecoded
 pictures ignored, `dense` ignored, a page that cannot be drawn ignored, doubtful glyphs ignored, counts not compared, a wrong answer taken for a stop.
 
-Verify notes: no whole run yet.
+Verify: exit 0
+
+Verify notes: one whole run, started by the coordinator on the clean tree at 06:00 UTC on 30 December 2026; the builder read its
+end. Before it, on the merged tree, the builder ran the step's nine narrow checks: exit 0 each (202 and 510 tests passed).
+Attempt 1 was refused by the gate because of the coordinator's merge of main during the step, not because of the work.
 
 Time notes: none.
 
