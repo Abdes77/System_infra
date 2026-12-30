@@ -7,7 +7,7 @@ import { WorkCounter } from '../../../tools/test/work.ts';
 import { type MarketFind, matches, textIssues, type WantedFind } from '../src/index.ts';
 import { chance } from './chance.ts';
 import { honestTexts } from './honest-texts.ts';
-import { cpuGrowth, msOf, workOver, workTold } from './measure.ts';
+import { cpuGrowth, largeWorkOver, msOf, type Twice, workTold } from './measure.ts';
 
 /**
  * Counting takes many times as long as the work, so it is done on a fourth of the size, or a fortieth
@@ -104,12 +104,7 @@ describe('matches', () => {
   });
 
   it('costs at most 8 times the CPU time for 4 times the pairs', () => {
-    const { times, told } = cpuGrowth(
-      () => run(PAIRS),
-      () => run(4 * PAIRS),
-      8,
-      2,
-    );
+    const { times, told } = cpuGrowth([() => run(PAIRS)], () => run(4 * PAIRS), 8, 1);
     console.log(`matches, 4 times the pairs: ${told}, ${times.toFixed(1)}`);
     expect(times, told).toBeLessThanOrEqual(8);
   });
@@ -117,10 +112,11 @@ describe('matches', () => {
   describe('counted', () => {
     const { counter, market } = countedMarket();
     it('costs at most 8 times the work for 4 times the pairs', () => {
-      const { over, one, more } = workOver(
+      const twice = (pairs: number): Twice => [() => run(pairs, market.matches), () => run(pairs)];
+      const { over, one, more } = largeWorkOver(
         counter,
-        () => run(PAIRS / COUNTED_PAIRS, market.matches),
-        () => run((4 * PAIRS) / COUNTED_PAIRS, market.matches),
+        twice(PAIRS / COUNTED_PAIRS),
+        twice((4 * PAIRS) / COUNTED_PAIRS),
         8,
       );
       console.log(`matches: ${workTold(one)} to ${workTold(more)}`);
@@ -204,15 +200,14 @@ describe('textIssues', () => {
     expect(readings).toHaveLength(Object.keys(SOURCES).length);
   });
 
-  const sized = (source: string, length = LENGTH) =>
-    [fill(source, length), fill(source, 8 * length)] as const;
-
   it.each(Object.entries(SOURCES))(
     'costs at most 20 times the CPU time for 8 times: %s',
     (name, source) => {
-      const [small, large] = sized(source);
+      const large = fill(source, 8 * LENGTH);
       const { times, told } = cpuGrowth(
-        () => textIssues(small, look),
+        Array.from({ length: 8 }, () => fill(source, LENGTH)).map(
+          (small) => () => textIssues(small, look),
+        ),
         () => textIssues(large, look),
         20,
       );
@@ -226,12 +221,15 @@ describe('textIssues', () => {
     it.each(Object.entries(SOURCES))(
       'costs at most 20 times the work for 8 times: %s',
       (name, source) => {
-        const [small, large] = sized(source, LENGTH / COUNTED);
-        for (const text of [small, large]) market.textIssues(text, look);
-        const { over, one, more } = workOver(
+        const twice = (length: number): Twice => {
+          const text = fill(source, length);
+          for (const find of [market.textIssues, textIssues]) find(text, look);
+          return [() => market.textIssues(text, look), () => textIssues(text, look)];
+        };
+        const { over, one, more } = largeWorkOver(
           counter,
-          () => market.textIssues(small, look),
-          () => market.textIssues(large, look),
+          twice(LENGTH / COUNTED),
+          twice((8 * LENGTH) / COUNTED),
           20,
         );
         console.log(`${name}: ${workTold(one)} to ${workTold(more)}`);

@@ -478,9 +478,9 @@ describe('ten times the size', () => {
   it.each(cases)(
     'of $name costs a $kind at most 20 times the CPU time',
     ({ kind, name, small, make, parse }) => {
-      const [one, ten] = [make(small), make(10 * small)];
+      const ten = make(10 * small);
       const { times, told } = cpuGrowth(
-        () => parse(one),
+        Array.from({ length: 10 }, () => make(small)).map((one) => () => parse(one)),
         () => parse(ten),
         MOST_TIMES,
       );

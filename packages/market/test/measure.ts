@@ -42,17 +42,25 @@ export function msOf(call: Call, target: number, readings = 30): { ms: number; a
 }
 
 /**
- * How many times the CPU time of `small` that of `large` is, by the least reading of each. The two are
- * read in turns, `least` rounds and then until the growth is within `limit`, 40 rounds at most.
+ * How many times the CPU time of one call of `small` that of `large` is, by the least reading of each.
+ * `small` holds as many inputs of its size, each made by itself, as `large` is larger: called again and
+ * again with one small input, V8 and the caches of the machine know it by heart, and a large one beside
+ * it seems to cost up to half as much again as it does. The two are read in turns, the small ones before
+ * and after the large one, `least` rounds and then until the growth is within `limit`, 40 at most.
  */
-export function cpuGrowth(small: Call, large: Call, limit: number, least = 5) {
-  const [readSmall, readLarge] = [reader(small), reader(large)];
-  let [one, more] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+export function cpuGrowth(small: readonly Call[], large: Call, limit: number, least = 5) {
+  const readAll = reader(() => {
+    for (const call of small) call();
+  });
+  const readSmall = () => readAll() / small.length;
+  const readLarge = reader(large);
   const start = process.cpuUsage();
+  let one = readSmall();
+  let more = Number.POSITIVE_INFINITY;
   let rounds = 0;
   while (rounds < least || (rounds < 40 && more / one > limit)) {
-    one = Math.min(one, readSmall());
     more = Math.min(more, readLarge());
+    one = Math.min(one, readSmall());
     rounds += 1;
     const { user, system } = process.cpuUsage(start);
     if (user + system > MOST_READING && more / one > limit) break;
@@ -71,10 +79,23 @@ const MOST_STEPS = 200_000_000;
  * code keeps something from one call to the next, as the kind of a character, calls both once first.
  */
 export function workOver(counter: WorkCounter, small: Call, large: Call, limit: number) {
-  const [one, more] = [counter.count(small, MOST_STEPS), counter.count(large, MOST_STEPS)];
-  const over = KINDS.filter((kind) => !(more[kind] <= limit * one[kind]));
+  return over(counter.count(small, MOST_STEPS), counter.count(large, MOST_STEPS), limit);
+}
+
+/** A call on the modules the counter counts, and the same one on those loaded before it started. */
+export type Twice = readonly [counted: Call, same: Call];
+
+/** As `workOver`, for work that takes `count` seconds beside other programs (`countLarge`). */
+export function largeWorkOver(counter: WorkCounter, small: Twice, large: Twice, limit: number) {
+  const count = ([counted, same]: Twice) => counter.countLarge(counted, same, MOST_STEPS);
+  return over(count(small), count(large), limit);
+}
+
+function over(one: Room, more: Room, limit: number) {
   const found: Partial<Room> = {};
-  for (const kind of over) found[kind] = more[kind] / one[kind];
+  for (const kind of KINDS) {
+    if (!(more[kind] <= limit * one[kind])) found[kind] = more[kind] / one[kind];
+  }
   return { over: found, one, more };
 }
 
