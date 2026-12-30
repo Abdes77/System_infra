@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIP10S07",
-    "phase": "build",
+    "phase": "review",
     "attempt": 3,
     "base": "e78d6dc6290d67e4f0e81eb33ab392f256a825a7",
     "issued": false,
-    "issued_at": "2026-12-30T06:58:52Z",
-    "idle": 0
+    "issued_at": "2026-12-30T07:00:13Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIP10S01": {
@@ -99,7 +100,7 @@
     "TIP10S06",
     "TIP10S08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ENGEzZbvbihcncQ9WjNW1V",
   "runner_started_at": "2026-12-24T23:50:09Z",
   "taken_over_at": "2026-12-30T07:00:10Z",
   "last_failure": {
