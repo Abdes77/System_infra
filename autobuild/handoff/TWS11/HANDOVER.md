@@ -6,15 +6,16 @@ At the first wake after any stop of more than two hours, before any work:
 2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
 3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (3709b473e or later) between two steps, so before S06b is issued.
 
-Written 30 December 2026, 00:50 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
+Written 30 December 2026, 07:35 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Chain session since 29 December: `session_01Mqro99bdfY6PbkSeyZdbo5`. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`, and section 23.2 of `autobuild/handoff/CHAIN_D.md` on `claude/youthful-faraday-hk8jed`; plan `autobuild/plan.json` (notes 1 to 12); each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- Done and reviewed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b.
-- **S06b**: built (c46dc8ec6c, 0116acf30a), report written, still issued. Main 4117a99956 (052c6c193a) and 13d894911d are merged. Full local run on 052c6c193a: exit 1, 147,072 passed, 2 red: `html.test.ts` by time (repaired, counted work) and TWS18's `review-order41.test.ts` by file order (chain A repairs it, pull request 292).
-- **Next act** (ruling 1031, GitHub's run counts as the whole verify): when the jobs of pull request 234 have finished, open the DRAFT pull request of TWS11; when its jobs are green write the line `Verify:` and the run into the report, `gate --wait 540`, then the review (Opus high). It also reads 57467cd1e, `knowledge/restore.ts`, `extract.ts`, the ten lines in `export-columns.ts`, `drops` for `knowledge.pictures`. The door test alone red: run that job again once, write both down.
+- Done and reviewed (15 of 27): M1, S05a, S05b, S05d, S05c, S06, S07b, S06b. S06b's whole run: exit 0 in 4,830 s on 891960cfb1.
+- Main b7b7de539b is merged (2bfb8c2362). The join with TSI1 (`extract.ts`, `automation-run.ts`: private facts go before the version's limits, files and public pages are recorded by counts only) was read by the session, not yet by an independent reviewer: S07's reviewer reads it (`.tmp/session/MERGE4_REPORT.md`, points at its end).
+- **S07 is issued** (07:32 UTC), its builder runs; progress in `.tmp/session/S07-progress.md`.
+- **The way of a step now**: build; independent review of the working tree (report first to `.tmp/session/`); ONE whole run by the session over both (`.tmp/session/verify-now.sh`, or GitHub's on draft pull request 293 when the lane needs no machines); the line `Verify:` into the report; `gate`; the same reviewer writes the formal review file; `gate`. Push with `.tmp/session/push-quiet.sh`: it cancels the run on 293 that a push starts. Merge main only between two steps (`pause` before the gate that closes the review).
 
 ## What comes next, in order
-1. S07, S10a, S08; S09, S09b, S09c, S10b; the screens S10c to S10f once TUI18 is in main (blocks first, part-60.md section 11); S11a, S11b (TWS5 and TWS18 are in main); closing (CHAIN.md step 6). Small steps of one package may be built and reviewed as one.
+1. S07, S10a, S08; S09 (holds S09b), S09c (item 5: pictures after a restore), S10b; the screens S10c to S10f once TUI18 is in main (blocks first, part-60.md section 11); S11a, S11b (TWS5 and TWS18 are in main); closing (CHAIN.md step 6). Small steps of one package may be built and reviewed as one.
 - To change the plan or a brief: `pause` BEFORE the gate that closes a review, then edit, `replan`, `resume`, `next`.
 - S10a: an agent that built or reviewed none of S01 to S05c. S11a: one that saw none of the work, starting with a holdout.
 

@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS11S07",
+    "phase": "build",
+    "attempt": 1,
+    "base": "2bfb8c2362d4d7cbb977207e254fb2b4045cf577",
+    "issued": true,
+    "issued_at": "2026-12-30T07:25:40Z"
+  },
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -99,7 +106,7 @@
     },
     "TWS11S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS11S07b": {
       "status": "done",
@@ -220,6 +227,5 @@
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-30T06:03:45Z",
-  "reason": "Between S06b and S07: S09c's brief takes TWS11-S06b-1 (ruling of 30 December 2026), and main b7b7de539b is merged"
+  "taken_over_at": "2026-12-30T06:03:45Z"
 }
