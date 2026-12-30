@@ -1,6 +1,8 @@
 STATUS: DONE
 
-Full run: left to the session
+Verify: exit 0 in 5385 s (3383 test files, 148528 tests)
+
+Run by the session on databases made anew, on this step's code with `main` 79c123d8e2 and d4d0c906cd merged in; two earlier starts were stopped red on tests of `main` (TADS-F16; `revenue/deletion.test.ts`).
 
 Size: about 470 changed lines of code + about 1,570 of tests and attack cases (without the count baseline)
 
