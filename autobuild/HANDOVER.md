@@ -51,7 +51,7 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
 - **Whole runs on GitHub** (order 1031 and the chain session, 30 December): local runs stay red until main has the repair of `revenue/deletion.test.ts`. So: the review gate without a local run closes the step in `ab.mjs`
   as "owes its whole run"; the draft pull request ("Final build, TAS12: ...", first line "draft, not for the lane") gives it on the closing commit; the next step is built meanwhile, and its review gate refuses until the
   step before has it (`node autobuild/checks/whole-runs.mjs all` shows what is owed). One run at a time, cancel own older ones, push for none while a pull request of the lane waits for a machine. Before S05 starts nothing is owed.
-  With main's repair merged here a local run counts as well. A red on GitHub: repair it, or name its cause outside the track as under "Red"; never pass over it.
+  Main 79c123d8e has the repair and is merged here since S01b's build: a local run counts again and is the usual way. S01a and S01b (small, one package) share one whole run, that of S01b after its review (point 2 of the order). A red on GitHub: repair it, or name its cause outside the track as under "Red"; never pass over it.
 
 ## Runs
 

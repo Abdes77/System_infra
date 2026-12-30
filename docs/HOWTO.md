@@ -779,6 +779,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
+| `pnpm dev:stack --regions [--no-seed]` | the client API of two regions over the local target `regions` (track TS7B): router 3200, EU API 3100, North American API 3110, Stripe stand-in 12111; platform `http://app.localhost:3200`, workspaces `http://<name>.ws.localhost:3200`, API only; sign-in codes in `.tmp/inbox-regions`, connector calls in `.tmp/egress-regions`; not beside the normal stack (shared ports) |
+| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system until track TS6B has landed) |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
@@ -822,6 +824,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:live intake-monday` | reads the account, the boards, the fields and two pages of the first boards, a cursor, a group, subitems and users of a monday.com account with `INTAKE_MONDAY_TOKEN`, needs the local database, prints counts, our codes and lengths only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVD-1) |
 | `pnpm test:live intake-notion` | reads the account, the tables, one page of each and the people of a Notion test workspace and asks what no page states; prints counts only. Three locks: `INTAKE_NOTION_TOKEN` set; the item TIMPVN-1 of `docs/HUMAN_TODO.md` ticked and answered `yes`; `ERP_LIVE=1`, which `pnpm test:live` sets (so `pnpm verify` never calls Notion). Not before the terms are answered |
 | `pnpm test:live intake-jobber` | reads a Jobber test account with `INTAKE_JOBBER_ACCESS_TOKEN` (an access token that lasts an hour): the account, one page of each list, the definitions of custom fields; prints counts, costs and names of Jobber's types, no value of the account; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVJ-1) |
+| `pnpm test:live intake-google` | reads a test sheet and the address book of one Google account with `INTAKE_GOOGLE_ACCESS_TOKEN` (scopes `spreadsheets.readonly` and `contacts.readonly`, lives one hour) and `INTAKE_GOOGLE_SPREADSHEET` (the sheet's link), writes nothing and prints counts, lengths, statuses and codes only; each part is skipped without its variables (`docs/HUMAN_TODO.md`, 12.TIMPVG-5) |
+| `pnpm test:live intake-microsoft` | reads an Outlook address book with `INTAKE_MICROSOFT_ACCESS_TOKEN` (folders, people, one person, distribution lists; a second run also the removals) and prints counts, statuses, lengths, member names and codes only; skipped without it (`docs/HUMAN_TODO.md`, 12.TIMPVM-4) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -1002,6 +1006,44 @@ feature), and for closed ones when the job says `account: 'settles'`. The run ha
    after the database woke, after a write, and an hour after its last run. Read the handler before
    you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
    token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
+
+## Loop over tenants or databases in client code
+
+A deployment works only on what its region serves (`APP_REGION`, empty is `eu`). Work for every
+tenant is best a schedule ("Add a schedule"), which is regional already. A loop of your own takes its
+list from one of these, never from the platform function or the environment:
+
+| You loop over | Use | From |
+| --- | --- | --- |
+| active tenants | `sweepLocalTenants(after, limit)`, page by page until it is empty | `@erp/db` |
+| tenant databases | `localDatabaseIds({ role, env })` | `@erp/db` |
+| job queues | `queueDatabases()`: the environment and the registry together, what a worker serves; `localDispatchIds(env, role)`: those the environment names | `@erp/db/queue` |
+| due billing notices | `billing_notices_claim_region(appRegion(), limit)` of `platformApi()` | `@erp/db` |
+
+1. A position you store (`job_cursor_get`, `job_cursor_set`) is kept under `regionCursor(name)`: two
+   regions with one cursor would skip each other's tenants. In `eu` the name stays as it is.
+2. One database that fails must not stop the others: catch per id and log the id, never a URL. The
+   lists do the same: a sealed credential that does not open leaves out that database alone, with the
+   line `regions.credential_unopened`; a list that cannot be read is `regions.list_failed` and, of the
+   ids the environment names, only those known to be this deployment's own.
+3. `node tools/checks/region-sweeps.mjs` (part of `pnpm check`) refuses the names `sweep_tenants`,
+   `billing_notices_claim`, `tenantDatabaseIds`, `configuredDatabaseIds` and `dispatchDatabaseIds`,
+   in code and in strings, under `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`;
+   tests are free.
+4. Staff and owner code (role `admin`, the migrator, `packages/server-admin`, `tools`) walks every
+   region: `sweepLocalTenants` and `localDatabaseIds` visit all of them as `admin`.
+5. Test it with two regions: `twoRegions()` (`packages/db/test/regions/two-regions.ts`) gives `main`
+   and `na1` behind one platform database; stub the variables of `stub('eu')`, then of `stub('na')`,
+   and show that each run does its own work and touches nothing of the other.
+   `packages/server/test/regions/database-loops.test.ts` is the example.
+
+More on two regions (track TS7B):
+
+- A test's own helpers need every role's URL of every database: stub `twoRegions().stubWithHelpers(region)`, make a tenant with `createTenant(region)` or `createTestTenant({ database: 'na1' })`, and read across regions as `admin`. A test that only needs a region opened uses `regionScratch()` (`packages/db/test/regions/scratch.ts`), never the shared test database.
+- A cron job whose work is the deployment's, not a tenant's, sets `perDeployment: true` (`packages/server/src/cron.ts`): it also runs when the region has no active tenant.
+- Slow tests of the local target `regions` (`ERP_SLOW_TESTS=1 pnpm test tools/db/test/regions-target.slow.test.ts`, `tools/dev/test/regions-signup.slow.test.ts`) wait for each other; the first drops its databases, so stop a `pnpm dev:stack --regions` run by hand first. `pnpm typecheck` does not cover tests under `tools/`.
+- Locally, `pnpm db:setup` creates the three databases empty and `pnpm exec tsx tools/db/regions-target.mjs` migrates and registers them (safe to run again). `tools/dev/region-router.mjs` (`--upstream eu=... --upstream na=...`, default port 3200) stands in for the hosting provider's routing; a new local proxy uses `forwardRequest` of `tools/dev/forward.mjs`.
+- A process given only `CLIENT_PLATFORM_DATABASE_URL` can fall back to the local `erp_dev`: set the plain names, or the migrator's or dispatcher's too.
 
 ## Add another way to share
 
@@ -1378,6 +1420,41 @@ browser call) needs a limit in front of it. The listed prefixes are covered alre
    next call answers `429` with `retry-after`.
 3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
    parser of your own.
+
+## Add an open webhook route
+
+A provider's webhook arrives without a session and on one address for every customer, so it can
+reach the deployment of a region that does not serve the tenant it is for.
+
+1. Put the route limiter in front of it ("Put the route limiter in front of a new open route").
+2. Find the tenant through what the provider sent (an account id, a message id, a key in the path),
+   never through the hostname, and change nothing before the signature is checked. Open its data
+   with `getTenantDb` as everywhere: the first read of a tenant another region serves rejects with
+   `WrongRegionError`, before a connection is made. Let that error pass to `onError` of
+   `packages/server/src/app.ts`, which answers `404 NOT_FOUND` and writes `region.misrouted`. A
+   handler that catches errors asks `wrongRegionRefusal(error)`
+   (`packages/server/src/middleware/hosting.ts`) first and throws again.
+3. **An open route that is not a GET fails `packages/server/test/isolation/regions.test.ts` until its
+   valid, signed delivery stands in `DELIVERIES` there.** The key is the method and the path,
+   `POST ${YOUR_PATH}`; the entry has:
+   - `deliver(side, app)`: sends one delivery the provider could have sent. `side` is a tenant of one
+     region with all it was seeded with (`tenantId`, `channel`, `whatsapp`, `widget`, `calendly`, ...;
+     add your account and secret to `Side` and to `seedSide`), `app` the API of one region's
+     deployment: `app.fetch(requestTo('POST ' + path, APP_HOST, signedHeaders, body))`.
+   - `served`: the route's own success where the tenant is served. `204` for most; write the status
+     your route answers when it is another (`200` for the website chat).
+   - `stages`: how many inbox messages one delivery stages there; `0` for a route that stages none.
+   - `elsewhere`: only for a route whose one body holds parts of many tenants (Meta's). It drops the
+     foreign part and answers its success with an empty body (the test asks for both), because a
+     `404` would bring the whole body again. Say so in `docs/DECISIONS.md`; every other route leaves
+     this out.
+4. The test then sends it to the other region and expects `404` with nothing asked of that tenant's
+   database and no row changed, and to the tenant's own region and expects `served`.
+5. A route that names no tenant (as the cron does) has no delivery: add its endpoint to the list
+   beside `POST /api/internal/cron` in the same test, and give it a case of its own that shows it
+   touches its own region only (`touched(regions, 'na')` equals `NOTHING`).
+
+Prove it: `pnpm test packages/server/test/isolation/regions.test.ts`, `node tools/checks/region-sweeps.mjs`.
 
 ## Add a tenant table
 
@@ -2624,6 +2701,18 @@ A test reaches a second database through the local target `multi` (`erp_multi_pl
 setup migrates it once per run, registers `b` and sets the run's `logs` flag on both, and
 `packages/db/test/multi.ts` gives `multiEnv()` and
 `createMultiTenant(env, 'b')`.
+
+## Add a region
+
+A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed until track TS6B has landed.
+
+1. A platform migration that inserts the row into `platform.regions` (`id` of 2 to 8 lower-case letters, `serving_region`, `open` false, `hosting_region` or null).
+2. The same entry in `REGIONS` of `packages/db/src/regions.ts`.
+3. The name `billing.regions.name.<id>` in every catalog of `packages/i18n/locales/`.
+4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the North American step only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
+5. The database host's region (`packages/db/src/hosts/regions.ts`) comes with track TS6B.
+
+Tenants of a new region have no portal until a portal project with that `APP_REGION` exists. A database's id is never registered twice: a database that goes is retired, and its row cannot be deleted by the staff (migration `3113`) or renamed (`3114`). A migration that replaces `platform_api.provision_tenant` starts from the body of `3111` and keeps `v_region := v_signup.region;`.
 
 ## Write a test that makes a generated table
 

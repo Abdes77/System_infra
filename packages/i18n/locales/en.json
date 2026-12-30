@@ -1686,7 +1686,19 @@
       "waitingForPayment": "Waiting for the payment to be confirmed…",
       "settingUp": "Your workspace is being set up. This takes a few seconds…",
       "statusFailed": "We could not check your signup. Go back and try again.",
-      "backToSignup": "Back to signup"
+      "backToSignup": "Back to signup",
+      "region": {
+        "title": "Where your data is stored",
+        "hint": "This cannot be changed here later.",
+        "closed": "New workspaces cannot be created in this region."
+      }
+    },
+    "regions": {
+      "name": {
+        "eu": "European Union",
+        "na": "North America",
+        "ca": "Canada"
+      }
     },
     "readOnly": {
       "title": "This workspace is read-only",
@@ -3081,7 +3093,47 @@
       "board_too_long": "This board is too long to read at once (about {{count}} requests). Divide it into groups of fewer items, or into several boards, and import again.",
       "subitems_not_given": "Subitems that monday.com did not give when asked, for example because they were deleted or moved during the import: {{count}}. Import again if they should be there.",
       "subitems_not_compared": "Items whose list of subitems could not be checked: {{count}}. Compare their subitems with monday.com.",
-      "subitems_without_parent": "Subitems without a parent item were imported without a link to one: {{count}}. Check them after the import."
+      "subitems_without_parent": "Subitems without a parent item were imported without a link to one: {{count}}. Check them after the import.",
+      "link_not_valid": "This text is not a link to a Google Sheet, so nothing was read from it.",
+      "not_a_google_sheet": "This file is not a Google Sheet, so it was left out; an Excel file in Drive must first be saved as a Google Sheet.",
+      "sheet_not_found": "This sheet was not found, so it was left out; check the link.",
+      "sheet_not_allowed": "The connected Google account may not open this sheet, so it was left out.",
+      "tabs_not_checked": "Tabs listed without looking whether they hold a table: {{count}}.",
+      "tab_not_a_table": "This tab holds no cells, only a chart for example, so it was left out.",
+      "tab_name_not_read": "The name of this tab cannot be read, so the tab was left out; rename it in the sheet.",
+      "tab_without_header": "The first 20 rows of this tab are empty, so it was left out.",
+      "header_not_sure": "Rows with more filled cells than the row that gives the column names: {{count}}; check that the names come from the right row and that no column lacks one.",
+      "rows_above_header": "Filled rows above the column names that were not imported: {{count}}.",
+      "too_many_columns": "Columns left out because an import takes at most 500 fields from a tab: {{count}}.",
+      "columns_not_looked_at": "Columns after the first 500 that were not looked at: {{count}}.",
+      "columns_added": "Columns with a name to the right of the imported ones that were left out: {{count}}.",
+      "cells_without_column": "Filled cells to the right of the imported columns that were left out: {{count}}.",
+      "rows_added": "Rows added to the tab during the import that were not read: {{count}}.",
+      "error_cells": "Cells that show an error in the sheet and were imported as empty: {{count}}.",
+      "loading_cells": "Cells that were still loading in the sheet and were imported as empty: {{count}}.",
+      "currency_not_read": "Amounts imported without their currency, because the sheet does not make clear which one it is or because the column was not taken for amounts of money: {{count}}.",
+      "time_cut": "Dates that also held a time of day, which was left out: {{count}}.",
+      "time_zone_unknown": "Dates with a time that were imported without a time zone, because the one of the sheet is not known: {{count}}.",
+      "date_as_number": "Dates outside the years 1 to 9999 that were imported as a plain number: {{count}}.",
+      "time_as_number": "Times below 0 or from 24 hours on that were imported as a number of days, so 36 hours is 1.5: {{count}}.",
+      "percent_as_fraction": "Percentages imported as a fraction, so 50% is 0.5: {{count}}.",
+      "zeros_cut": "Numbers imported without the zeros the sheet shows in front of them: {{count}}.",
+      "too_many_options": "There are more labels than can be looked up, so a contact can show an id in place of a label.",
+      "row_repeated": "Entries that came twice in one answer, of which the later one was kept: {{count}}.",
+      "row_without_id": "Contacts left out because Google gave no id for them: {{count}}.",
+      "deleted_without_id": "Deleted contacts that could not be told apart, because Google gave no id for them: {{count}}.",
+      "default_folder_unknown": "We could not tell which Outlook folder is the main one for contacts, so contacts in the folders inside it may be missing.",
+      "too_many_folders": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folders are missing.",
+      "too_many_folders_one": "Outlook has more contact folders than we can read, so the contacts of at least {{count}} folder are missing.",
+      "changes_not_kept": "The next update will read all contacts again instead of only the changed ones, so it will take longer.",
+      "folder_gone": "At least one contact folder was deleted in Outlook while we were reading, so contacts from it may be missing.",
+      "internal_address": "{{count}} contacts have an address that only works inside a company's own mail system, so it was not used as their email address.",
+      "internal_address_one": "{{count}} contact has an address that only works inside a company's own mail system, so it was not used as their email address.",
+      "groups_not_given": "Outlook did not give us the distribution lists of this account, so only the contacts can be imported.",
+      "group_gone": "{{count}} distribution lists were deleted in Outlook while we were reading and are not included.",
+      "group_gone_one": "{{count}} distribution list was deleted in Outlook while we were reading and is not included.",
+      "members_cut": "{{count}} distribution lists have more members than Outlook gave us, so some of their members are missing.",
+      "members_cut_one": "{{count}} distribution list has more members than Outlook gave us, so some of its members are missing."
     },
     "menu": "Connections",
     "title": "Connections",
@@ -3302,6 +3354,108 @@
           "newest_first": "Last changed first",
           "ids_only": "Only ids"
         }
+      }
+    },
+    "google_sheets": {
+      "name": "Google Sheets",
+      "params": {
+        "spreadsheets": "Links to the sheets"
+      },
+      "importNote": "If someone moves or deletes rows in the sheet while it is being imported, a row can be missing without a message. Do not edit the sheet during an import, or run the import again afterwards.",
+      "operations": {
+        "import_spreadsheet": {
+          "label": "Read the tabs of a sheet"
+        },
+        "import_heads": {
+          "label": "Read the first rows of tabs"
+        },
+        "import_page": {
+          "label": "Read rows of a tab"
+        },
+        "check_access": {
+          "label": "Check the connection"
+        },
+        "fields": {
+          "spreadsheet": "Sheet id",
+          "tabs": "Tabs (JSON)",
+          "tab": "Name of the tab",
+          "columns": "Number of columns",
+          "rows": "Rows (JSON)"
+        }
+      }
+    },
+    "google_contacts": {
+      "name": "Google Contacts",
+      "objects": {
+        "contacts": "Contacts",
+        "contact_groups": "Labels"
+      },
+      "operations": {
+        "import_page": {
+          "label": "Read a page of contacts"
+        },
+        "import_groups": {
+          "label": "Read the contact groups"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "import_count": {
+          "label": "Count the contacts"
+        },
+        "check_access": {
+          "label": "Check the connection"
+        },
+        "fields": {
+          "size": "Rows per page",
+          "page_token": "Next page mark",
+          "sync_token": "Mark of the last read"
+        }
+      }
+    },
+    "microsoft_contacts": {
+      "name": "Outlook contacts",
+      "operations": {
+        "import_home": {
+          "label": "Read the first person of the default folder"
+        },
+        "import_page": {
+          "label": "Read a page of people"
+        },
+        "import_person": {
+          "label": "Read one person"
+        },
+        "import_folders": {
+          "label": "Read the list of folders"
+        },
+        "import_folder": {
+          "label": "Read one folder"
+        },
+        "import_groups": {
+          "label": "Read the list of groups"
+        },
+        "import_group": {
+          "label": "Read one group and its members"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "folder": "Folder id",
+          "size": "Rows per page",
+          "skip_token": "Next page mark",
+          "delta_token": "Changes since mark",
+          "person": "Person id",
+          "skip": "Rows to skip",
+          "group": "Group id"
+        }
+      },
+      "objects": {
+        "contacts": "Contacts",
+        "contact_groups": "Distribution lists"
       }
     }
   },

@@ -60,7 +60,12 @@ function github(id) {
   return `${id}: ${sha.slice(0, 10)}: ${[...new Set(why)].join(', ')}`;
 }
 
-const owing = done.filter((id) => !local(id)).map(github).filter(Boolean);
+// Two small steps of one package share the later one's whole run (order 1031, point 2).
+const SHARED = { TAS12S01a: 'TAS12S01b' };
+const owing = done
+  .filter((id) => !local(id) && SHARED[id] !== step && !(SHARED[id] && done.includes(SHARED[id]) && local(SHARED[id])))
+  .map(github)
+  .filter(Boolean);
 const open = mode === 'all' ? code.filter((id) => state.steps[id]?.status !== 'done') : [];
 if (owing.length || open.length) {
   for (const line of owing) console.error(`owes its whole run: ${line}`);

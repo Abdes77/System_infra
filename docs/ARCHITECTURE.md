@@ -48,6 +48,12 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
 
+### Regions (track TS7B)
+
+A region is data: `platform.regions` (in code `REGIONS` of `packages/db/src/regions.ts`; a test fails when the two disagree). Each region that serves itself has its own client hosting project, built from `apps/client` with `APP_REGION`; no router stands in front, a workspace's address is put on its region's project. The platform database stays in the EU and every deployment reads it until track TS7E. The staff app and the control plane stay in the EU; there is no North American portal project.
+
+**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until track TS6B has landed (without it a release does not migrate a database only the registry knows; jobs, staff jobs and the nightly copy follow the registry since track TS6C) and findings `TS7B-F2`, `TS7B-F3` and `TS7B-F4` are repaired (`docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
+
 ## 2. Dependency rules
 
 Workspace packages are named `@erp/<folder>`. Allowed imports, lowest first; anything not
@@ -752,6 +758,14 @@ db:migrate` writes the own id after the tenant migrations of each database, unde
 knows the URL by, and stops with `DatabaseIdentityError` when a different id is stored or two
 ids name one host, port and database name.
 
+### Regions in the platform database (track TS7B)
+
+- `platform.regions` (`3110`): `id`, `serving_region`, `open`, `hosting_region`, `created_at`. Seeded `eu` (open, `fra1`), `na` (closed, `iad1`), `ca` (closed, served by `na`, no hosting region). `erp_client` has no grant, `erp_admin` reads; only the migrator opens a region (`pnpm regions:set`, with the platform URL only).
+- `platform.signups.region` (default `eu`), written by `signup_set_region` only. `platform.serving_region(text)` is a helper with no grant; a region without a row serves itself.
+- The four functions of `platform_api` (`3110`): `regions_open()`, `signup_set_region(uuid, text)` (`SIGNUP_NOT_FOUND`, `SIGNUP_PROVISIONED`, `REGION_CLOSED`), `sweep_region_tenants(text, uuid, int)` (`INVALID_LIMIT`) and `billing_notices_claim_region(text, int)`. `3112` adds the index the sweep reads.
+- A new tenant's region: `provision_tenant` (`3111`) takes it from the signup's row, under that row's lock, and `platform.tenants_place` (`3002`) then finds a database of that region or raises `NO_DATABASE`. Tenants made without a signup keep their database's region. A signup that stored a region while it was open is provisioned there even after the region is closed.
+- A database's region and id never change: triggers `databases_region_fixed` (`3111`, `DATABASE_REGION_FIXED`) and `databases_id_fixed` (`3114`, `DATABASE_ID_FIXED`); `erp_admin` has no `DELETE` on `platform.databases` (`3113`). `platform_api.database_region(text)` (`3113`) answers the region of a database whatever its state, a retired one included.
+
 ## 4. Tenant context and request path
 
 ```ts
@@ -947,6 +961,13 @@ In the client, staff and portal APIs the first three refusals answer `TENANT_MOV
 `db.mismatch {"routed":"<id>","own":"<id>"}` (database ids only). `records.exportCsv` is a read
 that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
 
+### The region guard (track TS7B)
+
+- **Host stage.** After the `active` check, `refusedHere` (`packages/server/src/regions/guard.ts`) answers `404 NOT_FOUND`, as for an unknown host, for a tenant whose `servingRegion` is not `appRegion()`, on the client and portal APIs (hostname, preview tenant, the staff workspace's alias), before anything of the tenant is read. Staff code (role `admin`) is not guarded.
+- **Pool guard.** `openTenantPool` and `tenantPool` refuse the role `client` a database whose serving region is not `APP_REGION` (`WrongRegionError`, before a connection is made), for reporting copies too. A database's region comes from `platform_api.databases_list` (for a retired one `database_region`) and is remembered without an expiry. An open route whose tenant comes from a provider's id answers `404` through this guard; Meta's webhook, whose body holds parts of many tenants, drops the foreign part and answers `200`. Both write `region.misrouted`.
+- **The one exception**, until TS7E: `withCrossRegion('provision', fn)` of `@erp/db` (`packages/db/src/region-scope.ts`), named by `packages/server/src/provision.ts` only (`cross-region-callers.test.ts` reads the sources); it refuses a client process of a regional deployment.
+- **Health.** `/api/health` of the client and portal APIs answers `{"ok":true,"region":"<region>"}`. An `APP_REGION` that is no region with a deployment of its own answers `503` `app-region-invalid` on every route; a regional deployment without a usable `DATABASE_SECRET_KEYS` answers `database-keys-missing`.
+
 ### Worker, copies and capacity over the registry (track TS6C)
 
 Design `docs/design/part-30.md` 2.12 and 2.15. The words: a *lane* is what a worker runs for one
@@ -962,7 +983,9 @@ a new id gets a lane, one that left loses it, and the others do not notice; at m
 time, and a list that fails or does not answer within 30 s changes nothing. `main` is opened at the
 start without waiting for the list. Every 10 s the worker writes `jobs.serves:<kind>` (a job cursor
 of the platform: its id, the time and the databases it serves, the sleeping ones it watches
-included), which the drain pass reads to leave those alone.
+included), which the drain pass reads to leave those alone. With more than one region (section
+20.18) the client's list holds its own region's databases only, a regional deployment opens nothing
+before its first list, and the cursor's name ends in the region (`jobs.serves:worker.na`).
 
 **The sealed dispatch credential.** `erp_dispatch` still reaches no platform database: it holds
 nothing on schema `platform_api` (tenancy §1.8), so it cannot read its own row. The process reads
@@ -3045,7 +3068,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | --- | --- |
 | `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
-| `signup` (scope `app`) | `start`, `verify`, `status` |
+| `signup` (scope `app`) | `regions`, `start`, `verify`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
 | `config` | `resolved` |
 | `records` | `list`, `get`, `totals`, `labels`, `create`, `update`, `remove` |
@@ -3474,6 +3497,10 @@ Company sign-on (OpenID Connect and SAML) and the directory feed (SCIM) are in "
 directory provisioning (track T12E)" below. Every OpenID Connect connection has a redirect address
 of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per host.
 
+### A hand-off into another region (track TS7B)
+
+`handoffPolicyFor(tenantId, region, auth)` answers null for a workspace served elsewhere that has `signin.policy` or `signin.sso` (its row and its company sign-in lie in its own database): then `tenants.handoff` skips its early refusal, `GET /api/signin/options?workspace=` answers `workspaceMethods: null` and `signup.status` carries the proof as it is. `signup.status` adds `&signup=<signup id>` for every workspace served elsewhere, and `founderAtRedeem` judges the founder once more at the redeem, on the tenant's own deployment (`docs/contracts/tenancy.md` §6.3). Every other rule of the redeem is checked there as before.
+
 ## 12. Billing, plans, usage, funnel
 
 - `packages/server/src/billing`: Stripe through `@better-auth/stripe` on the client sign-in
@@ -3652,6 +3679,12 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   day in `metrics`, beside `apiCalls`, `seats` and `records`, so a meter added later shows without
   a change to the procedure. Design: `docs/design/part-11.md`.
 - `emails_sent` for tenant mail is written by the tenant path of `sendEmail` (one per `sent` row it inserted, for `tenant.id`, whatever `tenantId` the caller also sets).
+
+### Signup with a region (track TS7B)
+
+`signup.regions` (feature `core`, a read) answers `{ regions: { id, default }[] }` through `regionsOffered` (`packages/server/src/regions/offered.ts`): the ids of `regions_open` that this process can host (`hostingFor`) and that have a shared, active, accepting database; `eu` is never left out. `signup.start` and the staff `tenants.create` take `region` (absent: `eu`), refuse with `VALIDATION` `{ path: 'region', code: 'region_closed' }` before a signup exists, and store it with `signup_set_region` before the code or the Checkout, or before `provision`. `provision` puts the workspace's address on the region's project (`attachWorkspaceHost`, `packages/server/src/regions/workspace-host.ts`: `'wildcard'` or `'attached'`) before the organization; a regional client process refuses it (`not_control_plane`); `signup.status` finishes a workspace of another region from the control plane. The radio group on the signup page is not built.
+
+Hosting projects per region: `hostingFor(region, project)` (`packages/server/src/adapters/hosting.ts`) reads `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`; the names without a region stand for `appRegion()` only. A request to the provider ends after 10 s.
 
 ## 13. Admin boundary
 
@@ -4066,6 +4099,10 @@ Track T12H takes the staff API's reach into tenant databases away.
   The row of a raised number counter (`money.counter.raise`) gives `{}` to a reader who does not see
   that counter by the rule of `money.numbering.list` (`visibleCounterObjects`).
 
+### Staff actions on a tenant of another region (track TS7B)
+
+`tenants.delete`, `tenants.export` and `tenantRestore.preview` and `.start` answer `CONFLICT` `other_region` for a tenant another region serves, before anything is written: the staff server knows the EU's files bucket only (finding `TS7B-F4`, to be repaired before North America opens). The runners say the same (`servedElsewhere`, `packages/server-admin/src/lifecycle/operations.ts`): an operation of kind `delete` or `export` of such a tenant ends `failed` `other_region` with nothing read or removed, and no automatic deletion is made for one.
+
 ### Data lifecycle (track T11F)
 
 What one tenant's deletion, export, audit archive and retention are built of (code: `packages/server-admin/src/lifecycle/`). The deletion itself is described in "## Deleting a tenant as an operation (track T11F)" at the end of this file, the export above in this section (`tenants.export`, operation of kind `export`); neither is repeated here.
@@ -4348,6 +4385,10 @@ Track T11F adds the migrations `1130_lifecycle_ops.sql` (platform) and `1135_pur
 
 Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK.md`, "Set up the standby"). PostgreSQL 16 logical replication copies each primary into a standby database, which stays fenced from the application roles until a switch. Migrations `3100` (platform) and `3101` (tenant) add the schema `standby` (`heartbeat`, `state`, `beat()`). With `STANDBY_URLS` set, `pnpm db:migrate` refuses and `pnpm standby:migrate` (also the CI job `migrate`) migrates every standby before its primary, because a change of structure is not replicated. The watcher (`standby:watch`) beats, keeps parts, publication and sequences in step and calls a heartbeat while the lag is small. `standby:switch` fences the old primary, opens the standby, points the hosting targets of `tools/standby/targets.json` at it (`tools/deploy/regions.mjs` sets the region of a checkout) and rebuilds disposable state. The change feed (`feed.ticks`, `tenant.change_log`) is not copied (`STANDBY_SKIP`); its epochs are, and `feed:reset` raises them after a switch. The three tables of stored totals (`tenant.totals_*`) are not copied either: they follow the change log, so a copy would answer without the last changes; after a switch every total is computed live until `totals.plan` makes them again. The job queue is not copied either (the `pgboss` schema, `jobs.due`, `jobs.workers`): `jobs:rebuild` makes it again after a switch. `pnpm rehearse:standby` runs all of it on two private clusters.
 
+### The North American project in CI and at a switch-over (track TS7B)
+
+The last step of CI job `deploy`, "Deploy the North American client app", runs only with the secret `VERCEL_CLIENT_NA_PROJECT_ID`: it rewrites the hosting region to `iad1` (`tools/deploy/regions.mjs`), pulls the variables, compares them with the region (`tools/deploy/region-env.mjs --region na`; the EU client step runs `--region eu`), builds and deploys. `tools/standby/targets.json` has the fields `region`, `hostingRegion` and `optional`; its target `client-na` is left out of a switch-over while `VERCEL_CLIENT_NA_PROJECT_ID` is empty and keeps its functions in `iad1`. `tools/standby/targets.mjs` reads the list. `pnpm standby:check` also fails when the region of an `optional` target is open or has tenants and the target's project variable is missing, or has tenants and `DATABASE_SECRET_KEYS` is missing. The health stage of a switch-over refuses a `/api/health` of another region than the target's.
+
 ## 16. Commands
 
 | Command | Does |
@@ -4610,6 +4651,13 @@ process, default 50).
 
 Track TS7A (standby and switch-over; none of these belongs to a hosting project): `STANDBY_URLS`, `STANDBY_REPLICATOR_URLS`, `STANDBY_SOURCE_URLS` (operator's shell, watcher and CI's `migrate` job: none), `STANDBY_HEARTBEAT_URL`, `STANDBY_LAG_LIMIT_SECONDS` (watcher: none), `STANDBY_SEQUENCE_MARGIN`, `STANDBY_HOSTING_REGION`, `STANDBY_AFTER_SWITCH` and `SWITCH_<TARGET>_<VARIABLE>` (operator's shell during a switch: none). `SWITCH_` values are the database settings a switch writes into the hosting projects.
 
+Track TS7B (regions; `.env.example`):
+
+- `APP_REGION` (client and portal projects, job worker; empty means `eu`; `na` on the North American client project; read by `appRegion()` of `packages/db/src/regions.ts`).
+- `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`: once North America is open, `HOSTING_PROJECT_ID_NA` on the EU client project and the admin project; the admin project then also needs `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`. The North American project sets `HOSTING_PROJECT_ID` to its own id.
+- A regional deployment sets no `TENANT_DATABASE_URL`: `loadDbEnv` does not ask for it for the roles `client` and `dispatch` (`admin` and `migrator` ask as before), its databases are found through the registry and their sealed `client` credentials (`DATABASE_SECRET_KEYS`, the same key ring in every region), and the dispatcher needs a `DISPATCH_TENANT_DATABASE_URL_<ID>` for each.
+- North America is closed until track TS6B has landed and the findings of section 1 are repaired; no project sets these for it before then.
+
 ## Outgoing calls and connectors (track T08A)
 
 Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
@@ -4622,7 +4670,8 @@ is server-only and uses Node built-ins only (`node:net`, `node:dns`, `node:https
 `apps/admin` may not, and the staff packages import neither `connectors/secret-box`, `call`,
 `store` nor `adapters/egress` of `packages/server`). Its `exports` are `.` and `./testing`; the
 index exports `checkUrl`, `validatePolicy`, `isPrivateName`, `hostMatches`, `addressClass`,
-`isPublicAddress`, `egressFromEnv`, `redactSecrets` and `EgressError` with its codes.
+`isPublicAddress`, `egressFromEnv`, `redactSecrets`, `secretRedactor` (one search built once, for many
+texts), `parseUrl` and `EgressError` with its codes.
 
 `request(req, policy)` runs these checks in order, and on every redirect hop again:
 
@@ -5551,6 +5600,16 @@ fails to remove does not stop the sweep: its file keeps `deleted_at` null where 
 the later pages and rules still run, and the run then fails with the store's error. Tests: `packages/server/test/files/scan-job.test.ts`,
 `sweep-job.test.ts`, and the cases `tenant job files.scan: …` and `tenant job files.sweep: …` from
 `packages/server/test/isolation-jobs/files.ts`.
+
+### 20.18 Loops per region (track TS7B)
+
+- Client code walks tenants with `sweepLocalTenants(after, limit, { role?, api?, env? })` of `@erp/db` (`packages/db/src/region-sweep.ts`); the role `admin` gets every region. It walks tenant databases with `localDatabaseIds({ role, env })` and job queues with `queueDatabases()` of `@erp/db/queue` (the lanes of a worker and the drain pass, track TS6C: the environment and the registry together, of the deployment's region only unless the role is `admin`; the credential of another region's database is never read) or `localDispatchIds(env, role)`, those of the environment alone. `assertSafeDbRole('client')` checks the databases its region serves.
+- Cursors are per region through `regionCursor`: `cron.sweep`, `billing.advance`, `feed.expire`, `jobs.serves:<kind>` (`<name>.na` in North America); `usage.sweep:<tenant>`, `jobs.sleep:<kind>:<database>`, `money.rates.fetch`, `billing.meter` and `billing.meter.after` keep one name: the first two belong to one tenant or database, the others to work on platform rows that whichever region comes first does for all. Billing notices are claimed with `billing_notices_claim_region(appRegion(), 200)`.
+- With a list of databases that cannot be read (`regions.list_failed`) a process serves only the databases it knows to be its own (the control plane's also `main`); the worker and the drain pass go on with the list they read last, and a worker that never read one asks again every 5 seconds, then every 60. A sealed credential that does not open leaves out that database alone.
+- A schedule is claimed only in the queue of a database the deployment's region serves (`servesDatabase` of `@erp/db`), so another region's never loses a turn.
+- `node tools/checks/region-sweeps.mjs` (in `pnpm check`) keeps the unregional names out of `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`. A regional deployment without a worker runs its jobs through its own cron route.
+
+Local stand-ins: the target `regions` (platform `erp_reg_platform`, `main` = `erp_reg_eu` in `eu`, `na1` = `erp_reg_na` in `na`, reached only by sealed credentials; `localDbEnv('regions')` does not name `na1`) and `pnpm dev:stack --regions` (`tools/dev/regions-stack.mjs`, `tools/dev/processes.mjs`, `tools/dev/region-router.mjs`).
 
 ## 24. Records, second pass (track T03)
 
@@ -14951,3 +15010,408 @@ sections of monday.com and Notion were written before this track was in `main`. 
 both lists `sources: ['import']`, so no workflow step can call one, and the runner takes the code `readError` gives:
 a spent day at monday.com is `quota_spent` with HTTP 429 too, and a query dearer than the budget that is refused with
 429 and `too_large` is asked for with half the size (finding F8 there).
+
+## Reading from Google (track TIMPVG)
+
+Two vendors behind the interface of "Reading from a connected platform (track TIMPV1)": the sheets a person links, and a
+person's address book at Google. The source interface, the runner, the codes and the limits are those described there;
+what hostile answers and tokens can do is in `docs/THREAT_MODEL.md`, "Data from a connected platform (track TIMPV1)".
+There is no migration, table, procedure, job or screen, and nothing in the app starts a read yet. **Nothing here was
+checked against Google:** no app is registered and no live answer was seen. What this section says about Google's own
+behaviour comes from the types of two npm packages, the vendor notes and memory; the facts to settle are under "Not
+confirmed" in `autobuild/archive/TIMPVG/reports/TIMPVGS01.md`.
+
+### Connectors and sources
+
+| | Sheets | Contacts |
+| --- | --- | --- |
+| Connector and source key | `google_sheets` | `google_contacts` |
+| Feature key, off and in no plan | `intake.google_sheets` | `intake.google_contacts` |
+| Host of the reads | `sheets.googleapis.com` | `people.googleapis.com` |
+| The one scope | `spreadsheets.readonly` | `contacts.readonly` |
+| Operations of an import | `import_spreadsheet`, `import_heads`, `import_page` | `import_page`, `import_groups`, `import_account`, `import_count` |
+| Connection test (`check_access`) | asks for a constant spreadsheet that does not exist; 404 or 2xx passes | the count of the address book |
+| Pace | 2 calls a page and 1 s for each, so 2 s between pages; at most 6 s a call | 1 call a page, so 700 ms between pages; 200 people a page, at most 10 s a call |
+
+Both connectors are in `packages/server/src/connectors/types/google.ts`; the sources are `google_sheets.ts` (with the pure
+part in `google-sheets-cells.ts`) and `google_contacts.ts` in `packages/server/src/intake/sources/`. Every operation is a
+GET with `Authorization: Bearer`, a `fields` mask or constant parameters, at most 4 MiB of answer, and no URL taken from
+an input or an answer.
+
+**One Google app, one scope per connection.** Both sign in with `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET`
+(the pair `google_calendar` uses too), each asking for its own scope only. Neither has a `revokeUrl`: as far as is known,
+a revoke at Google ends the person's whole grant to our app, so removing one connection would end the others. Removing
+deletes our tokens and says nothing to Google. The sign-in host `oauth2.googleapis.com` stays for the token address.
+Google gives a sheet's connection no account id or name with this scope.
+
+### How a sheet is read
+
+- The parameter `spreadsheets` holds 1 to 20 links or ids; a link is reduced to the id by a pattern. A tab is an object
+  with the key `<spreadsheet id>:<tab id>`. The list comes a spreadsheet at a time, at most 20 tabs a page.
+- The **header** is the first of rows 1 to 20 with two or more filled cells, else the first with one. A tab whose first 20 rows
+  are empty is no object. The columns take the header's texts as names (`column_<n>` where empty), their keys are the
+  column letters, and the last column is `row_number`, which is the row's id.
+- Values and number formats come in **one call** (`spreadsheets.get` with a field mask), never the text of a formula.
+- **A tab is found by its id.** Every later page asks `import_spreadsheet` first, then `import_page` for the header row,
+  the last row handed on and the next rows. The cursor holds ids, numbers and hashes: of the spreadsheet, tab, title and
+  time zone, of the header and of that last row. Another hash, or fewer rows or columns than before, is `cursor_expired`:
+  the read stops, and whoever called it starts the tab again. A column renamed between `fields` and the first page is
+  `cursor_expired` too; there only asking `fields` again helps, for with the old columns every new read stops the same way.
+- No cursor holds a text of the customer's, and no range goes past the grid.
+- A page holds at most 20,000 cells and 1,000 rows. After a page without a filled row the next asks for twice as many,
+  up to 64 pages (64,000 rows of a narrow tab), because blank rows are expected to be left out of an answer. A long
+  stretch that is too large or fails is halved for the rest of that blank part.
+- At most 500 columns are looked at; a column with money takes two fields, and `row_number` one of the 500.
+- A sheet is read whole each time (`full`); rows added at its end during a read are counted (`rows_added`), not read.
+
+### How contacts are read
+
+- Two objects: `contacts` (the person's own address book, no profiles) and `contact_groups` (the labels).
+- `contacts` is read 200 at a time with Google's **page token**. Google wants the other parameters unchanged with a
+  token, so the cursor keeps the token and the size of the first call.
+- The end of a full read gives the **mark** `1.<size>.<sync token>`: a later read asks only what changed, and lists the
+  people removed in `deleted`. The leading `1` is the version of the constant parameters; who changes them raises it, and
+  an older mark is then `cursor_expired`. By Google's published types a sync token lasts 7 days; an expired one is
+  `cursor_expired`, and the object is read whole.
+- A person's id is the id of the `CONTACT` source, not `resourceName`, which can change.
+- After a page token, an answer without a row, a next page or a sync token is `bad_answer`, not the end of the list.
+- `contact_groups` is read whole each time.
+
+### What a cell looks like
+
+Every cell is text or empty.
+
+| Value | Cell |
+| --- | --- |
+| Text, yes or no, number | the text; `true` or `false`; the shortest decimal without an exponent |
+| A number shown with leading zeros or a `+` (a phone number, a postcode) | the shown form, where it reads as the same number; else the number and `zeros_cut` |
+| Money | the number, and the ISO code in a column of its own where the format or shown text makes it clear |
+| Date | `YYYY-MM-DD` |
+| Date with time (sheet) | UTC by the sheet's time zone; with an unknown zone, local time without `Z` |
+| Time of day | `HH:mm:ss` |
+| Percent | the fraction (50 % is `0.5`) |
+| A formula | its result |
+| An error, or a cell still loading | empty, counted |
+| A contact's lists (all e-mails, phones, addresses and so on) | JSON text, beside columns for the main entry |
+| A contact's labels | the labels' names joined by `\|` |
+| A birthday without a year | only the column `birthdayText` |
+
+### What is left out
+
+- Of a sheet: hyperlinks behind a text, the address behind a person chip, notes, images, formula texts; merged cells are
+  expected to come as one filled cell and empty ones; charts and other tabs without cells; rows without a filled cell in
+  the imported columns, and columns to their right (counted).
+- Of a contact: a second name, nickname or note, phonetic names, the name beside an e-mail address, an organisation's
+  place, description and start date, the country code of an address, chat addresses, occupations, and every field that
+  the list of person fields in `google.ts` does not name.
+
+### What a code means to a person
+
+A read stops with a code; these are no notices.
+
+| Code | Here | What the person does |
+| --- | --- | --- |
+| `signed_out` | the sign-in ended or was taken back | connect again |
+| `not_allowed` | the connected account may not read this; possibly also a refusal for overuse | share the sheet with that account, or connect another |
+| `not_found` | the sheet or tab is gone, or no header is in the first 20 rows | check the link or the tab |
+| `rate_limited`, `quota_spent` | too many reads at Google | wait; a read tries again by itself for up to a day and then stops with `quota_spent`: start it again later; a list is asked again |
+| `cursor_expired` | the sheet was changed while it was read, or Google takes a token or mark no longer | read the object again; for a sheet that stops at its first page, read its columns again first |
+| `too_large` | still over the limit at one row or one person | shorten the row |
+| `unavailable`, `bad_answer` | Google did not answer, or answered something unreadable | try again; report a repeated `bad_answer` |
+| `refused` | more than 20 links, or no link could be used | correct the links |
+| `too_many_rows`, `too_many_bytes` | over 250,000 rows, or over 500 MiB of cells | split the sheet |
+| `connection_off` | the connection was removed or switched off, or the feature is off | switch it on or connect again |
+
+What a sheet or address book lost or changed is said in **notices** (a code, the column or object, and a count, never a
+cell's text), with a sentence for each under `connectors:importNotices.<code>`. When a screen shows them and what the
+person should do is in `autobuild/handoff/TIMPVG/NOTICES.md`.
+
+### Known limits
+
+- A row moved or deleted while the sheet is read can leave a row out, or give one twice, without a message: a later page
+  compares the header, the last row handed on and the number of rows only. The text for this is
+  `connectors:google_sheets.importNote`.
+- A sheet whose header or last read row holds a value that changes by itself (`NOW()`, `RAND()`) can end as
+  `cursor_expired` each time.
+- A row that is too large alone stays unread.
+- Links and chips behind a text are not read.
+- A page size lowered in the middle of a read of contacts may be refused by Google (`cursor_expired`); the object is then
+  started again with the size of the stopped read (`read.size`), or it stops at the same page every time.
+- One Google project is one quota for all workspaces together, and the platform has no pace of its own over them.
+- Removing a connection leaves the grant at Google standing. The other way round, removing a `google_calendar` connection
+  does revoke at Google and, as far as is known, ends the same person's Sheets and Contacts connections (`signed_out`).
+- The pages of `objects` and `fields` are asked by the caller without a pace; a 429 there is `rate_limited`, and the same
+  cursor can be asked later.
+- No workflow step can call an operation of either connector: the imports list `sources: ['import']`, `check_access`
+  lists `['test']` (`docs/THREAT_MODEL.md`, "The workflow gap, closed"). Both features stay off until 12.TIMPVG-8 of
+  `docs/HUMAN_TODO.md`.
+
+## Reading from Outlook contacts (track TIMPVM)
+
+Another vendor on the source interface: one person's Outlook address book, read through Microsoft Graph. The
+interface, the runner, `ReadState`, the codes and the limits are in "Reading from a connected platform (track TIMPV1)"
+and are not repeated here. No migration, table, procedure, job or screen; nothing in the app starts a read yet. The
+feature `intake.microsoft_contacts` is off. It is proven against a made-up vendor only: **nothing was checked against
+Microsoft**, and what the code takes Graph to do comes from the vendor note, a few of Microsoft's pages read while
+planning, an npm package's types or memory. What is not confirmed, and what happens if it is wrong, is at the head of
+the connector file.
+
+| File (in `packages/server/src/`) | Holds |
+| --- | --- |
+| `connectors/types/microsoft.ts` | the connector `microsoft_contacts`: sign-in, operations, the cutting of links |
+| `intake/sources/microsoft_contacts.ts` | the source `microsoft_contacts`: reading, changes, lookups, groups |
+| `intake/sources/microsoft-contacts-parts.ts` | pure: columns, cells, the walk of folders, cursor, mark and their bounds |
+
+### The connector
+
+- Hosts `graph.microsoft.com` and `login.microsoftonline.com`. OAuth 2 code flow (with the platform's PKCE) at
+  `login.microsoftonline.com/common/oauth2/v2.0`, `prompt=select_account`, the client secret in the body, no revoke
+  address. Variables `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`, which the connector
+  `microsoft_calendar` (track TSCH2) reads too: one app in Entra serves both.
+- Three scopes: `Contacts.Read`, `User.Read`, `offline_access`.
+- Every operation is a GET to a path written in the file, with every input checked; policy 4,000 ms and 4,194,304
+  bytes. Operations: `import_home` (one person of the default folder, for that folder's id), `import_page` (a page of
+  a folder's delta), `import_person`, `import_folders` and `import_folder`, `import_groups` and `import_group`,
+  `import_account`, and `current_user` (the same request, for the connection test, which counts status 200 only).
+- Every request sends the preference `IdType="ImmutableId"` (ids that stay the same when a person is moved).
+  `import_page` adds `odata.maxpagesize=<size>` in the same header. The first delta call of a folder sends `$select`
+  (`PEOPLE_SELECT`); later calls send the token alone.
+- **A link is cut to its token.** Of `@odata.nextLink` and `@odata.deltaLink` the scheme, the host as written and
+  the version `/v1.0/` are checked; the link must name exactly one of `$skiptoken`, `$deltatoken` or `$skip`, of the
+  kind its place allows. Only that value is kept and goes out again on our own address. Anything else is
+  `bad_answer`. The address a vendor sends is never called.
+
+### The source
+
+`connectors: ['microsoft_contacts']`, one call in 100 ms, 100 rows a page, at most three calls a page (4 s each, 12 s
+together, the most a page may take), one after the other. Two objects: `contacts` (changes by a mark) and
+`contact_groups` (read whole each time). `account` is the id of `/me`, labelled by the address or name; an answer
+without an id is `bad_answer`. When the question for groups is refused (400, 403 and 404 among others), `objects` leaves
+them out with a notice.
+
+**A whole read** goes:
+
+1. the default folder: one person is asked for its id (`import_home`), and then its delta is read at
+   `/me/contactFolders/{id}/contacts/delta`. When that gave no id, it is read at `/me/contacts/delta`, and the people
+   of its first page may still name it; people that name more than one folder leave it unknown;
+2. the walk of folders: the top list, the children of the default folder, then the children of each folder listed,
+   breadth first; while the default folder is unknown, also the children of the folders above the listed ones;
+3. the people of each folder, one folder after the other, with the folder's name asked for on each page that has rows.
+
+**A read of changes** starts from the mark (`since`, read on every page and never copied into the cursor) and goes
+**the walk first** (a new folder has no other sign; `import_home` comes before it when the mark has no default folder),
+then the default folder, then the others, each with its token; a new folder is read whole. At most 25 rows a page.
+
+**Everyone reported as removed is looked up before it is believed**, and so is a row that lacks a member asked for.
+Microsoft is taken to say of a moved person what it says of a deleted one, and the tokens of the folders are of
+different moments. While ids wait, a page only looks people up (`import_person`, three calls at most): found in the
+default folder or a listed one is a row; found in another folder is `deleted`, and so is a 404 that is proven (below);
+when folders were left out (next paragraph), found in another folder is neither a row nor `deleted`;
+while the default folder is unknown, a person who answers is a row. When the person's folder answers 404 to the question
+for its name, and that is proven, the person is `deleted` with the notice `folder_gone`; for a folder of the mark, the
+read is `cursor_expired`.
+
+**Folders left out (`too_many_folders`).** The place remembers it (`cut`) from the page of the limit to the end of the
+read; the next read of changes walks anew and finds out again. A person who answers from a folder that is not listed may
+then live in one that was left out, or lie in Deleted Items: nothing tells the two apart, so nobody of them is named.
+The person stays with the caller as the last read had them, also one who really was moved to Deleted Items. A proven 404
+is still `deleted`. In a whole read the default folder comes before the walk, when nobody knows whether folders will be
+left out: whoever answers from another folder then waits in the place (`held`) for the end of the walk, unless a page
+says something of them before. With the list whole, the page that ends the walk puts all of them into the queue of lookups:
+one in a listed folder, or back in the default one, is a row, and only a proven 404 or a folder outside the list is
+`deleted`. With folders left out, or when the default folder's id was taken back meanwhile (they may live in that one),
+nobody is judged. `held` takes 1,000 people and 10,000 characters, about
+65 ids of 150. Whoever finds it full is named as `deleted` at once (`out`), and if one of the two happens after that, the
+read is `cursor_expired`, not `done`. The same holds in a read of changes for whoever is named while a later page may
+still take the default folder's id back (`me`).
+
+**The last look.** Two kinds of people are held to the end of the read: those the walk could not judge, and those a lookup
+gave as a row of a folder that is still to be read and in no mark. When one of them is deleted before that folder is read,
+the folder never says so, for its token is younger than the deletion. A page that says something of them releases them,
+which is what the folder's own read does with everybody who is still there. Whoever is left after the last folder is asked
+for once more, three people a page: a proven 404 is `deleted`, and of whoever answers, from whatever folder, nothing is
+said. The list of folders is old by then, so a folder outside it may be a new one.
+
+**A 404 alone is never believed.** Microsoft also answers 404 when the mailbox is moving, has lost its licence or is not
+there. What answers 404 is gone only when, after that and on the same page, the mailbox itself answered 200, and the
+thing asked for is then a 404 once more. One outage, whatever request it starts at and however long it lasts, cannot give
+that order; with the proof alone, a mailbox that comes back between the two requests would.
+
+- The proof is `import_home` (`GET /me/contacts`, one person). `/me` would not do: it reads the directory, not the
+  mailbox. The name of the default folder would need its id; `import_home` also holds while that is unknown, and an
+  empty address book answers it with an empty list. When the person it names is in another default folder than that of
+  the read, another mailbox answers (after a new sign-in): `cursor_expired`.
+- A proof that is not 200 is that answer's failure, and a 404 of the proof is `unavailable`: the page hands on nothing,
+  the cursor stays, and the runner asks for the same page again for a day and then stops. So nobody is deleted and the
+  read is not `done`. `not_found` would stop at once although the mailbox may only be moving.
+- A person, and a group, is asked for again on the same page. If it is there then, the mailbox has just come back: also
+  `unavailable`, and the page is asked for again later. For a folder no call is left: the place notes it (`gone`), and the
+  next page asks for it again, with a second proof. This holds for its people, its children and its name, and for the
+  folders above the listed ones.
+- A person who answers 200 in a folder outside the address book needs no proof: the mailbox answered for that person.
+  Nothing Microsoft reports as `@removed` is handed on without a lookup.
+- A deletion costs three calls: 1,000 true deletions take 3,000 (1,000 before the repair), on 1,000 pages (500 before),
+  at least 5 minutes at 100 ms apart, besides the 40 pages of the folder that report them.
+
+### Cursor and mark
+
+For contacts, one cursor holds where the read stands, every folder with its token of changes, and the ids still to look
+up. One mark, given at the end, holds the default folder's id, its token and the pair of id and token of every other
+folder. Both say (`me`) when the default folder's token came from `/me/contacts/delta`: it goes back there only, also
+when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it. The
+place also holds the folder whose 404 is to be asked for once more (`gone`), that folders were left out (`cut`), who waits
+for the end of the walk or of the read (`held`) and that this list was full (`out`). Both hold ids, numbers, codes, fixed words
+and Microsoft's tokens only, **never a text of the customer** (a folder's name is asked for again each time).
+
+Bounds: 200 folders besides the default one and 40,000 characters of their list (more is `too_many_folders`); 5
+folders above; 10,000 characters of ids to look up (more is `too_large`: the runner asks for smaller pages, and stops
+when one row a page is still too much); an id 500 characters, a token 8,192; a cursor and a mark 60,000. A cursor that
+would be longer drops all tokens of changes; after the walk it drops `held` instead when that is enough, and as well when
+the tokens are not. A mark is then, or when a folder has no token or it would be too long,
+`{ "v": 1, "none": true }`: **no start for changes is kept**, the notice `changes_not_kept` says so, and the next read of
+changes answers `cursor_expired` before any request.
+
+### Folders and people that move
+
+| What happens | What the read does |
+| --- | --- |
+| A folder is moved | it keeps its id (taken from memory), so the walk finds it and its token is used; if the id changed, it is as removed plus new |
+| A folder of the mark is removed, or answers 404 | the whole read of changes is `cursor_expired`: Microsoft names nobody who was in it |
+| A folder is renamed | the cell `folder` has the new name for people who changed; the others keep the old name until the next whole read |
+| A new folder | read whole, also in a read of changes |
+| A folder not in the mark disappears during a read | the notice `folder_gone`, once two 404 and the mailbox between them prove it; `cursor_expired` instead when people of it were already handed on |
+| A person is moved | removed in the old folder and a row in the new one; the lookup decides, so the person comes as a row |
+| The lost state of a token (410, or another 4xx except 401, 403, 408, 429 on a call with a token) | `cursor_expired` |
+
+### Groups
+
+The list of groups gives ids; each group is one page, asked for with its members (`$expand=members`). A group that
+answers 404, proven as above, is the notice `group_gone`; a list of members that goes on is not followed: notice
+`members_cut`. Groups are read whole each time and no read names a deleted group.
+
+### Cells
+
+Every cell is text or empty; both tables have the same columns on every page. Contacts: `id`, `parentFolderId`,
+`folder` (empty for the default folder, cut at 255 characters), the name parts, `email` (the first address that is not
+a path inside Exchange, `/o=`), `emailAddresses`, `phone` (mobile, else first business, else first home),
+`mobilePhone`, three addresses in five columns each, work and private fields, `categories`, `birthday`,
+`birthdayText`, `personalNotes`, the two times. `emailAddresses`, `businessPhones`, `homePhones`, `children` and
+`imAddresses` are JSON text; `categories` is the names joined with `|`. A birthday is a date (`2024-05-31`); without a
+year (years 2 to 1604) `birthdayText` holds `--MM-DD`; a year below 2 or from 4500 on is empty; a text that is no time
+stands in `birthdayText` as it came. Groups: `id`,
+`displayName`, `notes`, `categories`, `members` (JSON text: type, name, ids), the two times. A column the caller does
+not ask for is left out of the table; Graph is asked for every member all the same.
+
+### Notices
+
+| Notice | Object | What it means to a person |
+| --- | --- | --- |
+| `default_folder_unknown` | contacts | we could not tell which folder is the main one; subfolders of it may be missing |
+| `too_many_folders` (count) | contacts | more folders than we read; the counted ones, at least, are missing, and who moved into one stays as last read |
+| `changes_not_kept` | contacts | the next update cannot fetch changes only; everything is read again |
+| `folder_gone` | contacts | a folder was removed while we read; its contacts are not included |
+| `internal_address` (column `email`, count) | contacts | these contacts have an address that only works inside the company's own system; it is not used as the main address |
+| `groups_not_given` | contact_groups | the account does not give its distribution lists |
+| `group_gone` | contact_groups | a list was removed while we read |
+| `members_cut` | contact_groups | a list has more members than were read |
+
+### Codes, as a person meets them here
+
+The codes are TIMPV1's; here they mean:
+
+| Code | Meaning |
+| --- | --- |
+| `signed_out` | sign in to Microsoft again (401, a refused refresh, also when Conditional Access asks for a new sign-in) |
+| `not_allowed` | Microsoft does not let this account read (403: no licence, or a rule of the company) |
+| `not_found` | nothing to read: most likely the mailbox is not in Microsoft's cloud (from memory), so use a file |
+| `rate_limited`, `unavailable` | Microsoft asks to slow down or does not answer; the read goes on later by itself, and stops after a day of it |
+| `quota_spent` | Microsoft has asked to slow down for over an hour; it is tried every hour, and the read stops after a day of it (or a week of waiting in all) |
+| `cursor_expired` | the place in the read is lost; read again from the start |
+| `too_large`, `too_many_rows`, `too_many_bytes` | more than one read takes |
+| `bad_answer`, `refused` | Microsoft answered something we do not accept; report it |
+| `connection_off` | the connection or the feature is switched off |
+
+A screen takes the sentence of a notice from `connectors.importNotices.<code>` (`en` and `ar-XB`); the codes that end or
+delay a read have no text in any catalog yet. The labels of the two objects stand under
+`connectors.microsoft_contacts.objects`.
+
+### Who can reach it
+
+`intake.microsoft_contacts` is granted to no customer yet (`docs/HUMAN_TODO.md`, 12.TIMPVM-6). No workflow step can call
+an operation of the connector: the imports list `sources: ['import']`, and `current_user`, which gives the account's
+name and addresses, lists `['test']`. The threats of this track are in
+`docs/THREAT_MODEL.md`, "Data from a person's Outlook address book (track TIMPVM)".
+
+### Answers without content
+
+Microsoft ends every page of people with a link (the next page, or the token of the next read of changes). An answer to
+such a request without one is `bad_answer`, and so is every empty body, an empty 204 or 304 after a token of changes
+too: it never means that nothing changed. Lists of folders and groups end without a link by the rules of OData, so
+`value: []` alone is an empty list there, and an empty address book for `import_home`; an empty 204 or 304 is no list and
+is `bad_answer` there too. For one person, folder or group an answer without the member that is needed (every member of a
+person, the folder's `displayName`, the group's `id`) is `bad_answer`.
+
+Two exceptions. An empty 204 or 304 to the question for the default folder leaves that folder unknown until its people
+name it. And a mailbox whose first three answers in a whole read are all empty 204 or 304 (the default folder, its
+people, the top list of folders) is read as an empty one, since the kit's case `empty-body` asks for that. When the
+third has content, the read is `cursor_expired`, for the people of the default folder were passed over. When it is empty
+too, the read is `done` without a row, also if the mailbox answers again right after: only the notices
+`default_folder_unknown` and `changes_not_kept` tell it from an address book that is empty.
+
+### Members of a contact that are never read
+
+From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/microsoft-graph-types` 2.43.1 (v1.0):
+
+- **Not asked for:** `changeKey`; `photo`; `extensions`, `singleValueExtendedProperties` and
+  `multiValueExtendedProperties` (among them the fields a company or a program added itself). Not in those types but
+  named by the vendor note: `primaryEmailAddress`; from memory `secondaryEmailAddress` and `tertiaryEmailAddress` go
+  with it, and Microsoft's beta version, which is not read, also has `websites`, `weddingAnniversary`, `gender`,
+  `isFavorite`, `flag` and the kinds of phones, e-mail and postal addresses.
+- **Dropped from an answer:** `@odata.etag` and every member that was not asked for; in `emailAddresses` everything but
+  `name` and `address`; in the three postal addresses everything but `street`, `city`, `state`, `postalCode` and
+  `countryOrRegion`; the hour of `birthday` and a year below 2 or from 4500 on. Values of another kind than expected
+  (a number for a text) become empty cells.
+
+### Known limits
+
+- A person moved during a whole read can be a row twice (the later one is right) or be missing until the next read of
+  changes. A person moved into a folder made after the walk is `deleted` until the next read of changes.
+- While the default folder is unknown, a person moved to Deleted Items stays.
+- Two outages, one at each question for a person and none at the proof between them, still name that person as deleted (a
+  folder: passed over with `folder_gone`; a group: `group_gone`). So a mailbox that answers 404 now and then, at random,
+  for a long time can still give wrong deletions, which only the next whole read puts right.
+- A 404 at the first request, the top list of folders or the default folder of a whole read is `not_found` and stops at
+  once; one for a folder of the mark, or on a call with a token, is `cursor_expired`: read anew. Nobody is deleted by
+  either.
+- `value: []` for a list of folders that does have folders cannot be told from an empty one: folders of the mark are
+  missed (`cursor_expired`), new ones come with the next read of changes; until then a person who was moved into a new
+  one is named as deleted, and in a whole read the people of all such folders are missing without a notice.
+- `too_many_folders` counts the folders of the page on which the limit was reached, not those never listed.
+- After a read with `too_many_folders` a person moved to Deleted Items while folders were left out stays, and so does one
+  who is deleted later in a folder that was left out: no read of changes names them. Only a whole read without that
+  notice shows who is there. When folders are left out and the default folder names more people who live elsewhere than
+  `held` takes, in every whole read, each of these ends as `cursor_expired`. More than 6,000 pages in a row that find only such people stop the read as `bad_answer`.
+- The last look misses some who are deleted, and names nobody alive for it. Whoever was moved to Deleted Items and still
+  answers from there looks the same as one in a new folder. Whoever finds `held` full is not asked for, nor is anybody when
+  `held` had to go for the cursor to fit. In a whole read whose default folder is unknown, a lookup before the walk gives a
+  person as a row without knowing the folder, so nobody is held. Only a whole read shows these.
+- Whoever found `held` full was named as `deleted` by where they were before the walk. One who then moves back into the
+  default folder during that same whole read stays `deleted` until the next read of changes, which has them as a row.
+- Whoever is truly gone or in Deleted Items when asked for, and is restored later in the same read into a folder already
+  read, stays `deleted` until the next read of changes.
+- A group is stored under the id in its own answer.
+- No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
+  not reach a source.
+
+### For TIMPVW
+
+Of a row and a deletion of one id in one run **the later one counts** (the deletion was looked up after the row);
+Q40.340 of its spec says that the row wins, which would keep a person who was deleted during the read. The lists other
+than rows give no wait (`Paged` has no `waitMs`), so TIMPVW paces them itself. A cursor does not say whether it belongs
+to a whole read or to one of changes: keep `since` the same for one read. Do not remove people for good before the
+read is done. **The caller keeps the account's id (the answer of `account`) beside the mark and compares it before EVERY
+read**, not only at the start of a project: neither the source nor the kit can. A mark does not say whose mailbox it is,
+and a new sign-in on the same connection may choose another account; the default folder's id gives a second mailbox away
+only when something answers 404 in between. **A whole read that is `done` without a row and with the notices
+`default_folder_unknown` and `changes_not_kept` says nothing about who is there**: nobody is taken for deleted by it.
+When an import is over, disable or remove the connection: the refresh job keeps it alive for as long as it is active.
