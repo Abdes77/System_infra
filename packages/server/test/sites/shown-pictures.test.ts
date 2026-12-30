@@ -23,6 +23,7 @@ import {
   setRiskCheck,
   withdrawApproval,
 } from '../../src/sites/index.ts';
+import { mayBeShown } from '../../src/sites/pages.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import {
   SHOWN_PICTURES_BYTES,
@@ -44,7 +45,7 @@ import {
   withPicture,
 } from './serve-support.ts';
 import { clear, emptySite, person, rowsOf } from './store-support.ts';
-import { nameSite, removeSiteNames, setFeatures } from './support.ts';
+import { nameSite, removeSiteNames, setFeatures, tenantSql } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -472,6 +473,43 @@ describe('how often the database is asked', () => {
     expect(await mayShow(s.site, live.picture)).toBe(true);
     expect(await mayShow(s.site, test.picture)).toBe(true);
     expect(readings()).toMatchObject([{ known: 2, opened: 0 }]);
+  });
+});
+
+describe('a version that was agreed to thousands of times', () => {
+  it('costs no more than another: a yes is not compared with every later row', async () => {
+    const s = await newSite();
+    const [live, often] = [await s.version(), await s.version()];
+    await s.yes(live, 'go_live');
+    await s.yes(often);
+    // As people would have left them: all before the yes above, so that one is still the newest.
+    await tenantSql(t, 'migrator', [
+      [
+        `insert into tenant.site_approvals
+           (tenant_id, id, site_id, version_id, sha256, decision, purpose, user_id, at)
+         select v.tenant_id, gen_random_uuid(), v.site_id, v.id, v.sha256, 'yes', 'test',
+                gen_random_uuid(), now() - interval '1 day' + n * interval '1 second'
+           from tenant.site_versions v, generate_series(1, 12000) n
+          where v.tenant_id = $1::uuid and v.id = $2::uuid`,
+        [t.tenantId, often.versionId],
+      ],
+    ]);
+    const inTime = async <T>(asked: () => Promise<T>): Promise<T> => {
+      const started = performance.now();
+      const answer = await asked();
+      // What the database gives a statement of the site app; compared one by one it took 12 s.
+      expect(performance.now() - started).toBeLessThan(2_000);
+      return answer;
+    };
+    expect(await inTime(() => toldOf(s, live, often))).toEqual([true, true]);
+    expect(await inTime(() => mayBeShown(s.site, often.versionId))).toBe(true);
+    // One withdrawal ends every yes before it, and the next yes counts again.
+    await s.withdraw(often);
+    expect(await inTime(() => toldOf(s, live, often))).toEqual([true, false]);
+    expect(await inTime(() => mayBeShown(s.site, often.versionId))).toBe(false);
+    await s.yes(often);
+    expect(await inTime(() => toldOf(s, live, often))).toEqual([true, true]);
+    expect(await inTime(() => mayBeShown(s.site, often.versionId))).toBe(true);
   });
 });
 

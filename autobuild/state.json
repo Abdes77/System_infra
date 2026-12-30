@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "01Mqro98ShsW5JcpgVULimLH",
   "lean": true,
-  "current": {
-    "id": "TWS1S08c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d721ca4486b5203c55ec1610738b6ce8e9b599f7",
-    "issued": false,
-    "issued_at": "2026-12-30T00:04:49Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -138,8 +129,12 @@
       "review": "applied"
     },
     "TWS1S08c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T02:40:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS1S08d": {
       "status": "todo",
@@ -170,5 +165,6 @@
     "TWS1S13b"
   ],
   "watchdog": "trig_01J1i1Dav3FfqHP6aX54D4ZC",
-  "runner_started_at": "2026-12-23T16:48:29Z"
+  "runner_started_at": "2026-12-23T16:48:29Z",
+  "reason": "main has to be merged before S08d"
 }
