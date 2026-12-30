@@ -3909,19 +3909,6 @@ index e435864e61..65cbc52da7 100644
        }
      },
      {
-diff --git a/tools/checks/assistant-actions.mjs b/tools/checks/assistant-actions.mjs
-index 3a35abd6d7..f742c45fd7 100644
---- a/tools/checks/assistant-actions.mjs
-+++ b/tools/checks/assistant-actions.mjs
-@@ -74,6 +74,8 @@ const NEVER_REACTS = {
-   'packages/server/src/jobs/formula-recompute.ts': ['formula.values.changed', 'record.*'],
-   'packages/server/src/jobs/totals-check.ts': [],
-   'packages/server/src/jobs/totals-sync.ts': [],
-+  // Takes no event: it writes those of the rows the stock core saves (T16CS07a).
-+  'packages/server/src/inventory/events.ts': [],
- };
- /** The packages that define how events are taken. */
- const EVENT_HOMES = ['packages/jobs', 'packages/db'];
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
 index 8dcd55d234..ee480a6e2d 100644
 --- a/tools/contract-frozen.json
