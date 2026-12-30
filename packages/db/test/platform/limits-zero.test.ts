@@ -8,6 +8,7 @@ import { expect, it } from 'vitest';
 import {
   CONFIG_LIMIT_KEYS,
   FAIR_USE,
+  PORTAL_LINK_MAX_DAYS_KEY,
   PORTAL_ROLES_PER_USER_KEY,
   VOICE_USER_DAY_SECONDS,
 } from '../../../config/src/index.ts';
@@ -17,8 +18,8 @@ const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
   'utf8',
 );
-/** Limits newer than the migration: their 0 always allowed none (public pages: TWS11). */
-const NEWER = ['knowledge.public_pages'];
+/** Limits newer than the migration, whose 0 always allowed none: public links (T20D), public pages (TWS11). */
+const NEWER = ['rate.links', 'rate.linksTenant', 'rate.perLink', 'knowledge.public_pages'];
 /** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
 const KEYS = [
   ...Object.values(FAIR_USE)
@@ -43,6 +44,7 @@ const STAYS = {
   'webhooks.endpoints': 0,
   'limits.enforce': 0,
   'ai.overage': 0,
+  [PORTAL_LINK_MAX_DAYS_KEY]: 0,
   ...Object.fromEntries(NEWER.map((key) => [key, 0])),
 };
 

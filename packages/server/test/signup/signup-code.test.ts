@@ -22,6 +22,7 @@ import {
   PASSWORD_CODE_PATH,
   SEND_CODE_PATH,
 } from '../../src/auth/rate-limit.ts';
+import { clientAddresses } from '../support/client-address.ts';
 import { unique } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -111,13 +112,14 @@ describe('the signup code store', () => {
 });
 
 describe('the count of codes per address', () => {
+  const freshAddress = clientAddresses('others');
   /** The before hook's check of a sign-in code or a password code for `email`, as the host sends it. */
   const askCode = (path: string, email: string) =>
     limitCodeRequests(
       {
         path,
         body: path === SEND_CODE_PATH ? { email, type: 'sign-in' } : { email },
-        headers: new Headers({ 'x-forwarded-for': `198.18.${Math.floor(Math.random() * 250)}.9` }),
+        headers: new Headers({ 'x-forwarded-for': freshAddress() }),
       },
       authDb(),
       'auth',

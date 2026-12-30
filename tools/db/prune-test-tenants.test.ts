@@ -38,6 +38,7 @@ beforeAll(async () => {
 // a funnel event stops it.
 afterAll(async () => {
   try {
+    for (const sql of readers.values()) await sql.end();
     await withConn('migrator', 'platform', async (conn) => {
       await conn.query('delete from platform.funnel_events where signup_id = any($1::uuid[])', [
         plantedSignups,
@@ -923,9 +924,6 @@ function left(planted: Planted): Record<string, number> {
 
 /** One connection per database of the local superuser, as `psql` is one, for `leftOf`. */
 const readers = new Map<string, ReturnType<typeof postgres>>();
-afterAll(async () => {
-  for (const sql of readers.values()) await sql.end();
-});
 
 /**
  * `left` of each of `planted`, on a held connection: a test reads after each of some 25

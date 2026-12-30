@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-23T16:59:50Z",
+  "runner": "01Mqro99hSRPHaixRZornZFd",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TWS11S01a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:18:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS11S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:09:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS11S01b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:15:50Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS11S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:22:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:28:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS11S04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/knowledge"
+      ],
+      "done_at": "2026-12-23T18:36:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS11S04z": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T22:21:23Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:02:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:16:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S05c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T14:54:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T18:56:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S07": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T13:15:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S07b": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-25T04:40:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S09c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S01c": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-23T17:51:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S05d": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T12:12:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS11S10c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S10d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S10e": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S10f": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S06b": {
+      "status": "done",
+      "attempts": 2,
+      "merge_settled_protected": [
+        "docs/contracts/tenancy.md",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/server/src/knowledge/restore.ts",
+        "tools/contract-frozen.json"
+      ],
+      "done_at": "2026-12-30T06:47:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TWS11S01a",
+    "TWS11S01c",
+    "TWS11S01",
+    "TWS11S01b",
+    "TWS11S02",
+    "TWS11S03",
+    "TWS11S04",
+    "TWS11S04z",
+    "TWS11S05a",
+    "TWS11S05b",
+    "TWS11S05d",
+    "TWS11S05c",
+    "TWS11S06",
+    "TWS11S07b",
+    "TWS11S06b",
+    "TWS11S07",
+    "TWS11S10a",
+    "TWS11S08",
+    "TWS11S09",
+    "TWS11S09c",
+    "TWS11S10b",
+    "TWS11S10c",
+    "TWS11S10d",
+    "TWS11S10e",
+    "TWS11S10f",
+    "TWS11S11a",
+    "TWS11S11b"
+  ],
+  "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
+  "runner_started_at": "2026-12-23T16:59:53Z",
+  "taken_over_at": "2026-12-30T08:52:00Z",
+  "reason": "Usage of the week: rest until the chain session wakes the track (Tuesday 21:00 UTC). Next: merge origin/main, then S10a"
+}

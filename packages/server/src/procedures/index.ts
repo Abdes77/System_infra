@@ -37,6 +37,7 @@ import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
+import { portalLinks } from './portal-links.ts';
 import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
@@ -108,6 +109,7 @@ export const procedures = {
   payments,
   people,
   portalDomains,
+  portalLinks,
   portalSettings,
   portalUsers,
   print,

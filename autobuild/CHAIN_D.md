@@ -26,7 +26,7 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 ## Differences
 
-1. **The chain session** is `session_01Mqro95Ett8VU4D2ZEMwCTN`. Wherever `autobuild/CHAIN_C.md`
+1. **The chain session** is `session_01Mqro99bdfY6PbkSeyZdbo5` (since 29 December 2026). Wherever `autobuild/CHAIN_C.md`
    says "the chain session", read this one. Send nothing to chain C's session, to the
    `chain_session` of `autobuild/tracks.json`, or to any other session.
 2. **Only your own branch and only part 40's ground.** Push to no other branch. Change no file
@@ -66,8 +66,8 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   model Opus, the session's default effort (chain C's decision of 20 December 2026 holds: cost),
   tags `["autobuild", "final-build", "chain-d"]`. When a session is created, `source_revision` is
   always the full 40-character commit id.
-- **Check-in.** A scheduled task fires into the chain session every hour, at minute 17
-  (`trig_01CAPWsVxz7S9ezmAHGCC3Nn`). On a check-in, first the commands of
+- **Check-in.** A scheduled task fires into the chain session every hour, at minute 20
+  (`trig_01T24TA7UHy36tEBZRBnENwp`). On a check-in, first the commands of
   `autobuild/COORDINATION.md`, section 8, and what that section says to do after them:
 
   ```
@@ -182,3 +182,4 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 ## Log
 
 - 22 December 2026, 21:18 UTC: joined the board (beat --slots 14; claimed TIMPK, TIMPR, TIMPV1, TIMPU1, TIMPCB, TIMPCO, TIMPFB, TIMPD1, TIMPDW, and early TIMPS1, TIMPA, TIMPP, TIMPL1, TIMPVG; orders 1 to 16 read; order 17 recorded for the owner).
+- 29 December 2026, 21:35 UTC: the chain session moved to a new session on Opus (board orders 872, 874, 877, 878); its state is section 24 of `autobuild/handoff/CHAIN_D.md`.

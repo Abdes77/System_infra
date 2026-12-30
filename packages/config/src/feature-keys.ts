@@ -68,8 +68,10 @@ const KEYS = [
   'api.keys',
   'changes.feed',
   'portal',
+  'portal.links',
   'portal.domains',
   'ai.route_eu',
+  'advertising.funds',
   'workflows.ai',
   'money.entities',
   'money.currencies',
@@ -119,6 +121,10 @@ const KEYS = [
   'intake.microsoft_contacts',
   'automations.trials',
   'automations.replay',
+  'personal.layout',
+  'personal.fields',
+  'personal.pages',
+  'personal.share',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];

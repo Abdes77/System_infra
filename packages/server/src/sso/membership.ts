@@ -20,6 +20,7 @@ import {
   type SeatsAsked,
   verifiedEmail,
 } from '../auth/index.ts';
+import { revokeLinksOf } from '../auth/left-roles.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
@@ -117,7 +118,8 @@ class AlreadyMember extends Error {}
 /**
  * Exactly these roles for somebody about to join: roles an unfinished removal left behind are not
  * given back. That they are no member yet is asked under the lock of role assignments
- * (../auth/left-roles.ts), so the roles of a member are never replaced here.
+ * (../auth/left-roles.ts), so the roles of a member are never replaced here. Links they made that
+ * such a removal left open end with the same write, as in `clearLeftRoles`: none is theirs again.
  */
 async function giveRoles(
   db: TenantDb,
@@ -134,6 +136,9 @@ async function giveRoles(
     decide: async () => {
       if (await isMemberNow()) throw new AlreadyMember();
       return { keepHeld: [], issues: [] };
+    },
+    alongside: async (tx) => {
+      await revokeLinksOf(tx, actor, userId);
     },
   }).catch((error: unknown) => {
     if (!(error instanceof AlreadyMember)) throw error;

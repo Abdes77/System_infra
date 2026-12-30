@@ -121,6 +121,7 @@ catalog:
   yauzl: 3.4.0
   "@types/papaparse": 5.5.2
   "@types/yauzl": 3.4.0
+  # Property tests of the advertising ledger (TADYS02) and @erp/experiment-rules (MIT, development only).
   "fast-check": 5.0.1
   # The sum the browser solves at the door of the websites (TWS18S02; MIT, no dependencies).
   "altcha-lib": 2.10.0
@@ -145,6 +146,11 @@ catalog:
   "openid-client": 6.9.1
   "@node-saml/node-saml": 5.2.0
   "xml-crypto": 6.4.0
+  # Reads codes in the worker of the code reader of packages/ui only (TIP10S03; Apache-2.0).
+  "@zxing/library": 0.23.0
+  # Draws the codes of the reader's tests (TIP10S03; MIT, development only). Not `bwip-js`: that one
+  # is the same code with the font Inconsolata, whose licence (OFL-1.1) is not on our list.
+  "@bwip-js/generic": 4.11.4
   # VAT numbers and CSS tokens of @erp/knowledge (TWS11S01a, TWS11S01c; MIT, no dependencies).
   jsvat: 2.5.4
   "@csstools/css-tokenizer": 4.0.3
