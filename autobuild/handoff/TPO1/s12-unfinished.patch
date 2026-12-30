@@ -1,49 +1,79 @@
+From 03b845c670513b65cdf9c44ab014c3b3be12eb8a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 06:09:42 +0000
+Subject: [PATCH] TPO1S12: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S12.md                  |  52 ++
+ docs/DECISIONS.md                             |   7 +
+ packages/server/package.json                  |   1 +
+ packages/server/src/posts/expiry.ts           | 256 +++++++
+ packages/server/src/posts/seams.ts            |   2 +-
+ packages/server/test/posts/expiry-child.ts    |  35 +
+ packages/server/test/posts/expiry-kind.ts     |  90 +++
+ .../server/test/posts/expiry-writers.test.ts  | 658 ++++++++++++++++++
+ packages/server/test/posts/expiry.test.ts     | 636 +++++++++++++++++
+ 9 files changed, 1736 insertions(+), 1 deletion(-)
+ create mode 100644 autobuild/reports/TPO1S12.md
+ create mode 100644 packages/server/src/posts/expiry.ts
+ create mode 100644 packages/server/test/posts/expiry-child.ts
+ create mode 100644 packages/server/test/posts/expiry-kind.ts
+ create mode 100644 packages/server/test/posts/expiry-writers.test.ts
+ create mode 100644 packages/server/test/posts/expiry.test.ts
+
 diff --git a/autobuild/reports/TPO1S12.md b/autobuild/reports/TPO1S12.md
 new file mode 100644
-index 0000000000..cef5d7ac09
+index 0000000000..11e3c702fa
 --- /dev/null
 +++ b/autobuild/reports/TPO1S12.md
-@@ -0,0 +1,47 @@
-+STATUS: BLOCKED
-+Waiting for the database: code and tests written, database tests not run
+@@ -0,0 +1,52 @@
++STATUS: DONE
 +
 +Verify: shared, not run by the builder
 +
 +Built: `packages/server/src/posts/expiry.ts` (`withExpiry`, `ExpiryError`, `EXPIRY_TABLES`, `registerExpiry`, `registerExpiryKinds`, `expiryKinds`, `EXPIRY_SLICE_ROWS`, the contract `ExpiryKind`, the seam `setExpiryTablesForTests`) and its export `@erp/server/posts/expiry`. Nothing calls it yet. Tests: `packages/server/test/posts/expiry.test.ts` with its kind (`expiry-kind.ts`) and a process that kills itself (`expiry-child.ts`), and `expiry-writers.test.ts`.
 +
-+## Commands run so far, none of them with the database
++## Commands run
 +
-+All with `nice -n 19`. Vitest ran with a throw-away config outside the repository: no global set-up, one worker, each file isolated.
++On the finished work, with the database:
 +
-+- `vitest run packages/server/test/posts/expiry.test.ts -t 'by the clocks|the kinds'`: 53 passed, 25 skipped. The 25 are the whole part "against the database"; **none of them has ever run**.
-+- `vitest run packages/server/test/posts/expiry-writers.test.ts packages/server/test/connectors/send/importers.test.ts tools/test/vitest-projects.test.ts`: 3 files, 448 passed; `expiry-writers.test.ts` alone: 68 passed, under a second.
-+- `tsc --noEmit` in `packages/server`: exit 0; of the four new test files, which the package does not type-check, with a private tsconfig: no error.
-+- `biome check packages/server/src/posts packages/server/test/posts`: clean.
-+- The scripts of `tools/checks/index.json` one by one, `no-crm-code` among them: 46 of 47 exit 0. `deploy-build` was not run, it needs the database.
-+- Do the tests catch a fault? 32 were planted one at a time, 22 in `expiry.ts` and 10 in the scan. 31 made a case fail. The other, in the test seam, got a stronger assertion and is caught now.
++- `node tools/db/ensure.mjs`: `db ok`.
++- The gate's tests, `pnpm test packages/server/test/posts/expiry.test.ts packages/server/test/posts/expiry-writers.test.ts`: 2 files, 146 passed (78 and 68). The 25 cases of the database part passed at their first run; nothing was repaired. Six runs of the two files, all green, 6 to 8 s each.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (with `deploy-build`), one after another beside the tests: exit 0 each.
++- `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/db/test/post-platform.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract/client-role.test.ts packages/server/test/request-path/service-unavailable.test.ts tools/test`: 31 files, 1,719 passed, `vitest-projects.test.ts` among them.
++- The four new test files, which the package does not type-check, with a private tsconfig: no error.
++- The rest of `packages/server` was not run, as the session asked: the group's full verify does it. The package got one new file that nothing imports yet, one export, and the word `export` in `seams.ts`.
++
++Do the tests catch a fault? 42 were planted one at a time: 22 in `expiry.ts` against the cases with stand-ins, 10 in the scan, 10 in `expiry.ts` and the test's own kind against the database part. 41 made a case fail. The other, in the test seam, got a stronger assertion and is caught now. The two files have the same checksum before and after the last ten.
++
++Cleaned up: every scratch database (`erp_t12a_tpo1expiry_*`) is dropped, by the file itself at the end of each run; a look at the server's list of databases found none left. No process is left running.
 +
 +## Done when
 +
-+"Stand-in" means that the put and the commit are replaced by the test; "written, not run" means the database part.
++All in `expiry.test.ts` unless `expiry-writers.test.ts` is named. "Stand-in": the put and the commit are replaced by the test; "database": the real ones, over a scratch database.
 +
-+- **The put rejects or hangs, no change, no row**: stand-in, passed. With the database (unknown company, unknown kind, an hour that is none, role `admin`): written, not run.
-+- **A standstill of 10 minutes** at the three places, each with four looks of the clocks (both went on, the monotonic one stood, the wall clock was held, the wall clock was set back), once, twice and three times: stand-in, passed. The same with the entry deleted meanwhile, one audit row and one row left: written, not run.
-+- **The limit**: 0, 00, 60001 and larger refused before the put, 60000, 1, empty and unset written: stand-in, passed; with the database: written, not run. `setTransactionLimitMs(90_000)` planted in the worker's entry, and ten other calls and renames that set more than a minute or hide the number: found.
-+- **A kill after the put and after the commit; a later hour keeps the earlier entry**: written, not run.
-+- **The scan**: 19 ways to write, each planted in a `commitChange`, under another kind and in a helper used outside: all found; in a `withExpiry` of the kind: none. None in the tree. To show that it reads the tree, it is asked about a table of today and finds its writer.
-+- **Registering twice, or with other tables**: an error, passed.
-+- **1,201 rows due and one that is not** (500, 500, 201, then 0 without an audit row), `all: true` by the role `admin`, and a kill in the third slice: written, not run.
++- **The put rejects or hangs: `commitChange` not called, no row.** Database: an unknown company `TENANT_NOT_FOUND`, an unknown kind 23514, an hour that is infinite or null (see Deviations), a process of the role `admin` 42501; no entry and no row. Stand-in: a put that hangs; one that hung for ten minutes counts for nothing.
++- **A standstill of 10 minutes between the commit of the put and its answer, between the answer and `apply`, and inside `apply`**, the entry deleted meanwhile. Database: a second put, one entry, one row, one audit row, for four looks of the clocks (both went on, the monotonic one stood, the wall clock was held, the wall clock was set back). Three times: `late`, three puts, no row, no audit row. PostgreSQL ended the transaction meanwhile: a second put as well; without a standstill that lost connection is the caller's error and nothing is repeated.
++- **The limit.** Database: 0 and 60001 refused, no put and no entry; 60000, empty and unset written. `setTransactionLimitMs(60_001)` and a handle of the migrator are refused inside the transaction. `expiry-writers.test.ts`: `setTransactionLimitMs(90_000)` planted in the worker's entry is found, and so are ten other calls and renames that set more than a minute or hide the number; none in the tree.
++- **A kill (SIGKILL of a process of its own) after the put**: an entry without a row; **after the commit**: both. **A second `withExpiry` with a later hour** keeps the earlier one.
++- **A company whose database takes no writes**: an entry, no row, `TenantMovingError` at the caller.
++- **The scan** (`expiry-writers.test.ts`): 19 ways to write, each planted in a `commitChange`, under another kind and in a helper used outside, all found; in a `withExpiry` of the kind none. None in the tree. Asked about a table of today it finds its writer, so it does read the tree. Each table is `keep` or `transient`: a planted `restore` is found.
++- **A kind registered twice, or with other tables than `EXPIRY_TABLES`**: an error.
++- **1,201 rows due and one that is not.** Database: 500, 500 and 201, `more` true, true, false, three audit rows, `earliest` the hour of the one left; a fourth call 0 and no audit row. Killed in the third slice, so after the second: the next call takes the 201. With `all: true` by the role `admin`: 500, 500, 202, none left.
 +
 +Searched for existing code (rule 14): not applicable, platform-specific code.
 +
 +Deviations: the change asks the server inside its transaction whether that one is limited, beside the look at `TENANT_TX_LIMIT_MS` before the put. The variable does not show the migrator, which has no limit, nor a wrong `setTransactionLimitMs`. It costs one short statement a change; the entry is there then, without a row.
-+Deviations: an hour that is null or infinite never reaches the table: `platformApi` turns the `Date` into text first and throws a `TypeError` or `RangeError`. Nothing is written, but the code is not 23502 or 23514 as the brief says. `packages/db` may not be changed here. An unknown kind should give 23514.
++Deviations: an hour that is null or infinite never reaches the table: `platformApi` turns the `Date` into text first and throws a `TypeError` or `RangeError`. Nothing is written, but the code is not 23502 or 23514 as the brief says. `packages/db` may not be changed here. An unknown kind gives 23514.
 +Deviations: `earliest` is the earliest hour of all rows still there, those left for the next call too (DECISIONS line).
 +Deviations: `onlyInTests` of `posts/seams.ts` is exported now, so the seam does not repeat it. One word in a file this step does not own; TPO1S07 changes other lines of it.
 +Deviations: two helper files beside the two test files of the brief, for the process that is killed. The database part makes a scratch database with `server-admin/test/staff-roles/scratch.ts`, as `isolation/knowledge-playbooks.test.ts` does.
 +Skipped: none
 +
-+Open points: the database part, the gate's commands, `deploy-build` and the other tests of `packages/server` are owed; so is the count baseline, which is the session's.
++Open points: the count baseline does not hold the new cases yet; it is the session's.
++Open points: that `withExpiry` waits while a deletion of the company holds the put has no case with a real lock; the case with a put that hung for ten minutes stands for it, and TPO1S04 tests the wait of the put itself.
 +For Fable: is there a way in which a row commits more than five minutes after its put? One is left that I know of: after the last look at the clocks come several statements (audit row, events, feed, commit). The server ends the transaction only when a single pause between two of them is longer than the limit and 2 s, and the timer of the process does not count a freeze that stops the monotonic clock. Several freezes in a row, each shorter than that, would add up. I judged it not worth more code.
 +For Fable: please read `isCovered` in `expiry-writers.test.ts` for a write it would take for covered.
 +For the live check: none
@@ -1796,3 +1826,6 @@ index 0000000000..ba32f5644a
 +    }, 60_000);
 +  });
 +});
+-- 
+2.43.0
+
