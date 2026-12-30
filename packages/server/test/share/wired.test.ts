@@ -208,8 +208,8 @@ const names = (mark: string) =>
 const card = (id: string, fields = [NAME, AMOUNT]) =>
   block('detail', { typeId: DEAL, recordId: { value: id }, sections: [{ fields }] });
 
-/** The tables of the tenant with a row that holds one of `texts`. */
-async function tablesWith(texts: string[]): Promise<string[]> {
+/** The tables of the tenant with a row that holds one of `texts`, each with the text it holds. */
+async function tablesWith(texts: string[]): Promise<{ name: string; text: string }[]> {
   const tables = await inTenant<{ name: string }>(
     ws.tenantId,
     `select format('%I.%I', c.table_schema, c.table_name) as name
@@ -219,18 +219,13 @@ async function tablesWith(texts: string[]): Promise<string[]> {
         and c.table_schema in ('tenant', 'jobs') order by 1`,
   );
   expect(tables.length).toBeGreaterThan(100);
-  const found: string[] = [];
-  for (const { name } of tables) {
-    const rows = await inTenant(
-      ws.tenantId,
-      `select 1 as hit from ${name} t where tenant_id = $1::uuid
-          and exists (select 1 from unnest($2::text[]) x where strpos(row_to_json(t)::text, x) > 0)
-        limit 1`,
-      [ws.tenantId, texts],
-    );
-    if (rows.length > 0) found.push(name);
-  }
-  return found;
+  // One statement over all of them, read once: two hundred of their own took over four seconds.
+  const each = tables.map(
+    ({ name }) =>
+      `select distinct '${name}' as name, x as text from ${name} t, unnest($2::text[]) x
+        where t.tenant_id = $1::uuid and strpos(row_to_json(t)::text, x) > 0`,
+  );
+  return inTenant(ws.tenantId, `${each.join(' union all ')} order by 1, 2`, [ws.tenantId, texts]);
 }
 /** Every file below a folder. */
 const filesIn = (folder: string): string[] => {
@@ -546,10 +541,11 @@ describe('the copy from end to end', () => {
     const id = await press(ws.members.sales, { screen: dealScreen(mark), emails: [guest], title });
     await sentTo(guest, id);
     expect(filesIn(process.env.FILES_DIR ?? '')).toEqual(files);
-    // As text, as base64 and as the hex of a `bytea`.
-    expect(await tablesWith(['%PDF-', 'JVBERi0', '255044462d'])).toEqual([]);
-    // The same search finds what is stored: the title, which stands in the share alone.
-    expect(await tablesWith([title])).toEqual(['tenant.shared_screens']);
+    // The PDF as text, as base64 and as the hex of a `bytea`: nowhere. The same search finds what is
+    // stored: the title, which stands in the share alone.
+    expect(await tablesWith(['%PDF-', 'JVBERi0', '255044462d', title])).toEqual([
+      { name: 'tenant.shared_screens', text: title },
+    ]);
     const events = await eventsOf(ws.tenantId, id);
     expect(events.length).toBeGreaterThanOrEqual(2);
     for (const { payload } of events) {
