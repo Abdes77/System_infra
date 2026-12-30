@@ -55,3 +55,9 @@ of the packages this track changed. The titles that differ besides those above, 
 - `server/test/isolation/portal.test.ts` (4adce118de): with `portalLinks`; `server/test/portal/quota.test.ts` (2d1c7d6128): links are counted; `server/test/signup/signup-code.test.ts` (7069b52a8b): "the address the nearest proxy wrote".
 
 No new baseline was written (order 1097).
+
+## Hand-over, 30 December 2026, 09:05 UTC
+
+Joined with main 5656e4d24a and checked as above; pushed only to save it, without a run. Next: bundle 14 lands in main,
+merge that main (webhook limit, billing sweep), repeat the webhook and funds tests, K1 `--gate`, KAD15 and KAD16
+(never the last two at once), then one push whose last commit does not carry the skip mark.
