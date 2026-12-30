@@ -8,20 +8,23 @@ of it (a name ending -b, -e or -f) holds commits that are not this session's: do
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
 
-## Where it stands (29 December 2026, 23:00 UTC)
-- S01 to S05 are closed by their gates. S06 to S16 and S16b are built; S18 (documents) is written; **not done: S16c (pictures), S17 (acceptance).** Their gates have not run and the
+## Where it stands (30 December 2026, 00:40 UTC)
+- S01 to S05 are closed by their gates. S06 to S16, S16b and S16c (pictures, 6266d89d95) are built; S18 (documents) is written; **not done: S17 (acceptance).** Their gates have not run and the
   run is PAUSED (plan: 5 of 28). The branch lands AS ONE pull request, 232; its text is `PR_BODY.md` beside this file. Reports to chain D's chain session session_01Mqro99bdfY6PbkSeyZdbo5.
 - Merged with main 4117a99956 (93286a7dd0) and ddccbcf63d (f0cb8465d5). What was decided: docs/DECISIONS.md, last section.
-- Two reviews run on 93286a7dd0, started by the chain session: money, and sign-in with permissions and isolation. Until their findings are here nothing changes in
-  `packages/server/src/billing`, migrations 5980 to 5989 and the sign-in views, except for a red test, and the whole verify waits.
+- The two reviews of the merge are closed, both by agents of the chain session: sign-in, permissions and isolation (repairs e87bde4a4f), money (repairs 5283e669c8, 00823a1270).
+  **From now on any change in `packages/server/src/billing/events.ts` or migrations 5980 to 5989 needs a new look: tell the chain session.**
+- Migrations 5981 and 5985 were changed in place; a local database that ran the old text is made anew.
+- `--project node` alone runs less than half of the server's tests: always pass `node`, `node-fresh`, `node-isolated` and `node-alone`.
 - The last whole verify was on main 8a8fd3a7b (71c6bda77, 25 December): exit 1 in 5,886 s, 116,140 passed, 1 failed: `packages/server/test/procedures/publish-delegation-rows.test.ts`,
   its 5 s limit, a file this track does not touch. Before it: 1b81aec79 three time limits, 33c48b7f0 one.
 - Reviews of the steps: `autobuild/reports/TUI08*.review.md`; S06: `S06-review-report.md` here.
 
 ## Owed, in this order
-1. The findings of the two reviews. 2. K1 `--gate` (last: 33c48b7f0, exit 0, 0 leaks in 3,920 cases). 3. Main of that moment. 4. The whole verify, exit 0, started detached.
+1. Wait until PR 234 and chain A's repair of two tests that fail by order (`restore/imports.test.ts`, `sites/door/review-order41.test.ts`) are in main; the chain session says when.
+2. Merge main, once. 3. K1 `--gate` (last: 33c48b7f0, exit 0, 0 leaks in 3,920 cases). 4. The whole verify, exit 0, started detached; no exception for known reds of main.
 5. The count of tests: `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`; cases were renamed in the join, so the baseline is written anew.
-6. The browser suites (last on 33c48b7f0: 213 of 213; a11y 30 of 30) and `kpi:billing`, K2, K6 (figures in `PR_BODY.md`). 7. S16c by its brief. 8. GitHub's nine jobs.
+6. The browser suites (last whole on 33c48b7f0: 213 of 213; a11y 30 of 30) and `kpi:billing`, K2, K6 (figures in `PR_BODY.md`). 7. GitHub's nine jobs, green on a head that holds main.
 Known, not repaired: a cancellation to a day other than the period's end still reads as paid (needs a migration). Nothing was checked against the real Stripe.
 
 ## The owner's answers of 26 December: a track of their own, after 232 (chain D)

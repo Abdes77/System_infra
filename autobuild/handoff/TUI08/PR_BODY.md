@@ -1,7 +1,7 @@
 <!-- Title: Final build, TUI08: plans, trials, billing, limits and module settings (part 59) -->
-Branch `claude/final-build-tui08`. **NOT READY TO LAND.** Owed: the findings of the two reviews that run now (money; sign-in, permissions and isolation), K1 `--gate`, a full `pnpm verify` with exit 0, the browser suites, GitHub's nine jobs, and the pictures of the screens (S16c).
+Branch `claude/final-build-tui08`. **NOT READY TO LAND.** Owed: main with PR 234, then on that code K1 `--gate`, a full `pnpm verify` with exit 0, the whole browser suite and GitHub's nine jobs.
 
-**Merged with main ddccbcf63d** (93286a7dd0 joins main 4117a99956, f0cb8465d5 the rest). Chain F's repairs of the payment events were in main and met this code in 17 files. The join stands on chain F's own hand join (39d638f83c), whose commits come with it. Its decisions: docs/DECISIONS.md, "Track TUI08: the merge of main 4117a99956". On 93286a7dd0 typecheck, lint, `pnpm check` and the component tests of both apps pass; every figure further down is of older code (33c48b7f0, 25 December) and says so.
+**Merged with main ddccbcf63d** (93286a7dd0 joins main 4117a99956, f0cb8465d5 the rest). Chain F's repairs of the payment events were in main and met this code in 17 files. The join stands on chain F's own hand join (39d638f83c), whose commits come with it. Its decisions: docs/DECISIONS.md, "Track TUI08: the merge of main 4117a99956". What ran on the merged code is under "Verified on the merged code"; the figures after it are of older code (33c48b7f0, 25 December).
 
 **Not in this pull request: the owner's answers of 26 December.** He wants access to end on the last paid day when a customer cancels, and the data of a closed workspace kept 90 days. This code still leaves a workspace open after its subscription ended without a debt, and keeps a closed one 30 days. Both become a small track of their own after this lands; the free version is a separate piece later.
 
@@ -13,7 +13,7 @@ Branch `claude/final-build-tui08`. **NOT READY TO LAND.** Owed: the findings of 
 - A payment event is recorded as done only after it took effect, so a failed one is applied when Stripe sends it again. On main it is lost.
 - An older state from Stripe is never written over a newer one; a plan change never overwrites what happened meanwhile.
 - A subscription belongs to the buyer it names or to nobody. On main, that of a deleted workspace can become another one's with the same Stripe customer.
-- The overdue clock stops when nothing is owed, and only then.
+- The overdue clock stops when nothing is owed, and only then; the draft of a subscription that Stripe gave up on holds it no longer once the workspace bought and paid another.
 - Limits of trial offers and descriptions of plans, stored as a string by older code, are read and repaired (5984).
 - Signup asks for the second step and the terms like `/login`, shows whose session it is, and lets nothing of the person before stay on the page.
 
@@ -36,13 +36,18 @@ Branch `claude/final-build-tui08`. **NOT READY TO LAND.** Owed: the findings of 
 ## For the owner
 docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59P-1 (a plan that is not public), C59P-2 (a customer who owes money and buys again), C59P-3 (opening a closed workspace again). C6-1 (access after a subscription ended) is answered; see above.
 
+## Verified on the merged code
+- 6266d89d95: typecheck and `pnpm check` pass; component tests of both apps and i18n 2,834 passed; browser journeys of plans, signup, non-payment, limits and the staff's list of workspaces 21 passed. First load 346.58 kB of 350.
+- Money, on 5283e669c8 and again in part on 00823a1270: the billing tests pass, with the slow table of the clock's model; each repair taken out turns its test red.
+- The server's tests over all four node projects run on e87bde4a4f now; the result is not here yet.
+- Pictures of ten screens at two widths and in the test language, one sentence each: `autobuild/reports/TUI08S16c.md`. What they showed was repaired, but for two things: the badge of a customer says "Active" also while the workspace is read-only, and signup does not name the plan of a link.
+
 ## Not verified on the merged code
 - Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
 - K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
 - The whole browser suite passes on this code, in three parts one after the other: 74, 69 and 70 of 213 (12.7, 20.5 and 10.6 minutes), none failed, skipped or repeated. `test:e2e: not run whole locally`: it does not fit one local run of 2,400 s, so its row in `docs/acceptance/suites.json` stays main's. GitHub's own jobs have not run on this pull request (cancelled, board order 675). New journeys: `e2e/admin/plans-billing.spec.ts`, `plans-offers.spec.ts`, `e2e/plan-and-settings.spec.ts`; run by themselves they pass (above).
 - The slow tests did not run on this tree. `packages/server-admin/test/lifecycle/stack.slow.test.ts:478` is red on plain main too.
 - Nothing was checked against the real Stripe, only against its written pages and `tools/stripe-mock`.
-- No set of pictures of the screens yet (step S16c).
 
 ## Known, owed
 - A subscription cancelled to a day other than the period's end still reads as paid (needs a migration). Its other ends are said truly.
@@ -56,7 +61,7 @@ docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with it
 - The customer's pages stand in the shell's registry (S16b).
 
 ## Reviews
-Every step S06 to S16 and every later repair was read by an agent that did not build it: `autobuild/reports/TUI08*.review.md`. The sign-in parts have an independent security review (`TUI08-signin-repairs.review.md`), the merge with main one of its own (`TUI08-merge.review.md`).
+Every step S06 to S16 and every later repair was read by an agent that did not build it: `autobuild/reports/TUI08*.review.md`. The sign-in parts have an independent security review (`TUI08-signin-repairs.review.md`), the merge with main one of its own (`TUI08-merge.review.md`) and two more, of the money and of sign-in, permissions and isolation, whose findings are repaired (docs/DECISIONS.md, "Track TUI08: the merge of main 4117a99956"). The repairs of the screens (6266d89d95) were read by the session that ordered them, not by a separate review.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
