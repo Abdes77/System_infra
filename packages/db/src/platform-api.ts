@@ -216,6 +216,9 @@ export const TOUCH_LIMIT_MS = 5000;
 /** How long `assistant_mode` waits for an answer, in milliseconds. */
 export const ASSISTANT_MODE_LIMIT_MS = 4000;
 
+/** How long `personal_switch` waits for an answer, in milliseconds. */
+export const PERSONAL_SWITCH_LIMIT_MS = 4000;
+
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
  * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
@@ -2037,6 +2040,18 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         signatures: r.signatures as string[],
         body: r.body as Json,
       }));
+    },
+    async personal_switch() {
+      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
+      const text = 'select layout, fields, pages, share from platform_api.personal_switch()';
+      const [r] = await rows(text, [], PERSONAL_SWITCH_LIMIT_MS);
+      const { layout, fields, pages, share } = r as Row;
+      return {
+        layout: layout === true,
+        fields: fields === true,
+        pages: pages === true,
+        share: share === true,
+      };
     },
   };
 }

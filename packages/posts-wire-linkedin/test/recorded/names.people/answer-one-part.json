@@ -1,0 +1,27 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/integrations/people/profile-api",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the answer for several persons.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {
+        "(id:aB3dEf)": {
+          "id": "aB3dEf",
+          "localizedLastName": "Person"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "ref": "urn:li:person:aB3dEf",
+        "name": "Person"
+      }
+    ],
+    "next": null
+  }
+}

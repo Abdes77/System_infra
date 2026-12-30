@@ -92,7 +92,8 @@
         "intake.sweep",
         "voice.recordings.sweep",
         "payments.daily",
-        "screens.share.expire"
+        "screens.share.expire",
+        "personal.sweep"
       ]
     },
     {
