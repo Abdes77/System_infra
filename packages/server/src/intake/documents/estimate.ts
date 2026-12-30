@@ -4,8 +4,9 @@
 // model key. Nothing is asked here; no clock and no chance.
 //
 // Pictures: whether a drawn page shows text that a person may not see is known only once it is drawn,
-// so every picture page is counted as sent and the figures are the most. The caller has to tell the
-// person beforehand that some of `picturePages` may not be sent.
+// so every picture page is counted as sent: the most in that respect. The caller has to tell the
+// person beforehand that some of `picturePages` may not be sent. A page is counted as it lies in the
+// file: one that lies on its side can take more bands once it is turned upright.
 import type { Band, DocPage } from '@erp/intake-docs';
 import { z } from 'zod';
 import { pictureTokens } from '../../adapters/model-files.ts';

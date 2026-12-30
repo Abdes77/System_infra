@@ -8,6 +8,7 @@
 // back" (the caller does that). The limit: the field knows text objects only. Faint writing that is
 // part of a scan's or a photo's own pixels is not found.
 import type { Band, Box, Turn } from '@erp/intake-docs';
+import { imageDimensionsFromData } from 'image-dimensions';
 import { checkFiles } from '../../adapters/model-files.ts';
 import { type BandPiece, LIMITS, type Limits, type WholePiece } from './types.ts';
 
@@ -99,22 +100,32 @@ export function halveBand(
   return [part(top), part(bottom - half)];
 }
 
-const isCount = (value: number, most: number): boolean =>
+const isCount = (value: number, most = Number.MAX_SAFE_INTEGER): boolean =>
   Number.isSafeInteger(value) && value >= 1 && value <= most;
+
+/** Under one pixel row, by more than fractions of a height lose in rounding. */
+const UNDER_A_ROW = 1 - 1e-6;
 
 /** Whether this piece stands where it was asked for and has that size. */
 function isAt(piece: Band, drawn: DrawnPieces, want: Strip | null): boolean {
   if (piece.page !== drawn.page || piece.turn !== drawn.turn) return false;
   const got = stripOf(piece.turn, piece.toPage({ x0: 0, y0: 0, x1: 1, y1: 1 }));
   // Within a pixel row; also false for what is no number.
-  const near = (rows: number, wanted: number): boolean => Math.abs(rows - wanted) < 1;
+  const near = (rows: number, wanted: number): boolean => Math.abs(rows - wanted) < UNDER_A_ROW;
   const rows = drawn.height;
   const { from, share } = want ?? { from: 0, share: 1 };
   if (!near(got.from * rows, from * rows)) return false;
   if (!near((got.from + got.share) * rows, (from + share) * rows)) return false;
+  if (!isCount(piece.width) || !isCount(piece.height)) return false;
   // The whole page may be given in any size.
-  if (!want) return isCount(piece.width, Number.MAX_SAFE_INTEGER) && piece.height >= 1;
-  return piece.width === drawn.width && near(piece.height, share * rows);
+  return !want || (piece.width === drawn.width && near(piece.height, share * rows));
+}
+
+/** Whether the picture has the size the piece states: the model is told that size, and the places
+ * in its answer are read by it. From the header, nothing is decoded. */
+function isStatedSize({ jpeg, width, height }: Band): boolean {
+  const size = imageDimensionsFromData(jpeg);
+  return size?.width === width && size.height === height;
 }
 
 /**
@@ -145,7 +156,7 @@ export function checkDrawn(
     } catch {
       return 'refused';
     }
-    return 'fits';
+    return pieces.every(isStatedSize) ? 'fits' : 'other';
   } catch {
     return 'other';
   }

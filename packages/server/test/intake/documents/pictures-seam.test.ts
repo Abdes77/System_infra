@@ -151,6 +151,39 @@ describe('the check of what was drawn', () => {
     expect(checkDrawn(asked, withFirst({ height: 898 }))).toBe('other');
   });
 
+  it('fits: a piece one row too low is other at every height of the page', () => {
+    // The fractions of some heights come back a little under a whole row.
+    const fitting: number[] = [];
+    for (let rows = 897; rows <= 8_928; rows += 1) {
+      const all = drawn(asked, rows);
+      const [first, ...rest] = all.pieces as [Band, ...Band[]];
+      const last = rest.at(-1) as Band;
+      const low = { ...last, height: last.height - 1, jpeg: jpeg(1_344, last.height - 1) };
+      const pieces = [first, ...rest.slice(0, -1), low];
+      if (checkDrawn(asked, all) !== 'fits') fitting.push(-rows);
+      if (checkDrawn(asked, { ...all, pieces }) !== 'other') fitting.push(rows);
+    }
+    expect(fitting).toEqual([]);
+  });
+
+  it('fits: a size of a piece that is no whole number is other, also of a whole page', () => {
+    const whole = { ...asked, cut: 'whole' as const };
+    const all = drawn(whole);
+    for (const height of [0, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const piece = { ...(all.pieces[0] as Band), height };
+      expect(checkDrawn(whole, { ...all, pieces: [piece] })).toBe('other');
+    }
+    expect(checkDrawn(asked, withFirst({ height: 895.5 }))).toBe('other');
+  });
+
+  it('fits: a picture of another size than its piece states is other', () => {
+    expect(checkDrawn(asked, withFirst({ jpeg: jpeg(1_344, 895) }))).toBe('other');
+    const whole = { ...asked, cut: 'whole' as const };
+    const all = drawn(whole);
+    const large = { ...(all.pieces[0] as Band), jpeg: jpeg(9_000, 9_000) };
+    expect(checkDrawn(whole, { ...all, pieces: [large] })).toBe('other');
+  });
+
   it('fits: a piece the adapter would not take is refused', () => {
     expect(checkDrawn(asked, withFirst({ jpeg: new Uint8Array() }))).toBe('refused');
     expect(checkDrawn(asked, withFirst({ jpeg: Uint8Array.of(1, 2, 3) }))).toBe('refused');
