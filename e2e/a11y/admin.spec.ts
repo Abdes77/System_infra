@@ -30,6 +30,26 @@ test('tenants list and tenant detail', async ({ page }) => {
   await scanBoth(page, 'tenant detail, members');
 });
 
+test('a closed tenant and the dialog that opens it again', async ({ page }) => {
+  await signInStaff(page, 'owner');
+  const subdomain = unique('a11yc');
+  const made = await call(page, ADMIN, 'tenants.create', {
+    name: `Company ${subdomain}`,
+    subdomain,
+    ownerEmail: `${unique('owner')}@example.test`,
+    planKey: 'standard',
+  });
+  expect(made.status, JSON.stringify(made.data)).toBe(200);
+  const tenantId = made.data.id as string;
+  expect((await call(page, ADMIN, 'tenants.close', { tenantId })).status).toBe(200);
+  await page.goto(`http://${ADMIN}/tenants/${tenantId}`);
+  await expect(page.locator('[data-slot="tenant-reopen"]')).toBeVisible();
+  await scanBoth(page, 'closed tenant');
+  await page.locator('[data-slot="tenant-reopen"]').getByRole('button').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await scanBoth(page, 'dialog that opens a closed tenant');
+});
+
 test('template versions and the upgrade change list', async ({ page }) => {
   test.setTimeout(120_000);
   await signInStaff(page, 'owner');

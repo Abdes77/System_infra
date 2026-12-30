@@ -180,6 +180,7 @@ describe('the list of job accounts', () => {
     // A waiting event stays open in the outbox as long as the account is shut: only these two.
     expect(of('waits')).toEqual(['auth.invitation.email', 'knowledge.crawl']);
     expect(of('drops')).toEqual([
+      'automations.results',
       'comments.notify',
       'inbox.reply',
       'inbox.send',

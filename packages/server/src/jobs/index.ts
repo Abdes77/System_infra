@@ -5,6 +5,7 @@
 import { takeTenantWorkOver } from '@erp/db';
 import { configureJobs, nameJobAccounts, nameJobDropped, registerOutboxHandlers } from '@erp/jobs';
 import { registerFundsJobs } from '../advertising/funds/index.ts';
+import { registerAutomationsResultsJob } from '../automations/results-job.ts';
 import { outboxHandlers } from '../cron.ts';
 import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
@@ -118,6 +119,7 @@ export function registerServerJobs(): void {
   registerLifecycleSweepJob();
   registerFundsJobs();
   registerIntakeJobs();
+  registerAutomationsResultsJob();
   registerAiConversationsExpireJob();
   registerExperimentsTenantTickJob();
   registerApiKeysAuditJob();
