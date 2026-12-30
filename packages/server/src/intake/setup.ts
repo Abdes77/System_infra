@@ -602,11 +602,10 @@ function problemsOf(
   { items, wishes }: SetupRow,
   whole: LiveObject[],
   seen: LiveObject[],
-  /** What `setupOps` says of the items on `whole`. */
-  { problems }: Pick<SetupOps, 'problems'> = setupOps(items, wishes, whole),
 ): SetupProblem[] {
-  const codes = (of: readonly SetupProblem[]) => new Map(of.map(({ key, code }) => [key, code]));
-  const [own, all] = [codes(setupOps(items, wishes, seen).problems), codes(problems)];
+  const codes = (live: LiveObject[]) =>
+    new Map(setupOps(items, wishes, live).problems.map(({ key, code }) => [key, code]));
+  const [own, all] = [codes(seen), codes(whole)];
   const visible = new Set(seen.map(({ id }) => id));
   const hidden = new Set(whole.map(({ id }) => id).filter((id) => !visible.has(id)));
   return items.flatMap(({ key, objectId }) => {
@@ -719,19 +718,18 @@ function isFirstPart(
 }
 
 /**
- * The problems that stand in the way. Whoever may open the builder is shown the whole configuration
- * there, so it judges alone. Anybody else is told what the view says: that an item is mapped to
- * something hidden from them must look as if that were gone.
+ * The operations as the person may know of them. Whoever may open the builder is shown the whole
+ * configuration there. Anybody else is judged by what they see alone, and never gets an operation: so
+ * no answer tells of an object hidden from them, of what a role holds or of how full the workspace is.
  */
-function blockedBy(
+function opsFor(
   t: TenantContext,
-  row: SetupRow,
+  { items, wishes }: SetupRow,
   whole: LiveObject[],
-  made: SetupOps,
-): SetupProblem[] {
+  room: number,
+): SetupOps {
   const mayOpen = t.features.includes('builder') && CONFIG_GRANT_KEYS.some((key) => t.grants[key]);
-  const shown = mayOpen ? [] : problemsOf(row, whole, seenOf(t, whole), made);
-  return shown.length > 0 ? shown : made.problems;
+  return mayOpen ? setupOps(items, wishes, whole, room) : setupOps(items, wishes, seenOf(t, whole));
 }
 
 /** The set-up with this revision, for the plan as it is now. */
@@ -756,22 +754,20 @@ async function currentSetup(
  */
 export async function opsOf(t: TenantContext, projectId: string, expectedRevision: string) {
   const row = await currentSetup(t, projectId, expectedRevision);
-  const { items, wishes } = row;
   // Once more when a version was published between the reading of the configuration and of the draft.
   for (let left = 2; left > 0; left--) {
     const { whole, at } = await publishedOf(t);
     // Only a new entry is refused for want of room, so a workspace over its limit has none.
     const entries = at === null ? 0 : (at.stack.doc as DraftView['doc']).objects.length;
     const room = Math.max(0, configLimitsOf(t.limits).objects - entries);
-    const made = setupOps(items, wishes, whole, room);
-    const problems = blockedBy(t, row, whole, made);
+    const made = opsFor(t, row, whole, room);
+    const { batches, problems } = made;
 
-    const missing = lacking(t, made, ...(problems.length > 0 ? [needsOfItems(items)] : []));
+    const missing = lacking(t, made, ...(problems.length > 0 ? [needsOfItems(row.items)] : []));
     if (readOnlyPreview(t) || missing.features.length > 0 || missing.grants.length > 0) {
       return { state: 'not_allowed' as const, missing };
     }
     if (problems.length > 0) return { state: 'not_ready' as const, problems };
-    const { batches } = made;
     if (batches.length === 0) return { state: 'nothing' as const };
 
     const draft = await getDraft(t.db);

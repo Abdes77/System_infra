@@ -16668,6 +16668,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS05: `own` needs one first part of the operations for the whole draft, not one for each object: an operation left out in the middle is a change by hand. The count of an object's changes (`rev`) is passed over. The published document is compared with its patches applied (`materialize`).
 - TIMPCS05: a workspace over its limit of objects has room 0, not less: the builder refuses only new entries, so options in a field of its own can still be added.
 - TIMPCS05: a read-only preview is `not_allowed` for every set-up, also one that needs nothing; both lists of `missing` can then be empty.
+- TIMPCS05 review: for whoever may not open the builder the whole answer of `ops`, not only its problems, is worked out from what they see: else `not_allowed` instead of `nothing`, or `customize` among what is missing, told whether a hidden object still exists and whether a role lacks a rule. They never get an operation, so nothing else changes.
 
 ## Final build, track T15D
 

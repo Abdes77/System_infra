@@ -101,7 +101,8 @@ const DOC = docOf(
     role(ROLE[name], `x_${name.toLowerCase()}`, GRANTS[name], { [ID.site]: ruleOf(name) }),
   ),
 );
-const FEATURES = { builder: true, 'builder.theme': true };
+/** `intake.core` too: the plan holds it only once the world of the isolation suite was made. */
+const FEATURES = { 'intake.core': true, builder: true, 'builder.theme': true };
 
 /** The workspaces of these tests need the app only, not the world of the isolation suite. */
 const world = { app: testApp() } as SetupWorld;
@@ -538,6 +539,37 @@ describe('not ready', () => {
     expect(hidden).toBe(await to(newId()));
     // The control: a field they see is a good target.
     expect(await to(ID.name)).toContain('nothing');
+  });
+
+  it('not_ready: to a person who may not open the builder a made object that is hidden is one that is gone, and no role is told', async () => {
+    const place = await another(['full', 'clerk']);
+    const { full, clerk } = place.people;
+    const type = await setupFor(place, TYPE);
+    const typeId = type.items[0]?.objectId as string;
+    // The record type an item made is published, and the roles with `customize` have no rule for it.
+    const { rev: _, ...made } = recordType(typeId, 'x_ship', 'Ship');
+    const site = { ...recordType(ID.site, 'x_site', 'Site').body, labelFieldId: ID.name };
+    const rules = { [ID.site]: ruleOf('clerk'), [typeId]: ALL };
+    await draft(place, full, [
+      { op: 'add', object: made },
+      { op: 'update', id: ID.site, body: site },
+      { op: 'update', id: ROLE.clerk, body: role(ROLE.clerk, 'x_clerk', {}, rules).body },
+    ] as unknown as DraftOp[]);
+    await publishDraft(place, full);
+    // The control: whoever may open the builder gets the operations for these roles.
+    expect(await answerTo(place, full, type)).toMatchObject({ state: 'ready' });
+    expect(await answerTo(place, clerk, type)).toEqual({ state: 'nothing' });
+
+    // The field an item made: one the clerk sees, one hidden from them, one deleted since.
+    const note = set(await setupFor(place, NOTE), { choice: 'create' });
+    const madeAs = (who: Person, objectId: string) => answerTo(place, who, set(note, { objectId }));
+    expect(await madeAs(clerk, ID.name)).toEqual({ state: 'nothing' });
+    expect(await madeAs(full, ID.fixed)).toEqual({ state: 'nothing' });
+    const gone = lacks({ grants: ['config.edit.data', 'config.publish'] });
+    for (const id of [ID.fixed, newId()]) {
+      const { state, missing } = (await madeAs(clerk, id)) as ReturnType<typeof lacks>;
+      expect({ state, missing: { ...missing, grants: [...missing.grants].sort() } }).toEqual(gone);
+    }
   });
 });
 
