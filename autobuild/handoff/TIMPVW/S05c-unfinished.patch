@@ -1,3 +1,69 @@
+diff --git a/autobuild/reports/TIMPVWS05c.md b/autobuild/reports/TIMPVWS05c.md
+new file mode 100644
+index 0000000000..4a31a764ab
+--- /dev/null
++++ b/autobuild/reports/TIMPVWS05c.md
+@@ -0,0 +1,60 @@
++STATUS: DONE
++
++# TIMPVWS05c · The profiles of four connected platforms
++
++New: `templates/crm/intake/connected/{pipedrive,jobber,google_contacts,microsoft_contacts}.json`, `packages/server/test/intake/connected/profiles.test.ts`, `tools/seed/crm-connected.test.ts`. Changed: `templates/crm/intake/connected.ts` (10 lines added, 1 removed), `templates/crm/intake/README.md` (the head, one paragraph, four sections), four lines in `docs/DECISIONS.md`. No server code, no list and no protected file was changed.
++
++## Done when
++
++1. **`profiles.test.ts` passes; `figures KIMP1-profiles` ends well.** `KIMP1:`, `taken:` and `links:` for each of the four sources, `applied:` for each, and `own profile only:`.
++   - `node autobuild/steps/timpvw-gate.mjs tests --wait 500 <files of 2 and 3 below> 50 'KIMP1:>=4' 'own profile only:' 'taken:>=4' 'links:>=4' 'applied:>=4' 'wired:>=3' 'static:>=12' 'readme:>=12'` → `749 tests passed`, `timpvw-gate tests ok`
++   - `node autobuild/steps/timpvw-gate.mjs figures KIMP1-profiles` → `timpvw-gate figures ok`
++2. **`crm-connected.test.ts` checks the four files; the existing seed tests and S05's `wired:` pass unchanged.** In the command of 1: in `packages/server/test/intake/` the folder `connected` and `propose-job`, `propose`, `whole-path`, `plan`; `tools/seed/crm-{connected,exports-run,exports-score,exports,profiles,seed}.test.ts`, `tools/seed/template-intake.test.ts`, `tools/kpi/test/crm-exports.test.ts`, `tools/checks/test/neutral-words.test.ts`. The step's own gate command (six files, at least 50) → `227 tests passed`, run before the last edit of `profiles.test.ts`; all its files are in the later run of 749.
++3. **The numbers**, below.
++4. **`static` exits 0.** `node autobuild/steps/timpvw-gate.mjs static` on the final code → typecheck, lint and check each `exit 0`, `timpvw-gate static ok`.
++
++Also `paths` (the step's three patterns) → `ok`, and `lines 12 templates/crm/intake/connected.ts` → `ok`. No whole `pnpm verify`, as the brief says. `green B` is the track session's.
++
++## KIMP1
++
++| Platform | Standard fields | With a place | Mapped | Share | Wrong |
++|---|---|---|---|---|---|
++| Pipedrive | 107 | 54 | 52 | 96.3 % | 0 |
++| Jobber | 142 | 35 | 35 | 100 % | 0 |
++| Google contacts | 41 | 20 | 19 | 95.0 % | 0 |
++| Outlook contacts | 60 | 39 | 39 | 100 % | 0 |
++
++With a place and not mapped, by name (the test asserts exactly these):
++
++- Pipedrive `activities.lead_id` and `notes.lead_id`: they lead to a deal as `deal_id` does, but to rows of another table, and one field of a plan reads one table. The link to a lead stays open.
++- Google `contacts.urls`: a list of addresses as one JSON text; a field for one address would refuse every value. No field was written to count it. Google stands at the bound with nothing to spare.
++
++## What the tests hold beyond `compare`
++
++`compare` does not look at values, so `applied:` applies each plan to every row of the fake and states owners, links, amounts, currencies, days and times against the fake's rows. `links:` wants every link to find a row of the object it points at. Refused texts over all rows:
++
++- Pipedrive, Jobber: none.
++- Google: one, `0701-74 06 05`. The vendor gives no international form for it, and the test reads it in a US workspace.
++- Outlook: only `businessPhones` and `homePhones` lists with two numbers (`invalid_phone`); the fake's one list of one number is read.
++- One Pipedrive link finds nothing, because no note of the fake names an organization (the test asserts that the column is empty).
++
++## What a customer will see (no list shows it)
++
++- Stages and pipelines of Pipedrive arrive as ids (`21`, `1`) until TIMPC puts the names in; an open deal gets a new stage of that id.
++- A Jobber client without a last name (a company without a person) is refused, and so is a contact without a surname from the address books.
++- Jobber clients get no service address: those are rows of `properties`, left out.
++- Whole lists (`emails_all`, `phones_all`, `emailAddresses`, `userDefined`) are JSON text in one field; the text of Pipedrive notes stays HTML.
++- The vendors' column names are those of the sources, which no live account has confirmed.
++
++## Rule 14
++
++Nothing outside the repository was searched (platform-specific data and tests), no package added, no file copied. Used from here: `matchProfile`, `planFromProfile`, `detectColumns`, `applyPlan`, `profileSchema`, `loadDictionary`, `normalizeHeader`, `profileIssues`, `groupIds`, `valueKey`, `crmTargets`, `crmProfiles`, S05's `compare` and lists, the source kit with its four fakes, `setTemplateProfiles`, `profilesFor`, `objectsTaken`, `crmWorkspace`, and the keys and labels of the new fields of the profiles for files.
++
++Deviations:
++- A lead of Pipedrive gets the stage `lead` by a constant field. No list asks for it; without it every lead is refused, since a deal needs a stage (`docs/DECISIONS.md`).
++- The profile of Pipedrive names `owner_id` and `priority` of activities, which the fake's list of fields has not (the S05 review asked for it). No test reads a value through these two fields.
++- Choices the brief left open: the quote statuses of Jobber that become ours; `title` and `message` both in `quote.notes`; two new words in the README, `none: no place` and `none: open` (`docs/DECISIONS.md`).
++- `crm-connected.test.ts` has its own smaller README reader and owner, option and label checks: those of `crm-profiles.test.ts` are not exported, and that file had to pass unchanged. It does not ask for the sentence on real export files or check the `From` column against the vendor notes; `From` names the source file.
++- While the other worktree's whole run was at work I ran `biome check --write` on my paths and three scripts of a few seconds with `tsx` (field types, date detection, the template check of the four files). No test, typecheck, lint or `static` ran then.
++
++Skipped: none. Only the fakes were used, as the brief says.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
 index aae4c606a5..6223e22514 100644
 --- a/docs/DECISIONS.md
@@ -15,10 +81,10 @@ index aae4c606a5..6223e22514 100644
  
 diff --git a/packages/server/test/intake/connected/profiles.test.ts b/packages/server/test/intake/connected/profiles.test.ts
 new file mode 100644
-index 0000000000..c0d8165220
+index 0000000000..a04972c6da
 --- /dev/null
 +++ b/packages/server/test/intake/connected/profiles.test.ts
-@@ -0,0 +1,406 @@
+@@ -0,0 +1,426 @@
 +// The profiles of the four connected platforms (autobuild/SPEC.md Q40.342, KIMP1): each fake is read
 +// whole through the source kit, nothing is staged, and the rows are planned with the profile of the
 +// source and the record types of the CRM template. The plan is held against the lists of `expected/`,
@@ -77,6 +143,10 @@ index 0000000000..c0d8165220
 +  // A list of addresses as one JSON text: a field for one address refuses every value of it.
 +  google_contacts: ['contacts.urls'],
 +  microsoft_contacts: [],
++};
++/** Links of which the fake has no filled cell: no note of it names an organization. */
++const UNFILLED: Partial<Record<Source, { object: string; column: string; link: string }[]>> = {
++  pipedrive: [{ object: 'notes', column: 'org_id', link: 'notes.company -> organizations' }],
 +};
 +/** Columns a profile knows that the fake's list of fields does not name, the vendor's does. */
 +const BEYOND_THE_FAKE: Partial<Record<Source, Record<string, string[]>>> = {
@@ -159,21 +229,24 @@ index 0000000000..c0d8165220
 +  const { plan } = planOf(key);
 +  const rows = new Map<string, Map<string, AppliedRow>>();
 +  const issues = new Set<string>();
++  /** The texts that were refused, as they stand in the source. */
++  const refused: string[] = [];
 +  for (const object of plan.objects) {
 +    const table = read[key].tables.find(({ name }) => name === object.source);
 +    if (!table) throw new Error(`no table ${object.source}`);
 +    const byId = new Map<string, AppliedRow>();
 +    for (const row of table.rows) {
 +      const applied = applyPlan(object, table.columns, row, OPTIONS);
-+      for (const { column, code } of applied.issues) {
++      for (const { column, code, value } of applied.issues) {
 +        issues.add(`${object.source}.${column}: ${code}`);
++        refused.push(value);
 +      }
 +      byId.set(applied.sourceId ?? '', applied);
 +    }
 +    rows.set(object.source, byId);
 +  }
 +  const values = (object: string, id: string) => rows.get(object)?.get(id)?.values;
-+  return { rows, issues, values };
++  return { rows, issues, refused, values };
 +}
 +
 +/** The links of which not one row finds its target, and the objects they should be found in. */
@@ -257,7 +330,14 @@ index 0000000000..c0d8165220
 +  });
 +
 +  it(`links: ${key}: every link finds rows in the object it points at`, slow, () => {
-+    expect(deadLinks(key)).toEqual([]);
++    const unfilled = UNFILLED[key] ?? [];
++    for (const { object, column } of unfilled) {
++      const table = read[key].tables.find(({ name }) => name === object);
++      const at = table?.columns.indexOf(column) ?? -1;
++      expect(at, `${object}.${column}`).toBeGreaterThanOrEqual(0);
++      expect(table?.rows.filter((cells) => cells[at] !== null)).toEqual([]);
++    }
++    expect(deadLinks(key)).toEqual(unfilled.map((one) => one.link));
 +  });
 +});
 +
@@ -341,7 +421,7 @@ index 0000000000..c0d8165220
 +      billing_address: 'Varvsvägen 2, Floor 3, Göteborg, Västra Götaland, 417 64, Sweden',
 +      archived: false,
 +      account_balance: usd(123_450),
-+      tags: [option('vip'), word('North')],
++      tags: { options: [{ optionId: 'vip' }, { newOption: 'North' }] },
 +    });
 +    expect(values('quotes', quote)).toMatchObject({
 +      status: option('sent'),
@@ -369,7 +449,7 @@ index 0000000000..c0d8165220
 +  });
 +
 +  it('google_contacts: both given names, the main number, the groups as tags', () => {
-+    const { values, issues } = appliedOf('google_contacts');
++    const { values, issues, refused } = appliedOf('google_contacts');
 +    expect(values('contacts', '4f2a9c0000000001')).toMatchObject({
 +      salutation: 'Dr.',
 +      first_name: 'Anna Maria',
@@ -378,13 +458,15 @@ index 0000000000..c0d8165220
 +      phone: '+46701740601',
 +      company_name: 'Påhittade Bygg AB',
 +      website: 'https://example.com/anna',
-+      tags: [word('Kunder')],
++      tags: { options: [{ newOption: 'Kunder' }] },
 +    });
-+    expect([...issues]).toEqual([]);
++    // One number has no international form from Google: a Swedish one, read in a US workspace.
++    expect([...issues]).toEqual(['contacts.phone: invalid_phone']);
++    expect(refused).toEqual(['0701-74 06 05']);
 +  });
 +
 +  it('microsoft_contacts: three addresses apart, and only two numbers in one list are refused', () => {
-+    const { values, issues } = appliedOf('microsoft_contacts');
++    const { values, issues, refused } = appliedOf('microsoft_contacts');
 +    const vera = idOf('microsoft_contacts', 'contacts', 'email', 'vera.lindqvist@example.com');
 +    expect(values('contacts', vera)).toMatchObject({
 +      first_name: 'Vera Ingrid',
@@ -400,6 +482,10 @@ index 0000000000..c0d8165220
 +      'contacts.businessPhones: invalid_phone',
 +      'contacts.homePhones: invalid_phone',
 +    ]);
++    // Every refused text is a list of more than one; the fake's one list of one number is read.
++    expect(refused.filter((text) => !/^\["[^"]+",/.test(text))).toEqual([]);
++    const maja = idOf('microsoft_contacts', 'contacts', 'displayName', 'Maja Granlo');
++    expect(values('contacts', maja)).toMatchObject({ home_phone: '+46701740641' });
 +  });
 +});
 +
