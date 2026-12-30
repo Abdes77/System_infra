@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "016VpDmnWH9V2jx8GB2vMHzy",
   "lean": true,
@@ -245,5 +245,6 @@
     "summary": "\"pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs journeys TUI09S16 60 e2e/calendar-phone.spec.ts e2e/a11y/timeline.spec.ts e2e/a11y/crm-depth.spec.ts\" exited with code 1 (twice in a row). Last output:\nCluster is already running.\ntui09-checks journeys: 60.8 s, at most 60: shorten the journeys, raise nothing",
     "log": "autobuild/logs/TUI09S16.build.1.log",
     "at": "2026-12-30T16:05:02Z"
-  }
+  },
+  "reason": "stopped by order 1206 until 5 January; released to the chains that build on"
 }

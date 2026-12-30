@@ -1,227 +1,189 @@
 {
   "version": 1,
   "status": "running",
-  "started_at": "2026-12-23T21:02:25Z",
-  "runner": "016VpDmnWH9V2jx8GB2vMHzy",
+  "started_at": "2026-12-23T20:58:07Z",
+  "runner": "01Mqro97SAawujznrhY568RP",
   "lean": true,
   "current": {
-    "id": "TUI09S14",
-    "phase": "build",
+    "id": "TUI08S06",
+    "phase": "review",
     "attempt": 1,
-    "base": "4f2be79f6db199db2f717c754596ae9defbfd086",
-    "issued": true,
-    "issued_at": "2026-12-30T05:48:45Z"
+    "base": "62981ca38e6fb825fe3d7b3fd6ddeefdd18ca9e6",
+    "issued": false,
+    "issued_at": "2026-12-24T11:15:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
-    "TUI09S01": {
+    "TUI08S01": {
       "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-23T22:34:12Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI09S02": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-23T23:33:56Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI09S03": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T02:19:30Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI09S04": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T04:48:05Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI09S05": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T08:00:48Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI09S06": {
-      "status": "todo",
-      "attempts": 1,
-      "rescued": true
-    },
-    "TUI09S07": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T23:51:59Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied",
-      "review_changed_protected": [
-        "autobuild/specs/TUI09/ORDERS.md",
-        "autobuild/steps/tui09-checks.mjs",
-        "packages/runtime/src/data/history.ts"
-      ]
-    },
-    "TUI09S08": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T02:14:31Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI09S09": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-25T04:28:56Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied"
-    },
-    "TUI09S10": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-29T14:39:00Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied",
-      "review_changed_protected": [
-        "packages/blocks/src/blocks/form/money.tsx",
-        "packages/blocks/src/blocks/list/Component.tsx",
-        "packages/blocks/src/blocks/list/CreateButton.tsx",
-        "packages/blocks/src/blocks/list/CsvTools.tsx",
-        "packages/blocks/src/blocks/list/settings.ts",
-        "packages/blocks/src/blocks/tabs/Component.tsx",
-        "packages/blocks/src/fields/FieldValue.tsx",
-        "packages/runtime/src/data/RuntimeDataProvider.tsx",
-        "packages/runtime/src/data/history.ts",
-        "packages/runtime/src/data/timeline.ts",
-        "tools/ai/test/block-catalogue.test.ts"
-      ]
-    },
-    "TUI09S11": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-29T20:59:01Z",
+      "attempts": 2,
+      "done_at": "2026-12-24T00:25:46Z",
       "model": "opus",
       "effort": "high",
       "review": "applied"
     },
-    "TUI09S12": {
+    "TUI08S02": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2026-12-30T00:05:36Z",
-      "model": "sonnet",
-      "effort": "medium",
-      "review": "applied",
-      "review_changed_protected": [
-        "autobuild/steps/tui09-checks.mjs"
-      ]
-    },
-    "TUI09S13": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-30T05:48:40Z",
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/plans packages/server-admin/test/trials packages/server-admin/test/overrides packages/server-admin/test/settings-presets packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles packages/api-contract-admin"
+      ],
+      "done_at": "2026-12-24T02:25:46Z",
       "model": "opus",
       "effort": "high",
-      "review": "applied",
-      "review_changed_protected": [
-        "autobuild/SPEC.md",
-        "packages/blocks/src/blocks/form/money.tsx",
-        "packages/blocks/src/blocks/list/Component.tsx",
-        "packages/blocks/src/blocks/list/CreateButton.tsx",
-        "packages/blocks/src/blocks/list/settings.ts",
-        "packages/blocks/src/blocks/timeline/Component.tsx",
-        "packages/blocks/src/blocks/timeline/RelatedChain.tsx",
-        "packages/blocks/src/standard.ts",
-        "packages/server/src/ai/block-catalogue.json",
-        "packages/server/src/assistant/screen-refs.ts",
-        "tools/ai/test/block-catalogue.test.ts"
-      ]
+      "review": "applied"
     },
-    "TUI09S14": {
+    "TUI08S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:46:57Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI08S04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S04-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S04-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S04-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 12)');if(!n||s>12)process.exit(1)\""
+      ],
+      "done_at": "2026-12-24T04:45:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI08S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T10:57:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI08S06": {
       "status": "todo",
       "attempts": 1
     },
-    "TUI09S15": {
+    "TUI08S07a": {
       "status": "todo",
       "attempts": 0
     },
-    "TUI09S16": {
+    "TUI08S07b": {
       "status": "todo",
       "attempts": 0
     },
-    "TUI09S17": {
+    "TUI08S08": {
       "status": "todo",
       "attempts": 0
     },
-    "TUI09S18": {
+    "TUI08S09": {
       "status": "todo",
       "attempts": 0
     },
-    "TUI09S19": {
+    "TUI08S10": {
       "status": "todo",
       "attempts": 0
     },
-    "TUI09S05a": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T09:07:53Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
+    "TUI08S11": {
+      "status": "todo",
+      "attempts": 0
     },
-    "TUI09S05b": {
-      "status": "done",
-      "attempts": 1,
-      "done_at": "2026-12-24T12:48:25Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
+    "TUI08S12": {
+      "status": "todo",
+      "attempts": 0
     },
-    "TUI09S06a": {
-      "status": "done",
-      "attempts": 1,
-      "rescue_child": true,
-      "done_at": "2026-12-24T17:50:04Z",
-      "model": "opus",
-      "effort": "high",
-      "review": "applied"
+    "TUI08S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
-    "TUI09S01",
-    "TUI09S02",
-    "TUI09S03",
-    "TUI09S04",
-    "TUI09S05",
-    "TUI09S05a",
-    "TUI09S05b",
-    "TUI09S06a",
-    "TUI09S07",
-    "TUI09S08",
-    "TUI09S09",
-    "TUI09S10",
-    "TUI09S11",
-    "TUI09S12",
-    "TUI09S13",
-    "TUI09S14",
-    "TUI09S15",
-    "TUI09S16",
-    "TUI09S17",
-    "TUI09S18",
-    "TUI09S19"
+    "TUI08S01",
+    "TUI08S02",
+    "TUI08S03",
+    "TUI08S04",
+    "TUI08S05",
+    "TUI08S06",
+    "TUI08S07a",
+    "TUI08S07b",
+    "TUI08S08",
+    "TUI08S09",
+    "TUI08S10",
+    "TUI08S11",
+    "TUI08S12a",
+    "TUI08S12c",
+    "TUI08S12d",
+    "TUI08S12",
+    "TUI08S14",
+    "TUI08S12b",
+    "TUI08S13a",
+    "TUI08S13b",
+    "TUI08S13c",
+    "TUI08S13",
+    "TUI08S15",
+    "TUI08S16",
+    "TUI08S16b",
+    "TUI08S16c",
+    "TUI08S17",
+    "TUI08S18"
   ],
-  "watchdog": "trig_016dDFkB6pq9AeGUAYis8Frh",
-  "runner_started_at": "2026-12-23T21:02:29Z",
-  "taken_over_at": "2026-12-29T12:17:15Z"
+  "watchdog": "trig_016bCzExRg5NnwdC7NeyZj1W",
+  "runner_started_at": "2026-12-23T20:58:24Z"
 }

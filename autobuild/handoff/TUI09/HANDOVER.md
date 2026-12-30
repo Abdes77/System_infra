@@ -1,12 +1,47 @@
 # TUI09: hand-over
 
-**SINCE 29 DECEMBER 2026: chain A, on `claude/final-build-tui09-e-a` (order 995); reports go to its chain session (`@parent`). The pause, "chain E" and "31 December" below are over.**
+**STOPPED on 30 December 2026, 17:40 UTC, by board order 1206 (the owner's 80 percent rule), and released to the chains that build on. This part is the truth; where a part below it says otherwise, it is older.**
 
-**30 Dec, 10:35 UTC: S01 to S13 are closed; S14 is built and gated, its review (2 changes, `TUI09S14.review.md`) waits for one whole run, then `gate`. Main 5656e4d24a is in. Draft pull request 288.**
+## State
 
-- Whole runs (orders 1031, 1113, 159): GitHub's green run on 288 counts, in the report as `Verify: GitHub run <id> green at <sha>`; the check script asks GitHub. Push with `[skip ci]` in the last commit when no run is wanted; cancel the run a push of `ab.mjs` starts; no run while a lane pull request waits for a machine: then locally (`tui09-checks.mjs start <step> verify` or `review-verify`, `erp_test` rebuilt before).
-- After a merge of main INSIDE a step, compare `autobuild/{plan.json,SPEC.md,state.json}` with HEAD before the gate: main archived other tracks' files of these names, and the gate's guard then deletes ours. Cure: put them back from HEAD, `ab.mjs takeover`, `watchdog`, `lean on`, `next`, put the step's report back (`next` deletes it), `gate`. Check the `protect` list by hand first.
+- Branch `claude/final-build-tui09-e-a`, draft pull request 288 (not ready to land). S01 to S15 are closed and reviewed: 17 of 21 steps. `ab.mjs` is paused.
+- **S16 (browser journeys of the CRM) is built, NOT gated and NOT reviewed.** Attempt 1 missed the 60 s of its journeys (60.8 s); attempt 2 is commit 47aecb71a3 and measured 46.3, 49.5 and 49.7 s. Its report `autobuild/reports/TUI09S16.md` still holds `VERIFY-PENDING`.
+- S16's whole run on GitHub: **52800527717** on 47aecb71a3, main 44b7b2e62c in the head. It was still running at the stop, with nothing red so far. Read it: `gh api repos/Abdes77/System_infra/actions/runs/52800527717 --jq '[.conclusion,.run_attempt]'`.
+- The last commits after 47aecb71a3 change only `autobuild/` and `docs/DECISIONS.md`.
+- Main in the branch: 44b7b2e62c. Main has moved on (4695771d6c with TUI19).
+- Open: S17 harden, S18 acceptance, S19 documents, then the closing.
+
+## The next commands
+
+1. Read the board (`node autobuild/coord.mjs orders`, `board`), claim the track, work on a copy of the branch if you are another chain, and name it in `branch` of `autobuild/plan.json`.
+2. `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`; `node autobuild/ab.mjs takeover`, `watchdog <id>`, `lean on`, `resume`, `next`. **`next` deletes `autobuild/reports/TUI09S16.md`** when it issues the step again: save it first and put it back. Start no builder: the work is there.
+3. The run above is `success` at attempt 1: in place of the line `VERIFY-PENDING` write `Verify: GitHub run 52800527717 green at 47aecb71a3fe06611f2762754b9fbb59ba4dcf76`, then `node autobuild/ab.mjs gate --wait 540` (it also walks browser specs, about 10 minutes: run the same command again when it says `running`). Red, or green only after a re-run: no GitHub line, but a local verify (`node autobuild/steps/tui09-checks.mjs start TUI09S16 verify`, `erp_test` rebuilt before).
+4. The gate issues S16's review (Opus, high). Then S17.
+
+## Rules decided by chain A on 30 December
+
+- The check `autobuild/steps/tui09-checks.mjs` stays as it is (it accepts GitHub's whole run, order 1031) and no closed gate runs again. **Nobody of this track edits it** (order 1197). Its gaps are for the keeper: it does not see re-runs, it does not see that GitHub tests the merge with main, and it leaves out patches, `.env.test`, `.env.e2e`, `.npmrc`, `biome.json`, `ci.yml`, `docs/contracts`.
+- GitHub's run counts for a gate only with main already in the head and green at the FIRST try; else the local verify. The whole track gets one more full GitHub run, with main in it, when it lands.
+- S13's and S14's reviews were red first and green on the one re-run allowed; it stands in their reports. The correction stands in `docs/DECISIONS.md`.
+- S14's gate stands: the guard had been armed anew by hand after main was merged inside the step.
+- TUI08's archive, overwritten by the merge 20be9071d8, is put back from main (this was done while S16 is open; the `takeover` above arms the guard on it). Before the hand-in look again: `git diff --stat origin/main HEAD -- autobuild/archive` may show no other track's file as changed.
+
+## Traps
+
+- **Merge main only between two steps** until the repaired `ab.mjs` is in main (orders 1199, 1203). Has the gate deleted `plan.json`: `git checkout HEAD -- autobuild/plan.json`, no second gate, wait for the repair.
+- A push starts a whole run on GitHub unless its last commit says `[skip ci]`; a gate's own push starts one too: cancel it. No run while a lane pull request waits for a machine.
 - Agents do not wait for a whole run: they leave `VERIFY-PENDING`.
+- Closing merge: TUI05 and TUI08 are in; numbers of block types (18), the catalogue and `screen-refs.ts` must be generated or joined anew.
+
+## Open findings
+
+- S16, not reviewed: the label of a record just made can be "Open" for up to 30 s; repaired in the timeline only, the cause is in `packages/runtime`. A reference field opens its list on focus. A drawer's Close button is 16 px high on a phone and drawers move for people who asked for less motion (`packages/ui`, TUI01). A new database leaves about 1,450 jobs for acme, so a quote's total comes 24 to 28 s late in the first test.
+- A quote with lines in two currencies shows no total and does not say why. Cancel of "New quote" opened from a deal goes to the list of quotes (as the brief says).
+- "12.00" typed before the currency answers JPY is refused (nothing wrong is saved). The title of a related record that is a computed field shows the type's name or an old value. The calendar block does not know "being calculated".
+- For S19: `docs/ARCHITECTURE.md` "Amounts" is outdated for form and timeline; `docs/BLOCKS.md` needs the calendar's and timeline's changes of S16; `e2e/README.md` names `autobuild/steps/tui09-checks.mjs`, which moves into the archive.
+- `autobuild/FINDINGS.md`: TUI09-1 to TUI09-4 (chance reds outside the track).
+
+# Older notes
 
 **WHO BUILDS IT.** Since 25 December 2026, 06:42 UTC (board orders 808, 817): chain E, on the copy `claude/final-build-tui09-e`, started from b2ef249f4. Chain D's branch `claude/final-build-tui09` is left as it was; nothing is pushed there. Reports go to chain E's chain session, `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888; not the one in `autobuild/CHAIN_E.md`), which opens the pull request and merges.
 
