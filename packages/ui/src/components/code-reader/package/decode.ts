@@ -109,8 +109,6 @@ export function createDecoder(): Decode & { once: DecodeOnce } {
   const lit = createGray();
   /** By how much `turned` is turned; null for a new picture. */
   let turnedBy: number | null = null;
-  // The package has one place for this, for all its readers.
-  StringEncoding.customDecoder = textOfBytes;
 
   function turnBack(degrees: number) {
     if (turnedBy !== degrees) turnGray(whole, degrees, turned);
@@ -529,6 +527,8 @@ function ask(
   const errors = Error as { stackTraceLimit?: number };
   const before = errors.stackTraceLimit;
   errors.stackTraceLimit = 0;
+  // The package has one place for this, for all its readers.
+  StringEncoding.customDecoder = formats.includes('qr') ? textOfBytes : signsOfBytes;
   try {
     const result = reader.decode(new BinaryBitmap(ink), hintsOf(formats));
     const format = formats.find((one) => PACKAGE_NAMES[one] === result.getBarcodeFormat());
@@ -572,32 +572,50 @@ function withoutLetters(text: string, signs: Uint8Array): string {
   return text.slice(1);
 }
 
-/** All but Latin letters (1, 3), UTF-8 (26) and ASCII (27): a wrong text is worse than none. */
+/**
+ * All but Latin letters (1, 3), windows-1252 (23), UTF-8 (26) and ASCII (27, 170): a wrong text is
+ * worse than none.
+ */
 function refuseLetters(letters: number) {
-  if (![1, 3, 26, 27].includes(letters)) throw new Error('code reader: unknown letters');
+  if (![1, 3, 23, 26, 27, 170].includes(letters)) throw new Error('code reader: unknown letters');
 }
 
 /** What the package is told to call the letters of a QR code that does not say them. */
 const UNSAID = 'unsaid';
+/** For a `TextDecoder` this is windows-1252, which has signs where Latin-1 has U+0080 to U+009F. */
 const LATIN = StringUtils.ISO88591;
 
+/** For all but a QR code: each byte as a sign of its own; `textOfSigns` sees the whole text. */
+const signsOfBytes = (bytes: Uint8Array) => String.fromCharCode(...bytes);
+
 /**
- * The text of the bytes in a code. It throws when they are not what they are said to be: the package
- * puts U+FFFD for each wrong byte, which makes one text out of many codes.
+ * The text of the bytes in a QR code. It throws when they are not what they are said to be: the
+ * package puts U+FFFD for each wrong byte, which makes one text out of many codes.
  */
 function textOfBytes(bytes: Uint8Array, letters: string): string {
-  // Each byte as a sign of its own; `textOfSigns` sees the whole text.
-  if (letters === LATIN) return String.fromCharCode(...bytes);
   if (letters !== UNSAID) return new TextDecoder(letters, { fatal: true }).decode(bytes);
   const guess = StringUtils.guessEncoding(bytes, new Map());
   // For the package a single `°` or `½` is half of a Japanese word.
   const latin = guess === LATIN || (guess === StringUtils.SHIFT_JIS && standAlone(bytes));
+  if (!latin && guess === StringUtils.SHIFT_JIS && standApart(bytes)) {
+    throw new Error('code reader: Japanese or windows-1252');
+  }
   return new TextDecoder(latin ? LATIN : guess, { fatal: true }).decode(bytes);
 }
 
 /** Whether no two bytes beyond ASCII stand together, and each can be a Latin sign. */
 const standAlone = (bytes: Uint8Array) =>
   bytes.every((byte, i) => byte < 0x80 || (byte >= 0xa0 && (bytes[i + 1] ?? 0) < 0x80));
+
+/**
+ * Whether each byte beyond ASCII has one of ASCII behind it, and then no other beyond it at once.
+ * In Japanese that is a kanji alone; far more often it is `don’t` in windows-1252, where the
+ * apostrophe and the `t` together are the bytes of a kanji.
+ */
+const standApart = (bytes: Uint8Array) =>
+  bytes.every(
+    (byte, i) => byte < 0x80 || ((bytes[i + 1] ?? 0) < 0x80 && (bytes[i + 2] ?? 0) < 0x80),
+  );
 
 /**
  * A code other than a QR code is written in Latin letters, says its norm, but most printers send

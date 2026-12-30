@@ -663,6 +663,12 @@
     "pass": true,
     "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
   },
+  "TIP10-KIP10": {
+    "value": 98.3,
+    "target": "pictures read at least 95 %; read wrongly at most 0; bytes added to the start exactly 0",
+    "pass": true,
+    "detail": "pictures read 98.3 %; read wrongly 0; bytes added to the start 0; 59 of 60; without a target: one camera frame reads 50 of 60, the 40 pictures standing still give 0 codes, stylesheet 0 bytes, texts 488 bytes gzip"
+  },
   "TIP1-KIP1": {
     "value": 0,
     "target": "broken packs accepted of 200 at most 0; good packs refused at most 0; refused with another answer than expected at most 0",

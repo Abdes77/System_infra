@@ -184,13 +184,29 @@ describe('the answer', () => {
     ['Latin letters', latin('Größe ü'), 'Größe ü', [...SQUARES, 'code_128']],
     ['Latin letters that say so', `^ECI000003${latin('25 °C')}`, '25 °C', SQUARES],
     ['Latin signs that stand alone', latin('25 °C ½ £5'), '25 °C ½ £5', SQUARES],
+    // The bytes 0x80 to 0x9F: signs of windows-1252, in none of the two a control.
+    [
+      'a euro in Latin letters that say so',
+      `^ECI000003${bytes([0x35, 0x20, 0x80])}`,
+      '5 €',
+      SQUARES,
+    ],
+    ['an apostrophe there', `^ECI000003${bytes([0x69, 0x74, 0x92, 0x73])}`, 'it’s', SQUARES],
+    ['windows-1252 that says so', `^ECI000023${bytes([0x35, 0x20, 0x80])}`, '5 €', SQUARES],
+    ['ASCII that says so', '^ECI000170LOT 7', 'LOT 7', ['qr', 'pdf417']],
     ['Japanese', bytes([0x83, 0x65, 0x83, 0x58, 0x83, 0x67]), 'テスト', ['qr']],
     ['half Japanese signs', bytes([0xb1, 0xb2, 0xb3]), 'ｱｲｳ', ['qr']],
+    // `don’t` in windows-1252: the package takes the sign and the letter behind it for a kanji.
+    ['a windows-1252 sign alone', bytes([0x64, 0x6f, 0x6e, 0x92, 0x74]), null, ['qr']],
+    ['two of them apart', `${bytes([0x93])}OK${bytes([0x94, 0x73, 0x20, 0xb0])}`, null, ['qr']],
+    ['one kanji alone, which looks the same', bytes([0x92, 0x74]), null, ['qr']],
+    ['two kanji of that kind', bytes([0x92, 0x74, 0x83, 0x65]), '稚テ', ['qr']],
     // These look like UTF-8 on the way, but are not.
     ['Chinese that says so', `^ECI000029${bytes([0xc4, 0xa3, 0xd6, 0xd0])}`, '模中', ['qr']],
     ['Chinese that does not', bytes([0xd6, 0xd0, 0xce, 0xc4]), null, ['qr']],
     ['bytes that are no text', bytes([1, 2, 0xff, 0xfe, 0x80, 9]), null, ['qr']],
     ['Arabic of a kind not read', `^ECI000024${bytes([0xe3, 0xd1])}`, null, SQUARES.slice(1)],
+    ['Polish letters', `^ECI000004${bytes([0xb1, 0xe6])}`, null, SQUARES.slice(1)],
   ])('a text in %s is right or not there', (_name, printed, text, formats) => {
     for (const format of formats) {
       const module = format === 'qr' || format === 'data_matrix' ? 4 : 2;
