@@ -14,7 +14,7 @@ stage and in every plan.
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - packages/db/migrations/platform/{0641_billing_state,0644_billing_notices}.sql;
   packages/server/src/middleware/{allowance,stage}.ts; `transport/{reduces,read-back,figures-read}.ts` (TADHS16e, TADSS07e)
-- packages/server-admin/src/procedures/{tenants,delete}.ts (`tenants.close`, `tenants.delete`); lifecycle/delete.ts: its head comment, `endWritesUnless`, the phases `check`, `retain` and `objects`; lifecycle/open-refunds.ts (**the pattern**), lifecycle/auto.ts
+- packages/server-admin/src/procedures/{tenants,delete,reopen}.ts (`tenants.close`, `tenants.delete`, `tenants.reopen`); lifecycle/delete.ts: its head comment, `endWritesUnless`, the phases `check`, `retain` and `objects`; lifecycle/open-refunds.ts (**the pattern**), lifecycle/auto.ts
 - packages/db/src/purge.ts (`closeTenantUnless`); packages/jobs/src/account.ts (the comment on `settles`)
 - packages/server/src/advertising/watch/job.ts, core/state.ts, changes/stop.ts; packages/jobs/src/run.ts (what is skipped)
 
@@ -23,7 +23,7 @@ stage and in every plan.
 - packages/server/test/advertising/watch/{stages,every-stage}.test.ts, jobs-account.test.ts
 - packages/server/src/advertising/watch/lifecycle.ts
 - packages/server/test/advertising/watch/lifecycle.test.ts
-- packages/server-admin/src/advertising/settled.ts; packages/server-admin/src/procedures/{tenants,delete}.ts and lifecycle/delete.ts (the runner, not `deleteTenant`: the replan of 29 December below);
+- packages/server-admin/src/advertising/settled.ts; packages/server-admin/src/procedures/{tenants,delete}.ts, one call in procedures/reopen.ts, and lifecycle/delete.ts (the runner, not `deleteTenant`: the replan of 29 December below);
   packages/server-admin/test/advertising/lifecycle.test.ts, the list of `test/tenant-access/logged.test.ts`
 - packages/server/src/advertising/changes/pause-job.ts and jobs.ts: the daily net; packages/server/test/jobs/accounts.test.ts (its schedule)
 - packages/server/src/index.ts: the exports the staff side needs
@@ -98,9 +98,17 @@ stage and in every plan.
 **Opened again (`tenants.reopen`, in `main` since 30 December 2026):** it changes the status and the billing state, asks nothing of ours and sends waiting events again; our due rows and routes stayed, so the watch and apply run at once. **So no closing may leave a tenant in `starting` or `on` without a noted stop**, or a start that stood ready, or a safety pause that ends by itself (23b), would spend again without a person:
 `tenants.close` makes the staff stop whenever the state is not `off`, also with nothing active (then it closes in the same call); the daily run in a closed workspace notes `stopIn` for the tenant (`stopped`, reason `closed`) when none is noted. Opening ends no stop: a staff stop is ended by staff's `tenant.start` (26a), any other by the customer's `start`; the report has this sentence for the runbook (TADSS33).
 
+**The case those two do not reach: closed by `billing_advance` while the stop of the 48 hours before had failed, and opened again before the first daily run. The safe side is built: `tenants.reopen` notes the stop itself, before it opens.** Nothing of ours is left to chance or to the order of two jobs; nothing spends again without a person who says so about advertising (opening the workspace is not that).
+- **Before** its platform transaction, never after the commit: the watch and apply run as soon as the workspace is open. Asked only when the workspace is `closed` now and has a row in `platform.ads_due` or `ads_routes`, as in `tenants.close`. Its state is `starting` or `on` and no stop is noted: `stopIn` for the tenant (`stopped`, reason `closed`), committed; then it is opened.
+- The workspace is open (an old page, a second click): nothing is asked and nothing written, or a wrong click would stop a paying customer. The call is refused later for another reason (`until`, `restore_open`): the stop stays noted, which costs nothing in a closed workspace.
+- The tenant's database does not answer or the stop cannot be written: `CONFLICT` `advertising_unreadable`, and the workspace **stays closed**; never "none". Is it closed for writes by a deletion, the transaction answers `deletion_started` as before.
+- One function of ours, called in one line; nothing else in reopen.ts changes. The daily run keeps its own note: it stops the spending of a workspace that nobody opens.
+
 ## Done when
 
 - **closed and opened again**, by `tenants.close` and by `billing_advance`, with a start that stood ready, a pause `blind` or `limit` whose cause has ended, and no active campaign: after `tenants.reopen` and ten rounds of the real runner nothing but reads and pauses left; then staff's `tenant.start` or the customer's `start` brings it back
+- **opened again before the first daily run**, closed by `billing_advance` after a watch that failed for the whole 48 hours, in `on` and in `starting`, with a start that stood ready, a paid budget and a campaign that still runs: the stop stands before the workspace is open, the campaign is paused, the start never leaves in ten rounds of the real runner. The tenant's database away: refused, still closed.
+  `tenants.reopen` on an open workspace that advertises: refused as `stale`, its state and its campaigns untouched. One that never advertised: its database is not asked. Planted faults: the call taken out of reopen.ts, and the call after the commit, each turn a case red
 - **with TADY's real money**: a plan without any key of advertising, the workspace closed by `billing_advance`, and a deletion asked for, each with 400.00 left and one account closed earlier: the last day of every account is booked, 0 included, `isSpendOpen` is false 7 days after the money's stop, the refund goes out on its own day and not on the 35th, the deletion goes through; the key `advertising.funds` alone gone: no stop of ours before the 7 days, then the managed accounts pause
 - **`every-stage.test.ts`, through the real job runner** (`runJob` of `packages/jobs` with a queue, never the watch's own function; it knows nothing of how another chain names jobs, and a later merge of `main` runs it again): a workspace in `restricted`, one in `shut` and one without the key, each with a running campaign: **after one round of the runner the pause
   has reached the simulated platform**. In the same three: a start, a higher and a lower budget, a later end day and a cap that stand ready are sent by no round; the eight jobs of the table in contract section 8 each run and end; `advertising.apply` with a start that stands ready and `advertising.money` with money that arrives start nothing there; `jobs-account.test.ts` as contract section 8 says, with a planted job that is missing in the table
