@@ -1,6 +1,6 @@
-Saved 2026-12-30 17:18 UTC
-closing line 14f3795f02f9d079d8c682862b509ecf44be4904 T17OS06b: whole run at exit 0, shared with T17OS03
-prepared line da2ac96394ab2627555917f8e650aab4af0644ee T17O closing line: merge of T15I at 5b5a65e84d (invoices; the same main ce3475a2dd in both)
+Saved 2026-12-30 17:24 UTC
+closing line 20d45393b04bd70cebbe14ea8152512656281643 T17OS06b: review
+prepared line 489fe09a51bea02f1e39aa14d02c09202bfb7f7d T17OS03: the system writes of an order line are tested as reviewed, a stale removal is told of its version
 
 The closed steps T17OS02, T17OS03 and later live in a local clone only (see autobuild/HANDOVER_T17O.md). To bring them back:
   git fetch origin main claude/final-build-t17o claude/final-build-t15i-f-a

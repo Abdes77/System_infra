@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:30:31Z",
   "runner": "01Mqro954xaXdSgQhhWey1LC",
   "lean": true,
-  "current": {
-    "id": "T17OS06b",
-    "phase": "build",
-    "attempt": 1,
-    "base": "77c5f96dc931145875231297af1c3b8bbd0be76f",
-    "issued": true,
-    "issued_at": "2026-12-30T17:17:19Z"
-  },
+  "current": null,
   "steps": {
     "T17OS01": {
       "status": "done",
@@ -142,8 +135,12 @@
       "attempts": 0
     },
     "T17OS06b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T17:24:20Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
@@ -175,5 +172,6 @@
   "watchdog": "trig_01E4brchGnf2Ssa7Q8yForTr",
   "runner_started_at": "2026-12-23T07:30:33Z",
   "taken_over_at": "2026-12-29T22:50:23Z",
-  "push_failures": 4
+  "push_failures": 6,
+  "reason": "between T17OS06b and T17OS04: T15I, the plan of 16 steps and the helper come in"
 }
