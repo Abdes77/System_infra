@@ -12375,6 +12375,15 @@ the command id of the store's own version and `decidedBy: 'switch'` (event `ai.a
 A press that finishes such a row before anything was saved makes it the user's. `one-path.test.ts` fails
 when anything but `confirmProposal` carries out an action with an approval.
 
+**Killed and repeated (KAS7, TAS1S10a).** The code of a turn says at 13 named points where it is
+(`atPoint` of `assistant/turns/points.ts`); only a test can listen (`APP_ENV=test`). `pnpm kpi:assistant --only KAS7
+--gate` plays 200 turns with 60 saves in databases of its own (`erp_assistant_kpi`), kills, pauses or cancels each at one of
+the points, sends it again, and counts lost and double saves in `tenant.record_versions`
+(`tools/kpi/assistant/kas7.mjs`; the databases and processes: `database.mjs`). About six minutes. For one more
+point: a name in `TURN_POINTS`, one `atPoint` in the code outside every transaction and never between a count or a
+check and what rests on it (it is an `await`: a call beside it runs there), the same name in `POINTS`, and who hits
+it in `FIXED`.
+
 **Any other action** (kind `action`, TAS1S06b) runs through `runAction` and gives `{ done: true }`: no
 output, id or value of it is kept or answered. How it is repeated follows `repeat` of its rule:
 

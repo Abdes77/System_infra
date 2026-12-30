@@ -3378,3 +3378,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TUI18S24 | K6 | navigation p95 57.3 ms; shell 344.85 kB gzip | target met; visited p95 57.3 ms, hovered p95 52 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TUI18 | K6 | navigation p95 73.7 ms; shell 345.44 kB gzip | target met; visited p95 73.7 ms, hovered p95 68.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TPO10S15 | TPO10-K1 | 38 of 38 (100 %) | target met; packages/posts-wire-meta/test/recorded.test.ts; Meta was not called |
+| 2026-12-30 | TAS1S10a | KAS7 | 0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 348 s | target met; 0 lost, 0 double: 200 turns with 60 saves, killed and sent twice |
+| 2026-12-30 | TAS1S10a | KAS7 | 0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 360 s | target met; 0 lost, 0 double: 200 turns with 60 saves, killed and sent twice |

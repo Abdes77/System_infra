@@ -42,6 +42,7 @@ import { actionTools } from './action-tools.ts';
 import { saveOrPropose } from './autosave.ts';
 import { type CallClock, TURN_LIMITS } from './budget.ts';
 import type { TurnDeps } from './call.ts';
+import { atPoint } from './points.ts';
 import { inTurn, NotStoredError, PROPOSALS_PER_TURN, turnProposals } from './proposals.ts';
 import {
   type Lease,
@@ -620,8 +621,10 @@ async function answerCall(
     const given = full
       ? refusal('limit_calls', 'no tool call is left for this message: answer with what you have')
       : await perform(ctx, run, name, input);
+    if (given.outcome === 'read') await atPoint('read');
     // The tool, or another one beside it, may have ended the run meanwhile.
     if (run.ended) return null;
+    // From here to the end nothing is waited for: `settled` counts what was kept so far.
     answer = settled(run, step, given);
   } catch (error) {
     run.end(reasonOf(error), error);

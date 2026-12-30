@@ -25,6 +25,7 @@ import { insertProposals, type ProposalRow, proposalsOfTurn } from '../../ai/pro
 import { cardOfAction } from '../../ai/shown.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { checkAction } from '../propose.ts';
+import { atPoint } from './points.ts';
 import { addCalls, lockTurn, type TurnRow, turnEvent } from './store.ts';
 import { countedCalls, type ToolRun } from './tools.ts';
 
@@ -214,5 +215,7 @@ export async function storeInTurn(
   run.waiting = run.waiting.filter((w) => !waiting.includes(w));
   run.shown = run.shown.filter((part) => !shown.includes(part));
   run.holdsValues ||= needsGrounds(draft);
+  // After the lines above: a call beside this one must not see them half done.
+  await atPoint('proposed');
   return { row: stored.row, created: true };
 }

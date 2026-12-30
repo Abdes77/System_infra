@@ -40,6 +40,7 @@ import { assistantMode } from '../assistant/mode.ts';
 import { inputToRun } from '../assistant/propose.ts';
 import { type ActionResult, type RunDeps, runAction } from '../assistant/run.ts';
 import { mayStillSave } from '../assistant/turns/autosave.ts';
+import { atPoint } from '../assistant/turns/points.ts';
 import { previewAsked } from '../device/mode.ts';
 import { readable } from '../feed/filter.ts';
 import { type QuotaRefusal, quotaRefusal } from '../limits/quota.ts';
@@ -909,6 +910,7 @@ export async function confirmProposal(
     if (done) return answer(done);
     throw new ProposalRefusal('assistant_off');
   }
+  await atPoint('running');
   if (isAction) {
     const isFirst = started || beganNow;
     if (!isFirst) refuseUnlessRepeatable(begun, by);
@@ -922,7 +924,12 @@ export async function confirmProposal(
       refusal = error;
     },
   );
-  if (done) return answer((await finishProposal(ctx, begun, { done })) ?? done);
+  if (done) {
+    await atPoint('saved');
+    const result = (await finishProposal(ctx, begun, { done })) ?? done;
+    await atPoint('confirmed');
+    return answer(result);
+  }
   const refused = refusal as ProposalRefusal;
   if (refused.code === 'read_only') throw refused;
   return fail(refused, begun);

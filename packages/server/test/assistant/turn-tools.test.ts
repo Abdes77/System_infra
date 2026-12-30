@@ -424,6 +424,23 @@ describe('the show tools and open_page', () => {
     expect(run.shown).toHaveLength(MAX_DISPLAY_PARTS);
   });
 
+  it('keep to six also when all of them are read in the same moment', async () => {
+    // Nothing may be waited for between the count and the part that is kept.
+    for (const outcome of ['shown', 'read']) {
+      const part = { kind: 'record' as const, typeId: NOTE, id: noteIds[0] as string };
+      const own = registerTool({
+        answer: async () => ({ output: { shown: true }, outcome, part, grounds: [] }),
+      });
+      const run = newRun();
+      const call = caller(withTools(reader), run);
+      const outputs = await Promise.all(
+        Array.from({ length: MAX_DISPLAY_PARTS + 2 }, () => call(own)),
+      );
+      expect(outputs.filter((output) => code(output) === 'too_many_parts')).toHaveLength(2);
+      expect(run.shown).toHaveLength(MAX_DISPLAY_PARTS);
+    }
+  });
+
   it('open_page: an own page; one of another role and an unknown one answer alike', async () => {
     const run = newRun();
     const call = caller(reader, run);
