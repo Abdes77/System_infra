@@ -894,7 +894,7 @@ describe('funds job: a workspace that does not pay its subscription', () => {
     const accounts = registeredJobs()
       .filter(({ name }) => name === 'advertising.funds' || name === CLOSEOUT_JOB)
       .map(({ account }) => account);
-    expect(accounts).toEqual(['records', 'records']);
+    expect(accounts).toEqual(['records', 'settles']);
     resetJobs();
   });
 });

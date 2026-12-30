@@ -3,7 +3,8 @@
  * sections 13 and 17.6): collection has ended, no invoice can be paid any more, and what is left is
  * paid back. Until then the deletion is refused.
  *
- * No job runs for a closed tenant, so every call of the deletion moves all of it on itself. Nothing
+ * The closing job comes only once a day to a closed tenant and not at all once the removal began, so
+ * every call of the deletion moves all of it on itself; the two decide under the same lock. Nothing
  * waits for ever: spending is open for 35 days after the stop at the most, lead finding too, and a
  * refund that failed is for staff, who pay it back again or book it out.
  *
@@ -67,7 +68,8 @@ export class FundsNotSettledError extends Error {
   }
 }
 
-async function hasMoney(db: Reader): Promise<boolean> {
+/** Whether the tenant ever had such money, or a charge. */
+export async function hasMoney(db: Reader): Promise<boolean> {
   const [row] = await db.query<{ found: boolean }>(
     `select exists (select 1 from tenant.ads_funds where tenant_id = $1::uuid)
         or exists (select 1 from tenant.ads_charges where tenant_id = $1::uuid) as found`,
@@ -77,7 +79,7 @@ async function hasMoney(db: Reader): Promise<boolean> {
 }
 
 /** Whether collection still runs, or something can still be paid. */
-async function isCollecting(db: Reader): Promise<boolean> {
+export async function isCollecting(db: Reader): Promise<boolean> {
   const funding = await readFunding(db);
   if (!funding || funding.renew || funding.stoppedAt === null) return true;
   return (await unpaidCharges(db)).length > 0;

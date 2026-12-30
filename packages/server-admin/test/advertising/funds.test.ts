@@ -10,6 +10,8 @@ import { closeConnections } from '@erp/db/testing';
 import { createStripeClient, type StripeClient } from '@erp/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { runCloseout } from '../../../server/src/advertising/funds/job.ts';
+import { jobContext } from '../../../server/test/advertising/funds/support.ts';
 import {
   ADMIN_TEST_HOST,
   adminTestApp,
@@ -263,6 +265,24 @@ describe('advertisingFunds.funds', () => {
     expect(actions).toEqual(['staff_access.config_write', 'advertising.funds.refund_booked']);
     expect(await ok('refund', { tenantId })).toEqual({ refundMinor: 0 });
     expect((await stripe.creditNotes.list({ invoice: invoiceId })).data).toHaveLength(1);
+  });
+
+  it('refund: of a workspace closed while its collection ran, once the closing job ended it', async () => {
+    const { tenantId, db, mediaMinor } = await stoppedTenant(stripe, mock.url, { stoppedDays: 0 });
+    // Collection runs: nobody stopped it before the closing.
+    await fund(db, { renew: true, stoppedAt: null });
+    await closeTenant(tenantId);
+    expect((await call('refund', { tenantId })).data).toMatchObject({
+      data: { reason: 'spend_open' },
+    });
+    const from = new Date();
+    await runCloseout(jobContext(db), { stripe });
+    const { stoppedAt } = (await ok('get', { tenantId })) as { stoppedAt: string };
+    expect(new Date(stoppedAt).getTime()).toBeGreaterThanOrEqual(from.getTime());
+    // The week in which spending may still be booked is over.
+    await fund(db, { stoppedAt: new Date(Date.now() - 7 * 86_400_000) });
+    expect(await ok('refund', { tenantId })).toEqual({ refundMinor: mediaMinor });
+    expect(await ok('get', { tenantId })).toMatchObject({ refundableMinor: 0, renew: false });
   });
 
   it('compare: line by line in the order given, each tenant opened once in its log', async () => {

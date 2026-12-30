@@ -3,7 +3,9 @@
  * every 15 minutes it brings the money of a tenant on, whatever died, was lost or came late before
  * it. `advertising.funds-closeout`: once a day the same for a tenant without the feature key, whose
  * runs of the first job the runner leaves out; it finishes and pays back, and charges nothing. Once
- * the key has been away for 7 days it ends collection, so that what is left goes back too.
+ * the key has been away for 7 days it ends collection, so that what is left goes back too. It also
+ * comes to a closed workspace, until its deletion began to remove rows (`account: 'settles'`), and
+ * ends collection there at once; what is left goes back 7 days later.
  *
  * It decides nothing by what it remembers: every phase reads what is to be done, and every function
  * it calls decides again under the lock on `ads_funding`. So two workers at once, a kill at any point
@@ -35,7 +37,16 @@ import { DAY_MS } from './amounts.ts';
 import { attemptCharge } from './attempt.ts';
 import { type FundingRow, lockFunding, readFunding, saveFunding } from './book.ts';
 import { type ChargeRow, inForce, monthOf, unpaidCharges, unsettledVoids } from './charges.ts';
-import { changeFunds, type FundsDeps, fundsActor, fundsOn, nowOf, sliceOf } from './deps.ts';
+import { endAfterClosing } from './closing.ts';
+import {
+  changeFunds,
+  FUNDS_FEATURE,
+  type FundsDeps,
+  fundsActor,
+  fundsOn,
+  nowOf,
+  sliceOf,
+} from './deps.ts';
 import { markVoid } from './invoice.ts';
 import { endAfterKeyOff, noteKeyOn } from './key-off.ts';
 import { startFundsPort } from './port.ts';
@@ -269,6 +280,13 @@ async function endWithoutKey(run: Run): Promise<void> {
   await settleVoids(run);
 }
 
+/** In a closed workspace: ends collection at once. What is left is due back after 7 days. */
+async function endClosed(run: Run): Promise<void> {
+  if (!(await endAfterClosing(run.db, run.now, run.deps))) return;
+  await run.deps.at?.('void_marked');
+  await settleVoids(run);
+}
+
 // ---- Phase 3: the next month ----
 
 /** Writes the next budget over when its month has begun; until then `inForce` answers it too. */
@@ -367,6 +385,8 @@ const CLOSEOUT: readonly Phase[] = [
   payBack,
   syncPaidDaily,
 ];
+/** Nothing is noted of the key: `endClosed` ends all that could still be paid. */
+const CLOSED: readonly Phase[] = [syncUnfinished, endClosed, payBack, syncPaidDaily];
 
 async function runPhases(
   ctx: JobContext,
@@ -402,7 +422,9 @@ export async function runFunds(ctx: JobContext, deps: FundsDeps = {}): Promise<J
  */
 export async function runCloseout(ctx: JobContext, deps: FundsDeps = {}): Promise<JobResult> {
   if (!(await ctx.db.read(readFunding))) return;
-  if (await fundsOn(ctx.tenantId, deps)) return;
+  const runtime = await (deps.platform ?? platformApi()).tenant_runtime(ctx.tenantId);
+  if (runtime?.status === 'closed') return runPhases(ctx, deps, CLOSED, false);
+  if (runtime?.status === 'active' && runtime.features.includes(FUNDS_FEATURE)) return;
   return runPhases(ctx, deps, CLOSEOUT, false);
 }
 
@@ -424,7 +446,8 @@ export function registerFundsJobs(): void {
     queue: 'automation',
     // The runner skips a tenant without the job's feature, and these are the tenants meant here.
     feature: 'core',
-    account: 'records',
+    // Also in a closed workspace: it ends what is owed, and tries and renews nothing.
+    account: 'settles',
     handler: (ctx) => runCloseout(ctx),
   });
   defineSchedule({ name: CLOSEOUT_JOB, job: closeout, everySeconds: CLOSEOUT_EVERY_SECONDS });

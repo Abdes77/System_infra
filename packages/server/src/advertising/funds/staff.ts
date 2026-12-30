@@ -390,7 +390,7 @@ export async function staffRefund(
   if (await db.read((tx) => isSpendOpen(tx, now))) throw new FundsError('spend_open');
   const slice = { lanes: REFUND_LANES, goesOn: sliceOf(deps, REFUND_MS) };
   const { first, later } = await refundsUnderWay(db);
-  // One whose answer was lost goes on first: no job does it for a closed tenant.
+  // One whose answer was lost goes on first: for a closed tenant a job does it only once a day.
   await followRefunds(db, first, deps, slice);
   const { refundMinor, isShareOpen } = await beginRefunds(db, actor, 'staff', deps, slice);
   if (isShareOpen) throw new FundsError('spend_open');

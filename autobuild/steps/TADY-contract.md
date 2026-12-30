@@ -17,7 +17,8 @@ Paths without a package are under `packages/server/src/advertising/funds/`.
    `renewed` has `authorText: true`, and the caller passes `text: { title: { en }, body: { en } }` built from the catalog.
 3. **A job runs only while the tenant has the job's `feature`, and never for a closed tenant**
    (`packages/jobs/src/run.ts`, `schedules.ts`). So a second job, `advertising.funds-closeout` (feature `core`, once a day),
-   finishes what is open for tenants without the key. For closed tenants the webhook, the staff procedure and the deletion do it.
+   finishes what is open for tenants without the key. For closed tenants the webhook, the staff procedure and the deletion do it,
+   and since the merge review (finding 1) this second job too: it is `account: 'settles'`, ends collection there and pays back after 7 days.
 4. **`commitChange` needs at least one event per change.** Changes without a public event write
    `advertising.funds.updated` `{ what }`, a code only.
 5. **The staff permissions belong to step S01, not S04**: role rows, `STAFF_ROLES` and the seed are compared by tests. As in
@@ -403,7 +404,9 @@ day a renewal is made, null without `renew`.
   It starts nothing new after 4 s or once `ctx.signal` aborts, and then answers `{ again: { afterSeconds: 0 } }`. A continuation starts at phase 1, but what was synced a moment ago is not taken
   again, so every phase is reached. A tenant without an `ads_funding` row costs one read. An error in one item does not stop the others; the run then throws an error that names a class only.
 - `advertising.funds-closeout` (S11b): queue `automation`, feature `core`, every 86,400 s. Returns after one read when the key is on or the tenant has no row. Else phases 1, 4 and 5, and
-  unpaid charges are voided. It makes no try and no renewal.
+  unpaid charges are voided. It makes no try and no renewal. `account: 'settles'` (merge review): in a closed workspace, until its
+  deletion began to remove rows, it runs phase 1, then ends collection as `stopFunds` with `refundNow` does, once
+  (`closing.ts`), then phases 4 and 5.
 
 ## 11. Stop and refund (S11a, S11b)
 
