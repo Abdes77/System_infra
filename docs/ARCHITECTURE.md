@@ -3539,7 +3539,11 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 - Webhook: `POST /api/auth/stripe/webhook`, the one plugin route on the allow-list, answered by a
   `before` hook of the client instance (`receiveWebhook`): the `stripe-signature` header is
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
-  applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
+  applies the event. The plugin's own handlers never run. It is the one sign-in route without a
+  limit per client address on all its calls (`customRules` of `auth/instance.ts`): Stripe sends every
+  tenant's events from few addresses. A request without a valid signature is answered 400 before any
+  statement, its body at most 2 MB, with one log line a minute (`sayRefused`; the 500 of a missing
+  secret too). Refused signatures are not counted either ("Route limiter and readiness" says why). Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
   `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
   `invoice.marked_uncollectible` (a debt that went without a payment; the second counts only when
@@ -7845,6 +7849,13 @@ no screen.
 - **Route limiter.** `packages/server/src/middleware/route-limiter.ts` holds `routeLimiter` (a
   fixed-window counter in the process's memory, bounded keys) and `OPEN_ROUTE_LIMITS` (one row per
   open prefix: the webhook prefixes 600 a minute, the widget session 20, the widget config 60).
+  Three webhooks to which one sender posts for every tenant are not counted by call. Meta's `POST`
+  (`/api/inbox/hooks/meta`) counts refused signatures (`SIGNED_ROUTE_LIMITS`, `signedRouteLimiter`):
+  after 60 in a minute the address gets `429` until the window ends, before its body is read. Stripe's
+  two (`/api/auth/stripe/webhook`, `/api/hooks/payments`) count nothing: anybody can enter our address
+  in a Stripe account of their own and make Stripe send wrongly signed events from the addresses ours
+  come from. A forged request costs a body of at most 2 MB, one HMAC and no statement on the
+  platform's address.
   `createApp` mounts one limiter per row after the build check and before the open routes, so a
   flood is refused before the host stage and any database read. The address comes from `clientIp`
   of `middleware/client-ip.ts` (`x-forwarded-for` entry `TRUSTED_PROXY_HOPS`, 1 to 5, from the
