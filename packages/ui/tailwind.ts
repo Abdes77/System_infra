@@ -4,7 +4,7 @@
 // package already depends on) and scans the sources of the app and of every package it draws with.
 // Build code: an app's `tailwind.ts` imports it by its path; `@erp/ui` does not export it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { compile } from 'tailwindcss';
 
 const uiDir = import.meta.dirname;
@@ -77,10 +77,14 @@ const CANDIDATE = /(?:\[[^\]\s"'`]*\]|[^\s"'`<>{}=;,[])+/g;
 const NESTED_CANDIDATE =
   /(?:\[(?:[^\][\s"`]|\[(?:[^\][\s"`]|\[[^\][\s"`]*\])*\])*\]|[^\s"'`<>{}=;,[])+/g;
 
-/** Every token of the sources in `dirs`: the candidates the compiler keeps when they are classes. */
-export function candidates(dirs: readonly string[]): string[] {
+/**
+ * Every token of the sources in `dirs`: the candidates the compiler keeps when they are classes.
+ * `without` names one folder below them to leave out (an absolute path).
+ */
+export function candidates(dirs: readonly string[], without?: string): string[] {
   const found = new Set<string>();
   for (const file of dirs.flatMap(sourceFiles)) {
+    if (without !== undefined && file.startsWith(join(without, sep))) continue;
     const code = readFileSync(file, 'utf8');
     for (const pattern of [CANDIDATE, NESTED_CANDIDATE]) {
       for (const token of code.match(pattern) ?? []) found.add(token);
@@ -100,11 +104,15 @@ function locate(id: string, base: string): string {
     : join(root, main);
 }
 
-/** The stylesheet `code` of `file`, compiled against the class names in the sources in `dirs`. */
+/**
+ * The stylesheet `code` of `file`, compiled against the class names in the sources in `dirs`, but for
+ * the folder `without`.
+ */
 export async function compileFor(
   code: string,
   file: string,
   dirs: readonly string[],
+  without?: string,
 ): Promise<string> {
   const compiler = await compile(code, {
     base: dirname(file),
@@ -116,7 +124,7 @@ export async function compileFor(
       throw new Error('JavaScript configuration files are not supported');
     },
   });
-  return compiler.build(candidates(dirs));
+  return compiler.build(candidates(dirs, without));
 }
 
 /** The Vite plugin that compiles the stylesheet of the app in `appDir`. */
