@@ -248,10 +248,10 @@ index 55d2d17b59..8fd42e6817 100644
  import { newId } from '@erp/db/id';
 diff --git a/packages/server/src/files/take.ts b/packages/server/src/files/take.ts
 new file mode 100644
-index 0000000000..97ae6b5a75
+index 0000000000..fd87e51653
 --- /dev/null
 +++ b/packages/server/src/files/take.ts
-@@ -0,0 +1,197 @@
+@@ -0,0 +1,199 @@
 +// Files a module holds outside any record (docs/design/part-50.md section 4 "Files" and "Guard";
 +// autobuild/SPEC.md Q50.107; records.md §1.8 and §6.8): the photos of a checklist, the files of a
 +// message. The row of `tenant.file_objects` stays what it is, a file of kind `attachment`, and its
@@ -261,7 +261,9 @@ index 0000000000..97ae6b5a75
 +//   claim asks for an empty `attached_at`), the sweep leaves it alone, and `files.info`,
 +//   `files.download` and `files.pending` know it as little as an unknown one;
 +// - let go: `detached_at` set too. Nobody can claim or take it again, and the next `files.sweep`
-+//   removes its bytes (its rule `released`).
++//   removes its bytes (its rule `released`). An upload link that still works could put them back;
++//   the first sweep after the link has ended removes those too (`last_look`), and nothing can
++//   write under that id from then on.
 +//
 +// Which thing holds the file, who uploaded it and who may see it is written in the tables of the
 +// module, never here: a module shows a file through a procedure of its own, which reads the subject
