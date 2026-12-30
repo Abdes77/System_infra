@@ -36,6 +36,7 @@ import { newId } from '../../packages/db/src/id.ts';
 import { getTenantDb, platformApi } from '../../packages/db/src/index.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import { psql } from '../db/lib.mjs';
+import { isMain } from '../kpi/lib.mjs';
 import { connectSeed } from '../seed/connect.mjs';
 import { seedTemplate, templatesDir } from '../seed/templates.mjs';
 import { migratorUrl, usePerfEnv } from './model.ts';
@@ -84,7 +85,7 @@ function run(cmd: string, args: string[]): void {
 }
 
 /** Creates `erp_perf` (owner erp_migrator) when it is missing, then migrates it. */
-function ensureDatabase(): void {
+export function ensureDatabase(): void {
   run('node', ['tools/db/ensure.mjs']);
   const existing = psql('select datname from pg_database').split('\n');
   if (!existing.includes('erp_perf')) {
@@ -359,11 +360,13 @@ async function main(): Promise<void> {
   }
 }
 
-try {
-  await main();
-  // The tenant database pools of `getTenantDb` stay open; the work is done.
-  process.exit(0);
-} catch (e) {
-  console.error(`perf:fleet-seed: ${(e as Error).message}`);
-  process.exit(1);
+if (isMain(import.meta.url)) {
+  try {
+    await main();
+    // The tenant database pools of `getTenantDb` stay open; the work is done.
+    process.exit(0);
+  } catch (e) {
+    console.error(`perf:fleet-seed: ${(e as Error).message}`);
+    process.exit(1);
+  }
 }
