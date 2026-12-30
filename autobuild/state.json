@@ -4,7 +4,16 @@
   "started_at": "2026-12-25T00:06:37Z",
   "runner": "016VpDmmFMCcnsgrqUf5fiMG",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB4S06a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "195782e3e23b358c3de50b38adffd5050afbb1ca",
+    "issued": false,
+    "issued_at": "2026-12-29T23:16:26Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB4S01": {
       "status": "done",
@@ -90,7 +99,7 @@
     },
     "TAB4S06a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB4S06b": {
       "status": "todo",
@@ -174,5 +183,5 @@
   "watchdog": "trig_015YFeWLcoCLxPMzCBi2gGwL",
   "runner_started_at": "2026-12-25T00:06:40Z",
   "taken_over_at": "2026-12-29T17:58:47Z",
-  "reason": "plan changes"
+  "reason": "gate of a sonnet step"
 }

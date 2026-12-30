@@ -242,6 +242,7 @@ describe('@erp/server/experiments', () => {
       'measureTenantSlice',
       'measuredKinds',
       'measuringKind',
+      'minorDigits',
       'missingResults',
       'mustBeAllowed',
       'noteTenantUnits',
