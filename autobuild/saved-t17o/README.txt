@@ -1,5 +1,5 @@
-Saved 2026-12-30 18:07 UTC
-closing line 20d45393b04bd70cebbe14ea8152512656281643 T17OS06b: review
+Saved 2026-12-30 18:22 UTC
+closing line 5448e51f4920e56172671be5ba5de6899dfe0e1b T17OS04: reports and the review of its line
 prepared line f531dcdd836ae8bf814d09d5397b07f95b3aca35 T17OS04: the list of tagged amounts names product.purchase_price
 
 The closed steps T17OS02, T17OS03 and later live in a local clone only (see autobuild/HANDOVER_T17O.md). To bring them back:

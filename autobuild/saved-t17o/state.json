@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:30:31Z",
   "runner": "01Mqro954xaXdSgQhhWey1LC",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T17OS04",
+    "phase": "build",
+    "attempt": 1,
+    "base": "2243a13fc7c859c8c90c2f1375bfbcedc94ae042",
+    "issued": true,
+    "issued_at": "2026-12-30T18:20:07Z"
+  },
   "steps": {
     "T17OS01": {
       "status": "done",
@@ -64,7 +71,7 @@
     },
     "T17OS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T17OS13": {
       "status": "todo",
@@ -151,20 +158,12 @@
     "T17OS03",
     "T17OS06b",
     "T17OS04",
-    "T17OS13",
-    "T17OS06",
     "T17OS07a",
     "T17OS08",
-    "T17OS09",
-    "T17OS07b",
     "T17OS10",
     "T17OS11",
     "T17OS14",
-    "T17OS12",
-    "T17OS15",
-    "T17OS16",
     "T17OS17",
-    "T17OS18",
     "T17OS20",
     "T17OS21",
     "T17OS22"
@@ -172,6 +171,5 @@
   "watchdog": "trig_01E4brchGnf2Ssa7Q8yForTr",
   "runner_started_at": "2026-12-23T07:30:33Z",
   "taken_over_at": "2026-12-29T22:50:23Z",
-  "push_failures": 6,
-  "reason": "between T17OS06b and T17OS04: T15I, the plan of 16 steps and the helper come in"
+  "push_failures": 6
 }
