@@ -71,8 +71,7 @@ const LINES = `
          trim_scale(l.invoiced_quantity)::text as invoiced_quantity,
          trim_scale(l.cancelled_quantity)::text as cancelled_quantity,
          trim_scale(l.open_quantity)::text as open_quantity,
-         trim_scale(case when o.status = 'draft' then 0
-                         else coalesce(s.quantity, 0) end)::text as want_received_quantity,
+         trim_scale(coalesce(s.quantity, 0))::text as want_received_quantity,
          case when o.status <> 'draft' then
            trim_scale(greatest(0, coalesce(l.quantity, 0) - l.cancelled_quantity
                                   - coalesce(s.quantity, 0)))::text
@@ -110,11 +109,12 @@ export function orderDifferences(tenantId: string): Promise<Difference[]> {
     const differences: Difference[] = [];
     const lines = await c.query<StoredLine>(LINES, [tenantId]);
     for (const row of lines) {
-      // A draft has moved nothing; of a placed order's four, receipts and the line give two.
+      // A draft has moved nothing, so its counters are 0; a posted receipt on it shows as a received
+      // quantity that is 0 and not the sum. Of a placed order's four, receipts and the line give two.
       const want: Partial<Record<Counter, string | null>> =
         row.status === 'draft'
           ? {
-              received_quantity: '0',
+              received_quantity: row.received_quantity === '0' ? row.want_received_quantity : '0',
               invoiced_quantity: '0',
               cancelled_quantity: '0',
               open_quantity: null,
@@ -183,7 +183,8 @@ export interface ReceiptFacts {
 /**
  * A posted receipt of an order, with the counters and header states it causes, in one transaction;
  * what the product would refuse (`receiptIssues`, an order that is not placed or is closed) is
- * thrown and nothing is written.
+ * thrown and nothing is written. It writes no history, link or audit row and does not ask for a
+ * closed period.
  */
 export function insertPostedReceipt(
   tenantId: string,

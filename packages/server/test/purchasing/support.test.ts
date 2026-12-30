@@ -263,6 +263,34 @@ describe('the check of the order counters (KP3)', () => {
     await expectConsistentOrders(t);
   });
 
+  it('finds a posted receipt on a draft order', async () => {
+    const t = await tenant();
+    const o = await order(t, [5], 'draft');
+    const line = o.lines[0];
+    const receipt = newId();
+    await run(
+      t,
+      `insert into tenant.rt_purchase_receipt
+         (tenant_id, id, type_id, owner_id, created_by, updated_by, status, number,
+          legal_entity_id, order_id, supplier_id, receipt_date, posted_at, posted_by)
+       select tenant_id, $2::uuid, $3::uuid, $4::uuid, $4::uuid, $4::uuid, 'posted', $5,
+          legal_entity_id, id, supplier_id, order_date, now(), $4::uuid
+         from tenant.rt_purchase_order where id = $1::uuid`,
+      [o.id, receipt, facts.receiptTypeId, facts.userId, `SQL-${newId()}`],
+    );
+    await run(
+      t,
+      `insert into tenant.rt_purchase_receipt_line
+         (tenant_id, id, type_id, owner_id, created_by, updated_by, receipt_id, position,
+          order_line_id, quantity, description, unit)
+       select tenant_id, $2::uuid, $3::uuid, $4::uuid, $4::uuid, $4::uuid, $5::uuid, 1,
+          id, 2, description, unit
+         from tenant.rt_purchase_order_line where id = $1::uuid`,
+      [line, newId(), facts.receiptLineTypeId, facts.userId, receipt],
+    );
+    expect(await orderDifferences(t)).toEqual([onLine(line, 'received_quantity', '0', '2')]);
+  });
+
   it('does not count a reversed receipt', async () => {
     const { t, o, receipt } = await received();
     await run(t, `update tenant.rt_purchase_receipt set status = 'reversed' where id = $1::uuid`, [

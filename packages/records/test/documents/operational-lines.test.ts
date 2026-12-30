@@ -745,13 +745,19 @@ describe('two connections on one order', () => {
       );
       spy.texts = [];
       const answer = answerOf(MEMBER[act](w, order, line));
-      await untilBlockedBy(w, system.pid);
-      // It waits for the order, with no line locked or written.
-      const lines = spy.texts.filter(
-        (t) => t.includes('rt_purchase_order_line') && /for update|^(insert|update) /.test(t),
-      );
-      expect(lines, act).toEqual([]);
-      expect([await answerOf(system.commit()), await answer], act).toEqual(['ok', expected[act]]);
+      let committed: Promise<string>;
+      try {
+        await untilBlockedBy(w, system.pid);
+        // It waits for the order, with no line locked or written.
+        const lines = spy.texts.filter(
+          (t) => t.includes('rt_purchase_order_line') && /for update|^(insert|update) /.test(t),
+        );
+        expect(lines, act).toEqual([]);
+      } finally {
+        // Also after a failure: a held transaction would keep its locks, and `afterEach` waits.
+        committed = answerOf(system.commit());
+      }
+      expect([await committed, await answer], act).toEqual(['ok', expected[act]]);
       const { row } = await w.everything(w.orderLine, line);
       const saved = act === 'save' && expected[act] === 'ok';
       expect(row, act).toMatchObject({
@@ -801,9 +807,12 @@ describe('two connections on one order', () => {
             }
           }),
         );
-        await untilBlockedBy(w, pid);
-        expect(written, act).toEqual([]);
-        release();
+        try {
+          await untilBlockedBy(w, pid);
+          expect(written, act).toEqual([]);
+        } finally {
+          release();
+        }
         expect([await answer, await system], act).toEqual([expected[act], 'ok']);
         expect(written, act).toEqual(found[act]);
         const { row } = await w.everything(w.orderLine, line);
