@@ -1,7 +1,7 @@
 From d12b0d66a9fe8c2b654b1a1466e483a39ce6d350 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 07:24:26 +0000
-Subject: [PATCH 1/2] TPO1S07b: build
+Subject: [PATCH 1/3] TPO1S07b: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2905,7 +2905,7 @@ index 0000000000..6432094653
 From a7882e7d27201b56f945433e6ff024c906f232a7 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 07:34:04 +0000
-Subject: [PATCH 2/2] TPO1S07b: review
+Subject: [PATCH 2/3] TPO1S07b: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -3096,6 +3096,2953 @@ index 6432094653..8f7d622ac3 100644
      'name="ok"\r\nX-Other: 1',
      'filename="p"',
    ];
+-- 
+2.43.0
+
+
+From 181c879e4e854052b97496cf26d5013033010005 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 07:56:25 +0000
+Subject: [PATCH 3/3] TPO1S07c: build
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ .env.e2e                                      |   12 +
+ .env.example                                  |    5 +
+ autobuild/reports/TPO1S07c.md                 |   80 ++
+ docs/DECISIONS.md                             |    8 +
+ e2e/README.md                                 |    4 +-
+ e2e/posts-networks.ts                         |   12 +
+ packages/server/src/adapters/egress.ts        |   88 +-
+ packages/server/src/posts/accounts.ts         |    3 +-
+ packages/server/src/posts/channels/needs.ts   |   38 +
+ .../server/src/posts/channels/networks.ts     |   44 +-
+ packages/server/src/posts/fake/gate.ts        |   70 ++
+ packages/server/src/posts/fake/network.ts     |  152 +++
+ packages/server/src/posts/fake/on.ts          |   30 +
+ packages/server/src/posts/fake/sign-in.ts     |  262 ++++
+ packages/server/src/posts/fake/state.ts       |  247 ++++
+ packages/server/src/posts/fake/steer.ts       |   51 +
+ packages/server/src/posts/fake/wire.ts        |   94 ++
+ packages/server/src/posts/upload-box.ts       |    8 +-
+ packages/server/src/posts/wires.ts            |    5 +-
+ packages/server/test/posts/fake-child.ts      |   45 +
+ packages/server/test/posts/fake.test.ts       | 1081 +++++++++++++++++
+ tools/build/preview-client.mjs                |    3 +-
+ tools/dev/local-return.mjs                    |   20 +
+ tools/dev/local-return.test.ts                |   94 ++
+ tools/dev/stack.mjs                           |    3 +
+ tools/dev/vite-app.mjs                        |    3 +-
+ tools/e2e/reset.mjs                           |    6 +-
+ tools/seed/gallery.mjs                        |    9 +-
+ tools/seed/gallery.test.ts                    |   15 +
+ 29 files changed, 2417 insertions(+), 75 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S07c.md
+ create mode 100644 e2e/posts-networks.ts
+ create mode 100644 packages/server/src/posts/channels/needs.ts
+ create mode 100644 packages/server/src/posts/fake/gate.ts
+ create mode 100644 packages/server/src/posts/fake/network.ts
+ create mode 100644 packages/server/src/posts/fake/on.ts
+ create mode 100644 packages/server/src/posts/fake/sign-in.ts
+ create mode 100644 packages/server/src/posts/fake/state.ts
+ create mode 100644 packages/server/src/posts/fake/steer.ts
+ create mode 100644 packages/server/src/posts/fake/wire.ts
+ create mode 100644 packages/server/test/posts/fake-child.ts
+ create mode 100644 packages/server/test/posts/fake.test.ts
+ create mode 100644 tools/dev/local-return.mjs
+ create mode 100644 tools/dev/local-return.test.ts
+
+diff --git a/.env.e2e b/.env.e2e
+index c05a9466d0..abb1b738a1 100644
+--- a/.env.e2e
++++ b/.env.e2e
+@@ -23,3 +23,15 @@ FLEET_TICKS=off
+ # The file scanner of local runs, named on purpose: the stand-in that blocks exactly the EICAR test
+ # file. Without a value no upload is ever called clean (packages/server/src/adapters/scan.ts).
+ FILES_SCAN=eicar
++# Posting runs on pretended networks (packages/server/src/posts/fake/): a sign-in to Facebook, Instagram,
++# LinkedIn or Google Business comes straight back. The ids and secrets are invented: they only have to be
++# there. ADS_META_CONFIG_ID stays unset, so advertising is not available with this Meta app.
++POSTS_FAKE=1
++POSTS_FAKE_DIR=.tmp/posts-e2e
++OAUTH_META_ADS_ID=pretended-meta-client
++OAUTH_META_ADS_SECRET=pretended-meta-client-word
++POSTS_META_CONFIG_ID=pretended-meta-configuration
++OAUTH_LINKEDIN_SOCIAL_ID=pretended-linkedin-client
++OAUTH_LINKEDIN_SOCIAL_SECRET=pretended-linkedin-client-word
++OAUTH_GOOGLE_BUSINESS_ID=pretended-google-client
++OAUTH_GOOGLE_BUSINESS_SECRET=pretended-google-client-word
+diff --git a/.env.example b/.env.example
+index e7d934c302..e6b4148ec3 100644
+--- a/.env.example
++++ b/.env.example
+@@ -115,6 +115,11 @@ AUTH_CENSUS_FILE=
+ EGRESS_BLOCKED_HOSTS=
+ # none: folder where connector calls land instead of leaving the platform (development and tests).
+ FAKE_EGRESS_DIR=
++# none: 1 lets posting run on pretended networks, on a developer's machine and in tests: it counts only with APP_ENV
++# development or test and VERCEL_ENV not production; anywhere else it is as if it were not set, with one line in the log.
++POSTS_FAKE=
++# none: folder of what the pretended networks remember, shared by the processes of a local stack; default .tmp/posts-fake.
++POSTS_FAKE_DIR=
+ # client and the worker (`pnpm worker`): a page about the website crawl of the knowledge base; when set, the crawl's
+ # user agent is `VanyreBot/1.0 (+<this URL>)`, otherwise `VanyreBot/1.0`.
+ KNOWLEDGE_CRAWL_INFO_URL=
+diff --git a/autobuild/reports/TPO1S07c.md b/autobuild/reports/TPO1S07c.md
+new file mode 100644
+index 0000000000..1ece4dfe68
+--- /dev/null
++++ b/autobuild/reports/TPO1S07c.md
+@@ -0,0 +1,80 @@
++STATUS: BLOCKED
++
++Waiting for the database
++
++Verify: shared, not run by the builder
++
++The code and the tests are written. BLOCKED only because nothing has been run against the test database yet: 20 cases of `fake.test.ts`, the seed, the reset, the local stack and the browser files are owed (see "Not yet run"). An item below counts as proven only where it says "passed".
++
++Built: `packages/server/src/posts/fake/` (`on`, `state`, `steer`, `sign-in`, `wire`, `network`, `gate`), one line each in `posts/wires.ts`, `posts/accounts.ts`, `posts/upload-box.ts`, `posts/channels/networks.ts`, the choice of the gate in `adapters/egress.ts`, `e2e/posts-networks.ts`, environment files, stack, reset, `gallery`, and `packages/server/test/posts/fake.test.ts` (81 cases).
++
++## An incident in this half: one run reached the local region databases
++
++I was told to touch no database and not to run the seed. At about 07:51 UTC I ran my own config with the folder `tools/dev` as its filter. That also took `tools/dev/test/regions-signup.slow.test.ts`: my config had not taken over the repository's exclusion of slow tests, and this file has database addresses of its own, so the dead port did not stop it. It ran to its end and passed.
++
++- Read from the code, not looked up in the database: it uses `erp_reg_platform`, `erp_reg_eu` and `erp_reg_na`, and one connection to `postgres` for an advisory lock. It does not name `erp_test`, `erp_dev` or `erp_e2e`.
++- It made those three databases ready (migrations, and the seed of platform and templates), signed up workspaces, and at its end closed them and purged their data. Closed rows in `erp_reg_platform.platform.tenants` stay, as after every run of that test.
++- For less than a minute it held the lock of the regions target and started servers on free ports. A test of regions in the full verify that ran at the same time may have waited for that lock, or run slower. If one failed around then, look here first.
++- Not inspected and not cleaned up, since that needs the database. No process of it is left.
++- Since then my config leaves out slow tests and the folders that bring database addresses of their own, and I name each test file.
++
++## Commands run, without a database
++
++All with one worker, every database address at a dead port, a config outside the repository.
++
++- `fake.test.ts` without the group "with the database": `61 passed | 20 skipped (81)`. The 20 are that group.
++- Together with `tools/dev/local-return.test.ts`, `tools/dev/secrets-env.test.ts` and `connectors/send/importers.test.ts`: `374 passed | 20 skipped (394)`.
++- `accounts`, `requests`, `answers`, `upload-box` of posting, `adapters/egress`, `adapters/max-request-bytes`, `gallery`, `secrets-env`: every case that needs no database passed. Two ended at the dead port: the `jsonb` case of `upload-box`, and the case of `max-request-bytes` that makes a company.
++- `tools/seed/gallery.test.ts` and `tools/test/vitest-projects.test.ts`: passed.
++- `tsc --noEmit` in `packages/server`: exit 0. The new test files and `e2e/posts-networks.ts` with a private tsconfig: exit 0.
++- `biome check` on the touched folders: no error; its 10 warnings are in files this step does not touch.
++- Checks, each exit 0: `layout`, `imports`, `db-access`, `markers`, `no-eval`, `url-can-parse`, `logical-css`, `design-colors`, `literal-text`, `no-crm-code`, `env-example`, `feature-keys`, `public-api`, `egress-only`, `settings-docs`, `connector-call-sources`, `site-script`, `claude-md`.
++
++## Not yet run
++
++- `pg_ctlcluster 16 main start`, then `pnpm test packages/server/test/posts packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts tools/dev/secrets-env.test.ts tools/seed/gallery.test.ts`. The group "with the database" of `fake.test.ts` has never run, not even against stand-ins: expect repairs.
++- `pnpm test tools/test/vitest-projects.test.ts tools/dev/local-return.test.ts packages/server/test/adapters`.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++- The seed: `gallery` has the seven features, and no other workspace has a posting key, read from the database.
++- `node tools/e2e/reset.mjs`: no file left in `.tmp/posts-e2e`.
++- A whole sign-in in a browser on the local stack, through both hops.
++- The browser files that use `gallery`, and a look at what the new features change on their pages. A comment in `e2e/data-from-outside.spec.ts` (line 316) says that `connectors.oauth` is off there; that is no longer so.
++
++## Done when
++
++- **Refused combinations** (seven of the brief, and `development` with `VERCEL_ENV` in another spelling): passed for state, wires, hosts, addresses, gate, files ("refused with APP_ENV ..."). The whole server starts under two of them, `production` and `test` with `VERCEL_ENV=production`, as processes of their own, with one line in the log: passed. "No token stored": owed.
++- **`facts`** of a listed account, and of a lost one, for each of the four: passed at the gate; through the door owed.
++- **Real requests reach the inner gate**: 13 of them, with the very same objects: passed. Through `refreshConnection` and `revokeTokens` for the four connectors, compared with the fake off: owed.
++- **A marked real token is refused at the pretended network, and no mark stands in a file**: passed at the gate; for a stored connection owed. The search for marks in files and log runs after every case.
++- **`POSTS_FAKE` `0`, `true`, empty**: off, passed. **Advertising is not `available`** with the ids of `.env.e2e`: passed.
++- **A whole sign-in and one request for each network, nothing at the real gate**: passed for code, token, accounts, facts, a post with a picture and its look; through both hops and the door owed. **After `endSignIn('facebook')` Instagram refuses the same token**: passed, both ways round.
++- **A second process sees the same state**: passed; also four writers at once, and a lock left by a killed process. **After the reset no file is left**: owed.
++- **The client bundle is clean**: passed on the import graph from `apps/client/src/main.tsx`, dynamic imports too, with a counter-check. In a production build none of 155 files holds a word of the pretended networks.
++- **`gallery`**: the list passed; seed and browser files owed.
++
++## The refused host name
++
++`google_business.pretended.invalid` is refused by `addressParts` in `connectors/send/request.ts`, which takes no `_`. That check stays as it is. The fake writes `google-business.pretended.invalid`, and turns it back before the stand-in sees it.
++
++## Existing code (rule 14)
++
++No search outside: these are the platform's own seams. Used: the pretended networks and wires of `@erp/posts/stand-in`, and the checks of the file fake in `adapters/egress.ts`, now one function for both. The lock is small glue over one folder. No dependency added.
++
++No file of the `protect` list and no frozen contract was changed.
++
++Deviations: `posts/accounts.ts`, outside "Owns", got one line: the reader of the account in the pretended addresses has no other place.
++Deviations: the lists of Meta's permissions moved from `posts/channels/networks.ts` to `posts/channels/needs.ts`, unchanged; imported from the gate, the old place would close a circle.
++Deviations: `tools/dev/local-return.mjs` with its test is new, and `tools/dev/vite-app.mjs` and `tools/build/preview-client.mjs` use it. The callback sends the browser on with `https` and without a port, which a local stack does not answer, and it lies in a protected folder. The proxy of the local servers rewrites that one address, for hosts under localhost only.
++Deviations: `e2e/posts-networks.ts` has one more function, `vendorWay(network, way)`: LinkedIn without a refresh token, the words for a dead one, Google's end of access, Meta's permissions.
++Deviations: no client ids are filled in for `pnpm dev:stack` on the target `dev`. Who sets `POSTS_FAKE=1` there sets the ids too, any text, as in `.env.e2e`.
++
++Skipped: none
++
++Open points: everything under "Not yet run".
++Open points: no `connect` of the module exists yet, so nothing in the app calls `pretendedAddress` (`posts/fake/sign-in.ts`). Until TPO1S06c does, a person cannot sign in to a pretended network from a screen.
++Open points: the incident above; the session decides whether the region databases are looked at.
++For Fable: `adapters/egress.ts`: every outgoing call of the server passes `withPretended`. Look again whether anything but `isPretending()` can put it in the way, and whether a request that is not for it can be changed.
++For Fable: `vendorAsk` in `posts/fake/sign-in.ts`: is there a real code or token it could take for its own?
++For the live check: none
++Plan changes needed: TPO1S06c hands the address of `startOAuthFlow` through `pretendedAddress(connector, url)` in the answer of its own `connect`, and nowhere else.
++Plan changes needed: TPO1S15 opens that address as it is; the pretended Google Business is `google-business.pretended.invalid` in `requestsOf`, while the network is still called `google_business`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 91451cbbe4..85a9cef05a 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -17225,3 +17225,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S07b (review): `prepare` and `publish` without `upload` take only an empty `done`, whatever the plan holds; else it is a `TypeError`, as it is with `box` null. Without the box nobody would see that a preparation is another target's.
+ - TPO1S07b (review): what an answer to `prepare` gives to store may not hold the start of the path of our row either (`/dms-uploads/`): a wire that keeps the path alone names no address one could compare with. A published post may, since its own address can have such a path at another host.
+ - TPO1S07b (review): the name of the file in a form has letters, digits, `_`, blanks, dots and `-` alone: with `;` and `=` in it a server that does not heed quotation marks would find another member.
++- TPO1S07c: `POSTS_FAKE=1` outside a local environment means off, with one line in the log of each process (`posts.fake_refused`), and never a process that does not start: a switch for tests may not stop a hosted app (`autobuild/COORDINATION.md` section 7).
++- TPO1S07c: the host of the pretended Google Business is `google-business.pretended.invalid`, with a `-`: the sender refuses `_` in the name of a host, rightly, so the pretended side writes and reads it in another way and no check is loosened.
++- TPO1S07c: with the pretended networks on, their hosts stand beside the real ones in the table (`hostsOf`), as the brief says; no wire writes a real one then, for Google Business neither.
++- TPO1S07c: a code, refresh token or token of the pretended form is answered by the pretended vendor at whichever of its token addresses it arrives, and refused where it is another connector's: it means nothing at a real vendor either.
++- TPO1S07c: the pretended network never gets a token to keep, only a word that says whether it is good, because `@erp/posts/stand-in` stores what comes with a request that acts late.
++- TPO1S07c: a person who has lost the last account is still signed in: the list is empty and a question about the account is refused, instead of a dead sign-in.
++- TPO1S07c: the permissions of Meta stand in a file of their own (`posts/channels/needs.ts`), because the pretended networks lie below the gate, where the table of the networks with all connectors would close a circle of imports.
++- TPO1S07c: on the local stack the proxy of the client app writes `https://<host>.localhost/api/connections/oauth/finish?…` as `http` with the port (`tools/dev/local-return.mjs`): the callback always sends on with https, which a local stack does not have. Only this one path, only hosts under localhost, and only in the tools; the callback stays as it is.
+diff --git a/e2e/README.md b/e2e/README.md
+index ac05a3c94c..b97d92edff 100644
+--- a/e2e/README.md
++++ b/e2e/README.md
+@@ -34,7 +34,7 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
+ | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
+ | nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
+ | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
+-| gallery (CRM + `item`, 30 items, has the features of `GALLERY_FEATURES` in `tools/seed/gallery.mjs`: `calendar.view`, `settings.module`, `design.packs`, `money.*`, data sources, scheduled imports, the http connector, `records.csv`, `email.domains`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
++| gallery (CRM + `item`, 30 items, has the features of `GALLERY_FEATURES` in `tools/seed/gallery.mjs`: `calendar.view`, `settings.module`, `design.packs`, `money.*`, data sources, scheduled imports, the http connector, `records.csv`, `email.domains`, `connectors.oauth` and posting: `posts.core`, `posts.facebook`, `posts.instagram`, `posts.linkedin`, `posts.google_business`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+ | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+ 
+ acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.
+@@ -43,6 +43,8 @@ basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.
+ 
+ gallery has the features `assistant.voice` and `settings.module` (the page Voice with its switch, `a11y/voice.spec.ts`) by override from `tools/e2e/reset.mjs`, not from the seed; no plan has them. globex has `assistant.screens` and `assistant.share` (sharing a screen, `a11y/shared-screens.spec.ts`) the same way.
+ 
++gallery is the only workspace with posting. The networks are pretended (`POSTS_FAKE=1` in `.env.e2e`): a sign-in comes straight back, and nothing leaves the machine. A test steers them with `e2e/posts-networks.ts`, over the files in `.tmp/posts-e2e`: `personMay(network, accounts)`, `endSignIn(network)` (Facebook and Instagram share one sign-in), `loseNextAnswer(network)` and `requestsOf(network)`. There is no route for it.
++
+ Ten records per record type in acme, globex, nordic and basic; acme's leads, conversations, messages and
+ bookings are those of its inbox demo only. The gallery has one page per file in
+ `e2e/fixtures/gallery/`; see the README there.
+diff --git a/e2e/posts-networks.ts b/e2e/posts-networks.ts
+new file mode 100644
+index 0000000000..554bfe09d5
+--- /dev/null
++++ b/e2e/posts-networks.ts
+@@ -0,0 +1,12 @@
++// Steers the pretended networks of posting from a browser test (packages/server/src/posts/fake/): over the
++// files they share with the servers, since there is no route for it. A test uses accounts of its own
++// (`unique()`) and says at its start what the person may; the reset of the suite throws the files away.
++import { isAbsolute, join } from 'node:path';
++import { steering } from '../packages/server/src/posts/fake/steer';
++
++const dir = process.env.POSTS_FAKE_DIR || '.tmp/posts-e2e';
++const root = join(import.meta.dirname, '..');
++
++export const { personMay, endSignIn, loseNextAnswer, requestsOf, vendorWay } = steering(
++  isAbsolute(dir) ? dir : join(root, dir),
++);
+diff --git a/packages/server/src/adapters/egress.ts b/packages/server/src/adapters/egress.ts
+index b93a556cd9..76fe2a66be 100644
+--- a/packages/server/src/adapters/egress.ts
++++ b/packages/server/src/adapters/egress.ts
+@@ -22,6 +22,7 @@ import {
+   redactSecrets,
+   validatePolicy,
+ } from '@erp/egress';
++import { withPretended } from '../posts/fake/gate.ts';
+ 
+ /** One call the fake received: the request as built (placeholders kept, no secret) and its policy. */
+ export interface FakeEgressCall {
+@@ -113,6 +114,48 @@ async function readResponses(dir: string): Promise<Record<string, FakeEgressResp
+   return parsed as Record<string, FakeEgressResponse>;
+ }
+ 
++/** What `vetted` found of a request that the gate would let out. */
++interface Vetted {
++  call: EgressCallRecord;
++  headers: Map<string, string>;
++  /** A text without the values of the request's secrets. */
++  redact(text: string): string;
++}
++
++/**
++ * The checks of the gate without a socket, for whoever answers in its place: the file fake and the
++ * pretended networks of posting. Throws what the gate throws; `checker` judges the address.
++ */
++function vetted(checker: Pick<Egress, 'check'>, req: EgressRequest, policy: EgressPolicy): Vetted {
++  validatePolicy(policy);
++  const call = recordOf(req.url, req.method);
++  if (call === null) throw new EgressError('host_not_allowed');
++  const checked = checker.check(req.url, policy);
++  if (!checked.ok) throw new EgressError(checked.code, call);
++  const headers = new Map<string, string>();
++  for (const [name, value] of Object.entries(req.headers ?? {})) {
++    const lower = name.toLowerCase();
++    if (
++      !HEADER_NAME.test(name) ||
++      FORBIDDEN_HEADERS.has(lower) ||
++      lower.startsWith('proxy-') ||
++      typeof value !== 'string'
++    ) {
++      throw new EgressError('header_not_allowed', call);
++    }
++    headers.set(lower, value);
++  }
++  if (bodySize(req.body) > (policy.maxRequestBytes ?? MAX_BODY)) {
++    throw new EgressError('body_too_large', call);
++  }
++  const secrets = req.secrets ?? {};
++  for (const name of [req.url, ...headers.values()].flatMap(placeholderNames)) {
++    const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
++    if (typeof value !== 'string' || value === '') throw new EgressError('secret_unknown', call);
++  }
++  return { call, headers, redact: (text) => redactSecrets(text, secrets) };
++}
++
+ /** The file fake: the checks of the gate without a socket. */
+ function fakeEgress(dir: string): Egress {
+   // The block list is an operator's production setting; the fake never leaves the platform, so
+@@ -122,34 +165,7 @@ function fakeEgress(dir: string): Egress {
+     check: (url, policy) => checker.check(url, policy),
+     async request(req, policy) {
+       const started = Date.now();
+-      validatePolicy(policy);
+-      const call = recordOf(req.url, req.method);
+-      if (call === null) throw new EgressError('host_not_allowed');
+-      const checked = checker.check(req.url, policy);
+-      if (!checked.ok) throw new EgressError(checked.code, call);
+-      const headers = new Map<string, string>();
+-      for (const [name, value] of Object.entries(req.headers ?? {})) {
+-        const lower = name.toLowerCase();
+-        if (
+-          !HEADER_NAME.test(name) ||
+-          FORBIDDEN_HEADERS.has(lower) ||
+-          lower.startsWith('proxy-') ||
+-          typeof value !== 'string'
+-        ) {
+-          throw new EgressError('header_not_allowed', call);
+-        }
+-        headers.set(lower, value);
+-      }
+-      if (bodySize(req.body) > (policy.maxRequestBytes ?? MAX_BODY)) {
+-        throw new EgressError('body_too_large', call);
+-      }
+-      const secrets = req.secrets ?? {};
+-      for (const name of [req.url, ...headers.values()].flatMap(placeholderNames)) {
+-        const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;
+-        if (typeof value !== 'string' || value === '')
+-          throw new EgressError('secret_unknown', call);
+-      }
+-      const redact = (text: string) => redactSecrets(text, secrets);
++      const { call, headers, redact } = vetted(checker, req, policy);
+       const body = bodyText(req.body);
+       const record: FakeEgressCall = {
+         id: randomUUID(),
+@@ -159,7 +175,7 @@ function fakeEgress(dir: string): Egress {
+           url: redact(req.url),
+           headers: Object.fromEntries([...headers].map(([name, value]) => [name, redact(value)])),
+           ...(body === undefined ? {} : { body: redact(body) }),
+-          secretNames: Object.keys(secrets).sort(),
++          secretNames: Object.keys(req.secrets ?? {}).sort(),
+         },
+         policy,
+       };
+@@ -200,11 +216,8 @@ function fakeEgress(dir: string): Egress {
+   };
+ }
+ 
+-/**
+- * The gate of this process: the test seam when set, the file fake when FAKE_EGRESS_DIR is set,
+- * otherwise one instance from the environment.
+- */
+-export function egress(): Egress {
++/** The test seam when set, the file fake when FAKE_EGRESS_DIR is set, otherwise one from the environment. */
++function chosen(): Egress {
+   if (override) return override;
+   const dir = process.env.FAKE_EGRESS_DIR;
+   if (dir) return fakeEgress(dir);
+@@ -212,6 +225,13 @@ export function egress(): Egress {
+   return fromEnv;
+ }
+ 
++/**
++ * The gate of this process. On a developer's machine and in tests `POSTS_FAKE=1` puts the pretended
++ * networks of posting before it; what is not for those goes on to it as it is.
++ */
++export const egress = (): Egress =>
++  withPretended(chosen(), (gate) => (req, policy) => vetted(gate, req, policy));
++
+ /** The calls the fake wrote, oldest first (tests and local development). */
+ export async function readFakeEgress(
+   dir = process.env.FAKE_EGRESS_DIR ?? '',
+diff --git a/packages/server/src/posts/accounts.ts b/packages/server/src/posts/accounts.ts
+index 98f4f7ef02..8e4a13f1c3 100644
+--- a/packages/server/src/posts/accounts.ts
++++ b/packages/server/src/posts/accounts.ts
+@@ -20,6 +20,7 @@ import {
+   queryMembers,
+ } from '../connectors/send/request.ts';
+ import { networkOf } from './channels/networks.ts';
++import { pretendedReader } from './fake/wire.ts';
+ import { postNetworkSeam } from './seams.ts';
+ 
+ /** What a request is for: an operation of `PostWire`. A closed list. */
+@@ -494,7 +495,7 @@ export function accountsNamed(
+   account: WireAccount,
+   operation: Operation,
+ ): Named {
+-  const read = postNetworkSeam(network)?.accountsIn ?? READERS[network];
++  const read = postNetworkSeam(network)?.accountsIn ?? pretendedReader(network) ?? READERS[network];
+   try {
+     const named = read(copyOfRequest(request), account, operation);
+     if (named === 'object') return named;
+diff --git a/packages/server/src/posts/channels/needs.ts b/packages/server/src/posts/channels/needs.ts
+new file mode 100644
+index 0000000000..bf8bbf8542
+--- /dev/null
++++ b/packages/server/src/posts/channels/needs.ts
+@@ -0,0 +1,38 @@
++// The permissions of Meta that a sign-in for posting has to hold (design part 58, 3.1), a file of its own
++// because the pretended networks (`../fake/network.ts`) read them below the gate, where the table of the
++// networks with all connectors cannot be imported.
++
++/** The permissions a sign-in must hold, and those whose absence is noted and refuses nothing. */
++export interface PostNeeds {
++  must: readonly string[];
++  wanted: readonly string[];
++}
++
++/** Required on one page of Meta, "may be required" on another (docs/research/posts-sign-in.md, [M3]). */
++const WANTED = ['business_management'];
++
++/** By network: one sign-in serves both, and its caller joins the lists of those it is for. */
++export const META_NEEDS = Object.freeze({
++  facebook: {
++    must: [
++      'pages_show_list',
++      'pages_manage_posts',
++      'pages_read_engagement',
++      'pages_read_user_content',
++      'pages_manage_engagement',
++      'pages_manage_metadata',
++      'read_insights',
++    ],
++    wanted: WANTED,
++  },
++  instagram: {
++    must: [
++      'instagram_basic',
++      'instagram_content_publish',
++      'instagram_manage_contents',
++      'instagram_manage_comments',
++      'instagram_manage_insights',
++    ],
++    wanted: WANTED,
++  },
++} satisfies Record<'facebook' | 'instagram', PostNeeds>);
+diff --git a/packages/server/src/posts/channels/networks.ts b/packages/server/src/posts/channels/networks.ts
+index 74a4f19fdf..ece8fdc794 100644
+--- a/packages/server/src/posts/channels/networks.ts
++++ b/packages/server/src/posts/channels/networks.ts
+@@ -14,14 +14,12 @@ import type { PaceVendorKey } from '@erp/db';
+ import { type ChannelRules, NETWORKS, type Network, rulesOf } from '@erp/posts';
+ import { oauthClient } from '../../connectors/oauth/flow.ts';
+ import { getConnector } from '../../connectors/types/index.ts';
++import { pretendedHosts } from '../fake/wire.ts';
+ import { postNetworkSeam } from '../seams.ts';
+ import { wireOf } from '../wires.ts';
++import { META_NEEDS, type PostNeeds } from './needs.ts';
+ 
+-/** The permissions a sign-in must hold, and those whose absence is noted and refuses nothing. */
+-export interface PostNeeds {
+-  must: readonly string[];
+-  wanted: readonly string[];
+-}
++export type { PostNeeds };
+ 
+ export interface PostNetwork {
+   /** The key of posting's own connector for it; null: there is none yet. */
+@@ -49,8 +47,6 @@ export interface PostNetwork {
+ 
+ type Row = Omit<PostNetwork, 'price'>;
+ 
+-/** Required on one page of Meta, "may be required" on another (docs/research/posts-sign-in.md, [M3]). */
+-const WANTED = ['business_management'];
+ const NONE = { reuses: [], needs: null, parent: false, query: null } as const;
+ 
+ const ROWS: Readonly<Record<Network, Row>> = Object.freeze({
+@@ -60,18 +56,7 @@ const ROWS: Readonly<Record<Network, Row>> = Object.freeze({
+     reuses: ['meta_ads'],
+     vendor: 'meta',
+     feature: 'posts.facebook',
+-    needs: {
+-      must: [
+-        'pages_show_list',
+-        'pages_manage_posts',
+-        'pages_read_engagement',
+-        'pages_read_user_content',
+-        'pages_manage_engagement',
+-        'pages_manage_metadata',
+-        'read_insights',
+-      ],
+-      wanted: WANTED,
+-    },
++    needs: META_NEEDS.facebook,
+     hosts: ['graph.facebook.com'],
+   },
+   instagram: {
+@@ -80,16 +65,7 @@ const ROWS: Readonly<Record<Network, Row>> = Object.freeze({
+     reuses: ['meta_ads'],
+     vendor: 'meta',
+     feature: 'posts.instagram',
+-    needs: {
+-      must: [
+-        'instagram_basic',
+-        'instagram_content_publish',
+-        'instagram_manage_contents',
+-        'instagram_manage_comments',
+-        'instagram_manage_insights',
+-      ],
+-      wanted: WANTED,
+-    },
++    needs: META_NEEDS.instagram,
+     hosts: ['graph.facebook.com'],
+     // The Page behind the account.
+     parent: true,
+@@ -132,11 +108,17 @@ function rowOf(network: Network): Row {
+   return ROWS[network];
+ }
+ 
+-/** The row of a network, with what a test put in its place. A `TypeError` for any other word. */
++/**
++ * The row of a network, with what a test put in its place, and with the pretended network's host beside
++ * its own while posting runs on those (`fake/on.ts`). A `TypeError` for any other word.
++ */
+ export function networkOf(network: Network): PostNetwork {
+   const row = rowOf(network);
+   const seam = postNetworkSeam(network);
+-  if (seam === undefined) return { ...row, price: rulesOf(network).price };
++  if (seam === undefined) {
++    const hosts = [...row.hosts, ...pretendedHosts(network)];
++    return { ...row, hosts, price: rulesOf(network).price };
++  }
+   const { connector, vendor, hosts, price } = seam;
+   return { ...row, connector, reuses: [], vendor, hosts, price };
+ }
+diff --git a/packages/server/src/posts/fake/gate.ts b/packages/server/src/posts/fake/gate.ts
+new file mode 100644
+index 0000000000..330174af73
+--- /dev/null
++++ b/packages/server/src/posts/fake/gate.ts
+@@ -0,0 +1,70 @@
++// The gate for outgoing calls with the pretended networks behind it (autobuild/SPEC.md Q58.114). A request
++// gets here only after every check of the door of posting and of the sender. What is not for a pretended
++// network or vendor goes on to the gate of before, the very same request.
++import {
++  type Egress,
++  type EgressCallRecord,
++  EgressError,
++  type EgressPolicy,
++  type EgressRequest,
++  type EgressResponse,
++  parseUrl,
++} from '@erp/egress';
++import { askNetwork, type Heard } from './network.ts';
++import { isPretending } from './on.ts';
++import { askVendor, vendorAsk } from './sign-in.ts';
++import { networkAt } from './wire.ts';
++
++/** What the gate would refuse, checked without a socket; throws an `EgressError`. */
++export type Vet = (
++  request: EgressRequest,
++  policy: EgressPolicy,
++) => { call: EgressCallRecord; redact(text: string): string };
++
++const MAX_ANSWER = 1_048_576;
++
++/** Who answers in the place of the gate; null: nobody does. */
++function pretended(request: EgressRequest): (() => Promise<Heard>) | null {
++  const ask = vendorAsk(request);
++  if (ask !== null) return async () => ({ ...(await askVendor(ask)), afterMs: 0 });
++  const url = parseUrl(request.url);
++  const at = url === null ? null : networkAt(url.host);
++  return url === null || at === null ? null : () => askNetwork({ ...at, url, request });
++}
++
++async function answered(
++  hear: () => Promise<Heard>,
++  { call, redact }: ReturnType<Vet>,
++  { timeoutMs = 10_000, maxResponseBytes = MAX_ANSWER }: EgressPolicy,
++): Promise<EgressResponse> {
++  const started = Date.now();
++  const heard = await hear();
++  // What was asked for may have been done: as when a network does it and its answer is lost.
++  if (heard === null || heard.afterMs > timeoutMs) throw new EgressError('timeout', call);
++  if (heard.afterMs > 0) await new Promise((resolve) => setTimeout(resolve, heard.afterMs));
++  const { status, headers = {}, body } = heard;
++  const text = typeof body === 'string' ? body : JSON.stringify(body);
++  const bytes = new TextEncoder().encode(redact(text));
++  if (bytes.byteLength > maxResponseBytes) throw new EgressError('response_too_large', call);
++  return {
++    status,
++    headers: { 'content-type': 'application/json', ...headers },
++    body: bytes,
++    address: '0.0.0.0',
++    ms: Date.now() - started,
++    call,
++  };
++}
++
++/** `gate` itself while the pretended networks are off. */
++export function withPretended(gate: Egress, vetWith: (gate: Egress) => Vet): Egress {
++  if (!isPretending()) return gate;
++  return {
++    check: (url, policy) => gate.check(url, policy),
++    async request(request, policy) {
++      const hear = isPretending() ? pretended(request) : null;
++      if (hear === null) return gate.request(request, policy);
++      return answered(hear, vetWith(gate)(request, policy), policy);
++    },
++  };
++}
+diff --git a/packages/server/src/posts/fake/network.ts b/packages/server/src/posts/fake/network.ts
+new file mode 100644
+index 0000000000..c0ceff067d
+--- /dev/null
++++ b/packages/server/src/posts/fake/network.ts
+@@ -0,0 +1,152 @@
++// A request to a pretended network (autobuild/SPEC.md Q58.114): the stand-in of `@erp/posts` answers it,
++// with its state from the file of the network and the accounts of the person who has signed in.
++//
++// The stand-in keeps what comes with a request that acts late, its token too. So it never sees one: here is
++// looked up whether the token is good, and it gets a word that says so.
++import type { EgressRequest } from '@erp/egress';
++import { NO_ACCOUNT_FACTS, rulesOf, type WireRequest } from '@erp/posts';
++import { createPretendedNetwork, type PretendedAccount } from '@erp/posts/stand-in';
++import { META_NEEDS } from '../channels/needs.ts';
++import { fakeDir } from './on.ts';
++import { isGood, type Said } from './sign-in.ts';
++import {
++  changeFiles,
++  connectorAt,
++  type Files,
++  fileOf,
++  networksWith,
++  note,
++  type PersonAccount,
++  type PretendedName,
++} from './state.ts';
++import { inItsWords, inOwnWords } from './wire.ts';
++
++/** Who somebody is that no test has said anything about. */
++const USUAL_ACCOUNTS: Readonly<Record<PretendedName, readonly PersonAccount[]>> = Object.freeze({
++  facebook: [
++    { externalId: '100000000000001', name: 'Pretended Bakery' },
++    { externalId: '100000000000002', name: 'Pretended Bakery Events', blocked: 'role_missing' },
++  ],
++  instagram: [
++    {
++      externalId: '200000000000001',
++      parentExternalId: '100000000000001',
++      name: 'pretended_bakery',
++    },
++  ],
++  linkedin: [{ externalId: '300001', name: 'Pretended Bakery' }],
++  google_business: [
++    {
++      externalId: 'locations/4000001',
++      parentExternalId: 'accounts/4000000',
++      name: 'Pretended Bakery, 1 Example Street',
++    },
++  ],
++});
++
++/** What the stand-in gets in the place of a token. */
++const GOOD = 'good';
++const DEAD = 'dead';
++/** Stands in for the accounts of a person who has none: the sign-in lives, and everything is refused. */
++const NOBODY = 'nobody';
++
++export interface NetworkAsk {
++  network: PretendedName;
++  isUpload: boolean;
++  url: URL;
++  request: EgressRequest;
++}
++
++/** `/drafts/draft-2/publish` is `drafts.publish`: the words of a path without the ids. */
++const operationAt = ({ network, isUpload, url }: NetworkAsk): string => {
++  if (isUpload) return 'upload';
++  const words = url.pathname.split('/').slice(1);
++  const known = words.filter((word, i) => i % 2 === 0 && /^[a-z]+$/.test(word));
++  return known.length === 0 ? `unknown at ${network}` : known.join('.');
++};
++
++/** The permissions the person gave Meta; undefined at the others, where nobody asks. */
++function grantedAt(files: Files, network: PretendedName): readonly string[] | undefined {
++  if (connectorAt(network) !== 'meta_social') return undefined;
++  const withheld = Object.values(files).flatMap(({ way }) => way.withheld);
++  const all = Object.values(META_NEEDS).flatMap(({ must, wanted }) => [...must, ...wanted]);
++  return [...new Set(all)].filter((name) => !withheld.includes(name));
++}
++
++/** One answer, or none; `afterMs`: how long the network lets one wait. */
++export type Heard = (Said & { afterMs: number }) | null;
++
++/** Hands the request to the pretended network and keeps its state. */
++export function askNetwork(ask: NetworkAsk): Promise<Heard> {
++  const { network, isUpload, url, request } = ask;
++  const connector = connectorAt(network);
++  const token = request.secrets?.oauthAccessToken;
++  return changeFiles(fakeDir(), networksWith(connector), (files) => {
++    const file = fileOf(files, network);
++    note(file, {
++      method: request.method,
++      address: `${url.origin}${url.pathname}`,
++      account: url.searchParams.get('account'),
++      operation: operationAt(ask),
++    });
++    const isAlive = token !== undefined && isGood(files, connector, token);
++    if (
++      isAlive &&
++      url.pathname === '/granted' &&
++      Object.values(files).some(({ way }) => way.refusesGranted)
++    ) {
++      return { status: 403, body: { refused: 'account' }, afterMs: 0 };
++    }
++
++    const isList = url.pathname === '/accounts';
++    const granted = grantedAt(files, network);
++    const mine = (file.accounts ?? USUAL_ACCOUNTS[network]).map(
++      (one): PretendedAccount => ({
++        externalId: one.externalId,
++        parentExternalId: one.parentExternalId ?? null,
++        name: one.name ?? one.externalId,
++        token: GOOD,
++        facts: { ...NO_ACCOUNT_FACTS, ...one.facts },
++        blocked: one.blocked ?? null,
++        ...(granted === undefined ? {} : { granted }),
++      }),
++    );
++    // Without it a person who has lost the last page would seem to be signed out.
++    const nobody: PretendedAccount = {
++      externalId: NOBODY,
++      parentExternalId: null,
++      name: '',
++      token: GOOD,
++      facts: NO_ACCOUNT_FACTS,
++      ...(granted === undefined ? {} : { granted }),
++    };
++    const isEmpty = mine.length === 0;
++    const pretended = createPretendedNetwork(rulesOf(network), {
++      accounts: isList && !isEmpty ? mine : [...mine, nobody],
++    });
++    if (file.network !== null) pretended.load(file.network);
++    for (const fault of file.faults.splice(0)) pretended.fault(fault);
++
++    const asked: WireRequest = {
++      method: request.method as WireRequest['method'],
++      url: inItsWords(network, request.url),
++      headers: request.headers ?? {},
++      secrets: [],
++      ...(request.body === undefined ? {} : { body: request.body }),
++      ...(isUpload ? { uploadOf: 'file' } : {}),
++    };
++    const sent = token === undefined ? null : isAlive ? GOOD : DEAD;
++    const [answer] = pretended.handle(asked, { now: new Date().toISOString(), token: sent });
++    file.network = pretended.save();
++    if (answer === undefined) return null;
++    const { status, headers, body } = answer.response;
++    const text = inOwnWords(network, new TextDecoder().decode(body));
++    const isNone = isList && isEmpty && status === 200 && text.startsWith('{"accounts":');
++    return {
++      status,
++      headers: { ...headers },
++      body: isNone ? { accounts: [], next: null } : text,
++      afterMs: answer.afterMs,
++    };
++  });
++}
+diff --git a/packages/server/src/posts/fake/on.ts b/packages/server/src/posts/fake/on.ts
+new file mode 100644
+index 0000000000..179997b7ec
+--- /dev/null
++++ b/packages/server/src/posts/fake/on.ts
+@@ -0,0 +1,30 @@
++// Whether posting runs on pretended networks (autobuild/SPEC.md Q58.114): with `POSTS_FAKE=1`, on a
++// developer's machine and in tests alone. Asked at each use, never kept.
++import { resolve } from 'node:path';
++
++const word = (value: string | undefined): string => (value ?? '').trim().toLowerCase();
++
++/** The environments that run only on a developer's machine or in CI (as `adapters/pdf.ts`). */
++const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
++
++let hasTold = false;
++
++/**
++ * On only when `POSTS_FAKE` is exactly `1`, `APP_ENV` is `development` or `test` and `VERCEL_ENV` is not
++ * `production`; so a missing or misspelled `APP_ENV` refuses. Refused is the same as not set, with one
++ * line in the log of this process: no switch for tests may stop a hosted app from starting.
++ */
++export function isPretending(): boolean {
++  if (process.env.POSTS_FAKE !== '1') return false;
++  if (LOCAL_ENVS.has(word(process.env.APP_ENV)) && word(process.env.VERCEL_ENV) !== 'production') {
++    return true;
++  }
++  if (!hasTold) {
++    hasTold = true;
++    console.error('posts.fake_refused', { reason: 'not a local environment' });
++  }
++  return false;
++}
++
++/** The folder of the files that every process of a local stack shares (`state.ts`). */
++export const fakeDir = (): string => resolve(process.env.POSTS_FAKE_DIR || '.tmp/posts-fake');
+diff --git a/packages/server/src/posts/fake/sign-in.ts b/packages/server/src/posts/fake/sign-in.ts
+new file mode 100644
+index 0000000000..42952cb823
+--- /dev/null
++++ b/packages/server/src/posts/fake/sign-in.ts
+@@ -0,0 +1,262 @@
++// The pretended vendor of the three connectors of posting (autobuild/SPEC.md Q58.114): the browser comes
++// straight back from it, and it gives, renews and ends tokens of its own.
++//
++// The token address of Meta, LinkedIn and Google is the same for advertising and for the calendar, and our
++// client there can be the same too, so nothing but the code or the token itself says whose request it is.
++// So only one with the vendor's own form (`pretended-<connector>-`) is answered here, and every other
++// request goes on to the gate as if there were no pretended vendor.
++import { randomBytes } from 'node:crypto';
++import type { EgressRequest } from '@erp/egress';
++import { fakeDir, isPretending } from './on.ts';
++import {
++  CONNECTORS,
++  changeFiles,
++  endAll,
++  type Files,
++  fileOf,
++  isPretendedConnector,
++  type NetworkFile,
++  networksWith,
++  note,
++  type PretendedConnector,
++  type PretendedSignIn,
++  type VendorWay,
++} from './state.ts';
++
++/** An answer before the gate has cleaned it. */
++export interface Said {
++  status: number;
++  headers?: Record<string, string>;
++  body: unknown;
++}
++
++/** The addresses of the vendors, as the connectors have them (held together by the test). */
++export const VENDOR_ADDRESSES: Readonly<
++  Record<PretendedConnector, { token: string; revoke: string | null }>
++> = Object.freeze({
++  meta_social: { token: 'https://graph.facebook.com/v27.0/oauth/access_token', revoke: null },
++  linkedin_social: { token: 'https://www.linkedin.com/oauth/v2/accessToken', revoke: null },
++  google_social: {
++    token: 'https://oauth2.googleapis.com/token',
++    revoke: 'https://oauth2.googleapis.com/revoke',
++  },
++});
++
++const MINUTE = 60_000;
++const CODE_LIVES_MS = 10 * MINUTE;
++/** In seconds, as the vendors name them (docs/research/posts-sign-in.md). */
++const LINKEDIN_ACCESS = 60 * 86_400;
++const LINKEDIN_REFRESH = 365 * 86_400;
++const GOOGLE_ACCESS = 3_599;
++
++const startOf = (connector: PretendedConnector): string => `pretended-${connector}-`;
++const newValue = (connector: PretendedConnector, kind: 'code' | 'access' | 'refresh'): string =>
++  `${startOf(connector)}${kind}-${randomBytes(16).toString('hex')}`;
++
++// ---------- the browser ----------
++
++/** Our callback as the browser reaches it: a local stack has no certificate, and a port. */
++function reachable(callback: URL): URL {
++  if (callback.hostname !== 'localhost' && !callback.hostname.endsWith('.localhost')) {
++    return callback;
++  }
++  const url = new URL(callback);
++  url.protocol = 'http:';
++  url.port = /:(\d+)$/.exec((process.env.APP_DOMAIN ?? '').trim())?.[1] ?? '';
++  return url;
++}
++
++/**
++ * What `connect` of posting answers in the place of the vendor's address `startOAuthFlow` gave: our own
++ * callback with the same state and a code of the pretended vendor, so that the browser comes straight back.
++ * The address as it is while the pretended networks are off, and for a connector that is none of posting's.
++ */
++export async function pretendedAddress(connector: string, vendorAddress: string): Promise<string> {
++  if (!isPretending() || !isPretendedConnector(connector)) return vendorAddress;
++  const asked = new URL(vendorAddress).searchParams;
++  const callback = reachable(new URL(asked.get('redirect_uri') ?? ''));
++  const code = newValue(connector, 'code');
++  await changeFiles(fakeDir(), networksWith(connector), (files) => {
++    for (const network of networksWith(connector)) {
++      const codeEndsAt = Date.now() + CODE_LIVES_MS;
++      fileOf(files, network).signIns.push({
++        code,
++        codeEndsAt,
++        tokens: [],
++        refresh: null,
++        hasEnded: false,
++      });
++    }
++  });
++  callback.searchParams.set('state', asked.get('state') ?? '');
++  callback.searchParams.set('code', code);
++  return callback.toString();
++}
++
++// ---------- the tokens ----------
++
++const OPERATIONS = { code: 'sign_in', refresh_token: 'renew', token: 'revoke' } as const;
++
++export interface VendorAsk {
++  connector: PretendedConnector;
++  address: string;
++  /** The member of the form that says whose request it is, and its value: one of ours. */
++  member: keyof typeof OPERATIONS;
++  value: string;
++}
++
++/** The request as one to the pretended vendor; null: it is not, and goes on to the gate. */
++export function vendorAsk({ method, url, body }: EgressRequest): VendorAsk | null {
++  if (method !== 'POST' || typeof body !== 'string') return null;
++  const at = CONNECTORS.find((key) => {
++    const { token, revoke } = VENDOR_ADDRESSES[key];
++    return url === token || url === revoke;
++  });
++  if (at === undefined) return null;
++  const form = new URLSearchParams(body);
++  const members =
++    url === VENDOR_ADDRESSES[at].token
++      ? (['code', 'refresh_token'] as const)
++      : (['token'] as const);
++  for (const member of members) {
++    const value = form.get(member) ?? '';
++    // A value of ours for another vendor is refused here: it means nothing anywhere else either.
++    if (CONNECTORS.some((key) => value.startsWith(startOf(key)))) {
++      return { connector: at, address: url, member, value };
++    }
++  }
++  return null;
++}
++
++const DEAD = 'The provided authorization grant or refresh token is invalid, expired or revoked';
++
++/** How each vendor says that a code, a refresh token or a token is no good. */
++function refusal(connector: PretendedConnector, member: VendorAsk['member'], way: VendorWay): Said {
++  switch (connector) {
++    case 'meta_social':
++      return {
++        status: 400,
++        body: {
++          error: { message: 'Pretended: not a code of ours.', type: 'OAuthException', code: 100 },
++        },
++      };
++    case 'linkedin_social': {
++      const isDead = member === 'refresh_token' && way.deadWords === 'own';
++      const words = isDead ? DEAD : 'Pretended: the request cannot be answered';
++      return { status: 400, body: { error: 'invalid_request', error_description: words } };
++    }
++    case 'google_social': {
++      const error = member === 'token' ? 'invalid_token' : 'invalid_grant';
++      return { status: 400, body: { error, error_description: 'Pretended: not good any more.' } };
++    }
++  }
++}
++
++const inSeconds = (seconds: number): number => Date.now() + seconds * 1_000;
++const secondsTo = (endsAt: number): number =>
++  Math.max(0, Math.floor((endsAt - Date.now()) / 1_000));
++const lives = (one: { endsAt: number | null } | null): boolean =>
++  one !== null && (one.endsAt === null || one.endsAt > Date.now());
++
++/** A sign-in with a new access token, and with a refresh token when it is a new one. */
++function given(
++  connector: PretendedConnector,
++  before: PretendedSignIn,
++  way: VendorWay,
++): { next: PretendedSignIn; body: Record<string, unknown> } {
++  const value = newValue(connector, 'access');
++  const isNew = before.code !== null;
++  const next = (endsAt: number | null, refresh: PretendedSignIn['refresh']): PretendedSignIn => ({
++    ...before,
++    code: null,
++    tokens: [...before.tokens.filter(lives), { value, endsAt }],
++    refresh,
++  });
++  if (connector === 'meta_social') {
++    // A system user's token: no end, and no refresh token.
++    return { next: next(null, null), body: { access_token: value, token_type: 'bearer' } };
++  }
++  if (connector === 'linkedin_social') {
++    const first = way.refreshToken
++      ? { value: newValue(connector, 'refresh'), endsAt: inSeconds(LINKEDIN_REFRESH) }
++      : null;
++    const refresh = isNew ? first : before.refresh;
++    const more =
++      refresh === null
++        ? {}
++        : {
++            refresh_token: refresh.value,
++            refresh_token_expires_in: secondsTo(refresh.endsAt ?? 0),
++          };
++    return {
++      next: next(inSeconds(LINKEDIN_ACCESS), refresh),
++      body: { access_token: value, expires_in: LINKEDIN_ACCESS, ...more },
++    };
++  }
++  const { refreshEndsIn } = way;
++  const refresh = isNew
++    ? {
++        value: newValue(connector, 'refresh'),
++        endsAt: refreshEndsIn === null ? null : inSeconds(refreshEndsIn),
++      }
++    : before.refresh;
++  const endsIn =
++    refresh === null || refresh.endsAt === null
++      ? {}
++      : { refresh_token_expires_in: secondsTo(refresh.endsAt) };
++  return {
++    next: next(inSeconds(GOOGLE_ACCESS), refresh),
++    body: {
++      access_token: value,
++      expires_in: GOOGLE_ACCESS,
++      token_type: 'Bearer',
++      // Google names it at the sign-in alone.
++      ...(isNew ? { refresh_token: refresh?.value } : {}),
++      ...endsIn,
++    },
++  };
++}
++
++/** Whether `ask` names this sign-in with something that is still good. */
++function isNamed(one: PretendedSignIn, { member, value }: VendorAsk): boolean {
++  if (one.hasEnded) return false;
++  if (member === 'code') return one.code === value && one.codeEndsAt > Date.now();
++  if (member === 'refresh_token') return one.refresh?.value === value && lives(one.refresh);
++  return one.refresh?.value === value || one.tokens.some((token) => token.value === value);
++}
++
++/** The answer of the pretended vendor. Its files hold every sign-in once for each network. */
++export function askVendor(ask: VendorAsk): Promise<Said> {
++  const { connector, address, member } = ask;
++  const networks = networksWith(connector);
++  return changeFiles(fakeDir(), networks, (files) => {
++    const all: NetworkFile[] = networks.map((network) => fileOf(files, network));
++    for (const file of all) {
++      note(file, { method: 'POST', address, account: null, operation: OPERATIONS[member] });
++    }
++    const way = all[0]?.way as VendorWay;
++    const found = all.map((file) => file.signIns.findIndex((one) => isNamed(one, ask)));
++    // Dead in one file is dead.
++    if (found.includes(-1)) return refusal(connector, member, way);
++    if (member === 'token') {
++      // The person's whole permission for our app ends (docs/research/posts-sign-in.md, [G1]).
++      all.forEach(endAll);
++      return { status: 200, body: {} };
++    }
++    const before = all[0]?.signIns[found[0] as number] as PretendedSignIn;
++    const { next, body } = given(connector, before, way);
++    all.forEach((file, i) => {
++      file.signIns[found[i] as number] = next;
++    });
++    return { status: 200, body };
++  });
++}
++
++/** Whether a token of the connector is good at every one of its networks. */
++export function isGood(files: Files, connector: PretendedConnector, token: string): boolean {
++  return networksWith(connector).every((network) =>
++    fileOf(files, network).signIns.some(
++      (one) => !one.hasEnded && one.tokens.some((held) => held.value === token && lives(held)),
++    ),
++  );
++}
+diff --git a/packages/server/src/posts/fake/state.ts b/packages/server/src/posts/fake/state.ts
+new file mode 100644
+index 0000000000..766aa0a0dd
+--- /dev/null
++++ b/packages/server/src/posts/fake/state.ts
+@@ -0,0 +1,247 @@
++// What the pretended networks remember (autobuild/SPEC.md Q58.114): one JSON file a network, read and
++// written under one lock, so that every process of the local stack and the browser tests see the same.
++//
++// Nothing stands here that came from outside as a credential: of a request its method, address, account
++// and operation, never a header, a form body, a token, a code or a secret. The codes and tokens in these
++// files are the pretended vendor's own (`sign-in.ts`). The posts themselves are here: they are the state.
++//
++// Imports nothing but Node and types: a browser test runs it too (`steer.ts`).
++import {
++  linkSync,
++  mkdirSync,
++  readFileSync,
++  renameSync,
++  rmSync,
++  unlinkSync,
++  writeFileSync,
++} from 'node:fs';
++import { join } from 'node:path';
++import type { AccountFacts } from '@erp/posts';
++import type { PretendedNetwork } from '@erp/posts/stand-in';
++
++/** The networks each connector of posting signs in to. Facebook and Instagram share one sign-in. */
++export const SIGNS_IN = Object.freeze({
++  meta_social: ['facebook', 'instagram'],
++  linkedin_social: ['linkedin'],
++  google_social: ['google_business'],
++} as const);
++export type PretendedConnector = keyof typeof SIGNS_IN;
++export type PretendedName = (typeof SIGNS_IN)[PretendedConnector][number];
++
++export const CONNECTORS = Object.keys(SIGNS_IN) as PretendedConnector[];
++export const isPretendedConnector = (key: string): key is PretendedConnector =>
++  Object.hasOwn(SIGNS_IN, key);
++export const isPretendedName = (network: string): network is PretendedName =>
++  CONNECTORS.some((key) => networksWith(key).includes(network as PretendedName));
++export const networksWith = (connector: PretendedConnector): readonly PretendedName[] =>
++  SIGNS_IN[connector];
++export function connectorAt(network: PretendedName): PretendedConnector {
++  const found = CONNECTORS.find((key) => networksWith(key).includes(network));
++  if (found === undefined) throw new TypeError('posts: no pretended network');
++  return found;
++}
++
++/** An account the person who signs in may use, or sees without the right to. */
++export interface PersonAccount {
++  externalId: string;
++  parentExternalId?: string | null;
++  /** Default: the id. */
++  name?: string;
++  /** Why it cannot be posted to, a code of ours such as `role_missing`; default: it can. */
++  blocked?: string | null;
++  facts?: Partial<AccountFacts>;
++}
++
++/** How the pretended vendor signs in; each member counts at the one it names. */
++export interface VendorWay {
++  /** LinkedIn: whether it gives a refresh token beside the access token of 60 days. */
++  refreshToken: boolean;
++  /** LinkedIn: whether it refuses a dead refresh token in its own words or in others. */
++  deadWords: 'own' | 'other';
++  /** Google: the seconds until access that was given for a time ends; null: it was not. */
++  refreshEndsIn: number | null;
++  /** Meta: permissions of `needs` that the person did not give. */
++  withheld: readonly string[];
++  /** Meta: it refuses to say what was given. */
++  refusesGranted: boolean;
++}
++export const USUAL: Readonly<VendorWay> = Object.freeze({
++  refreshToken: true,
++  deadWords: 'own',
++  refreshEndsIn: null,
++  withheld: [],
++  refusesGranted: false,
++});
++
++/** One time that somebody signed in. Every value was made here; times are milliseconds. */
++export interface PretendedSignIn {
++  /** Until it was exchanged. */
++  code: string | null;
++  codeEndsAt: number;
++  tokens: { value: string; endsAt: number | null }[];
++  refresh: { value: string; endsAt: number | null } | null;
++  hasEnded: boolean;
++}
++
++/** Ends every sign-in of a file, but for one that is still under way. */
++export function endAll({ signIns }: NetworkFile): void {
++  for (const one of signIns) if (one.code === null) one.hasEnded = true;
++}
++
++/** What is known of one request afterwards. The address is without its query. */
++export interface SeenRequest {
++  at: string;
++  method: string;
++  address: string;
++  account: string | null;
++  /** `accounts`, `posts`, `drafts.publish`, ...; of a sign-in `sign_in`, `renew` or `revoke`. */
++  operation: string;
++}
++
++export interface NetworkFile {
++  format: 1;
++  /** null: nobody has said, so the usual ones (`network.ts`). */
++  accounts: PersonAccount[] | null;
++  way: VendorWay;
++  signIns: PretendedSignIn[];
++  /** Faults that the next requests get, not yet handed to the network. */
++  faults: Parameters<PretendedNetwork['fault']>[0][];
++  /** `save()` of the pretended network; null: nothing has happened there. */
++  network: unknown;
++  requests: SeenRequest[];
++}
++
++const fresh = (): NetworkFile => ({
++  format: 1,
++  accounts: null,
++  way: { ...USUAL },
++  signIns: [],
++  faults: [],
++  network: null,
++  requests: [],
++});
++
++const MOST_REQUESTS = 1_000;
++const LOCK_WAIT_MS = 10_000;
++
++const codeOf = (error: unknown): unknown => (error as NodeJS.ErrnoException).code;
++
++function read(file: string): NetworkFile {
++  let text: string;
++  try {
++    text = readFileSync(file, 'utf8');
++  } catch (error) {
++    if (codeOf(error) === 'ENOENT') return fresh();
++    throw error;
++  }
++  const kept = JSON.parse(text) as NetworkFile;
++  return kept.format === 1 ? kept : fresh();
++}
++
++/** Written beside the file and moved over it: nobody ever reads half a file. */
++function write(file: string, value: NetworkFile): void {
++  writeFileSync(`${file}.next`, JSON.stringify(value), 'utf8');
++  renameSync(`${file}.next`, file);
++}
++
++function isAlive(pid: number): boolean {
++  try {
++    process.kill(pid, 0);
++    return true;
++  } catch (error) {
++    return codeOf(error) !== 'ESRCH';
++  }
++}
++
++/** The process that holds the lock; null when nobody does. */
++function holderOf(lock: string): number | null {
++  try {
++    return Number(readFileSync(lock, 'utf8'));
++  } catch (error) {
++    if (codeOf(error) === 'ENOENT') return null;
++    throw error;
++  }
++}
++
++/** Takes the lock away from a process that was killed while it held it. */
++function takeFromDead(lock: string, mine: string): void {
++  const holder = holderOf(lock);
++  if (holder === null || isAlive(holder)) return;
++  const taken = `${mine}.old`;
++  try {
++    renameSync(lock, taken);
++    // Another process was faster, and this is its new lock: it goes back.
++    if (holderOf(taken) !== holder) linkSync(taken, lock);
++  } catch (error) {
++    if (codeOf(error) !== 'ENOENT' && codeOf(error) !== 'EEXIST') throw error;
++  }
++  rmSync(taken, { force: true });
++}
++
++let count = 0;
++
++/** Runs `work`, which does not wait for anything, while no other process has the folder. */
++async function locked<T>(dir: string, work: () => T): Promise<T> {
++  const lock = join(dir, 'lock');
++  count += 1;
++  // The lock is a link to a whole file, so whoever finds it can read whose it is.
++  const mine = join(dir, `lock-${process.pid}-${count}`);
++  const until = Date.now() + LOCK_WAIT_MS;
++  mkdirSync(dir, { recursive: true });
++  writeFileSync(mine, String(process.pid), 'utf8');
++  try {
++    for (;;) {
++      try {
++        linkSync(mine, lock);
++        break;
++      } catch (error) {
++        if (codeOf(error) !== 'EEXIST') throw error;
++      }
++      if (Date.now() > until)
++        throw new Error('posts: the files of the pretended networks are locked');
++      takeFromDead(lock, mine);
++      await new Promise((resolve) => setTimeout(resolve, 5));
++    }
++    try {
++      return work();
++    } finally {
++      unlinkSync(lock);
++    }
++  } finally {
++    rmSync(mine, { force: true });
++  }
++}
++
++/** The files of one or more networks, as a change of them sees them. */
++export type Files = Readonly<Partial<Record<PretendedName, NetworkFile>>>;
++
++export function fileOf(files: Files, network: PretendedName): NetworkFile {
++  const file = files[network];
++  if (file === undefined) throw new TypeError(`posts: the file of ${network} was not read`);
++  return file;
++}
++
++/** Reads the files of `networks`, lets `change` change them, and writes them, all under the lock. */
++export function changeFiles<T>(
++  dir: string,
++  networks: readonly PretendedName[],
++  change: (files: Files) => T,
++): Promise<T> {
++  return locked(dir, () => {
++    const at = (network: PretendedName): string => join(dir, `${network}.json`);
++    const files: Files = Object.fromEntries(
++      networks.map((network) => [network, read(at(network))]),
++    );
++    const said = change(files);
++    for (const network of networks) {
++      const file = fileOf(files, network);
++      file.requests = file.requests.slice(-MOST_REQUESTS);
++      write(at(network), file);
++    }
++    return said;
++  });
++}
++
++export const note = (file: NetworkFile, request: Omit<SeenRequest, 'at'>): void => {
++  file.requests.push({ at: new Date().toISOString(), ...request });
++};
+diff --git a/packages/server/src/posts/fake/steer.ts b/packages/server/src/posts/fake/steer.ts
+new file mode 100644
+index 0000000000..ebe1b91166
+--- /dev/null
++++ b/packages/server/src/posts/fake/steer.ts
+@@ -0,0 +1,51 @@
++// What a test does to the pretended networks from outside (autobuild/SPEC.md Q58.114), over their files:
++// there is no route for it, so nothing a browser sends can. `e2e/posts-networks.ts` hands these on.
++import {
++  changeFiles,
++  connectorAt,
++  endAll,
++  fileOf,
++  networksWith,
++  type PersonAccount,
++  type PretendedName,
++  type SeenRequest,
++  type VendorWay,
++} from './state.ts';
++
++export interface Steering {
++  /** The accounts of the person at the network from now on, for a sign-in that lives already too. */
++  personMay(network: PretendedName, accounts: readonly PersonAccount[]): Promise<void>;
++  /**
++   * Every sign-in at the network is dead, its refresh token too; one signed in anew lives. Facebook and
++   * Instagram share theirs, so it is dead at both.
++   */
++  endSignIn(network: PretendedName): Promise<void>;
++  /** The network does what it is asked next, and the answer is lost. */
++  loseNextAnswer(network: PretendedName): Promise<void>;
++  /** What the network and its sign-in were asked, the oldest first. */
++  requestsOf(network: PretendedName): Promise<readonly SeenRequest[]>;
++  /** How the vendor signs in from now on; what is left out stays. */
++  vendorWay(network: PretendedName, way: Partial<VendorWay>): Promise<void>;
++}
++
++export const steering = (dir: string): Steering => ({
++  personMay: (network, accounts) =>
++    changeFiles(dir, [network], (files) => {
++      fileOf(files, network).accounts = [...accounts];
++    }),
++  endSignIn(network) {
++    const networks = networksWith(connectorAt(network));
++    return changeFiles(dir, networks, (files) => {
++      for (const one of networks) endAll(fileOf(files, one));
++    });
++  },
++  loseNextAnswer: (network) =>
++    changeFiles(dir, [network], (files) => {
++      fileOf(files, network).faults.push({ kind: 'lost_after' });
++    }),
++  requestsOf: (network) => changeFiles(dir, [network], (files) => fileOf(files, network).requests),
++  vendorWay: (network, way) =>
++    changeFiles(dir, [network], (files) => {
++      Object.assign(fileOf(files, network).way, way);
++    }),
++});
+diff --git a/packages/server/src/posts/fake/wire.ts b/packages/server/src/posts/fake/wire.ts
+new file mode 100644
+index 0000000000..9f93104912
+--- /dev/null
++++ b/packages/server/src/posts/fake/wire.ts
+@@ -0,0 +1,94 @@
++// The wires of the pretended networks as the app uses them (autobuild/SPEC.md Q58.114), and what the door
++// has to know of them: their hosts, their place for uploads and whose account an address names. All of it
++// is null while the pretended networks are off, and for a network without a connector.
++import type { Network, PostWire, WireAccount, WireRequest } from '@erp/posts';
++import { pretendedWire } from '@erp/posts/stand-in';
++import { isPretending } from './on.ts';
++import { isPretendedName, type PretendedName } from './state.ts';
++
++/**
++ * The host as the stand-in says it. `google_business.pretended.invalid` is no name of a host: the sender
++ * refuses the `_`, rightly, so in the app it is written with a `-`, here and in what the network answers.
++ */
++const saidHost = (network: PretendedName): string => `${network}.pretended.invalid`;
++const ownHost = (network: PretendedName): string => saidHost(network).replaceAll('_', '-');
++const uploadHost = (network: PretendedName): string => `upload.${ownHost(network)}`;
++
++/** Every address of the network in `text`, as the app writes it. */
++export const inOwnWords = (network: PretendedName, text: string): string =>
++  text.replaceAll(saidHost(network), ownHost(network));
++/** An address of the app as the stand-in knows it. */
++export const inItsWords = (network: PretendedName, address: string): string =>
++  address.replace(ownHost(network), saidHost(network));
++
++/** Which pretended network a host is of, and whether it takes the bytes of files; null: of none. */
++export function networkAt(host: string): { network: PretendedName; isUpload: boolean } | null {
++  for (const network of ['facebook', 'instagram', 'linkedin', 'google_business'] as const) {
++    if (host === ownHost(network)) return { network, isUpload: false };
++    if (host === uploadHost(network)) return { network, isUpload: true };
++  }
++  return null;
++}
++
++const isBag = (value: unknown): value is Record<string, unknown> =>
++  typeof value === 'object' && value !== null && !Array.isArray(value);
++
++/** The wire with each address it writes in our words: every builder of it, however deep it stands. */
++function inOurWords<T extends object>(part: T, network: PretendedName): T {
++  const members = Object.entries(part).map(([name, member]) => {
++    if (typeof member === 'function') {
++      const build = (...asked: unknown[]): unknown => {
++        const said: unknown = member(...asked);
++        return isBag(said) && typeof said.url === 'string'
++          ? { ...said, url: inOwnWords(network, said.url) }
++          : said;
++      };
++      return [name, build];
++    }
++    return [name, isBag(member) ? inOurWords(member, network) : member];
++  });
++  return Object.fromEntries(members) as T;
++}
++
++/**
++ * `facts` for each network that has a connector: the stand-in's wire has it only where a post needs the
++ * numbers, but its network answers for all, and a lost page is seen by it.
++ */
++function withFacts(wire: PostWire): PostWire {
++  if (wire.facts !== undefined) return wire;
++  const model = pretendedWire('instagram');
++  const [host = ''] = wire.hosts;
++  const facts = (account: WireAccount): WireRequest => {
++    const request = (model.facts as NonNullable<PostWire['facts']>)(account);
++    return { ...request, url: request.url.replace(model.hosts[0] ?? '', host) };
++  };
++  return { ...wire, facts, readFacts: model.readFacts as NonNullable<PostWire['readFacts']> };
++}
++
++const isOn = (network: Network): network is PretendedName =>
++  isPretendedName(network) && isPretending();
++
++export function pretendedWireOf(network: Network): PostWire | null {
++  if (!isOn(network)) return null;
++  const own = {
++    hosts: [ownHost(network)],
++    uploadHosts: [uploadHost(network)],
++  };
++  return { ...inOurWords(withFacts(pretendedWire(network)), network), ...own };
++}
++
++/** The hosts of its API, to stand beside those of the table. */
++export const pretendedHosts = (network: Network): readonly string[] =>
++  isOn(network) ? [ownHost(network)] : [];
++
++/** Where it takes files: an address there is its own right, so no token goes along. */
++export const pretendedPlace = (
++  network: Network,
++): Readonly<{ host: string; path: string; token: boolean }> | null =>
++  isOn(network) ? { host: uploadHost(network), path: '/files/', token: false } : null;
++
++/** Whose account an address names: `?account=`, and nothing else does. */
++export const pretendedReader = (
++  network: Network,
++): ((request: WireRequest) => readonly string[]) | null =>
++  isOn(network) ? ({ url }) => new URL(url).searchParams.getAll('account') : null;
+diff --git a/packages/server/src/posts/upload-box.ts b/packages/server/src/posts/upload-box.ts
+index 5f10ad5665..c9b83d7a48 100644
+--- a/packages/server/src/posts/upload-box.ts
++++ b/packages/server/src/posts/upload-box.ts
+@@ -15,6 +15,7 @@ import {
+   secretsKeysProblem,
+ } from '../connectors/secret-box.ts';
+ import { addressParts, isUpload, type UploadPlace } from '../connectors/send/request.ts';
++import { pretendedPlace } from './fake/wire.ts';
+ import { postNetworkSeam } from './seams.ts';
+ import { wireOf } from './wires.ts';
+ 
+@@ -35,11 +36,14 @@ const PLACES: Readonly<Record<Network, Readonly<PostUploadPlace> | null>> = Obje
+   youtube: null,
+ });
+ 
+-/** The place of a network, or that of a test; null: it takes no upload. A `TypeError` for another word. */
++/**
++ * The place of a network, that of a test, or that of a pretended network while posting runs on those;
++ * null: it takes no upload. A `TypeError` for another word.
++ */
+ export function uploadPlaceOf(network: Network): Readonly<PostUploadPlace> | null {
+   if (!Object.hasOwn(PLACES, network)) throw new TypeError('posts: no network of the table');
+   const seam = postNetworkSeam(network)?.upload;
+-  return seam === undefined ? PLACES[network] : seam;
++  return seam === undefined ? (pretendedPlace(network) ?? PLACES[network]) : seam;
+ }
+ 
+ /** Whose preparation it is. `network` is that of the channel's row, never a word of the door's caller. */
+diff --git a/packages/server/src/posts/wires.ts b/packages/server/src/posts/wires.ts
+index 44a952685d..6f8a288b4b 100644
+--- a/packages/server/src/posts/wires.ts
++++ b/packages/server/src/posts/wires.ts
+@@ -26,15 +26,18 @@
+ // no place looks lost, but a person who has one such place finds none.
+ import type { Network, PostWire } from '@erp/posts';
+ import { google } from '@erp/posts-wire-google';
++import { pretendedWireOf } from './fake/wire.ts';
+ import { postNetworkSeam } from './seams.ts';
+ 
+ const WIRES: Readonly<Partial<Record<Network, PostWire>>> = Object.freeze({
+   google_business: google,
+ });
+ 
+-/** The wire of a network, or null while nobody has built it. */
++/** The wire of a network, or null while nobody has built it; a pretended one goes before the real. */
+ export function wireOf(network: Network): PostWire | null {
+   const seam = postNetworkSeam(network);
+   if (seam !== undefined) return seam.wire;
++  const pretended = pretendedWireOf(network);
++  if (pretended !== null) return pretended;
+   return Object.hasOwn(WIRES, network) ? (WIRES[network] ?? null) : null;
+ }
+diff --git a/packages/server/test/posts/fake-child.ts b/packages/server/test/posts/fake-child.ts
+new file mode 100644
+index 0000000000..e487d1f90e
+--- /dev/null
++++ b/packages/server/test/posts/fake-child.ts
+@@ -0,0 +1,45 @@
++// A process of its own for fake.test.ts: `node --import tsx fake-child.ts '<json>'` with the environment of
++// the test. `{ do: 'ask', network, token }` asks the network for the accounts of a token and prints the
++// status; `{ do: 'lose', network, times }` hands it that many faults, one after the other;
++// `{ do: 'start' }` loads the whole server, as an app does, and prints what posting then has;
++// `{ do: 'hold' }` takes the lock of the files and is killed with it.
++import { linkSync, mkdirSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { assertEgressConfig, egress } from '../../src/adapters/egress.ts';
++import { fakeDir } from '../../src/posts/fake/on.ts';
++import type { PretendedName } from '../../src/posts/fake/state.ts';
++import { steering } from '../../src/posts/fake/steer.ts';
++import { pretendedWireOf } from '../../src/posts/fake/wire.ts';
++
++const given = JSON.parse(process.argv[2] ?? '{}') as {
++  do: 'ask' | 'lose' | 'start' | 'hold';
++  network: PretendedName;
++  token?: string;
++  times?: number;
++};
++const { network } = given;
++
++if (given.do === 'start') {
++  const { createApp } = await import('../../src/index.ts');
++  const { networkOf } = await import('../../src/posts/channels/networks.ts');
++  assertEgressConfig();
++  createApp();
++  console.log(JSON.stringify(networkOf('facebook').hosts));
++} else if (given.do === 'lose') {
++  const { loseNextAnswer } = steering(fakeDir());
++  for (let i = 0; i < (given.times ?? 1); i += 1) await loseNextAnswer(network);
++} else if (given.do === 'hold') {
++  mkdirSync(fakeDir(), { recursive: true });
++  const mine = join(fakeDir(), 'mine');
++  writeFileSync(mine, String(process.pid));
++  linkSync(mine, join(fakeDir(), 'lock'));
++  process.kill(process.pid, 'SIGKILL');
++} else {
++  const { url, headers = {} } = pretendedWireOf(network)?.accounts(null) ?? { url: '' };
++  const answer = await egress().request(
++    { method: 'GET', url, headers, secrets: { oauthAccessToken: given.token ?? '' } },
++    { hosts: [new URL(url).host] },
++  );
++  console.log(answer.status);
++}
++process.exit(0);
+diff --git a/packages/server/test/posts/fake.test.ts b/packages/server/test/posts/fake.test.ts
+new file mode 100644
+index 0000000000..cb442c5181
+--- /dev/null
++++ b/packages/server/test/posts/fake.test.ts
+@@ -0,0 +1,1081 @@
++// The pretended networks in the app (autobuild/SPEC.md Q58.114, step TPO1S07c): when they are on, what
++// they answer in the place of the gate, and that everything else reaches the gate as it was. The gate
++// behind them is a spy: whatever arrives there would have left the machine.
++//
++// The first half needs no database; "with the database" goes the whole way of a person, from the start of
++// a sign-in through both hops to a post. Every credential that did not come from the pretended vendor
++// has a mark, and after each case no mark stands in a file of the pretended networks or in a log.
++import { spawn } from 'node:child_process';
++import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { parseEnv } from 'node:util';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import type { Egress, EgressResponse } from '@erp/egress';
++import {
++  type FoundAccount,
++  NETWORKS,
++  type Network,
++  NOTHING_PREPARED,
++  type PostWire,
++  type Prepared,
++  type SendMedia,
++  type SendPlan,
++  type WireAccount,
++  type WireAnswer,
++  type WireRequest,
++} from '@erp/posts';
++import { google } from '@erp/posts-wire-google';
++import { build } from 'esbuild';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { mediaOf, planOf } from '../../../posts/test/walk/run.ts';
++import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
++import { platformAvailable } from '../../src/advertising/transport/platforms.ts';
++import {
++  authorizeUrl,
++  type ConnectorDef,
++  challengeOf,
++  createConnection,
++  getConnector,
++  newState,
++  newVerifier,
++  oauthClient,
++  oauthRedirectUri,
++  readOAuthStatus,
++  readTokenAnswer,
++  refreshConnection,
++  revokeRequest,
++  revokeTokens,
++  startOAuthFlow,
++  type TokenGrant,
++  tokenRequest,
++} from '../../src/connectors/index.ts';
++import { oauthDialect } from '../../src/connectors/oauth/dialects.ts';
++import { setPaceScopeForTests } from '../../src/connectors/send/index.ts';
++import { addressParts } from '../../src/connectors/send/request.ts';
++import { accountsNamed } from '../../src/posts/accounts.ts';
++import {
++  connectorsOf,
++  hostsOf,
++  networkOf,
++  networkState,
++} from '../../src/posts/channels/networks.ts';
++import { pretendedAddress, VENDOR_ADDRESSES } from '../../src/posts/fake/sign-in.ts';
++import {
++  CONNECTORS,
++  networksWith,
++  type PretendedConnector,
++  type PretendedName,
++} from '../../src/posts/fake/state.ts';
++import { steering } from '../../src/posts/fake/steer.ts';
++import { pretendedWireOf } from '../../src/posts/fake/wire.ts';
++import {
++  type ChannelAsk,
++  type PlainAnswer,
++  type StepUpload,
++  sendForChannel,
++  sendForSignIn,
++} from '../../src/posts/transport.ts';
++import { uploadPlaceOf } from '../../src/posts/upload-box.ts';
++import { wireOf } from '../../src/posts/wires.ts';
++import { testApp } from '../../src/testing.ts';
++import { type AdsTenant, MARKED, mark, putTokens } from '../advertising/transport/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { crmWorkspace, type Workspace } from '../procedures/support.ts';
++import { accountOf, plantChannel, rowsOf } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
++const OURS: readonly PretendedName[] = ['facebook', 'instagram', 'linkedin', 'google_business'];
++const TOKEN = 'oauthAccessToken';
++/** What `.env.e2e` gives a server of the browser suite, but for databases and domains. */
++const SUITE = Object.fromEntries(
++  Object.entries(parseEnv(readFileSync(join(ROOT, '.env.e2e'), 'utf8'))).filter(([name]) =>
++    /^(POSTS_|OAUTH_)/.test(name),
++  ),
++);
++
++let dir = '';
++let arrived: Parameters<Egress['request']>[] = [];
++let gate: Egress;
++let log: ReturnType<typeof vi.spyOn>;
++const net = () => steering(dir);
++
++beforeEach(() => {
++  dir = mkdtempSync(join(tmpdir(), 'posts-fake-'));
++  for (const [name, value] of Object.entries(SUITE)) vi.stubEnv(name, value);
++  vi.stubEnv('POSTS_FAKE_DIR', dir);
++  vi.stubEnv('APP_ENV', 'test');
++  vi.stubEnv('VERCEL_ENV', '');
++  vi.stubEnv('ADS_META_CONFIG_ID', '');
++  arrived = [];
++  gate = {
++    check: (url) => ({ ok: true, host: new URL(url).host }),
++    async request(...asked): Promise<EgressResponse> {
++      arrived.push(asked);
++      return {
++        status: 400,
++        headers: { 'content-type': 'application/json' },
++        body: Buffer.from('{"error":"temporarily_unavailable"}'),
++        address: '203.0.113.1',
++        ms: 1,
++        call: { method: 'POST', host: 'vendor.example.test', path: '/' },
++      };
++    },
++  };
++  setEgressForTests(gate);
++  log = vi.spyOn(console, 'error').mockImplementation(() => {});
++});
++afterEach(() => {
++  const files = existsSync(dir) ? readdirSync(dir) : [];
++  const kept = files.map((name) => readFileSync(join(dir, name), 'utf8')).join('\n');
++  const said = JSON.stringify(log.mock.calls);
++  rmSync(dir, { recursive: true, force: true });
++  // The seam is there in a test alone, whatever a case made of the environment.
++  vi.stubEnv('APP_ENV', 'test');
++  setEgressForTests(null);
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++  expect(kept).not.toContain(MARKED);
++  // Of a credential that came along, not even the kind is there.
++  expect(kept).not.toMatch(/bearer|authorization|client_secret|code_verifier/i);
++  expect(said).not.toContain(MARKED);
++});
++
++const defOf = (key: string): ConnectorDef => {
++  const def = getConnector(key);
++  if (def === undefined) throw new Error(`no connector ${key}`);
++  return def;
++};
++const connectorOf = (network: PretendedName): PretendedConnector =>
++  networkOf(network).connector as PretendedConnector;
++
++// ---------- a person at the vendor, without our database ----------
++
++const VERIFIER = newVerifier();
++const REDIRECT = 'https://app.example.com/api/connections/oauth/callback';
++const addressAt = (key: string, state = newState()): string =>
++  authorizeUrl(defOf(key), {
++    clientId: 'pretended-client',
++    redirectUri: REDIRECT,
++    state,
++    challenge: challengeOf(VERIFIER),
++  });
++const CLIENT = { id: 'pretended-client', secret: mark('client') };
++
++/** The request of a grant as the connector writes it, through the gate of the app. */
++async function granted(key: string, grant: TokenGrant): Promise<EgressResponse> {
++  const { request, secrets, policy } = tokenRequest(defOf(key), CLIENT, grant);
++  return egress().request({ ...request, secrets }, policy);
++}
++const codeGrant = (code: string): TokenGrant => ({
++  type: 'authorization_code',
++  code,
++  verifier: VERIFIER,
++  redirectUri: REDIRECT,
++});
++const said = (r: EgressResponse) => JSON.parse(new TextDecoder().decode(r.body));
++const readBy = (key: string, r: EgressResponse) =>
++  readTokenAnswer(r, new Date(), defOf(key).oauth?.scopes ?? [], oauthDialect(key));
++
++const newCode = async (key: PretendedConnector): Promise<string> =>
++  new URL(await pretendedAddress(key, addressAt(key))).searchParams.get('code') ?? '';
++/** Signs a person in and answers the tokens as our reader has them. */
++async function signedIn(key: PretendedConnector) {
++  const read = readBy(key, await granted(key, codeGrant(await newCode(key))));
++  if (!read.ok) throw new Error(read.code);
++  return read.tokens;
++}
++const renewal = (key: string, refreshToken = ''): Promise<EgressResponse> =>
++  granted(key, { type: 'refresh_token', refreshToken });
++function revoked(key: string, token: string): Promise<EgressResponse> {
++  const { request, secrets, policy } = revokeRequest(defOf(key), CLIENT, token, 'refresh_token');
++  return egress().request({ ...request, secrets }, policy);
++}
++
++const wireAt = (network: Network): PostWire => {
++  const wire = wireOf(network);
++  if (wire === null) throw new Error(`no wire of ${network}`);
++  return wire;
++};
++/** A request of a wire through the gate, with what the door would let leave. */
++function sent(network: Network, request: WireRequest, token: string | null, body?: Uint8Array) {
++  const { method, url, headers, body: written } = request;
++  const bytes = body ?? written;
++  const { host } = new URL(url);
++  // The sender would refuse any other host.
++  expect(addressParts(url)?.host, url).toBe(host);
++  expect([...hostsOf(network), uploadPlaceOf(network)?.host]).toContain(host);
++  return egress().request(
++    {
++      method,
++      url,
++      headers: { ...headers },
++      ...(bytes === undefined ? {} : { body: bytes }),
++      ...(token === null ? {} : { secrets: { [TOKEN]: token } }),
++    },
++    { hosts: [host], timeoutMs: 5_000 },
++  );
++}
++async function accountsAt(network: Network, token: string): Promise<FoundAccount[]> {
++  const wire = wireAt(network);
++  const found: FoundAccount[] = [];
++  for (let page: string | null = null; ; ) {
++    const read = wire.readAccounts(await sent(network, wire.accounts(page), token), page);
++    if (!read.ok) throw new Error(read.error.code);
++    found.push(...read.value.items);
++    page = read.value.next;
++    if (page === null) return found;
++  }
++}
++async function factsOf(network: Network, account: WireAccount, token: string) {
++  const wire = wireAt(network);
++  const request = wire.facts?.(account) as WireRequest;
++  // The door has to see whose account it is.
++  expect(accountsNamed(network, request, account, 'facts')).toEqual([account.externalId]);
++  const r = await sent(network, request, token);
++  return wire.readFacts?.(r, account) as WireAnswer<unknown>;
++}
++const statusOf = async (network: Network, token: string): Promise<number> =>
++  (await sent(network, wireAt(network).accounts(null), token)).status;
++
++const planAt = (account: WireAccount, media: SendMedia[]): SendPlan =>
++  planOf(account.externalId, { account, media, now: new Date().toISOString() });
++/** More than the least that Google takes. */
++const BYTES = 40_000;
++const pictureOf = (network: Network): SendMedia =>
++  mediaOf({ bytes: BYTES, url: network === 'linkedin' ? null : 'https://files.example.com/one' });
++
++/** `prepare` until nothing is left, then `publish`. */
++async function posted(network: Network, plan: SendPlan, token: string) {
++  const wire = wireAt(network);
++  let done: Prepared = NOTHING_PREPARED;
++  for (let left = 8; left > 0; left -= 1) {
++    const step = wire.prepare(plan, done);
++    if (step === null) break;
++    const isUpload = step.uploadOf !== undefined;
++    const bytes = step.bodyOf === undefined ? undefined : new Uint8Array(BYTES);
++    const r = await sent(network, step, isUpload ? null : token, bytes);
++    const read = wire.readPrepare(r, plan, done);
++    if (!read.ok) throw new Error(read.error.code);
++    if (read.value.kind === 'prepared') done = read.value;
++  }
++  const r = await sent(network, wire.publish(plan, done, newId()), token);
++  return wire.readPublish(r, plan, done);
++}
++
++// ---------- when it is on ----------
++
++/** Not a word of a pretended network anywhere, and nothing written. */
++async function expectOff(name: string): Promise<void> {
++  for (const network of OURS) {
++    expect(pretendedWireOf(network), name).toBeNull();
++    expect(JSON.stringify([networkOf(network), uploadPlaceOf(network)]), name).not.toMatch(
++      /pretended/,
++    );
++  }
++  expect(
++    ['facebook', 'instagram', 'linkedin'].map((one) => wireOf(one as Network)),
++    name,
++  ).toEqual([null, null, null]);
++  expect(wireOf('google_business'), name).toBe(google);
++  expect(OURS.map(networkState), name).toEqual(['not_built', 'not_built', 'not_built', 'ready']);
++  for (const key of CONNECTORS) {
++    const address = addressAt(key);
++    expect(await pretendedAddress(key, address), name).toBe(address);
++  }
++  expect(egress(), name).toBe(gate);
++  expect(readdirSync(dir), name).toEqual([]);
++}
++const REFUSED: readonly [string, Record<string, string | undefined>][] = [
++  ['production', { APP_ENV: 'production' }],
++  ['Production between blanks', { APP_ENV: ' Production ' }],
++  ['no word', { APP_ENV: '' }],
++  ['not set', { APP_ENV: undefined }],
++  ['prod', { APP_ENV: 'prod' }],
++  ['staging', { APP_ENV: 'staging' }],
++  ['test, and hosted in production', { APP_ENV: 'test', VERCEL_ENV: 'production' }],
++  ['development, and hosted in production', { APP_ENV: 'development', VERCEL_ENV: ' Production ' }],
++];
++
++/** Runs fake-child.ts and answers what it printed; its errors are part of it. */
++function child(given: object, env: Record<string, string | undefined> = {}) {
++  const file = fileURLToPath(new URL('./fake-child.ts', import.meta.url));
++  const own = { ...process.env, TSX_TSCONFIG_PATH: join(ROOT, 'tools/dev/tsconfig.json'), ...env };
++  const started = spawn(process.execPath, ['--import', 'tsx', file, JSON.stringify(given)], {
++    cwd: ROOT,
++    env: own,
++    stdio: ['ignore', 'pipe', 'pipe'],
++  });
++  let text = '';
++  for (const stream of [started.stdout, started.stderr]) {
++    stream.on('data', (chunk: Buffer) => {
++      text += chunk.toString('utf8');
++    });
++  }
++  return new Promise<{ code: number | null; text: string }>((resolve) =>
++    started.once('close', (code) => resolve({ code, text })),
++  );
++}
++
++describe('when it is on', () => {
++  it.each(REFUSED)('refused with APP_ENV %s: off', async (name, env) => {
++    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
++    await expectOff(name);
++    // With a client missing it is not configured, as without the variable.
++    vi.stubEnv('OAUTH_GOOGLE_BUSINESS_ID', '');
++    expect(networkState('google_business')).toBe('not_configured');
++  });
++
++  it.each(['0', 'true', '', ' 1', 'yes', undefined])('POSTS_FAKE %j: off', async (value) => {
++    vi.stubEnv('POSTS_FAKE', value);
++    await expectOff(String(value));
++    expect(log).not.toHaveBeenCalled();
++  });
++
++  it.each(['development', 'test'])('on with APP_ENV %s', (value) => {
++    vi.stubEnv('APP_ENV', value);
++    expect(OURS.map(networkState)).toEqual(['ready', 'ready', 'ready', 'ready']);
++    expect(NETWORKS.filter((network) => !OURS.includes(network as PretendedName))).toEqual([
++      'tiktok',
++      'x',
++      'youtube',
++    ]);
++    for (const network of ['tiktok', 'x', 'youtube'] as const) {
++      expect([networkState(network), wireOf(network), uploadPlaceOf(network)]).toEqual([
++        'not_built',
++        null,
++        null,
++      ]);
++    }
++  });
++
++  it('is read at each use, and a gate taken before goes back to the real one', async () => {
++    const key = 'meta_social';
++    const before = egress();
++    const code = await newCode(key);
++    vi.stubEnv('APP_ENV', 'production');
++    const { request, policy } = tokenRequest(defOf(key), CLIENT, codeGrant(code));
++    await before.request(request, policy);
++    expect(arrived).toHaveLength(1);
++    expect(networkState('facebook')).toBe('not_built');
++    vi.stubEnv('APP_ENV', 'test');
++    expect(networkState('facebook')).toBe('ready');
++  });
++
++  it('a server starts all the same, and says once that it was refused', async () => {
++    const hosted = [{ APP_ENV: 'production' }, { APP_ENV: 'test', VERCEL_ENV: 'production' }];
++    for (const { code, text } of await Promise.all(
++      hosted.map((env) => child({ do: 'start' }, env)),
++    )) {
++      expect(code, text).toBe(0);
++      expect(text).toContain('["graph.facebook.com"]');
++      expect(text.match(/posts\.fake_refused/g), text).toHaveLength(1);
++    }
++  }, 60_000);
++
++  it('advertising is not available with the client ids of the browser suite', () => {
++    for (const platform of ['google', 'meta', 'microsoft', 'tiktok', 'linkedin'] as const) {
++      expect(platformAvailable(platform).ok, platform).toBe(false);
++    }
++  });
++});
++
++// ---------- the sign-in ----------
++
++describe('the pretended vendor', () => {
++  it('has the addresses of the connectors, and every network of posting that has one', () => {
++    for (const key of CONNECTORS) {
++      const { tokenUrl, revokeUrl = null } = defOf(key).oauth ?? { tokenUrl: '' };
++      expect(VENDOR_ADDRESSES[key]).toEqual({ token: tokenUrl, revoke: revokeUrl });
++      for (const network of networksWith(key)) expect(networkOf(network).connector).toBe(key);
++    }
++    const withOne = NETWORKS.filter((network) => networkOf(network).connector !== null);
++    expect([...withOne].sort()).toEqual([...OURS].sort());
++  });
++
++  it('sends the browser back to our callback, with the state of the flow', async () => {
++    const state = newState();
++    const url = new URL(await pretendedAddress('google_social', addressAt('google_social', state)));
++    expect(url.origin + url.pathname).toBe(REDIRECT);
++    expect([...url.searchParams.keys()]).toEqual(['state', 'code']);
++    expect(url.searchParams.get('state')).toBe(state);
++    expect(url.searchParams.get('code')).toMatch(/^pretended-google_social-code-[0-9a-f]{32}$/);
++
++    // On a local stack: no certificate, and the port of the app.
++    vi.stubEnv('APP_DOMAIN', 'localhost:3000');
++    const local = addressAt('meta_social').replace('app.example.com', 'app.localhost');
++    expect(new URL(await pretendedAddress('meta_social', local)).origin).toBe(
++      'http://app.localhost:3000',
++    );
++  });
++
++  it('leaves the address of every other connector as it is', async () => {
++    for (const key of ['google_ads', 'google_calendar', 'meta_ads', 'linkedin_ads', 'slack']) {
++      expect(await pretendedAddress(key, 'https://vendor.example.test/?state=s'), key).toBe(
++        'https://vendor.example.test/?state=s',
++      );
++    }
++    expect(readdirSync(dir)).toEqual([]);
++  });
++
++  it('a code is good once, and at its own vendor alone', async () => {
++    for (const key of CONNECTORS) {
++      const code = await newCode(key);
++      for (const other of CONNECTORS.filter((one) => one !== key)) {
++        expect((await granted(other, codeGrant(code))).status, `${key} at ${other}`).toBe(400);
++      }
++      expect((await granted(key, codeGrant(code))).status, key).toBe(200);
++      const again = readBy(key, await granted(key, codeGrant(code)));
++      expect(again.ok, key).toBe(false);
++    }
++    const old = await newCode('linkedin_social');
++    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60_000);
++    expect((await granted('linkedin_social', codeGrant(old))).status).toBe(400);
++    expect(arrived).toEqual([]);
++  });
++
++  it('Meta: a token without an end and without a refresh token', async () => {
++    const tokens = await signedIn('meta_social');
++    expect(tokens).toMatchObject({ expiresAt: null });
++    expect(tokens).not.toHaveProperty('refreshToken');
++  });
++
++  it('LinkedIn: 60 days, with a refresh token that a renewal does not make longer, or without', async () => {
++    const day = 86_400_000;
++    const { expiresAt, refreshToken, refreshEndsAt } = await signedIn('linkedin_social');
++    const days = (at?: Date | null) => Math.round(((at?.getTime() ?? 0) - Date.now()) / day);
++    expect([days(expiresAt), days(refreshEndsAt)]).toEqual([60, 365]);
++
++    const later = Date.now() + 100 * day;
++    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
++    const renewed = said(await renewal('linkedin_social', refreshToken));
++    clock.mockRestore();
++    expect(renewed).toMatchObject({ refresh_token: refreshToken, expires_in: 60 * 86_400 });
++    expect(Math.round(renewed.refresh_token_expires_in / 86_400)).toBe(265);
++
++    await net().vendorWay('linkedin', { refreshToken: false });
++    const without = await signedIn('linkedin_social');
++    expect(days(without.expiresAt)).toBe(60);
++    expect(without).not.toHaveProperty('refreshToken');
++  });
++
++  it('LinkedIn says of a dead refresh token its own words, or others', async () => {
++    const { refreshToken } = await signedIn('linkedin_social');
++    await net().endSignIn('linkedin');
++    const own = await renewal('linkedin_social', refreshToken);
++    expect([own.status, said(own)]).toEqual([
++      400,
++      {
++        error: 'invalid_request',
++        error_description:
++          'The provided authorization grant or refresh token is invalid, expired or revoked',
++      },
++    ]);
++    await net().vendorWay('linkedin', { deadWords: 'other' });
++    const other = said(await renewal('linkedin_social', refreshToken));
++    expect(other.error).toBe('invalid_request');
++    expect(other.error_description).not.toMatch(/invalid, expired or revoked/);
++  });
++
++  it('Google: access for a time or without an end, and a revoke ends all of the person', async () => {
++    const open = await signedIn('google_social');
++    expect(open.refreshToken).toMatch(/^pretended-google_social-refresh-/);
++    expect(open).not.toHaveProperty('refreshEndsAt');
++    await net().vendorWay('google_business', { refreshEndsIn: 7 * 86_400 });
++    const timed = await signedIn('google_social');
++    expect(Math.round(((timed.refreshEndsAt?.getTime() ?? 0) - Date.now()) / 86_400_000)).toBe(7);
++    // A renewal names no refresh token, but when the one that is held ends.
++    const renewed = said(await renewal('google_social', timed.refreshToken));
++    expect(renewed).not.toHaveProperty('refresh_token');
++    expect(renewed.refresh_token_expires_in).toBeGreaterThan(6 * 86_400);
++
++    expect((await revoked('google_social', open.refreshToken ?? '')).status).toBe(200);
++    for (const token of [open.accessToken, timed.accessToken]) {
++      expect(await statusOf('google_business', token)).toBe(401);
++    }
++    expect(said(await renewal('google_social', timed.refreshToken)).error).toBe('invalid_grant');
++    expect((await revoked('google_social', open.refreshToken ?? '')).status).toBe(400);
++    expect(arrived).toEqual([]);
++  });
++});
++
++// ---------- what is not for it ----------
++
++describe('every other request reaches the gate as it is', () => {
++  const REAL: readonly [string, 'renewal' | 'revoke' | 'sign-in'][] = [
++    ['google_calendar', 'renewal'],
++    ['google_calendar', 'revoke'],
++    ['google_calendar', 'sign-in'],
++    ['google_ads', 'renewal'],
++    ['google_ads', 'revoke'],
++    ['meta_ads', 'renewal'],
++    ['meta_ads', 'sign-in'],
++    ['linkedin_ads', 'renewal'],
++    ['google_social', 'renewal'],
++    ['google_social', 'revoke'],
++    ['google_social', 'sign-in'],
++    ['meta_social', 'sign-in'],
++    ['linkedin_social', 'renewal'],
++  ];
++  it.each(REAL)('%s, a real %s, byte for byte', async (key, kind) => {
++    const token = mark(kind);
++    const def = defOf(key);
++    const { request, policy } =
++      kind === 'revoke'
++        ? revokeRequest(def, CLIENT, token, 'refresh_token')
++        : tokenRequest(
++            def,
++            CLIENT,
++            kind === 'renewal' ? { type: 'refresh_token', refreshToken: token } : codeGrant(token),
++          );
++    const before = JSON.stringify([request, policy]);
++    expect((await egress().request(request, policy)).status).toBe(400);
++    expect(arrived).toHaveLength(1);
++    // The very objects, not a copy of them.
++    expect(arrived[0]?.[0]).toBe(request);
++    expect(arrived[0]?.[1]).toBe(policy);
++    expect(JSON.stringify(arrived[0])).toBe(before);
++    expect(readdirSync(dir)).toEqual([]);
++  });
++
++  it('also where a word of the pretended vendor stands elsewhere in it', async () => {
++    const url = VENDOR_ADDRESSES.google_social.token;
++    const bodies = [
++      `grant_type=refresh_token&refresh_token=${encodeURIComponent(mark('x'))}&note=pretended-google_social-refresh-1`,
++      'refresh_token=x-pretended-google_social-refresh-1',
++      'token=pretended-google_social-access-1',
++      '{"refresh_token":"pretended-google_social-refresh-1"}',
++    ];
++    const policy = { hosts: [new URL(url).host] };
++    for (const body of bodies) await egress().request({ method: 'POST', url, body }, policy);
++    const code = 'code=pretended-google_social-code-1';
++    for (const at of [
++      `${url}?a=1`,
++      'https://oauth2.googleapis.com/other',
++      'https://other.example.test/token',
++    ])
++      await egress().request(
++        { method: 'POST', url: at, body: code },
++        { hosts: [new URL(at).host] },
++      );
++    await egress().request({ method: 'GET', url }, policy);
++    expect(arrived).toHaveLength(8);
++    expect(readdirSync(dir)).toEqual([]);
++  });
++
++  it('a real token is refused at the pretended networks, and stands nowhere afterwards', async () => {
++    for (const network of OURS) {
++      const wire = wireAt(network);
++      const r = await sent(network, wire.accounts(null), mark('access'));
++      expect(r.status, network).toBe(401);
++      expect(wire.readAccounts(r, null)).toMatchObject({ ok: false, error: { class: 'sign_in' } });
++      const requests = await net().requestsOf(network);
++      expect(requests).toEqual([
++        {
++          at: expect.any(String),
++          method: 'GET',
++          address: `https://${hostsOf(network).at(-1)}/accounts`,
++          account: null,
++          operation: 'accounts',
++        },
++      ]);
++    }
++    expect(arrived).toEqual([]);
++  });
++
++  it('is checked as by the gate before it is answered', async () => {
++    const { accessToken } = await signedIn('meta_social');
++    const { url, headers } = wireAt('facebook').accounts(null);
++    const { host } = new URL(url);
++    const ask = {
++      method: 'GET' as const,
++      url,
++      headers: { ...headers },
++      secrets: { [TOKEN]: accessToken },
++    };
++    const codeOf = (request: object, policy: object = { hosts: [host] }) =>
++      egress()
++        .request({ ...ask, ...request }, policy as never)
++        .then(
++          (r) => r.status,
++          (error: { code?: string }) => error.code,
++        );
++    expect(await codeOf({})).toBe(200);
++    expect(await codeOf({ secrets: {} })).toBe('secret_unknown');
++    expect(await codeOf({ headers: { host: 'other.example.test' } })).toBe('header_not_allowed');
++    expect(await codeOf({ body: 'x'.repeat(300_000), method: 'POST' })).toBe('body_too_large');
++    expect(await codeOf({}, { hosts: [host], maxResponseBytes: 10 })).toBe('response_too_large');
++    gate.check = () => ({ ok: false, code: 'host_not_allowed' });
++    expect(await codeOf({})).toBe('host_not_allowed');
++  });
++});
++
++// ---------- the networks ----------
++
++describe('the pretended networks', () => {
++  it('have hosts that the sender takes, one for the API and one for files', () => {
++    for (const network of OURS) {
++      const [own = ''] = wireAt(network).hosts;
++      expect(own).toMatch(/^[a-z-]+\.pretended\.invalid$/);
++      expect(hostsOf(network)).toContain(own);
++      expect(wireAt(network).uploadHosts).toEqual([`upload.${own}`]);
++      expect(uploadPlaceOf(network)).toEqual({
++        host: `upload.${own}`,
++        path: '/files/',
++        token: false,
++      });
++    }
++    // None of Google's own for posting.
++    expect(wireOf('google_business')).not.toBe(google);
++  });
++
++  it.each(OURS)(
++    '%s: accounts, facts, a post with a picture, and the look for it',
++    async (network) => {
++      const { accessToken: token } = await signedIn(connectorOf(network));
++      const account = (await accountsAt(network, token)).find((one) => one.blocked === null);
++      if (account === undefined) throw new Error('no account');
++      expect(await factsOf(network, account, token)).toMatchObject({ ok: true });
++      const plan = planAt(account, [pictureOf(network)]);
++      const answer = await posted(network, plan, token);
++      expect(answer).toMatchObject({ ok: true, value: { state: 'published' } });
++
++      const wire = wireAt(network);
++      const externalId = (answer as { value: { externalId: string } }).value.externalId;
++      const asked = { ...plan, sentAt: plan.now, externalId };
++      const look = await sent(network, wire.look(asked, NOTHING_PREPARED, null), token);
++      expect(wire.readLook(look, asked, NOTHING_PREPARED, null)).toMatchObject({
++        ok: true,
++        value: { state: 'published', externalId },
++      });
++      const operations = (await net().requestsOf(network)).map((one) => one.operation);
++      expect(operations.slice(0, 2)).toEqual(['sign_in', 'accounts']);
++      expect(operations).toContain('facts');
++      expect(operations.includes('upload')).toBe(network === 'linkedin');
++      expect(arrived).toEqual([]);
++    },
++  );
++
++  it.each(OURS)('%s: facts of an account the person has lost are refused', async (network) => {
++    const { accessToken: token } = await signedIn(connectorOf(network));
++    const [first] = await accountsAt(network, token);
++    const account = first as FoundAccount;
++    const lost = { ok: false, error: { class: 'refused' } };
++    await net().personMay(network, [{ externalId: '77', name: 'Another' }]);
++    expect(await factsOf(network, account, token)).toMatchObject(lost);
++    expect((await accountsAt(network, token)).map((one) => one.externalId)).toEqual(['77']);
++    // The last one too: the sign-in lives, and says so.
++    await net().personMay(network, []);
++    expect(await factsOf(network, account, token)).toMatchObject(lost);
++    expect(await accountsAt(network, token)).toEqual([]);
++  });
++
++  it('a page without rights is in the list, and pages of the list are walked', async () => {
++    await net().personMay('facebook', [
++      { externalId: '1', name: 'One' },
++      { externalId: '2', blocked: 'role_missing' },
++      { externalId: '3' },
++    ]);
++    const { accessToken } = await signedIn('meta_social');
++    const found = await accountsAt('facebook', accessToken);
++    expect(found.map((one) => [one.externalId, one.name, one.blocked])).toEqual([
++      ['1', 'One', null],
++      ['2', '2', 'role_missing'],
++      ['3', '3', null],
++    ]);
++  });
++
++  it('Meta says what the person gave: all, all but one, or nothing', async () => {
++    const { accessToken } = await signedIn('meta_social');
++    for (const network of ['facebook', 'instagram'] as const) {
++      const wire = wireAt(network);
++      const ask = async () =>
++        wire.readGranted?.(await sent(network, wire.granted?.() as WireRequest, accessToken));
++      const must = networkOf(network).needs?.must ?? [];
++      const all = (await ask()) as { ok: true; value: string[] };
++      expect(all.value).toEqual(expect.arrayContaining([...must, 'business_management']));
++      const [left = ''] = must;
++      await net().vendorWay(network, { withheld: [left] });
++      const some = (await ask()) as { ok: true; value: string[] };
++      expect(all.value.filter((name) => !some.value.includes(name))).toEqual([left]);
++      await net().vendorWay(network, { withheld: [], refusesGranted: true });
++      expect(await ask()).toMatchObject({ ok: false });
++      await net().vendorWay(network, { refusesGranted: false });
++    }
++  });
++
++  it('a sign-in ended at Facebook is dead at Instagram too, and the other way round', async () => {
++    for (const [ended, other] of [
++      ['facebook', 'instagram'],
++      ['instagram', 'facebook'],
++    ] as const) {
++      const { accessToken } = await signedIn('meta_social');
++      expect([await statusOf(ended, accessToken), await statusOf(other, accessToken)]).toEqual([
++        200, 200,
++      ]);
++      await net().endSignIn(ended);
++      expect([await statusOf(other, accessToken), await statusOf(ended, accessToken)]).toEqual([
++        401, 401,
++      ]);
++    }
++    const { accessToken } = await signedIn('meta_social');
++    expect(await statusOf('instagram', accessToken)).toBe(200);
++  });
++
++  it('a lost answer: the post was made, and a look finds it', async () => {
++    const { accessToken: token } = await signedIn('linkedin_social');
++    const [account] = await accountsAt('linkedin', token);
++    const plan = planAt(account as FoundAccount, []);
++    await net().loseNextAnswer('linkedin');
++    await expect(posted('linkedin', plan, token)).rejects.toMatchObject({ code: 'timeout' });
++    const wire = wireAt('linkedin');
++    const asked = { ...plan, sentAt: plan.now };
++    const r = await sent('linkedin', wire.look(asked, NOTHING_PREPARED, null), token);
++    expect(wire.readLook(r, asked, NOTHING_PREPARED, null)).toMatchObject({
++      ok: true,
++      value: { state: 'candidates', posts: [{ text: 'Hello' }] },
++    });
++  });
++});
++
++// ---------- one state for every process ----------
++
++describe('the files of the pretended networks', () => {
++  it('a second process sees the same state', async () => {
++    const { accessToken: token } = await signedIn('meta_social');
++    const ask = { do: 'ask', network: 'instagram', token };
++    expect((await child(ask)).text.trim()).toBe('200');
++    await net().endSignIn('facebook');
++    expect((await child(ask)).text.trim()).toBe('401');
++    const seen = await net().requestsOf('instagram');
++    expect(seen.map((one) => one.operation)).toEqual(['sign_in', 'accounts', 'accounts']);
++  }, 60_000);
++
++  it('several at once lose nothing', async () => {
++    const runs = [1, 2, 3].map(() => child({ do: 'lose', network: 'facebook', times: 40 }));
++    const own = Array.from({ length: 40 }, () => net().loseNextAnswer('facebook'));
++    for (const { code, text } of await Promise.all(runs)) expect(code, text).toBe(0);
++    await Promise.all(own);
++    const file = JSON.parse(readFileSync(join(dir, 'facebook.json'), 'utf8'));
++    expect(file.faults).toHaveLength(160);
++    expect(readdirSync(dir)).toEqual(['facebook.json']);
++  }, 60_000);
++
++  it('the lock of a process that was killed does not hold up the next', async () => {
++    await child({ do: 'hold' });
++    expect(readdirSync(dir)).toContain('lock');
++    await net().loseNextAnswer('facebook');
++    expect(readdirSync(dir)).not.toContain('lock');
++  }, 60_000);
++
++  it('the reset of the browser suite throws them away', () => {
++    const reset = readFileSync(join(ROOT, 'tools/e2e/reset.mjs'), 'utf8');
++    expect(reset).toMatch(/rmSync\(resolve\(root, env\.POSTS_FAKE_DIR/);
++    expect(SUITE.POSTS_FAKE_DIR).toBe('.tmp/posts-e2e');
++  });
++});
++
++// ---------- the browser ----------
++
++describe('the client app', () => {
++  /** Every file of ours that an entry leads to, dynamic imports too. */
++  async function reached(entry: string): Promise<string[]> {
++    const { metafile } = await build({
++      absWorkingDir: ROOT,
++      entryPoints: [entry],
++      bundle: true,
++      format: 'esm',
++      platform: 'browser',
++      jsx: 'automatic',
++      metafile: true,
++      write: false,
++      outdir: 'out',
++      splitting: true,
++      logLevel: 'silent',
++      loader: { '.svg': 'empty', '.png': 'empty', '.woff2': 'empty' },
++      plugins: [
++        {
++          name: 'ours-alone',
++          setup(b) {
++            // Only our packages can lead to it; what npm has, and what Vite makes, stays outside.
++            b.onResolve({ filter: /^[^.]/ }, ({ path, kind }) =>
++              kind === 'entry-point' || path.startsWith('@erp/') || path.startsWith('/')
++                ? undefined
++                : { path, external: true },
++            );
++            b.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'empty' }));
++          },
++        },
++      ],
++    });
++    return Object.keys(metafile.inputs);
++  }
++  const isPretended = (file: string): boolean =>
++    file.includes('packages/posts/src/stand-in/') || file.includes('/posts/fake/');
++
++  it('holds nothing of the pretended networks', async () => {
++    const files = await reached('apps/client/src/main.tsx');
++    expect(files.length).toBeGreaterThan(200);
++    expect(files.some((file) => file.startsWith('packages/builder/src/'))).toBe(true);
++    expect(files.filter(isPretended)).toEqual([]);
++    // The same question finds it where it is.
++    const helper = await reached('packages/posts/src/stand-in/index.ts');
++    expect(helper.filter(isPretended).length).toBeGreaterThan(5);
++  }, 60_000);
++});
++
++// ---------- the whole way of a person ----------
++
++describe('with the database', () => {
++  const FEATURES = [
++    'connectors.core',
++    'connectors.oauth',
++    'posts.core',
++    ...OURS.map((network) => networkOf(network).feature),
++    'calendar.google',
++    'advertising.core',
++    'advertising.google',
++    'advertising.meta',
++  ];
++  const app = testApp();
++  let ws: Workspace;
++  let tenant: AdsTenant;
++
++  beforeAll(async () => {
++    ws = await crmWorkspace();
++    tenant = {
++      tenantId: ws.tenantId,
++      db: ws.db,
++      actor: { userId: ws.members.admin.userId, staffId: null, requestId: 'tpo1s07c' },
++    };
++    const own = ['google_calendar', 'google_ads', 'meta_ads'].map((key) => defOf(key).feature);
++    await overrideFeatures(
++      ws.tenantId,
++      Object.fromEntries([...FEATURES, ...own].map((key) => [key, true])),
++    );
++  }, 120_000);
++  beforeEach(() => setPaceScopeForTests(`${newId()}:`));
++  afterAll(() => setPaceScopeForTests(null));
++
++  async function connectionOf(def: ConnectorDef): Promise<string> {
++    const id = newId();
++    const key = `f_${id.slice(-10)}`;
++    await createConnection(
++      tenant.db,
++      tenant.actor,
++      { id, key, name: 'Sign-in', connector: def.key, settings: {} },
++      { features: [...FEATURES, def.feature] },
++    );
++    return id;
++  }
++  const begun = (def: ConnectorDef, connectionId: string): Promise<{ url: string }> =>
++    startOAuthFlow(tenant.db, tenant.actor, {
++      userId: ws.members.admin.userId,
++      connectionId,
++      host: ws.host,
++      features: [...FEATURES, def.feature],
++    });
++  const opened = (address: string, cookie?: string) =>
++    app.fetch(
++      new Request(address, {
++        headers: cookie === undefined ? {} : { cookie },
++        redirect: 'manual',
++      }),
++    );
++  /** Both hops as the browser goes them; answers where it ends. */
++  async function comesBack(address: string): Promise<string> {
++    const first = await opened(address);
++    const second = await opened(
++      first.headers.get('location') ?? '',
++      ws.members.admin.session.cookie,
++    );
++    return second.headers.get('location') ?? '';
++  }
++  async function personSignsIn(key: PretendedConnector): Promise<string> {
++    const def = defOf(key);
++    const connectionId = await connectionOf(def);
++    const { url } = await begun(def, connectionId);
++    // The vendor's own address: the start of the flow is the real one.
++    expect(url).toMatch(/^https:\/\/(www\.facebook|www\.linkedin|accounts\.google)\.com\//);
++    const end = await comesBack(await pretendedAddress(key, url));
++    expect(end, key).toMatch(/\?oauth=ok$/);
++    return connectionId;
++  }
++  const responseOf = (said: PlainAnswer) => {
++    if (said.kind !== 'answered') throw new Error(JSON.stringify(said));
++    return said;
++  };
++
++  it.each(OURS)(
++    '%s: a whole sign-in, its accounts, then one post',
++    async (network) => {
++      const { db, actor } = tenant;
++      const connectionId = await personSignsIn(connectorOf(network));
++      const wire = wireAt(network);
++      const ask = { op: 'accounts', page: null } as const;
++      const { response, error } = responseOf(
++        await sendForSignIn(db, { actor, connectionId, network, ask }),
++      );
++      expect(error).toBeNull();
++      const read = wire.readAccounts(response, null);
++      if (!read.ok) throw new Error(read.error.code);
++      const [account] = read.value.items as [FoundAccount];
++
++      const channelId = await plantChannel(tenant, account, connectionId);
++      const send = (one: ChannelAsk, upload?: StepUpload) =>
++        sendForChannel(db, {
++          actor,
++          channelId,
++          ask: one,
++          features: 'now',
++          ...(upload === undefined ? {} : { upload }),
++        });
++      const facts = responseOf((await send({ op: 'facts' })) as PlainAnswer);
++      expect(wire.readFacts?.(facts.response, account)).toMatchObject({ ok: true });
++
++      const plan = planAt(accountOf(account), [pictureOf(network)]);
++      const targetId = newId();
++      const bytesOf = async ({ from, to }: { from: number; to: number }) => Buffer.alloc(to - from);
++      let done: Prepared = NOTHING_PREPARED;
++      let box: StepUpload['box'] = null;
++      for (let left = 8; left > 0; left -= 1) {
++        const step = await send({ op: 'prepare', plan, done }, { targetId, box, bytesOf });
++        if (step.kind === 'ready') break;
++        if (!('prepared' in step)) throw new Error(JSON.stringify(step));
++        ({ done, box } = step.prepared as { done: Prepared; box: StepUpload['box'] });
++      }
++      const published = await send(
++        { op: 'publish', plan, done, key: newId() },
++        { targetId, box, bytesOf },
++      );
++      expect(published).toMatchObject({
++        kind: 'answered',
++        published: { state: 'published', externalId: expect.any(String) },
++      });
++      // Nothing of all this was at the real gate.
++      expect(arrived).toEqual([]);
++
++      await net().endSignIn(network);
++      const dead = await sendForSignIn(db, { actor, connectionId, network, ask });
++      const reason =
++        dead.kind === 'answered' ? dead.error?.class : (dead as { reason: string }).reason;
++      expect(['sign_in', 'sign_in_again']).toContain(reason);
++    },
++    60_000,
++  );
++
++  it('a dead LinkedIn token is marked at its own words, and paused at others', async () => {
++    const within = { within: 90 * 86_400, features: FEATURES };
++    for (const [deadWords, code] of [
++      ['own', 'oauth_invalid_grant'],
++      ['other', 'oauth_refresh_paused'],
++    ] as const) {
++      const connectionId = await personSignsIn('linkedin_social');
++      expect(await refreshConnection(tenant.db, tenant.actor, connectionId, within)).toEqual({
++        ok: true,
++        refreshed: true,
++      });
++      await net().vendorWay('linkedin', { deadWords });
++      await net().endSignIn('linkedin');
++      expect(await refreshConnection(tenant.db, tenant.actor, connectionId, within)).toMatchObject({
++        ok: false,
++        code,
++      });
++    }
++    expect(arrived).toEqual([]);
++  }, 60_000);
++
++  it('a revoke through a connection ends the sign-in', async () => {
++    const connectionId = await personSignsIn('google_social');
++    expect(await revokeTokens(tenant.db, connectionId)).toBe('ok');
++    const { actor } = tenant;
++    const ask = { op: 'accounts', page: null } as const;
++    const network = 'google_business';
++    const said = await sendForSignIn(tenant.db, { actor, connectionId, network, ask });
++    expect(said).not.toMatchObject({ kind: 'answered', error: null });
++    expect(arrived).toEqual([]);
++  }, 60_000);
++
++  it.each(['google_calendar', 'google_ads', 'meta_ads', 'google_social'])(
++    '%s with real tokens: renewal and revoke are those without the pretended networks',
++    async (key) => {
++      const def = defOf(key);
++      vi.stubEnv(def.oauth?.clientIdEnv ?? '', 'client-of-a-test');
++      vi.stubEnv(def.oauth?.clientSecretEnv ?? '', mark('client'));
++      vi.stubEnv('ADS_META_CONFIG_ID', '1234567890');
++      const tokens = { access: mark('access'), refresh: mark('refresh') };
++      const heard: string[] = [];
++      for (const value of ['1', '']) {
++        vi.stubEnv('POSTS_FAKE', value);
++        const connectionId = await connectionOf(def);
++        await putTokens(tenant, connectionId, { ...tokens, endsInMs: 60_000 });
++        arrived = [];
++        const options = { within: 3_600, features: [...FEATURES, def.feature] };
++        expect((await refreshConnection(tenant.db, tenant.actor, connectionId, options)).ok).toBe(
++          false,
++        );
++        await revokeTokens(tenant.db, connectionId);
++        heard.push(JSON.stringify(arrived));
++      }
++      expect(heard[0]).toContain('https://');
++      expect(heard[0]).toBe(heard[1]);
++    },
++    60_000,
++  );
++
++  it('a real token of a meta_social connection is refused by the pretended network', async () => {
++    const connectionId = await connectionOf(defOf('meta_social'));
++    await putTokens(tenant, connectionId, { access: mark('access'), endsInMs: null });
++    const { db, actor } = tenant;
++    const said = await sendForSignIn(db, {
++      actor,
++      connectionId,
++      network: 'facebook',
++      ask: { op: 'accounts', page: null },
++    });
++    expect(responseOf(said)).toMatchObject({
++      response: { status: 401 },
++      error: { class: 'sign_in' },
++    });
++    expect(arrived).toEqual([]);
++  }, 60_000);
++
++  it.each(REFUSED)(
++    'refused with APP_ENV %s: a pretended code gives no token',
++    async (_name, env) => {
++      const def = defOf('meta_social');
++      const connectionId = await connectionOf(def);
++      const { url } = await begun(def, connectionId);
++      // The code is from before, when it was on.
++      const address = await pretendedAddress('meta_social', url);
++      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
++      expect(await pretendedAddress('meta_social', url)).toBe(url);
++      expect(await comesBack(address)).toMatch(/oauth=failed/);
++      expect(arrived).toHaveLength(1);
++      expect((await readOAuthStatus(tenant.db, connectionId))?.connected ?? false).toBe(false);
++      expect((await rowsOf(tenant)).integration_oauth).not.toContain('pretended');
++    },
++    60_000,
++  );
++
++  it('the callback of the app is the one that the pretended address leads to', async () => {
++    const def = defOf('google_social');
++    const { url } = await begun(def, await connectionOf(def));
++    const to = new URL(await pretendedAddress('google_social', url));
++    const ours = new URL(oauthRedirectUri() ?? '');
++    expect([to.hostname, to.pathname]).toEqual([ours.hostname, ours.pathname]);
++    expect(connectorsOf('google_business')).toContain(def.key);
++    expect(oauthClient(def)).not.toBeNull();
++  }, 60_000);
++});
+diff --git a/tools/build/preview-client.mjs b/tools/build/preview-client.mjs
+index ca8a2ac1de..c831cb33e2 100644
+--- a/tools/build/preview-client.mjs
++++ b/tools/build/preview-client.mjs
+@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
+ import { join } from 'node:path';
+ import { pathToFileURL } from 'node:url';
+ import { root } from '../dev/lib.mjs';
++import { apiProxy } from '../dev/local-return.mjs';
+ 
+ const argv = process.argv.slice(2);
+ const option = (name, fallback) => {
+@@ -28,7 +29,7 @@ const server = await preview({
+     port,
+     strictPort: true,
+     allowedHosts: true,
+-    proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
++    proxy: { '/api': apiProxy(apiPort, port) },
+   },
+ });
+ console.log(`client app (production build) listening on ${port}`);
+diff --git a/tools/dev/local-return.mjs b/tools/dev/local-return.mjs
+new file mode 100644
+index 0000000000..906affe031
+--- /dev/null
++++ b/tools/dev/local-return.mjs
+@@ -0,0 +1,20 @@
++// The way back of a sign-in on the local stack. The callback of a connector sends the browser on to
++// `https://<workspace host>/api/connections/oauth/finish` (packages/server/src/connectors/oauth/callback.ts),
++// always with https and without a port; a local stack has http and a port. So the servers that hand `/api`
++// on (tools/dev/vite-app.mjs, tools/build/preview-client.mjs) write that one address as the browser
++// reaches it. Only for hosts under localhost, and only for this path: every other answer stays as it is.
++const FINISH = /^https:\/\/((?:[a-z0-9-]+\.)+localhost)(\/api\/connections\/oauth\/finish\?.*)$/;
++
++/** @param {string} location @param {number} port */
++export const localReturn = (location, port) => location.replace(FINISH, `http://$1:${port}$2`);
++
++/** The `/api` entry of a Vite proxy: the Host header reaches the API unchanged. */
++export const apiProxy = (apiPort, port) => ({
++  target: `http://127.0.0.1:${apiPort}`,
++  changeOrigin: false,
++  configure: (proxy) => {
++    proxy.on('proxyRes', ({ headers }) => {
++      if (headers.location) headers.location = localReturn(headers.location, port);
++    });
++  },
++});
+diff --git a/tools/dev/local-return.test.ts b/tools/dev/local-return.test.ts
+new file mode 100644
+index 0000000000..f35e19b70c
+--- /dev/null
++++ b/tools/dev/local-return.test.ts
+@@ -0,0 +1,94 @@
++// The way back of a sign-in on the local stack: one address is written as the browser reaches it, and
++// nothing else is touched.
++import { createServer, request } from 'node:http';
++import type { AddressInfo } from 'node:net';
++import { join } from 'node:path';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { apiProxy, localReturn } from './local-return.mjs';
++
++const FINISH = '/api/connections/oauth/finish?state=s&code=c%2F1';
++
++describe('the address the callback of a sign-in sends the browser to', () => {
++  it('has http and the port on a local stack', () => {
++    for (const host of ['gallery.ws.localhost', 'app.localhost']) {
++      expect(localReturn(`https://${host}${FINISH}`, 3000)).toBe(`http://${host}:3000${FINISH}`);
++    }
++  });
++
++  it.each([
++    `https://gallery.example.com${FINISH}`,
++    `https://localhost.example.com${FINISH}`,
++    `https://gallery.ws.localhost:4443${FINISH}`,
++    `https://person@ws.localhost${FINISH}`,
++    `http://gallery.ws.localhost${FINISH}`,
++    'https://gallery.ws.localhost/api/connections/oauth/finish',
++    'https://gallery.ws.localhost/api/connections/oauth/callback?state=s',
++    `https://vendor.example.com/?to=https://gallery.ws.localhost${FINISH}`,
++    '/settings/connections?oauth=ok',
++  ])('is left as it is: %s', (address) => {
++    expect(localReturn(address, 3000)).toBe(address);
++  });
++});
++
++describe('the proxy of a local server', () => {
++  const back = `https://gallery.ws.localhost${FINISH}`;
++  const seen: (string | undefined)[] = [];
++  const api = createServer((req, res) => {
++    seen.push(req.headers.host);
++    res.writeHead(302, { location: req.url === '/api/back' ? back : '/settings', 'x-kept': '1' });
++    res.end();
++  });
++  let vite: { close(): Promise<void>; httpServer: unknown };
++  let port = 0;
++
++  beforeAll(async () => {
++    await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
++    const { createRequire } = await import('node:module');
++    const { pathToFileURL } = await import('node:url');
++    const root = join(import.meta.dirname, '..', '..');
++    const path = createRequire(join(root, 'apps/client/package.json')).resolve('vite');
++    const { createServer: createVite } = await import(pathToFileURL(path).href);
++    const server = await createVite({
++      configFile: false,
++      root: import.meta.dirname,
++      logLevel: 'silent',
++      appType: 'custom',
++      optimizeDeps: { noDiscovery: true },
++      cacheDir: join(root, '.tmp/vite-local-return'),
++      server: {
++        host: '127.0.0.1',
++        port: 0,
++        hmr: false,
++        ws: false,
++        watch: null,
++        allowedHosts: true,
++        proxy: { '/api': apiProxy((api.address() as AddressInfo).port, 3000) },
++      },
++    });
++    await server.listen();
++    vite = server;
++    port = (server.httpServer.address() as AddressInfo).port;
++  }, 30_000);
++  afterAll(async () => {
++    await vite?.close();
++    await new Promise((resolve) => api.close(resolve));
++  });
++
++  const locationOf = (path: string) =>
++    new Promise((resolve, reject) => {
++      const headers = { host: 'app.localhost:3000' };
++      request({ host: '127.0.0.1', port, path, headers }, (res) => {
++        res.resume();
++        resolve([res.statusCode, res.headers.location, res.headers['x-kept']]);
++      })
++        .on('error', reject)
++        .end();
++    });
++
++  it('writes that address alone, and hands the host on as it came', async () => {
++    const local = `http://gallery.ws.localhost:3000${FINISH}`;
++    expect(await locationOf('/api/back')).toEqual([302, local, '1']);
++    expect(await locationOf('/api/other')).toEqual([302, '/settings', '1']);
++    expect(seen).toEqual(['app.localhost:3000', 'app.localhost:3000']);
++  });
++});
+diff --git a/tools/dev/stack.mjs b/tools/dev/stack.mjs
+index 65d86fdba1..79c0870dfc 100644
+--- a/tools/dev/stack.mjs
++++ b/tools/dev/stack.mjs
+@@ -70,6 +70,9 @@ const env = {
+   // Connector calls of a local stack never leave the machine: the file fake of the egress gate
+   // writes each call into this folder (relative to the repository root) and answers 200 {}.
+   FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR || `.tmp/egress-${target}`,
++  // What the pretended networks of posting remember, one folder for every process (`POSTS_FAKE=1`,
++  // packages/server/src/posts/fake/on.ts; the browser suite has it on in .env.e2e).
++  POSTS_FAKE_DIR: process.env.POSTS_FAKE_DIR || `.tmp/posts-${target}`,
+   // The file scanner of a local stack is the stand-in, named on purpose: without a value no upload
+   // is ever called clean (packages/server/src/adapters/scan.ts).
+   FILES_SCAN: process.env.FILES_SCAN || 'eicar',
+diff --git a/tools/dev/vite-app.mjs b/tools/dev/vite-app.mjs
+index 9c7c954e08..c063f9b54b 100644
+--- a/tools/dev/vite-app.mjs
++++ b/tools/dev/vite-app.mjs
+@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
+ import { join } from 'node:path';
+ import { pathToFileURL } from 'node:url';
+ import { root } from './lib.mjs';
++import { apiProxy } from './local-return.mjs';
+ 
+ const [app, port, apiPort] = process.argv.slice(2);
+ const appDir = join(root, 'apps', app);
+@@ -16,7 +17,7 @@ const server = await createServer({
+     host: '0.0.0.0',
+     port: Number(port),
+     strictPort: true,
+-    proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
++    proxy: { '/api': apiProxy(apiPort, Number(port)) },
+   },
+ });
+ await server.listen();
+diff --git a/tools/e2e/reset.mjs b/tools/e2e/reset.mjs
+index 60489427fc..c6674852da 100644
+--- a/tools/e2e/reset.mjs
++++ b/tools/e2e/reset.mjs
+@@ -1,6 +1,7 @@
+ // The start of every browser-test run (Playwright's globalSetup): free the ports of the stack,
+ // rebuild database `erp_e2e` (dropped and created as the local superuser, owner erp_migrator, the
+-// way `pnpm db:setup` connects), migrate and seed it and empty the fake inbox.
++// way `pnpm db:setup` connects), migrate and seed it, empty the fake inbox and
++// throw away what the pretended networks of posting remember.
+ //
+ // Between the migration and the seed the flag `logs` of `lifecycle.settings` is set to `legacy`
+ // (a fresh database starts on `v2`, migration 1120): `e2e/support.spec.ts` reads the audit row of
+@@ -12,7 +13,7 @@
+ // configuration, and sets E2E_RESET_DONE; the globalSetup call that follows then does nothing.
+ import { spawnSync } from 'node:child_process';
+ import { mkdirSync, rmSync } from 'node:fs';
+-import { isAbsolute, join } from 'node:path';
++import { isAbsolute, join, resolve } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ import { psql } from '../db/lib.mjs';
+ import { envFile, freePorts, PORTS, root } from '../dev/lib.mjs';
+@@ -64,6 +65,7 @@ export async function reset() {
+   const dir = isAbsolute(inbox) ? inbox : join(root, inbox);
+   rmSync(dir, { recursive: true, force: true });
+   mkdirSync(dir, { recursive: true });
++  rmSync(resolve(root, env.POSTS_FAKE_DIR || '.tmp/posts-e2e'), { recursive: true, force: true });
+ }
+ 
+ /** Playwright's globalSetup. */
+diff --git a/tools/seed/gallery.mjs b/tools/seed/gallery.mjs
+index 6cb403d841..6e3b3fcf03 100644
+--- a/tools/seed/gallery.mjs
++++ b/tools/seed/gallery.mjs
+@@ -18,7 +18,8 @@ export const galleryDir = join(
+ 
+ /**
+  * The features the tenant `gallery` has by override, whatever its plan holds (`standard` has only
+- * `records.csv` of them). `connectors.oauth` is left out: no connector uses it yet.
++ * `records.csv` of them). `gallery` is the one workspace with posting (`posts.*`), whose networks are
++ * signed in to with `connectors.oauth`; no other workspace of the seed has a key of it.
+  */
+ export const GALLERY_FEATURES = [
+   'calendar.view',
+@@ -31,8 +32,14 @@ export const GALLERY_FEATURES = [
+   'imports.scheduled',
+   'connectors.core',
+   'connectors.http',
++  'connectors.oauth',
+   'records.csv',
+   'email.domains',
++  'posts.core',
++  'posts.facebook',
++  'posts.instagram',
++  'posts.linkedin',
++  'posts.google_business',
+ ];
+ 
+ export const ADMIN_GROUP = { key: 'x_nav_admin_area', label: 'Admin area' };
+diff --git a/tools/seed/gallery.test.ts b/tools/seed/gallery.test.ts
+index b5ddd7f447..c1abe0b19b 100644
+--- a/tools/seed/gallery.test.ts
++++ b/tools/seed/gallery.test.ts
+@@ -1,5 +1,7 @@
+ // The gallery layer: all eighteen field types, the role `member`, one page and one navigation
+ // item per page file, and the files named `admin-*` in the group "Admin area".
++import { readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
+ import { afterAll, describe, expect, it, vi } from 'vitest';
+ import { isFeatureKey } from '../../packages/config/src/feature-keys.ts';
+ import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
+@@ -87,6 +89,7 @@ describe('seed gallery features', () => {
+       'calendar.view',
+       'connectors.core',
+       'connectors.http',
++      'connectors.oauth',
+       'datasources.core',
+       'design.packs',
+       'email.domains',
+@@ -94,11 +97,23 @@ describe('seed gallery features', () => {
+       'money.currencies',
+       'money.entities',
+       'money.packs',
++      'posts.core',
++      'posts.facebook',
++      'posts.google_business',
++      'posts.instagram',
++      'posts.linkedin',
+       'records.csv',
+       'settings.module',
+     ]);
+     expect(GALLERY_FEATURES.filter((key) => !isFeatureKey(key))).toEqual([]);
+   });
++
++  it('is the only one with posting: the seed names no key of it for another workspace', () => {
++    for (const file of readdirSync(import.meta.dirname).filter((f) => f.endsWith('.mjs'))) {
++      const text = readFileSync(join(import.meta.dirname, file), 'utf8');
++      expect(/['"`]posts\.[a-z_]+['"`]/.test(text), file).toBe(file === 'gallery.mjs');
++    }
++  });
+ });
+ 
+ describe('seed gallery references', () => {
 -- 
 2.43.0
 
