@@ -1038,10 +1038,68 @@ describe('what a card never leaves out', () => {
     expect(
       shownAt(await cardOf(owner, 'purchasing.receipts.fromOrder', make), 'purchaseOrder'),
     ).toBe(`${sentinel} supplier`);
-    const post = { id: ids.purchaseReceiptId, expectedVersion: 1, commandId: newId() };
-    expect(rowsOf(await cardOf(owner, 'purchasing.receipts.post', post))).toEqual([
+    const unsaid = { id: ids.purchaseReceiptId, expectedVersion: 1, commandId: newId() };
+    const line = { id: ids.purchaseReceiptLineId, quantity: '3.000001' };
+    const post = { ...unsaid, expectedLines: [line] };
+    const goods = { labelKey: 'assistant:card.purchaseReceiptLine', value: `${sentinel} goods` };
+    const known = [
       { labelKey: 'assistant:card.purchaseReceipt', value: `${sentinel} supplier` },
       { labelKey: 'assistant:card.day', type: 'date', value: '2026-01-15' },
+    ];
+    const card = await cardOf(owner, 'purchasing.receipts.post', post);
+    expect(rowsOf(card)).toEqual([
+      goods,
+      { labelKey: 'assistant:card.quantity', value: '3.000001' },
+      ...known,
+    ]);
+    // Every digit of what will be counted.
+    expect(statementOf(card, 'en')).toContain('3.000001');
+    // Without the lines nobody can confirm what is received, and what is no line of it has no name.
+    for (const expectedLines of [
+      undefined,
+      [],
+      [{ id: line.id }],
+      [{ ...line, quantity: 'all of it' }],
+      [line, line],
+      [{ ...line, id: newId() }],
+      [{ ...line, id: ids.purchaseOrderLineId }],
+      [{ ...line, id: w.b.ids.purchaseReceiptLineId }],
+    ]) {
+      const input = { ...unsaid, ...(expectedLines ? { expectedLines } : {}) };
+      expect(await cardOf(owner, 'purchasing.receipts.post', input)).toEqual(HIDDEN);
+    }
+    // Of many lines the first twenty, each with its number, and how many more there are.
+    const many = await inTenant(
+      'admin',
+      'tenant',
+      ids.tenantId,
+      (c) =>
+        c.query<{ id: string }>(
+          `insert into tenant.rt_purchase_receipt_line
+             (tenant_id, id, type_id, owner_id, receipt_id, position, order_line_id, quantity)
+           select tenant_id, gen_random_uuid(), type_id, owner_id, receipt_id, n, order_line_id, n
+             from tenant.rt_purchase_receipt_line, generate_series(2, 25) n
+            where tenant_id = $1::uuid and id = $2::uuid
+           returning id::text as id`,
+          [ids.tenantId, line.id],
+        ),
+      true,
+    );
+    const all = [line, ...many.map(({ id }) => ({ id, quantity: '7' }))];
+    const long = rowsOf(
+      await cardOf(owner, 'purchasing.receipts.post', { ...unsaid, expectedLines: all }),
+    );
+    expect(long.slice(0, 3)).toEqual([
+      { labelKey: 'assistant:card.item', value: 1 },
+      goods,
+      { labelKey: 'assistant:card.quantity', value: '3.000001' },
+    ]);
+    expect(long.slice(57)).toEqual([
+      { labelKey: 'assistant:card.item', value: 20 },
+      goods,
+      { labelKey: 'assistant:card.quantity', value: '7' },
+      { labelKey: 'assistant:card.moreLines', value: 5 },
+      ...known,
     ]);
 
     // A posted one, which the inputs of the isolation suite make.

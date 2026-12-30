@@ -425,6 +425,19 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const number = nameOf(at('number'), [...rowOf('purchaseOrder', order), ...days]);
       return number ?? nameOf(order?.value, days);
     },
+    // Only a line of the receipt the same call names, by what it receives of the order: a draft's
+    // line has no text of its own yet.
+    purchaseReceiptLine: async (id, beside) => {
+      const types = passes('purchasing.orders.calculate') ? purchasingTypes(ctx.schema) : null;
+      if (types === null) return null;
+      const held = await values(types.receiptLine.id, id);
+      const fields = columns(types.receiptLine);
+      const receiptId = held[fields.receipt_id ?? ''];
+      if (!isUuid(receiptId) || receiptId !== String(beside.id).toLowerCase()) return null;
+      const receipt = await values(types.receipt.id, receiptId);
+      const orderId = receipt[columns(types.receipt).order_id ?? ''];
+      return kinds.purchaseOrderLine(String(held[fields.order_line_id ?? '']), { id: orderId });
+    },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),
     device: async (id) => {

@@ -5,7 +5,8 @@
 // it. Nothing of B may come back and nothing of B may change. The valid call as A of each
 // procedure is made too (for one without ids it is the first case): it proves the inputs are
 // valid, so a refusal of a swapped call is the boundary's and not the input's. Where A's world holds
-// nothing in the state the call needs, the entry says `prepareSwapped`.
+// nothing in the state the call needs, the entry says `prepareSwapped`; where B's row is in no state the
+// call takes, `swapRefusal` names the one status that is the boundary's.
 //
 // The cases of one list, run by several test files at the same time (`procedures*.test.ts`), each
 // with a world of its own: one file with all of them outlasted every other file of the suite, and
@@ -142,7 +143,12 @@ export function describeProcedures(part: number): void {
           expect(JSON.stringify(input), 'the input carries the swapped id').toContain(
             String(w.b.ids[to as keyof typeof w.b.ids]),
           );
-          expectNothingOfB(await callAs(app, placeOf(meta.scope, w.a), path, input), input);
+          const answer = await callAs(app, placeOf(meta.scope, w.a), path, input);
+          expectNothingOfB(answer, input);
+          const refusal = entry.swapRefusal?.[from as keyof typeof w.a.ids];
+          if (refusal !== undefined) {
+            expect(answer.status, JSON.stringify(answer.data)).toBe(refusal);
+          }
           await expectBUnchanged();
         });
       }

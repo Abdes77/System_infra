@@ -71,6 +71,8 @@ export type IdKind =
   | 'purchaseOrderLine'
   /** A goods receipt, a draft too. */
   | 'purchaseReceipt'
+  /** A line of the goods receipt in `id` beside it. */
+  | 'purchaseReceiptLine'
   | 'notification'
   | 'device'
   | 'portalUser'

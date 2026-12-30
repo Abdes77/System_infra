@@ -2,10 +2,9 @@
 // refusal with nothing left behind, a command sent again, what the caller may learn, and placings
 // at the same time as other work. What a hook of the stock is given: `place-stock.test.ts`.
 import type { ConfigObject } from '@erp/config';
-import { commitChange, type JsonObject, type TenantWriteTx } from '@erp/db';
+import type { JsonObject, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
-import type { JobContext } from '@erp/jobs';
 import type { RoleDef } from '@erp/permissions';
 import { ConflictError, type RecordRow, type ValuesPatch } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -18,7 +17,6 @@ import {
   placeOrder,
   usePlacingFaultForTests,
 } from '../../src/purchasing/orders.ts';
-import { PURCHASING_RECALC_JOB, recalcOrders } from '../../src/purchasing/recalc.ts';
 import { testApp } from '../../src/testing.ts';
 import { errorOf, refusal, untilWaiting, whileHeld } from '../invoicing/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -40,6 +38,7 @@ import {
   plantLines,
   purchasingAudit,
   purchasingWorkspace,
+  recalcAsJob,
   type Stored,
   storedLines,
   storedOrder,
@@ -918,34 +917,13 @@ describe('placings at the same time', () => {
   }, 60_000);
 
   it('beside the job that stores the figures, 20 rounds: placed or asked to look again', async () => {
-    const run = (id: string): JobContext => {
-      const topic = `job.${PURCHASING_RECALC_JOB}`;
-      const event = {
-        id: newId(),
-        topic,
-        payload: { typeId: w.types.order.id, id },
-        createdAt: new Date(),
-      };
-      return {
-        job: PURCHASING_RECALC_JOB,
-        tenantId,
-        attempt: 1,
-        lastAttempt: false,
-        signal: new AbortController().signal,
-        db: w.ws.db,
-        actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
-        event,
-        idempotencyKey: `${PURCHASING_RECALC_JOB}:${event.id}`,
-        commit: (change) => commitChange(w.ws.db, change),
-      };
-    };
     for (let round = 0; round < 20; round += 1) {
       const { id } = await to.order({}, [{}, { quantity: 2 }]);
       const { version: expectedVersion } = await orderOf(id);
       const sent = { expectedVersion, expectedTotal: SEK(72_000) };
       const [placing] = await Promise.all([
         errorOf(() => place(w.admin, id, sent)),
-        recalcOrders(run(id)),
+        recalcAsJob(w, id),
       ]);
       // The total the job stored is a new version of the header.
       if (placing !== 'no error was thrown') {
