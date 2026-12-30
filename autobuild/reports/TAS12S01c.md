@@ -32,3 +32,5 @@ Existing code: the reader is `@erp/intake-files` (in the repository); nothing wa
 Verify: exit 1 in 5074 s (verify-TAS12S01c-20261230T114248017)
 
 Verify: exit 1 in 5338 s (verify-TAS12S01c-20261230T130823112)
+
+Verify: exit 0 in 5249 s (verify-TAS12S01c-20261230T143815609)
