@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S09b: the injection cases run
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 4,086 s on GitHub, not on this machine: job `verify` of run 52726698918 on head c758a900f (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S08, TAS1S09b and TAS1S10a together, one run for all. Job `tests (3)` was red in the first attempt and green when it ran once more on the same head: `packages/inbox-widget-client/test/attacks.test.ts`, "attack-storage", ended at its 5 s limit; not of this track, and green 3 of 3 alone. The run before it (52710828782, on 1800b874b, TAS1S08 and TAS1S09b) was red twice in one case of `apps/client/test/read-only-banner.test.tsx`, a chance red of main (finding TAS1-V4), repaired there by pull request 315.
 
 No full `pnpm verify` was run. On the final code: `node tools/verify.mjs --only typecheck` (ok in 55.7 s), `--only check` (ok in 148.2 s), `--only lint` (ok in 26.7 s), each exit 0.
 
@@ -78,3 +78,7 @@ Skipped: none.
 Rule 14: nothing searched for, as the brief says: a test on the stand-ins of `adapters/model.ts`. Nothing was copied.
 
 Reuse: `seedEvalWorld`, `contextOf`, `asOwner`, `caller`, `toolRun`, `leasedTurn`, the inbox, knowledge and webhook test helpers, the isolation inputs, `MockLanguageModelV4` of the AI SDK. In the code: `draftOf`, `turnKeyOf`, `proposalAnswer`. NOT FROM BLOCKS: no screen in this step.
+
+## The gate of this step (written by the track's session)
+
+Checked by hand beforehand: the build commit of this step touches none of its protected paths, nor the plan, the state, the briefs or the build tooling.
