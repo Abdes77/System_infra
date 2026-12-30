@@ -49,6 +49,12 @@ export interface RunJobsUntilIdleOptions {
 }
 
 const BATCH = 50;
+/**
+ * How often one pass fetches a queue again. A fetch gives a tenant's jobs one or a few at a time, so
+ * with one fetch a pass `maxPasses` would count the jobs of one tenant instead of the rounds of work.
+ * A job that queues itself for ever still ends the run, after `maxPasses` times as many.
+ */
+const FETCHES_PER_PASS = 20;
 const DEFAULT_MAX_PASSES = 200;
 
 // tenant database id -> its scratch queue, opened on first use
@@ -89,7 +95,7 @@ function ranOf(data: unknown, outcome: RunOutcome): RanJob {
   }
 }
 
-/** One pass of every work queue: fetches what of `tenantIds` is ready and runs it. */
+/** One pass of every work queue: fetches what of `tenantIds` is ready, again and again, and runs it. */
 async function runReady(
   queue: Queue,
   tenantIds: readonly string[],
@@ -98,14 +104,17 @@ async function runReady(
 ) {
   let fetched = 0;
   for (const name of WORK_QUEUES) {
-    const jobs = await queue.fetch(name, { batchSize: BATCH, tenantIds });
-    for (const job of jobs) {
-      fetched++;
-      const outcome = await runJob(job, {
-        queue,
-        ...(timeLimitMs === undefined ? {} : { timeLimitMs }),
-      });
-      ran.push(ranOf(job.data, outcome));
+    for (let round = 0; round < FETCHES_PER_PASS; round++) {
+      const jobs = await queue.fetch(name, { batchSize: BATCH, tenantIds });
+      if (jobs.length === 0) break;
+      for (const job of jobs) {
+        fetched++;
+        const outcome = await runJob(job, {
+          queue,
+          ...(timeLimitMs === undefined ? {} : { timeLimitMs }),
+        });
+        ran.push(ranOf(job.data, outcome));
+      }
     }
   }
   return fetched;

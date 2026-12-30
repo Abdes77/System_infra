@@ -265,6 +265,44 @@ describe('delivery through the job queue', () => {
     ]);
   });
 
+  it('counts rounds of work, not the jobs of one tenant, against the limit of passes', async () => {
+    const topic = `deliverytest.${unique()}.many`;
+    const job = defineJob({
+      name: `deliverytest.${unique()}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {},
+    });
+    onEvent(topic, job);
+    const ids: string[] = [];
+    for (let i = 0; i < 30; i++) ids.push(await write(a, topic, { marker: i }));
+
+    // Two passes do the work, the last one finds nothing.
+    const ran = await runJobsUntilIdle({ tenantIds: [a.tenantId], maxPasses: 5 });
+    expect(new Set(ofJob(ran, job.name).map((r) => r.ref))).toEqual(new Set(ids));
+    expect(ofJob(ran, job.name)).toHaveLength(30);
+  });
+
+  it('gives up on a job that queues itself for ever', async () => {
+    let runs = 0;
+    const job = defineJob({
+      name: `deliverytest.${unique()}`,
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {
+        runs++;
+        await write(a, topic, {});
+      },
+    });
+    const topic = `deliverytest.${unique()}.forever`;
+    onEvent(topic, job);
+    await write(a, topic, {});
+    await expect(runJobsUntilIdle({ tenantIds: [a.tenantId], maxPasses: 6 })).rejects.toThrow(
+      'still busy after 6 passes',
+    );
+    expect(runs).toBeGreaterThan(1);
+  });
+
   it('gives each of two tenants that commit the same topic a job with its own tenant and event', async () => {
     const topic = `deliverytest.${unique()}.shared`;
     const seen: { tenantId: string; event: string | undefined; marker: unknown }[] = [];
