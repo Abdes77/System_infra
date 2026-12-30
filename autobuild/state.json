@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TAS1S06c",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "bd80ded2f7504856c4fed5b81950f2978fb83665",
-    "issued": true,
-    "issued_at": "2026-12-30T05:21:43Z"
+    "issued": false,
+    "issued_at": "2026-12-30T07:02:19Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAS1S01": {
@@ -170,7 +172,7 @@
     },
     "TAS1S06c": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TAS1S07": {
       "status": "todo",
@@ -256,5 +258,13 @@
   ],
   "watchdog": "trig_01VhiJTG4fk4g3ethYBY4pE9",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-29T17:22:08Z"
+  "taken_over_at": "2026-12-29T17:22:08Z",
+  "last_failure": {
+    "id": "TAS1S06c",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TAS1S08.md; autobuild/steps/TAS1S13.md. They were restored. What they held is saved in commit 9bec9b24eeefdbd5908d54236208c669ff2c3844 (git show 9bec9b24eeefdbd5908d54236208c669ff2c3844:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-30T07:02:19Z"
+  }
 }

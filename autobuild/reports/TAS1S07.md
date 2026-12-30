@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S07 · after TAS8: the permit
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 2,875 s on GitHub, not on this machine: job `verify` of run 52692787135 on head e4903b02e (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S06c and TAS1S07 together, one run for both. Job `tests (7)` was red in the first attempt and green when it ran once more on the same head: `packages/server/test/experiments/tenant-tick.test.ts` ended at its 5 s limit (finding TUI05-F10, not of this track). The run before it (52686855377, on a67faf9b7) was red because the two daily limits of TAS1S04c had no name in the staff app, asked for by TUI08; repaired in 6fa142ee8.
 
 `packages/server/src/assistant/turns/permit.ts` gives `permitSchemaOf`, `permitRequestOf`, `permitOf`, `StoredPermit` and `PermitNames` as the brief names them. Nobody calls `permitOf` yet; TAS1S08 does.
 The precondition holds: `decide.ts`, `run.ts`, `card.ts` and `permit-forms.ts` are there, and `index.ts` exports `takeCovered`.

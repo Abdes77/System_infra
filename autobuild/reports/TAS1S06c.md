@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAS1S06c: yes in words
 
-Verify: open, GitHub's run (order 1031)
+Verify: exit 0 in 2,875 s on GitHub, not on this machine: job `verify` of run 52692787135 on head e4903b02e (order 1031: GitHub's run stands for the local full run). All jobs green: static, tests 1 to 8, browser 1 to 3, second-factor, e2e. The head holds TAS1S06c and TAS1S07 together, one run for both. Job `tests (7)` was red in the first attempt and green when it ran once more on the same head: `packages/server/test/experiments/tenant-tick.test.ts` ended at its 5 s limit (finding TUI05-F10, not of this track). The run before it (52686855377, on a67faf9b7) was red because the two daily limits of TAS1S04c had no name in the staff app, asked for by TUI08; repaired in 6fa142ee8.
 
 No full `pnpm verify` was run here. On the final code: `node tools/verify.mjs --only typecheck` (ok in 55.5 s), `--only lint` (`pnpm lint` ok in 23.6 s), `--only check` (ok in 132.3 s).
 
@@ -57,3 +57,7 @@ Rule 14: no search; the step is special to the product (rights, asking, audit). 
 Reuse: `statementOf`, `cardOfProposal`, `resolveName`, `resolvePerson`, `confirmProposal` with `also`, `partsNow`, `showParts`, `findAsked`, `addCalls`, `resumeTurn`, `endTurn`; in the tests the workspace of `procedures/support.ts` and `turns-support.ts`.
 
 Decisions: seven lines `- TAS1S06c: ...` in `docs/DECISIONS.md`. `docs/ARCHITECTURE.md` and `docs/THREAT_MODEL.md` (AP-12) are up to date.
+
+## The first gate of this step (written by the track's session)
+
+Refused on 30 December 2026, 07:02 UTC, before any check ran: the session had added notes to the briefs of TAS1S08 and TAS1S13 in the middle of this step. The script put both back; the notes come in between two steps, by `replan`.
