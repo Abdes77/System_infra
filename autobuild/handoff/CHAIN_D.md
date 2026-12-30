@@ -632,3 +632,4 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 03:46 UTC. 232, f31e1ecc05: K1 gate exit 0, 0 leaks in 4,732 cases. Only GitHub's jobs are missing (queued).
 - 03:50 UTC. TIMPC committed the repair of TIMPU2-F1 as 36fe23fba3 (compared, my patch exactly; shard 4 green), given to chain A on the board and to TIMPUR and TIMPU3; the patch file is taken away here. S02 goes on with shards 5 to 8.
 - 03:54 UTC. TUI08 cut the first load to 339.43 kB (local 8affb4015c: the message library and the PDF print code come later); to do before its own pull request after 232: the idle load fails silently and no waiting error message is lost, K6, review, whole verify.
+- 03:57 UTC. TIMPUR: S01R's third run 1 red of 146,958 (review-order41.test.ts:678, wall time; to chain A); fourth run going with 36fe23fba3.
