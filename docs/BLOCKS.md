@@ -120,6 +120,8 @@ makes a record; without it "New record".
   hidden, so leave it out; a missing type shows a short notice, not an error.
 - Show values with `FieldValue` and edit them with `FieldInput` (`packages/blocks/src/fields`).
   `choiceAs="badge"` shows a `choice` as a badge; only `detail` and `list` pass it.
+  To choose a record where no page is open (the settings), use `RecordPicker` with the record
+  types passed in; inside a page, `FieldInput` of a `reference` field is the same control.
 - Built-in text comes from the catalog (`useTranslation('records')`), labels from the language
   maps of the configuration (`text(map, lang)`). Use `start/end` classes, never `left/right`.
 - Keep only UI state in the component (sort chosen, filter open, a form's unsaved edits);

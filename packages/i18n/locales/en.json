@@ -557,7 +557,9 @@
       "search": "Search…",
       "clear": "Clear",
       "loading": "Loading…",
-      "noMatches": "No matches"
+      "noMatches": "No matches",
+      "scrollOnly": "Records of this type have no name field, so you find one by scrolling the list only.",
+      "searchFailed": "The search did not work. Try again."
     },
     "user": {
       "search": "Search people…",
