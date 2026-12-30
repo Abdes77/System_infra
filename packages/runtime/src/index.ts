@@ -30,7 +30,7 @@ export const loadAssistantFiles = () => import('./assistant/files.ts');
 /**
  * The turns with the assistant (`createAssistantRunner`, `speakable`, `createTypedParts`); their
  * code is loaded only when used. Whoever uses the runner offers `goOn` or `cancel` for a turn that
- * was refused while `working` (see `createAssistantRunner`).
+ * stays `working` after an error (see `createAssistantRunner`).
  */
 export const loadAssistantRunner = () => import('./assistant/client.ts');
 export { navIcon } from './nav/icons.ts';

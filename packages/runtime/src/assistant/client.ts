@@ -7,6 +7,7 @@ import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
 import { ownCache, rereadType } from '../data/cache.ts';
 import { RuntimeDataError, toDataError } from '../data/errors.ts';
+import { replaceRow } from '../data/optimistic.ts';
 import { askFor } from '../data/own.ts';
 import {
   type AssistantPort,
@@ -86,9 +87,15 @@ const told = <T>(answer: Promise<T>): Promise<T> =>
  * `send` takes `lastSeq`, the `seq` of the last answer **on the screen**: only the caller knows
  * it, and without it a "yes" confirms nothing.
  *
- * A refusal that would be the same a second time (`AI_UNAVAILABLE` above all) on a later step of
- * a turn is thrown without a cancel, and the turn stays `working`. Whoever uses the runner offers
- * `goOn(turnId)` or `cancel(turnId)` then; the `turnId` is in the turn `onTurn` was given.
+ * A refusal that would be the same a second time (`AI_UNAVAILABLE` above all) is thrown without a
+ * cancel, and the turn stays `working`: on any later step of a turn, and for `AI_UNAVAILABLE` on its
+ * first one too, for the server has stored the message by then. So it does when the connection stays
+ * lost, the cancel included. Whoever uses the runner offers `goOn(turnId)` or `cancel(turnId)` then;
+ * the `turnId` is in the turn `onTurn` was given. (The codes of `TURN_REFUSALS` on `send` leave no
+ * turn to go on with.)
+ *
+ * A `confirm` whose answer was lost may have saved: the same call again is answered the same, saves
+ * nothing more and reads the type again.
  */
 export function createAssistantRunner(o: AssistantRunnerOptions): AssistantRunner | null {
   if (!o.features.includes('assistant.core')) return null;
@@ -102,10 +109,18 @@ export function createAssistantRunner(o: AssistantRunnerOptions): AssistantRunne
     turn: (input) => ask(() => api.assistant.turn(input)),
     cancel: (input) => ask(() => api.assistant.cancel(input)),
     // The server refuses a proposal of a turn that comes without the hash of its card.
-    confirm: ({ proposalId, cardHash }) =>
-      ask(() =>
-        api.ai.actionConfirm({ proposalId, ...(cardHash === undefined ? {} : { cardHash }) }),
-      ),
+    confirm: async ({ proposalId, cardHash }) => {
+      try {
+        return await ask(() =>
+          api.ai.actionConfirm({ proposalId, ...(cardHash === undefined ? {} : { cardHash }) }),
+        );
+      } catch (error) {
+        // Somebody else changed the record: as after the chat's confirm, their row is shown.
+        const { code, current } = toDataError(error);
+        if (code === 'CONFLICT' && current) replaceRow(cache, tenantId, current);
+        throw error;
+      }
+    },
     dismiss: (input) => ask(() => api.ai.actionDismiss(input)),
     async changed(typeIds) {
       for (const typeId of typeIds) rereadType(queryClient, cache, tenantId, typeId);

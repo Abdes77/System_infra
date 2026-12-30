@@ -184,6 +184,49 @@ describe('what a save reads again', () => {
     expect(t.stale()).toEqual(['conversations', 'listA', 'listB', 'recordA']);
   });
 
+  it('a confirm whose answer was lost is not sent again by itself; pressed again it reads', async () => {
+    const t = opened([{ lost: true }, confirmed(TYPE_A)]);
+    const p = { proposalId: newId(), cardHash: 'hash-1' };
+    await expect(t.runner.confirm(p)).rejects.toMatchObject({ code: 'UNKNOWN' });
+    expect(t.calls).toHaveLength(1);
+    expect(t.stale()).toEqual([]);
+    await t.runner.confirm(p);
+    expect(t.calls.map((call) => call.input)).toEqual([p, p]);
+    expect(t.stale()).toEqual(['conversations', 'listA', 'recordA']);
+  });
+
+  it('a confirm refused because somebody changed the record shows their row', async () => {
+    const at = '2027-01-01T00:00:00.000Z';
+    const row = (typeId: string, version: number) => ({
+      id: newId(),
+      typeId,
+      ownerId: null,
+      createdAt: at,
+      createdBy: null,
+      updatedAt: at,
+      updatedBy: null,
+      version,
+      values: {},
+    });
+    const [mine, other] = [row(TYPE_A, 1), row(TYPE_A, 1)];
+    const current = { ...mine, version: 2 };
+    const t = opened([{ refuse: 'CONFLICT', status: 409, data: { current } }]);
+    const list = listKey(TENANT, { typeId: TYPE_A });
+    const elsewhere = listKey(OTHER_TENANT, { typeId: TYPE_A });
+    for (const key of [list, elsewhere]) {
+      t.queryClient.setQueryData(key, { pages: [{ rows: [mine, other] }], pageParams: [null] });
+    }
+    await expect(
+      t.runner.confirm({ proposalId: newId(), cardHash: 'hash-1' }),
+    ).rejects.toMatchObject({ code: 'CONFLICT', current: { version: 2 } });
+    expect(t.queryClient.getQueryData(list)).toMatchObject({
+      pages: [{ rows: [current, other] }],
+    });
+    expect(t.queryClient.getQueryData(elsewhere)).toMatchObject({
+      pages: [{ rows: [mine, other] }],
+    });
+  });
+
   it('a dismiss reads nothing', async () => {
     const t = opened([{ ok: () => ({ state: 'dismissed' }) }]);
     const proposalId = newId();
@@ -236,6 +279,43 @@ describe('a refusal', () => {
       expect(turnIds(t.calls)).toEqual(new Set([turnId]));
     },
   );
+});
+
+describe('a turn that stays `working` after an error of its first call', () => {
+  it('AI_UNAVAILABLE on send: the server has the turn, and goOn takes it up', async () => {
+    const t = opened([
+      { refuse: 'AI_UNAVAILABLE', status: 503, data: { reason: 'provider' } },
+      answer('done'),
+    ]);
+    await expect(t.runner.send(message)).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
+    expect(t.turns.map((turn) => turn.state)).toEqual(['working']);
+    expect((await t.runner.goOn(t.turns[0]?.turnId ?? '')).state).toBe('done');
+    expect(t.paths()).toEqual(['assistant.send', 'assistant.continue']);
+    expect(turnIds(t.calls).size).toBe(1);
+  });
+
+  it('a connection that stays lost: the message went out once, and goOn takes the turn up', async () => {
+    const t = opened([
+      ...Array.from({ length: 8 }, () => ({ lost: true }) as const),
+      answer('done'),
+    ]);
+    await expect(t.runner.send(message)).rejects.toMatchObject({ code: 'UNKNOWN' });
+    expect(t.paths()).toEqual([
+      'assistant.send',
+      ...Array.from({ length: 6 }, () => 'assistant.turn'),
+      'assistant.cancel',
+    ]);
+    expect(t.turns.at(-1)?.state).toBe('working');
+    expect((await t.runner.goOn(t.turns[0]?.turnId ?? '')).state).toBe('done');
+    expect(turnIds(t.calls).size).toBe(1);
+  });
+
+  it('a message that never arrived is sent again under the same id', async () => {
+    const t = opened([{ lost: true }, { refuse: 'NOT_FOUND', status: 404 }, answer('done')]);
+    expect((await t.runner.send(message)).state).toBe('done');
+    expect(t.paths()).toEqual(['assistant.send', 'assistant.turn', 'assistant.send']);
+    expect(t.calls[2]?.input).toEqual(t.calls[0]?.input);
+  });
 });
 
 describe('who it is for', () => {
