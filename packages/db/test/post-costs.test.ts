@@ -59,8 +59,11 @@ beforeAll(async () => {
 }, 120_000);
 beforeEach(() => sql('delete from platform.post_cost_limits'));
 afterAll(async () => {
-  await sql('delete from platform.post_costs where tenant_id = any($1::uuid[])', [made]);
-  await release?.();
+  try {
+    await sql('delete from platform.post_costs where tenant_id = any($1::uuid[])', [made]);
+  } finally {
+    await release?.();
+  }
 });
 
 /** The first day of the UTC month `months` after the one now. */

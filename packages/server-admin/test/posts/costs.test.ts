@@ -60,8 +60,11 @@ beforeEach(async () => {
   await sql('delete from platform.post_costs where tenant_id = $1::uuid', [tenantId]);
 });
 afterAll(async () => {
-  await sql('delete from platform.post_costs where tenant_id = $1::uuid', [tenantId]);
-  await release?.();
+  try {
+    await sql('delete from platform.post_costs where tenant_id = $1::uuid', [tenantId]);
+  } finally {
+    await release?.();
+  }
 });
 
 const plant = (months: number, ceiling: number | null, used = 0, rev = 1) =>
