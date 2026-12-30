@@ -104,3 +104,8 @@ It is known, from runs and not from reports, that the track holds everything it 
 
 The local test database `erp_test` grows with every run and makes cases hit their time limits (`autobuild/FINDINGS.md` line 194). Directly before every full `pnpm verify`, with no test run and no server of this container still running, under `flock /tmp/erp-test.lock`: drop the database `erp_test` (only this one: it holds nothing but leftovers of test runs), then `pnpm db:setup` and `pnpm db:migrate`. Do it also before a red time limit is called "load". Nothing else runs beside a verify. The report gives the seconds of the verify.
 This holds for the coordinator, should the gate note ask for a run here.
+
+## Since this brief was written (chain A, 30 December 2026, 11:45 UTC)
+
+Main c504fa1d67 is merged; the full verify that stands for this content is that of S15a's review (`.tmp/TUI19S15a-review-verify.log`, exit 0 in 4610 s, 163,002 passed, commit a0f1752ed7). The whole `test:e2e` ran on commit 47fd2d1354. Vitest uses all but one CPU now: never two heavy commands at once. The reviewer also reads a0f1752ed7 (one exception more in `apps/workspace/test/app-files.test.ts`: the website chat's script is not served by the staff workspace).
+
