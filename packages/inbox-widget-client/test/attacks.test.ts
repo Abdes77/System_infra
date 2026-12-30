@@ -954,25 +954,29 @@ describe('floods', () => {
   });
 
   it.each(
-    Object.keys(TARGETS).flatMap((target) => [
-      { target, session: 'alive', dead: false },
-      { target, session: 'dead', dead: true },
-    ]),
+    Object.keys(TARGETS).flatMap((target) =>
+      [false, true].flatMap((dead) =>
+        [false, true].map((early) => ({
+          target,
+          dead,
+          early,
+          session: dead ? 'dead' : 'alive',
+          since: early ? 'from before the first list' : 'after a good minute',
+        })),
+      ),
+    ),
   )(
-    'attack-flood: an hour of failing $target, the session $session, asks no more than a healthy hour, and for one new session',
-    async ({ target, dead }) => {
+    'attack-flood: an hour of failing $target, the session $session, $since, asks no more than a healthy hour, and for one new session',
+    async ({ target, dead, early }) => {
       for (const [what, fail] of Object.entries(FAILURES)) {
-        for (const early of [false, true]) {
-          const { calls, most } = await hour(TARGETS[target] as Call['kind'][], fail, {
-            dead,
-            early,
-          });
-          const title = `${what}${early ? ', early' : ''}`;
-          expect(calls.length, title).toBeLessThanOrEqual(1201);
-          // One more is the list that follows the visitor's own failed message.
-          expect(mostPerMinute(calls), title).toBeLessThanOrEqual(21);
-          expect(most, title).toBeLessThanOrEqual(1);
-        }
+        const { calls, most } = await hour(TARGETS[target] as Call['kind'][], fail, {
+          dead,
+          early,
+        });
+        expect(calls.length, what).toBeLessThanOrEqual(1201);
+        // One more is the list that follows the visitor's own failed message.
+        expect(mostPerMinute(calls), what).toBeLessThanOrEqual(21);
+        expect(most, what).toBeLessThanOrEqual(1);
       }
     },
   );
