@@ -1,0 +1,77 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Put together: the table of errors has 404 with \"Organization xxxx is inactive\", the batch of /rest/organizations an entry in \"errors\" for a 403. No page shows a batch with an inactive one.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {
+        "1000001": {
+          "id": 1000001,
+          "localizedName": "Example Page",
+          "vanityName": "examplepage",
+          "primaryOrganizationType": "NONE",
+          "locations": [],
+          "name": {
+            "localized": {
+              "en_US": "Example Page"
+            },
+            "preferredLocale": {
+              "country": "US",
+              "language": "en"
+            }
+          }
+        }
+      },
+      "statuses": {
+        "1000001": 200,
+        "1000002": 404
+      },
+      "errors": {
+        "1000002": {
+          "message": "Organization 1000002 is inactive",
+          "status": 404
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "1000001",
+        "parentExternalId": null,
+        "facts": {
+          "paying": null,
+          "textMax": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "linkedin",
+        "name": "Example Page",
+        "detail": "examplepage",
+        "blocked": null
+      },
+      {
+        "externalId": "1000002",
+        "parentExternalId": null,
+        "facts": {
+          "paying": null,
+          "textMax": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "linkedin",
+        "name": "1000002",
+        "detail": null,
+        "blocked": "not_available"
+      }
+    ],
+    "next": null
+  }
+}

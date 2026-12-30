@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The page does not say whether this 404 is the whole answer or an entry of it.",
+  "answer": {
+    "status": 404,
+    "headers": {},
+    "body": {
+      "message": "Organization 1000001 is inactive",
+      "status": 404
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "maybe_there",
+    "retryAfterMs": null
+  }
+}

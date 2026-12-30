@@ -1,0 +1,40 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows that the address takes an activity as thread.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "actor": "urn:li:person:zZ9yXw",
+      "commentUrn": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000003)",
+      "id": "7000000000000000003",
+      "object": "urn:li:activity:7000000000000000002",
+      "created": {
+        "actor": "urn:li:person:zZ9yXw",
+        "time": 1800000000000
+      },
+      "lastModified": {
+        "actor": "urn:li:person:zZ9yXw",
+        "time": 1800000000000
+      },
+      "content": [
+        {
+          "type": "IMAGE"
+        }
+      ]
+    }
+  },
+  "value": {
+    "externalId": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000003)",
+    "postExternalId": "urn:li:activity:7000000000000000002",
+    "parentExternalId": null,
+    "authorRef": "urn:li:person:zZ9yXw",
+    "authorName": null,
+    "text": "",
+    "at": "2027-01-15T08:00:00.000Z",
+    "own": false,
+    "hidden": null
+  }
+}
