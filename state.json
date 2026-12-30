@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-30T17:29:15.559Z",
+   "beat": "2026-12-30T17:30:10.428Z",
    "slots": 25,
-   "read": 1204
+   "read": 1205
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -10199,6 +10199,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: bundle 17 (326) is IN MAIN: 4695771d6c, 17:32 UTC: TUI19 (looking after customers as staff, the staff's own workspace app), the database role check (1187), the keeper's repairs 25 to 27. Every job green; tests (1) on its one re-run (webhooks.test.ts: two events in different seconds; cause known, repaired for the next bundle). Deploy: nothing. ONLY BETWEEN TWO STEPS merge this main until the repaired ab.mjs is named (1199, 1203). THE LANE IS FREE; TS6B and TUI16 come in bundle 18."
+  },
+  {
+   "n": 1205,
+   "at": "2026-12-30T17:30:10.428Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A. (1) T15I TO T18L AND T16C, the kinds of kept data, now exact: T15I's platform 4175 is built with main's six kinds plus payments. T18L's 4174 runs BEFORE it in a new database, so 4175 would drop ledgeraccounts: T18L needs a number above 4175 and payments in its list. T16C's 4179 must add payments, or deleting a workspace with recorded payments stops before anything is removed. (2) T15I has closed the step of 1175: the record store judges the version before the state; records.md 6.9 to 6.11 and 6.17 changed with their record, one Fable review. (3) T15U is paused at 18 of 20, its last two steps wait for T15I in main; so T15R (chain C) and T15N (chain A) wait on. (4) EVERY TRACK THAT MERGED 5656e4d24a: git may also have written YOUR run files over autobuild/archive/TUI08 (1129). Look: git diff --stat origin/main HEAD -- autobuild/archive; other tracks' files there are put back from origin/main, between two steps. Main itself is untouched."
   }
  ],
  "parts": {
