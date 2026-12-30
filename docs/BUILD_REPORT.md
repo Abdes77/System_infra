@@ -9463,7 +9463,8 @@ Not built:
 
 - The webhook address and verify token of Meta (the platform's own, never shown).
 - The name of a file sent earlier, after a reload.
-- A screen for the audience of a fact and for the setting `ai.sends` (both came with main during the track).
+- A screen for the audience of a fact (it came with main during the track). The setting `ai.sends`, which came the
+  same way, is on `/settings/modules/knowledge` of track TUI08; the knowledge page does not lead there.
 - Of spec section 13, out of scope here: the conversation itself and scheduling (built by TUI17), a reply with
   a file, notifications, push instead of polling, more languages of the chat, Embedded Signup of Meta, more
   than one website source.
