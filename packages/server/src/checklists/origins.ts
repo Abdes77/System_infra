@@ -556,6 +556,17 @@ export async function takeOrigin(c: TemplateAdmin, i: TakeOriginInput): Promise<
         if (unseen) throw new ChecklistConflictError(row.version);
       }
       const { id, version: before } = await followOrigin({ tx, actor: c.actor }, origin, row);
+      if (row === null) {
+        // Another change may have written the template since it was looked for, and somebody a draft.
+        const now = await templateRow(tx, { id }, true);
+        const touched =
+          now === null ||
+          now.version !== before ||
+          now.changed ||
+          now.archived ||
+          (await draftOf(tx, id)) !== null;
+        if (touched) throw new ChecklistConflictError(now?.version ?? before);
+      }
       await writeDraft(tx, id, origin.doc);
       const version = before + 1;
       await tx.query(

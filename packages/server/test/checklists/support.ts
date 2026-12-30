@@ -57,11 +57,15 @@ export interface StoreTenant extends TemplateAdmin {
   userId: string;
 }
 
-/** A new tenant and an administrator acting in it; no sign-in, no configuration. */
+/**
+ * A new tenant and an administrator acting in it; no sign-in, no configuration. It has written once:
+ * the first write of a tenant makes its row in `hosting`, and every other write waits for that one,
+ * so calls "at once" in a tenant without it would come one after the other.
+ */
 export async function storeTenant(limits: Record<string, number> = {}): Promise<StoreTenant> {
   const { tenantId } = await createTestTenant();
   const userId = newId();
-  return {
+  const t: StoreTenant = {
     tenantId,
     userId,
     db: getTenantDb(tenantId),
@@ -69,6 +73,8 @@ export async function storeTenant(limits: Record<string, number> = {}): Promise<
     schema: { types: [{ id: TYPE }] } as unknown as TemplateAdmin['schema'],
     limits,
   };
+  await inChange(t, async () => {});
+  return t;
 }
 
 /** The input of a save of a new template; `more` changes it. */
