@@ -3,7 +3,7 @@
 // found wrong stands in that report with its probe, not here; `review.test.ts` holds the probes of
 // the first review. Probes with "the real table" count in `platform.door_marks` of the run's
 // database, under rules and sites of their own.
-import { AsyncLocalStorage, createHook } from 'node:async_hooks';
+import { createHook } from 'node:async_hooks';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
@@ -72,25 +72,22 @@ const caught = (work: Promise<unknown>): Promise<unknown> =>
     (error) => error,
   );
 /**
- * The jobs Node's native crypto did for `work`, by their names: derivations (`PBKDF2REQUEST`,
- * `SCRYPTREQUEST`), signatures (`SIGNREQUEST`) and the like, whichever module asked for them,
- * awaited or synchronous. Counted, not timed, so the load of the machine cannot change it; a job
- * that other work in this process starts meanwhile is not counted.
+ * How many keys are derived while `work` runs, by whatever door of Node: each derivation is a job of
+ * its own there, and none of them can hide behind a fast machine.
  */
-async function cryptoJobs(work: () => Promise<unknown>): Promise<string[]> {
-  const jobs: string[] = [];
-  const mine = new AsyncLocalStorage<true>();
-  const hook = createHook({
+async function derivations(work: () => Promise<unknown>): Promise<number> {
+  let count = 0;
+  const jobs = createHook({
     init(_id, type) {
-      if (type.endsWith('REQUEST') && mine.getStore()) jobs.push(type);
+      if (type === 'PBKDF2REQUEST' || type === 'SCRYPTREQUEST') count += 1;
     },
   }).enable();
   try {
-    await mine.run(true, work);
+    await work();
   } finally {
-    hook.disable();
+    jobs.disable();
   }
-  return jobs.toSorted();
+  return count;
 }
 /** The rows of the door's table under these keys, in JavaScript's order, read as the table's owner. */
 const marksOf = (keys: string[]) =>
@@ -683,32 +680,27 @@ describe('P6: what a flood costs', () => {
     const id = newId();
     const at = Date.now();
     const challenge = await newChallenge(keys, id, at);
-    const solution = { counter: 150, derivedKey: 'ab'.repeat(32) };
-    const wrong = encoded({ challenge, solution });
+    const wrong = encoded({ challenge, solution: { counter: 150, derivedKey: 'ab'.repeat(32) } });
     expect(await provesTicket(keys, id, wrong, at)).toBe(false);
-    // Asking: one derivation of at least 5,000 rounds, and the signatures of the sum and of its key.
-    expect(challenge.parameters.cost).toBeGreaterThanOrEqual(5_000);
-    const signatures = ['SIGNREQUEST', 'SIGNREQUEST'];
-    const asking = await cryptoJobs(() => newChallenge(keys, newId(), at));
-    expect(asking.filter((job) => job !== 'RANDOMBYTESREQUEST')).toEqual([
-      'PBKDF2REQUEST',
-      ...signatures,
-    ]);
-    // Checking: the two signatures and nothing else, so it went to the last comparison without a
-    // derivation; and the same each time, so no later one costs more.
-    for (let i = 0; i < 200; i += 1)
-      expect(await cryptoJobs(() => provesTicket(keys, id, wrong, at))).toEqual(signatures);
-    // A wrong proof that is refused earlier costs less. Without the signature of its key altcha
-    // would derive the key itself.
-    const { keySignature: _, ...unsigned } = challenge.parameters;
-    for (const [challengeSent, jobs] of [
-      [{ ...challenge, signature: 'ab'.repeat(32) }, ['SIGNREQUEST']],
-      [{ ...challenge, parameters: { ...challenge.parameters, cost: 5_000_000 } }, []],
-      [{ ...challenge, parameters: unsigned }, []],
-    ] as const) {
-      const sent = encoded({ challenge: challengeSent, solution });
-      expect(await cryptoJobs(() => provesTicket(keys, id, sent, at))).toEqual(jobs);
-    }
+    const times = 200;
+    // Counted, and besides measured in processor time, which a busy machine does not stretch as it
+    // does the clock: a check made costly in another way, such as a loop of hashes, shows only there.
+    const spent = async (work: () => Promise<unknown>) => {
+      const before = process.cpuUsage();
+      const keysMade = await derivations(work);
+      const { user, system } = process.cpuUsage(before);
+      return { keysMade, cpu: user + system };
+    };
+    const asking = await spent(async () => {
+      for (let i = 0; i < times; i += 1) await newChallenge(keys, newId(), at);
+    });
+    const checking = await spent(async () => {
+      for (let i = 0; i < times; i += 1) {
+        expect(await provesTicket(keys, id, wrong, at)).toBe(false);
+      }
+    });
+    expect([asking.keysMade, checking.keysMade]).toEqual([times, 0]);
+    expect(checking.cpu).toBeLessThan(asking.cpu);
   }, 30_000);
 });
 

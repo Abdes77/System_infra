@@ -17,8 +17,7 @@
 // Old items (design 2.11, Q21.5) are derived, never timed: whatever is read is first passed
 // through `derive`, which shows a `pending` or `held` item made more than 13 days ago as `old`
 // and holds the later items of its record; a write that touches such an item stores it that way.
-import type { Values, ValuesPatch } from '@erp/records/model';
-import { applyPatch } from '../data/optimistic.ts';
+import type { ValuesPatch } from '@erp/records/model';
 import { retryDelay, WAIT_MS } from './backoff.ts';
 import { QueueFullError, QueueRecordGoneError } from './errors.ts';
 import { queueItemBytes } from './memory-storage.ts';
@@ -284,11 +283,13 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
 
     if (latest && mergeable(latest) && !pointsForward(loaded, latest, change)) {
       if (change.kind === 'update' && latest.kind === 'create') {
-        const merged = { ...latest, values: applyPatch(latest.values as Values, change.values) };
+        // A cleared field stays in the create as `null`: a create that does not name a field gets
+        // the store's default for it, so leaving it out would bring back what the user emptied.
+        const merged = { ...latest, values: { ...latest.values, ...change.values } };
         return { put: [merged], remove: [], fresh: null, replaced: latest, answer: merged };
       }
       if (change.kind === 'update' && latest.kind === 'update') {
-        const values: ValuesPatch = { ...(latest.values as ValuesPatch), ...change.values };
+        const values: ValuesPatch = { ...latest.values, ...change.values };
         const merged = { ...latest, values };
         return { put: [merged], remove: [], fresh: null, replaced: latest, answer: merged };
       }
@@ -747,7 +748,7 @@ function recordKey(item: QueueItem): string {
 }
 
 /** The ids a value set names: string values and the strings of list values. */
-function namedIds(values: Values | ValuesPatch): Set<string> {
+function namedIds(values: ValuesPatch): Set<string> {
   const named = new Set<string>();
   for (const value of Object.values(values)) {
     if (typeof value === 'string') named.add(value);

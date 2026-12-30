@@ -588,8 +588,9 @@ describe('a table or a column nobody has named', () => {
   const SUSPECT =
     /secret|token|hash|_box$|staff|waived_by|endpoint|route_key|caller_key|password|credential|signature|nonce|private_key|digest/;
   const HARMLESS = [
-    'ai_conversations.tokens', // how many the model used, as in the next two
+    'ai_conversations.tokens', // how many the model used, as in the next three
     'ai_messages.tokens',
+    'automation_units.tokens',
     'inbox_ai_turns.tokens',
     'computed_fields.formula_hash', // hashes of plain data or of a definition
     'email_messages.recipient_hash',
