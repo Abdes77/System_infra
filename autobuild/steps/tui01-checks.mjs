@@ -114,7 +114,7 @@ const unproven = (step, tree) => {
 const GROUPS = {
   S12: ['S10', 'S11', 'S11b', 'S12'],
   // One whole run for the steps of the former groups 2 and 3 (orders 159 and 1123 of the board).
-  S20: ['S13', 'S14', 'S14b', 'S14c', 'S15', 'S17', 'S18', 'S19', 'S20'],
+  S20: ['S13', 'S14', 'S14b', 'S14c', 'S15', 'S17', 'S17b', 'S18', 'S19', 'S20'],
   S21: ['S21'],
   S23: ['S22', 'S23'],
 };

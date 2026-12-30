@@ -147,7 +147,7 @@ A tab on `/login`, `/login/password` or in a second factor does nothing when som
   | Group | Steps | Full run after the review of |
   | --- | --- | --- |
   | 1 | S10, S11, S11b, S12 | S12 |
-  | 2, 3 | S13, S14, S14b, S14c, S15, S17, S18, S19, S20 | S20 |
+  | 2, 3 | S13, S14, S14b, S14c, S15, S17, S17b, S18, S19, S20 | S20 |
     | 4 | S21 | S21 (S22 uses this run while the code is the same) |
   | 5 | S22, S23 | S23 |
 

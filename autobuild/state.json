@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
@@ -122,6 +122,7 @@
     "TUI01S14c",
     "TUI01S15",
     "TUI01S17",
+    "TUI01S17b",
     "TUI01S18",
     "TUI01S19",
     "TUI01S20",
@@ -132,6 +133,5 @@
   "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-30T08:40:56Z",
-  "reason": "a step for the time of the sign-in suite goes in before S18"
+  "taken_over_at": "2026-12-30T08:40:56Z"
 }

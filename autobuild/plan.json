@@ -974,6 +974,86 @@
       "skip_verify": true
     },
     {
+      "id": "TUI01S17b",
+      "title": "The sign-in suite: room for the steps that follow",
+      "milestone": "B3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "After S17 the suite takes 340 to 385 s of its 420 s and three more steps add tests. Work side by side on one stack again, so opus at high; an opus review looks for lost assertions and hidden dependence between files. Test code only. Proven by the whole run after S20.",
+      "depends_on": [
+        "TUI01S14c",
+        "TUI01S17"
+      ],
+      "covers": [
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S17b TUI01S20",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs signin-suite TUI01S17b 3",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/ui",
+        "packages/runtime/src/data",
+        "apps",
+        "packages",
+        "tools",
+        ".env.e2e",
+        "e2e/ui.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI01S18",
       "title": "Staff console: passkeys, \"Remove authenticator\", a header for the phone",
       "milestone": "B4",
@@ -982,7 +1062,8 @@
       "effort": "medium",
       "why": "One small app over routes that exist, with the texts and tests named, so sonnet at medium; signing in of staff, so fable reviews at high. Verify group: the full run after the review of TUI01S20 proves it.",
       "depends_on": [
-        "TUI01S13"
+        "TUI01S13",
+        "TUI01S17b"
       ],
       "covers": [
         "QU01.18",
@@ -1074,7 +1155,8 @@
       "depends_on": [
         "TUI01S11b",
         "TUI01S13",
-        "TUI01S17"
+        "TUI01S17",
+        "TUI01S17b"
       ],
       "covers": [
         "QU01.19",
@@ -1251,7 +1333,8 @@
         "TUI01S18",
         "TUI01S19",
         "TUI01S20",
-        "TUI01S14c"
+        "TUI01S14c",
+        "TUI01S17b"
       ],
       "covers": [
         "QU01.9",
