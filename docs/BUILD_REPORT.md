@@ -9815,3 +9815,57 @@ for a tenant without advertising money). Before `advertising.funds` is switched 
 events (TADY-2) and the run in Stripe's test mode (TADY-6) of `docs/HUMAN_TODO.md`.
 
 Frozen clauses changed: none.
+
+## Final build, track TUI19
+
+Track TUI19 built the screens with which staff look after customers (alerts, health, upgrades in waves, change
+sets, restoring one customer, the catalogue of businesses, payment alerts) and the staff's own workspace app.
+It adds no procedure, permission, feature key, migration or frozen contract. How it works:
+`docs/ARCHITECTURE.md`, "Staff care pages and the staff workspace app (track TUI19)".
+
+Pictures are `docs/pictures/TUI19/<name>-desktop.jpg` and `<name>-phone.jpg`. Those of the restore screens show
+the moment twice and the older ones lack the menu entry "Business catalogue": they were taken before those
+two changes.
+
+| # | Screen | Address | Sees / does | Pictures (names) |
+| --- | --- | --- | --- | --- |
+| 1 | Alerts, closing with a note | `/alerts` | `fleet.read` / `alerts.manage` | `alerts`, `alerts-close` |
+| 2 | Health of a customer | `/tenants/$tenantId?tab=health` | `fleet.read`, `jobs.read` | `health` |
+| 3 | Customer list with health and figures | `/tenants` | `tenants.read`, `fleet.read` | `tenants` |
+| 4 | Upgrades in waves: list, create | `/upgrades/waves` | `upgrades.run` | `waves`, `waves-new` |
+| 5 | One upgrade in waves | `/upgrades/waves/$rolloutId` | `upgrades.run` | `wave`, `wave-take-back` |
+| 6 | Change sets | `/upgrades/change-sets`, `/upgrades/change-sets/$changeSetId` | `templates.read` / `templates.write` | `change-sets`, `change-set` |
+| 7 | Restore: allow, choose, preview, report | `/tenants/$tenantId?tab=restore` | `tenants.read` / `tenants.restore`, `plans.write` | `restore` |
+| 8 | Restore: start, progress, cancel, past runs | `/tenants/$tenantId?tab=restore&run=` | same | `restore-start`, `restore-run` |
+| 9 | Staff workspace, sign-in page, `staffws.note` | `work.<domain>` | members of tenant one | `workspace-sign-in`, `workspace-note` |
+| + | Business catalogue | `/catalogue?part=` | `advertising.read` / `advertising.manage` | `catalogue` |
+
+"Progress by phase" (`PhaseProgress`, seen in the pictures `wave` and `restore-run`) is the one screen part
+without a mock-up; its pictures are for the owner.
+
+**Acceptance (TUI19S15b on `ae6177993c`, 30 December; S15c and its review afterwards).** The step S15b ended
+**blocked**: `test:pwa` was over its 60 s limit (82.9 s for 19 tests without the limit; 36 s of it before the
+first test; the added tests are main's) and one view imported the staff API, repaired in S15c. `test:pwa` is
+not repaired and no limit was raised.
+
+| What | Result |
+| --- | --- |
+| Browser suite (`pnpm test:e2e`) | **not run whole locally** by any step. Run in the steps: the track's two specs and the existing specs it can reach (73 tests). The coordinator's one whole run on `47fd2d1354`: 264 passed, 2334.5 of 2400 s; that commit is before bundle 15 and S15c. Closing needs GitHub's `e2e` green on the pull request |
+| `pnpm test:a11y` | 64 tests, 536.7 of 566 s |
+| `pnpm test:pwa` | over its 60 s limit |
+| `pnpm verify` | green on `a0f1752ed7` (163,002 passed); after bundle 15 and S15c it is owed and run by bundle 16 on GitHub |
+| The track's specs, after S15c | staff journey 44.0 of 52 s, staff workspace 15.6 of 22 s (S15c review; S15b read the workspace once at 22.4 s) |
+| K1, K2 (`ae6177993c`) | 0 leaks (4849 cases); 100 % (26275 of 26275) |
+| K6 (`ae6177993c`) | 340.58 kB gzip, p95 112 ms |
+| Catalog growth | `en.json` 101.98 kB to 120.51 kB gzip, 18.53 kB more, loaded by every customer |
+
+Named states the suites read in two of four combinations of size and language only: `alerts`, `change-sets`,
+`change-set`, `waves`, `waves-new`, `wave`, `tenants`, `health`, `restore`, `restore-start`, `restore-run`,
+`catalogue`; `alerts-close` and `wave-take-back` only in the full run (`CARE_FULL=1`).
+
+Open: `autobuild/FINDINGS.md` TUI19-13a-1, TUI19-14-1, TUI19-15-1, TUI19-15a-1.
+
+Deploy: nothing for the client, the console, the portal and the worker beyond the normal release (no
+migration, variable or online step); the workspace app needs its own project (`docs/HUMAN_TODO.md`, TUI19-1).
+
+Not verified: nothing was deployed; the workspace app ran only locally; no hosting project or domain exists.
