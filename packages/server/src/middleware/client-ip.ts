@@ -83,7 +83,7 @@ const forwardedEntries = (headers: Headers): string[] =>
  * `x-forwarded-for` and `forwarded`, else the default; `x-real-ip` is the last resort.
  */
 export function clientIp(
-  request: Request,
+  request: Pick<Request, 'headers'>,
   options: ClientIpOptions = clientIpOptionsFromEnv(),
 ): string | null {
   const header = edgeHeader(options.header);

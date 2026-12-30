@@ -19,7 +19,7 @@ listener TADM will set.
 
 ## Owns
 
-- packages/db/migrations/platform/4118_ads_alarm_codes.sql
+- packages/db/migrations/platform/4177_ads_alarm_codes.sql (no longer 4118: see "From the real code of TADY")
 - packages/server/src/advertising/core/alarm.ts
 - packages/server/test/advertising/alarm.test.ts
 - packages/db/src/contract.ts and platform-api.ts: `AdsAlarmCode`; the platform type of our own methods becomes `AdsPlatformKey`
@@ -27,12 +27,12 @@ listener TADM will set.
 
 ## Do not change
 
-- 4100, 4101. The function `ads_alarm_note` keeps its signature; it is replaced only if its body must change.
+- 4100, 4101, 4173 (TADY). The function `ads_alarm_note` keeps its signature **and its body**: 4173 replaces it, and an older text of it would undo that.
 - What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
 
-- `4118` replaces the check `ads_alarms_code_check` by one with the 17 codes of Q41.1183 (`wrong_account` among them) and the five
+- `4177` replaces the check `ads_alarms_code_check` by one with the 17 codes of Q41.1183 (`wrong_account` among them) and the five
   that TADP and TADA will raise: `rule_note`, `rule_last_ad`, `brief_incomplete`, `plan_invalid`, `plan_waiting` (NOTES section 8),
   `budget_unreadable` (TADSS14b) and `change_stuck` (TADSS16b), and the nine of TADI: `scope_lost`, `leads_unbound`,
   `leads_waiting`, `leads_behind`, `leads_no_access`, `leads_maybe_lost`, `lead_missing`, `lead_unreadable`, `lead_foreign`. Values
@@ -57,7 +57,7 @@ listener TADM will set.
 **Replan of 25 December 2026** (it wins over the lines above):
 
 - Three codes more, for steps of this replan: `account_malformed` (TADSS13: the kernel stops the whole tenant for one account it cannot
-  compute; TADK point 12), `booking_late` (TADSS22c) and `fees_unread` (TADSS22d).
+  compute; TADK point 12), `booking_late` and `refund_left` (TADSS22c) and `fees_unread` (TADSS22d).
 - `AdsAlarmCode` stands in `packages/db/src/contract.ts` of `main` as the one text `wrong_account`; it becomes the type of
   `ADS_ALARM_CODES`, exported where TADH exports it, and `packages/server-admin/src/fleet/ads-rules.ts` compiles unchanged. The definer
   function is asked with `all` too: the type of its first argument in `contract.ts` widens to `AdsPlatformKey | 'all'`.
@@ -66,14 +66,22 @@ listener TADM will set.
 
 **Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
 
-- `main` contradicts nothing here: 4118 is free, `AdsAlarmCode` is still the one text (`packages/db/src/contract.ts`, about line 1257), 4100 and `fleet/ads-rules.ts` are unchanged.
+- `main` contradicts nothing here (the number is 4177 since 30 December 2026, below): `AdsAlarmCode` is still the one text (`packages/db/src/contract.ts`, about line 1257), 4100 and `fleet/ads-rules.ts` are unchanged.
 - The test of the lock order is `packages/server-admin/test/trials/lock-order.test.ts`. The rows of our four platform tables (`ads_due`, `ads_exposure`, `ads_failures`, `ads_routes`) go into its first group, "two staff transactions on one tenant". Its last group fails beside another test run (TADS-F14 in autobuild/FINDINGS.md): run the file alone before you
   judge a red.
 - `adsAlarm` takes the place of `noteMistake` in the files that import `core/mistake.ts`. `claim_check` is noted inside the claim's transaction, where `adsAlarm` may not be called: it is raised from the claim's catch (TADSS07d, "For later steps").
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- **The number is 4177.** TADY's `4173_ads_funds_alarms.sql` drops and writes anew both checks of `platform.ads_alarms`, with `wrong_account` alone for the advertising platforms. In a new database it runs after 4118, and every code of ours would be refused; in one that has it already, 4118 would come last and take away TADY's. 4177 is last in both.
+- Its two checks hold **both** lists, whether TADY is in `main` yet or not. Platforms: the six, `all`, and `stripe`. Codes: under `stripe` exactly `invoice_mismatch`, `paid_without_money`, `refund_failed`, `dispute`, `fee_missing`, `share_open`; under every other platform exactly ours; the form of 4173 (`case when platform = 'stripe' then … else … end`).
+- `ADS_ALARM_CODES` holds our list alone. TADY's type `AdsFundsAlarmCode` and the second form of `ads_alarm_note` in `contract.ts` and `platform-api.ts` stay as they are. A tenant is null only under `stripe`: `adsAlarm` without a tenant is refused as before.
+- `adsAlarm` never writes under `stripe`: the money's alarms are `fundsAlarm`'s and are counted there. TADY's listener (`setFundsAlarm`) is not touched.
+
 ## Done when
 
-- `account_malformed`, `booking_late` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test
+- **both lists live together**: `ads-alarm-codes.test.ts` accepts each code under its own platforms and refuses it under the other (`refund_failed` under `meta`, `pause_failed` under `stripe`), and reads the last definition of both checks from the files in the order of their numbers: planted, a file after ours that names `wrong_account` alone turns it red. With TADY in `main`: its own test of the alarms passes unchanged
+- `account_malformed`, `booking_late`, `refund_left` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test
 - `ads-alarm-codes.test.ts`: every code of the spec and `all` accepted, another refused, twice in a day counts 2; both `db:migrate`
   commands twice
 - `alarm.test.ts`: database down, listener throwing, no text of a platform in the line

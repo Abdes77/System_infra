@@ -79,9 +79,9 @@ Both are merged (TADK `fccd63fb6`, 25 December 2026; TADH `60cd040ec`), and so a
 done. The gate still runs `needs`. What `main` has under another name than the specs stands in docs/DECISIONS.md ("TADS: names that differ
 from the specs", TADSS01) and in autobuild/PLAN_REVIEW.md, "Replan of 25 December 2026"; the merged code wins over a brief.
 `main` 4117a9995 was merged on 29 December 2026 (autobuild/reports/TADS-merge-main-2.md and its review).
-Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
+Not in `main`: `advertising/funds/` (TADY; closed, it lands soon: section 17 has its real names and what the merge must do), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
 - Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b, and the files TADSS07e names),
-  `advertising/funds/**`, `packages/server/src/advertising/platforms/**` and `packages/server/test/advertising/platforms/**` (TADL2's, in `main`), `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
+  `advertising/funds/**` (except the files TADSS22e and 22f name), `packages/server/src/advertising/platforms/**` and `packages/server/test/advertising/platforms/**` (TADL2's, in `main`), `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
   `templates/crm/**`, `tools/checks/**`, `docs/design/**`, `docs/plan/**`, `autobuild/specs/**`, an applied migration of
   another track. A need there: `STATUS: BLOCKED` with the exact need.
 
@@ -160,8 +160,8 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
   to 4119 is corrected in the file itself**, then the local databases are rebuilt: drop every database listed in
   `tools/db/lib.mjs` under `databases` (13 since the merge of 29 December 2026; the list counts, not the number), `pnpm db:setup`, both `db:migrate` commands, then
   `pnpm test tools/seed/platform.test.ts` once before any other test.
-- **Our numbers:** 4110 to 4114 tenant, 4115, 4117, 4119 platform (applied by the free half); 4118 platform (TADSS05d); 4116 **tenant**
-  (TADSS04b). `advertising.manage` came with `main` (3901), so 4116 is no longer a permission. All ten are used: a further need of the
+- **Our numbers:** 4110 to 4114 tenant, 4115, 4117, 4119 platform (applied by the free half); 4116 **tenant** (TADSS04b); **4177 platform (TADSS05d), no longer 4118**: TADY's 4173 writes the same check anew
+  and runs after 4118 in every new database, so our codes would be gone (section 17). 4177 is free by board order 446; the chain session names it on the board before 05d is issued. As a **tenant** migration 4118 is TADSS22e's (the kinds `country_fee` and `fee_back`; it runs after TADY's 4105 to 4109). `advertising.manage` came with `main` (3901), so 4116 is no longer a permission. A further need of the
   database goes into an unmerged file of ours (above), never into another number.
 - **One step at a time** in this track: the tool keeps one current step, and a full run needs the machine.
 - The shared lists: `packages/db/src/{tenant-tables,contract,platform-api,index}.ts`, `packages/db/src/schema/*.ts`,
@@ -176,6 +176,8 @@ Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every bindin
 - **Six columns that go to the customer have no writer yet**: `ads_changes.error`, `.guard`, `.before`, `ads_objects.data`, `ads_accounts.resume_plan`, `ads_assets.label`. A platform's own words (but for the label of a place, section 15) and raw answers belong in `error_message`, `noted` or `steps`, which are left out. A step that
   needs them in one of the six moves that column to `COLUMNS_LEFT_OUT` and raises `EXPORT_RULE`.
 - **A tenant procedure that is mounted needs its row** in `packages/server/src/assistant/rules/` (check `assistant-actions`; `docs/HOWTO.md`, "Tell the assistant about a new procedure"): one file for the group `advertising`, one import in its `index.ts`. A file that reads record events calls `registerRecordReaction` and is imported by `assistant/index.ts`.
+- **A schedule needs its line** (check `automations-registered`, in `main` since 30 December 2026): each step that calls `defineSchedule` (23, 24a, 24b, 27) adds the schedule's name to `schedules` of `packages/server/src/automations/exceptions.json`, in one entry of ours with a reason of at least 20 characters that says what it decides. The name is a string or an exported constant, never built. A file that names
+  `askModel`, `askText`, `runModelSteps` or `inboxModelTurn` needs a line under `callers`. The check `neutral-words` refuses words of one industry in code and texts (`docs/HOWTO.md`, "When `neutral-words` is red").
 - **Also shared between steps of this track**: `packages/server/test/advertising/{locks,linear}.test.ts`, `test/advertising/attacks/*.json`,
   `packages/server/test/isolation-jobs/advertising-tads.ts`, `packages/server/src/advertising/jobs.ts`. When two steps were prepared side by side, the
   second runs these tests again after the two are joined.
@@ -211,7 +213,7 @@ steps build it, and each brief names its interfaces under "Read":
 | `owned` by kind and id, the task of a lead file (`LeadTaskPort`) | TADSS10d |
 | the dated table of platform fees, `mostWithFee`, `splitByCountry` | TADSS07c |
 | `places` and `placeFound` filled and stored; recorded with the create | TADSS09b; 15d |
-| spending by country read, our cost recorded | TADSS22d |
+| spending by country read, the platform's fee recorded; the customer's part charged; our percentage on it back; shown | TADSS22d; 22e; 22f; 25d |
 | what a change does to spending (`spendEffect` of `@erp/ads`; section 13), given to a binding as `facts.effect` | **TADSS02d**; type 07b, filled 16 |
 | a key of its own for a second change of one day (`runnerBasis`; section 12) | TADSS15b, used by 19c, 20a, 20b and 23b |
 | the cap of an account (`nextCaps`, `capMayLeave`; section 12) | TADSS13b; claimed 15c, proposed 20b |
@@ -265,6 +267,7 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
   while one may run and makes the stop itself; module gone: as above. **There is no state "suspended"**: `platform.tenants.status` is `active` or `closed` (migration 0002); the word
   stands in one comment (3610) and means the billing stage.
 - **What was open ends by itself:** pauses are read back, the last days are read, settled and booked, then `advertisingSettled` is true. Without the keys by the two purposes above.
+- **The last day to book is TADY's `lastDayOfStop`, for every managed account, also with 0** (section 17, 1), not the day of our own stop. Only then a refund goes back after 7 days instead of 35.
 - **For TADY:** so a refund or a deletion waits for the last days as after any stop, no longer. Only when the door refuses a read does it
   wait until staff give the key back; an alarm says so. **A trial that ends unpaid is closed by `billing_advance` in the database, past
   `tenants.close`, and there only jobs that settle run (below):** the watch stops advertising when `close_at` of `billing_state` is less than 48
@@ -286,6 +289,8 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
 | `advertising.sweep` | `advertising.core` | `records` | **must run** | no: the watch does its part | makes due what got lost; the lines of `registerSweep` |
 | `advertising.month` | `advertising.core` | `waits` | need not | no | the notice of the month |
 
+Two jobs `advertising.*` are **TADY's, not ours**, once it is in `main`: `advertising.funds` (feature `advertising.funds`, `records`) and `advertising.funds-closeout` (feature `core`, `settles`). `jobs-account.test.ts` (TADSS24b) knows them by these names and values and asks nothing more of them.
+
 **`account` is in `main`** (`packages/jobs/src/account.ts`, four values: `waits`, `drops`, `records`, `settles`). Each step that defines one of our jobs writes the value of this table at its `defineJob`; the check `job-account` refuses a job without it, and one that waits would let no pause leave. `packages/server/test/jobs/accounts.test.ts` holds the exact lists
 of the jobs that wait, drop and settle: `advertising.month` gets its name in the first, the two that settle get a line with their reason in `SETTLES`. `test/advertising/jobs-account.test.ts` (TADSS24b) reads the registry: every job `advertising.*` must be in this table and have its value, else the test is red.
 **`advertising.apply` and `advertising.money` also start things**, so they ask the stage themselves: a start and a raise are refused inside in `restricted` and `shut`, a case for each job.
@@ -293,7 +298,8 @@ of the jobs that wait, drop and settle: `advertising.month` gets its name in the
 **Two jobs settle in a closed workspace** (replan of 29 December 2026; TADSS19c writes the DECISIONS line; `main`'s list is closed, so each has its reason there and an independent review). A trial that ends unpaid is closed by `billing_advance`, which asks nobody: a pause no platform had confirmed by then would be tried by nobody, the ads would spend on until their end day, and the last days would never be
 booked, so no refund and no deletion could end. `advertising.pause` only pauses and `advertising.read-figures` only records what already happened outside: that is what `settles` is for. **Nothing else of ours settles**: apply, watch, money and end days can start, raise or judge, and do nothing in a closed workspace. How it runs there:
 - `advertising.pause` goes on by its own `again` while a pause is open. A schedule with `due` never names a closed workspace, so the net for a lost job is a second schedule, `advertising.pause.daily`: once a day, no `due`, `mayWait: true` (as `payments.daily`; TADSS24b). In a closed workspace that run also writes the pause of a campaign of ours
-  that may be active and has none (`stopIn`), and queues `advertising.read-figures` while a day of a managed account is not booked. In an open one it only gives an open pause its job back.
+  that may be active and has none (`stopIn`), notes the tenant's stop (reason `closed`) when its state is `starting` or `on` and none is noted, and queues `advertising.read-figures` while a day of a managed account is not booked. In an open one it only gives an open pause its job back.
+- **Staff can open a closed workspace again** (`tenants.reopen`, in `main`). So every closing leaves a noted stop, and `tenants.reopen` notes it before it opens when none stands (TADSS24b): nothing of ours starts by itself after it.
 - In a closed workspace neither job starts, raises, lowers or creates anything, sends no other change and tells the customer nothing; staff hear by the alarms.
 - The 48 hours before `close_at` stay: this is the net below them, not in their place.
 
@@ -333,29 +339,60 @@ The table to copy for a call through the door: `packages/server/test/advertising
   kept for pauses; TikTok ad creation is 3 a second.
 - Unpaid, locked and closed workspaces keep their features today: stopping a start there is work of this track.
 
-## 11. A platform's own fee and tax: our cost, never the customer's (25 December 2026; board orders 484 to 545)
+## 11. A platform's own fee and tax: the country fee is the customer's, once accepted; everything else is our cost
+
+Decided by the owner on 26 December 2026 (C41-1: "the customer pays the platforms' country fees, as a line of its own"; docs/DECISIONS.md of `main`, board orders 979 and 1103). It replaces "our cost, until the owner answers" (orders 484 to 545). Written on 30 December 2026.
 
 Google and Meta bill a fee by the country in which an ad was **shown**, on top of budget and spending cap; Microsoft and TikTok add a tax by
-the **advertiser's address**, which for a managed account is ours. **Do not confuse it with the fee and tax a customer pays us** (`feeMinor`, `feeBp`,
-`taxMinor` of TADY and of `budget.get`). In code and texts the platform's one is always `platformFee…`, or stands in `platform-fees/`.
+the **advertiser's address**, which for a managed account is ours. **Do not confuse either with the fee and tax a customer pays us** (`feeMinor`, `feeBp`,
+`taxMinor` of TADY and of `budget.get`). Names: `platformFee…` is the whole of what a platform bills on top, for staff alone; **`countryFee…` is the part a customer pays**, and the only one a customer sees.
 
-**Settled, the default in force until the owner answers:** a customer's prepaid money bears no platform fee and no platform tax. They are our cost.
+**The rules.** Each is a test; the letters are the attack cases of TADSS22e.
+
+- **CF1 Never inside the ads' spending** (g). `spendMinor` of `bookSpend`, `notBookedMinor`, `results` and every figure of an ad is what the platform charged for the ads alone. The country fee is an amount and a line of its own: kind `country_fee` in the ledger, one line for each account, day and country.
+- **CF2 Only after the acceptance** (a). A customer is charged only when it accepted a version of the terms that holds the sentence. `TERMS_COUNTRY_FEES: number | null` in `core/terms.ts` is the first number of the terms that holds it; `holdsCountryFees(version)` is true when it is not null and the number before the dot is not lower. `startAdvertising` (19d), the one place where terms are accepted, sets
+  **`ads_settings.country_fees_at`** (4116) to `now` in the transaction that stores such a version, **only when it is null**: later versions, a stop and a new start never move or clear it. It stands beside `terms_at`, which moves with every acceptance and so cannot say it. Who accepted, and which version, is in the audit row. While the constant is null nothing is charged, whatever the column holds.
+- **CF3 Never backwards** (b). A day is charged when `day > localDayOf(country_fees_at, <the account's time zone>)`: the day of the acceptance itself is not, in no zone. `day` is the day the ad was served, in the account's zone, as in the figures; neither the day of booking nor the day of a correction counts. One pure function, `countryFeeDay(acceptedAt, timeZone, day)`, asked nowhere else.
+- **CF4 Only what the platform names** (d). Charged is a row of `splitByCountry` (07c) with a country and `known: true`, at a rate of kind `country` that is `confirmed`, not `reserveOnly`, and holds on that day. A country without a rate, `known: false`, unassigned spending, a day whose known rows are together more than the account's booked spending (`differs`): nothing is charged, the cost is ours. **`known: true` needs more than a country**: a binding says it only after the live check showed that the platform's fee goes by
+  that country **and** that the figure does not hold the fee already (Meta: TADF2-9), else it would be paid twice.
+- **CF5 Rounded down for the customer, up for us.** Per account, day and country `floor(spend × ratePpm ÷ 1,000,000)`, `BigInt` inside; the parts are never added before rounding. Our own cost (`fee_minor`) stays rounded up. So the customer never pays more than rate times what was served.
+- **CF6 Once** (c). `bookCountryFees(tx, { accountId, day, currency, fees: { country, feeMinor }[], mayRaise })` names the whole day; the ledger's own rows of that account and day say what is booked, and only the difference is written, under the lock of `ads_funding`. A country that is not named any more goes to 0. The same call twice writes nothing.
+- **CF7 A figure that changes later** (e). The day is worked out anew from the new figures, with the rate and the acceptance of its own day. Lower: the difference goes back into the prepaid money, in full, however late, and never fills a loss of ours from elsewhere (CF8). Higher: charged up to 35 days after the day (`COUNTRY_FEE_DAYS`, as long as TADY waits for spending), later it is our cost. **A rate that is corrected in our table afterwards** can lower a day that is booked, never raise it: where a day and country has a `customer_rate_ppm`, the lower of that and the table's holds. A country that became another one: the money back first, then the new line, in one transaction.
+- **CF8 Never below zero** (f). The ledger never goes below 0: what is not there is `absorbed`, our loss, and a later payment never pays it. **Each line has a loss of its own**: the `absorbed` row of a country fee carries its account, day and country; a fee that falls undoes that loss first and the rest goes to the customer. It never fills the loss of ads or of another line, and money that comes back for ads never fills the loss of a country fee. The rows `fee_back` of a charge have a loss of their own in the same way. What a customer paid for a line is its rows `country_fee` less their own `absorbed`. **The reserve in `shareLeft` stays for every tenant, whoever pays**: `mostWithFee(left, dearest rate of the platform's table)`, whatever places a plan names. What it does not cover is our cost.
+- **CF9 Renewal, refund, closing.** A booked country fee lowers `leftMinor` and `receivedMinor` of the port, as a `shared` row does. So a renewal fills up to the wanted budget and never above it; no code of the renewal changes, and nobody is charged a separate payment. A refund pays back what is left after it. It **never waits** for a reading by country: what is not booked when the money goes back is our cost, also when the customer starts and pays again: no day is charged, or charged higher, after a refund that was made later than that day. After a stop, in a closed workspace and in a deletion the same holds, and `advertisingSettled` does not ask for it. Money that
+  comes back after the refund (CF7) is in the ledger and goes the way of a lowered spending there: staff pay it back (`funds.refund`). No job of TADY does it by itself, so staff are told: alarm `refund_left` (05d), raised by 22c for a lowered spending and by 22e for a country fee.
+- **CF10 Seen before and after.** Before the yes: `countryFees` in `budget.quote` and `budget.get` has the rate of each country at the platforms the workspace may use, and the most that can go of this budget; the total to pay now does not change, because the fee comes out of the prepaid money. Afterwards: `results` has it as lines of its own with country, rate, spending and fee, in no sum with the ads or our fee. Staff see both sums: what the customer paid and what stayed with us (25d).
+- **CF11 Who has not accepted goes on as before.** The number of the terms rises with the sentence, and that alone stops nobody: `TERMS_GOES_ON_FROM` (`core/terms.ts`) is the lowest number with which a running workspace goes on. Renewals, later tries, changes of the budget and the ads go on; only a first start and a start after a stop need the present terms (section 14, "Which terms are enough"). Its country fees stay our cost.
+- **CF12 The tax by the advertiser's address stays our cost**, for everybody (rates of kind `address`; the owner's answer names the country fees alone; order 1104 asks the rest, default as written).
+- **CF13 Our percentage is on the ads only** (order 1108; the safe default until the owner answers). One setting, `OUR_PERCENT_ON: 'ads' | 'all'` in `core/terms.ts`, beside `TERMS_COUNTRY_FEES`, today `'ads'`. `ads`: the prepaid money that ends as country fees carries no percentage of ours. `all`: the percentage stays on everything paid in, as TADY charges it. Both are built and tested; the owner's answer changes the value and which of two prepared sentences stands in the text. **Who may change it: the owner alone, by the reviewed change of the terms.** It is on purpose no
+  setting of a workspace, a plan or the staff app, nor in the settings registry: whoever switched it there would charge something else than the customer accepted.
+- **CF14 How it comes back** (22f). Our percentage was charged with the prepaid money, before anybody knew what becomes a country fee. So **the percentage that lies on a country fee becomes advertising money again**: kind `fee_back`, `mediaMinor` +x and `feeMinor` -x, a shift inside one paid charge. For each charge: `x = ceil(b × feeBp ÷ (10,000 + feeBp))`, `b` what this charge paid of country fees, `feeBp` its own percentage, **never above what the ledger still holds of its fee**. A charge bears at most the media it still holds: when its money went back by a refund, the country fee lies on the other charges' money and counts there (22f, "What a charge bears"). (Not `b × feeBp`: the x that comes back has its own percentage paid already, and goes back with it when it is refunded.) The total is worked out anew each time
+  from the ledger and only the difference is written, in both directions. Example at 15 %: 95.23 of ads, 4.76 of country fee: 0.63 comes back.
+- **CF15 A change of the setting never works backwards.** The value is accepted with the terms: `ads_settings.percent_on_all_at` is set when a version is accepted while the value is `all` (only when it is null) and cleared when one is accepted while it is `ads`. A day is `all` only when it is later than the local day of that instant in the account's zone (as CF3); every other day is `ads`, so a day first booked after a change is at most cheaper than what was accepted for it, never dearer. A line of the ledger keeps the value it was first booked with, through every correction. Who does not accept anew keeps what it accepted.
+
+**The switch is off, and how that is seen.** The text a customer accepts is the owner's; the sentence does not exist. Until it does, `TERMS_COUNTRY_FEES` is `null`. Then: no version "holds" it, `country_fees_at` and `percent_on_all_at` are null in every workspace and nothing can set it, the ledger has no row `country_fee` or `fee_back`, `countryFees` is null in every answer, and staff see 0 as the customer's part. `terms.test.ts` holds the two together: the constant is a number exactly when `locales/en.json` has the paragraph `terms.countryFees`, and never higher than
+`TERMS_NUMBER`. There is no environment variable and no feature key for it. The same test holds CF13: with `countryFees` stands exactly one of `terms.percentOnAds` and `terms.percentOnAll`, the one of `OUR_PERCENT_ON`, and a number of the terms never has two values (a list in the test, number and value, that only grows: 19d). **Switched on** by one reviewed change after 22e, 22f and 25d are in `main` and TADU1 shows the line: the paragraph with the owner's words, `TERMS_NUMBER` one higher, the constant set to it. The finished proposal of the sentence is in the brief of 19d and goes into `docs/HUMAN_TODO.md`, for the owner (he is a lawyer himself: docs/OPEN_QUESTIONS.md, 26 December 2026). A second thing keeps it at 0 meanwhile: no binding says `known: true` yet, and managed ads run in the United States alone, where no country fee exists.
 
 | Number | Is the platform's fee in it? |
 | --- | --- |
-| `funds.receivedMinor` and every sum of the guard and the watchdog | no |
-| `bookSpend(… spendMinor)` | **no**: what the platform charged for the ads alone. Order 517's sentence that `spendMinor` includes the surcharge is replaced by order 545, point 3 b |
-| `notBookedMinor`, `leftMinor`, what a customer is shown as left | no, as built |
+| `bookSpend(… spendMinor)`, `notBookedMinor`, `booked_through` | **no** (CF1) |
+| `funds.receivedMinor`, `leftMinor`, what a customer is shown as left | lowered by the country fees that are **booked**, by nothing else. The guard, the watchdog and `shareLeft` take nothing off a second time |
 | the tenant's ceiling (`ceilingOf`, `budgetTotal`) and the accounts' limits | no: they say what may be planned |
-| **`shareLeft`** (TADSS13b) | **yes, and only here**: `mostWithFee(left, dearest rate of the platform's table)`, rounded down, whatever places the plan names: 100.00 left at 5 % is 95.23 |
+| **`shareLeft`** (TADSS13b) | **the reserve, and only here**: `mostWithFee(left, dearest rate of the platform's table)`, rounded down: 100.00 left at 5 % is 95.23 |
 | `set_account_cap.moreMinor` | it **is** `shareLeft`. Nobody, a binding neither, takes the rate off a second time |
-| the exposure over all tenants (`ads_exposure_put`) | **yes**: what may still be spent plus the dearest rate on it, rounded up, because the platforms would bill it to us |
-| `tenant.ads_platform_fee_days` (TADSS04b, 22d) | the fee itself, by country served, as our cost; read by staff only |
+| the exposure over all tenants (`ads_exposure_put`) | **yes**: what may still be spent plus the dearest rate on it, rounded up, because the platforms bill us |
+| `tenant.ads_platform_fee_days` (TADSS04b, 22d) | the whole fee by country served (`fee_minor`, staff only) and, filled by 22e, the customer's part (`customer_minor`, `customer_rate_ppm`; both null: ours) |
+| `tenant.ads_funds`, kind `country_fee` (22e) | the customer's part; less the `absorbed` rows with the same account, day and country it is what was really taken, and that is `customer_minor` |
+| `tenant.ads_funds`, kind `fee_back` (22f) | our percentage on that part, back in the prepaid money: raises `leftMinor` and `receivedMinor`, lowers `feeMinor` of the ledger; no country fee and no spending |
 
-What is held back is not lost to the customer: it was never booked, so the next cap is worked out from the same money again and the rest
-is spent bit by bit. That is why TADSS20b compares a new cap with what the present one still leaves, not with the whole cap.
-Spending whose country is unknown, `known: false` or not assigned counts at the dearest rate.
-**The guard "United States only" of the bindings stays.** No step here lifts it; that is the chain session's word once this is in `main`.
+What is held back is not lost: it was not booked as spending, so the next cap is worked out from the money that is still there, less what was booked as country fee meanwhile. That is why TADSS20b compares a new cap with what the present one still leaves, not with the whole cap.
+Spending whose country is unknown, `known: false` or not assigned counts at the dearest rate **in the reserve and in our cost, never in the customer's line**.
+**What this can cost us, said openly:** days between the serving of an ad and the booking of its fee can let the next cap use the reserve of that fee. When the money ends right then, that fee is `absorbed`: at most the rate on the ads of the days whose fee is not booked. The cap rule is not changed for it.
+**For whoever reads section 12 anew** (board order 1011): a country fee that is booked lowers the money received **without a refund**. A cap that was raised meanwhile out of the reserve of days whose fee was not booked yet can then be too high for a moment. Section 12 knows only a refund and a counter that began anew as reasons for that ("without a refund nothing else does either"), so this event (and a `fee_back` that is taken back after a dispute) has to be judged
+there, as a small refund, and belongs among the events of `cap.test.ts` (13b). 22e makes `end_days` due after each such booking, so that a lowering cap is written before anything has to pause. While the switch is off it cannot happen.
+**TADY-F7 (money, ours to repair; `autobuild/FINDINGS.md`) is this section**, closed when 04b, 07c, 13b, 20b, 22c, 22d and 22e are in `main` (22f belongs to our own percentage, not to it). Its wording (the fee inside `spendMinor` and in the ceiling) is not followed: CF1.
+**The comparison by hand of staff** (`advertisingFunds.funds.compare`, not `ok` above 1 %) compares an invoice with the ads in the ledger: the sum of `platformFees` (22d) of that month belongs beside it before anybody corrects anything. Never `adjust` the difference into a customer's ledger.
+**The guard "United States only" of the bindings stays.** No step here lifts it, nor does the owner's answer; that is the chain session's word once this is in `main`.
 
 ## 12. Caps, keys and pauses for money (sixth round, 25 December 2026; one rule, the briefs only point here)
 
@@ -482,13 +519,35 @@ one of **our** platform account with Stripe's automatic tax. What can: `invoices
 the call without tax in `billing/stripe.ts`). TADY puts it behind `quote` of `FundsViewPort`. It answers: the quote has the tax and the true total. It does not (no address, no answer, port not there): tax and total are null, named in `notKnown`.
 
 **When a charge may leave.** All of these, asked by the server:
-1. `chargeRefusal(facts)`, pure, in `limits/budget.ts`, answers null: `terms_changed` (the accepted version is not the **current** one), `terms_not_ready`, `staff_stop`, `platform_stop` (everything, or every platform the tenant may use), `stage` (not `ok`
+1. `chargeRefusal(facts)`, pure, in `limits/budget.ts`, answers null: `terms_changed` (the accepted version is not **enough**: "Which terms are enough" below), `terms_not_ready`, `staff_stop`, `platform_stop` (everything, or every platform the tenant may use), `stage` (not `ok`
    or `past_due`), `not_admin`, `not_started`, `above_wanted` (more than the wanted budget now). `start` uses it for its own refusals, but for `not_started`. Asked under the tenant's lock and once more right before the port. **Exported for every attempt of TADY to take money without a person** (a later try, a renewal): `{ person: false }` leaves `not_admin` out,
    because the person agreed when the charge was made.
 2. The call comes from a person and names the amount and **`maxTotalMinor`**: the total with tax the screen showed, or null when it showed none. It goes to the port with the charge (`setBudgetUpTo`), and TADY keeps it with the charge, for its later tries too.
    TADY finalises the invoice, compares, and **pays only when its total is not higher**; higher: void, nothing charged, `total_changed` with the new total. **Null: the saved card is not charged**; the answer is the payment page, which shows the tax.
    **A lower budget** is one below `budgetInForce` while the state is `on`; it charges nothing and is never held back by point 1: in force at once, the port told with `maxTotalMinor` 0. An amount below a mere wish (`starting`) is an ordinary set. In `off` and `stopping` the port is never told of a budget, because that would end the refund under way.
    A registered money port without `setBudgetUpTo` charges nothing: `no_quote`. `setBudget` of `FundsPort` is not called by us any more; the file stays word for word.
+
+**Which terms are enough** (30 December 2026; section 11, CF11). One pure function, `termsFit(accepted, feeBp, who)` in `core/terms.ts` (TADSS12b), for `chargeRefusal`, `start` and the watch:
+
+| `who` | The accepted version is enough when |
+| --- | --- |
+| `start`: from `off`, and the first charge of a start | it is the current one, number and fee |
+| `change`: a person sets another budget in `starting` or `on` | its number is `TERMS_GOES_ON_FROM` or higher, and its fee is the present one |
+| `no_person`: a renewal, a later try | its number is `TERMS_GOES_ON_FROM` or higher, and **the fee of that very charge is not above the fee of the accepted version**. The present fee is not compared: a raised one is not charged (design part 41, A22) |
+
+`termsFit` gets as `feeBp` the present fee for the first two rows, and for `no_person` the fee the charge is made with: TADY's `chargeableFee` (the lower of the fee its port wrote down as agreed and the present one) for a renewal, the charge's own `fee_bp` for a later try. The filler hands it to `chargeRefusal`; without it: `terms_changed`.
+What is compared is the percentage alone. That a part of it comes back for country fees (section 11, CF14) changes no quote, no total to pay, no `maxTotalMinor` and no answer of `termsFit`; another value of `OUR_PERCENT_ON` stops nobody either: it holds from the next acceptance (CF15).
+Why it is asked although TADY takes the lower one: "agreed" there is the fee of the last call of the port, not that of the last accepted version. The two part when somebody accepts newer terms with a lower fee and the fee then rises again, and in the moment of point 5 below.
+
+Nothing accepted: never enough. `TERMS_GOES_ON_FROM` is 1; whoever changes the terms says whether older ones may go on, and raises it only when they may not (then a running workspace is refused `terms_changed`, as before). The number 2 (lead finding, 19d) and the one with the sentence on country fees leave it at 1. What the older rule was meant to stop, a charge while a start is refused, stays for every other reason of the list.
+
+**The fee is compared before the port is called** (30 December 2026; section 17, 3). The port takes no expected fee and writes down the present one as agreed, so the comparison is ours, in this order, for every call of `setBudgetUpTo`, in `budget.set`, in `start` and when `port_owed` is told:
+1. The person sees the fee: `feeBp` of the quote, and the terms, whose version ends with it (`termsVersion(feeBp)`). They accept that version.
+2. Under the tenant's lock `chargeRefusal` asks `termsFit`: another fee is `terms_changed`. The amount is only stored.
+3. The lock is given back. **Right before the port, with no transaction open, the fee is read once more** (`feeBp` of the port's `summary(db)`, which reads `feeOfTenant` anew; null: no fee is set; never a value kept from the quote) and compared with the fee of the accepted version.
+4. Equal: the port is called, next, with nothing in between. **Different, higher or lower: the port is not called, nothing is charged and no agreement changes**; the answer is `terms_changed` with the new fee in `now` and in the terms to accept. No fee: `fee_not_set`.
+5. What is left is the moment between 3 and the port's own transaction. `maxTotalMinor` holds the sum there; the fee written down as agreed can only be compared by the filler, under its lock (autobuild/PLAN_REVIEW.md, "Ask of TADY", 7).
+**A lower budget** is in force on our side at once whatever the fee is, for it only takes away. The port hears of it only when its fee is **not higher** than the accepted one; else `port_owed` stays, the person sees the new fee and is asked to accept it, and until then `chargeRefusal` (`above_wanted`, asked before every renewal) keeps the higher budget from being charged. That is why the filler that does not ask it stays shut out (`no_money_port`).
 
 **One call starts** (chosen over "store first"): `start({ termsVersion, amount, maxTotalMinor, only? })` accepts, stores, charges and starts. The amount is required unless it only takes newer terms while running; without it: `no_budget`. `budget.set`
 in `off` and `stopping` stores the amount as a wish and charges nothing (`not_started`), also for a customer who accepted once before; in `starting` and `on` it charges. Stricter than Q41.1130, a DECISIONS line. An event never charges: `settleBudget` only reads what is in force.
@@ -540,3 +599,53 @@ TADSS25a, TADSS02d and TADSS02c (in this order, right after TADSS01) touch **not
 The chain session may put their files on `main` before the rest. `node autobuild/steps/tads-checks.mjs only <step>` refuses every other file. The builder proves it once and the reviewer again: `git worktree add .tmp/alone origin/main`, the step's files copied in **whole**,
 `pnpm install --offline --frozen-lockfile`, then side by side `node tools/verify.mjs --only typecheck`, `--only check` and the tests of the packages it touches; then `git worktree remove --force .tmp/alone`. The report has `Landing alone:` with the files, the commands and
 the exit codes. TADSS25a takes the two schema files of TADSS25b along.
+
+## 17. The money of TADY as it was really built (30 December 2026)
+
+Read on `claude/final-build-tady-c`, `fbbadb9285`: `packages/server/src/advertising/{funds-port,share-port}.ts`, `funds/`, its docs/ARCHITECTURE.md ("The port, and what TADS and TADM must do with it"). Nothing below `funds/` is changed by us. The barrel is `advertising/funds/index.ts`; what it does not export is imported from its own file, never copied.
+
+**1. Booking to the last day.** Every managed account is booked every day, 0 included, in order, up to and including `lastDayOfStop(stoppedAt)`; else a refund waits up to 35 days.
+- `lastDayOfStop` (`funds/spend.ts`) is the UTC day 14 hours after the stop: it can be a day after the stop, and so later than the last day an account spent anything. `stoppedAt` is `tenant.ads_funding`'s, read with `readFunding(tx)` (`funds/book.ts`): **the moment the port heard of a stop, or ended collection by itself, not the moment of ours**.
+- **Two days, two functions**, `lastDayToRead` in `sync/spans.ts` (22b), `lastDayToBook` in `sync/booking.ts` (22c), asked by 22b, 23, 24b and `advertisingSettled`; nobody has a second rule. `lastDayToRead(facts)`, pure: null while the account is open and the tenant is in `starting`, `on` or `stopping`, whether its campaigns run or are paused; in `off` **the day after** the one on which the last pause was read back, or on which it was stopped when there was nothing to pause (the account's zone); of a closed account the day it was closed. `lastDayToBook(tx, account, now)`: the same day, or `lastDayOfStop` when that is later and the account's `booked_through` is not older than 35 days.
+- Up to the first of them the figures are read, settled and booked. **The days between the two are booked with 0 without any request**: nothing of the account can run any more. They come up only when the money's stop is known, so the answer of the port's `stop`, the event `ended` and the daily net of a closed workspace each start the booking (19d, 24b).
+- **An account that is closed counts too**: TADY looks at every account that has a booked day in the last 35 days. While nothing is stopped it is not booked on: TADY takes an account silent for 7 days out of its reckoning by itself.
+- 0 is booked only for a day that is settled and was read whole, or for a day after `lastDayToRead`; never because a reading failed.
+- The proof that it is right is TADY's own `isSpendOpen(db, now)`: false from 7 days after the stop on, once the last day of every account is booked.
+
+**2. The two port files.** `funds-port.ts`: the interface is the same, word for word; TADY's file stays. `share-port.ts`: **TADY's file stays, ours goes, and there is no second one.** Ours has one member more, `look?(db: TenantDb, months)`, "No lock. For display only: nothing may decide on it", which design part 39 (9.6), TLFM and TADO (Q41.1907) count on. So the merge adds that one optional member, its comment and the import of `TenantDb` to TADY's file, and the same
+lines to `BLOCK` in `test/advertising/funds/share-port.test.ts`; in the head comment "`funds/share.ts` is its only caller" becomes "`funds/share.ts` and `limits/share.ts` are its callers". Of ours nothing else changes: `limits/share.ts` and `limits/share.test.ts` hold as they are. TADY asks `view` with the present UTC month alone, we with `shareMonths`: both are right, `openMinor` does not depend on it.
+
+**3. The fee a person was shown.** `setBudget` of `FundsPort` takes no expected fee, reads the fee itself and writes it down as agreed at **every** call, for a lower budget too and when nothing is charged. We do not call it (section 14), but whoever fills `setBudgetUpTo` builds on it. The order is section 14, "The fee is compared before the port is called".
+
+**4. Differences in names, types and meanings**, by the step that meets them first:
+
+| What | How it really is | First in |
+| --- | --- | --- |
+| `budgetInForce(tx, now?: Date)` | a `Date`, not our ISO text; answers `{ budgetMinor, currency }` or null. **It alone says what holds, never `paid`** of `setBudget`: that can be true while a lower one still holds | 12b |
+| refusals | three reasons are answered (`fee_not_set`, `no_customer`, `currency`); the rest is **thrown** as `FundsError` with `code`: `feature_off` (its own key `advertising.funds` is missing, or the workspace is closed), `account_not_open` (`restricted`, `shut`, for a lower budget too), `agreement_missing` (no `userId`, or a `staffId`), `bad_input` (0, negative or no whole amount) | 12b |
+| a managed part of 0 | no budget of 0 exists there: it is `stop(db, actor, { refundNow: false })` | 12b |
+| currencies | `FUNDS_CURRENCIES` (`funds/currencies.ts`) is shorter than our list; a managed part in another one is `currency` before anybody is asked. A cost below `floorOf(currency)` is not charged and the budget holds: `kind` `none` | 12b |
+| lower and higher in one month | what was paid before the lower one is not counted again: the difference is charged anew. The quote says so; we work out no amount | 12b |
+| `view` | locks `ads_funding` **for share**; null while the ledger is empty; `shared` and disputes have lowered `receivedMinor` already, and it may be below 0. `openMinor` of the share port is taken off by us, once | 13 |
+| `bookSpend` | locks `ads_funding` **for update** and makes the row when there is none, books 0 too, the same total again writes nothing; throws `LedgerError`: `currency`, `bad_entry` (a negative or no whole amount, no real day) | 22c |
+| `summary` | null only while no fee is set. `feeBp` is the fee an order made now would agree to, `feeMinor` that fee on the **wanted** budget; `nextChargeMinor` is media and fee **without tax**, the most it can be; `nextChargeOn` null: no renewal | 25c |
+| fee of a renewal | the lower of the agreed and the present one: a raised fee is not charged until somebody agrees anew | 19d |
+| events | `.received` `{ chargeId, purpose }`, `.failed` `{ chargeId, code }`, `.lowered` `{ cause: 'ended' \| 'refund' \| 'dispute' \| 'adjusted' }`; a fourth, `.updated` `{ what }`, needs nothing of us | 19d |
+| a country fee as a line of its own | **there is no way for it**: the kinds are eight, `adjusted` is staff's correction and names no account or country. TADSS22e adds the kind `country_fee`, the column `country`, a loss of its own for each line (today every sum that comes back fills any loss) and the function `bookCountryFees`; the interface `FundsPort` stays word for word (design 14.8 and two tests compare its text) | 22e |
+| our percentage | `fee_bp` stands with each charge; the fee is charged with the media at the order, both lines with one tax code, and a refund takes the fee in proportion to the media of the same charge, newest charge first. **There is no way to give back a part of the fee without media**; a credit note would need Stripe for cents. TADSS22f adds the kind `fee_back`, a shift from the fee to the media of one charge: total and tax of the invoice stay | 22f |
+| `stop` | can be repeated; a second one only brings the refund day forward; works without the key | 19d |
+| deletion | `settleFundsForDeletion` ends collection, then throws `FundsNotSettledError` with `reason` `advertising_not_settled` or `advertising_refund_open`; `fundsUnsettled(tx, now)` asks in the closing transaction; `waitingFor: 'advertising'` stands in the progress | 24b |
+| alarms | six codes under the platform `stripe` in `platform.ads_alarms`, migration 4173 | 05d |
+| `FundsViewPort`, and `chargeRefusal` before each try | **not built by TADY**; chain E builds both once TADY is in `main` (orders 609, 618, 648, 677, 688). `no_money_port` stays until then | 12b |
+| registering | `startFundsPort()` in both apps and `registerFundsJobs()` for the worker, before anything of ours asks | 12b |
+
+**5. Collection can end without us**: a dispute, a first charge nobody paid, the key away for 7 days, a deletion. Then `.lowered` comes with `ended`, `budgetInForce` is null, and what is left goes back after 30 days. An advertisement that goes on after `lastDayOfStop` spends money that is no longer the customer's to spend, and that is our loss. So in `on` with a managed part above 0 and nothing in force at the port,
+all managed accounts are paused at once: by the event (19d) and by every run of the watch (23), with the basis `safety`, cause `funds`, `reason.code` `collection_ended`. Connected accounts go on. It ends only with a budget in force again (23b), never because money is still there.
+
+**6. When `main` brings TADY** (`git merge-tree` of 30 December 2026: ten files in conflict; whoever merges reads this):
+- `funds-port.ts`, `share-port.ts`: point 2.
+- `packages/db/src/{contract,platform-api}.ts`: both sides; TADY's second form of `ads_alarm_note` (`stripe`, tenant or null, `AdsFundsAlarmCode`) stands beside ours.
+- `packages/db/test/tenant-tables.test.ts`: four tables `keep` more, `ads_funds`, `ads_charges`, `ads_funding`, `ads_refunds`: 90 and 85 where we have 86 and 81 (before 04b). `lifecycle/export-columns.ts`, `test/export/export-secrets.test.ts`: both sides, in the order of the alphabet. `tools/test/count-baseline.json` gets the new titles.
+- `docs/{ARCHITECTURE,DECISIONS}.md`, `autobuild/kpi.json`: both sides.
+- No conflict, but to be looked at: `advertising.funds` is a ninth key `advertising.*`; the exact lists of `jobs/accounts.test.ts`; `locks.test.ts` with TADY's locks (`ads_funding` after `ads_settings` and `ads_months`, before `finder_shares`: our order).
+- TADY's migrations 4105 to 4109, 4172 and 4173 come into databases that have ours: rebuild the local ones (section 5). The merge runs TADY's tests and ours of `limits/`, `funds-port`, `funds-view-port` and `locks` together.

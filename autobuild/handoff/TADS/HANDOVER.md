@@ -9,8 +9,8 @@ The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What t
 **To go on, in this order:**
 1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
 2. Closed: up to TADSS10d (24 steps). Next is 07e (the door; two parts), then 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 09a, 09c, 09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a. None of them needs the cap rule.
-3. `main` is merged up to 79c123d8e2 (30 December 2026). **Before the next merge**: `main` from e7da8fba17 on carries another track's run files (`autobuild/plan.json`, `state.json`, `SPEC.md`,
-   `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports`): keep ours (`git checkout --ours`), then look at them.
+3. `main` is merged up to 5656e4d24a (30 December 2026). **At every next merge**: another track's run files may come or go at the paths of ours (`autobuild/plan.json`, `state.json`, `SPEC.md`,
+   `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports`). Ours stay byte for byte. When `main` archives such a run, git carries ours into that archive without a conflict (its rename detection): compare both places afterwards.
 4. The replan of 29 and 30 December is applied (`autobuild/PLAN_REVIEW.md`). A builder no longer runs the full run; the session does: the databases made anew (contract section 5), then `tads-checks.mjs save <step>` (about
    90 minutes), or GitHub's run with `tads-checks.mjs github <step> <sha>` (contract section 1) on the track's one DRAFT pull request (none is open yet), only while no pull request of the
    lane waits for a machine. A step is built, checked, committed and pushed, then its full run goes.

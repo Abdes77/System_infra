@@ -83,8 +83,15 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 - Keep the interval at 60 s: `due` is asked after the claim, so with the platform away one interval is lost.
 - The jobs name `core`, `records` for this one (contract section 8): a schedule with `due` names active workspaces only; what a closed one still needs is TADSS24b's.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- **Second net for a collection that ended by itself** (contract section 17, 5): in each run, in `on` with a managed part above 0, `budgetInForce(tx, new Date(now))` null pauses the managed accounts, by the function of 19d. Without a port nothing managed runs anyway.
+- `port_owed` `lower` is told through the function of 12b, so the fee is compared first: another, higher fee, `account_not_open` and `feature_off` leave it owed without an alarm; the need of the tenant stands. `stop` is told whatever the fee, the key or the stage says. A managed part of 0 is told as `stop`.
+- "A managed account has a day that is not booked" is asked with `lastDayToBook` (22c), closed accounts included.
+
 ## Done when
 
+- the event `ended` never came: the next run pauses the managed accounts, once; a budget owed as `lower` with a raised fee is not told in ten runs, and is told once after the new terms; an owed `stop` is told in `restricted` and without the key
 - a lowering cap 13 minutes old whose job never ran, and no run of `end_days`: the watch pauses the campaigns; both jobs at the same time: one pause; and: a port that is silent for ten runs, then answers: told once more, `port_owed` empty; and: a tenant in `starting` whose charge is paid and whose event never came: `on` after the next run; and: one malformed account: all are paused, one alarm that names it; and: `under-stop.test.ts`: 40 campaigns at the pace of the platform:
   40 pauses, and no read before the last; a person switches one on again: paused within the hour; no figures are read; the stop ends:
   they are

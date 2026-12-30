@@ -51,7 +51,7 @@ Who works on the next tracks, runs the system or must decide something finds it 
 
 **Replan of 25 December 2026** (it wins over the lines above):
 
-- ARCHITECTURE and HOWTO: contract section 11 as a section of its own ("A platform's own fee is our cost"), with "Add or change a rate"
+- ARCHITECTURE and HOWTO: contract section 11 as a section of its own ("A platform's own fee: the country fee is the customer's once accepted, the rest is our cost"), with how the switch is seen to be off and the one change that sets it on, with "Add or change a rate"
   (one row in `platform-fees/rates.ts`, page and day read) and "Change of a rate on a day".
 - HUMAN_TODO: read the fee pages of the five platforms again every quarter and before 1 January 2027; which address our company has with
   TikTok and Microsoft (tax). Point to TADF2-9 (the first bill of Meta), do not write it again.
@@ -72,6 +72,8 @@ Who works on the next tracks, runs the system or must decide something finds it 
 **Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
 
 - ARCHITECTURE, "What still wakes or keeps awake a dedicated database": live advertising does, for as long as a workspace's state is not `off`; advertising that is off or never began does not (`wakes`, TADSS23).
+- **Country fees** (contract section 11): RUNBOOK: a customer asks for a line `fee_back` (our percentage on a country fee, back in its advertising money: the sum of CF14 with one example; why it can be a cent off); HOWTO: how the owner's answer on `OUR_PERCENT_ON` is put in (value, sentence, number of the terms in one reviewed change; nothing backwards); a customer asks for a line `country_fee` (where country, rate and day stand, when it accepted), and money that came back after a refund (alarm `refund_left`; staff pay it with `funds.refund`). HOWTO, "Add or change a rate": a rate that was too high in our table comes back by itself for the last 35 days only; for older days staff put it back with `funds.adjust`, day and country in the reason; one that was too low is never charged afterwards. HUMAN_TODO: the live check of a platform's `known: true` has two halves, the country **and** that the figure does not hold the fee; both before a customer is charged there.
+- **TADY** (contract section 17): RUNBOOK: a refund that waits longer than 7 days after a stop: which account has no booked last day, and what to do; staff's comparison of an invoice with the ledger is read together with `platformFees`, and the difference is never adjusted into a customer's ledger. BUILD_REPORT says of TADY-F7 only its number, area and state until its repair is in `main`.
 - RUNBOOK: a deletion that waits for advertising (what it waits for, the rule after 30 days, open the workspace again when a platform gives the last figures no more); a workspace that was closed while a pause had failed: what still runs there, and the alarms.
 - The hand-over has `account` of each job with the two that settle and why (contract section 8), and whether the door lets reads out without the features in `main`.
 

@@ -138,6 +138,8 @@ const ALLOWED = [
   /^packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts$/,
   // The assistant's rule rows for the procedures TADSS25c mounts (check `assistant-actions`).
   /^packages\/server\/src\/assistant\/rules\//,
+  // The line of each schedule of ours (check `automations-registered`).
+  /^packages\/server\/src\/automations\/exceptions\.json$/,
   /^packages\/server\/src\/procedures\/(advertising\/|index\.ts$)/,
   /^packages\/server\/src\/(index|testing)\.ts$/, /^packages\/server\/src\/jobs\/index\.ts$/,
   /^packages\/server\/src\/connectors\/uses\.ts$/,
@@ -147,12 +149,12 @@ const ALLOWED = [
   /^packages\/api-contract\/src\/(contract\/(advertising\/|index\.ts$)|schemas\/(advertising|index)\.ts$|index\.ts$)/,
   /^packages\/api-contract\/test\//, /^contracts\//,
   /^packages\/api-contract-admin\/(src\/(advertising\/|contract\.ts$|roles\.ts$|index\.ts$)|test\/)/,
-  /^packages\/server-admin\/src\/(advertising\/|index\.ts$|procedures\/(advertising\/|index\.ts$|tenants\.ts$|delete\.ts$)|lifecycle\/delete\.ts$|auth\/(names|index)\.ts$|audit\.ts$|fleet\/|restore\/outside\.ts$)/,
+  /^packages\/server-admin\/src\/(advertising\/|index\.ts$|procedures\/(advertising\/|index\.ts$|tenants\.ts$|delete\.ts$|reopen\.ts$)|lifecycle\/delete\.ts$|auth\/(names|index)\.ts$|audit\.ts$|fleet\/|restore\/outside\.ts$)/,
   // What a workspace gets of a new table or column, and the test that decides on its names.
   /^packages\/server-admin\/src\/lifecycle\/export-columns\.ts$/, /^packages\/server\/test\/export\/export-secrets\.test\.ts$/,
   /^packages\/server-admin\/test\//,
   /^packages\/jobs\/(src\/(registry|schedules|index)\.ts$|test\/)/,
-  /^packages\/db\/migrations\/(tenant|platform)\/411\d_[a-z_]+\.sql$/,
+  /^packages\/db\/migrations\/((tenant|platform)\/411\d_[a-z_]+|platform\/4177_ads_alarm_codes)\.sql$/,
   /^packages\/db\/src\/(tenant-tables|platform-api|contract|ads-lists|index)\.ts$/, /^packages\/db\/src\/schema\/(tenant|platform)\.ts$/,
   /^packages\/db\/test\//, /^packages\/permissions\/test\/matrix\//, /^packages\/i18n\/locales\/(en|ar-XB)\.json$/,
   // TADSS02c and TADSS02d, each held to its own files by `only`. No other step touches the kernel (plan.json protects it).
@@ -162,6 +164,15 @@ const ALLOWED = [
   /^docs\/(ARCHITECTURE|HOWTO|RUNBOOK|THREAT_MODEL|DECISIONS|BUILD_REPORT|HUMAN_TODO|KPI_LOG)\.md$/, /^docs\/acceptance\/suites\.json$/,
   /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|LANE_2\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/|handoff\/TADS\/HANDOVER\.md$)/,
 ];
+
+/** Files of another track that one step may touch, and nobody of ours before it: the kind `country_fee` of TADY's ledger (contract section 11). */
+const FROM_STEP = {
+  TADSS22e: /^packages\/server\/(src\/advertising\/funds\/(country-fee|ledger|types|book|index|staff)|test\/advertising\/funds\/((country-fee|shared|ledger|ledger\.selftest)\.test|ledger\.(cases|properties|reference)))\.ts$/,
+  TADSS22f: /^packages\/server\/(src\/advertising\/funds\/(fee-back|refund|sync)|test\/advertising\/funds\/(fee-back|dispute|refund)\.test)\.ts$/,
+};
+/** The step is under way, or has a commit. */
+const begun = (step) => (existsSync('autobuild/state.json') && json('autobuild/state.json')?.current?.id === step)
+  || lines(git('log', '--first-parent', '--no-merges', '--format=%H', `--grep=^${step}\\b`, `${base()}..HEAD`)).length > 0;
 
 /** Steps held to their own files (all but 07e can land on `main` alone, contract section 16), reports and FINDINGS.md aside. */
 const ONLY = {
@@ -224,7 +235,8 @@ const commands = {
   },
 
   scope() {
-    for (const f of changedFiles()) need(ALLOWED.some((re) => re.test(f)), `${f} is not a file of this track`);
+    const open = Object.entries(FROM_STEP).filter(([step]) => begun(step)).map(([, re]) => re);
+    for (const f of changedFiles()) need([...ALLOWED, ...open].some((re) => re.test(f)), `${f} is not a file of this track`);
   },
 
   contract() {

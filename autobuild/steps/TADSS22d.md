@@ -1,11 +1,11 @@
-# TADSS22d · Spending by country, and what the platform's fee costs us
+# TADSS22d · Spending by country, and what the platform's fee is
 
 - Mark: needs the door, TADSS04b, 07c, 22b, 22c. Contract section 11 is the rule.
 - Requirements: Q41.1173. Print it in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
 
 ## Outcome
 
-For every settled day of a managed account staff can see what the platform's own fee cost us; the customer's money never carries it.
+For every settled day of a managed account staff can see what the platform's own fee was. This step takes nothing of it from a customer: 22e does.
 
 ## Read
 
@@ -15,7 +15,7 @@ For every settled day of a managed account staff can see what the platform's own
 
 ## Owns
 
-- packages/server/src/advertising/sync/country-spend.ts, platform-fees/{record,summary}.ts, one call in sync/figures.ts, sync/figures-store.ts (`country` in the kinds of `beginRead`,
+- packages/server/src/advertising/sync/country-spend.ts, platform-fees/{record,summary}.ts, one call in sync/figures.ts, binding.ts (one comment), sync/figures-store.ts (`country` in the kinds of `beginRead`,
   `stopRead` and `failRead`)
 - packages/server/test/advertising/sync/country-spend.test.ts, platform-fees/{record,summary}.test.ts; sim/{google,meta,tiktok,microsoft}.ts (the trait)
 
@@ -43,8 +43,21 @@ For every settled day of a managed account staff can see what the platform's own
 **Replan of 29 December 2026:** without the feature keys the door lets no spending by country out (TADSS07e lets the figures of account and campaign out, no more). Then no request is made: the whole day is `unassigned`, as with a binding without `countrySpend`, no alarm `fees_unread`, and nothing is asked again after the last booking. It is our cost, reckoned at the dearest rate, and touches no
 money of the customer. A case.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- `platformFees` is what staff need beside TADY's comparison of an invoice with the ledger (`advertisingFunds.funds.compare`, not `ok` above 1 %). That comparison is by account and month (`{ accountId, month, invoicedMinor, currency }`), so `platformFees(db, { from, to, accountId? })` can be asked for one account too, in its currency; what rests on the dearest rate stays apart (`unknownMinor`).
+
+**The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+
+- This step records the whole fee and stays without a call of the money's port; "it is our cost" above is what holds until 22e, and for ever where a customer has not accepted. `customer_minor` and `customer_rate_ppm` stay null here.
+- **What `known: true` says is written where the author of a binding reads it**: the comment of `CountrySpendRow.known` in `binding.ts` (a comment alone) gets the second half of CF4: true only after the live check showed that the platform's fee goes by that country **and** that `spendMinor` does not hold the fee already; else a customer would pay it twice.
+- `recordFeeDay` answers the split it stored, the `customer_rate_ppm` that stood there by country before it wrote the day anew, and whether the day changed, so that 22e can go on in the same transaction; it takes no lock before `ads_accounts` by itself, so that a caller can hold settings, months and funding first.
+- The attack case of this step is written so that it stays true after 22e: a fee inside `bookSpend`, and a fee booked for a workspace that never accepted.
+- `platformFees` gets `customerMinor` and `ownMinor` with 22e: `feeMinor` stays the whole.
+
 ## Done when
 
+- a month with an invoice of ads plus fee: the ledger and `platformFees` together give the invoice to the last minor unit, where every country is known
 - a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
 - Austria 5 %, a country without a fee, an unknown one, rows that add up to less than the account's figure: the rows and sums to the last minor unit; 31 December 2026 and 1 January 2027 in Turkey
 - a correction down and up; a day read twice; a stop between any two pages; a day of more than 64 KiB; `figures_read_at` and `figures_through` the same before and after; a binding without the member

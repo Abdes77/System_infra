@@ -54,7 +54,7 @@ start it, each with its own permission and two audit rows, and never wait for a 
 
 **Replan of 25 December 2026** (it wins over the lines above):
 
-- `tenant.get` shows **what the platforms' own fees cost us** (`platformFees`, TADSS22d): per month the sum and the part that rests on
+- (TADSS25d adds what the customer paid of them.) `tenant.get` shows **what the platforms' own fees cost us** (`platformFees`, TADSS22d): per month the sum and the part that rests on
   the dearest rate, null when nobody can say; it is staff's to see and no tenant's.
 - Every member of TADSS25a's form of `tenant.get` is filled whole, `funds` from the port's `summary`, so that the screen "One tenant"
   needs no second call.
@@ -62,8 +62,14 @@ start it, each with its own permission and two audit rows, and never wait for a 
 - **The money is mounted as `funds`**, `{ ...advertisingFunds.funds, fees: advertisingFunds.fees }`, the old name stays (TADSS25a). Without TADY in `main`: a line under `Open points:` with this very text.
 - **From 25a:** the forms and contracts are exported already (`advertisingTenant`, `advertisingLimits`, `advertisingForms`). The table holds only the kind of who set a limit (`ads_limits.set_by`) and nobody for a mode: `setBy` and `modeSetBy` come from the audit rows, else null. Mount: `admin.advertising = { tenant, limits, plans, changes, managers, funds: { ...advertisingFunds.funds, fees: advertisingFunds.fees } }`.
 
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- TADY's router is `advertisingFunds` with `fees.{list,setPlan,setTenant}` and `funds.{get,list,adjust,refund,compare}`: the mount above fits as it stands.
+- `funds` of `tenant.get` comes from the real `summary`; what its members mean stands in contract section 17, 4. Null means that no fee is set, not that there is no money.
+
 ## Done when
 
+- with TADY in `main`: each procedure of `advertisingFunds` answers under both names, with the same permission and the same audit rows; `tenant.get` of a workspace without a fee, and of one that never paid
 - `tenant.get` shows staff the protection of each managed account, from `protectionOf`
 - a stop, a limit and a mode set by two staff members: each name beside its id for the role `support`, which may not list staff; a blank name, a name that is an address, one that contains one, an unknown id: null, and no address anywhere in the answer; and: `tenant.get` with fees of two platforms, with a month without a reading (null), without the funds port
 - a change of mode of the tenant and of an account: one event each in the same commit; the same mode again: none

@@ -80,8 +80,18 @@ The spending of every account is read when it is due, by whichever way its platf
 **Replan of 29 December 2026: without the feature keys the door lets the figures out for a purpose of its own** (TADSS07e; contract section 8). Every request of this job names it, `readsFigures` in `ReadEnv`, with the keys too. Without the keys only the levels `account` and `campaign` leave, which is what `levelsNeeded` asks for. At Microsoft the poll and the download leave only while `ads_reads` has the
 report of this account: `report_id` is stored in a transaction of its own before the first poll and cleared after the file was read. A platform that is stopped, and a door that refuses all the same: the days stay unsettled and are asked again, never guessed.
 
+**From the review of TADSS07e (30 December 2026).** The door does not judge the days: with the keys or without, it does not compare the days asked for with the `held_since` of the account's route, and a poll or a download leaves while **any** report of the account is under way, whatever its level. So this step does both: `spans.ts` never asks for a day before the one of `held_since` (the account's zone), and
+a report is polled only by the reading that asked for it; a report asked for a level that is no longer needed is let go, its `report_id` cleared.
+
+**From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
+
+- **"The last day" of this brief is `lastDayToRead`** (contract section 17, 1): the day after the one on which the last pause of the account was read back, one more than before; this step builds that function in `sync/spans.ts`, 22c uses it. In `on` there is none: an account whose campaigns are paused is read and booked every day all the same. After it nothing is requested, also when the money's own last day is later: 22c books those days with 0.
+- With 22c, which adds the line: a run that finds `lastDayToBook` later than `booked_through` calls `bookDays` without a reading; that is how the days after the money's stop are booked. The answer of the port's `stop` and the event `ended` make `figures` due for it (19d).
+
 ## Done when
 
+- an account that another workspace held before: no request names a day before this hold's `held_since`, in the first reading, after 40 days lost and with Meta's 28 days, with the keys and without; a report asked for a level that is not needed any more: neither polled nor downloaded
+- paused and read back on the 10th, heard by the money's port on the 13th: the 10th and the 11th are read and booked, no request leaves after that, and the days up to the money's last one are booked with 0 without one; a day whose reading fails is asked again, never 0
 - a counter with another `counterId`, and a lower one with the same: what was spent stays spent, no figure of the account changes; figures 60 minutes behind the counter; a counter that begins anew at midnight on the 1st: read within minutes
 - not confirmed for three readings, with a counter that begins anew in the second: paused from that reading on; confirmed again: one reading later the base is made and it goes on; and: the counter is asked before the first page also when the reading is resumed, and is never newer than the figures it stands with; after a reading of A only, a cap of B that is too high now is lowered in the same hour; money arrives with a reading 61 minutes old: figures are read, then the cap is proposed and sent, in the same hour; a reading after which nothing is to be done makes nothing due; and: wrong digits in the middle of a reading: no figure, no complete reading, `accountSpent` null; and: a report that says `done` without a
   link
