@@ -36,15 +36,20 @@ export function readingOf({ sends, seconds = 0 }, calls = CALLS) {
 }
 
 /** `n` sends of the user whose switch is on, after a few that do not count. */
-export async function sendsOf(name, base, { who = 'on', n, reads = READS, warm = WARM }) {
+export async function sendsIn(child, { who = 'on', n, reads = READS, warm = WARM }) {
+  if (warm > 0) await child.ask({ do: 'sends', who, n: warm, reads });
+  return (await child.ask({ do: 'sends', who, n, reads })).sends;
+}
+/** What `work` gets of a process of its own on the database `name`. */
+export async function inChild(name, base, work) {
   const child = childOn(name, base);
   try {
-    if (warm > 0) await child.ask({ do: 'sends', who, n: warm, reads });
-    return (await child.ask({ do: 'sends', who, n, reads })).sends;
+    return await work(child);
   } finally {
     await child.stop();
   }
 }
+export const sendsOf = (name, base, what) => inChild(name, base, (child) => sendsIn(child, what));
 
 /** `pnpm kpi:assistant --only KAS6`. */
 export const measureKas6 = ({ turns = CALLS } = {}) =>

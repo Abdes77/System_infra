@@ -15,7 +15,7 @@
 //
 // THE KEY IS TAKEN IN THE FIRST SECOND AFTER THE CACHES WERE FILLED: both processes work, then rest until
 // what they have read is too old, so the first request afterwards fills every cache. It is taken as soon
-// as both have read the features and a model was asked. What counts is
+// as both have read the features and the stop of staff, and a model was asked. What counts is
 // the last request to a model (`provider.ts`, the one for a permit too) and the last row of
 // `tenant.record_versions`. The users go on well past the limit, or silence would prove nothing.
 import { psql } from '../../db/lib.mjs';
@@ -36,7 +36,7 @@ export const WAYS = {
 export const TARGET =
   `no model request and no save later than ${SCOPES.tenant.limitMs / 1000} s (one tenant) and ` +
   `${SCOPES.all.limitMs / 1000} s (all) after switching off`;
-/** Tries after the limit that a run needs, so that nothing came of them because it was off. */
+/** Tries of each lane after the limit that a run needs: nothing came of them because it was off. */
 const LEAST_TRIES = 5;
 /** Between the beginnings of two runs that go on beside each other. */
 const APART_MS = 5_000;
@@ -77,9 +77,9 @@ export function lateness({ scope, way, offAt, children, saves }, { limitMs } = S
     if (!(filledAt > 0) || age < 0 || age > 1000) why.push(`switched off ${age} ms after a fill`);
   }
   if (before(asked.map(({ at }) => at)) === 0) why.push('no model was asked before');
-  for (const what of ['send', 'press']) {
-    if (late.filter((each) => each.what === what).length < LEAST_TRIES) {
-      why.push(`too few of ${what} after the limit`);
+  for (const lane of ['long', 'sentences', 'press']) {
+    if (late.filter((each) => each.lane === lane).length < LEAST_TRIES) {
+      why.push(`too few tries of ${lane} after the limit`);
     }
   }
   if (way === 'permit') {
@@ -137,7 +137,7 @@ export function readingOf(runs, seconds = 0) {
   };
 }
 
-/** One run on `name`, a copy of `base` that is its own. */
+/** One run on `name`, a copy of `base` that is its own; `more` in place of what `SCOPES` and `WAYS` say. */
 export async function runOne(name, base, { scope, way, ...more }) {
   const { limitMs, forMs } = { ...SCOPES[scope], ...more };
   const { world, deals, cards } = base;
@@ -183,7 +183,7 @@ export async function runOne(name, base, { scope, way, ...more }) {
         };
       }
     });
-    const order = { do: 'play', forMs, ...WAYS[way] };
+    const order = { do: 'play', ...WAYS[way], ...more, forMs };
     const played = Promise.all(started.map((child, i) => child.ask({ ...order, lanes: lanes[i] })));
     // Ends without it when a child dies or no cache is ever filled.
     await Promise.race([off, played]);
@@ -214,15 +214,10 @@ export async function measuredRun(name, base, run, log = () => {}, take = runOne
 }
 
 /** The workspace with deals to change and open cards to press. */
-export async function makeStopBase(name, folder, { deals = DEALS, cards = CARDS, ...more } = {}) {
+export function makeStopBase(name, folder, { deals = DEALS, cards = CARDS, ...more } = {}) {
   const names = Array.from({ length: deals }, (_, n) => dealOf(n));
-  const base = await makeTurnsBase(name, folder, { deals: names, ...more });
-  const child = childOn(name, base);
-  try {
-    return { ...base, ...(await child.ask({ do: 'cards', who: 'on', n: cards })) };
-  } finally {
-    await child.stop();
-  }
+  const also = (child) => child.ask({ do: 'cards', who: 'on', n: cards });
+  return makeTurnsBase(name, folder, { deals: names, ...more, also });
 }
 
 const nameOf = (scope, way) => `${DATABASE}_${scope}_${way}`;

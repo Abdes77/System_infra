@@ -846,6 +846,15 @@ describe('the server speaks, not the model', () => {
     expect(await savesOf(of)).toBe(0);
   });
 
+  it('the workspace has lost the assistant since the request began: nothing saved', async () => {
+    const { of, turn } = await lost();
+    const features = me.runtime.features.filter((key) => key !== 'assistant.core');
+    const runtimeNow = async () => ({ ...me.runtime, features });
+    const answer = await answers('refused.feature_off', after(turn), { ...me, runtimeNow });
+    expect(cardsOf(answer)).toMatchObject([{ state: 'proposed' }]);
+    expect(await savesOf(of)).toBe(0);
+  });
+
   it('a record out of reach later: neither answer shows a value', async () => {
     const { of, turn } = await lost();
     const answer = await answers('saved', after(turn));

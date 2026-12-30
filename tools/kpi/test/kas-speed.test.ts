@@ -13,13 +13,7 @@ import { bundleChild, dropDatabase, makeDatabase, stopAll } from '../assistant/d
 import { readingOf as kas6, sendsOf } from '../assistant/kas6.mjs';
 import { readingOf as kas8, runOn, timeOf, wholeReads } from '../assistant/kas8.mjs';
 import { fill, LEFT_ALONE } from '../assistant/kas8-fill.mjs';
-import {
-  readingOf as kas10,
-  lateness,
-  makeStopBase,
-  measuredRun,
-  runOne,
-} from '../assistant/kas10.mjs';
+import { readingOf as kas10, lateness, makeStopBase, measuredRun } from '../assistant/kas10.mjs';
 import { quantile, TURNS_CHILD } from '../assistant/turns.mjs';
 
 const TURNS = 'packages/server/src/assistant/turns';
@@ -60,60 +54,83 @@ const NOT_STOPPED = [
   },
 ];
 
+/** The caches live a short time, so that no run waits half a minute: how long is KAS10's own to measure. */
+const SHORT_LIVED = [
+  {
+    file: 'packages/server/src/middleware/runtime.ts',
+    from: 'export const RUNTIME_TTL_MS = 30_000;',
+    to: 'export const RUNTIME_TTL_MS = 2_000;',
+  },
+  {
+    file: 'packages/server/src/assistant/mode.ts',
+    from: 'const CACHE_MS = 5_000;',
+    to: 'const CACHE_MS = 1_000;',
+  },
+];
+
+/** One database for all, with its copies; the last two are those of the two runs of KAS10. */
 const name = `erp_assistant_kpi_speed_${process.pid}`;
+const COPIES = ['', '_send', '_clean', '_a', '_b'].map((copy) => `${name}${copy}`);
 const make = async (of: string) => {
   dropDatabase(of);
   if (!createFromScratchTemplate(of, psql)) await makeDatabase(of);
 };
 const SIZE = { tenants: 40, turns: 6005, ofOne: 2000, ofUser: 50, due: 600 };
-const FEW = { sends: 6, ofOne: 3 };
-/** The limits of a real run take a minute and more; the stop of staff is seen within 5 s. */
-const SHORT = { limitMs: 9_000, forMs: 16_000 };
+const FEW = { sends: 4, ofOne: 2, fourReads: 2, explain: 2 };
+/** After the limit each lane tries five times, and a press comes once a second. */
+const SHORT = { limitMs: 3_000, forMs: 9_500 };
 
 let folder: string;
 let base: Awaited<ReturnType<typeof makeStopBase>>;
 let filled: Awaited<ReturnType<typeof fill>>;
-const stopBase = `${name}_stop`;
+let run: Awaited<ReturnType<typeof runOn>>;
+/** All the faults in one bundle: each is looked for in the reading it belongs to. */
+let faulty: typeof base;
 
 beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'kas-speed-'));
-  base = await makeStopBase(stopBase, folder, { deals: 40, cards: 25, make });
-  const own = `${name}_fill`;
-  await make(own);
-  psql(`drop database ${own}`);
-  psql(`create database ${own} template ${stopBase} owner erp_migrator`);
-  filled = await fill(own, base.world, SIZE);
+  const more = { deals: 12, cards: 15, make, faults: SHORT_LIVED };
+  base = await makeStopBase(name, folder, more);
+  faulty = { ...base, bundle: join(folder, 'faulty.mjs') };
+  const faults = [...SHORT_LIVED, SLOWED, NO_INDEX, ...NOT_STOPPED];
+  // Not beside the other bundle: each takes 1 GB.
+  [filled] = await Promise.all([
+    fill(name, base.world, SIZE),
+    bundleChild(TURNS_CHILD, faulty.bundle, faults as never),
+  ]);
 }, 300_000);
 afterAll(async () => {
   await stopAll();
-  for (const each of [stopBase, `${name}_fill`]) {
-    for (const copy of ['', '_send', '_clean', '_a', '_b']) dropDatabase(`${each}${copy}`);
-  }
+  for (const each of COPIES) dropDatabase(each);
   rmSync(folder, { recursive: true, force: true });
 }, 60_000);
 
-const faulty = async (file: string, faults: object[]) => {
-  const bundle = join(folder, file);
-  await bundleChild(TURNS_CHILD, bundle, faults as never);
-  return bundle;
-};
+describe('KAS8 and KAS6 on a few thousand turns', () => {
+  beforeAll(async () => {
+    run = await runOn(base, filled, FEW);
+  }, 240_000);
 
-describe('KAS8 on a few thousand turns', () => {
-  const onFill = (bundle = base.bundle) => ({ ...base, name: `${name}_fill`, bundle });
-
-  it('has all it asks for, and reads no large table whole', async () => {
-    const run = await runOn(onFill(), filled, FEW);
+  it('KAS8 has all it asks for, and reads no large table whole', () => {
     const reading = kas8(run, SIZE, FEW);
     expect(reading.value).toMatchObject({ wholeReads: 0, auditRows: 6 });
     expect(run.clean).toMatchObject({ left: 1, poisonedStays: true });
     // The plans of both statements that read all turns of one user are among them.
     expect(run.onePlans.length).toBeGreaterThanOrEqual(2);
+    // And those of the first request of a process, whose caches are empty.
+    const texts = run.plans.map((plan) => String(plan['Query Text']));
+    for (const table of ['platform.tenant_domains', 'platform.assistant_switch']) {
+      expect(
+        texts.some((text) => text.includes(table)),
+        table,
+      ).toBe(true);
+    }
     expect(filled).toMatchObject({ tenants: 40, ofOne: 2000, due: 600 });
     expect(filled.turns).toBeGreaterThanOrEqual(6000);
     expect(LEFT_ALONE).toBe(50);
     // Too few rows, old statistics, or a poisoned turn that went are no reading.
     for (const wrong of [
       { filled: { ...filled, turns: 5999 } },
+      { filled: { ...filled, tenants: 39 } },
       { filled: { ...filled, changedSince: 1 } },
       { filled: { ...filled, believed: 0 } },
       { clean: { ...run.clean, poisonedStays: false } },
@@ -124,66 +141,74 @@ describe('KAS8 on a few thousand turns', () => {
     }
     const more = { ...run, audit: [7], seconds: 1 };
     expect(kas8(more, SIZE, FEW)).toMatchObject({ value: { auditRows: 7 }, pass: false });
-  }, 240_000);
+  });
 
   it('a slowed statement is in the time, a sequential scan is named', async () => {
-    const bundle = await faulty('slow.mjs', [SLOWED, NO_INDEX]);
-    const run = await runOn(onFill(bundle), filled, FEW);
+    // The copy of the sends is told to give its plans by now.
+    const sends = await sendsOf(`${name}_send`, faulty, { n: FEW.sends, warm: 0 });
     // At least five reads of the turn in a send.
-    expect(quantile(run.sends.map(timeOf), 0)).toBeGreaterThan(250);
-    const reading = kas8(run, SIZE, FEW);
+    expect(quantile(sends.map(timeOf), 0)).toBeGreaterThan(250);
+    const slowed = { ...run, sends, plans: sends.flatMap(({ plans }) => plans) };
+    const reading = kas8(slowed, SIZE, FEW);
     expect(reading.pass).toBe(false);
     expect(reading.value).not.toMatchObject({ wholeReads: 0 });
-    expect(reading.detail).toMatch(/; read whole: [a-z_, ]*assistant_turns/);
+    expect(reading.detail).toMatch(/; read whole: [a-z_., ]*tenant\.assistant_turns/);
   }, 240_000);
 
   it('a table is large when nobody knows how many rows it has', () => {
-    const plans = [{ Plan: { 'Node Type': 'Seq Scan', 'Relation Name': 'x' } }];
-    expect(wholeReads(plans, new Map([['x', 1000]]))).toEqual({ big: [], small: ['x'] });
-    expect(wholeReads(plans, new Map([['x', 1001]])).big).toEqual(['x']);
-    expect(wholeReads(plans, new Map()).big).toEqual(['x']);
+    const plans = [{ Plan: { 'Node Type': 'Seq Scan', Schema: 'a', 'Relation Name': 'x' } }];
+    expect(wholeReads(plans, new Map([['a.x', 1000]]))).toEqual({ big: [], small: ['a.x'] });
+    expect(wholeReads(plans, new Map([['a.x', 1001]])).big).toEqual(['a.x']);
+    expect(wholeReads(plans, new Map()).big).toEqual(['a.x']);
+    // PostgreSQL's word for a table that was never counted.
+    expect(wholeReads(plans, new Map([['a.x', -1]])).big).toEqual(['a.x']);
+    // Another schema has a small table of that name.
+    const both = new Map([
+      ['a.x', 5000],
+      ['b.x', 1],
+    ]);
+    expect(wholeReads(plans, both).big).toEqual(['a.x']);
   });
-});
 
-describe('KAS6 on a few sends', () => {
-  it('counts all but the time of the stand-in; too few sends are no reading', async () => {
-    const own = `${stopBase}_a`;
-    psql(`create database ${own} template ${stopBase} owner erp_migrator`);
-    const sends = await sendsOf(own, base, { n: 6 });
-    dropDatabase(own);
+  it('KAS6 counts all but the time of the stand-in; too few sends are no reading', () => {
+    const { sends } = run;
     for (const { ms, model, steps, statements } of sends) {
       expect(steps).toBe(4);
       // The stand-in answers at once: what is left out is next to nothing.
       expect(model).toBeLessThan(ms / 2);
       expect(statements.length).toBeGreaterThan(50);
     }
-    expect(kas6({ sends }, 6).value).toBeGreaterThan(0);
-    expect(kas6({ sends }, 7).value).toBeNull();
+    expect(kas6({ sends }, 4).value).toBeGreaterThan(0);
+    expect(kas6({ sends }, 5).value).toBeNull();
     const slow = sends.map((each) => ({ ...each, ms: each.model + 401 }));
-    expect(kas6({ sends: slow }, 6)).toMatchObject({ value: 401, pass: false });
-    expect(kas6({ sends: sends.map((s) => ({ ...s, steps: 3 })) }, 6).value).toBeNull();
-  }, 120_000);
+    expect(kas6({ sends: slow }, 4)).toMatchObject({ value: 401, pass: false });
+    expect(kas6({ sends: sends.map((s) => ({ ...s, steps: 3 })) }, 4).value).toBeNull();
+  });
 });
 
 describe('KAS10 with the stop of staff', () => {
   it('nothing begins after the stop; without the question it does, and is reported', async () => {
-    const run = { scope: 'all', way: 'permit', ...SHORT };
-    const asIs = await measuredRun(`${stopBase}_a`, base, run);
+    const off = { scope: 'all', ...SHORT };
+    // Beside each other: both wait for most of their time.
+    const [asIs, broken] = await Promise.all([
+      measuredRun(`${name}_a`, base, { ...off, way: 'plain' }),
+      measuredRun(`${name}_b`, faulty, { ...off, way: 'permit', permitMs: 1_000 }),
+    ]);
     expect(asIs).toMatchObject({ why: [], limitMs: SHORT.limitMs });
     expect(asIs.requestMs).toBeLessThanOrEqual(SHORT.limitMs);
     expect(asIs.saveMs).toBeLessThanOrEqual(SHORT.limitMs);
     expect(asIs.saves).toBeGreaterThan(0);
 
-    const bundle = await faulty('no-stop.mjs', NOT_STOPPED);
-    const broken = await runOne(`${stopBase}_b`, { ...base, bundle }, run);
     for (const late of [broken.requestMs, broken.permitMs, broken.saveMs]) {
       expect(late).toBeGreaterThan(SHORT.limitMs);
     }
+    // The key was taken while a permit was being asked for.
+    expect(broken.why.join()).not.toContain('under way');
   }, 300_000);
 
   const at = 1_000_000;
-  const tried = ['send', 'press'].flatMap((what) =>
-    Array.from({ length: 5 }, () => ({ at: at + 31_000, what, got: 'x' })),
+  const tried = ['long', 'sentences', 'press'].flatMap((lane) =>
+    Array.from({ length: 5 }, () => ({ at: at + 31_000, lane, got: 'x' })),
   );
   const one = (
     scope: string,
@@ -218,6 +243,10 @@ describe('KAS10 with the stop of staff', () => {
     expect(kas10(all().slice(1)).value).toBeNull();
     expect(kas10(all({ filledAt: at - 1001 })).value).toBeNull();
     expect(kas10(all({ filledAt: at + 1 })).value).toBeNull();
-    expect(kas10(all({ tries: tried.slice(1) })).value).toBeNull();
+    // Each lane has to have tried, not only one of them.
+    for (const gone of [0, 5, 10]) {
+      const tries = tried.filter((_, i) => i !== gone);
+      expect(kas10(all({ tries })).value).toBeNull();
+    }
   });
 });

@@ -98,6 +98,8 @@ export function explainDatabase(name) {
     'auto_explain.log_min_duration': '0',
     'auto_explain.log_analyze': 'on',
     'auto_explain.log_timing': 'off',
+    // The schema of each table: two schemas have a table `tenants`.
+    'auto_explain.log_verbose': 'on',
     'auto_explain.log_nested_statements': 'on',
     'auto_explain.log_format': 'json',
     'auto_explain.log_level': 'notice',
@@ -134,7 +136,9 @@ export async function bundleChild(entry, outfile, faults = []) {
     target: 'node22',
     // What fails is thrown.
     logLevel: 'silent',
-    sourcemap: 'inline',
+    // Beside it: inside, a process reads 90 MB before it starts, which takes it 2 s more.
+    sourcemap: 'linked',
+    sourcesContent: false,
     tsconfig: join(repoRoot, 'tools/dev/tsconfig.json'),
     external: ['*.node'],
     banner: {

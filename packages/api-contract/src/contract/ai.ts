@@ -156,7 +156,8 @@ export const ai = {
    * - the same issue for a proposal with a card, which stays as it is: `card_changed` (`cardHash` is
    *   missing or is not the one of the card now: read the answer again for the new card and hash),
    *   `confirm_first` (a proposal it depends on is not confirmed yet), `assistant_off` (the platform
-   *   has stopped the assistant, or its saves, for everyone), `running` (another call is saving it);
+   *   has stopped the assistant, or its saves, for everyone), `feature_off` (the workspace no longer
+   *   has `assistant.core`), `running` (another call is saving it);
    * - `TENANT_READ_ONLY`: the workspace is read-only until its overdue payment is made;
    * - `QUOTA_EXCEEDED` `{ key, used, limit }`: no room for a new record; the proposal stays open.
    * Refused by the record store, after which the proposal has failed and is `not_open`:

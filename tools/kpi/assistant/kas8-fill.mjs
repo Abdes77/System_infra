@@ -60,6 +60,65 @@ const insertRest = (rows) => [
 ];
 
 /**
+ * What the seed gave its workspace, once more for each other tenant (`n`) and for each user of one (`m`,
+ * who belongs to the tenant that the turns below give them): what a request reads before and beside its
+ * turn. With one row each those tables would be read whole, and nobody would see a missing index.
+ */
+const OF_TENANT = {
+  'hosting.tenants': ['tenant_id'],
+  'auth.organization': ['id', 'slug'],
+  'platform.tenant_domains': ['tenant_id', 'hostname'],
+  'platform.tenant_overrides': ['tenant_id'],
+  'tenant.config_state': ['tenant_id'],
+  'tenant.storage_state': ['tenant_id'],
+  // Without the objects of the workspace: 5,000 times those are what no request reads here.
+  'tenant.config_versions': ['tenant_id', 'doc'],
+};
+const OF_USER = {
+  'auth."user"': { id: idOf('user', 'm'), email: "'kpi-' || m || '@example.test'" },
+  'auth.member': {
+    id: idOf('member', 'm'),
+    organization_id: 'tenant',
+    user_id: idOf('user', 'm'),
+  },
+  'auth.session': {
+    id: idOf('session', 'm'),
+    token: "'kpi-' || m",
+    tenant_id: 'tenant',
+    user_id: idOf('user', 'm'),
+  },
+  'tenant.user_roles': { tenant_id: 'tenant', user_id: idOf('user', 'm') },
+};
+const copiesOf = (table, own, set, from) => {
+  const other = Object.entries(set).map(([column, value]) => `'${column}', ${value}`);
+  return `insert into ${table}
+   select p.* from (select * from ${table} where ${own} limit 1) r cross join ${from}
+     cross join lateral jsonb_populate_record(null::${table},
+       to_jsonb(r) || jsonb_build_object(${other.join(', ')})) p`;
+};
+
+/** The tables above for `more` tenants, those of `platform.tenants` with the number 1 to `more`. */
+function insertTenants(own, user, more) {
+  const tenants = `generate_series(1, ${more}) n`;
+  const users = `(select m, ${idOf('tenant', `m % ${more} + 1`)} as tenant
+                    from generate_series(0, ${more * USERS - 1}) m) u`;
+  const texts = {
+    slug: "'kpi-' || n",
+    hostname: "'kpi-' || n || '.erp.test'",
+    doc: "'{}'::jsonb",
+  };
+  return [
+    ...Object.entries(OF_TENANT).map(([table, columns]) => {
+      const set = columns.map((column) => [column, texts[column] ?? idOf('tenant', 'n')]);
+      return copiesOf(table, `${columns[0]} = ${own}`, Object.fromEntries(set), tenants);
+    }),
+    ...Object.entries(OF_USER).map(([table, set]) =>
+      copiesOf(table, `${'user_id' in set ? 'user_id' : 'id'} = ${user}`, set, users),
+    ),
+  ];
+}
+
+/**
  * Fills the database `name` beside its workspace `world`: `ofUser` turns of the user whose switch is on,
  * `ofOne` of the other one, and the rest of `turns` spread over the other tenants. The first `due` of
  * them belong to one tenant and are past their day, one of them `poisoned`: a change of it was saved
@@ -79,6 +138,7 @@ export async function fill(name, world, size = FULL) {
        from platform.tenants t cross join generate_series(1, ${more}) n where t.id = ${own}`,
     at,
   );
+  psql(insertTenants(own, user('on'), more), at);
   const rest = `${idOf('tenant', `(k / 5) % ${more} + 1`)}`;
   const restUser = idOf('user', `(k / 5) % ${more * USERS}`);
   const dueTenant = idOf('tenant', '1');
@@ -128,7 +188,12 @@ export async function fill(name, world, size = FULL) {
   return {
     dueTenant: psql(`select ${dueTenant}`, at),
     poisoned,
-    tenants: count('select count(*) from platform.tenants'),
+    // The least of them: each is read for a request.
+    tenants: Math.min(
+      ...['platform.tenants', ...Object.keys(OF_TENANT), 'auth.member'].map((table) =>
+        count(`select count(*) from ${table}`),
+      ),
+    ),
     withTurns: count('select count(distinct tenant_id) from tenant.assistant_turns'),
     turns: count('select count(*) from tenant.assistant_turns'),
     ofOne: count(`select count(*) from tenant.assistant_turns where user_id = ${user('off')}`),

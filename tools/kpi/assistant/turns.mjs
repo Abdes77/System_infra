@@ -35,18 +35,23 @@ export const up = (ms) => Math.ceil(ms * 100) / 100;
 export const childOn = (name, { bundle, world }) =>
   new Child(bundle, databaseEnv(name), { do: 'use', world });
 
-/** `name`, made by `make` and with one workspace in it; `faults` as `bundleChild` takes them. */
+/**
+ * `name`, made by `make` and with one workspace in it; `faults` as `bundleChild` takes them. What `also`
+ * makes in the workspace, with the process that made it, is given beside it.
+ */
 export async function makeTurnsBase(
   name,
   folder,
-  { deals = [], faults, make = makeDatabase } = {},
+  { deals = [], faults, make = makeDatabase, also = async () => ({}) } = {},
 ) {
   await make(name);
   const bundle = join(folder, `${name}.mjs`);
   await bundleChild(TURNS_CHILD, bundle, faults);
   const child = new Child(bundle, databaseEnv(name));
   try {
-    return { name, bundle, ...(await child.ask({ do: 'seed', deals, limits: LIMITS })) };
+    const made = await child.ask({ do: 'seed', deals, limits: LIMITS });
+    await child.ask({ do: 'use', world: made.world });
+    return { name, bundle, ...made, ...(await also(child)) };
   } finally {
     await child.stop();
   }

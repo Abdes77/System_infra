@@ -11,7 +11,8 @@ export interface Heard {
 }
 interface Sent {
   query: string;
-  sent: number;
+  /** Null for one that failed before it was sent. */
+  sent: number | null;
   complete: number;
 }
 
@@ -35,7 +36,7 @@ export function onStatement(then: ((statement: Heard) => void) | null): void {
 export function listen(): void {
   tracingChannel('postgres:query').asyncEnd.subscribe((message) => {
     const { query, sent, complete } = message as Sent;
-    const statement = { text: query, ms: complete - sent };
+    const statement = { text: query, ms: complete - (sent ?? Number.NaN) };
     // One without its times would count as nothing.
     if (!Number.isFinite(statement.ms)) throw new Error('a statement without its time');
     statements.push(statement);

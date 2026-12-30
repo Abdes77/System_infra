@@ -709,9 +709,9 @@ async function settleNow(ctx: TenantContext, row: ProposalRow) {
 
 /**
  * The stops of the assistant, asked for a proposal of a turn that is to be run now: the workspace has
- * lost its feature, read again past the cache as before a save of the switch (the request may have
- * begun with one of 30 s ago), or staff have stopped it for everyone. The proposal stays as it is. A proposal of the chat
- * asks nothing: the chat has a stop of its own, the key `ai.chat`.
+ * lost its feature (read again past the cache, as before a save of the switch: that of the request may
+ * be 30 s old), or staff have stopped it for everyone. The proposal stays as it is. A proposal of the
+ * chat asks nothing: the chat has a stop of its own, the key `ai.chat`.
  */
 async function refuseWhileStopped(
   ctx: TenantContext,
@@ -819,13 +819,13 @@ async function runProposed(
  * proposal `failed`, but `read_only` leaves a record or a workflow as it is. Any other error marks
  * nothing, and confirming again finishes it.
  *
- * Of a proposal of a turn: `TurnLostError` when it is to be started for a call that has lost its
- * turn; `confirm_first` while one that it depends on is not confirmed, `assistant_off` while staff has
- * stopped the assistant, and `card_changed` when a press did not see the card of now: all three leave
- * it as it is. A repeat that is refused for another reason leaves it `failed` too, but for those given
- * before it is read (`refuseUnlessAllowed`): the history says for certain that nothing was written. Of
- * an action of another kind nothing says so: the repeat leaves it `unknown`, and `running` is the
- * answer while another call may be saving it.
+ * Of a proposal of a turn: `TurnLostError` when it is to be started for a call that has lost its turn;
+ * `confirm_first` while one that it depends on is not confirmed, `assistant_off` while staff has
+ * stopped the assistant, `feature_off` when the workspace has lost it, and `card_changed` when a press
+ * did not see the card of now: all four leave it as it is. A repeat that is refused for another reason
+ * leaves it `failed` too, but for those given before it is read (`refuseUnlessAllowed`): the history
+ * says for certain that nothing was written. Of an action of another kind nothing says so: the repeat
+ * leaves it `unknown`, and `running` is the answer while another call may be saving it.
  *
  * By the switch: only a row that is begun already, by the call that holds its turn. It is saved when
  * `mayStillSave` says so and opened again when not (`assistant_off`); any other refusal before the save

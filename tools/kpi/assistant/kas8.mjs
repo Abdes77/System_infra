@@ -5,16 +5,18 @@
 // - ALL STATEMENTS OF ONE SEND TOGETHER, as the process waits for them (`wire.ts`): sign-in, features,
 //   settings of the transactions, `begin` and `commit` included; for a user with an ordinary number of turns.
 // - THE PLANS of the same sends, from `auto_explain`: a sequential scan of a table that has more than
-//   `SMALL` rows is a miss, whatever the time. On a smaller table it is the right plan and is only named.
+//   `SMALL` rows is a miss, whatever the time. On a smaller table it is the right plan and is only named:
+//   every table that grows with the tenants has a row for each of them here. The first send, which fills
+//   the caches of its process, is explained too.
 // - One user with 50,000 turns, whose own turns two statements read: said apart.
 // - THE CLEAN-UP of a tenant with 5,000 turns past their day, all runs of the job together, with one
 //   among them that cannot be ended: it stays and the others go.
 // - The audit rows of a turn with four reads.
 import { AUDIT_ALL } from '../lib.mjs';
 import { copyDatabase, DATABASE, explainDatabase, rowsOf } from './database.mjs';
-import { sendsOf } from './kas6.mjs';
+import { inChild, sendsIn } from './kas6.mjs';
 import { FULL, fill } from './kas8-fill.mjs';
-import { childOn, inOwnRun, makeTurnsBase, p95, quantile, up } from './turns.mjs';
+import { inOwnRun, makeTurnsBase, p95, quantile, up } from './turns.mjs';
 
 export const SENDS = 200;
 /** Sends of the user with many turns, sends that are explained, and sends with four reads. */
@@ -72,16 +74,19 @@ export function planLine(plan) {
   return scans.join('; ') || plan.Plan['Node Type'];
 }
 
-/** The tables that are read whole, `rows` saying how many rows each has: `big` ones and the others. */
+/**
+ * The tables that are read whole, each with its schema (two have a table `tenants`); `rows` says how many
+ * rows each has: `big` ones and the others. PostgreSQL gives -1 for a table it has never counted.
+ */
 export function wholeReads(plans, rows) {
   const names = new Set(
     plans.flatMap((plan) =>
       [...nodesOf(plan.Plan)]
         .filter((node) => node['Node Type'] === 'Seq Scan')
-        .map((node) => node['Relation Name']),
+        .map((node) => `${node.Schema}.${node['Relation Name']}`),
     ),
   );
-  const isBig = (name) => !(rows.get(name) <= SMALL);
+  const isBig = (name) => !(rows.get(name) >= 0 && rows.get(name) <= SMALL);
   return { big: [...names].filter(isBig), small: [...names].filter((name) => !isBig(name)) };
 }
 
@@ -150,38 +155,54 @@ const auditRowsOf = (name, tenantId, sends) =>
       group by a.request_id`,
   ).map(({ n }) => n);
 
+/** How many rows the planner believes each table has, by its schema and name. */
+export const tableRowsOf = (name) =>
+  new Map(
+    rowsOf(
+      name,
+      `select n.nspname || '.' || c.relname as name, c.reltuples
+         from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'p')`,
+    ).map(({ name: table, reltuples }) => [table, reltuples]),
+  );
+
 /** All of KAS8 on `base`, whose tables are filled already; answers what `readingOf` takes. */
 export async function runOn(
   base,
   filled,
-  { sends: n = SENDS, ofOne = OF_ONE, log = () => {} } = {},
+  {
+    sends: n = SENDS,
+    ofOne = OF_ONE,
+    fourReads = FOUR_READS,
+    explain = EXPLAINED,
+    log = () => {},
+  } = {},
 ) {
   const { name, world } = base;
   const copies = { send: `${name}_send`, clean: `${name}_clean` };
   copyDatabase(name, copies.send, { large: true });
   copyDatabase(name, copies.clean, { large: true });
   log('two copies are made');
-  const sends = await sendsOf(copies.send, base, { n });
-  log(`${n} sends, p95 ${up(p95(sends.map(timeOf)))} ms`);
-  const one = await sendsOf(copies.send, base, { who: 'off', n: ofOne });
-  const four = await sendsOf(copies.send, base, { n: FOUR_READS, reads: 4, warm: 0 });
+  const { sends, one, four } = await inChild(copies.send, base, async (child) => {
+    const sends = await sendsIn(child, { n });
+    log(`${n} sends, p95 ${up(p95(sends.map(timeOf)))} ms`);
+    const one = await sendsIn(child, { who: 'off', n: ofOne });
+    return { sends, one, four: await sendsIn(child, { n: fourReads, reads: 4, warm: 0 }) };
+  });
   const audit = auditRowsOf(copies.send, world.tenantId, four);
   log('the user with many turns and the turns with four reads are done');
 
   // Last on this copy: a plan costs time, so no send that is explained is timed.
   explainDatabase(copies.send);
-  const explained = await sendsOf(copies.send, base, { n: EXPLAINED, warm: 1 });
-  const ofMany = await sendsOf(copies.send, base, { who: 'off', n: 1, warm: 1 });
-  const tableRows = new Map(
-    rowsOf(copies.send, "select relname, reltuples from pg_class where relkind in ('r', 'p')").map(
-      ({ relname, reltuples }) => [relname, reltuples],
-    ),
-  );
+  const { explained, ofMany } = await inChild(copies.send, base, async (child) => ({
+    explained: await sendsIn(child, { n: explain, warm: 0 }),
+    ofMany: await sendsIn(child, { who: 'off', n: 1, warm: 0 }),
+  }));
+  const tableRows = tableRowsOf(copies.send);
 
-  const child = childOn(copies.clean, base);
   const { dueTenant, poisoned } = filled;
-  const clean = await child.ask({ do: 'clean', tenantId: dueTenant, poisoned });
-  await child.stop();
+  const clean = await inChild(copies.clean, base, (child) =>
+    child.ask({ do: 'clean', tenantId: dueTenant, poisoned }),
+  );
   const left = rowsOf(
     copies.clean,
     `select id from tenant.assistant_turns where tenant_id = '${dueTenant}' and expires_at <= now()`,
@@ -194,8 +215,8 @@ export async function runOn(
     audit,
     plans: [...plansOf(explained), ...plansOf(ofMany)],
     onePlans: plansOf(ofMany).filter((plan) => nameOf(plan['Query Text'])),
-    // The plans of one send, for the report.
-    sendPlans: explained[0].plans,
+    // The plans of one send with full caches, for the report.
+    sendPlans: explained.at(-1).plans,
     tableRows,
     clean: { ...clean, left: left.length, poisonedStays: left.some(({ id }) => id === poisoned) },
   };

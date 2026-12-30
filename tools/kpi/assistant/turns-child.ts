@@ -180,7 +180,7 @@ async function clean({ tenantId, poisoned }: Extract<Order, { do: 'clean' }>) {
 
 interface Tried {
   at: number;
-  what: 'send' | 'continue' | 'press';
+  lane: LaneOrder['lane'];
   /** Refused, or the state it was answered with. */
   got: string;
 }
@@ -193,10 +193,15 @@ async function play(order: Extract<Order, { do: 'play' }>) {
   let filledAt = 0;
   const started = Date.now();
   const isOver = () => Date.now() - started >= forMs;
-  // The features of the workspace were read: the cache is full from now on, and the parent is told once.
+  // The features of the workspace and the stop of staff were read: both caches are full from now on, the
+  // first since `filledAt`, and the parent is told once.
+  const read = new Map<string, number>();
   onStatement(({ text }) => {
-    if (!text.includes('tenant_runtime') || filledAt > 0) return;
-    filledAt = Date.now();
+    if (filledAt > 0) return;
+    const [cache] = /tenant_runtime|assistant_mode/.exec(text) ?? [];
+    if (cache !== undefined && !read.has(cache)) read.set(cache, Date.now());
+    if (read.size < 2) return;
+    filledAt = Math.min(...read.values());
     note({ filled: true });
   });
   const long = lanes.find((lane) => lane.lane === 'long');
@@ -227,38 +232,43 @@ async function play(order: Extract<Order, { do: 'play' }>) {
     },
     ({ permit }) => note({ asked: true, ...(permit ? { permit: true } : {}) }),
   );
-  const tryOnce = async (what: Tried['what'], who: Switch, path: string, input: unknown) => {
+  const tryOnce = async (lane: Tried['lane'], who: Switch, path: string, input: unknown) => {
     const at = Date.now();
     const answer = await request(who, path, input);
     const turn = 'ok' in answer ? (answer.ok as Turn) : undefined;
     tried.push({
       at,
-      what,
+      lane,
       got: turn ? (turn.state ?? 'ok') : (answer as { refused: string }).refused,
     });
     return turn;
   };
-  /** One message, and on with its turn while it works, without the pause the client is told of. */
-  const turnOf = async (who: Switch, text: string) => {
+  /**
+   * One message, and on with its turn while it works, without the pause the client is told of; whether
+   * there was a turn.
+   */
+  const turnOf = async ({ lane, who }: LaneOrder, text: string) => {
     const message = messageOf(text);
-    let turn = await tryOnce('send', who, 'assistant.send', message);
+    let turn = await tryOnce(lane, who, 'assistant.send', message);
+    const isTaken = turn !== undefined;
     while (turn?.state === 'working' && !isOver()) {
       await sleep(300);
-      turn = await tryOnce('continue', who, 'assistant.continue', { turnId: message.turnId });
+      turn = await tryOnce(lane, who, 'assistant.continue', { turnId: message.turnId });
     }
+    return isTaken;
   };
   const run = async (lane: LaneOrder) => {
     switch (lane.lane) {
       case 'long':
         while (!isOver()) {
-          await turnOf(lane.who, `Look around and suggest projects, in steps of ${lane.stepMs}`);
+          await turnOf(lane, `Look around and suggest projects, in steps of ${lane.stepMs}`);
           await sleep(200);
         }
         return;
       case 'sentences':
-        for (const [name] of lane.deals) {
-          if (isOver()) return;
-          await turnOf(lane.who, `Set deal ${name} stage to Lost`);
+        // A sentence that was refused is sent again, or the deals would be used up before the limit.
+        for (let at = 0; at < lane.deals.length && !isOver(); ) {
+          if (await turnOf(lane, `Set deal ${lane.deals[at]?.[0]} stage to Lost`)) at += 1;
           await sleep(lane.pauseMs);
         }
         return;
